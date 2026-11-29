@@ -45,6 +45,12 @@ export function attentionLink(item: AttentionItem): RouteLocationRaw | null {
       return item.objectName === 'models' ? { name: 'platform-models' } : { name: 'organisation' }
     case 'platform_model':
       return { name: 'platform-settings', params: { section: SETTINGS_SECTION[item.objectName] ?? 'evaluation' } }
+    case 'backup_status_stale':
+    case 'backup_stanza':
+    case 'backup_wal_behind':
+    case 'backup_old':
+      // Dealt with on the host (the runbook's Backups, deploy/doctor.sh), not in the admin UI.
+      return null
     default:
       return null
   }

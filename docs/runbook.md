@@ -324,6 +324,7 @@ at run time, so a backup taken by any means is reported.
 | `rag_backup_last_timestamp_seconds{type}` | end of the newest `full`, `diff` and `incr` backup (0: none) |
 | `rag_backup_repo_status` | pgBackRest's stanza status code: 0 ok, 2 no valid backup, 99 the repository could not be read |
 | `rag_backup_wal_archive_age_seconds` | since the newest archived WAL while unarchived WAL exists; 0 when everything written is archived |
+| `rag_backup_wal_ready_segments` | WAL segments waiting to be archived (`pg_wal/archive_status/*.ready`, as `doctor.sh` counts them) |
 | `rag_backup_wal_last_archived_timestamp_seconds`, `rag_backup_wal_archive_failed_total`, `rag_backup_wal_last_failed_timestamp_seconds` | from `pg_stat_archiver` |
 | `rag_backup_last_run_success`, `rag_backup_last_run_timestamp_seconds` | the outcome of the last scheduled backup |
 | `rag_backup_status_timestamp_seconds` | when these values were read |
@@ -339,6 +340,11 @@ Proposed alerts (§7.4 rule 5):
 - `rag_backup_repo_status != 0`, or `rag_backup_status_timestamp_seconds` older than 10 minutes (the status timer
   stopped);
 - `rag_upload_backup_last_success_timestamp_seconds` older than 30 minutes.
+
+Home's *Needs attention* shows platform admins the same checks as `doctor.sh` (admin design §5.5.1): no stanza, the WAL
+archive behind (over 5 minutes, or more than 2 segments waiting), no full backup or none in 26 hours, and a
+`backup.prom` that can't be read or is 10 minutes old. `compose.backup.yaml` mounts `/var/lib/kalla` read-only into
+kalla-admin for it (`Backup:StatusFile`); without that overlay Home raises no backup item.
 
 ## Restore (point in time)
 
