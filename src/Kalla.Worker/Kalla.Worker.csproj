@@ -7,7 +7,7 @@
   <ItemGroup>
     <!-- The preview's HTML. -->
     <PackageReference Include="AngleSharp" />
-    <!-- The scheduler's cron (engine design §9.6, Europe/Stockholm). -->
+    <!-- The evaluation's nightly cron (EvalScheduler, Europe/Stockholm); the engine's schedulers have theirs in Kalla.Worker.Engine. -->
     <PackageReference Include="Cronos" />
     <!-- Playwright's Node driver (the renderer's client, connectors design §8.3, is in Kalla.Worker.Connectors): referenced here too so the driver lands in the host's publish output and image next to libatomic (#927). -->
     <PackageReference Include="Microsoft.Playwright" />
@@ -19,6 +19,7 @@
     <ProjectReference Include="..\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
     <ProjectReference Include="..\Kalla.Worker.Connectors\Kalla.Worker.Connectors.csproj" />
     <ProjectReference Include="..\Kalla.Worker.Core\Kalla.Worker.Core.csproj" />
+    <ProjectReference Include="..\Kalla.Worker.Engine\Kalla.Worker.Engine.csproj" />
     <ProjectReference Include="..\Kalla.Worker.Processing\Kalla.Worker.Processing.csproj" />
     <ProjectReference Include="..\Kalla.ServiceDefaults\Kalla.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Kalla.Pipelines\Kalla.Pipelines.csproj" />
