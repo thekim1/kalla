@@ -61,7 +61,7 @@ public static class SetupEndpoints
                     && !await admin.Db.EmbeddingProfiles.AsNoTracking().AnyAsync(p => p.IsDefault && p.State == EmbeddingProfileStates.Active, ct);
                 return new Overview(collections.Count > 0, [.. setups.Where(s => !s.Done)], needsProfile, await LiveAsync(admin, ct),
                     await HealthAsync(admin, organisation.Status, models.Status, ct), await SecretExpiryAsync(admin, signIn, openWebUi, ct),
-                    DeploymentNotices(admin, configuration), await AttentionList.ComputeAsync(admin, organisation.Status, models.Status, ct));
+                    DeploymentNotices(admin, configuration), await AttentionList.ComputeAsync(admin, organisation.Status, models.Status, configuration, ct));
             })
             .RequireAuthorization(AdminPolicies.Read).WithTags("Overview").WithName("GetOverview")
             .WithSummary("Home: the caller's published assistants over the last 7 days, the runs, queue and syncs, the setup checklists not done yet, and for a platform admin whether the embedding profile is still to be created, the client secrets that expire soon and the deployment notices");

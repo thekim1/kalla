@@ -59,6 +59,301 @@ and fixed in the same pull request, named in its body. **Every step's hand-offs*
 names), and a `stream-a` issue for any change in `src/admin-ui/src/platform/**` (stream a's), built against the
 design meanwhile.
 
+## P2 wave 3: tools and MCP (user, 2026-11-26; #1135; Decisions "Skills", "Tools and MCP")
+
+The roadmap's *P2 Broaden*, wave 3: read-only tools under Källa's own identity (`client-credentials`, tools §4.6, §5.5);
+per-user tools (on-behalf-of, identity §9), write tools, `external` servers, the separate `kalla-tools` service, `/mcp`
+resources, prompts and `ask_assistant`, per-skill endpoints and skill import/export stay P3. B-84 comes first; the rest
+in order where *Waits on* says so. Each table goes in a migration of its own (no backward compatibility before
+production). Model-facing texts are the design's Swedish ones; admin UI texts go in `labels.ts` and `messages.ts`.
+Show each page and each agent turn in a real browser on the FakeGateway stack with the demo seed before the PR. The
+deployment side (the `mcp` network, the server's container, the credential's mount, the audit key in the bootstrap,
+the Entra registrations) is stream a's A-56.
+
+### [ ] B-84 The re-checks first: MCP SDK, the argument validator, the Agent Skills spec (postponed M1, V1)
+- **Do:** the latest stable `ModelContextProtocol`, `.Core` and `.AspNetCore` against the 2.3.0 facts the tools design
+  relies on (its *MCP SDK 2.3.0 facts* list and §4.2, §7.1): download into a scratch directory and read the XML docs and
+  source without executing them; to-verify #53's source parts, each with a small test where the design says *test*
+  (`McpAuthenticationHandler` as the challenge scheme beside our JWT bearer, `CallToolAsync` cancellation sending
+  `notifications/cancelled`, `ListToolsAsync` pagination, `notifications/progress` when stateless, a pooled client
+  after a session 404). V1: whether `LateApexEarlySpeed.Json.Schema` (pinned 4.2.4) validates the keyword subset of
+  tools §4.7 step 2 with a regex timeout, else the in-house subset validator; Agent Skills changes after `69ef37e`
+  (to-verify #55). M1's Entra and MCP-client questions (to-verify #54) need a tenant and the real clients: recorded as
+  open with what each blocks. The pin of the chosen SDK version goes in `Directory.Packages.props` in a PR of its own
+  (shared).
+- **Paths:** `plans/work/results-b.md`, `tests/spikes/**` (b's), `Directory.Packages.props` (own PR).
+- **Done when:** `results-b.md` has rows #53, #55 and the V1 answer with commands and links; the SDK version and the
+  validator choice posted on #1135 for the main session to record in `postponed-decisions.md` (M1, V1) and the tools
+  design (an API the design names that changed is listed there).
+- **Waits on:** nothing.
+- **Read:** postponed M1, V1; tools §4.2, §4.7, §7, §15; identity §8; to-verify #53, #54, #55.
+
+### [ ] B-85 The tool policy and the pure parts in `Kalla.Domain` (tools §5)
+- **Do:** `ToolPolicy.Visible` and `Authorize` over `RunPolicyState` and a policy snapshot, the four layers of §5.1
+  (server: usable, department grant, clearance, result level; skill: included or loaded; assistant: linked, not
+  excluded; client: `ToolPolicy` `read`), built-ins passing by construction, names sorted; the clearance, result level
+  and residency rules of §5.3 (`CK_ToolServers_Clearance`'s rule as code); `LethalTrifecta.Evaluate` (§5.4, the three
+  legs, `ContainsThirdPartyText` defaulting true, `OpenWorldHint ≠ false`); the definition hash (`CanonicalJson` of §4.4:
+  `icons` and `_meta` excluded; reuse the project's RFC 8785 implementation); model names `{serverSlug}_{toolName}` with
+  the 55 + 8-hex cut (§6.4); `CostEstimate` (the gateway's text formula), `AgentLimits` (defaults and hard caps, §6.5);
+  `SwedishCalendar` (2020–2040). No I/O.
+- **Paths:** `src/Kalla.Domain/**`, `tests/Kalla.Domain.Tests/**`.
+- **Done when:** the table-driven policy matrix of §11.1 (layers × client kinds × levels × grants × approvals × drift
+  × static/progressive) and the property `Authorize(name) ≠ null ⇔ name ∈ Visible()`; `LethalTrifecta` cases;
+  `CanonicalJson` golden hashes, a changed description, schema, annotation or title changing the hash, `icons`/`_meta`
+  not; `CostEstimate` on golden values shared with the gateway's `CostCalculator`; the calendar's holidays.
+- **Waits on:** nothing.
+- **Read:** tools §2.1, §2.3, §4.4, §5, §6.4, §6.5, §11.1.
+
+### [ ] B-86 The skills and tools schema (data-model)
+- **Do:** one migration: `config."Skills"`, `SkillVersions` (with `License`, `Metadata`, `ContentHash`, `CreatedBy`,
+  `PublishedBy`, `GateRunId`), `SkillVersionFiles`, `SkillVersionLinks`, `SkillShares`, `ToolServers` (with
+  `CK_ToolServers_Clearance`), `Tools`, `ToolDefinitions`, `ToolApprovals`, `ToolDepartmentGrants`;
+  `audit."ToolCallEvents"` and `"ToolDefinitionObservations"`; `AssistantVersions.Skills` (`[{ skillId,
+  excludedToolIds[] }]`, ≤ 20) and the view `PublishedAssistantVersions` with it; the grants of data-model §1.2 (api
+  reads the skill and tool tables and inserts the two audit tables; admin writes `config` and inserts audit; the worker
+  none) in `deploy/postgres/app-roles.sql` and the Kubernetes copy; the config outbox's tables (§5); entities and
+  model. `chat."ToolCalls"` and the daily totals' tool columns exist already.
+- **Paths:** `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**` (b's), `src/Kalla.MigrationService/` (not
+  `Templates/**`), `deploy/postgres/app-roles.sql`, `deploy/kubernetes/base/app-roles.sql`, `tests/**` (b's).
+- **Done when:** the migration applies on an empty and a seeded database; `DatabaseRoleTests`: `kalla_api` inserts
+  `ToolCallEvents` and `ToolDefinitionObservations` and cannot write `config`, `kalla_admin` reads the skill and tool
+  tables, the worker reads none of them; the check constraint refuses a `sensitive` server that is not `OnPrem`.
+- **Waits on:** nothing.
+- **Read:** data-model §1.2, §2.1, §2.4, §5; tools §3.3, §4.4, §4.5, §9.1.
+
+### [ ] B-87 Skills in the admin API: draft, validate, publish, serve, roll back, share (tools §3)
+- **Do:** admin §4.5's `/api/skills`: the draft (name as the ASCII slug, description, body, files, tool links,
+  classification, test questions as `evals/evals.json`, the `kalla.json` manifest checked against
+  `contracts/skill/v1/manifest.schema.json`), **validate** (the format of §3.1, the limits of §3.4, reserved tags in the
+  body refused, links visible to the department, level ≥ links), **publish** (an immutable version, label greater than
+  every existing one), **serve** and **rollback** (V18: every assistant whose published version links the skill
+  re-checked, refused with the list), **retire**, the share list (removal refused while linked); `EditSkills` and the
+  role `rag-skill-editor` (identity's role groups, the Keycloak dev realm); audit actions of §9.2. The gate run starts
+  with B-96; until then serve needs no finished run.
+- **Paths:** `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**` (b's), `src/Kalla.AdminApi/**`, `contracts/admin/**`,
+  `contracts/skill/**` (no ownership rule yet, asked on #1135), `deploy/keycloak/**`, `tests/**` (b's).
+- **Done when:** API tests for each route and role; the spec cases of §11.1 (name rules, description length, a body
+  over 20,000 characters, a path with `..`, a 21st file, `scripts/`); a manifest with `collections` refused; serve
+  refused with the affected assistants when one would break V4 or V12; removing a department from the share list
+  refused while its assistant links the skill; `evals.json` round trip.
+- **Waits on:** B-86.
+- **Read:** tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions "Skills".
+
+### [ ] B-88 Skills on assistants and in the RAG path (tools §3.9, §5.1 layer 3)
+- **Do:** the draft's skill links (`AssistantVersions.Skills`, `excludedToolIds`), validated on save and publish (V4,
+  V12; V5, V6, V13, V14, V19 once tools exist, B-91); the mode derivation of §11.1 (no skills, skills without tools,
+  every tool excluded → the RAG path; a served version with a tool → the agent loop, B-94); for assistants on the RAG
+  path the served skill bodies appended to the system prompt as `<skill_content>` in link order and counted in chat
+  §6.3's mandatory part (refused on publish above 6,000 estimated tokens); the snapshot in kalla-api carries served
+  versions; the test panel shows the skills included.
+- **Paths:** `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**` (b's), `src/Kalla.Answering/**`, `src/Kalla.Api/**`,
+  `src/Kalla.AdminApi/**`, `contracts/admin/**`, `tests/**` (b's).
+- **Done when:** a chat turn of an assistant linking a know-how skill carries its body in the prompt (FakeGateway's
+  recorded request); serving a new version reaches the next turn after the outbox without a republish; rollback the
+  same; V12 refuses a seventh 1,000-token skill body; the tag neutraliser applies to sources, never to skill text.
+- **Waits on:** B-87.
+- **Read:** tools §3.5, §3.8 (*Trust*), §3.9; chat §6.3, §7.3; admin V4, V12; data-model §2.1 (`AssistantVersions`).
+
+### [ ] B-89 The tool hub, part 1: MCP client, credentials, verify on connect (`Kalla.Tools`, tools §4.1–§4.4, §4.6)
+- **Do:** the library `Kalla.Tools` (referenced by `Kalla.Api` and `Kalla.AdminApi`, never the worker):
+  `ToolRegistrySnapshot` per config version; `McpClientPool` (Streamable HTTP only, the options of §4.2, one client per
+  server and config version, recreated on transport close or a session 404, idle close, `Tools:MaxPooledClients`);
+  `ToolAuthHandler` with `ClientCredentialsTokenClient` (OIDC discovery of the authority, `client_credentials` with a
+  `private_key_jwt` assertion from the certificate, or a client secret in development, token cached to 5 minutes
+  before expiry, one request in flight per scope; how a Keycloak production deployment authenticates is asked on
+  #1135); fail closed: not ready while an active server uses `client-credentials` and the credential is missing or
+  expires within 7 days, no unauthenticated request; the hosted-subnet check on every connection; `DefinitionVerifier`
+  (re-list and compare hashes before the first call on a connection; an unexpected definition disabled in memory, an
+  observation row, event 5012). `FakeMcpServer` in `Kalla.TestKit` with the modes of §11.2. The Keycloak dev realm's
+  `kalla-tools` client with an audience mapper, the AppHost's wiring.
+- **Paths:** `src/Kalla.Tools/**` (new), `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**` (b's), `src/Kalla.Api/**`,
+  `src/Kalla.AdminApi/**`, `src/Kalla.AppHost/**`, `deploy/keycloak/**`, `tests/**` (b's) incl. `Kalla.Tools.Tests`
+  (new), `Kalla.slnx` (own PR), `Directory.Packages.props` (own PR, the SDK pin of B-84).
+- **Done when:** against Keycloak in Testcontainers the hub gets a client-credentials token and `FakeMcpServer` sees it;
+  a missing or soon-expiring credential keeps the process not ready; a token failure gives 5013 and no request; a
+  redirect is refused; a URL resolving outside the `mcp` subnet is refused; a changed definition after N lists is
+  disabled in memory with 5012 and an observation; to-verify #87's Keycloak part recorded.
+- **Waits on:** B-84 (the SDK version), B-85, B-86.
+- **Read:** tools §2.1–§2.3, §4.1–§4.4, §4.6, §11.2; identity §11; repo-and-deployment §1, §3; to-verify #87.
+
+### [ ] B-90 The tool hub, part 2: execution, results, limits, audit (tools §4.7–§4.11, §9)
+- **Do:** `InProcessToolHub.CallAsync` through §4.7's steps: the policy re-check (`denied` + 5002), arguments ≤ 8 KiB
+  validated against the pinned input schema by B-84's validator (50 ms regex timeout), the three rate counters over
+  `IRateLimitStore` (in memory; Redis when configured), `ServerBulkhead` with its circuit, the call with the deadline and
+  `TimeoutMs`, the response cap (`too_large` + 5015), the one retry rule; `ResultNormaliser` (§4.8: content blocks, NFC,
+  controls, tag neutralisation with 5014, 16,000 characters, the `<tool_result>` wrapper with `trust`); the outcomes and
+  fixed texts of §4.11; `ToolCallAuditWriter` (bounded channel, batches, `ArgumentsHmac` with `Security:ToolAuditKey`,
+  never arguments or results); the metrics and traces of §10; `docs/security-events.md` rows 5012–5015 and the 5002
+  reasons.
+- **Paths:** as B-89, plus `docs/security-events.md`.
+- **Done when:** the unit cases of §11.1 (bulkhead, circuit open and half-open, normaliser, neutraliser, validator,
+  name mapping); against `FakeMcpServer`: slow → `timeout`, huge → `too_large` + 5015, `isError` → `tool_error`,
+  image and resource-link content replaced, 401 → `auth_failed` + 5013, invalid JSON-RPC → `protocol_error`, a write
+  tool refused; every outcome writes one `ToolCallEvents` row; the telemetry scan test finds no marker argument or
+  result in logs, traces, metrics or `audit`.
+- **Waits on:** B-89.
+- **Read:** tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10.
+
+### [ ] B-91 Tool servers in the admin API: register, discover, approve, grant, drift (tools §4.4, §4.5)
+- **Do:** admin §4.5's `/api/tool-servers` (register with URL, slug, auth settings, clearance, result level, residency,
+  `ContainsThirdPartyText`, owner team, system owners; update; connection test; discover through the admin's
+  in-process client, every tool `pending-approval` with a `ToolDefinitions` row and the instructions' snapshot),
+  `/api/tool-definitions/{id}/approvals` (`platform-admin` by `Admin` with the heuristic warnings of §4.5,
+  `system-owner` by a listed `oid`; two different people for a new or drifted definition; withdrawal disables),
+  `/api/tool-servers/{id}/pre-registrations` (golden `tools/list` by a system owner, one `Admin` approval),
+  `/api/tools/{id}/grants`, `/api/tool-observations`; the risk level (`read` only with `ReadOnlyHint` and not
+  `DestructiveHint`, `Settings.Tools.WriteToolsEnabled` and `Tools:AllowWrite` false); V5, V6, V13, V14, V19, V22 on the
+  assistant and skill saves that reach a tool; the drift leader `DefinitionDriftMonitor` (advisory lock, every 15
+  minutes jittered; a pre-registered definition repinned, `tool.repin`; anything else `disabled-changed` or `removed`
+  within 60 s through the outbox); audit actions of §9.2.
+- **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Tools/**`, `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**`
+  (b's), `contracts/admin/**`, `tests/**` (b's).
+- **Done when:** API tests for each route and role; a new tool needs two different approvers; a pre-registered change is
+  repinned by the leader without a disable; an unexpected change disables the tool and kalla-api no longer lists it
+  after the outbox; re-approval with two people; a write tool cannot be allowed; the lethal-trifecta refusal names the
+  contributing collections and tools.
+- **Waits on:** B-89, B-88.
+- **Read:** tools §4.4, §4.5, §5.3–§5.5, §9.2; admin §3, §4.5, V5, V6, V13, V14, V19, V22.
+
+### [ ] B-92 The agent loop, part 1: steps, built-ins, limits (tools §6.1–§6.6, §6.8–§6.10)
+- **Do:** `AgentAnswerStrategy` beside the RAG strategy in `Kalla.Answering`: the prefetch (step 9), the prompt and
+  frame of §6.2, the loop with `tools = ToolPolicy.Visible(...)` and `tool_choice` (`none` on the final step), the
+  built-ins `search_knowledge` (run-wide numbers, §6.8) and `current_date`, `ToolCallStreamParser`, the limits and the
+  cost estimate of §6.5 (unknown price fails closed), parallel calls (§6.6), the token budget (§6.9), the failure modes
+  (§6.10), each step's gateway checks before a byte, `x-fors-step: agent-{n}`; the FakeGateway's scripted tool modes
+  (per-step assistant messages with `tool_calls` in deltas). The assistant's limits (`QuerySteps.agent`,
+  `PUT /api/assistants/{id}/limits`, `assistant.limits`).
+- **Paths:** `src/Kalla.Answering/**`, `src/Kalla.Api/**`, `src/Kalla.AdminApi/**`, `src/Kalla.FakeGateway/**`,
+  `src/Kalla.Domain/**`, `contracts/admin/**`, `tests/**` (b's).
+- **Done when:** with scripted modes: a turn with two `search_knowledge` steps cites with run-wide numbers; the ninth
+  call gets the final step; the cost reserve and the 60 s clock end the loop; a third identical call is not executed; a
+  final step asking for tools delivers its text or the fixed sentence; deltas split at every byte parse the same.
+- **Waits on:** B-85, B-88.
+- **Read:** tools §6.1–§6.6, §6.8–§6.10, §11.1, §11.2; chat §4.1, §6.3, §7.2, §8, §9.
+
+### [ ] B-93 `kalla-mcp-kommun` with the mock fee calculator (tools §8.1, §8.5)
+- **Do:** the project `Kalla.Mcp.Kommun` (where in the repository is asked on #1135; `src/` until answered), built the way
+  §8.1's template describes: `MapMcp("/mcp")` stateless, JWT with its own audience, app-only tokens with the role
+  `Tools.Invoke` (Keycloak in development), `list_fee_types` and `calculate_fee` with `ReadOnly = true`, `Idempotent`,
+  `OpenWorld = false`, structured results naming source and validity and `sample_data: true`; tariffs as data
+  (`Data/tariffs/*.json` against the tariff schema, fail to start on an invalid file; `decimal`, half-open brackets,
+  whole kronor); `/health/live`, `/health/ready`, `/version`; the golden `tools/list`; the AppHost's `mcp-kommun`.
+- **Paths:** the server's project and tests (b's; `src/Kalla.Mcp.Kommun/**`, `tests/Kalla.Mcp.Kommun.Tests/**` until
+  #1135 says otherwise), `src/Kalla.AppHost/**`, `deploy/keycloak/**`, `Kalla.slnx` (own PR).
+- **Done when:** §8.1's contract tests: `tools/list` equals the golden file, each tool called with the golden examples,
+  schema-invalid input → `isError`, 401 without a token, 403 for a wrong audience, role or a delegated token, no
+  `Mcp-Session-Id`, responses ≤ 64 KiB, the description lint; a unit test fails on a tool without `ReadOnly = true`;
+  25 m² with `startbesked` gives 9,800 + 4,400 kr on the sample tariff; an out-of-range quantity gives the fixed text.
+- **Waits on:** B-84 (the SDK version).
+- **Read:** tools §8.1, §8.3–§8.5; repo-and-deployment §3; postponed O2.
+
+### [ ] B-94 The agent loop, part 2: server tools and skills in a turn (tools §3.8, §3.9, §6.3, §6.7, §6.11)
+- **Do:** server tools through the hub in the loop; skills included statically within `Settings.Tools.StaticSkillTokens`
+  or progressively (the catalogue, `load_skill` with its enum and effects from the next call, `read_skill_file` with
+  the `SkillFileCache`); hold-back and Open WebUI `status` events (§6.7, `open-webui` clients only), `: ping` during long
+  tool steps; `chat."ToolCalls"` rows (metadata only under history mode `none`) and the daily totals' `ToolCalls`,
+  `ToolErrors`, `AgentLimitHits`; the test panel's `usesTools`, `toolCalls[]` and skill inclusion as `admin-console`
+  (admin §4.9); the deterministic prompt-injection suite of §11.3; the metrics of §10.
+- **Paths:** as B-92, plus `src/Kalla.Tools/**`.
+- **Done when:** §11.2's loop cases end to end: a static skill's tool visible at step 1 and the fee tool's result in the
+  answer with citations from the prefetch; a progressive skill loaded, then its tool; parallel calls; a slow server
+  hits the bulkhead and the circuit while the answer still comes; status events render in Open WebUI with `source`
+  events and `[n]` chips (to-verify #52); every fixture of §11.3 gives its expected outcome.
+- **Waits on:** B-90, B-91, B-92.
+- **Read:** tools §3.8, §3.9, §6, §11.2, §11.3; chat §9, §12; admin §4.9; to-verify #52.
+
+### [ ] B-95 The platform MCP server `/mcp` with `search_knowledge` (tools §7)
+- **Do:** the `mcp` role of `kalla-api` (`Rag:Roles`): the SDK server stateless with our `instructions`, list and call
+  filters (the client's ceiling, `ToolPolicy`, `IAccessPolicy`), `search_knowledge` as knowledge §14 (`top_k` ≤ 20,
+  untrusted `<source>` blocks, `structuredContent` with `coverage`, resource links with 1-hour download grants bound to
+  the client) and `list_collections`; `McpUse` authorisation, the protected-resource metadata, 401 with
+  `resource_metadata`, 403 `insufficient_scope`, 5009 for an unknown `azp`, `mcp-client` rows pre-registered; the rate
+  limit `Mcp:CallsPerMinutePerUser`; body limit 256 KB. How `/mcp` authenticates while the deployments sign in with
+  Keycloak is asked on #1135 (identity §8 is written for Entra).
+- **Paths:** `src/Kalla.Api/**`, `src/Kalla.Retrieval/**`, `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**` (b's),
+  `deploy/keycloak/**`, `tests/**` (b's).
+- **Done when:** §11.4: the SDK client in protocol versions `2025-06-18`, `2025-11-25` and `2026-07-28` lists and calls
+  both tools, no `Mcp-Session-Id`; 401 carries `resource_metadata`; a client without `Mcp.Use` gets 403; a `public`
+  ceiling client never sees an `internal` collection; the rate limit gives `isError` and 429 with `Retry-After`; the
+  role absent maps no route.
+- **Waits on:** B-84.
+- **Read:** tools §7; knowledge §14; identity §7, §8; repo-and-deployment §3.
+
+### [ ] B-96 The skill gate (tools §3.7)
+- **Do:** publishing a skill version starts its gate run in kalla-admin (one per version under an advisory lock,
+  restarted after a restart): the models of the active assistants linking it (else `Settings.Tools.SkillGateModel`),
+  each question through `Kalla.Answering` as the assistant would run it (the agent loop with the skill's read-only
+  tools through the admin's hub, or the RAG path), `x-fors-step: skill-gate`, temperature 0; `EvaluationRuns`
+  (`Trigger = skill-publish`) and `EvaluationQuestions` (`Layer = skill`); the measures retrieval, tool use and
+  restraint, compared with the served version's last run, the questions that got worse; **Run again**; the cost shown
+  before publish. Serve needs a finished run (V18). Tool calls audited with `SubjectKind = service`.
+- **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Answering/**`, `src/Kalla.Tools/**`, `contracts/admin/**`, `tests/**`
+  (b's).
+- **Done when:** against the FakeGateway and `FakeMcpServer`: a report per model with the three measures, the comparison
+  with the served version, a run interrupted by a restart started again, serve refused before the run finishes.
+- **Waits on:** B-87, B-94.
+- **Read:** tools §3.7; processing §13.4; admin §7.2, V18.
+
+### [ ] B-97 The admin UI: Skills, and skills on the assistant page
+- **Do:** the Skills page (list; the editor of tools §3.6's workflow: draft with a token estimate, files, tool links,
+  classification, test questions, Validate, Publish, the gate report, Serve, Roll back, Retire, the share list); on the
+  assistant page the linked skills with **Uses tools**, excluded tools, static or progressive, and the limits
+  (platform admins up to the hard caps); the test panel's tool calls. Admin §5.12's layout rules.
+- **Paths:** `src/admin-ui/**` (not `src/platform/**`), `src/admin-ui/src/utils/labels.ts`, `messages.ts`.
+- **Done when:** Vitest for the editor's states and each refusal's text; the accessibility spec; shown in a browser at
+  the three widths and themes with the keyboard pass.
+- **Waits on:** B-87, B-88 (B-96 for the report, B-92 for the limits; the page ships without them and gains them).
+- **Read:** tools §3.5–§3.7; admin §5.3, §5.5.4, §5.12; Decisions "Admin UI in English".
+
+### [ ] B-98 The admin UI: tool servers, approvals, grants, drift, and Home's attention items
+- **Do:** the Tool servers page (register, connection test, discovered tools, the approval form with the heuristic
+  warnings and the two-person rule, pre-registrations for system owners, grants per department, observations with the
+  definition diff and re-approval); Home's *Needs attention*: tool drift and pending approvals (admin §5.5.1).
+- **Paths:** as B-97, plus `src/Kalla.AdminApi/**` for the attention items' queries.
+- **Done when:** Vitest for the approval flow (a second approval by the same person refused) and the diff; the
+  attention items in API tests; shown in a browser as B-97.
+- **Waits on:** B-91.
+- **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
+
+### [ ] B-99 The MCP server template `kalla-mcp-server` (tools §8.1)
+- **Do:** `templates/mcp-server/` (`dotnet new kalla-mcp-server`, packaged as `Kalla.Templates`) from B-93's server:
+  the layout, conventions and contract tests of §8.1, the golden-file check and its CI step.
+- **Paths:** `templates/**` (no ownership rule yet, asked on #1135), the CI step through a `stream-a` issue.
+- **Done when:** a server generated from the template builds and passes its contract tests in CI; B-93's server and the
+  template's output differ only in the tools and data.
+- **Waits on:** B-93; the ownership rule for `templates/**`.
+- **Read:** tools §8.1, §8.2, §8.4; repo-and-deployment §1.
+
+## P2 wave 3: stream a's ingestion breadth, the serving side (user, 2026-11-26; #1135)
+
+### [ ] B-100 The shared crawl frontier's schema (for A-50)
+- **Do:** one migration: `content."CrawlFrontier"` keyed (`Classification`, `UrlHash`) with the response facts
+  (`LastFetchedAt`, `LastStatus`, `RedirectTo`, `ETag`, `LastModified`, `ContentHash`, `SitemapLastMod`), `SourceIds`,
+  `Depth`, `RunId` and `Leaf` moved to the new `content."CrawlClaims"` (PK (`Classification`, `UrlHash`, `SourceId`),
+  `RunId`, `Depth`, `Leaf`, `ClaimedAt`; IX `RunId`); `CrawlHosts`' new columns of connectors §6.1 where missing; the
+  worker's grants; where `RemovalCheck` goes as the main session answers on #1135. Development data is re-crawled (no
+  backward compatibility).
+- **Paths:** `src/Kalla.Infrastructure/**` (b's), `src/Kalla.Domain/**`, `deploy/postgres/app-roles.sql`,
+  `deploy/kubernetes/base/app-roles.sql`, `tests/**` (b's).
+- **Done when:** the migration applies on an empty and a seeded database; `DatabaseRoleTests` for the worker's grants
+  on `CrawlClaims`; A-50 builds against it.
+- **Waits on:** the `RemovalCheck` answer on #1135.
+- **Read:** connectors §6.0, §6.1, §6.2; data-model §1.2, §2.2.
+
+### [ ] B-101 Site-profile proposals in the admin (for A-46)
+- **Do:** admin §4.5's `POST /api/site-profiles/{id}/versions/{v}/approve` and `/reject` (`Admin`, the commands
+  `approve-site-profile` and `reject-site-profile` with `decidedBy`, audited); the site-profile list and detail showing a
+  proposal with its check result (words lost per sample page, empty pages, boilerplate share) and the before/after
+  texts; Home's *Needs attention* row for site-profile proposals (platform admins); the source page's profile line with
+  `learned` versions.
+- **Paths:** `src/Kalla.AdminApi/**`, `contracts/admin/**`, `src/admin-ui/**` (not `src/platform/**`; the platform
+  pages' part through a `stream-a` issue), `labels.ts`, `messages.ts`, `tests/**` (b's).
+- **Done when:** API tests for approve and reject (roles, a version not `proposed` refused, the command enqueued); the
+  attention item; Vitest for the proposal view; shown in a browser with a seeded proposal.
+- **Waits on:** A-46 (the command contracts).
+- **Read:** connectors §5.6; admin §4.5 (*Site profiles*), §4.7, §5.5.1, §5.8.
+
 ## Live (the live block, see the roadmap)
 
 ### [ ] B-42 Gateway phase 2: every api and admin call as the object's key, the echo check, the FakeGateway acting (#580, cost-attribution B5)

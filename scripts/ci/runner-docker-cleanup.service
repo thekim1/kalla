@@ -1,0 +1,10 @@
+# The runner host's Docker clean-up (#1140; docs/ci-runner.md, "Docker's address pools"). Installed with sudo into
+# /etc/systemd/system, beside /usr/local/sbin/runner-docker-cleanup.sh; started by runner-docker-cleanup.timer.
+[Unit]
+Description=Remove old CI leftovers from the runner host's Docker daemon
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/runner-docker-cleanup.sh

@@ -1,10 +1,9 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.11.0`** (2026-11-25 00:19 UTC, tag at `a3076ed4`, on Fors `v0.13.0`): the admin UI reworked (the UX pass
-B-74 to B-82), B-64, and session 57's six items. **`main` has unreleased code since the tag:** P2 wave 2 (B-67 to
-B-69), B-65, B-71, all of #1101's Compose work (D1 to D8), #1084's faster CI (R1 to R7), the operator docs and the
-review follow-ups (*State*); **0.12.0 has the user's go-ahead** (#1136). The user's VM was upgraded by `thekim1`
+release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`): P2 wave 2, B-64, B-65, B-71, all of #1101's
+Compose host layout (D1 to D8), #1084's release gate and faster CI, and #1106's empty-answer retry. **On `main` since:**
+only the main session's design text (#1133) and this file's previous version. The user's VM was upgraded by `thekim1`
 (#920). Three machines have worked on it: `~/research/rag` (the user's, sessions 49 to 55 and 57),
 `~/git/ume-rag-platform` (the user's WSL machine, session 56, which ran beside session 57 until 2026-11-24) and
 `thekim1`'s (stream b, stream a, the releases, and a coordinating session that writes proposals). Several sessions post
@@ -30,7 +29,7 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
    `plans/archive/work/`), results in `results-a.md`, `results-b.md` and `results-main.md`.
 5. The design for the area at hand (map in `plans/README.md`). History is in `plans/archive/` and doesn't bind.
 
-## Start here (session 62)
+## Start here (session 63)
 
 **What does not travel between machines:**
 - **Claude Code's own memory stays on the machine it was written on.** Everything that binds is in
@@ -70,45 +69,51 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Open when this was written** (2026-11-27, morning): the main session's #1133 (the user's answers of 2026-11-26,
-**approval needed**) and this file's pull request; Dependabot's #958. The *Protect main* ruleset is fixed (#1122,
-`changes, ownership, doc-refs` required, no `evaluation-smoke`), so approved pull requests merge normally again.
-`thekim1` merges its own with `--admin`, often within the hour; **review only open pull requests** (handbook, *How we
-work*). In order:
+**Open when this was written** (2026-11-29, evening): six of `thekim1`'s pull requests, all open (review them while
+they are; `thekim1` merges its own with `--admin`): **#1143** (wave 3 queued: A-44 to A-56, B-84 to B-101), **#1145,
+#1146, #1148** (#511's worker split, steps 1 to 3), **#1144** (the backup items, #1134), **#1142** (the runner host's
+cleanup, #1140); Dependabot's #958. Approved pull requests merge normally again since the ruleset fix (#1122). In order:
 
-1. **#1133** (approve, then merge): P2 wave 3; the empty answer retried then `unavailable` (chat §6.3, #1106); the
-   backup attention items (admin §5.5.1); #1101's two accepted deviations in Decisions "Compose host layout and
-   upgrades" (secrets and certificates stay in volumes; the odd-host test upgrades from the previous release).
-2. **Release 0.12.0, go-ahead given (#1136, `thekim1`):** the preparation pull request (review it while it is open:
-   the fold, `CHANGELOG.md`, the upgrade guide's 0.12.0 section **with the Compose state-directory move to
-   `/etc/kalla` as an operator step**, `docs/portainer.md`'s version, `to-v0.12.0.md`, the roadmap's table), its
-   squash merge, then the dry run **on `main`** with `e2e=true` (runners idle; the last `e2e.yml` run was 2026-11-23),
-   the tag on **that same commit**, the pin pull request. The tag run's gate should skip verify and parser and name the
-   dry run; its time goes on #1084 against the 11.3-minute target.
-3. **P2 wave 3 (#1135):** each stream writes its queue items from the designs and posts the list there. Stream b:
-   Tools and MCP (tools design §3 to §8, read-only, `client-credentials`; M1 and V1's re-checks first). Stream a:
-   Ingestion breadth (#511's worker split first, then site-profile learning, e-mail and archives, the shared frontier,
-   effect-tag publish plans). Answer design questions there; review the first pull requests of each while open.
-4. **Stream b's decided items:** #1106 (the empty answer: one retry with the full limit and the lowest reasoning
-   effort, then `unavailable`, three test cases) and #1134 (the backup items; the admin's read path to the backup
-   status is a question for stream a on that issue). Flaky: #1115.
-5. **Fors #143** (`upgrade-to-0.12.sh` reading the deployment as Källa's `deploy/upgrade/lib.sh` does): the gateway's.
-6. **The NVDA pass** can start (`plans/work/nvda-pass.md`, rewritten in #1061); the user's team runs it.
-7. **Not queued yet, decide and queue** (design is on `main`): **the chat stage metrics of chat §17**
-   (`rag.chat.stage.duration`, `rag.chat.ttft`, `rag.chat.overhead`, marked not built), and **a filter for files not
-   scanned for malware** in the file list (the row mark is gone since #1027).
-8. **B-83's hand-off, stream a's:** `e2e.yml` runs only the `pilot` and `accessibility` projects; the `upload` project
-   runs by hand. Add it to the workflow, or decide it stays by hand.
-9. **A paused upload source** (said on #1024): `POST /api/upload-batches/{id}/commit` still takes a batch for a paused
-   one, whose sync job the worker drops; refusing it with `source_paused` is open.
-10. **#1084:** P7 (the parser-image ordering) is to be measured once on a parser pull request; drop it from the record
-    if it saves under half a minute.
-11. **#958, the parser's bumps:** `LICENSES.md` regenerated on the branch; stream a's. Try `opencv-python-headless`
-    5.1.0.95; it may retire the FFmpeg exceptions before 2026-12-17.
-12. **Docs still open, stream a's:** #993 (stale facts), #995 (the rest after #1100).
-13. **#925's steps 2 to 4** (personal-data verdicts, *reject*, the false-positive summary): `thekim1`'s session's.
-14. **Repository variables:** `vars.KALLA_TEST_HOST_RUNNER`, `vars.KALLA_TEST_HOST_DEPLOY_ENV`, `vars.KALLA_R1_*`
-    and `secrets.KALLA_R1_API_KEY` don't exist; asked on #905 (2026-11-21), no answer yet.
+1. **Answer #1135's twelve design questions** (comment "Design gaps found while queueing wave 3"; items that wait on
+   an answer say so in #1143). Each goes into the design document named; the ones that are the user's go to the user
+   as four alternatives with a recommendation:
+   - **Tools and MCP:** (1) `kalla-tools`' credential and the hosted server's token check on a **Keycloak** deployment
+     (tools §4.6, §8.1 are written for Entra; blocks B-89's production path and A-56); (2) whether `/mcp` is built
+     against Keycloak now or held until Entra (identity §8; blocks B-95); (3) re-dating M1's open questions to "before
+     `/mcp` is offered to an external client on Entra" (`postponed-decisions.md`); (4) where `kalla-mcp-kommun` and
+     the template live (tools §8.1's own repository vs repo-and-deployment §1, §3 in this repo) and map lines for
+     `templates/**` and `contracts/skill/**`; (5) tools §6.4's stale Data API text (`SupportsTools` comes from the
+     gateway's facts since 0.5.0).
+   - **Ingestion breadth:** (6) e-mail child documents (identity, parent link, deletion, the parser contract,
+     attachment limits, recursion; nothing binding holds it today); (7) archives and macro-enabled Office: refuse,
+     unpack as children, or text only (the user's call); (8) where `RemovalCheck` lives in P2's shared frontier
+     (`CrawlClaims`?); (9) whether SmartReader is still wanted once learning gives every host a profile (to-verify
+     #31); (10) the renderer's per-page burst and cross-run asset cache (A-13) against connectors §8.3; (11) the
+     grouped publish plan in the admin (engine §12.2 vs admin §4.7).
+   - **Register:** (12) Decisions "P2 starts before go-live" doesn't name wave 3.
+2. **Review the open pull requests:**
+   - **#1143**, the wave 3 queue, against the designs (paths against `.github/stream-ownership.txt`, waits-on,
+     done-when). It edits both queues from one branch; the user waived the ownership split for #1135, so a red
+     ownership check for that reason is expected.
+   - **#1145, #1146, #1148**, #511's split (A-44; the plan is on #511): same process, no behaviour change, the
+     dependency direction (Core at the bottom), `egress internal` for the connectors, the test projects.
+   - **#1144**, the backup items, against admin §5.5.1 and #1134 (platform admins only; the stale-status item; the
+     admin's read path to `backup.prom`).
+   - **#1142**, the runner cleanup, against #1140 (age filters so the other runner's job is left alone; the boot-test
+     stacks always taken down).
+3. **#1084's timing:** 0.12.0's tag run took 15.0 min against the 11.3-minute target; it was the first with an empty
+   registry cache. Look at the next tag run's `build` steps; P7 is still to be measured once on a parser pull request.
+4. **#1147 (stream a):** the renderer spike doesn't restore (NU1605, Playwright 1.64.1 against the worker's 1.65.1).
+5. **Fors #143** (`upgrade-to-0.12.sh` reading the deployment): the gateway's.
+6. **The NVDA pass** can run on 0.12.0 (`plans/work/nvda-pass.md`); the user's team.
+7. **Not queued yet, decide and queue:** the chat stage metrics of chat §17 (`rag.chat.stage.duration`,
+   `rag.chat.ttft`, `rag.chat.overhead`) and a filter for files not scanned for malware in the file list.
+8. **B-83's hand-off, stream a's:** `e2e.yml` runs only `pilot` and `accessibility`; the `upload` project by hand.
+9. **A paused upload source** (#1024): `POST /api/upload-batches/{id}/commit` still takes a batch for a paused one.
+10. **#958, the parser's bumps:** `LICENSES.md` regenerated on the branch; try `opencv-python-headless` 5.1.0.95
+    before the FFmpeg exceptions expire on 2026-12-17.
+11. **Docs still open, stream a's:** #993, #995. **Flaky:** #1115, #781.
+12. **#925's steps 2 to 4:** `thekim1`'s session's. **Repository variables** (#905): no answer yet.
 
 ### Waiting on the user
 
@@ -160,7 +165,7 @@ work*). In order:
   content (#884), so a test that queues a command for a deleted source can lose its lease (#897).
 - **The demo seed's slug in a test:** `openwebui.spec.ts` leaves out the assistant named `demo-assistent` (#882).
 
-## What session 60 did (2026-11-25 to 27)
+## What session 60 did (2026-11-25 to 29)
 
 On `~/research/rag`.
 
@@ -188,6 +193,10 @@ On `~/research/rag`.
 - **The user's answers of 2026-11-26** (four questions, the recommended option each): wave 3 tools plus ingestion,
   0.12.0 now, the empty answer retried then `unavailable`, the backup attention items (#1133, #1134, #1135, #1136).
 - **The user's working rule from then on:** no reviews of merged pull requests (handbook, *How we work*).
+- **2026-11-27 to 29:** #1133 (the answers' design text) and #1137 (this file) merged on the user's word; #1136
+  closed. 0.12.0 was released by `thekim1` by the new steps: the first dry run failed on the runner host (Docker's
+  address pools full, #1140; the user cleaned the host), the second was green in 33 min, the tag run's gate reused it
+  and took 15.0 min.
 
 ## What session 59 did (2026-11-24 and 25)
 
@@ -330,25 +339,20 @@ On `~/research/rag` (the user's machine), as the main session, while `thekim1`'s
 
 ## State
 
-- **Release:** `v0.11.0` published 2026-11-25 00:19 UTC (tag at `a3076ed4`, on Fors `v0.13.0`; the Portainer stack
-  is pinned to its images since #1070). `v0.9.x` and later are `ghcr.io/thekim1/kalla/*`, public, Apache-2.0.
-  `v0.8.0` and earlier are Ume.Rag (`ghcr.io/thekim1/ume-rag/*`, EUPL-1.2).
+- **Release:** `v0.12.0` published 2026-11-28 (tag at `9c42b1da`, on Fors `v0.14.0`; the Portainer stack pinned to
+  its images since #1141). `v0.9.x` and later are `ghcr.io/thekim1/kalla/*`, public, Apache-2.0. `v0.8.0` and earlier
+  are Ume.Rag (`ghcr.io/thekim1/ume-rag/*`, EUPL-1.2).
 - **Audit:** green on 2026-11-24 (run 45419469305); #1009 closed. The dated exceptions are in *Watch*.
 - **What a deployer types in Portainer:** 1 value since 0.7.0 (`FORS_DOMAIN`, no secret).
-- **On `main`, unreleased:** P2 wave 2 (B-67 the drawn Map, B-68 unused assistants with *Archive*/*Keep*, B-69 the
-  evaluation trend chart), B-65 (the topic preview and form), B-71 (the admin's next run from the worker's rule),
-  host-first topic rules and *Pending removal* (#1087), all of #1101 for Compose hosts (`deploy/doctor.sh`, the
-  upgrade page, the units from `/etc/kalla/host.env`, `deploy/upgrade/lib.sh`, `compose.host-paths.yaml` and
-  `--data-root`, the env file and the gateway's CA in `/etc/kalla`, the odd-host upgrade in the dry run), #1084's
-  release gate, registry cache, parallel builds and boot tests and one guard job, the shared components copied back
-  from Fors (#1123), the operator docs and the review follow-ups. Migrations: `Assistants.UnusedKeptUntil` (B-68).
-- **Queues:** stream a: the live block (A-L1 to A-L10), A-34 and A-35 with only their live checks open, #993, #995,
-  and wave 3's Ingestion breadth once queued (#1135). Stream b: #1106, #1134, #1115, and wave 3's Tools and MCP once
-  queued; B-42 to B-46 wait on live checks, the B-L items on the gold set. Main: M-4.
-- **Open issues that matter:** #1136 (0.12.0), #1135 (wave 3), #1134 and #1106 (stream b, decided), #1084 (P7 and
-  the timing left), #1115 and #781 (flaky), #993, #995 (docs), #511 (the worker split, wave 3's first step), #333,
-  #100 (the grading script for the go-live gate), #48. In Fors: #143 (the upgrade script), proposals #108 and #109,
-  #99, #91, a flaky test #124.
+- **On `main`, unreleased:** design text only (#1133: wave 3, the empty-answer rule, the backup items, #1101's
+  accepted deviations).
+- **Queues:** wave 3 is being queued in #1143: stream a A-44 (#511's split, *Taken*, #1145/#1146/#1148 open) to A-56
+  (A-56 is the deploy side of stream b's tools); stream b B-84 (the M1/V1 re-checks, first) to B-101; #1144 for
+  #1134. Stream a also has the live block (A-L1 to A-L10), A-34 and A-35's live checks, #993, #995, #1140, #1147.
+  Stream b: B-42 to B-46 wait on live checks, the B-L items on the gold set. Main: M-4 and #1135's questions.
+- **Open issues that matter:** #1135 (wave 3 and its twelve questions), #511 (the split, in progress), #1134, #1140,
+  #1147, #1084 (the timing, P7), #1115 and #781 (flaky), #993, #995 (docs), #333, #100 (the grading script for the
+  go-live gate), #48. In Fors: #143 (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
 - **Dependabot works:** grouped pull requests; `.github/dependabot.yml`'s header lists where a pin is repeated.
   Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
 - **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone on `main`, no worktrees
