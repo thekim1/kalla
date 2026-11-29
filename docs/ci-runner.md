@@ -49,6 +49,14 @@ the browser ("The server cannot be reached") although the same commit passed alo
   job; give any new tool of that kind a `TMPDIR` under `$RUNNER_TEMP` too. If a release job dies hard, check the host
   for `syft scan` processes and `stereoscope-*` directories (`/usr/local/sbin/runner-cleanup.sh` prunes old ones).
 - `gh pr checks --watch` right after a push returns at once with "no checks reported": wait about 30 s first.
+- **Docker's address pools:** both runners share one Docker daemon, and its default address pools hold about 31
+  networks. A release's `build` uses about ten at once, `verify.yml`'s backend (Testcontainers) a few more. A cancelled or
+  hard-killed job leaves its stacks and networks behind (it skips the scripts' `trap ... down -v`), and once the pools
+  are used up a new network fails with `all predefined address pools have been fully subnetted` (#1140). Three things
+  clean up: the runner-docker-cleanup timer on the host (below); `release.yml`'s `build` and `verify.yml`'s `backend`
+  prune unused networks older than 2 hours when they start; and `release.yml` runs `down -v` of its boot tests' projects
+  (`kalla-smoke`, `kalla-portainer-boot`, `kalla-portainer-upgrade`, `kalla-odd`) in an `if: always()` step. Check the
+  host with `docker network ls | wc -l` (a handful when idle; near 31 is trouble) and `docker ps -a`.
 - **Fixed test subnets:** the renderer image test uses `10.214.0.0/24` and `10.214.1.0/24`, the worker's renderer
   container test in `verify.yml` `10.215.0.0/24`. Both runners share one Docker daemon, so two renderer jobs at once can
   collide.
@@ -66,6 +74,40 @@ sudo usermod -aG docker "$RUNNER_USER"        # the user the runner services run
 
 Docker must use cgroup v2 with the systemd driver, as on the test host:
 `docker info --format 'driver={{.CgroupDriver}} version={{.CgroupVersion}}'` prints `driver=systemd version=2`.
+
+## Docker clean-up timer (once, with sudo)
+
+`scripts/ci/runner-docker-cleanup.sh` removes what jobs left on the daemon, by age, so a job running on the other
+runner is never touched: unused networks older than 2 hours, stopped containers older than 6 hours, Testcontainers'
+containers older than 6 hours, and the test stacks' Compose projects (`kalla-*`, `fors-*`) whose newest container,
+volume or network is older than 6 hours (`docker compose -p <name> down -v`). The runner host runs no deployment of its
+own, so every such project on it is a test's. It runs every 30 minutes, beside `/usr/local/sbin/runner-cleanup.sh`
+(Syft's leftovers). From a checkout of `main`:
+
+```bash
+sudo install -m 0755 scripts/ci/runner-docker-cleanup.sh /usr/local/sbin/runner-docker-cleanup.sh
+sudo install -m 0644 scripts/ci/runner-docker-cleanup.service scripts/ci/runner-docker-cleanup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now runner-docker-cleanup.timer
+sudo systemctl start runner-docker-cleanup.service && journalctl -u runner-docker-cleanup.service -n 20 --no-pager
+```
+
+Install again after a change to the script. `systemctl list-timers runner-docker-cleanup.timer` shows the next run.
+
+Optionally, give the daemon more, smaller networks: with /24 networks from one /16 pool it has 256 instead of about 31.
+In `/etc/docker/daemon.json` (merge with what is there), then restart the daemon when no job runs; it stops every
+container, the runners' jobs included:
+
+```json
+{ "default-address-pools": [ { "base": "172.17.0.0/16", "size": 24 } ] }
+```
+
+```bash
+sudo systemctl restart docker
+docker network create pool-check && docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' pool-check && docker network rm pool-check
+```
+
+The subnet printed is a /24. The fixed test subnets above (`10.214.*`, `10.215.0.0/24`) are outside that pool.
 
 ## Chromium's system libraries (for `e2e.yml`)
 
