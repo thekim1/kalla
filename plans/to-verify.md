@@ -10,7 +10,7 @@ plan and track them.
 *Status*: `open`, or `open: <note>` when the item is accepted for now and checked again later. When a recorded result
 settles a row, write the result in the document's section (the evidence goes in the row and the streams' results
 files), set the status to `resolved (<date>)`, or `dropped: <why>` when it no longer applies, and move the row to the
-archive file under its topic. Numbers are never reused: a new check takes the next free number (186 on 2026-11-23) and
+archive file under its topic. Numbers are never reused: a new check takes the next free number (190 on 2026-11-29) and
 goes in the section of when it can run. Version checks follow the 7-day package rule
 (`platform/repo-and-deployment.md` §12.12) and its review before go-live (#182); licences fed postponed decision P2
 ([`postponed-decisions.md`](postponed-decisions.md)), now done.
@@ -168,7 +168,6 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 | 25 | `OnTokenValidated` properties reach the cookie ticket; `ctx.Fail` + `OnRemoteFailure` redirect on .NET 10 | gateway design §16 | P2 (release 2: feature C, tenant/guest) | test | open |
 | 33 | Kestrel client-certificate listener vs health probes; shared Data Protection key ring in `AddRagDatabase` (separate `kalla-tools` service) | `tools/design.md` §2.2, §8.3 | P3 | test | open |
 | 35 | Azure Key Vault SDK versions | `platform/repo-and-deployment.md` §2.2 | when K1 is decided (P2) | source | open |
-| 31 | SmartReader as the fallback for hosts without a site profile; the Sitevision preset against the ≈ 20 saved umea.se pages. **Preset part done (P1a item 8, PR #104, 2026-10-31):** the built-in Sitevision preset extracts the same content as the hand-checked umea.se profile on all 20 saved pages, each with a hand-read golden; reading them fixed four faults (root `main, .pagecontent` tried in order, breadcrumb crumbs, list-item lines, menu/archive/file-list portlets as link blocks); hub pages end `skipped` `parse.empty`. **SmartReader open:** not built (without a matching root the extractor falls back to the landmarks, then `body`); details in `archive/p1/results-a.md` | `ingestion-worker/design-processing.md` §21 | P1 | test | open: not built; for hosts without a site profile, with site-profile learning (P2) |
 
 ### LLM gateway
 
@@ -191,10 +190,12 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 
 | # | Item | Where | Phase | How | Status |
 |---|---|---|---|---|---|
-| 53 | MCP C# SDK 2.3.0 (version re-checked before the tools wave): `MapMcp("/mcp/skills/{slug}")` route value in `ConfigureSessionOptions` (stateless; per-skill endpoints P3); `McpAuthenticationHandler` composed with our JWT bearer; `notifications/progress` in stateless mode; cancellation sends `notifications/cancelled`; pooled client vs a stateful `2025-11-25` server after a session 404; `ListToolsAsync` pagination; knowledge MCP names | `tools/design.md` §4.2, §7; `identity/design.md` §8; `knowledge-api/design.md` §14; postponed M1 | before the tools wave | source + test | open |
-| 54 | MCP clients (VS Code, Copilot Studio, Claude): use of resources and prompts, per-request tool `enum`, 120 s `ask_assistant` (P3); Client ID Metadata Documents in Entra and in the clients | `tools/design.md` §7.2, §7.5; `archive/area-plans/identity.md` §6; postponed M1 | before the tools wave | test (each client) | open |
+| 53 | MCP C# SDK 2.3.0 (version re-checked before the tools wave): `MapMcp("/mcp/skills/{slug}")` route value in `ConfigureSessionOptions` (stateless; per-skill endpoints P3); `McpAuthenticationHandler` composed with our JWT bearer; `notifications/progress` in stateless mode; cancellation sends `notifications/cancelled`; pooled client vs a stateful `2025-11-25` server after a session 404; `ListToolsAsync` pagination; knowledge MCP names | `tools/design.md` §4.2, §7; `identity/design.md` §8; `knowledge-api/design.md` §14; postponed M1 | at the start of the tools wave (P2 wave 3) | source + test | open |
+| 54 | MCP clients on **Entra** (VS Code, Copilot Studio, Claude): whether each accepts Entra's OIDC discovery document in place of RFC 8414 metadata; whether Entra v2 rejects or ignores the RFC 8707 `resource` parameter; Client ID Metadata Documents in Entra and in the clients; which first-party client ids can be pre-authorised. Also (P3): use of resources and prompts, per-request tool `enum`, 120 s `ask_assistant` | `identity/design.md` §8; `tools/design.md` §7.2, §7.5; postponed M1 (split by provider, 2026-11-29) | before `/mcp` is offered to an external client on Entra (needs the tenant) | test (each client) | open |
 | 55 | Agent Skills spec changes after `69ef37e`; `evals/evals.json` stays guidance only | `tools/design.md` §3.1–§3.2 | P2 | source | open |
 | 56 | Data sources of the first real tools | `archive/area-plans/tools.md` §7 | P2 | ask (departments) | open |
+| 186 | Keycloak tokens for the tool hub: a client-credentials token of `kalla-tools` asked for with `scope=kalla-mcp-<name>` carries that client as its only `aud`, `Tools.Invoke` in `roles`, `client_id` and no `sid`; asked for without the scope it has neither the audience nor the role (*full scope allowed* off); keycloak-config-cli stops on `rag-additions.tools.json` when `KALLA_TOOLS_CLIENT_SECRET` has no value, and applies it beside `rag-additions.json` with `no-delete` | `tools/design.md` §4.6, §8.1; `identity/design.md` §11.1, §11.2 | P2 wave 3, with the tool hub's client-credentials item | test (the dev realm, Keycloak container) | open |
+| 187 | One real MCP client against `/mcp` on Keycloak, before the endpoint is turned on in a deployment: it reads the protected-resource metadata and accepts the realm's discovery document; what Keycloak does with the RFC 8707 `resource` parameter; the client can be given a pre-registered client id; `search_knowledge` answers; an unregistered `azp` gets 403 `client_unknown` | `identity/design.md` §8; `tools/design.md` §7.3; postponed M1 (the Keycloak part) | P2 wave 3, with the item that builds `/mcp` | test (one client; record which) | open |
 
 ### Docling, parser, OCR and NER
 
@@ -202,6 +203,8 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 |---|---|---|---|---|---|
 | 64 | `python-oxmsg` embedded messages and reference attachments | `parser/design.md` §5, §19 | P2 (e-mail) | test | open |
 | 67 | Docling `timings` granularity for per-page milliseconds | `ingestion-worker/design-processing.md` §21 | P2 (weakness review §1) | test | open |
+| 188 | Macro-enabled Office files from a macro-free copy: which parts a `.docm`, `.xlsm` and `.pptm` package holds beyond `vbaProject.bin` (`vbaData.xml`, signatures, ActiveX controls, embedded OLE objects) and which the copy drops; the pinned Docling's backends read the copy as the plain format; no output holds anything from the VBA part | `parser/design.md` §3.1 | P2 wave 3, with the macro formats' item | source + test (fixtures) | open |
+| 189 | E-mail in the parser: `python-oxmsg` returns embedded messages and attachment bytes of a `.msg` (and what it does with reference attachments); Docling's e-mail backend at the pinned version reads `.eml` and `.msg` bodies, HTML bodies included; the 50 KB inline-image rule on real municipal e-mail signatures | `parser/design.md` §5.1 | P2 wave 3, with the e-mail item | source + test (fixtures) | open |
 
 ### Entra ID and Keycloak
 

@@ -49,7 +49,7 @@ images/
   postgres/Dockerfile                stock pgvector image (digest-pinned) + PGDG `pgbackrest` package and `pgbackrest.conf` (§5.2)
   renderer/Dockerfile                Playwright run-server + Chromium (connectors design §8)
   clamav/Dockerfile                  ClamAV + freshclam updating directly from database.clamav.net (decided: no mirror, §5.5); clamd.conf, freshclam.conf, test.sh (image test)
-templates/mcp-server/                P2: `dotnet new kalla-mcp-server` template, packaged as `Kalla.Templates` (contents: tools design §8.1)
+templates/mcp-server/                P2 wave 3: `dotnet new kalla-mcp-server` template, packaged as `Kalla.Templates`, minimal with one sample tool (tools design §8.1; stream b's). The first server is not generated into here: it is `src/Kalla.Mcp.Kommun` with `tests/Kalla.Mcp.Kommun.Tests` (user, 2026-11-29)
 infra/entra/                         Bicep (Graph extension) for RAG's own app registrations, applied by entra.yml (§8.1)
 tests/
   Directory.Build.props              copy
@@ -339,7 +339,7 @@ persistent secrets through the same `Secret(name, length)` helper, `WaitFor`/`Wa
 | `migrations` | `AddProject<…MigrationService>` | `Seed:Enabled` | `WaitFor(database)`; seeds dev key, the development embedding profile (§4.4), demo data |
 | `api` | `AddProject<…Api>("api", "https")` | – | `Rag__Roles=knowledge,chat,mcp`; `Gateway__BaseUrl` = fake or real gateway |
 | `worker` | `AddProject<…Worker>("worker", "https")` | – | references parser, clamav |
-| `mcp-kommun` | `AddProject<Kalla.Mcp.Kommun>` (from `templates/mcp-server/`) | P2 | `kalla-mcp-kommun`, first tool the mock fee calculator (tools design §8.5), reached by the api's in-process tool hub only |
+| `mcp-kommun` | `AddProject<Kalla.Mcp.Kommun>` (`src/Kalla.Mcp.Kommun`, an ordinary project of this repository that follows the template's conventions; tools design §8.1) | P2 wave 3 | `kalla-mcp-kommun`, first tool the mock fee calculator (tools design §8.5), reached by the api's in-process tool hub only |
 | `adminapi` | `AddProject<…AdminApi>("adminapi", "https")` | – | `Oidc__ClientId=kalla-admin`; `Oidc:*` passed through when external |
 | `admin-ui` | `AddViteApp("admin-ui", "../admin-ui")`, port **5174** (gateway: 5173), `PublishWithContainerFiles(adminUi, "wwwroot")` | – | both stacks can run side by side |
 | `open-webui` | `AddContainer("open-webui", "ghcr.io/open-webui/open-webui", <pinned tag>)` | `OpenWebUi:Enabled` (default true in run mode; the resource also needs `Seed:Enabled`, since its key is the seeded client's) | env of chat design §4.3 (one connection = our api endpoint with the seeded dev key, `X-Rag-Owui-*` headers, title, tag and follow-up generation off); tag **v0.12.5** by digest (go-live pin review A-4, #457); local sign-in (`ENABLE_SIGNUP`/`ENABLE_LOGIN_FORM` true, the first account is Open WebUI's admin), not OIDC, because routing OIDC between the container and the browser through the dev Keycloak is not worth it for a dev stack; the pilot signs in over OIDC (`deploy/compose.rag.yaml`, profile `openwebui`) |
@@ -707,7 +707,7 @@ The services read their secrets and certificates as files, never from their envi
 `Security__DownloadGrantKeys__<kid>` and `Security__CacheKeyPepper` (api; knowledge design §4.6, §5.4), `Security__ConversationIdKeys__<kid>` (api; chat design §11.1; the feedback import's `OpenWebUi__AdminApiKey` is in `kalla-secrets/openwebui-feedback`, §7.1), `Security__ToolAuditKey` (api and admin; P2), `Api__ServiceKey` (worker, P2: client `rag-internal`, posts chat-attachment chunks
 to the api's internal route, chat design §15.2; issued in the admin UI)), `kalla-certs/<service>` →
 `/run/certs` (service cert/key, `ca.pem`, `data-protection.pfx`; P2: the tool identity's Entra client-credentials certificate for
-hosted MCP servers, in api and admin only, never the worker, tools design §2.2, §4.6), `kalla-secrets/keys` → `/run/keys` (the file key provider's master keys; api, admin and worker), `kalla-secrets/postgres` → `/run/postgres-secrets`, and with `compose.backup.yaml` the pgBackRest repository settings and passphrase
+hosted MCP servers, in api and admin only, never the worker, tools design §2.2, §4.6; on a Keycloak deployment the tool identity's credential is instead the secret file `Tools__ClientSecret` in `kalla-secrets/api` and `kalla-secrets/admin`, written by `kalla-bootstrap` from the optional `KALLA_TOOLS_CLIENT_SECRET`, user 2026-11-29), `kalla-secrets/keys` → `/run/keys` (the file key provider's master keys; api, admin and worker), `kalla-secrets/postgres` → `/run/postgres-secrets`, and with `compose.backup.yaml` the pgBackRest repository settings and passphrase
 (`kalla-secrets/pgbackrest`, with `repo.conf`) → `/etc/pgbackrest/conf.d` (kalla-postgres only, read-only). Hosted MCP servers get a sub-path of their own, `kalla-secrets/mcp-<name>` (P2, tools
 design §8.3). Two services take a secret only from their environment, and neither gets it from `deploy/.env`: Open
 WebUI's start wrapper (`deploy/openwebui/start-with-sign-in.py`) and the renderer's entrypoint read the files of their

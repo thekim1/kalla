@@ -278,7 +278,7 @@ All version 1. Class: job class (§7.4); cache: §8. Details column: which docum
 | `index` | embed | none | – | §14 |
 
 Unsupported media types end at `parse` with outcome `unsupported` and reason `unsupported_format` (6c §3.2); the
-formats deferred to P2 (legacy Office, RTF, email; register Z1) with reason `format_deferred`. P2 stages (plan
+formats deferred to P2 wave 3 (crawled legacy Office and RTF, e-mail; Z1, decided 2026-11-29) with reason `format_deferred` until that wave builds them. P2 stages (plan
 §4): SharePoint fetch,
 table extract, PII mask, LLM summary/keywords, describe pictures, legacy Office, RTF and email with child documents
 (simplification pass §1).
@@ -817,6 +817,24 @@ are the same in P1 and P2.
 
 Example result: "1,240 documents; 1,180 from *Chunk* (re-chunk + re-embed, ~0 parser pages, ~2.1M embedding tokens,
 ~25 min), 60 from *Parse* (~900 parser pages, ~1 h); 0 re-keyed; estimated cost 0.00 USD (on-prem)".
+
+**The plan's result is numbers and codes, never text** (user, 2026-11-29, #1135; the admin shows it as a table, admin
+§6.6, and its wording is in `labels.ts`). `contracts/jobs/v1/preview.publish-plan.result.schema.json` in P2:
+
+```json
+{ "pipelineVersionId": "…", "documents": 1240, "rekeyedOnly": 0,
+  "groups": [
+    { "fromStage": "parse", "documents": 60,   "parserPages": 900, "embeddingTokens": 310000,  "llmTokens": 0, "estimatedMinutes": 60 },
+    { "fromStage": "chunk", "documents": 1180, "parserPages": 0,   "embeddingTokens": 2100000, "llmTokens": 0, "estimatedMinutes": 25 } ],
+  "parserPages": 900, "embeddingTokens": 2410000, "llmTokens": 0, "estimatedMinutes": 85, "estimatedCostUsd": 0.00,
+  "sources": [ { "sourceId": "…", "documents": 1240 } ] }
+```
+
+- `groups` has one entry per first affected stage that has documents, in the template's stage order; `fromStage` is a
+  stage name of the manifest (§3.2). The top-level `fromStage` of P1 goes: the groups replace it.
+- `documents` = the groups' documents + `rekeyedOnly`. The top-level `parserPages`, `embeddingTokens`, `llmTokens` and
+  `estimatedMinutes` are the groups' sums; `estimatedCostUsd` is for the whole plan (one price list, not per group).
+- A plan with nothing to do has no groups and `rekeyedOnly` = `documents`.
 
 A new site-profile version for a host (6b) uses the same plan logic for that host's HTML documents, with `parse` as
 the affected stage (in P1 every HTML document of the host, from `parse`); its auto-apply check and proposal flow are

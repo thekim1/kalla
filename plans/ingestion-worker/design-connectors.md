@@ -303,7 +303,7 @@ only the headers are read).
 | Pages | default `maxPages` 10,000 (answered 12), at most 1,000,000 (the source schema's own maximum; `Settings.Crawl` has no platform cap key), counted as **admitted claims** per run (`CrawlRuns.Admitted`), seeds included. Reaching it: no more admissions, run `degraded` `crawl.limit_pages`, traversal partial → no deletions. umea.se has ≈ 14,100 HTML and PDF sitemap URLs, so a whole-site source needs `maxPages` ≥ 20,000 (the preflight warns when the sitemaps alone exceed `maxPages`); the first pilot crawl covers one section (Kommun och politik) with `maxPages` 2,000 (Decisions "Pilot set-up inputs, P1a item 20") |
 | Municipal host | host name matches `Settings.Crawl.MunicipalHosts` (platform-admin list, e.g. `umea.se`, `*.umea.se`; audited). Decides rate (§6.3) and `noindex` handling. Separate from the **address** allow-list `KALLA_CRAWL_ALLOW` (§7), which only lifts the private-range block: an internal municipal host on 10.x must be in both |
 | `noindex` / `nofollow` | meta robots and `X-Robots-Tag` (also the `UmeaKommunBot:`-prefixed form; `none` = both). **External host**: `noindex` → `skipped` `robots.noindex` (links still followed unless `nofollow`); `nofollow` → no links taken from that page. **Municipal host**: both ignored, recorded as facts (answered 11). `rel="nofollow"` on single links is a ranking hint and ignored everywhere |
-| Content types | links to types outside the pipeline's formats are not admitted (`.zip`, `.exe` never fetched). **Images and video are excluded by default** (site profile `excludedTypes`, §5.6; their alt text and captions come from the pages; umea.se lists ≈ 8,900 images and 233 videos). Archives and macro-enabled files fetched anyway end `unsupported` (Z1); legacy Office, RTF and email end `unsupported` `http.format_deferred` in P1 (§9.2) |
+| Content types | links to types outside the pipeline's formats are not admitted (`.zip`, `.exe` never fetched). **Images and video are excluded by default** (site profile `excludedTypes`, §5.6; their alt text and captions come from the pages; umea.se lists ≈ 8,900 images and 233 videos). Archives fetched anyway end `unsupported`, for good (Z1, decided 2026-11-29); legacy Office, RTF, e-mail and macro-enabled Office files end `unsupported` (`http.format_deferred`, and `parser.unsupported_format` for a macro-enabled file) until P2 wave 3 builds them (§9.2) |
 
 ### 5.3 URL-space traps
 
@@ -378,7 +378,8 @@ counter with an example pattern in the report.
   full traversal a live answer to the `HEAD` is followed by the normal GET, and `HEAD` and GET share one host slot. A
   removal check is a frontier row at depth 0 with `CrawlFrontier.RemovalCheck`; seed counts, failed seeds and
   `SeedsFailed` leave it out, and removal checks are released first. A redirect target recorded from a removal check
-  carries the flag, and `MarkListed` clears the flag when the URL returns to the sitemap.
+  carries the flag, and `MarkListed` clears the flag when the URL returns to the sitemap. In the shared frontier of P2
+the flag and the listing mark are the source's, on its claim (§6.2, *Removal checks*).
 - **`lastmod` is measured before it is trusted**: a host's `lastmodReliable` (§5.6) is set only after a sample of
   **500 random sitemap URLs** has been fetched and their noise-normalised content hashes compared with their `lastmod`
   over time ([`../to-verify.md`](../to-verify.md) #170). The sample **passes** when at most 2 % of its URLs, re-fetched
@@ -500,8 +501,11 @@ The fields below are set by hand in P1; the "Derived from the sample" column is 
   `tests/fixtures/umea/` with goldens, byte-identical to what umea.se served (officials'
   names and contact details as published; one form action keeps the expired anonymous `jsessionid` of the capture
   request, so the SHA-256s hold); the live breadcrumb's third crumb is "Förvaltningar, verksamheter"; hub pages (the
-  landing page, the news archive) extract to their heading only and end `skipped` `parse.empty`. The SmartReader
-  fallback is not built (to-verify #31).
+  landing page, the news archive) extract to their heading only and end `skipped` `parse.empty`. **There is no
+  SmartReader fallback** (user, 2026-11-29, #1135; to-verify #31 closed as not needed): a host without a matching root
+  falls back to the landmarks, then `body`, and P2's learning derives a host's `mainRoot` from a landmark or, failing
+  that, text density (the table above). The item that builds learning records how many sampled pages of its fixture
+  hosts still fell through to `body`.
 
 ## 6. Shared crawl frontier and politeness (R2)
 
@@ -530,7 +534,7 @@ below, `CrawlFrontier` has the per-source key of §6.0 and `CrawlClaims` does no
 |---|---|---|
 | `CrawlHosts` | M | `Host` PK, `RequestsPerSecond`, `MaxConnections`, `NextAllowedAt`, `RobotsBlobPath`, `RobotsFetchedAt`, **`Kind`** (`municipal`/`external`, derived from settings), **`RobotsStatus`**, **`CrawlDelaySeconds`**, **`BackoffFactor numeric(6,2)`**, **`PausedUntil`**, **`LatencyEwmaMs`**, **`BlockedAt`** (platform admin block) |
 | `CrawlFrontier` | L | PK (`Classification`, `UrlHash`), `Url`, `Host`, `State` (**`idle`/`pending`/`released`**), `NextFetchAt`, **`LastFetchedAt`**, **`LastStatus smallint`**, **`RedirectTo`**, **`ETag`**, **`LastModified`**, **`ContentHash`**, **`SitemapLastMod`** (the last response's facts: one request serves every source, §6.2); `SourceIds` and `Depth` move to claims |
-| **`CrawlClaims`** | L | PK (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth smallint`, `Leaf bool`, `ClaimedAt`; IX (`RunId`) |
+| **`CrawlClaims`** | L | PK (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth smallint`, `Leaf bool`, `Listed bool`, `RemovalCheck bool` (§6.2, *Removal checks*), `ClaimedAt`; IX (`RunId`) |
 | **`CrawlRuns`** | L | `RunId` PK, `Classification`, `SourceId`, `Admitted int`, `MaxPages`, `MaxDepth`, `LimitHit`, `Seeds int`, `SeedsFailed` (the ratio of §5.4), `PausedHosts jsonb`, `TrapStats jsonb`, `Complete bool` |
 | **`SiteProfiles`**, **`SiteProfileVersions`** | L | §5.6 (per level and host) |
 
@@ -566,6 +570,25 @@ RETURNING "UrlHash";
    served by another run's request carries the fact `fetch.shared` (run id).
 
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
+
+**Removal checks** (user, 2026-11-29, #1135). A removal check (§5.4) is one source's run asking whether a URL that
+left its sitemap still exists, so in the shared frontier it lives on the source's **claim**, not on the frontier row
+that every source shares:
+
+- `CrawlClaims.Listed` says that the source's last complete listing held the URL with a `lastmod`. A complete listing
+  that no longer holds a URL whose claim has `Listed` clears it and sets `RemovalCheck`, at depth 0, in that run. The
+  frontier row's `SitemapLastMod` can't carry this: it is the URL's, and another source's listing may have cleared it
+  first. `MarkListed` sets `Listed` and clears `RemovalCheck` when the URL is in the source's sitemap again, and a
+  redirect target recorded from a removal check gets that source's claim with the flag.
+- The claims upsert (step 1) writes `RemovalCheck` with `RunId` and `Depth`.
+- **One request still serves every source.** Before the request the `fetch` job reads the URL's claims of open runs.
+  When every one is a removal check it sends `HEAD`, then `GET` if `HEAD` is refused, as in P1, and in a full
+  traversal the normal `GET` after a live `HEAD`, on the same slot. When any claim is an ordinary one it sends the
+  normal `GET`, and each removal-check claim is answered from that response: 404 or 410 makes that source's document
+  `Gone`, a 200 counts as reached in that run.
+- A removal-check claim inside the freshness window is answered from the frontier's last response, like any claim.
+- The releaser (§6.3) takes a host's entries that have a removal-check claim of an open run first, then orders as
+  below. A run's seed counts, failed seeds and `SeedsFailed` leave out its own flagged claims.
 
 **Nav-link claim cache** ([`../archive/passes/performance-pass.md`](../archive/passes/performance-pass.md) §3.6): per run and instance, an LRU
 (100k entries) of URL hashes already admitted in this run; site-chrome links (header, footer, menus: most of a page's
@@ -779,7 +802,9 @@ Checked in the spike (A-9, results-a row 29, 2026-11-07; Playwright 1.64.1, Chro
 - **Asset cache:** scripts and stylesheets are cached in the worker per (level, URL) for the run, within
   `Render:AssetCacheMb` (128), skipping `no-store`; Playwright's routing disables the browser's own cache, so this is
   the only one. Measured on a fixture SPA: 6.3 requests fetched, 5.7 from the cache and 5 blocked per page, against 18
-  fetched without them; p50 519 ms against 778 ms.
+  fetched without them; p50 519 ms against 778 ms. **The cache lives for the run** (user, 2026-11-29, #1135): one kept
+  across runs with conditional revalidation was weighed (A-13: the first pages of each run render cold) and is held
+  until a measurement shows that those pages matter; with the burst below they cost little.
 - **Ready:** the worker knows every open request: a page is ready when `load` has fired and no routed request has
   been open for `Render:QuietPeriod` (500 ms; at 100 ms a module-heavy app was ready between its last module and its first
   API request and was stored empty, A-13). With a `readySelector` it is ready when the selector names the **loaded
@@ -822,10 +847,23 @@ Checked in the spike (A-9, results-a row 29, 2026-11-07; Playwright 1.64.1, Chro
   measurements. A fetch job **takes a render slot only when one is free**; otherwise it is released back to the queue
   (`render.busy`, a short delay, no attempt counted), so browser work never holds the `fetch` slots that HTTP sources
   need. The frontier, host budgets, retries and run reporting stay as they are.
-- **Politeness:** every request that leaves the worker (main document, data, uncached assets) counts against the host
-  budget's pacing (§6.3) like any fetch; cache hits and blocked requests don't. A page that needs ten uncached requests
-  on a host paced at 1 request/s costs about ten seconds of that host's budget: the host's request rate, not the
-  number of browsers, is the ceiling, so blocking and caching matter most.
+- **Politeness: a rendered page is one visit** (user, 2026-11-29, #1135). Until P2 wave 3 builds this, every request
+  that leaves the worker counts against the host budget's pacing (§6.3) like any fetch, which A-13 measured at ≈ 5.7 s
+  a page on a host paced at 1 request/s against ≈ 0.6 s in a browser; a page with more than about 15 uncached requests
+  can't finish inside `Render:PageTimeout`. From wave 3:
+  - The **main document** is a `fetch` like any other and takes the host's slot (§6.3).
+  - The page's **own subrequests** (data, uncached scripts and stylesheets) take no slot. They go as the browser
+    issues them, bounded per host by its connection cap (§6.3; 1 on an external host by default, so they follow one
+    another without a pause) and per page by `Render:MaxRequests` and `Render:MaxBytes`.
+  - When the page is done, every host it sent a subrequest to gets `NextAllowedAt = greatest(NextAllowedAt, now() +
+    interval)`: **the next visit waits the full interval from the end of this one**. The interval includes the
+    host's `Crawl-delay` (§6.3), so a `Crawl-delay` spaces the visits, not the subrequests of one visit.
+  - **No burst on a host in back-off or paused** (`BackoffFactor` above 1, `PausedUntil` set; §6.4): its subrequests
+    take slots one by one, as before. A blocked host's are refused.
+  - The guard, robots.txt, the method policy and the blocked-hosts list apply to every subrequest unchanged. Cache
+    hits and blocked requests cost nothing. `renderPerHost` still bounds how many pages of one host render at once.
+  - It applies to every rendered host, municipal and external. The response times of the subrequests feed
+    `LatencyEwmaMs` as before (§6.4), so a host that slows down under the burst lengthens its own interval.
 - **Measured (fixture, 100 ms latency, one at a time, p50):** a static page 144 ms over HTTP and 261 ms rendered; a
   client-rendered page 519 ms with the cache and blocking; renderer peak 215 MB. Real sites: A-13.
 
@@ -915,15 +953,20 @@ that are live leaves the slot `indexed` (#533).
 - Allowed in P1 (simplification pass §1; answered 3 is the earlier subset): PDF, DOCX/PPTX/XLSX,
   `.odt`/`.ods`/`.odp`, JPG/PNG/TIFF, TXT/MD/CSV, HTML, and `.doc`/`.xls`/`.ppt`/`.rtf` (converted by LibreOffice in
   the parser, parser §4; Decisions "Parser").
-- **Deferred to P2** (postponed Z1): `.eml`/`.msg` → `unsupported` `upload.format_deferred`. Crawled `.doc`/`.xls`/
-  `.ppt`/`.rtf`, `.eml` and `.msg` end `http.format_deferred`, before download. The detect stage refuses them too with `parser.format_deferred`; a format
-  that is neither allowed nor deferred ends `parser.unsupported_format` (parser §3).
+- **Built in P2 wave 3** (Z1, decided by the user 2026-11-29, #1135): `.eml`/`.msg`, uploaded and crawled, with
+  their attachments as child documents (§10); crawled `.doc`/`.xls`/`.ppt`/`.rtf`; and `.docm`/`.xlsm`/`.pptm`,
+  uploaded and crawled, read as text from a macro-free copy (parser §3.1). Until each is built: `.eml`/`.msg` →
+  `unsupported` `upload.format_deferred`; crawled `.doc`/`.xls`/`.ppt`/`.rtf`, `.eml` and `.msg` end
+  `http.format_deferred`, before download, and the detect stage refuses them too with `parser.format_deferred`;
+  `.docm`/`.xlsm`/`.pptm` → `upload.macro_enabled`. A format that is neither allowed nor deferred ends
+  `parser.unsupported_format` (parser §3).
 - **Sniffed type wins** (magic bytes; OOXML `[Content_Types].xml` incl. `macroEnabled` content types; OLE root
   CLSIDs, which recognise legacy Office and `.msg`; text heuristics). Declared type and extension are
   compared: a mismatch is a fact; a declared allowed type whose sniffed type is not allowed → `unsupported`
   `upload.type_mismatch`.
-- Refused (Z1, postponed): zip/7z/rar/tar/gz that are not OOXML/ODF → `upload.archive`; `.docm`/`.xlsm`/`.pptm` →
-  `upload.macro_enabled`; executables and unknown → `upload.type_unknown`. The parser refuses them again (parser §3).
+- **Refused, for good** (Z1, decided 2026-11-29): zip/7z/rar/tar/gz that are not OOXML/ODF → `upload.archive`. The
+  upload dialog takes many files at once, so the message says to unpack the archive and upload its files. Executables
+  and unknown → `upload.type_unknown`. The parser refuses them again (parser §3).
 - Uploaded HTML is never rendered and its links are never followed (`files` template, 6a §13.1).
 
 ### 9.3 Replace and delete
@@ -947,8 +990,62 @@ from the parsed document (metadata title or first heading), never from a file na
 
 ## 10. Email attachments as child documents
 
-Removed (simplification pass): email (`.eml`/`.msg`) with attachments as child documents moves to P2 with postponed
-item Z1; in P1 email files are refused (§9.2), so no connector creates child documents.
+**P2 wave 3** (user, 2026-11-29, #1135; Z1): an e-mail (`.eml`, `.msg`; uploaded or crawled) is a document, and each
+of its attachments is a **child document** of it. Until the wave builds it, e-mail files are refused (§9.2) and no
+connector creates child documents.
+
+**The child** (data-model §2.2 `Documents`):
+
+| Field | Value |
+|---|---|
+| `IdentityKind` | `attachment` |
+| `CanonicalIdentity` | `<the parent's canonical identity>#att/<ordinal>`: the place in the e-mail, not the content. The same file attached to two e-mails is two documents, and an attachment that changes when the e-mail is replaced is a new version of the same document (`ContentHash`), as for any document |
+| `SourceId`, `Classification` | the parent's. A child never belongs to another source or level than its e-mail |
+| `ParentDocumentId`, `AttachmentOrdinal`, `Depth` | the e-mail it was attached to, its `index` in that e-mail (parser §5.2), and the parent's `Depth` + 1 (an uploaded or crawled document has 0) |
+| `DisplayName` | the attachment's sanitised name (parser §5.2); never `Title`, which comes from the parsed content |
+| `Url` | null. Citations and downloads go through the e-mail at the top of the chain (knowledge §10.3) |
+| Raw content | `raw/{level}/{ContentHash}`, written once under its hash like every raw blob (§6.2) |
+
+**How it runs:**
+
+1. The parser returns the e-mail's `attachments[]` and their bytes (parser §5.2). In the parent's `parse` job, before
+   its fenced commit, the worker writes each part to its raw blob. The e-mail itself was scanned before it reached
+   the parser (§11), attachments included.
+2. In the parent's **fenced document-stage commit**: upsert the child `Documents` rows; soft-delete the children
+   whose ordinal is no longer among the parts; enqueue one `fetch` job per new or changed child. A superseded parent
+   execution therefore never creates children.
+3. The child's `fetch` job runs the **attachment intake** on the stored part: its own ClamAV scan (§11), sniff, the
+   type check of §9.2, the depth rule below, then the source's pipeline from the first stage after the fetch, exactly
+   as an uploaded file of that type. A child's parse, personal-data detection, chunks and embeddings are its own.
+4. Each child has its own run item in the run that processed its e-mail, with its own outcome.
+
+**Rules:**
+
+- **Depth: the e-mail, an e-mail attached to it, and that one's attachments; no deeper.** An attachment that would
+  be at depth 3 gets no document and a run item `skipped` `attachment.depth`. A reference attachment (a link, no
+  bytes) is `skipped` `attachment.reference`.
+- **Types are §9.2's**, with no exceptions for attachments: an archive attached to an e-mail is `unsupported`
+  `upload.archive` and reported on the run, a macro-enabled file is read as text, a picture goes to OCR. Inline
+  images under 50 KB never reach the worker (parser §5.1).
+- **Limits** are the parser's (parser §5.3: 100 attachments, 90 MB in all). An e-mail over them is refused whole,
+  `limit_exceeded`, with no children.
+- **Malware:** a child ClamAV flags ends `malware` with the usual quarantine and event (§11) and is never parsed.
+  The e-mail and its other attachments are indexed; the run is degraded. With ClamAV down or stale the child's job
+  waits as any file job does (§11).
+- **Deletion follows the parent.** Soft-deleting an e-mail (a deletion decision, an upload delete, a source delete)
+  soft-deletes its children in the same transaction, and the purge cascades (the foreign key). A child can't be
+  deleted, replaced or held on its own; deletion-guard counts leave children out, since they follow their parent.
+  Replacing an uploaded e-mail (§9.3) re-runs step 2: ordinals that are gone are soft-deleted, the rest get new
+  versions where their content changed.
+- **The upload slot is the e-mail's.** `Uploads` has one row per slot and names the e-mail's document; its state is
+  the e-mail's outcome. A child's outcome is on its run item and its document.
+- **In the admin** a child is a document of the source like any other: the documents list shows it with
+  "Attachment of *subject*" under its name and the e-mail's page lists its attachments; neither offers delete or
+  replace for a child (admin design, with the item that builds the page).
+- **Citations** read "Bilaga *name* i *subject*" (knowledge §10.3).
+- **Personal data:** an e-mail holds personal data more often than a page does. The `email_header` block is the
+  subject and the date; sender and recipients are in the `email` metadata only and never enter chunk text. The worker
+  runs *Detect personal data* on everything that does (processing §9).
 
 ## 11. ClamAV
 
