@@ -58,6 +58,18 @@ public static class AttentionKinds
 
     /// <summary>A published assistant without a message in 90 days, published 90 days ago or more, and not kept (B-68).</summary>
     public const string AssistantUnused = "assistant_unused";
+
+    /// <summary>The backup status can't be read, or is too old to trust (<see cref="BackupStatus"/>; #1134).</summary>
+    public const string BackupStatusStale = "backup_status_stale";
+
+    /// <summary>No pgBackRest stanza, or its repository can't be read (<c>rag_backup_repo_status</c>; #1134).</summary>
+    public const string BackupStanza = "backup_stanza";
+
+    /// <summary>The WAL archive behind the 5-minute RPO, or segments waiting to be archived (#1134).</summary>
+    public const string BackupWalBehind = "backup_wal_behind";
+
+    /// <summary>No full backup, or no backup in the last 26 hours (#1134).</summary>
+    public const string BackupOld = "backup_old";
 }
 
 /// <summary>What an <see cref="AttentionItem"/> is about; the admin UI links each to its page.</summary>
@@ -70,6 +82,7 @@ public static class AttentionObjects
     public const string Pipeline = "pipeline";
     public const string Setting = "setting";
     public const string Sync = "sync";
+    public const string Backup = "backup";
 }
 
 /// <summary>
@@ -83,7 +96,7 @@ public sealed record AttentionItem(string Kind, string ObjectType, Guid? ObjectI
 /// <summary>
 /// <c>GET /api/overview</c>'s attention list (admin design §5.5.1, V32; B-59): one query per kind, each from data the admin
 /// already has, within the caller's scope (the departments of their roles; platform objects, the syncs, the platform model
-/// settings and the feedback import only for platform admins). Nothing is stored: an item is gone as soon as its cause is.
+/// settings, the feedback import and the backups only for platform admins). Nothing is stored: an item is gone as soon as its cause is.
 /// </summary>
 public static class AttentionList
 {
@@ -117,9 +130,11 @@ public static class AttentionList
     /// <summary>How long <b>Keep</b> keeps <see cref="AttentionKinds.AssistantUnused"/> from being raised again.</summary>
     public static readonly TimeSpan UnusedKeep = TimeSpan.FromDays(90);
 
-    public static async Task<IReadOnlyList<AttentionItem>> ComputeAsync(AdminContext admin, OrgSyncStatus organisation, GatewayModelSyncStatus models, CancellationToken ct)
+    public static async Task<IReadOnlyList<AttentionItem>> ComputeAsync(AdminContext admin, OrgSyncStatus organisation, GatewayModelSyncStatus models,
+        IConfiguration configuration, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(admin);
+        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(organisation);
         ArgumentNullException.ThrowIfNull(models);
         List<AttentionItem> items = [];
@@ -139,6 +154,7 @@ public static class AttentionList
             items.AddRange(await FeedbackImportAsync(admin, ct));
             items.AddRange(Syncs(organisation, models));
             items.AddRange(await PlatformModelsAsync(admin, ct));
+            items.AddRange(await BackupStatus.ItemsAsync(configuration, admin.Now, ct));
         }
 
         return items;

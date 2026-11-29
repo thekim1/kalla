@@ -66,7 +66,8 @@ out.
 
 The backup scripts and `cert-expiry.sh` write Prometheus text files to `/var/lib/kalla/` (`backup.prom`,
 `upload-backup.prom`, `certs.prom`); point node_exporter's textfile collector (or the collector that reads them,
-to-verify §14) at that directory. Proposed alerts:
+to-verify §14) at that directory. kalla-admin reads `backup.prom` from it too (read-only, `compose.backup.yaml`) for
+Home's backup items. Proposed alerts:
 
 - `rag_backup_age_seconds > 93600` (no backup for 26 hours);
 - `rag-backup.service` failed, or `rag_backup_last_run_success == 0`;

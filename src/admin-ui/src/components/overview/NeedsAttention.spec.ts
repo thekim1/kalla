@@ -66,3 +66,33 @@ describe('the unused-assistant attention item (admin design §5.5.1, B-68)', () 
     expect(wrapper.find('[data-test=attention-link]').exists()).toBe(true)
   })
 })
+
+describe('the backup items (admin design §5.5.1, #1134)', () => {
+  const backup = (kind: string, details: Record<string, string>): AttentionItem => ({
+    kind, objectType: 'backup', objectId: null, objectName: 'ragdb', departmentId: null, since: null, details,
+  })
+
+  it('says what is wrong for each kind, with no link (dealt with on the host)', () => {
+    const k = ATTENTION.kinds
+    expect(k.backup_status_stale!({}, 'ragdb')).toBe('The backup status can’t be read. Check that rag-backup-status.timer runs on the host.')
+    expect(k.backup_stanza!({ status: '99' }, 'ragdb')).toBe('Backups: there is no pgBackRest stanza, or the backup target can’t be reached')
+    expect(k.backup_stanza!({ status: '1' }, 'ragdb')).toBe('Backups: pgBackRest reports status 1 for the stanza')
+    expect(k.backup_wal_behind!({ minutes: '12' }, 'ragdb')).toBe('Backups: the WAL archive is 12 minutes behind (at most 5 allowed)')
+    expect(k.backup_wal_behind!({ minutes: '12', readySegments: '7' }, 'ragdb')).toBe('Backups: the WAL archive is 12 minutes behind (at most 5 allowed), 7 segments waiting')
+    expect(k.backup_wal_behind!({ readySegments: '7' }, 'ragdb')).toBe('Backups: 7 WAL segments are waiting to be archived')
+    expect(k.backup_old!({ noFull: 'true' }, 'ragdb')).toBe('Backups: there is no full backup of the database')
+    for (const kind of ['backup_status_stale', 'backup_stanza', 'backup_wal_behind', 'backup_old']) expect(attentionLink(backup(kind, {}))).toBeNull()
+  })
+
+  it('shows the times as a date and time', () => {
+    setActivePinia(createPinia())
+    const wrapper = mount(NeedsAttention, {
+      props: { items: [backup('backup_status_stale', { statusAt: '2026-11-29T11:50:00Z' }), backup('backup_old', { newestAt: '2026-11-28T09:59:00Z', hours: '26' })] },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    const rows = wrapper.findAll('[data-test=attention-item]')
+    expect(rows[0]!.text()).toContain('The backup status hasn’t been updated since 29 Nov 2026, 12:50.')
+    expect(rows[1]!.text()).toContain('Backups: no backup in the last 26 hours, the newest is from 28 Nov 2026, 10:59')
+    expect(wrapper.find('[data-test=attention-link]').exists()).toBe(false)
+  })
+})

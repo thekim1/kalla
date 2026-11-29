@@ -33,6 +33,15 @@ services:
     # backup: archive-push and the timer's backups reach the backup target (the host firewall allows only that).
     networks: [backup]
 
+  kalla-admin:
+    # Home's backup items (admin design §5.5.1, #1134) read backup.prom, which rag-backup-status.timer writes to the host's
+    # /var/lib/kalla (its StateDirectory) every two minutes: the directory read-only, since the file is replaced by a
+    # rename. Without this overlay the deployment takes no backups on purpose and Home raises no backup item.
+    environment:
+      Backup__StatusFile: /run/kalla-state/backup.prom
+    volumes:
+      - {type: bind, source: /var/lib/kalla, target: /run/kalla-state, read_only: true, bind: {create_host_path: true}}
+
   # The upload copy (§7.4): new files below uploads/ to the copy, never overwriting one (blob keys are write-once). The
   # profile keeps `up` from starting it; kalla-bootstrap's image is used for its shell and coreutils only.
   rag-upload-backup:

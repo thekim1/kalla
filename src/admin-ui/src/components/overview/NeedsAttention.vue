@@ -9,7 +9,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { formatDate } from '@/utils/format'
+import { formatDate, formatDateTime } from '@/utils/format'
 import { ASSISTANT, ATTENTION as L } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
 import { attentionLink } from './attention'
@@ -24,9 +24,18 @@ const auth = useAuthStore()
 const ui = useUiStore()
 const canEdit = computed(() => auth.can('edit'))
 
-/** The details as the text reads them: a day as a date. */
+/** The details as the text reads them: a day as a date, a time (the backup items') as a date and time. */
 function readable(item: AttentionItem): Record<string, string> {
-  return item.kind === 'assistant_unused' && item.details.lastUsed ? { ...item.details, lastUsed: formatDate(item.details.lastUsed) } : item.details
+  const d = item.details
+  if (item.kind === 'assistant_unused' && d.lastUsed) return { ...d, lastUsed: formatDate(d.lastUsed) }
+  if (d.statusAt || d.newestAt) {
+    return {
+      ...d,
+      ...(d.statusAt ? { statusAt: formatDateTime(d.statusAt) } : {}),
+      ...(d.newestAt ? { newestAt: formatDateTime(d.newestAt) } : {}),
+    }
+  }
+  return d
 }
 
 const rows = computed(() =>

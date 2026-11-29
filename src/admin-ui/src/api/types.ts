@@ -1700,7 +1700,7 @@ export interface OverviewHealth {
 /** One Needs-attention item (admin design §5.5.1): its kind, the object it is about and the figures its text names. */
 export interface AttentionItem {
   kind: string
-  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync'
+  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync' | 'backup'
   objectId: string | null
   objectName: string
   departmentId: string | null

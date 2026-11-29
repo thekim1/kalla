@@ -1,0 +1,10 @@
+# Every 30 minutes, and 5 minutes after boot (#1140; docs/ci-runner.md, "Docker's address pools").
+[Unit]
+Description=Remove old CI leftovers from the runner host's Docker daemon, every 30 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+
+[Install]
+WantedBy=timers.target

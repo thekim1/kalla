@@ -11,6 +11,203 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release (t
 
 ## Code
 
+## P2 wave 3: ingestion breadth (user, 2026-11-26; #1135; Decisions "P2 starts before go-live")
+
+The roadmap's *P2 Broaden*, wave 3. #511's split comes first, so the later items land in the split libraries: an
+item's `src/Kalla.Worker*/**` means the worker host and its libraries (not the stream-b paths the ownership map keeps,
+`Processing/Pii/**` and `Engine/HnswIndexHealth.cs`, wherever #511 moves them). A table or column the design names goes
+into a migration by stream b (`src/Kalla.Infrastructure/Persistence/**` is b's): the item names the B item that
+carries it. Show what a crawl or preview changes on the FakeGateway stack with the demo seed before the PR.
+
+### [ ] A-44 The worker split into libraries, one process and one image (#511)
+- **Taken** 2026-11-29: the plan is #511's
+  [plan comment](https://github.com/thekim1/kalla/issues/511#issuecomment-7261348264), one PR per step, each green
+  on its own.
+- **Do:** the plan's six steps: `Kalla.Worker.Core`, `.Processing`, `.Connectors`, `.Engine`, `.Evaluation`, then the
+  `internal` sweep with `CA1515` on in the libraries; `Kalla.Worker` stays the Web host that builds `kalla/worker`, and
+  `Kalla.Worker.dll` keeps its name. The architecture test `WorkerArchitectureTests` checks the allowed references, raw
+  HTTP only from Connectors, and that the egress types are not public. Each step adds its project to `Kalla.slnx`, its
+  ownership line `src/Kalla.Worker.<X>/** a` above `src/Kalla.Worker/** a` (moving the stream-b sub-paths with their
+  files) and a `changes/` note. The AdminApi → Answering half of #511 is not changed (the plan's assessment: by design).
+- **Paths:** `src/Kalla.Worker/**`, `src/Kalla.Worker.*/**` (new), `tests/Kalla.Worker.Tests/**`,
+  `tests/Kalla.ContractTests/**`, `benchmarks/**`, `Kalla.slnx` and `.github/stream-ownership.txt` (the user waived the
+  ownership split for #511).
+- **Done when:** each step: `Kalla.slnx` builds, `Kalla.Worker.Tests` green with the golden outputs unchanged,
+  `Kalla.ContractTests` and `Kalla.Benchmarks` build where touched; the Connectors step publishes the image with the
+  Playwright driver and `libatomic.so.1` and passes `RendererContainerTests`; the architecture test fails on a raw
+  `HttpClient` constructed outside Connectors.
+- **Waits on:** nothing.
+- **Read:** #511 and its plan; repo-and-deployment §1, §3; connectors §7.
+
+### [ ] A-45 Site-profile learning for a host without a profile (connectors §5.6, *Learning*)
+- **Do:** the `preview` job of kind `site-profile`: at a crawl source's first preview or first sync on a (level, host)
+  without a profile, sample 30–50 pages from the sitemap spread over path sections, each fetch taking its slot in the
+  host budget (§6.3), and derive the profile deterministically, field by field as §5.6's table (CMS fingerprint →
+  built-in preset, `mainRoot`, `boilerplate` at ≥ 60 % of pages, `linkBlocks`, `breadcrumb` without screen-reader
+  text, `datePattern` against sitemap `lastmod`, `identityRule` only when id-only URLs give the same `OutputHash`,
+  `ignoreQueryParams`, `excludedTypes`; `lastmodReliable` never `true`); learned values override the preset's. A new
+  host's profile is applied at once: a `learned` version (`State applied`, `LearnedFromRunId`, `Sample`, `CreatedBy
+  system:worker`), `AppliedVersionId` moved, `LastLearnedAt` and `NextLearnAfter` set, written to the admin audit log,
+  and the stage preview's *Before / After* uses it (admin §4.7). Presets stay in code next to `IPipelineNode`
+  (Sitevision; WordPress and Episerver/Optimizely when a source needs one).
+- **Paths:** `src/Kalla.Worker*/**`, `src/Kalla.Pipelines/**`, `contracts/site-profiles/**`, `contracts/jobs/**`,
+  `tests/Kalla.Worker.Tests/**`, `tests/Kalla.Pipelines.Tests/**`, `tests/fixtures/**`.
+- **Done when:** learning on the 20 saved umea.se pages (`tests/fixtures/umea/`, served by a local fixture host with
+  a sitemap) gives the values of to-verify #137 and extracts every page to its golden; a fixture site with no CMS
+  fingerprint gets a profile from the landmarks; a host that has a profile is not learned again by this path; the
+  sample's fetches are paced by `CrawlHosts`; #137's fixture part recorded in `results-a.md` (its live part with
+  A-L1), and #31 recorded as the main session answers on #1135 (SmartReader still wanted or not).
+- **Waits on:** A-44.
+- **Read:** connectors §5.6, §6.3; processing §3.7; admin §4.5 (*Site profiles*), §4.7; data-model §2.2
+  (`SiteProfiles`, `SiteProfileVersions`); to-verify #31, #137.
+
+### [ ] A-46 Site-profile re-learning, the guardrail and proposals (connectors §5.6, *Applied automatically*, *Re-learning*)
+- **Do:** re-learn when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
+  more than a threshold), at most weekly per host (`NextLearnAfter`); the check on the sample: no page loses more than
+  10 % of its main-text words, no page ends empty, the boilerplate share does not rise. A passing profile is applied
+  with its effects (§5.6 *Effects of a new version*: the `reprocess`, or the `sync` when `excludedTypes`, `identityRule`
+  or `ignoreQueryParams` change); a failing one is stored `proposed` with the check result in `Sample`. The commands
+  `approve-site-profile` (applies it, same effects) and `reject-site-profile` (`rejected`), with `decidedBy`, in
+  `contracts/jobs/`; tune the thresholds on the fixture corpus.
+- **Paths:** as A-45.
+- **Done when:** a fixture redesign (the umea.se pages with a new root) triggers a re-learn; a lossy one is stored
+  `proposed` with the words lost per page, empty pages and the boilerplate share before and after; `approve` applies it
+  and enqueues the reprocess per source with live HTML on the host, `reject` leaves the applied version; a passing
+  re-learn applies itself; a second trigger inside the week does nothing; to-verify #159 recorded with the thresholds.
+- **Waits on:** A-45. B-101 (the admin side) waits on this item's command contracts.
+- **Read:** connectors §5.6, §12.3; engine §12.2 (the plan for a new profile version); admin §4.5 (*Site profiles*),
+  §4.7; to-verify #159.
+
+### [ ] A-47 Crawled legacy Office and RTF (Decisions "Parser"; postponed Z1)
+- **Do:** crawled and URL-list `.doc`, `.xls`, `.ppt` and `.rtf` no longer end `http.format_deferred`: they are
+  downloaded and sent to the parser's LibreOffice route as uploads are (parser §4), with the same limits and error
+  codes; the detect stage lets them through. `.eml` and `.msg` stay deferred until A-48.
+- **Paths:** `src/Kalla.Worker*/**`, `src/parser/**` and `contracts/parser/**` only if the parser refuses them by
+  origin, `tests/Kalla.Worker.Tests/**`, `tests/fixtures/**`.
+- **Done when:** a crawl of a fixture host serving one file of each type indexes all four with their converted text and
+  the legacy media type; an `.eml` still ends `http.format_deferred`; the parser's legacy tests unchanged.
+- **Waits on:** A-44.
+- **Read:** Decisions "Parser"; parser §3, §4; connectors §9.2; postponed Z1.
+
+### [ ] A-48 E-mail (`.eml`, `.msg`) with attachments as child documents (postponed Z1)
+- **Do:** as the design the main session writes (asked on #1135): the parser's e-mail route (Docling's email backend
+  with `python-oxmsg`, never `extract-msg`), subject and date in the chunk text, From/To/Cc as metadata only, each
+  attachment a child document with its own identity, citation and deletion with the parent.
+- **Paths:** `src/parser/**`, `contracts/parser/**`, `src/Kalla.Worker*/**`, `tests/**` (a's), `tests/fixtures/**`;
+  the schema for child documents by stream b.
+- **Done when:** to be set with the design; at least: an uploaded `.eml` and `.msg` with a PDF attachment give a
+  parent and a child document, each cited on its own; removing the parent removes the child; to-verify #64 recorded.
+- **Waits on:** the design (#1135: child documents in data-model and connectors §10, the parser contract, attachment
+  limits); A-44.
+- **Read:** parser §5; connectors §9.2, §10; postponed Z1; to-verify #64.
+
+### [ ] A-49 Archives and macro-enabled Office files (postponed Z1)
+- **Do:** as Z1 is decided (asked on #1135): today zip, 7z, rar, tar and gz are refused `upload.archive` and
+  `.docm`/`.xlsm`/`.pptm` `upload.macro_enabled`.
+- **Paths:** as A-48.
+- **Done when:** to be set with the decision.
+- **Waits on:** Z1 decided (user, main session); A-44.
+- **Read:** parser §3; connectors §9.2; postponed Z1.
+
+### [ ] A-50 The shared crawl frontier: claims, one request for every source (connectors §6.1, §6.2)
+- **Do:** `CrawlFrontier` one row per (level, URL) with the last response's facts, the per-source fields in
+  `CrawlClaims`; admission by the claims upsert of §6.2 (only claims new to the run come back, so `Admitted` and the
+  page limit stay exact); the freshness window (`Settings.Crawl.FreshnessHours`, 12 h; 0 for manual and forced runs)
+  serves a claim from the frontier's last response without a request; the `fetch` job writes the raw blob once and
+  serves every open run's claim for its URL with that source's scope and depth, with the fact `fetch.shared` on a run
+  item served by another run's request; the nav-link claim cache (LRU of 100k per run and instance). Removal checks
+  keep working where the main session places them (asked on #1135). The per-source batch top-up of §6.0 stays until
+  A-51.
+- **Paths:** `src/Kalla.Worker*/**`, `contracts/jobs/**`, `tests/Kalla.Worker.Tests/**`, `tests/Kalla.ContractTests/**`.
+- **Done when:** two crawl sources on one fixture host traversed in one window send one request per page, and the
+  second source's run items carry `fetch.shared`; both runs' page counts exact; a URL fetched within 12 hours is served
+  without a request, and a manual run fetches it; a removal check still re-requests a URL that left the sitemap; the
+  existing crawl, continue and deletion-guard tests pass.
+- **Waits on:** A-44; B-100 (the migration).
+- **Read:** connectors §5.4, §6.0–§6.3; data-model §2.2 (`CrawlFrontier`, `CrawlClaims`, `CrawlRuns`); performance pass
+  §3.6.
+
+### [ ] A-51 The frontier releaser (connectors §6.3)
+- **Do:** `FrontierReleaser` (`PeriodicTimer` 1 s, one leader by `pg_try_advisory_xact_lock`, no in-memory state the
+  next tick needs): per host with `pending` entries whose `NextAllowedAt` is within 2 s, not paused or blocked, release
+  `max(0, ⌈rate × 2 s⌉ − released-but-unfinished)` as `fetch` jobs spaced by the host interval, manual runs first, then
+  depth, then `ClaimedAt`; the night window per run (§6.5); `rag.crawl.releaser.duration`. It replaces §6.0's
+  per-source top-up (`Crawl:FetchBatchPerHost` retired: on the retired list and in the upgrade guide if a deployment
+  sets it).
+- **Paths:** as A-50, plus `deploy/**` and `docs/**` for a retired key.
+- **Done when:** a 10,000-URL fixture crawl never holds more than ⌈rate × 2 s⌉ released fetches per host; the slot
+  statement still sends one request per interval with two sources and a preview on the host; a manual run's URLs go
+  first; a traversal outside its window releases nothing and shows "waiting for crawl window".
+- **Waits on:** A-50.
+- **Read:** connectors §6.3–§6.6; engine §9.6.
+
+### [ ] A-52 Publish plans from effect tags (engine §12.2, *Later (P2)*)
+- **Do:** the `publish-plan` preview computes, per live document of the affected sources, its route from the stored
+  facts and its first affected stage: the earliest `stage` tag among the parameters that differ between the published
+  and the candidate version and apply to that route, or the earliest stage whose code version differs; none → re-keyed
+  only. Documents are grouped by first affected stage, each group with `EstimateCost` (parser pages, embedding tokens
+  from current chunk counts) and a time from engine §18's rates. The same plan serves a pipeline-parameter change of a
+  source (connectors §12.3) and a new site-profile version (`parse` for the host's HTML). The result's shape in
+  `contracts/jobs/` grows by the groups; the admin's display of them is stream b's (asked on #1135).
+- **Paths:** `src/Kalla.Pipelines/**`, `src/Kalla.Worker*/**`, `contracts/jobs/**`, `tests/Kalla.Pipelines.Tests/**`,
+  `tests/Kalla.Worker.Tests/**`.
+- **Done when:** a changed `chunkTokens` plans every document from *Chunk* with 0 parser pages; a changed OCR mode plans
+  the parser documents from *Parse* and re-keys the HTML ones; an unchanged draft plans every document re-keyed; a stage
+  version bump plans from that stage; the `reprocess` run's counts match the plan's groups.
+- **Waits on:** A-44.
+- **Read:** engine §3.2, §3.3, §12.1, §12.2, §18; connectors §12.3, §12.4; admin §4.7.
+
+### [ ] A-53 Adaptive embedding concurrency (processing §11, engine §18)
+- **Do:** the worker tracks the p95 latency of its embedding calls per minute against a baseline (the lowest
+  per-minute p95 of the last 24 hours, floor 200 ms); above 2× the baseline, or on a `429` or a capacity refusal, it
+  halves `embed` concurrency (min 1), else adds one per minute up to `Worker:Concurrency:embed`; the gauge
+  `rag.embed.concurrency_limit`. The fleet-wide cap (`Embedding:GlobalMaxInFlight`, Redis) and the bulk-load share stay
+  with the first multi-host deployment.
+- **Paths:** `src/Kalla.Worker*/**`, `tests/Kalla.Worker.Tests/**`; the FakeGateway's embedding latency, if it needs a
+  mode, through a `stream-b` issue.
+- **Done when:** unit tests with a fake clock: latency over 2× the baseline halves the limit, recovery adds one per
+  minute, a `429` halves it, it never exceeds the configured value or falls below 1; an integration test against the
+  FakeGateway with added embedding latency shows the gauge falling and recovering.
+- **Waits on:** A-44.
+- **Read:** processing §11; engine §18; performance pass §3.9.
+
+### [ ] A-54 Renderer: a per-page burst of an external single-page app's own subrequests (A-13)
+- **Do:** as the main session designs it (asked on #1135). Measured in A-13: an external single-page app takes
+  ≈ 5.7 s a page at 1 req/s against ≈ 0.6 s in a browser, because every subrequest is paced by the host budget
+  (connectors §8.3 *Politeness*).
+- **Paths:** `src/Kalla.Worker*/**` (Connectors), `tests/Kalla.Worker.Tests/**`.
+- **Done when:** to be set with the design; at least the page time measured again on the fixture single-page app.
+- **Waits on:** the design; A-44.
+- **Read:** connectors §6.3, §8.3, §8.8; `results-a.md` "item A-13 (live sites)".
+
+### [ ] A-55 Renderer: an asset cache kept across runs with conditional revalidation (A-13)
+- **Do:** as the main session designs it (asked on #1135): the first pages of each run render cold because the asset
+  cache lives for one run (connectors §8.3 *Asset cache*).
+- **Paths:** as A-54.
+- **Done when:** to be set with the design.
+- **Waits on:** the design; A-44.
+- **Read:** connectors §8.3; `results-a.md` "item A-13 (live sites)".
+
+## P2 wave 3: stream b's tools in the deployment (user, 2026-11-26; #1135)
+
+### [ ] A-56 Tools in the deployment: the `mcp` network, `kalla-mcp-kommun`, the tool identity's credential, the audit key
+- **Do:** `deploy/compose.mcp.yaml` (an overlay like `compose.ingestion.yaml`): `kalla-mcp-kommun` pinned by digest
+  with the hardened anchor in zone `tools-hosted` (`cpu_shares` 256, `cpus` 0.5, `mem_limit` 384m), the internal `mcp`
+  network with `kalla-api` and `kalla-admin` only (never the worker); the tool identity's credential mounted in
+  `kalla-api` and `kalla-admin` only, as B-89 settles it (asked on #1135 for a Keycloak deployment);
+  `Security__ToolAuditKey` generated by the bootstrap (api and admin; Decisions "Deployment values across releases");
+  the image in `release.yml` and the image scan; the Portainer stack and the Kubernetes templates likewise; the Entra
+  registrations of identity §12's package 2 (`kalla-tools` with a certificate, `kalla-mcp-kommun` with app role
+  `Tools.Invoke` assigned to it) in `infra/entra/`, applied only when a tenant exists; `docs/` (production setup;
+  runbook: events 5012–5015, the drift and approval flow, a certificate about to expire); the upgrade guide's step if
+  an operator has one.
+- **Paths:** `deploy/**` (not b's), `.github/**`, `images/**`, `infra/**`, `docs/**` (not b's).
+- **Done when:** `deploy-checks` pass; a Compose stack with the overlay starts `kalla-mcp-kommun` reachable from
+  `kalla-api` and `kalla-admin` and not from `kalla-worker`; a new and an upgraded deployment get a generated
+  `Security__ToolAuditKey`; the release builds and scans the image; `bicep build` of package 2 passes.
+- **Waits on:** B-93 (the server and its project), B-89 (the credential), B-90 (the audit key in code).
+- **Read:** tools §2.2, §4.6, §8.3; repo-and-deployment §6.1, §6.2, §6.3, §7.1; identity §12; to-verify #93, #153.
+
 ## Live (the live block, see the roadmap)
 
 ### [ ] A-L1 umea.se inventory and the `lastmod` sample's first pass
