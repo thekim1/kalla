@@ -54,7 +54,8 @@ public static class WorkerAssemblies
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
             ["Kalla.Worker.Core"] = new HashSet<string>(StringComparer.Ordinal),
-            ["Kalla.Worker"] = new HashSet<string>(StringComparer.Ordinal) { "Kalla.Worker.Core" },
+            ["Kalla.Worker.Processing"] = new HashSet<string>(StringComparer.Ordinal) { "Kalla.Worker.Core" },
+            ["Kalla.Worker"] = new HashSet<string>(StringComparer.Ordinal) { "Kalla.Worker.Core", "Kalla.Worker.Processing" },
         };
 
     /// <summary>Every worker assembly, host and libraries.</summary>
