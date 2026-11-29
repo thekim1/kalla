@@ -141,7 +141,11 @@ public static class WorkerAssemblies
             ["Kalla.Worker.Core"] = new HashSet<string>(StringComparer.Ordinal),
             ["Kalla.Worker.Processing"] = new HashSet<string>(StringComparer.Ordinal) { "Kalla.Worker.Core" },
             ["Kalla.Worker.Connectors"] = new HashSet<string>(StringComparer.Ordinal) { "Kalla.Worker.Core" },
-            ["Kalla.Worker"] = new HashSet<string>(StringComparer.Ordinal) { "Kalla.Worker.Core", "Kalla.Worker.Processing", "Kalla.Worker.Connectors" },
+            ["Kalla.Worker.Engine"] = new HashSet<string>(StringComparer.Ordinal) { "Kalla.Worker.Core", "Kalla.Worker.Processing", "Kalla.Worker.Connectors" },
+            ["Kalla.Worker"] = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "Kalla.Worker.Core", "Kalla.Worker.Processing", "Kalla.Worker.Connectors", "Kalla.Worker.Engine",
+            },
         };
 
     /// <summary>The one worker assembly that may reach raw HTTP and holds the egress types.</summary>

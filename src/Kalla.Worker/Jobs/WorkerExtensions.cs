@@ -10,6 +10,9 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Worker.Commands;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Engine;
+using Kalla.Worker.Evaluation;
+using Kalla.Worker.Evaluation.Generation;
+using Kalla.Worker.Preview;
 
 namespace Kalla.Worker.Jobs;
 
@@ -109,6 +112,21 @@ public static class WorkerExtensions
         builder.Services.AddHostedService<JobReaperService>();
         builder.Services.AddSingleton<MaintenanceService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<MaintenanceService>());
+        return builder;
+    }
+
+    /// <summary>
+    /// The <c>preview</c> and <c>eval</c> classes (engine design §9.1, §11, §12.2): the preview's handler and blob sweep, the
+    /// retrieval evaluation with its nightly schedule, and set generation. Call after <c>AddRagEngine</c>, whose stages, stores,
+    /// connectors and embedding client they use. The host's, not the engine's, so <c>Kalla.Worker.Engine</c> references
+    /// neither (#511).
+    /// </summary>
+    public static IHostApplicationBuilder AddRagPreviewAndEvaluation(this IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.AddRagPreview();
+        builder.AddRagEvaluation();
+        builder.AddRagEvalSets();
         return builder;
     }
 

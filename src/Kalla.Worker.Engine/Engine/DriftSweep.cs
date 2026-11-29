@@ -298,7 +298,7 @@ public sealed partial class DriftSweepService(DriftSweep sweep, IOptions<WorkerO
         while (!stoppingToken.IsCancellationRequested)
         {
             var now = time.GetUtcNow();
-            await Task.Delay(MaintenanceService.NextRunAt(now, RunAt) - now, time, stoppingToken);
+            await Task.Delay(DailyRun.Next(now, RunAt) - now, time, stoppingToken);
             try
             {
                 await sweep.RunAsync(stoppingToken);

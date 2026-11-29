@@ -16,8 +16,8 @@ public static class PreviewExtensions
 {
     /// <summary>
     /// The <c>preview</c> class (engine design §11, §12.2): its handler with <c>stage-preview</c>, <c>preflight</c> and
-    /// <c>publish-plan</c>, and the hourly sweep of <c>previews/</c> blobs. Called by <c>AddRagEngine</c>, whose stages,
-    /// stores and connectors it uses.
+    /// <c>publish-plan</c>, and the hourly sweep of <c>previews/</c> blobs. Called by the host's
+    /// <c>AddRagPreviewAndEvaluation</c> after <c>AddRagEngine</c>, whose stages, stores and connectors it uses.
     /// </summary>
     public static IHostApplicationBuilder AddRagPreview(this IHostApplicationBuilder builder)
     {

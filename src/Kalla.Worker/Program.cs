@@ -15,6 +15,7 @@ builder.AddRagDatabase(admitAtStart: true);
 builder.AddRagConfigMonitor();
 builder.AddRagWorker();
 builder.AddRagEngine();
+builder.AddRagPreviewAndEvaluation();
 
 var app = builder.Build();
 Kalla.Worker.Connectors.Http.FetchedBody.PrepareSpool(TimeProvider.System);

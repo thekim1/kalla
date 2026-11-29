@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Options;
-using Kalla.Domain;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Worker.Engine;
 
@@ -138,29 +137,7 @@ public sealed partial class MaintenanceService(
     /// The next 02:00 in Stockholm after <paramref name="now"/>. On the spring DST day 02:00 does not exist and the run is at
     /// 03:00; on the autumn day it exists twice and the run is once, at the standard-time 02:00.
     /// </summary>
-    public static DateTimeOffset NextRunAt(DateTimeOffset now) => NextRunAt(now, RunAt);
-
-    /// <summary>The next <paramref name="time"/> in Stockholm after <paramref name="now"/>, with the DST rules of <see cref="NextRunAt(DateTimeOffset)"/>.</summary>
-    public static DateTimeOffset NextRunAt(DateTimeOffset now, TimeOnly time)
-    {
-        var local = TimeZoneInfo.ConvertTime(now, StockholmTime.Zone);
-        for (var day = 0; day <= 2; day++)
-        {
-            var candidate = DateOnly.FromDateTime(local.DateTime).AddDays(day).ToDateTime(time);
-            if (StockholmTime.Zone.IsInvalidTime(candidate))
-            {
-                candidate = candidate.AddHours(1);
-            }
-
-            var at = new DateTimeOffset(candidate, StockholmTime.Zone.GetUtcOffset(candidate));
-            if (at > now)
-            {
-                return at.ToUniversalTime();
-            }
-        }
-
-        return now.AddDays(1);
-    }
+    public static DateTimeOffset NextRunAt(DateTimeOffset now) => DailyRun.Next(now, RunAt);
 
     [LoggerMessage(LogLevel.Information, "Run-item partitions: {Created} created, {Dropped} dropped")]
     private static partial void LogPartitions(ILogger logger, int created, int dropped);
