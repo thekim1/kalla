@@ -3,7 +3,6 @@ using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Config;
 using Kalla.Infrastructure.Jobs;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Processing.Parse;
 
 namespace Kalla.Worker.Processing.Persistence;

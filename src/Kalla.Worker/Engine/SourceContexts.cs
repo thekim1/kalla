@@ -6,7 +6,6 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Infrastructure.Security;
 using Kalla.Pipelines.Definitions;
 using Kalla.Pipelines.Sources;
-using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Engine;
 

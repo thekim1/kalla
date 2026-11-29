@@ -1,7 +1,6 @@
 using System.Data.Common;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
-using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Html;
 using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Processing.Persistence;

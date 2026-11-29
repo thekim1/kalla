@@ -2,7 +2,6 @@ using Npgsql;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Config;
 using Kalla.Infrastructure.Jobs;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Persistence;
 using Kalla.Worker.Processing.Pii;

@@ -2,7 +2,6 @@ using System.Text.Json;
 using Npgsql;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Definitions;
-using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Engine;
 

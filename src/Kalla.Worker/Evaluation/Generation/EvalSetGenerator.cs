@@ -2,7 +2,6 @@ using System.Text.Json;
 using Kalla.Domain;
 using Kalla.Domain.Ports;
 using Kalla.Pipelines.Jobs;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing;

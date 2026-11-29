@@ -1,7 +1,6 @@
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Pipelines.Jobs;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Evaluation.Generation;
 
 namespace Kalla.Worker.Evaluation;
