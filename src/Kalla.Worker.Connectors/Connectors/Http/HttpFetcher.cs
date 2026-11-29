@@ -100,13 +100,27 @@ public abstract record HttpFetchResult
 /// (files). Cookies are never sent or stored. Each hop sends the User-Agent of its host's politeness profile (§6.6;
 /// <see cref="CrawlPolicy.UserAgent"/> by default).
 /// </summary>
-public sealed class HttpFetcher(CrawlHttpClient client, IEgressGuard guard, ICrawlPolicySource policy, TimeProvider time)
+public sealed class HttpFetcher
 {
     public const int MaxRedirects = 5;
 
     public static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan HtmlBodyTimeout = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan FileBodyTimeout = TimeSpan.FromSeconds(120);
+
+    private readonly CrawlHttpClient _client;
+    private readonly IEgressGuard _guard;
+    private readonly ICrawlPolicySource _policy;
+    private readonly TimeProvider _time;
+
+    /// <summary>Internal: the egress parts are the connectors' own (#511); the worker gets the fetcher from <see cref="ConnectorExtensions"/>.</summary>
+    internal HttpFetcher(CrawlHttpClient client, IEgressGuard guard, ICrawlPolicySource policy, TimeProvider time)
+    {
+        _client = client;
+        _guard = guard;
+        _policy = policy;
+        _time = time;
+    }
 
     /// <summary>A redirect loop, or a sixth hop (§3.2).</summary>
     public const string RedirectLimit = "redirect.limit";
@@ -129,7 +143,7 @@ public sealed class HttpFetcher(CrawlHttpClient client, IEgressGuard guard, ICra
         var cookies = false;
         while (true)
         {
-            var decision = guard.CheckUrl(url, request.Purpose);
+            var decision = _guard.CheckUrl(url, request.Purpose);
             if (!decision.IsAllowed)
             {
                 return WithRedirects(new HttpFetchResult.Refused(RunItemOutcome.Blocked, "egress." + decision.Reason), redirects);
@@ -193,7 +207,7 @@ public sealed class HttpFetcher(CrawlHttpClient client, IEgressGuard guard, ICra
             VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
         };
         message.Options.Set(CrawlHttpClient.PurposeKey, request.Purpose);
-        message.Headers.TryAddWithoutValidation("User-Agent", policy.Current.UserAgentOf(url.Authority));
+        message.Headers.TryAddWithoutValidation("User-Agent", _policy.Current.UserAgentOf(url.Authority));
         message.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,*/*;q=0.8");
         if (request.Validators is { ETag: { } etag })
         {
@@ -210,7 +224,7 @@ public sealed class HttpFetcher(CrawlHttpClient client, IEgressGuard guard, ICra
         HttpResponseMessage response;
         try
         {
-            response = await client.Http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, headers.Token);
+            response = await _client.Http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, headers.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -445,7 +459,7 @@ public sealed class HttpFetcher(CrawlHttpClient client, IEgressGuard guard, ICra
     private TimeSpan? RetryAfter(HttpResponseMessage response) => response.Headers.RetryAfter switch
     {
         { Delta: { } delta } => delta,
-        { Date: { } date } => date - time.GetUtcNow() is var wait && wait > TimeSpan.Zero ? wait : TimeSpan.Zero,
+        { Date: { } date } => date - _time.GetUtcNow() is var wait && wait > TimeSpan.Zero ? wait : TimeSpan.Zero,
         _ => null,
     };
 }

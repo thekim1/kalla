@@ -147,6 +147,6 @@ public sealed class UrlListConnector(PageFetcher pages, RobotsCache robots, IBlo
         new() { SchemaVersion = UrlListCheckpoint.CurrentSchemaVersion, Position = position };
 
     /// <summary>The settings this connector reads; members of other source types (a crawl source's, in a stage preview) are ignored.</summary>
-    internal static UrlListSettings Settings(JsonElement settings) =>
+    public static UrlListSettings Settings(JsonElement settings) =>
         settings.Deserialize<UrlListSettings>(SettingsJson) ?? new UrlListSettings();
 }

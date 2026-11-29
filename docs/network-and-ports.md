@@ -193,7 +193,7 @@ allow-listed endpoints that resolve to the host (a gateway or Keycloak on the sa
 
 Sources: `deploy/host/docker-user-firewall.sh` (allow-lists, DNS, `private=`, `INPUT`), `deploy/compose.rag.yaml`
 and `deploy/compose.backup.yaml` (members, `gw_priority`), `deploy/compose.hardened.yaml` (subnets),
-`src/Kalla.Worker/Connectors/Egress/EgressGuard.cs` (schemes and ports of the crawler).
+`src/Kalla.Worker.Connectors/Connectors/Egress/EgressGuard.cs` (schemes and ports of the crawler).
 
 **The organisation and model syncs.** kalla-admin reads the organisation, its assigned gateway keys and the model list
 from the gateway itself, `GET /v1/fors/context` and `GET /v1/models` at `Gateway:BaseUrl`, with its credential key, which

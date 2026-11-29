@@ -43,7 +43,7 @@ public sealed class EgressBlockedException : Exception
 /// handler connects only to the returned addresses (<see cref="CrawlHttpClient"/>), so there is no second lookup and no
 /// rebinding window.
 /// </summary>
-public interface IEgressGuard
+internal interface IEgressGuard
 {
     EgressDecision CheckUrl(Uri url, EgressPurpose purpose);
 
@@ -52,12 +52,12 @@ public interface IEgressGuard
 }
 
 /// <summary>Name resolution behind the guard; a fake in tests (rebinding, mixed answers).</summary>
-public interface IDnsResolver
+internal interface IDnsResolver
 {
     Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken);
 }
 
-public sealed class SystemDnsResolver : IDnsResolver
+internal sealed class SystemDnsResolver : IDnsResolver
 {
     public Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken) =>
         Dns.GetHostAddressesAsync(host, cancellationToken);
@@ -78,7 +78,7 @@ public interface IEgressPolicySource
     EgressPolicy Current { get; }
 }
 
-public sealed class EgressGuard : IEgressGuard
+internal sealed class EgressGuard : IEgressGuard
 {
     public const string PrivateAddress = "private_address";
     public const string EmbeddedAddress = "embedded_address";
