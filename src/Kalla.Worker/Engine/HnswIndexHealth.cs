@@ -9,7 +9,6 @@ using Kalla.Domain.Entities;
 using Kalla.Retrieval;
 using Kalla.Retrieval.Postgres;
 using Kalla.Infrastructure;
-using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Engine;
 

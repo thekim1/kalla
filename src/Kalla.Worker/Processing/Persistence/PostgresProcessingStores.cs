@@ -5,7 +5,6 @@ using Kalla.Domain;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Processing;
-using Kalla.Worker.Connectors.Persistence;
 using static Kalla.Worker.Processing.Persistence.Vectors;
 
 namespace Kalla.Worker.Processing.Persistence;

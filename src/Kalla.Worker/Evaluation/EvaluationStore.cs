@@ -5,7 +5,6 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Retrieval;
 using Kalla.Worker.Commands;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Persistence;

@@ -5,28 +5,6 @@ using Kalla.Worker.Connectors.Robots;
 
 namespace Kalla.Worker.Connectors.Persistence;
 
-/// <summary>Plain-SQL helpers of the connector stores: positional parameters and text forms of the enums.</summary>
-internal static class Db
-{
-    public static NpgsqlParameter<T> P<T>(T value) => new() { TypedValue = value };
-
-    public static byte[] Bytes(string hex) => Convert.FromHexString(hex);
-
-    public static string Hex(byte[] bytes) => Convert.ToHexStringLower(bytes);
-
-    /// <summary>The lower-case text a CHECK constraint lists (<c>Pending</c> → <c>pending</c>).</summary>
-    public static string Text<TEnum>(TEnum value) where TEnum : struct, Enum => value.ToString().ToLowerInvariant();
-
-    public static TEnum Enum<TEnum>(string text) where TEnum : struct, Enum => System.Enum.Parse<TEnum>(text, ignoreCase: true);
-
-    public static DateTimeOffset? Utc(DateTimeOffset? value) => value?.ToUniversalTime();
-
-    public static T? Nullable<T>(NpgsqlDataReader reader, int ordinal) where T : struct =>
-        reader.IsDBNull(ordinal) ? null : reader.GetFieldValue<T>(ordinal);
-
-    public static string? String(NpgsqlDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
-}
-
 /// <summary>
 /// <see cref="ICrawlHostStore"/> over <c>content."CrawlHosts"</c> (data-model §2.2, connectors design §6.3) on the worker's
 /// pool. The slot is the design's single <c>UPDATE … RETURNING</c> on the database clock, so every source, preview and

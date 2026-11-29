@@ -9,7 +9,6 @@ using Kalla.Pipelines.Definitions;
 using Kalla.Pipelines.Jobs;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Processing;
-using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Html;
 using Kalla.Worker.Processing.Persistence;
 using Kalla.Worker.Tests.Connectors;

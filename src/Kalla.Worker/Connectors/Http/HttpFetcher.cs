@@ -5,7 +5,6 @@ using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
 using Kalla.Worker.Connectors.Urls;
-using Kalla.Worker.Processing.Detect;
 
 namespace Kalla.Worker.Connectors.Http;
 

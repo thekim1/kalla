@@ -8,7 +8,6 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Definitions;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.SiteProfiles;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Connectors.Uploads;
 using Kalla.Worker.Connectors.Urls;
 using Kalla.Worker.Processing;

@@ -3,16 +3,17 @@ using System.Reflection;
 using System.Text;
 using Npgsql;
 using Kalla.TestKit;
+using Kalla.Worker.Tests.Architecture;
 
 namespace Kalla.Worker.Tests;
 
 /// <summary>
 /// The schema contract of the worker's raw SQL (A-28, #510). The stores read rows by position (<c>reader.GetGuid(0)</c>),
 /// so a select list that changes order, or a column renamed in the schema, breaks a reader the compiler cannot see. Every
-/// SQL constant of the worker assembly is described with <see cref="CommandBehavior.SchemaOnly"/> against the migrated
-/// database (Parse and Describe, nothing runs): it must prepare, and the result columns of each statement that returns rows
-/// (name and Postgres type, in order) must equal <c>sql-shapes.json</c> next to this file, the shapes the readers were
-/// written against. A changed shape fails here; check the statement's reader, then regenerate the file with
+/// SQL constant of the worker assemblies (the host and its libraries, #511) is described with
+/// <see cref="CommandBehavior.SchemaOnly"/> against the migrated database (Parse and Describe, nothing runs): it must
+/// prepare, and the result columns of each statement that returns rows (name and Postgres type, in order) must equal
+/// <c>sql-shapes.json</c> next to this file, the shapes the readers were written against. A changed shape fails here; check the statement's reader, then regenerate the file with
 /// <c>KALLA_UPDATE_CONTRACTS=1</c> and commit it.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
@@ -40,7 +41,7 @@ public sealed class SqlSchemaContractTests(RagDatabaseFixture database)
     [Fact]
     public async Task Every_worker_statement_prepares_and_returns_the_shape_its_reader_expects()
     {
-        var statements = Statements(typeof(Kalla.Worker.Engine.KeywordStatistics).Assembly);
+        var statements = WorkerAssemblies.All.SelectMany(Statements).OrderBy(s => s.Name, StringComparer.Ordinal).ToList();
         statements.Count.ShouldBeGreaterThan(150);
 
         var failures = new List<string>();

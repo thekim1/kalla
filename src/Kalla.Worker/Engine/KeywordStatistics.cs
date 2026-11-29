@@ -1,6 +1,5 @@
 using System.Threading.Channels;
 using Npgsql;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Retrieval;
 
 namespace Kalla.Worker.Engine;

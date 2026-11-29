@@ -4,7 +4,6 @@ using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
-using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Engine;
 

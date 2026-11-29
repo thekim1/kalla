@@ -2,7 +2,6 @@ using Npgsql;
 using Kalla.Domain;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Jobs;
-using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Jobs;
 

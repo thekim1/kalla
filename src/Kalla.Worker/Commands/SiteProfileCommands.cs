@@ -7,10 +7,8 @@ using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Deletion;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Jobs;
-using Kalla.Worker.Processing.Detect;
 using SiteProfile = Kalla.Pipelines.SiteProfiles.SiteProfile;
 
 namespace Kalla.Worker.Commands;

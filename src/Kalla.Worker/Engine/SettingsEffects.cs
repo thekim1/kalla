@@ -6,7 +6,6 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Sources;
-using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Engine;
 

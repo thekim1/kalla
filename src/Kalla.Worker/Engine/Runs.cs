@@ -7,7 +7,6 @@ using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Worker.Connectors.Malware;
-using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Jobs;
 
 namespace Kalla.Worker.Engine;

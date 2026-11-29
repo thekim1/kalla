@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The bottom of the worker (#511): the job contracts (handler, result, context, usage, refusals, options, metrics, the
+    running jobs and the reaper), the plain-SQL helpers (Db) and the media types with their parse routes. Every other
+    worker library may reference it; it references no worker project. Runs in kalla-worker's process, image and
+    assembly set (the host is Kalla.Worker); the allowed references are checked by tests/Kalla.Worker.Tests/Architecture.
+  -->
+  <ItemGroup>
+    <!-- The worker's code was written against the Web SDK's implicit usings (Kalla.Worker is a Web project); the libraries keep them. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kalla.Worker.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

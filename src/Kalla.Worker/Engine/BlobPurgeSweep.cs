@@ -1,7 +1,6 @@
 using Npgsql;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Jobs;
-using Kalla.Worker.Connectors.Persistence;
 
 namespace Kalla.Worker.Engine;
 

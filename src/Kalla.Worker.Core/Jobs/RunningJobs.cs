@@ -17,7 +17,8 @@ public sealed class WorkerIdentity
     /// <summary>Completes once the instance row exists; the dispatcher dequeues nothing before.</summary>
     public Task Registered => _registered.Task;
 
-    internal void MarkRegistered() => _registered.TrySetResult();
+    /// <summary>Called by the heartbeat, in the host (#511), once the instance row exists.</summary>
+    public void MarkRegistered() => _registered.TrySetResult();
 }
 
 /// <summary>A job this instance runs: its lease, and the token that stops it when the lease is lost or the worker stops.</summary>

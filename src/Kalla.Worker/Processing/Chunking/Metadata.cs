@@ -1,5 +1,4 @@
 using Kalla.Pipelines.Processing;
-using Kalla.Worker.Processing.Detect;
 
 namespace Kalla.Worker.Processing.Chunking;
 
