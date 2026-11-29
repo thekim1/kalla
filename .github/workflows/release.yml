@@ -171,6 +171,10 @@ jobs:
           rename=(); [ "$(printf '%s\n' "$FROM" 0.9.0 | sort -V | head -n1)" = 0.9.0 ] || rename=(--rename-0.9)
           bash deploy/tests/portainer-upgrade-boot.sh "dist/from-$FROM/compose.portainer.yaml" dist/compose.portainer.yaml \
             --from-env "deploy/tests/fixtures/stack-$FROM.env" --version "$VERSION" ${rename[@]+"${rename[@]}"}
+      - name: Remove the boot test's stack
+        # As in build (#1140): for a step that timed out or was cancelled before its own clean-up.
+        if: always()
+        run: bash scripts/ci/runner-docker-cleanup.sh --down kalla-portainer-boot kalla-portainer-upgrade
 
   e2e:
     # Optional (Decisions "E2E optional on release (user, 2026-11-06)"): a tag push runs them when the repository
@@ -201,6 +205,11 @@ jobs:
         with:
           # The packages: write token stays out of .git/config, where a dry run's branch code could read it (#1120).
           persist-credentials: false
+      - name: Prune old unused Docker networks
+        # The boot tests below need about ten networks from the daemon's address pools, which the leftovers of cancelled
+        # jobs used up (#1140, docs/ci-runner.md). Only networks older than 2 hours: one the other runner's job has just
+        # made stays.
+        run: bash scripts/ci/runner-docker-cleanup.sh --networks
       - name: A Docker client config of this job's own
         # The runners share one user's ~/.docker/config.json, where a tag release's `docker login ghcr.io` used to leave
         # its GITHUB_TOKEN behind. Once expired, buildx still sent it for ghcr.io and the dry run of 0.4.0 failed pulling
@@ -501,6 +510,11 @@ jobs:
             --work-dir "$RUNNER_TEMP/odd-upgrade" || status=$?
           docker logout ghcr.io
           exit "$status"
+      - name: Remove the boot tests' stacks
+        # Each test removes its stack on exit; a step that timed out or was cancelled may not have (#1140). A project
+        # that is not there is skipped.
+        if: always()
+        run: bash scripts/ci/runner-docker-cleanup.sh --down kalla-smoke kalla-portainer-boot kalla-portainer-upgrade kalla-odd
       - name: The other images' SBOMs
         # Started above, beside the boot tests; normally done by now.
         run: |
