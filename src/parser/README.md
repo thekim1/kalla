@@ -77,7 +77,7 @@ uv run python -m scripts.compare_paths --urls pdfs.txt --url http://localhost:80
 `models.py` is the contract. After changing it, run `uv run python -m scripts.export_schema` and commit
 `contracts/parser/v1/`; CI fails when they differ. Changes to `/v1` are additive only (design §7.7).
 
-`tests/Kalla.ContractTests` runs the worker's client (`src/Kalla.Worker/Parsing/`) against the image, for the
+`tests/Kalla.ContractTests` runs the worker's client (`src/Kalla.Worker.Processing/Parsing/`) against the image, for the
 cases in `tests/fixtures/parser/cases.json`, and compares with the goldens:
 
 ```bash

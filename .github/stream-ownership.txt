@@ -59,10 +59,11 @@ contracts/sources/**                          a
 contracts/jobs/**                             a
 contracts/site-profiles/**                    a
 src/Kalla.MigrationService/Templates/**     a
-src/Kalla.Worker/Processing/Pii/**         b
+src/Kalla.Worker.Processing/Processing/Pii/** b
 src/Kalla.Worker/Engine/HnswIndexHealth.cs  b
 src/Kalla.Worker/**                         a
 src/Kalla.Worker.Core/**                    a
+src/Kalla.Worker.Processing/**              a
 src/Kalla.Pipelines/**                      a
 src/Kalla.Domain/Ports/IJobQueue.cs         a
 src/Kalla.Domain/Ports/IBlobStore.cs        a
