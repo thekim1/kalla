@@ -420,6 +420,23 @@ export const ATTENTION = {
     /** `lastUsed` arrives formatted for reading (NeedsAttention). */
     assistant_unused: (d: Record<string, string>, name: string) =>
       `No questions in ${d.days ?? '90'} days: ${name}${d.lastUsed ? `, last asked ${d.lastUsed}` : ', never asked'}`,
+    /** The backup items (§5.5.1, #1134), platform admins only; `statusAt` and `newestAt` arrive formatted for reading (NeedsAttention). */
+    backup_status_stale: (d: Record<string, string>) =>
+      d.statusAt
+        ? `The backup status hasn’t been updated since ${d.statusAt}. Check that rag-backup-status.timer runs on the host.`
+        : 'The backup status can’t be read. Check that rag-backup-status.timer runs on the host.',
+    backup_stanza: (d: Record<string, string>) =>
+      d.status === '99'
+        ? 'Backups: there is no pgBackRest stanza, or the backup target can’t be reached'
+        : `Backups: pgBackRest reports status ${d.status ?? 'unknown'} for the stanza`,
+    backup_wal_behind: (d: Record<string, string>) =>
+      d.minutes
+        ? `Backups: the WAL archive is ${d.minutes} minutes behind (at most 5 allowed)${d.readySegments ? `, ${d.readySegments} segments waiting` : ''}`
+        : `Backups: ${d.readySegments ?? '?'} WAL segments are waiting to be archived`,
+    backup_old: (d: Record<string, string>) =>
+      d.noFull === 'true'
+        ? 'Backups: there is no full backup of the database'
+        : `Backups: no backup in the last ${d.hours ?? '26'} hours, the newest is from ${d.newestAt ?? '?'}`,
   } as Record<string, (details: Record<string, string>, name: string) => string>,
   unknown: (name: string) => `${name} needs attention`,
   /** The unused-assistant item's actions (§5.5.1, B-68). */

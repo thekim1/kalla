@@ -589,6 +589,46 @@ public sealed class AttentionListTests(AdminDatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_backup_items_are_read_from_the_status_file_for_platform_admins_only()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            // The stanza can't be read, the archive is 10 minutes behind and the newest backup is 2 days old.
+            await File.WriteAllTextAsync(file, BackupStatusTests.Prom(TimeSpan.Zero, repoStatus: 99, walAge: 600, age: 2 * 86400, now: DateTimeOffset.UtcNow), Ct);
+            await using var factory = Factory().WithWebHostBuilder(web => web.UseSetting(BackupStatus.StatusFileKey, file));
+            using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+            using var department = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, "1000");
+
+            var stanza = (await ItemsAsync(platform, AttentionKinds.BackupStanza)).ShouldHaveSingleItem();
+            stanza.GetProperty("objectType").GetString().ShouldBe(AttentionObjects.Backup);
+            stanza.GetProperty("details").GetProperty("status").GetString().ShouldBe("99");
+            (await ItemsAsync(platform, AttentionKinds.BackupWalBehind)).ShouldHaveSingleItem().GetProperty("details").GetProperty("minutes").GetString().ShouldBe("10");
+            (await ItemsAsync(platform, AttentionKinds.BackupOld)).ShouldHaveSingleItem();
+            (await ItemsAsync(platform, AttentionKinds.BackupStatusStale)).ShouldBeEmpty();
+            foreach (var kind in new[] { AttentionKinds.BackupStanza, AttentionKinds.BackupWalBehind, AttentionKinds.BackupOld })
+            {
+                (await ItemsAsync(department, kind)).ShouldBeEmpty();
+            }
+
+            // The file gone (the timer never ran): the status can't be read.
+            File.Delete(file);
+            (await ItemsAsync(platform, AttentionKinds.BackupStatusStale)).ShouldHaveSingleItem().GetProperty("since").ValueKind.ShouldBe(JsonValueKind.Null);
+            (await ItemsAsync(platform, AttentionKinds.BackupStanza)).ShouldBeEmpty();
+            (await ItemsAsync(department, AttentionKinds.BackupStatusStale)).ShouldBeEmpty();
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        // Without compose.backup.yaml's key the deployment takes no backups on purpose: no item.
+        await using var plain = Factory();
+        using var admin = await AdminDatabaseFixture.UserAsync(plain, RagRoles.PlatformAdmin);
+        (await ItemsAsync(admin, AttentionKinds.BackupStatusStale)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_sync_is_raised_after_three_failures_in_a_row_and_the_median_takes_the_middle()
     {
         var at = DateTimeOffset.UtcNow;

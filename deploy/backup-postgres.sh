@@ -24,6 +24,8 @@
 #                                                 repository could not be read)
 #   rag_backup_wal_archive_age_seconds            now minus the newest archived WAL while unarchived WAL exists, 0 when
 #                                                 everything written is archived (rag.backup.wal_archive_age)
+#   rag_backup_wal_ready_segments                 the WAL segments waiting to be archived (pg_wal/archive_status/*.ready,
+#                                                 as deploy/doctor.sh counts them on the host)
 #   rag_backup_wal_last_archived_timestamp_seconds, rag_backup_wal_archive_failed_total,
 #   rag_backup_wal_last_failed_timestamp_seconds  from pg_stat_archiver
 #   rag_backup_last_run_success, rag_backup_last_run_timestamp_seconds{type}
@@ -71,7 +73,7 @@ mkdir -p "$state_dir"
 dc() { docker compose --env-file "$env_file" "$@"; }
 
 # One line from inside the container: now, the stanza status code, the newest full/diff/incr stop times, then
-# pg_stat_archiver (last archived time, archive age, failures). pgBackRest reports times as Unix epochs; a repository it
+# pg_stat_archiver (last archived time, archive age, failures), and the segments waiting to be archived. pgBackRest reports times as Unix epochs; a repository it
 # cannot read gives status 99. The archive age is 0 when the current WAL position is still in the newest archived
 # segment, so an idle server does not look like a failing archive.
 read_status() {
@@ -92,14 +94,15 @@ SELECT extract(epoch FROM now())::bigint,
             WHEN left(a.last_archived_wal, 24) >= pg_walfile_name(pg_current_wal_lsn()) THEN 0
             ELSE extract(epoch FROM now() - a.last_archived_time)::bigint END,
        a.failed_count,
-       coalesce(extract(epoch FROM a.last_failed_time)::bigint, 0)
+       coalesce(extract(epoch FROM a.last_failed_time)::bigint, 0),
+       (SELECT count(*) FROM pg_ls_archive_statusdir() WHERE name LIKE '%.ready')
 FROM pg_stat_archiver AS a;
 SQL
 }
 
 write_metrics() { # write_metrics STATUS-LINE
-  local now code full diff incr archived archive_age failed last_failed newest run_ok=1 run_ts=0 run_type=none
-  read -r now code full diff incr archived archive_age failed last_failed <<<"$1"
+  local now code full diff incr archived archive_age failed last_failed ready newest run_ok=1 run_ts=0 run_type=none
+  read -r now code full diff incr archived archive_age failed last_failed ready <<<"$1"
   newest="$full"; [ "$diff" -gt "$newest" ] && newest="$diff"; [ "$incr" -gt "$newest" ] && newest="$incr"
   if [ -r "$state_dir/backup-last-run" ]; then read -r run_ok run_ts run_type < "$state_dir/backup-last-run"; fi
   local tmp; tmp="$(mktemp "$state_dir/.backup.prom.XXXXXX")"
@@ -118,6 +121,9 @@ rag_backup_repo_status $code
 # HELP rag_backup_wal_archive_age_seconds Seconds since the newest archived WAL while unarchived WAL exists (-1: unknown).
 # TYPE rag_backup_wal_archive_age_seconds gauge
 rag_backup_wal_archive_age_seconds $archive_age
+# HELP rag_backup_wal_ready_segments WAL segments waiting to be archived (pg_wal/archive_status/*.ready).
+# TYPE rag_backup_wal_ready_segments gauge
+rag_backup_wal_ready_segments $ready
 # HELP rag_backup_wal_last_archived_timestamp_seconds When the newest WAL file was archived (pg_stat_archiver).
 # TYPE rag_backup_wal_last_archived_timestamp_seconds gauge
 rag_backup_wal_last_archived_timestamp_seconds $archived
