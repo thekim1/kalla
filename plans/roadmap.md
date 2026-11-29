@@ -166,8 +166,17 @@ chatbot's assistant (T4) once it exists; until then FakeGateway and the demo see
 
 **Wave 3: tools, and ingestion breadth** (user, 2026-11-26). Stream b builds **Tools and MCP** (P2: read-only tools under
 Källa's own identity, `client-credentials`; per-user tools stay P3, identity §9); stream a builds **Ingestion breadth**,
-the worker split (#511) first, then site-profile learning and re-learning (connectors §5.6), e-mail and archives, the
-shared crawl frontier and publish plans from effect tags. Each stream writes its queue items from the designs.
+the worker split (#511) first, then site-profile learning and re-learning (connectors §5.6), e-mail with its
+attachments as child documents, macro-enabled Office files read as text, the shared crawl frontier, publish plans
+from effect tags and the renderer's per-page burst. Each stream writes its queue items from the designs (queued in
+#1143: A-44 to A-56, B-84 to B-101).
+
+**The design answers of 2026-11-29** (user, twelve questions on #1135, each in the design it names): `kalla-tools`
+signs in to Keycloak with a client secret and `/mcp` is built on Keycloak now (tools §4.6, §8.1; identity §8, §11);
+M1 is split by provider (`postponed-decisions.md`); `kalla-mcp-kommun` and the template live in this repository
+(tools §8.1); archives stay refused and Z1 is closed (parser §3, §5; connectors §10); a removal check is on the claim
+(connectors §6.2); SmartReader isn't built (to-verify #31, closed); the asset cache kept across runs is held
+(connectors §8.3); the grouped publish plan is a table on the Publication page (engine §12.2, admin §6.6).
 
 **Later waves: themes that need no input** (the user picks the order):
 
@@ -175,10 +184,11 @@ shared crawl frontier and publish plans from effect tags. Each stream writes its
   agent loop, `/mcp` with `search_knowledge`, the mock municipal server `kalla-mcp-kommun` (tools design; the gateway
   passes function tools already). The SDK and validator re-checks
   of M1 and V1 come first (`postponed-decisions.md`).
-- **Ingestion breadth:** e-mail (`.eml`/`.msg`) and archives (Z1), site-profile learning and re-learning,
+- **Ingestion breadth** (wave 3 takes most of it): e-mail (`.eml`/`.msg`), site-profile learning and re-learning,
   parse-profile proposals, a crawl frontier shared between sources, publish plans from effect tags, adaptive
-  embedding concurrency; the renderer's replay check and path rules (after measurement) and, for external
-  single-page apps, a per-page burst of the page's own subrequests and an asset cache kept across runs (A-13).
+  embedding concurrency and the renderer's per-page burst (A-13). **Held until measured:** the renderer's replay
+  check and path rules, and its asset cache kept across runs (user, 2026-11-29: with the burst a cold first page
+  costs little).
 - **Chat:** a public widget.
 - **Operations:** flake-hunt, scale and fuzz workflows.
 

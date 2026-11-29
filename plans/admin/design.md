@@ -810,7 +810,7 @@ pass §9) and `pg_notify('rag_jobs', class)` in the same transaction as any conf
 | Preview (sample pages) | `preview` `stage-preview` (≤ 5 `documentIds`, `urls` or `uploadIds`; `collectionId`; optional `embed`); for a crawl host without a profile first `preview` `site-profile` (learns it; before/after; **P2**, weakness review §1: in P1 the host's manual profile or the Sitevision preset is applied) | – | – | `Jobs.Result` + preview blobs |
 | Preflight (unsaved source) | `preview` `preflight` (URL lists: first 20 URLs; the unsaved settings as an object, checked first against the sources schema, V25) | – | – | `Jobs.Result`: worst state, one `<area>.<code>` code per check (no Swedish text; the UI maps codes to text in `messages.ts`), `estimatedPages`, `cms`, and per rendered start URL (at most 3) the raw and rendered main-text word counts, `render.suggested` when the raw count is under half, else `render.compared` (connectors §8.1; needs the renderer) |
 | PII highlights | `preview` `stage-preview` until the personal-data stage, `piiSpans: true` | `pii-preview:{documentId}` | – | preview blobs (24 h) |
-| Publish plan | `preview` `publish-plan` (P1: every document of the collection; from effect tags in P2, weakness review §1) | `plan:{pipelineId}` | – | `Jobs.Result` |
+| Publish plan | `preview` `publish-plan` (P1: every document of the collection; P2 wave 3: grouped by the first affected stage, engine §12.2, shown as §6.6's table) | `plan:{pipelineId}` | – | `Jobs.Result` |
 | Evaluation run (retrieval settings saved, **Run evaluation**) | `eval` `on-demand` (`variants` in one job; optional `candidateSettings`, runs marked `candidate`) | `eval:{collectionId}` | – | `EvaluationRuns` |
 | Generate / top up test questions | `eval` `generate-set` / `top-up-set` | `eval-generate:{collectionId}` | – | `EvaluationSets`, questions |
 | Sync now / retry failed / continue | `sync` (`Trigger = manual`, `kind` `sync`/`retry-failed`/`continue`) | `sync:{sourceId}` | 10 | `Runs` |
@@ -2108,11 +2108,25 @@ form change ──Publish…────▶ plan (dialog) ──Confirm───
    whose version 1 is the platform pipeline's published version, re-points the collection's sources of that template to
    it, and publishes the draft there, in one config transaction; later publications of that collection go to the
    department pipeline.
-2. Dialog: **Plan** ("1 240 documents: 1 180 from the Passages step (no new reading, ~25 min), 60 from Read (~900 pages,
-   ~1 h); estimated cost 0,00 USD"); **Affected sources** with their document counts and links (the plan's result
-   names sources, not assistants; the source page's impact line names the assistants).
-   The per-stage split comes from effect tags and is **P2** (weakness review §1); in P1 the plan lists every document
-   of the collection as re-processed, with unchanged stages free from the per-stage caches.
+2. Dialog: **Plan**; **Affected sources** with their document counts and links (the plan's result names sources, not
+   assistants; the source page's impact line names the assistants).
+   In P1 the plan is one line: every document of the collection is re-processed, with unchanged stages free from the
+   per-stage caches. **P2 wave 3** (user, 2026-11-29, #1135; a stream-b item on the worker's result contract, engine
+   §12.2): the plan is a **table**, one row per group of the result in the result's order, and a total line.
+
+   | Starts from | Documents | Pages to read | Embedding tokens | Time |
+   |---|---|---|---|---|
+   | Read | 60 | 900 | 310 000 | ~1 h |
+   | Passages | 1 180 | – | 2 100 000 | ~25 min |
+   | **Total** | **1 240** | **900** | **2 410 000** | **~1 h 25 min** |
+
+   - *Starts from* is the group's `fromStage` under its step name in `labels.ts` (the names the pipeline form uses);
+     a zero is shown as a dash. A column whose every value is zero is left out (*LLM tokens* appears only when a
+     group has any).
+   - Under the table: the estimated cost, and, when `rekeyedOnly` is above zero, "N documents need no new work".
+   - A plan without groups shows that sentence alone, and **Confirm** stays available (the version is still
+     published).
+   - The table follows §5.12's layout rules; nothing in it is a link.
 3. **Confirm**: one config transaction (§4.4) publishes the version, audits `pipeline.publish`, and enqueues one
    `reprocess` sync per source.
 4. Progress is shown on the publish screen; live answers keep using the old chunk sets until each document's swap.

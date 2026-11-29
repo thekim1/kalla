@@ -42,8 +42,9 @@ decisions. Additions made here:
 | .odt, .ods, .odp | parser | Docling's OpenDocument backend (native, no LibreOffice) | as OOXML | no |
 | JPG, PNG, TIFF | parser | Docling image input, OCR always | blocks | TIFF frames |
 | .doc, .xls, .ppt, .rtf (uploads) | parser | LibreOffice converts to DOCX, XLSX or PPTX (§4), then the declarative backend; the result keeps the legacy format | as OOXML | no |
-| .eml, .msg | – | P2 (Z1): refused `format_deferred` | – | – |
-| zip, 7z, rar, tar, gz; .docm/.xlsm/.pptm; executables; unknown | – | refused: `unsupported_format` with a reason | – | – |
+| .docm, .xlsm, .pptm (**P2 wave 3**; until built: refused `unsupported_format` `macro_enabled`) | parser | a **macro-free copy** (§3.1), then the declarative backend of the plain format; the result keeps the macro-enabled format | as OOXML | no |
+| .eml, .msg (**P2 wave 3**, §5; until built: refused `format_deferred`) | parser | Docling's e-mail backend for the body, our splitter for the attachments | blocks, `email`, `attachments[]` | no |
+| zip, 7z, rar, tar, gz; executables; unknown | – | refused: `unsupported_format` with a reason. **Archives stay refused** (user, 2026-11-29; Z1 closed): the upload dialog takes many files at once, and a crawled archive is not a page | – | – |
 
 Reasoning:
 
@@ -75,7 +76,30 @@ request fails it, the **whole request** goes to Docling with the request's OCR a
 
 `/v1/info` lists the supported formats (the parser rows of the table above) and the deferred ones. OLE inputs, RTF
 and e-mail get `format_deferred`; every other input the parser does not convert gets `unsupported_format`, with reason
-`archive`, `macro_enabled` or `executable` where the sniffer recognises it and `unknown` otherwise.
+`archive`, `macro_enabled` or `executable` where the sniffer recognises it and `unknown` otherwise. From P2 wave 3
+e-mail and the macro-enabled formats are supported formats, `format_deferred` is left for nothing the parser names,
+and `macro_enabled` is no longer a reason.
+
+### 3.1 Macro-enabled Office files (P2 wave 3)
+
+Decided by the user, 2026-11-29 (#1135, Z1): `.docm`, `.xlsm` and `.pptm` are read as text. A macro-enabled file is an
+OOXML package with a VBA part and another content type on its main part; its text is where a `.docx`'s is.
+
+- **The macro part is never opened.** Before any backend sees the file, the parser writes a macro-free copy into the
+  job directory: the same package without the VBA parts (`vbaProject.bin`, `vbaData.xml`, their signature parts and
+  the relationships that name them) and with the main part's content type set to the plain format's. The backend
+  converts the copy. Nothing in the parser reads, decompiles or runs the removed parts.
+- The copy is made with the zip limits the parser already applies to OOXML (entry count, uncompressed size, ratio;
+  §11), and a package that fails them is refused as any OOXML file is.
+- The result's `input.format` is the macro-enabled format (`docm`, `xlsm`, `pptm`) and it carries the warning
+  `macros_removed`. The stored original is the file as received, scanned by ClamAV like every file (connectors §11).
+- **The original is not handed out.** A citation of such a document has no `download_url`, and
+  `GET /v1/documents/{id}/content` answers 404 `content_not_served` for it (knowledge §3.5, §10.1): the platform never
+  serves a file that carries code.
+- *To verify* when built (to-verify #188): which parts the three formats' packages hold beyond `vbaProject.bin`
+  (ActiveX controls, embedded OLE objects), and that the pinned Docling's backends read the copy as they read the
+  plain format. Docling's own extension map lists `docm`, `xlsm` and `pptm` under the plain formats' backends
+  (`docling/datamodel/base_models.py`), but the copy is made all the same: the rule is ours, not the backend's.
 
 Known P1 gap: scanned pages pasted as pictures into DOCX/PPTX are not OCR'd (Docling's declarative backends do not
 OCR pictures, *to verify*). The parser reports `picture_area_ratio` per page so the quality facts can flag such
@@ -104,9 +128,47 @@ container, decided together with the parser's sandbox question.
 
 ## 5. Email
 
-**Later (P2):** `.eml`/`.msg` with attachments as child documents (postponed Z1). The P2
-starting point is Docling's email backend (`python-oxmsg`, MIT; `extract-msg` is GPL and stays unused) plus our own
-attachment splitter (design in this document's history).
+**P2 wave 3** (user, 2026-11-29, #1135; postponed Z1, decided): `.eml` and `.msg` are converted, and each attachment
+becomes a **child document** of the e-mail in the worker (connectors §10). Until the wave builds it, both are refused
+`format_deferred`.
+
+### 5.1 Parsing
+
+| Part | How |
+|---|---|
+| Body and headers | Docling's e-mail backend: `.eml` with the stdlib `email` package, `.msg` projected onto RFC 822 with `python-oxmsg` (MIT, built on `olefile`); HTML bodies go through Docling's HTML backend. `extract-msg` is GPL and stays unused, so the image has one `.msg` reader |
+| Attachments | Docling never returns attachment contents. Our splitter reads the same input (`.eml`: stdlib `email` with `policy.default`; `.msg`: `python-oxmsg`'s `Message.attachments`) and returns every leaf part that is an attachment or has a file name and is not the body. Inline images referenced from the HTML body and smaller than 50 KB are dropped (logos, signatures). An attached message is returned as `message/rfc822` bytes. A reference attachment (a link to a file elsewhere) is listed with `skipped: "reference"` and no bytes (`python-oxmsg`'s support for embedded messages *to verify*, to-verify #189) |
+
+The parser splits; it does not convert the attachments. Each one comes back to the parser later as a document of its
+own, under the limits every document has.
+
+### 5.2 Response
+
+The convert response (§7.3) gains parts, and `result.json` two fields:
+
+- `blocks`: an `email_header` block (subject and date, as text) followed by the body's blocks.
+- `email`: `{ subject, date, from, to[], cc[], message_id, in_reply_to }`, metadata. The worker decides what enters
+  chunk text and runs *Detect personal data* on all of it (processing §9).
+- `attachments[]`: `{ index, name, media_type_declared, media_type_sniffed, bytes, sha256, kind: "file" | "message",
+  part, skipped? }`, in the message's order, `index` from 1. `part` is the `Content-ID` of the attachment's bytes in
+  the multipart response, `att-<index>`; a skipped attachment has no part.
+- One response part per attachment that isn't skipped, after `result` (and `docling`): `Content-Type:
+  application/octet-stream`, `Content-ID: att-<index>`, the bytes as they were in the message after transfer decoding.
+- **Names are data only**: Unicode NFC, path components and control characters stripped, `..` removed, 200 characters
+  at most, empty → `attachment-<index>`. The parser writes attachment bytes to `/tmp/jobs/<id>/att/<index>` and never
+  uses a name as a path; names are never logged.
+
+### 5.3 Limits
+
+| Limit | Value | On breach |
+|---|---|---|
+| Attachments per message | 100 | `limit_exceeded` (`limit: "attachments"`) |
+| Sum of attachment bytes | 1.5 × the input's size, at most 90 MB | `limit_exceeded` (`limit: "attachment_bytes"`) |
+| MIME nesting depth inside one message | 10 | `limit_exceeded` (`limit: "mime_depth"`) |
+| Embedded messages rebuilt per `.msg` | 20 | the rest listed with `skipped: "limit"` |
+
+How deep attached e-mails are followed is the worker's rule, not the parser's (connectors §10: the e-mail, an e-mail
+attached to it, and that one's attachments; no deeper). The parser sees one message per request.
 
 ## 6. Quality signals and `/v1/inspect`
 
@@ -142,8 +204,8 @@ never waits behind a conversion. Deadline 10 s, ≤ 2 000 pages.
 | `refusal` | the error code convert would give, if any | | | |
 
 An input whose format **can be named** but would be refused gets
-`refusal` (200); an input whose format **cannot be named** for inspection (OLE, RTF, e-mail, macro-enabled, archive,
-unknown) answers the error convert would give (415 `format_deferred` / `unsupported_format`), not 200 with `refusal`.
+`refusal` (200); an input whose format **cannot be named** for inspection (OLE, RTF, archive, unknown; e-mail and
+macro-enabled until P2 wave 3 builds them) answers the error convert would give (415 `format_deferred` / `unsupported_format`), not 200 with `refusal`.
 The request has its own schema (`inspect-request.schema.json`); the result adds `pages[].dpi`, `warnings` and
 `timings`.
 
@@ -298,8 +360,8 @@ Error responses are `application/json` (`error.schema.json`): `{ "error": { "cod
 | 400 | `invalid_request` | options fail the schema, or the page range ends past the document's last page | `none` | Fatal (bug) |
 | 409 | `duplicate_in_flight` | same `request_id` already converting | `later` | requeue, no attempt counted |
 | 413 | `too_large` | body > 60 MB | `none` | Fatal, outcome `too-large` |
-| 415 | `format_deferred` | legacy Office, RTF, email: P2 formats | `none` | Fatal, outcome `unsupported`, reason `format_deferred` |
-| 415 | `unsupported_format` | `reason`: `archive`, `macro_enabled`, `executable`, `unknown` | `none` | Fatal, outcome `unsupported` |
+| 415 | `format_deferred` | a format a later wave builds: e-mail until P2 wave 3 builds it (crawled legacy Office and RTF are refused by the worker before the parser, connectors §9.2) | `none` | Fatal, outcome `unsupported`, reason `format_deferred` |
+| 415 | `unsupported_format` | `reason`: `archive`, `executable`, `unknown`; `macro_enabled` until P2 wave 3 builds §3.1 | `none` | Fatal, outcome `unsupported` |
 | 422 | `encrypted` | user password required (PDF or OOXML) | `none` | Fatal, outcome `encrypted` |
 | 422 | `corrupt` | cannot be opened by the format's library | `none` | Fatal |
 | 422 | `too_many_pages` | document > 2 000 pages, or range > 20 | `none` / `smaller_range` | Fatal / re-plan |
@@ -315,8 +377,9 @@ Error responses are `application/json` (`error.schema.json`): `{ "error": { "cod
 
 `status: partial` is the deadline case only, never a range past the end (proved in `test_ranges.py`). The
 `limit` names of `limit_exceeded`: `zip_entries`, `zip_entry_name`, `zip_nested`,
-`zip_uncompressed_bytes`, `zip_ratio`, `image_pixels`, `tiff_frames`, `index_part_bytes`; convert warnings added:
-`ocr_off_ignored`, `render_scale_reduced`, `truncated_cells`. These are additive contract fields (as are
+`zip_uncompressed_bytes`, `zip_ratio`, `image_pixels`, `tiff_frames`, `index_part_bytes`, and from P2 wave 3
+`attachments`, `attachment_bytes`, `mime_depth` (§5.3); convert warnings added:
+`ocr_off_ignored`, `render_scale_reduced`, `truncated_cells`, and from P2 wave 3 `macros_removed` (§3.1). These are additive contract fields (as are
 `Info.ner` and the extra `Limits` in `/v1/info`), so the contract stays `v1`.
 
 `5104 rag.parser.limit_exceeded` is a security event in the worker's range (identity design §10 numbering), logged
@@ -693,7 +756,7 @@ manifest and scan fixture text for personnummer patterns other than Skatteverket
 | Swedish text | å/ä/ö/é in headings and tables; hyphenation across lines; a garbled-encoding PDF (font without ToUnicode); mojibake text |
 | Tables | merged cells, multi-row headers, a table across a page break, an XLSX with two sheets (one hidden), formulas, a 250 000-cell sheet (truncation), CSV in Windows-1252 with `;` |
 | Office | DOCX with heading styles, lists, tables; PPTX with notes; `.odt`/`.ods`/`.odp` from the same synthetic sources; one `.doc`, `.rtf` and `.msg` each (refused as `format_deferred`) |
-| Malicious | zip bomb inside a DOCX; nested-zip "42"-style; PNG with 60 000 × 60 000 dimensions; PDF with `/OpenAction` JavaScript; PDF with an embedded file; PDF with a cyclic xref and deep object nesting; DOCX and ODT with an XXE entity to `file:///etc/passwd` (assert no `root:` in any output); macro-enabled `.docm` (refused) |
+| Malicious | zip bomb inside a DOCX; nested-zip "42"-style; PNG with 60 000 × 60 000 dimensions; PDF with `/OpenAction` JavaScript; PDF with an embedded file; PDF with a cyclic xref and deep object nesting; DOCX and ODT with an XXE entity to `file:///etc/passwd` (assert no `root:` in any output); macro-enabled `.docm` (refused; from P2 wave 3 converted from its macro-free copy, with a test that the VBA part is in no output and was never opened, §3.1) |
 
 Real internal documents used for the OCR acceptance check and benchmarks stay on the test host in an access-limited,
 encrypted directory (`/srv/kalla-bench/`), are never committed, and are reported as aggregate metrics only.

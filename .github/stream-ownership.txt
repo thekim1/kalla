@@ -88,4 +88,6 @@ src/**                                        b
 tests/**                                      b
 contracts/admin/**                            b
 contracts/gateway/**                          b
+contracts/skill/**                            b
+templates/**                                  b
 dev/**                                        b

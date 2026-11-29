@@ -489,12 +489,13 @@ public sealed record ToolAuth(IReadOnlyDictionary<string, string> Headers, DateT
 
 | Mode | Phase | Stored | Resolution |
 |---|---|---|---|
-| `client-credentials` | P2 | `ToolServers.AuthSettings jsonb` `{ "scope": "api://kalla-mcp-kommun/.default" }`; the secret is the certificate of the platform's tool identity (Entra app registration `kalla-tools`, one of RAG's own registrations, identity design §1.6) in `/run/certs/kalla-tools-entra.pfx`, mounted in `kalla-api` and `kalla-admin` only (never the worker); never in the database | in-house `ClientCredentialsTokenClient`: OIDC discovery of `KALLA_OIDC_AUTHORITY`, `client_credentials` grant with a `private_key_jwt` assertion (Entra) or the dev client secret (Keycloak), token cached until 5 min before expiry, one in-flight request per scope; `Authorization: Bearer …` |
+| `client-credentials` | P2 | `ToolServers.AuthSettings jsonb` `{ "scope": "…" }`: on Entra `api://kalla-mcp-kommun/.default`, on Keycloak the server's client scope `kalla-mcp-kommun` (§8.1). The credential is the platform's tool identity's, `kalla-tools`, and is never in the database. **Entra:** the certificate of the app registration `kalla-tools` (one of RAG's own registrations, identity design §1.6) in `/run/certs/kalla-tools-entra.pfx`. **Keycloak, production included:** the secret of the realm client `kalla-tools` (identity design §11.2), in the secret file `Tools__ClientSecret`, written by the bootstrap from the optional deployment variable `KALLA_TOOLS_CLIENT_SECRET` (empty by default), as the admin's and Open WebUI's client secrets are (identity design §12.2). Both are mounted in `kalla-api` and `kalla-admin` only (never the worker) | in-house `ClientCredentialsTokenClient`: OIDC discovery of `KALLA_OIDC_AUTHORITY`, `client_credentials` grant as the client `Tools:ClientId` (default `kalla-tools`), with a `private_key_jwt` assertion when the certificate is mounted and with the client secret otherwise; token cached until 5 min before expiry, one in-flight request per scope; `Authorization: Bearer …` |
 | `obo` | P3 | – | identity §9, with `kalla-tools` |
 | `api-key`, `none` | P3 | – | with `municipal`/`external` servers |
 
 **Fail closed**: a process that runs the hub does not become ready while any active server uses `client-credentials`
-and the certificate is missing or expires within 7 days (health warning 30 days ahead). A token failure disables that
+and it has neither credential, or its certificate expires within 7 days (health warning 30 days ahead; a client secret
+has no expiry to read, so only its absence counts). A token failure disables that
 server in memory for the circuit's period (event 5013) and never sends an unauthenticated request. Credentials and
 tokens never appear in logs, traces, problem bodies or the model's view; the HTTP logging filter redacts the auth
 headers.
@@ -735,7 +736,7 @@ All four count as tool calls when the model calls them (answered 1), are stored 
 | Gateway compatibility | function tools are client-run tools, accepted for every key without the provider-tool permission (`src/Fors.Domain/Services/ProviderFeaturePolicy.cs:8-23`); `tools`/`tool_choice` are protected from request policies; passthrough and order covered by gateway release 1's tests (gateway-changes §7.2, weakness review §5). We never send provider tools |
 | Model names | built-ins as named; server tools `{serverSlug}_{toolName}` (`^[a-zA-Z0-9_-]{1,64}$`; a longer name is cut to 55 characters + `_` + 8 hex of its SHA-256) |
 | Descriptions and schemas | the **pinned** definition's `description` (≤ 1,024 characters, tag-neutralised) and `inputSchema`; `title`, annotations, icons and `_meta` are never sent |
-| Which models | assistants that use tools need a `GatewayModel` with `SupportsTools` (from the gateway's `tools` feature tag, `ModelDeployment.Features`, `src/Fors.Domain/Entities/Entities.cs:310-311`); the Data API's `/v1/catalog/models` does not expose `Features` (`src/Fors.DataApi/DataEndpoints.cs:152-154`): gateway change (§13); until then a platform admin sets `SupportsTools` by hand |
+| Which models | assistants that use tools need a `GatewayModel` with `SupportsTools` (from the `tools` feature in the gateway's model facts, the `kalla.features` field of `GET /v1/models`; `GatewayModelSync` writes it on every sync with the source `Catalog`). Nothing sets it by hand: a model the gateway doesn't tag can't be chosen for an assistant that uses tools, and a wrong tag is corrected in Fors, where the fact lives |
 | Residency | as chat §8.1–§8.2 per call, at the run's effective level; `sensitive` assistants that use tools need an **on-prem tool-capable** model (*to verify*, §15); the admin refuses publishing such an assistant (or serving a skill version that makes one use tools) when its model cannot be served within that residency or lacks `SupportsTools` (admin design §4.6 V8, V14) |
 | Headers | chat §8.1 plus `x-fors-step: agent-{n}` and `x-fors-run-id` = message id; `x-fors-session` = conversation id |
 
@@ -867,7 +868,8 @@ app.MapMcp("/mcp").RequireAuthorization("McpUse");
 
 ### 7.3 Authentication, ceilings
 
-- Identity §8 unchanged (delegated `Mcp.Use`, pre-registered `mcp-client` rows, 5009 for unknown `azp`). The SDK's
+- Identity §8 unchanged (delegated `Mcp.Use`, pre-registered `mcp-client` rows, 5009 for unknown `azp`), on Keycloak
+  as on Entra: the authorisation server in the metadata is the deployment's `RagApi:Authority`. The SDK's
   `McpAuthenticationHandler` serves the RFC 9728 document at `/.well-known/oauth-protected-resource/mcp`; it is the
   challenge scheme, our JWT bearer configuration (identity §7) the authenticate scheme (*to verify*, §15).
 - **Ceiling**: the client's ceiling (`public` default, `internal` if raised, never `sensitive`) caps every collection
@@ -892,7 +894,18 @@ app.MapMcp("/mcp").RequireAuthorization("McpUse");
 
 ### 8.1 .NET template (answered 3: .NET only)
 
-`dotnet new kalla-mcp-server -n Kalla.Mcp.Kommun` from `templates/mcp-server/` (package `Kalla.Templates`):
+**Where the two live.** Both are in this repository (repo-and-deployment §1), and they are two things:
+
+- **The server `kalla-mcp-kommun`** is an ordinary project, `src/Kalla.Mcp.Kommun` with
+  `tests/Kalla.Mcp.Kommun.Tests`, in `Kalla.slnx` and the AppHost, built and tested by `verify.yml` and released with
+  Källa's images. Its golden file is `src/Kalla.Mcp.Kommun/Contracts/tools.golden.json` and its tariff schema
+  `src/Kalla.Mcp.Kommun/Contracts/tariff.schema.json` (§8.5). It has no workflow of its own.
+- **The template** is `templates/mcp-server/` (package `Kalla.Templates`), kept minimal: the conventions below and one
+  sample tool. A test in `tests/Kalla.Mcp.Kommun.Tests` runs `dotnet new kalla-mcp-server` into a temporary directory,
+  builds the result and runs its contract tests, so the template can't drift from what the platform's hub accepts.
+
+The tree below is what the template produces for a team that keeps its server in a repository of its own
+(`dotnet new kalla-mcp-server -n Kalla.Mcp.<Name>`); `kalla-mcp-kommun` follows the same conventions inside this one:
 
 ```
 Kalla.Mcp.Kommun/
@@ -911,7 +924,7 @@ Kalla.Mcp.Kommun/
 | Convention | Rule |
 |---|---|
 | Transport | `MapMcp("/mcp")`, `HttpServerSessionMode.Stateless`, no legacy SSE |
-| Auth | Entra (Keycloak in dev) JWT: `aud` = the server's own app registration (`api://kalla-mcp-<name>`), `tid` checked, app-only tokens only (`idtyp = app`), **app role `Tools.Invoke`** assigned only to the platform's tool identity `kalla-tools`; everything else 401/403 |
+| Auth | A JWT from the deployment's provider, for this server only, app-only, with the role **`Tools.Invoke`**, which only the platform's tool identity `kalla-tools` holds; everything else 401/403. **Entra:** `aud` = the server's own app registration (`api://kalla-mcp-<name>`), `tid` checked, `idtyp = app`, `Tools.Invoke` an app role assigned to `kalla-tools`. **Keycloak** (dev, CI and production; identity design §11.2): `aud` = the server's own realm client `kalla-mcp-<name>`; app-only when the token has `client_id` and no `sid` (identity design §7.1, step 4); `Tools.Invoke` a client role of `kalla-mcp-<name>`, given only to the service account of `kalla-tools` and written to the `roles` claim; no `tid`. The audience and the role reach a token through the optional client scope `kalla-mcp-<name>`, which the hub requests (§4.6), so a token is good for one server (*to verify*, §15) |
 | Tools | `[McpServerTool(Name = "calculate_fee", Title = "…", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]`; a unit test fails on any tool without `ReadOnly = true` (P2) |
 | Descriptions | Swedish, ≤ 600 characters, what and when, no instructions about other tools, no URLs; parameter descriptions on every property; enums for closed value sets |
 | Output | structured result + the SDK's text mirror; ≤ 64 KiB; no personal data in P2; each result names its data source and validity date |
@@ -934,7 +947,8 @@ Dropped: none of the first tools has an OpenAPI source (§16).
   never joins `data`, `llm` or `crawl`.
 - Secrets per server under `${KALLA_SECRETS_DIR}/mcp-<name>` (key-per-file); the server's Entra registration
   (`kalla-mcp-<name>`, app role `Tools.Invoke`, assignment to `kalla-tools`) is added to RAG's Bicep package (identity
-  §12).
+  §12). On Keycloak the server's client, its role and its client scope are in the realm additions for tools
+  (`deploy/keycloak/rag-additions.tools.json`, identity §11.2).
 
 ### 8.4 Registration, ownership, versioning
 
@@ -959,7 +973,7 @@ and contact directory (plan §7) are added to the same server later.
 | `list_fee_types` | `{ "area": "plan-och-bygg" }` (optional) | `{ "fee_types": [ { "id", "name", "unit", "valid_from" } ] }` |
 | `calculate_fee` | `{ "fee_type": "<id>", "quantity": 25, "options": ["startbesked"] }` | `{ "fee_type", "name", "valid_from", "lines": [ { "description", "amount" } ], "total", "currency": "SEK", "vat_included": false, "source": { "title", "url" }, "sample_data": true, "disclaimer" }` |
 
-Tariff data is **data, not code** (`Data/tariffs/*.json`, schema `contracts/tariff.schema.json`), loaded at start and
+Tariff data is **data, not code** (`Data/tariffs/*.json`, schema `Contracts/tariff.schema.json` in the project), loaded at start and
 validated (fail to start on an invalid file):
 
 ```json
@@ -1138,7 +1152,9 @@ Moved to [`../archive/design-history/tools.md`](../archive/design-history/tools.
 - **MCP SDK 2.3.0**: composing `McpAuthenticationHandler` (challenge, metadata) with our JWT bearer policy scheme; that
   cancelling `CallToolAsync` sends `notifications/cancelled`; `ListToolsAsync` pagination; the package version at P2
   start (V1).
-- **MCP clients** (M1): Entra items of identity §8; which clients use resources and prompts (P3).
+- **MCP clients** (M1, split by provider on 2026-11-29): on Keycloak, one real client against `/mcp` before the
+  endpoint is turned on in a deployment (to-verify #187); the Entra items of identity §8 before `/mcp` is offered to an
+  external client on Entra (#54); which clients use resources and prompts (P3).
 - **Gateway and models**: streamed `tool_calls` deltas pass unchanged through the gateway's adapters (gateway
   release 1 tests, gateway-changes §7.2); `prompt_tokens_details.cached_tokens` arrives in the usage chunk; tool-name rules
   of every provider in use; on-prem tool calling (vLLM tool parser or Ollama `tools`) on the municipality's on-prem
@@ -1147,7 +1163,10 @@ Moved to [`../archive/design-history/tools.md`](../archive/design-history/tools.
   (`ow/utils/middleware.py:4838`), stored and rendered next to `source` events; `hidden: true`; SSE comment lines ignored.
 - **Agent Skills**: spec changes after `69ef37e`; `evals/evals.json` is guidance, not part of the specification.
 - **Entra**: `private_key_jwt` client credentials from on-prem for `kalla-tools`; app-only tokens with `idtyp = app`
-  and app role `Tools.Invoke`; Keycloak client-credentials tokens with an audience mapper for dev.
+  and app role `Tools.Invoke`.
+- **Keycloak** (to-verify #186): a client-credentials token of `kalla-tools` requested with the scope
+  `kalla-mcp-<name>` carries that client as its only `aud`, `Tools.Invoke` in `roles`, `client_id` and no `sid`; a
+  token requested without the scope carries neither the audience nor the role (*full scope allowed* off).
 - **Platform**: one `DOCKER-USER` rule per `mcp-<name>-egress` network and their subnets (172.30.8.0/21 proposed).
 - **Static budget** (new): that ≈ 4,000 tokens of skill bodies in the system prompt keeps tool choice and answer
   quality on the pilot models (compare static vs progressive on the Bygglov skill in the gate).

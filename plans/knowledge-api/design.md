@@ -254,8 +254,11 @@ document is readable.
 ### 3.5 `GET /v1/documents/{id}/content`
 
 Streams the stored original of a document that has **no public URL**: `IdentityKind` `upload` and `sharepoint`
-(P2). `url` documents answer 404 `content_not_served` after the access check (their citation links to
-the page itself; serving crawled HTML from our origin would also be an XSS vector).
+(P2), and from P2 wave 3 `attachment` when the e-mail at the top of its chain is one of those (connectors §10).
+`url` documents answer 404 `content_not_served` after the access check (their citation links to
+the page itself; serving crawled HTML from our origin would also be an XSS vector). **A macro-enabled Office file is
+never served** (P2 wave 3; parser §3.1): a document whose `MediaType` is a macro-enabled type answers 404
+`content_not_served` too, whatever its identity kind, and its citation has no `download_url`.
 
 | Aspect | Rule |
 |---|---|
@@ -906,8 +909,9 @@ the cost is only that paragraph breaks between two chunks are unknown (joined wi
 | `title` | §10.2 | always present (fallback "Dokument utan titel") |
 | `display_name` | `Documents.DisplayName` | uploads only |
 | `url` | `Documents.Url` | `url` documents |
-| `download_url` | §4.6 grant link (`Knowledge:PublicBaseUrl` = `KALLA_API_PUBLIC_URL`) | `upload`, `sharepoint` (P2); null for `url` |
-| `source_type` | `IdentityKind` `url` → `web`, `upload` → `file`, `sharepoint` (P2) → `sharepoint` | – |
+| `download_url` | §4.6 grant link (`Knowledge:PublicBaseUrl` = `KALLA_API_PUBLIC_URL`) | `upload`, `sharepoint` (P2), and `attachment` under one of those (P2 wave 3, §10.3); null for `url` and for a macro-enabled Office file (§3.5) |
+| `parent` | `{ id, title }` of the e-mail a child document was attached to (`Documents.ParentDocumentId`, §10.3) | `attachment` only (P2 wave 3); absent otherwise |
+| `source_type` | `IdentityKind` `url` → `web`, `upload` → `file`, `sharepoint` (P2) → `sharepoint`; `attachment` (P2 wave 3) → the value of the e-mail at the top of its chain | – |
 | `document_type`, `media_type`, `language` | chunk `DocumentType`, `Documents.MediaType`, `Documents.Language` | – |
 | `modified` | chunk `SourceModifiedAt`, else `Documents.SourceModifiedAt`; for `file`, else `FetchedAt` (the upload time) | when the source last changed by its own date; null for a crawled page that states none (Decisions "Source dates on citations"): its fetch time is `checked`, not a change date |
 | `checked` | `Documents.FetchedAt` | `web` only, null for `file`: the last crawl run that confirmed the page (fetched, `304`, or skipped on an unchanged sitemap `lastmod`; connectors §5.4, §12) |
@@ -922,8 +926,17 @@ the cost is only that paragraph breaks between two chunks are unknown (joined wi
 
 ### 10.3 Attachments
 
-None in P1: email with attachments as child documents comes in P2 (Z1), and with it a parent link in the citation
-(§21).
+**P2 wave 3** (user, 2026-11-29, #1135; connectors §10): an e-mail's attachment is a child document
+(`IdentityKind` `attachment`), searched and cited as any document.
+
+- Its title is its `DisplayName` (the attachment's file name), else `Documents.Title`.
+- Its citation carries `parent` (§10.1), the e-mail it was attached to, with the e-mail's title, which is its
+  subject. The citation label (§10.4, used by the chat role for its source list) puts the two together as its title
+  part: "Bilaga *name* i *subject*" in a Swedish turn, "Attachment *name* in *subject*" in an English one.
+- `url`, `download_url` and `source_type` follow the e-mail at the top of the chain: an attachment of an uploaded
+  e-mail is downloaded by grant like an upload; an attachment of a crawled e-mail links to the e-mail's URL and is not
+  served.
+- An attachment's access is its e-mail's: same source, same collection, same level.
 
 ### 10.4 How the chat role numbers them (decided in chat design §7.2, §9.2)
 

@@ -884,6 +884,7 @@ rotates or revokes).
 | `RagApi:Authority` | `KALLA_API_AUTHORITY` | `KALLA_OIDC_AUTHORITY` | `DataApi:Authority` (`DataApiOptions.cs:15`, `compose.prod.yaml:181`) |
 | `RagApi:Audience` | `KALLA_API_AUDIENCE` | `kalla-api` (Keycloak, dev and P1: the `kalla-api` audience mapper, §11; P2 Entra v2: the `kalla-api` application id) | `DataApi:Audience` = `fors-data-api` (`DataApiOptions.cs:32` at Fors `v0.12.2`) |
 | `RagApi:PermissionClaims` | – | `scope`, `scp`, `roles` | `DataApiOptions.cs:38` |
+| `RagApi:McpScope` | `KALLA_API_MCP_SCOPE` | `Mcp.Use` (Keycloak: the realm client scope; Entra: set to `api://<kalla-api app id>/Mcp.Use`) | new (P2 wave 3): the scope `/mcp`'s metadata and challenge name (§8) |
 | `RagApi:TenantId` | `KALLA_API_TENANT_ID` | `KALLA_OIDC_TENANT_ID` | new; unset in P1 (Keycloak has no `tid`, §1.7) |
 | `RagApi:RefuseGuests` | – | `true` | new |
 | `RagApi:AllowKeys` | – | `true` | `DataApi:AllowKeys` (`:18`) |
@@ -933,7 +934,9 @@ scope value on one registration. This is stricter than the Data API's "any confi
 
 ## 8. MCP protected-resource metadata (P2)
 
-**Later (P2):** written for Entra, the P2 provider ("Identity provider per phase" at the top); nothing here is used in P1.
+**P2 wave 3, on the deployment's own provider** (user, 2026-11-29): `/mcp` is built against Keycloak now and runs on
+Entra by settings, as every other token path ("Identity provider per phase" at the top). Nothing here is used in P1,
+and the endpoint exists only where the `mcp` role is on (tools design §7.1).
 
 - Endpoints: `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 §3.1 path form for resource
   `https://<api host>/mcp`) and one per skill endpoint (`/.well-known/oauth-protected-resource/mcp/skills/<slug>`),
@@ -941,30 +944,48 @@ scope value on one registration. This is stricter than the Data API's "any confi
 
   ```json
   { "resource": "https://<api host>/mcp",
-    "authorization_servers": ["https://login.microsoftonline.com/<tid>/v2.0"],
-    "scopes_supported": ["api://<kalla-api app id>/Mcp.Use"],
+    "authorization_servers": ["<RagApi:Authority>"],
+    "scopes_supported": ["<RagApi:McpScope>"],
     "bearer_methods_supported": ["header"],
     "resource_name": "Umeå kommun – kunskap" }
   ```
 
+- What differs between the providers is configuration:
+
+  | | Keycloak | Entra |
+  |---|---|---|
+  | `RagApi:Authority` (§7.1), the authorisation server | the realm's issuer, `https://<keycloak host>/realms/fors` | `https://login.microsoftonline.com/<tid>/v2.0` |
+  | `RagApi:McpScope` (env `KALLA_API_MCP_SCOPE`, default `Mcp.Use`), the scope a client asks for | `Mcp.Use`: an optional realm client scope with the audience mapper `kalla-api` (§11.1, §11.2) | `api://<kalla-api app id>/Mcp.Use` |
+  | Token `aud` (`RagApi:Audience`) | `kalla-api` | the `kalla-api` application id (Entra v2 puts the application id in `aud`, not the resource URL, so audience binding is to `kalla-api` as a whole) |
+  | A client application | a public realm client (code + PKCE S256, its own redirect URIs) with `Mcp.Use` among its optional scopes, created by the realm's operator | an app registration; consent for `Mcp.Use` granted by an admin per client (or `preAuthorizedApplications` on `kalla-api`), not by users |
+  | `azp` in `config."Clients"` | the realm client's id | the Entra application id |
+
 - 401 on `/mcp` without a valid token: `WWW-Authenticate: Bearer resource_metadata="https://<api host>/.well-known/
-  oauth-protected-resource/mcp", scope="api://<kalla-api app id>/Mcp.Use"`; 403 `error="insufficient_scope"` when
-  `Mcp.Use` is missing.
-- Token validation as §7 (aud = `kalla-api` application id, `tid`, guests refused, `scp` contains `Mcp.Use`). Entra v2
-  puts the application id in `aud`, not the resource URL, so audience binding is to `kalla-api` as a whole.
-- **Pre-registered clients only**: Entra has no dynamic client registration. Each MCP client application (by its
-  Entra application id) must be in `config."Clients"` with `Kind = mcp-client`, ceiling `public` by default, raised to
-  `internal` only by a platform admin (never `sensitive`, `CK_Clients_Mcp`); unknown `azp` ⇒ 403 `client_unknown`.
-  Consent for `Mcp.Use` is granted by an admin per client (or `preAuthorizedApplications` on `kalla-api`), not by users.
+  oauth-protected-resource/mcp", scope="<RagApi:McpScope>"`; 403 `error="insufficient_scope"` when `Mcp.Use` is
+  missing.
+- Token validation as §7 (`aud`, `tid` when set, guests refused), and the delegated permission `Mcp.Use` in
+  `scp`/`scope`: the permission's name in the token is the same on both providers, only the string a client asks for
+  differs.
+- **Pre-registered clients only**, on both providers: each MCP client application (by its `azp`) must be in
+  `config."Clients"` with `Kind = mcp-client`, ceiling `public` by default, raised to `internal` only by a platform
+  admin (never `sensitive`, `CK_Clients_Mcp`); unknown `azp` ⇒ 403 `client_unknown`. Entra has no dynamic client
+  registration. Keycloak has one, and Källa neither uses nor depends on its being closed: a client that registered
+  itself is still unknown to `config."Clients"` and is refused.
 - Per-skill endpoints narrow further: only that skill's tools and collections, same principal and policy; their audience
   is `config."SkillAudiences"` (tools design §7.4).
 - Both kinds of metadata document and the challenge are served by the MCP SDK's `McpAuthenticationHandler` at its
   default `ResourceMetadataUri` (same paths as above); our JWT bearer configuration (§7) authenticates (tools design
   §7.3; composition *to verify*).
-- **M1 unknowns** (postponed-decisions M1, decide at P2 start): whether MCP clients accept Entra's OIDC discovery
-  document in place of RFC 8414 metadata; whether Entra v2 rejects the RFC 8707 `resource` parameter that MCP clients
-  send (AADSTS error) or ignores it; Client ID Metadata Documents support in Entra and clients; which first-party client
-  ids (VS Code, Copilot Studio, Claude) can be pre-authorised. Each is tested with the real clients before P2 ships.
+- **M1 unknowns** (postponed-decisions M1, split by provider on 2026-11-29):
+  - **Keycloak, before `/mcp` is turned on in a deployment** (to-verify #187, with the item that builds `/mcp`): one
+    real MCP client signs in and calls `search_knowledge`. Recorded: whether it accepts the realm's discovery document
+    (Keycloak serves both `/.well-known/openid-configuration` and RFC 8414's `/.well-known/oauth-authorization-server`
+    under the realm), what Keycloak does with the RFC 8707 `resource` parameter the client sends, and whether the
+    client can be given a pre-registered client id.
+  - **Entra, before `/mcp` is offered to an external client on Entra** (to-verify #54): whether MCP clients accept
+    Entra's OIDC discovery document in place of RFC 8414 metadata; whether Entra v2 rejects the `resource` parameter
+    (AADSTS error) or ignores it; Client ID Metadata Documents support in Entra and clients; which first-party client
+    ids (VS Code, Copilot Studio, Claude) can be pre-authorised. Each is tested with the real clients in the tenant.
 
 ## 9. On-behalf-of (P3, design only)
 
@@ -1100,6 +1121,9 @@ from the gateway's file; passwords and secrets are import placeholders like `${F
 | Client `kalla-api-dev` | client credentials only (as `ume-data-dev`, `:84-107`); audience mapper `kalla-api`; realm-role mapper to `roles` (access token); service account roles `Knowledge.Read.All`, `Chat.Invoke.All`; `service_account` in its default client scopes (without it a token has no `client_id` claim, to-verify #83) |
 | Client `kalla-chat-dev` | **new**: public client, code + PKCE, redirect `http://localhost:*` style loopback for test tools; default scope `Chat.Use`, optional `Knowledge.Read`, `Mcp.Use`; for delegated-token and MCP tests |
 | Client `open-webui-dev` | confidential, code flow, secret from the placeholder `KALLA_OWUI_CLIENT_SECRET` (generated by the AppHost), redirect `http://localhost:8080/oauth/oidc/login/callback` (Open WebUI's default port; §5.3); `email` in ID token; used when `OpenWebUi:Enabled` |
+| Client `kalla-tools` (P2 wave 3) | the tool hub's identity (tools design §4.6): confidential, **service account only** (client credentials, no browser flow), secret from the placeholder `KALLA_TOOLS_CLIENT_SECRET` (generated by the AppHost); *full scope allowed* off; `service_account` in its default client scopes (for `client_id`, to-verify #83); its only optional client scopes are the hosted servers' (next rows) |
+| Client `kalla-mcp-kommun` (P2 wave 3) | the audience of the hosted server's tokens (tools design §8.1), no flow of its own; client role `Tools.Invoke`, given only to `service-account-kalla-tools` |
+| Client scope `kalla-mcp-kommun` (P2 wave 3) | optional, on `kalla-tools` only: an audience mapper `kalla-mcp-kommun`, a client-role mapper writing that client's roles to `roles` (access token), and the role scope mapping to `Tools.Invoke`. A token asked for with `scope=kalla-mcp-kommun` is therefore good for that server only; one asked for without it has neither the audience nor the role (to-verify #186) |
 | Groups | `Byggnadsnämnden` (member: `rag-group-member`), `rag-pilot-users` (members: all test users) |
 | Users | `rag-platform-admin` (1000, 3000, 5000), `rag-department-admin` (1000), `rag-pipeline-editor` (1000), **`rag-reviewer`** (1000), **`rag-skill-editor`** (1000, P2), `rag-viewer` (1000), `rag-group-member` (no attribute, role `rag-viewer`, since membership never grants a role; via `Byggnadsnämnden` → department 3000), **`rag-no-role`** (1000, no role: every `/api` call 403), **`rag-chat-user`** (no admin role; for delegated chat tokens) |
 | Seed | the FakeGateway catalogue (repo-and-deployment §4.3) returns department 3000 with `memberGroups: ["Byggnadsnämnden"]`, so the org sync fills the mirror in dev |
@@ -1118,6 +1142,8 @@ Compose project, the base realm `fors` (the gateway's clients and roles, without
 | Client `kalla-admin` | confidential, standard flow only, PKCE S256, redirect `https://<rag admin host>/signin-oidc`, post-logout `https://<rag admin host>/signout-callback-oidc`, web origin `https://<rag admin host>` (as the gateway's Keycloak client, `docs/identity-and-roles.md:137-141`); mappers as §11.1 (`roles`, `departmentCodes`, `teamCodes`, `groups`, all to the ID token); secret as an import placeholder | pilot hosts instead of localhost; **full scope allowed off**, with role scope mappings to the `rag-*` roles so `roles` still carries them |
 | Client `open-webui` | confidential, code flow, redirect `https://<owui host>/oauth/oidc/login/callback` (§5.3), `email` in the ID token, secret as an import placeholder | named `open-webui` (dev: `open-webui-dev`); pilot host; full scope allowed off |
 | Client `kalla-api` | the audience of RAG API tokens (`RagApi:Audience`, §7.1); no sign-in flow of its own | dev uses an audience mapper value `kalla-api` on `kalla-api-dev` and on the scopes `Chat.Use`, `Knowledge.Read`, `Mcp.Use`; whether P1 also carries those scopes, the app permissions `Knowledge.Read.All`/`Chat.Invoke.All` and a client-credentials client is open (§7.1, §16) |
+| Client scope `Mcp.Use` (P2 wave 3, §8) | in `rag-additions.json`: optional, with the audience mapper `kalla-api` and `include.in.token.scope` on. MCP client applications are realm clients the operator creates (public, code + PKCE), each registered in `config."Clients"` as an `mcp-client` | dev has it already, with `kalla-chat-dev` as the test client |
+| Tool identity and hosted MCP servers (P2 wave 3; tools design §4.6, §8.1) | a file of its own, `deploy/keycloak/rag-additions.tools.json`, which the operator adds to the additions directory when the deployment runs hosted MCP servers: the client `kalla-tools` as §11.1 (secret `$(env:KALLA_TOOLS_CLIENT_SECRET)`, the same value as Källa's deployment variable of that name), and per hosted server the client `kalla-mcp-<name>`, its role `Tools.Invoke`, the role's assignment to `service-account-kalla-tools` and the client scope `kalla-mcp-<name>`. Its own file, because keycloak-config-cli stops on a placeholder without a value and a deployment without tools has no such secret (to-verify #186) | same content as §11.1's three rows |
 | *Full scope allowed* | **off on every RAG client**, as on the gateway's, so a token carries only its own system's roles | dev keeps Keycloak's default (on) |
 | Password policy, brute-force protection, user profile | **in the gateway's base realm file**, not in RAG's additions (Q3); the additions file must not declare `userProfile` (keycloak-config-cli would replace the whole profile) | dev has neither |
 | OTP | **not enforced for the pilot** (Decisions "Gateway release 1 and shared Keycloak as built"): password policy and brute-force protection only; MFA comes with brokered Entra ID/AD; G1 records it | dev has none |
