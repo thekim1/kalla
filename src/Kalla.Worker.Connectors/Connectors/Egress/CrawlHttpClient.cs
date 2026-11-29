@@ -11,7 +11,7 @@ namespace Kalla.Worker.Connectors.Egress;
 /// follows them and re-checks each hop), no proxy, no cookies. Not built through <c>IHttpClientFactory</c>, so no
 /// resilience handler retries or follows anything behind the fetcher's back.
 /// </summary>
-public sealed class CrawlHttpClient : IDisposable
+internal sealed class CrawlHttpClient : IDisposable
 {
     /// <summary>The request option that carries the purpose to the connect callback (event 5101's <c>Purpose</c>).</summary>
     public static readonly HttpRequestOptionsKey<EgressPurpose> PurposeKey = new("Kalla.EgressPurpose");

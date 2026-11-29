@@ -56,7 +56,9 @@ public static class ConnectorExtensions
         builder.Services.TryAddSingleton<LastmodReliability>();
         builder.Services.TryAddSingleton<IEgressGuard, EgressGuard>();
         builder.Services.TryAddSingleton(sp => new CrawlHttpClient(sp.GetRequiredService<IEgressGuard>()));
-        builder.Services.TryAddSingleton<HttpFetcher>();
+        // HttpFetcher and RenderFetchers take the internal egress types, so their constructors are internal and they are built here.
+        builder.Services.TryAddSingleton(sp => new HttpFetcher(
+            sp.GetRequiredService<CrawlHttpClient>(), sp.GetRequiredService<IEgressGuard>(), sp.GetRequiredService<ICrawlPolicySource>(), sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton<RobotsCache>();
         // The renderer (connectors design §8): one connection to kalla-renderer per worker, its slots, cache and per-page fetch.
         builder.Services.TryAddSingleton<HostBudget>();
@@ -64,7 +66,9 @@ public static class ConnectorExtensions
         builder.Services.TryAddSingleton<RenderBlocklist>();
         builder.Services.TryAddSingleton<RenderAssetCache>();
         builder.Services.TryAddSingleton<RenderSlots>();
-        builder.Services.TryAddSingleton<RenderFetchers>();
+        builder.Services.TryAddSingleton(sp => new RenderFetchers(
+            sp.GetRequiredService<CrawlHttpClient>(), sp.GetRequiredService<IEgressGuard>(), sp.GetRequiredService<ICrawlPolicySource>(), sp.GetRequiredService<HostBudget>(),
+            sp.GetRequiredService<RenderAssetCache>(), sp.GetRequiredService<RenderBlocklist>(), sp.GetRequiredService<TimeProvider>()));
         builder.Services.TryAddSingleton<IRenderer, PlaywrightRenderer>();
         builder.Services.TryAddSingleton<PageFetcher>();
 

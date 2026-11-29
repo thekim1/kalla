@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The worker's connectors (#511; connectors design): crawl, render, HTTP fetch, egress, hosts, robots, sitemaps,
+    uploads, URL lists, malware scanning, deletion and their persistence. References Core only among the worker's
+    projects. The only worker library that may open a raw socket or HTTP handler or drive Playwright, and its egress
+    types (CrawlHttpClient, EgressGuard, IEgressGuard, IDnsResolver) are internal. Runs in kalla-worker's process, image
+    and assembly set (the host is Kalla.Worker); both rules are checked by tests/Kalla.Worker.Tests/Architecture.
+  -->
+  <ItemGroup>
+    <!-- The worker's code was written against the Web SDK's implicit usings (Kalla.Worker is a Web project); the libraries keep them. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- HTML links, sitemaps and change detection. -->
+    <PackageReference Include="AngleSharp" />
+    <!-- The renderer's client (connectors design §8.3). The host references it too, so the Node driver lands in the image. -->
+    <PackageReference Include="Microsoft.Playwright" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kalla.Worker.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
+    <ProjectReference Include="..\Kalla.Pipelines\Kalla.Pipelines.csproj" />
+    <ProjectReference Include="..\Kalla.Worker.Core\Kalla.Worker.Core.csproj" />
+  </ItemGroup>
+</Project>

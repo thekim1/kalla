@@ -14,10 +14,30 @@ namespace Kalla.Worker.Connectors.Render;
 public sealed record RenderPage(Uri Url, string Classification, Guid RunId, Func<Uri, CancellationToken, ValueTask<string?>>? Robots, RenderLimits Limits);
 
 /// <summary>Creates the <see cref="RenderFetcher"/> of each rendered page from the worker's shared fetch parts.</summary>
-public sealed class RenderFetchers(
-    CrawlHttpClient client, IEgressGuard guard, ICrawlPolicySource policy, HostBudget budget, RenderAssetCache assets, RenderBlocklist blocklist, TimeProvider time)
+public sealed class RenderFetchers
 {
-    public RenderFetcher For(RenderPage page) => new(client, guard, policy, budget, assets, blocklist, time, page);
+    private readonly CrawlHttpClient _client;
+    private readonly IEgressGuard _guard;
+    private readonly ICrawlPolicySource _policy;
+    private readonly HostBudget _budget;
+    private readonly RenderAssetCache _assets;
+    private readonly RenderBlocklist _blocklist;
+    private readonly TimeProvider _time;
+
+    /// <summary>Internal: the egress parts are the connectors' own (#511); the worker gets these from <see cref="ConnectorExtensions"/>.</summary>
+    internal RenderFetchers(
+        CrawlHttpClient client, IEgressGuard guard, ICrawlPolicySource policy, HostBudget budget, RenderAssetCache assets, RenderBlocklist blocklist, TimeProvider time)
+    {
+        _client = client;
+        _guard = guard;
+        _policy = policy;
+        _budget = budget;
+        _assets = assets;
+        _blocklist = blocklist;
+        _time = time;
+    }
+
+    public RenderFetcher For(RenderPage page) => new(_client, _guard, _policy, _budget, _assets, _blocklist, _time, page);
 }
 
 /// <summary>
