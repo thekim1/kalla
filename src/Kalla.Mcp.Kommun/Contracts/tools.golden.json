@@ -1,0 +1,245 @@
+{
+  "tools": [
+    {
+      "name": "list_fee_types",
+      "title": "Avgiftstyper i kommunens taxor",
+      "description": "Listar avgiftstyperna i Umeå kommuns taxor med id, namn, enhet, tillval och från vilket datum taxan gäller. Använd när du behöver veta vilka avgifter som går att räkna ut, eller vilket id och vilka tillval en avgift har.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "description": "Verksamhetsområde att begränsa listan till, till exempel plan-och-bygg. Utelämna för alla områden.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fee_types": {
+            "description": "Avgiftstyperna.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "description": "Avgiftstypens id.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Avgiftstypens namn.",
+                  "type": "string"
+                },
+                "unit": {
+                  "description": "Enhet för mängden, till exempel m2.",
+                  "type": "string"
+                },
+                "valid_from": {
+                  "description": "Datum då taxan började gälla (ÅÅÅÅ-MM-DD).",
+                  "type": "string"
+                },
+                "options": {
+                  "description": "Tillval som kan läggas till avgiften.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "Tillvalets id.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Tillvalets namn.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  }
+                },
+                "source": {
+                  "description": "Taxan som avgiftstypen kommer från.",
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "description": "Taxans namn.",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "Taxans webbadress.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "url"
+                  ]
+                },
+                "sample_data": {
+                  "description": "Sant när taxan är exempeldata och inte gäller.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "unit",
+                "valid_from",
+                "options",
+                "source",
+                "sample_data"
+              ]
+            }
+          }
+        },
+        "required": [
+          "fee_types"
+        ]
+      },
+      "annotations": {
+        "title": "Avgiftstyper i kommunens taxor",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "calculate_fee",
+      "title": "Räkna ut en avgift enligt kommunens taxa",
+      "description": "Räknar ut en avgift enligt Umeå kommuns taxa för en avgiftstyp, en mängd och valda tillval. Svaret har avgiftens delar, summan i hela kronor utan moms, taxans källa och giltighetsdatum. Använd när någon frågar vad en avgift kostar. Mängden anges i avgiftstypens enhet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fee_type": {
+            "description": "Avgiftstypens id.",
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Mängden i avgiftstypens enhet, till exempel antal kvadratmeter.",
+            "type": "number"
+          },
+          "options": {
+            "description": "Id för de tillval som ska ingå. Utelämna om inga tillval ska ingå.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "default": null
+          }
+        },
+        "required": [
+          "fee_type",
+          "quantity"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fee_type": {
+            "description": "Avgiftstypens id.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Avgiftstypens namn.",
+            "type": "string"
+          },
+          "valid_from": {
+            "description": "Datum då taxan började gälla (ÅÅÅÅ-MM-DD).",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Avgiftens delar.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "description": "Vad beloppet avser.",
+                  "type": "string"
+                },
+                "amount": {
+                  "description": "Belopp i hela kronor.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "description",
+                "amount"
+              ]
+            }
+          },
+          "total": {
+            "description": "Summa i hela kronor.",
+            "type": "number"
+          },
+          "currency": {
+            "description": "Valuta, alltid SEK.",
+            "type": "string"
+          },
+          "vat_included": {
+            "description": "Om moms ingår i beloppen.",
+            "type": "boolean"
+          },
+          "source": {
+            "description": "Taxan som beloppen kommer från.",
+            "type": "object",
+            "properties": {
+              "title": {
+                "description": "Taxans namn.",
+                "type": "string"
+              },
+              "url": {
+                "description": "Taxans webbadress.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "url"
+            ]
+          },
+          "sample_data": {
+            "description": "Sant när beloppen är exempeldata och inte gäller.",
+            "type": "boolean"
+          },
+          "disclaimer": {
+            "description": "Förbehåll som ska följa med svaret.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fee_type",
+          "name",
+          "valid_from",
+          "lines",
+          "total",
+          "currency",
+          "vat_included",
+          "source",
+          "sample_data",
+          "disclaimer"
+        ]
+      },
+      "annotations": {
+        "title": "Räkna ut en avgift enligt kommunens taxa",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    }
+  ]
+}

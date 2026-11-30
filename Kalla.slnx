@@ -19,6 +19,7 @@
     <Project Path="src/Kalla.Worker.Connectors/Kalla.Worker.Connectors.csproj" />
     <Project Path="src/Kalla.Worker.Engine/Kalla.Worker.Engine.csproj" />
     <Project Path="src/Kalla.Worker.Evaluation/Kalla.Worker.Evaluation.csproj" />
+    <Project Path="src/Kalla.Mcp.Kommun/Kalla.Mcp.Kommun.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kalla.AdminApi.Tests/Kalla.AdminApi.Tests.csproj" />
@@ -30,5 +31,6 @@
     <Project Path="tests/Kalla.Retrieval.Tests/Kalla.Retrieval.Tests.csproj" />
     <Project Path="tests/Kalla.TestKit/Kalla.TestKit.csproj" />
     <Project Path="tests/Kalla.Worker.Tests/Kalla.Worker.Tests.csproj" />
+    <Project Path="tests/Kalla.Mcp.Kommun.Tests/Kalla.Mcp.Kommun.Tests.csproj" />
   </Folder>
 </Solution>
