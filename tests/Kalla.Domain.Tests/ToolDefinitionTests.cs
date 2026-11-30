@@ -1,5 +1,6 @@
-using System.Text;
 using System.Text.Json;
+using System.Text;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Tools;
 
 namespace Kalla.Domain.Tests;

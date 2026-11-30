@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kalla.Domain.Entities;
 
 namespace Kalla.Domain.Tools;
 
@@ -19,45 +20,6 @@ public static class ClientToolPolicies
         Entities.ClientKinds.OpenWebUi or Entities.ClientKinds.OwnClient or Entities.ClientKinds.Teams or Entities.ClientKinds.Widget => Read,
         _ => None,
     };
-}
-
-/// <summary><c>ToolServers.State</c> (data-model §2.1).</summary>
-public static class ToolServerStates
-{
-    public const string PendingApproval = "pending-approval";
-    public const string Active = "active";
-    public const string Disabled = "disabled";
-}
-
-/// <summary><c>Tools.State</c> (data-model §2.1; tools design §4.4).</summary>
-public static class ToolStates
-{
-    public const string Active = "active";
-    public const string PendingApproval = "pending-approval";
-    public const string DisabledChanged = "disabled-changed";
-    public const string Removed = "removed";
-}
-
-/// <summary><c>Tools.RiskLevel</c> (tools design §5.5).</summary>
-public static class ToolRiskLevels
-{
-    public const string Read = "read";
-    public const string Write = "write";
-
-    /// <summary>
-    /// The risk level the pinned annotations allow (tools design §5.5): <c>read</c> only when <c>ReadOnlyHint</c> is true
-    /// and <c>DestructiveHint</c> is not true; a missing hint means <c>write</c>. The platform admin's confirmation at
-    /// approval comes on top.
-    /// </summary>
-    public static string FromAnnotations(ToolAnnotationsEntry annotations) =>
-        annotations is { ReadOnlyHint: true } && annotations.DestructiveHint != true ? Read : Write;
-}
-
-/// <summary><c>ToolApprovals.ApproverKind</c> (tools design §4.5).</summary>
-public static class ToolApproverKinds
-{
-    public const string PlatformAdmin = "platform-admin";
-    public const string SystemOwner = "system-owner";
 }
 
 /// <summary>The MCP tool annotations of a pinned definition (tools design §4.4); null = the hint is absent.</summary>

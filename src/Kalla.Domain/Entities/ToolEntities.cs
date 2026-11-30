@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kalla.Domain.Tools;
 
 namespace Kalla.Domain.Entities;
 
@@ -294,6 +295,14 @@ public static class ToolRiskLevels
     public const string Write = "write";
 
     public static IReadOnlyList<string> All { get; } = [Read, Write];
+
+    /// <summary>
+    /// The risk level the pinned annotations allow (tools design §5.5): <c>read</c> only when <c>ReadOnlyHint</c> is true
+    /// and <c>DestructiveHint</c> is not true; a missing hint means <c>write</c>. The platform admin's confirmation at
+    /// approval comes on top.
+    /// </summary>
+    public static string FromAnnotations(ToolAnnotationsEntry annotations) =>
+        annotations is { ReadOnlyHint: true } && annotations.DestructiveHint != true ? Read : Write;
 }
 
 /// <summary>Tool states (data-model §2.1; tools design §4.4).</summary>

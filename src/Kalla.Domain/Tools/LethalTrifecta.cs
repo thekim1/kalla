@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kalla.Domain.Access;
+using Kalla.Domain.Entities;
 
 namespace Kalla.Domain.Tools;
 
