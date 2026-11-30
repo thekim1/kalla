@@ -239,7 +239,7 @@ public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : IAsyncL
             var (unanswerable, stillAnswered) = (doc1Questions[0], doc1Questions[1]);
             _gateway.Script(EvalModelClient.JudgeStep, Scores(2, 5, 5), FakeChatScripts.DefaultJudge, FakeChatScripts.DefaultJudge);
             await EvalSeeds.DeleteAsync(database, doc2.DocumentId);
-            _gateway.Calls.Clear();
+            _gateway.ClearCalls();
 
             var topUp = await rig.LeaseAsync(database, new EvalTopUpSetPayload { CollectionId = seed.CollectionId }, seed);
             (await rig.RunAsync(topUp)).ShouldBe(new JobResult.Committed(), rig.Logs.Text);

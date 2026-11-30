@@ -203,11 +203,4 @@ public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFact
             return FakeConverter.Pages(pages.From, pages.To);
         }
     }
-
-    private sealed class FixedBuild(string value) : IParserBuild
-    {
-        public string Value { get; set; } = value;
-
-        public Task<string> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Value);
-    }
 }

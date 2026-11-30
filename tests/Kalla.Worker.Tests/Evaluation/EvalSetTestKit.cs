@@ -1,6 +1,7 @@
 extern alias fakegateway;
 
 using System.Collections.Concurrent;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -50,7 +51,11 @@ public sealed class EvalGatewayFactory : WebApplicationFactory<fakegateway::Prog
 {
     private readonly ScriptSource _scripts = new();
 
-    internal ConcurrentQueue<EvalCall> Calls { get; } = new();
+    private readonly ConcurrentQueue<RecordedRequest> _requests = new();
+
+    /// <summary>The chat completion calls sent so far, in order.</summary>
+    internal IReadOnlyList<EvalCall> Calls =>
+        [.. _requests.Where(r => r.Method == HttpMethod.Post && r.Path == "/v1/chat/completions" && r.Body.Length > 0).Select(Call)];
 
     /// <summary>
     /// Replaces the step's script: one answer is the answer to every call, several are played in call order and cycle (the
@@ -58,8 +63,11 @@ public sealed class EvalGatewayFactory : WebApplicationFactory<fakegateway::Prog
     /// </summary>
     public void Script(string step, params string[] answers) => _scripts.Set(step, answers);
 
-    /// <summary>A handler into the fake that records each chat completion call on its way.</summary>
-    public HttpMessageHandler RecordingHandler() => new CallRecorder(Calls) { InnerHandler = Server.CreateHandler() };
+    /// <summary>Forgets the calls recorded so far.</summary>
+    internal void ClearCalls() => _requests.Clear();
+
+    /// <summary>A handler into the fake that records each request on its way (<see cref="Calls"/> reads the chat completions).</summary>
+    public HttpMessageHandler RecordingHandler() => new Kalla.TestKit.RecordingHandler(Server.CreateHandler(), _requests);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -77,6 +85,16 @@ public sealed class EvalGatewayFactory : WebApplicationFactory<fakegateway::Prog
             config.AddInMemoryCollection(TestGatewayKeys.Settings);
             config.Add(_scripts);
         });
+    }
+
+    /// <summary>A recorded request as an <see cref="EvalCall"/>.</summary>
+    private static EvalCall Call(RecordedRequest request)
+    {
+        var body = JsonNode.Parse(request.Body) as JsonObject ?? [];
+        return new EvalCall(request.Header(GatewayHeaders.Step) ?? string.Empty, body["model"]?.GetValue<string>() ?? string.Empty,
+            body.ContainsKey("temperature"), body["response_format"]?["type"]?.GetValue<string>(), request.Header(FakeAccess.MaxResidencyHeader) ?? string.Empty,
+            AuthenticationHeaderValue.TryParse(request.Header("Authorization"), out var authorization) ? authorization.Parameter ?? string.Empty : string.Empty,
+            FakeContent.LastUserText(body["messages"]));
     }
 
     /// <summary>The scripts as a configuration source of the fake, changeable while it runs.</summary>
@@ -106,25 +124,6 @@ public sealed class EvalGatewayFactory : WebApplicationFactory<fakegateway::Prog
 
             OnReload();
         }
-    }
-
-    private sealed class CallRecorder(ConcurrentQueue<EvalCall> calls) : DelegatingHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/v1/chat/completions" && request.Content is not null)
-            {
-                var body = JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken)) as JsonObject ?? [];
-                calls.Enqueue(new EvalCall(Header(request, GatewayHeaders.Step), body["model"]?.GetValue<string>() ?? string.Empty,
-                    body.ContainsKey("temperature"), body["response_format"]?["type"]?.GetValue<string>(), Header(request, FakeAccess.MaxResidencyHeader),
-                    request.Headers.Authorization?.Parameter ?? string.Empty, FakeContent.LastUserText(body["messages"])));
-            }
-
-            return await base.SendAsync(request, cancellationToken);
-        }
-
-        private static string Header(HttpRequestMessage request, string name) =>
-            request.Headers.TryGetValues(name, out var values) ? string.Join(",", values) : string.Empty;
     }
 }
 

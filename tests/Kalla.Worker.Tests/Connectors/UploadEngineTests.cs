@@ -293,7 +293,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var seed = await SeedUploadAsync();
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs,
-            services: services => services.AddSingleton<IEmbeddingProfileStore, NoEmbeddingProfiles>());
+            services: services => services.AddSingleton<IEmbeddingProfileStore>(new InMemoryProfiles()));
         try
         {
             var slot = Guid.NewGuid();
@@ -416,13 +416,4 @@ internal sealed class GatedScanner : IMalwareScanner
         source.SetResult();
         return source;
     }
-}
-
-/// <summary>No embedding profile is known: every <c>embed</c> job ends <c>failed</c> <c>embed.profile_unknown</c>.</summary>
-internal sealed class NoEmbeddingProfiles : IEmbeddingProfileStore
-{
-    public Task<EmbeddingProfileRecord?> GetAsync(Guid profileId, CancellationToken cancellationToken) => Task.FromResult<EmbeddingProfileRecord?>(null);
-
-    public Task<IReadOnlyList<EmbeddingProfileRecord>> ActiveAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<EmbeddingProfileRecord>>([]);
 }

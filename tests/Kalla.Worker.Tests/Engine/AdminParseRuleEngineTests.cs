@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +7,6 @@ using Kalla.Infrastructure.Config;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.TestKit;
-using Kalla.Worker.Parsing;
 using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Tests.Processing;
@@ -38,7 +36,7 @@ public sealed class AdminParseRuleEngineTests(RagDatabaseFixture database, FakeG
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(converter);
-            services.AddSingleton<IParserBuild>(new FixedBuild());
+            services.AddSingleton<IParserBuild>(new FixedBuild("sha256:parse-rules"));
             services.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
         });
         try
@@ -110,24 +108,4 @@ public sealed class AdminParseRuleEngineTests(RagDatabaseFixture database, FakeG
 
     private Task<string> StrategyAsync(Guid document) =>
         Sql.ScalarAsync<string>(database.Connection(null), """SELECT "ParseStrategy" FROM content."Documents" WHERE "Id" = $1""", document);
-
-    /// <summary>A parser that records <c>path:ocr</c> per request (the path from the PDF's comment line) and answers one paragraph per page.</summary>
-    private sealed class RecordingConverter : IParserConverter
-    {
-        private readonly ConcurrentQueue<string> _calls = new();
-
-        public IReadOnlyList<string> Calls => [.. _calls];
-
-        public Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken)
-        {
-            var path = Encoding.ASCII.GetString(file.Span).Split('\n')[1].Split(' ')[1];
-            _calls.Enqueue($"{path}:{options.Ocr.Mode}");
-            return Task.FromResult(FakeConverter.Pages(options.Pages!.From, options.Pages.To));
-        }
-    }
-
-    private sealed class FixedBuild : IParserBuild
-    {
-        public Task<string> GetAsync(CancellationToken cancellationToken) => Task.FromResult("sha256:parse-rules");
-    }
 }

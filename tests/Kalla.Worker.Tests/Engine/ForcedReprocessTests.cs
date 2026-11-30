@@ -180,7 +180,7 @@ public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewa
         EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(_converter);
-            services.AddSingleton<IParserBuild>(new FixedBuild());
+            services.AddSingleton<IParserBuild>(new FixedBuild("sha256:forced-reprocess"));
             services.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
         });
 
@@ -237,10 +237,5 @@ public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewa
             var result = FakeConverter.Pages(options.Pages!.From, options.Pages.To);
             return Task.FromResult(result with { Blocks = [.. result.Blocks.Select(b => b with { Md = $"{b.Md} {name}" })] });
         }
-    }
-
-    private sealed class FixedBuild : IParserBuild
-    {
-        public Task<string> GetAsync(CancellationToken cancellationToken) => Task.FromResult("sha256:forced-reprocess");
     }
 }
