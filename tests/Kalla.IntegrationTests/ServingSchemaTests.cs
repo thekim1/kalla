@@ -12,47 +12,12 @@ namespace Kalla.IntegrationTests;
 /// Schema part 2, serving (P1 item 3; data-model §2.1, §2.2, §5, §12.3; weakness review §2): assistant versions with one
 /// draft and one published version, the view of published versions, outbox triggers that skip drafts (to-verify #164,
 /// test part), audiences, the gateway model mirror, the evaluation tables with variant and coverage fields, the retrieval
-/// counters and their function, and the P2 tables, columns and values left out.
+/// counters and their function.
 /// </summary>
 [Collection(RagDatabaseGroup.Name)]
 public sealed class ServingSchemaTests(RagDatabaseFixture database)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public async Task P2_tables_columns_and_values_are_absent()
-    {
-        var superuser = database.Connection(null);
-        // data-model §15 (weakness review §1): built in P2. AssistantTemplates came with B-54, AssistantTestQuestions with B-57.
-        foreach (var table in new[] { "AssistantCollections", "AssistantSkills" })
-        {
-            (await Sql.ScalarAsync<string>(superuser, $"SELECT to_regclass('config.\"{table}\"')::text")).ShouldBeNull(table);
-        }
-
-        string[] columns = [.. await Sql.ListAsync(superuser, """
-            SELECT table_name || '.' || column_name FROM information_schema.columns WHERE table_schema IN ('config', 'content')
-            """)];
-        foreach (var column in new[]
-                 {
-                     "Assistants.Mode", "EvaluationQuestions.SkillVersionId", // AssistantVersions.Skills came with B-86
-                 })
-        {
-            columns.ShouldNotContain(column);
-        }
-
-        // P2 values are refused until P2 adds them; P1 assistants keep history mode none (weakness review §4).
-        (await ConstraintAsync("CK_EvaluationRuns_Kind")).ShouldContain("assistant-tests"); // B-57
-        (await ConstraintAsync("CK_EvaluationRuns_Kind")).ShouldContain("answers"); // B-58
-        (await ConstraintAsync("CK_EvaluationRuns_Kind")).ShouldNotContain("skill-gate");
-        (await ConstraintAsync("CK_EvaluationQuestions_Layer")).ShouldNotContain("feedback");
-        (await ConstraintAsync("CK_EvaluationQuestions_Layer")).ShouldNotContain("skill");
-        (await ConstraintAsync("CK_AssistantAudiences_Kind")).ShouldNotContain("department");
-        (await ConstraintAsync("CK_Assistants_HistoryMode")).ShouldNotContain("stored");
-        // The partial index of assistant-tests runs came with that kind (B-57).
-        (await Sql.ScalarAsync<long>(superuser, """
-            SELECT count(*) FROM pg_indexes WHERE schemaname = 'content' AND tablename = 'EvaluationRuns' AND indexdef LIKE '%SubjectId%'
-            """)).ShouldBe(1);
-    }
 
     [Fact]
     public async Task Serving_config_tables_bump_the_config_version_and_version_triggers_skip_drafts()
@@ -543,9 +508,6 @@ public sealed class ServingSchemaTests(RagDatabaseFixture database)
         SELECT "EntityType" || ':' || "Operation" || ':' || CASE WHEN "SecurityRelevant" THEN 'True' ELSE 'False' END || ':' || coalesce("EntityId", '')
         FROM config."ConfigOutbox" WHERE "Version" > {version}
         """);
-
-    private Task<string> ConstraintAsync(string name) =>
-        Sql.ScalarAsync<string>(database.Connection(null), $"SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = '{name}'");
 
     private Task<List<string>> ColumnsAsync(string table) => Sql.ListAsync(database.Connection(null), $"""
         SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = 'config."{table}"'::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum

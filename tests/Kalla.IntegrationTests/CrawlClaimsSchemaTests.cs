@@ -9,34 +9,13 @@ using static Kalla.TestKit.RagDatabase;
 namespace Kalla.IntegrationTests;
 
 /// <summary>
-/// The shared crawl frontier's claims (B-100; connectors design §6.1, §6.2; data-model §1.2, §2.2): the key, the
-/// defaults, the checks, the run index and who reads and writes the table. <c>CrawlFrontier</c> keeps its per-source key
+/// The shared crawl frontier's claims (B-100; connectors design §6.1, §6.2; data-model §1.2, §2.2): the defaults, the
+/// §6.2 upsert, the checks and who reads and writes the table (the key, columns and run index are the EF model's). <c>CrawlFrontier</c> keeps its per-source key
 /// until A-50.
 /// </summary>
 [Collection(RagDatabaseGroup.Name)]
 public sealed class CrawlClaimsSchemaTests(RagDatabaseFixture database)
 {
-    [Fact]
-    public async Task The_table_has_its_key_and_the_run_index()
-    {
-        var superuser = database.Connection(null);
-        (await Sql.ListAsync(superuser, """
-            SELECT a.attname::text FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
-            WHERE i.indrelid = 'content."CrawlClaims"'::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)
-            """)).ShouldBe(["Classification", "UrlHash", "SourceId"]);
-        (await Sql.ScalarAsync<string>(superuser, """
-            SELECT indexdef FROM pg_indexes WHERE schemaname = 'content' AND indexname = 'IX_CrawlClaims_RunId'
-            """)).ShouldEndWith("(\"RunId\")");
-        (await Sql.ListAsync(superuser, """
-            SELECT column_name || ' ' || data_type || ' ' || is_nullable FROM information_schema.columns
-            WHERE table_schema = 'content' AND table_name = 'CrawlClaims' ORDER BY ordinal_position
-            """)).ShouldBe(
-        [
-            "Classification character varying NO", "UrlHash bytea NO", "SourceId uuid NO", "RunId uuid NO", "Depth smallint NO",
-            "Leaf boolean NO", "Listed boolean NO", "RemovalCheck boolean NO", "ClaimedAt timestamp with time zone NO",
-        ]);
-    }
-
     [Fact]
     public async Task A_claim_defaults_to_listed_false_and_no_removal_check_and_the_upsert_admits_a_url_once_per_run()
     {

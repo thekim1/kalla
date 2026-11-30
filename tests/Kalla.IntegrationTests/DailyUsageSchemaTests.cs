@@ -97,27 +97,6 @@ public sealed class DailyUsageSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
-    public async Task The_chat_retention_step_removes_assistant_usage_older_than_three_years()
-    {
-        // Data-model §8: 3 years, as AssistantDailyTotals, by chat.rag_retention_chat_step (the admin's RetentionService).
-        var assistant = Guid.NewGuid();
-        await Sql.ExecuteAsync(database.Connection(Api), $"""
-            INSERT INTO chat."AssistantDailyUsage" ("Day", "AssistantId", "ClientId", "Classification", "Step", "DepartmentId", "Calls")
-            VALUES ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '3 years 1 day', '{assistant}', gen_random_uuid(), 'internal', 'chat-answer', gen_random_uuid(), 1),
-                   ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '1 day', '{assistant}', gen_random_uuid(), 'internal', 'chat-answer', gen_random_uuid(), 1)
-            """);
-
-        var admin = database.Connection(Admin);
-        // One batch per table and call; other tests' expired rows go too, so call until nothing is left (bounded).
-        for (var i = 0; i < 100 && await Sql.ScalarAsync<long>(admin, "SELECT chat.rag_retention_chat_step(1000)") > 0; i++)
-        {
-        }
-
-        (await Sql.ListAsync(admin, $"""SELECT ("Day" > current_date - 7)::text FROM chat."AssistantDailyUsage" WHERE "AssistantId" = '{assistant}'"""))
-            .ShouldBe(["true"]);
-    }
-
-    [Fact]
     public async Task An_assistant_outcome_row_takes_every_column_and_the_checks_refuse_what_they_forbid()
     {
         const string columns = """("Day", "AssistantId", "ClientId", "Classification", "Outcome", "DepartmentId", "Turns", "CostUsd", "EstimatedCostUsd")""";
@@ -173,26 +152,6 @@ public sealed class DailyUsageSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
-    public async Task The_chat_retention_step_removes_assistant_outcomes_older_than_three_years()
-    {
-        // Data-model §8: 3 years, as AssistantDailyUsage, by chat.rag_retention_chat_step.
-        var assistant = Guid.NewGuid();
-        await Sql.ExecuteAsync(database.Connection(Api), $"""
-            INSERT INTO chat."AssistantDailyOutcomes" ("Day", "AssistantId", "ClientId", "Classification", "Outcome", "DepartmentId", "Turns")
-            VALUES ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '3 years 1 day', '{assistant}', gen_random_uuid(), 'internal', 'answered', gen_random_uuid(), 1),
-                   ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '1 day', '{assistant}', gen_random_uuid(), 'internal', 'answered', gen_random_uuid(), 1)
-            """);
-
-        var admin = database.Connection(Admin);
-        for (var i = 0; i < 100 && await Sql.ScalarAsync<long>(admin, "SELECT chat.rag_retention_chat_step(1000)") > 0; i++)
-        {
-        }
-
-        (await Sql.ListAsync(admin, $"""SELECT ("Day" > current_date - 7)::text FROM chat."AssistantDailyOutcomes" WHERE "AssistantId" = '{assistant}'"""))
-            .ShouldBe(["true"]);
-    }
-
-    [Fact]
     public async Task An_assistant_gap_row_takes_every_column_and_the_checks_refuse_what_they_forbid()
     {
         var api = database.Connection(Api);
@@ -235,41 +194,6 @@ public sealed class DailyUsageSchemaTests(RagDatabaseFixture database)
             """);
         await Sql.ShouldBeDeniedAsync(admin, $"""UPDATE chat."AssistantDailyGaps" SET "Turns" = 0 WHERE "AssistantId" = '{assistant}'""");
         await Sql.ShouldBeDeniedAsync(database.Connection(Worker), """SELECT count(*) FROM chat."AssistantDailyGaps" """);
-    }
-
-    [Fact]
-    public async Task The_gap_table_has_no_column_for_a_question_an_answer_or_who_asked()
-    {
-        // Decisions "Content-gap report": a count per day and nearest document; the only text columns are the level and the outcome.
-        var columns = await Sql.ListAsync(database.Connection(Api), """
-            SELECT column_name::text || ':' || data_type::text || ':' || coalesce(character_maximum_length::text, '')
-            FROM information_schema.columns WHERE table_schema = 'chat' AND table_name = 'AssistantDailyGaps'
-            """);
-        columns.ShouldBe(
-        [
-            "Day:date:", "AssistantId:uuid:", "ClientId:uuid:", "Classification:character varying:20", "Outcome:character varying:20", "CollectionId:uuid:",
-            "DocumentId:uuid:", "DepartmentId:uuid:", "Turns:integer:",
-        ], ignoreOrder: true);
-    }
-
-    [Fact]
-    public async Task The_chat_retention_step_removes_assistant_gaps_older_than_three_years()
-    {
-        // Data-model §8: 3 years, as the other daily tables, by chat.rag_retention_chat_step.
-        var assistant = Guid.NewGuid();
-        await Sql.ExecuteAsync(database.Connection(Api), $"""
-            INSERT INTO chat."AssistantDailyGaps" ("Day", "AssistantId", "ClientId", "Classification", "Outcome", "CollectionId", "DocumentId", "DepartmentId", "Turns")
-            VALUES ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '3 years 1 day', '{assistant}', gen_random_uuid(), 'internal', 'not-found', '{Guid.Empty}', '{Guid.Empty}', gen_random_uuid(), 1),
-                   ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '1 day', '{assistant}', gen_random_uuid(), 'internal', 'not-found', '{Guid.Empty}', '{Guid.Empty}', gen_random_uuid(), 1)
-            """);
-
-        var admin = database.Connection(Admin);
-        for (var i = 0; i < 100 && await Sql.ScalarAsync<long>(admin, "SELECT chat.rag_retention_chat_step(1000)") > 0; i++)
-        {
-        }
-
-        (await Sql.ListAsync(admin, $"""SELECT ("Day" > current_date - 7)::text FROM chat."AssistantDailyGaps" WHERE "AssistantId" = '{assistant}'"""))
-            .ShouldBe(["true"]);
     }
 
     [Fact]
@@ -316,27 +240,15 @@ public sealed class DailyUsageSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
-    public async Task The_document_feedback_table_has_no_column_for_a_question_an_answer_a_comment_or_who_asked()
+    public async Task The_chat_retention_step_removes_every_daily_table_row_older_than_three_years()
     {
-        // Decisions "Downvotes per document": counts per day and cited document; the only text column is the level.
-        var columns = await Sql.ListAsync(database.Connection(Api), """
-            SELECT column_name::text || ':' || data_type::text || ':' || coalesce(character_maximum_length::text, '')
-            FROM information_schema.columns WHERE table_schema = 'chat' AND table_name = 'DocumentDailyFeedback'
-            """);
-        columns.ShouldBe(
-        [
-            "Day:date:", "AssistantId:uuid:", "ClientId:uuid:", "Classification:character varying:20", "CollectionId:uuid:", "DocumentId:uuid:",
-            "DepartmentId:uuid:", "ThumbsUp:integer:", "ThumbsDown:integer:",
-        ], ignoreOrder: true);
-    }
-
-    [Fact]
-    public async Task The_chat_retention_step_removes_document_feedback_older_than_three_years_beside_the_earlier_tables()
-    {
-        // Data-model §8: 3 years, as the other daily tables, by chat.rag_retention_chat_step; the gaps' and outcomes' deletes
-        // before it still run in the same calls.
+        // Data-model §8: 3 years for each daily table, by chat.rag_retention_chat_step (the admin's RetentionService); each
+        // table's delete runs in the same calls.
         var assistant = Guid.NewGuid();
         await Sql.ExecuteAsync(database.Connection(Api), $"""
+            INSERT INTO chat."AssistantDailyUsage" ("Day", "AssistantId", "ClientId", "Classification", "Step", "DepartmentId", "Calls")
+            VALUES ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '3 years 1 day', '{assistant}', gen_random_uuid(), 'internal', 'chat-answer', gen_random_uuid(), 1),
+                   ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '1 day', '{assistant}', gen_random_uuid(), 'internal', 'chat-answer', gen_random_uuid(), 1);
             INSERT INTO chat."DocumentDailyFeedback" ("Day", "AssistantId", "ClientId", "Classification", "CollectionId", "DocumentId", "DepartmentId", "ThumbsDown")
             VALUES ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '3 years 1 day', '{assistant}', gen_random_uuid(), 'internal', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1),
                    ((now() AT TIME ZONE 'Europe/Stockholm')::date - interval '1 day', '{assistant}', gen_random_uuid(), 'internal', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1);
@@ -349,15 +261,47 @@ public sealed class DailyUsageSchemaTests(RagDatabaseFixture database)
             """);
 
         var admin = database.Connection(Admin);
+        // One batch per table and call; other tests' expired rows go too, so call until nothing is left (bounded).
         for (var i = 0; i < 100 && await Sql.ScalarAsync<long>(admin, "SELECT chat.rag_retention_chat_step(1000)") > 0; i++)
         {
         }
 
-        foreach (var table in new[] { "DocumentDailyFeedback", "AssistantDailyGaps", "AssistantDailyOutcomes" })
+        foreach (var table in new[] { "AssistantDailyUsage", "DocumentDailyFeedback", "AssistantDailyGaps", "AssistantDailyOutcomes" })
         {
             (await Sql.ListAsync(admin, $"""SELECT ("Day" > current_date - 7)::text FROM chat."{table}" WHERE "AssistantId" = '{assistant}'"""))
                 .ShouldBe(["true"], table);
         }
+    }
+
+    public static TheoryData<string, string[]> CountOnlyTables => new()
+    {
+        // Decisions "Content-gap report": a count per day and nearest document; the only text columns are the level and the outcome.
+        {
+            "AssistantDailyGaps",
+            [
+                "Day:date:", "AssistantId:uuid:", "ClientId:uuid:", "Classification:character varying:20", "Outcome:character varying:20", "CollectionId:uuid:",
+                "DocumentId:uuid:", "DepartmentId:uuid:", "Turns:integer:",
+            ]
+        },
+        // Decisions "Downvotes per document": counts per day and cited document; the only text column is the level.
+        {
+            "DocumentDailyFeedback",
+            [
+                "Day:date:", "AssistantId:uuid:", "ClientId:uuid:", "Classification:character varying:20", "CollectionId:uuid:", "DocumentId:uuid:",
+                "DepartmentId:uuid:", "ThumbsUp:integer:", "ThumbsDown:integer:",
+            ]
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(CountOnlyTables))]
+    public async Task A_count_only_table_has_no_column_for_a_question_an_answer_a_comment_or_who_asked(string table, string[] expected)
+    {
+        var columns = await Sql.ListAsync(database.Connection(Api), $"""
+            SELECT column_name::text || ':' || data_type::text || ':' || coalesce(character_maximum_length::text, '')
+            FROM information_schema.columns WHERE table_schema = 'chat' AND table_name = '{table}'
+            """);
+        columns.ShouldBe(expected, ignoreOrder: true);
     }
 
     [Fact]

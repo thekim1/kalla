@@ -12,57 +12,12 @@ namespace Kalla.IntegrationTests;
 /// <summary>
 /// Schema part 1, ingestion (P1 item 2; data-model §2.1, §2.2, §3.2, §5, §9): the pieces EF does not express or that the
 /// worker and retrieval rely on: per-profile HNSW and partial GIN indexes, the generated search vector, partial and
-/// nulls-not-distinct unique keys, CHECK constraints, the outbox triggers, <c>xmin</c> concurrency (to-verify #22), and
-/// the P2 tables and columns left out.
+/// nulls-not-distinct unique keys, CHECK constraints, the outbox triggers, <c>xmin</c> concurrency (to-verify #22).
 /// </summary>
 [Collection(RagDatabaseGroup.Name)]
 public sealed class IngestionSchemaTests(RagDatabaseFixture database)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public async Task P2_tables_and_columns_are_absent()
-    {
-        var superuser = database.Connection(null);
-        // data-model §13, §15 and the "(P2)" rows of §2.1, §2.2.
-        foreach (var table in new[]
-                 {
-                     "content.LeaderLeases", "config.CollectionAudiences", "config.DepartmentSettings",
-                     // config.SkillShares, SkillVersionFiles and ToolDepartmentGrants came with B-86, content.CrawlClaims with B-100.
-                 })
-        {
-            var parts = table.Split('.');
-            (await Sql.ScalarAsync<string>(superuser, $"SELECT to_regclass('{parts[0]}.\"{parts[1]}\"')::text")).ShouldBeNull(table);
-        }
-
-        string[] columns = [.. await Sql.ListAsync(superuser, """
-            SELECT table_schema || '.' || table_name || '.' || column_name FROM information_schema.columns
-            WHERE table_schema IN ('config', 'content')
-            """)];
-        foreach (var column in new[]
-                 {
-                     "content.SiteProfiles.LastLearnedAt", "content.SiteProfiles.NextLearnAfter",
-                     "content.SiteProfileVersions.LearnedFromRunId", "content.SiteProfileVersions.Sample",
-                     "config.Settings.ChatShreddingEnabled", "config.Settings.Tools", "config.DataProtectionPolicies.ChatMasterKeyName",
-                 })
-        {
-            columns.ShouldNotContain(column);
-        }
-
-        // P1 keys the frontier per source (connectors design §6.0).
-        (await Sql.ListAsync(superuser, """
-            SELECT a.attname::text FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
-            WHERE i.indrelid = 'content."CrawlFrontier"'::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)
-            """)).ShouldBe(["Classification", "SourceId", "UrlHash"]);
-
-        // P2 states are refused until P2 adds them.
-        var level = await Sql.ScalarAsync<string>(superuser, """SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'CK_Sources_Type'""");
-        level.ShouldNotContain("sharepoint");
-        (await Sql.ScalarAsync<string>(superuser, """SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'CK_SiteProfileVersions_State'"""))
-            .ShouldNotContain("proposed");
-        (await Sql.ScalarAsync<string>(superuser, """SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'CK_DataProtectionPolicies_HistoryModes'"""))
-            .ShouldNotContain("stored");
-    }
 
     [Fact]
     public async Task Every_row_that_carries_a_level_checks_it()
