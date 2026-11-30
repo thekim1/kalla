@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Net;
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Text;
+using Kalla.Domain.Json;
 using Kalla.Mcp.Kommun.Tools;
-using Kalla.Pipelines.Json;
-using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol;
 
 namespace Kalla.Mcp.Kommun.Tests;
 
