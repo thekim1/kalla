@@ -22,22 +22,11 @@ namespace Kalla.Worker.Tests.Preview;
 /// outputs are byte for byte the same.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class StageRunnerParityTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class StageRunnerParityTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly string[] Stages = [StageNames.Detect, StageNames.Parse, StageNames.Clean, StageNames.Chunk, StageNames.PersonalData];
 
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-stage-parity-");
     private readonly string _marker = Guid.NewGuid().ToString("N");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_preview_computes_every_stage_as_the_engine_does_for_html_text_and_csv()
@@ -51,7 +40,7 @@ public sealed class StageRunnerParityTests(RagDatabaseFixture database, FakeGate
         Uri[] urls = [site.Url("/p/page"), site.Url("/p/notes"), site.Url("/p/taxa")];
         var seed = await EngineKit.SeedUrlListAsync(database, urls);
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         var blobs = worker.Services.GetRequiredService<IBlobStore>().ForLevel(seed.Classification);
         try
         {

@@ -22,24 +22,12 @@ namespace Kalla.Worker.Tests.Engine;
 /// cost split by <c>source</c>.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private const string NoCostModel = fakegateway::Kalla.FakeGateway.FakeCatalog.NoCostModel;
 
     /// <summary>An embedding profile on <see cref="NoCostModel"/>, for the collection whose calls are estimated.</summary>
     private static readonly Guid NoCostProfileId = Guid.Parse("01929b6e-0000-7000-8000-0000000e1e40");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-usage-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_sync_of_two_documents_gives_each_run_item_its_calls_cost_the_run_their_sum_and_the_day_its_embed_row()
@@ -50,7 +38,7 @@ public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFac
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/alfa"), site.Url("/p/beta")]);
         var recorder = new GatewayCallRecorder();
         var firstDay = EngineKit.StockholmToday();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
             services: s => s.AddHttpClient(EmbeddingClient.HttpClientName).AddHttpMessageHandler(recorder.Handler));
         try
         {
@@ -123,7 +111,7 @@ public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFac
         await using var fake = gateway.WithWebHostBuilder(b => b.ConfigureServices(s => s.PostConfigure<FakeGatewayOptions>(o =>
             o.Models.Single(m => m.Name == NoCostModel).Kind = FakeModel.Embedding)));
         var recorder = new GatewayCallRecorder();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
             services: s => s.AddHttpClient(EmbeddingClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => fake.Server.CreateHandler())
                 .AddHttpMessageHandler(recorder.Handler).Services.UseGatewayCredentialCeiling());
         using var metrics = new MeasurementRecorder(worker.Services.GetRequiredService<IMeterFactory>(), "rag.embed.tokens", "rag.ingestion.cost");

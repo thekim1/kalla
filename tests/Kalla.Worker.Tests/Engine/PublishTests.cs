@@ -22,32 +22,20 @@ namespace Kalla.Worker.Tests.Engine;
 /// caches); each finished publish or rollback run enqueues one <c>eval</c> <c>publish-report</c>.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     // The eval class stays off, so the publish reports stay queued where the tests can count them.
     private static readonly Dictionary<string, string?> NoEval = new() { ["Worker:Classes"] = "preview,command,sync,fetch,parse,embed" };
 
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-publish-blobs-");
-
     // Unique per test run: the embedding cache and the database are shared.
     private readonly string _tag = Guid.NewGuid().ToString("N");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task Publish_plan_lists_every_live_document_of_the_pipelines_sources_with_a_forecast()
     {
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: NoEval);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: NoEval);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
@@ -83,7 +71,7 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
         var gate = new EmbeddingGate();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, gate, settings: NoEval);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, gate, settings: NoEval);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
@@ -134,7 +122,7 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
         var gate = new EmbeddingGate();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, gate, settings: NoEval);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, gate, settings: NoEval);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
@@ -180,7 +168,7 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
     {
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: NoEval);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: NoEval);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);

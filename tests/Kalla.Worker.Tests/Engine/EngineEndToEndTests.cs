@@ -15,27 +15,15 @@ namespace Kalla.Worker.Tests.Engine;
 /// with nothing deleted.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EngineEndToEndTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EngineEndToEndTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-engine-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_url_list_syncs_into_live_chunks_and_a_second_run_is_unchanged()
     {
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("bygglov " + name))));
         var urls = new[] { site.Url("/p/a"), site.Url("/p/b"), site.Url("/p/c") };
         var seed = await EngineKit.SeedUrlListAsync(database, urls);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var first = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
@@ -81,7 +69,7 @@ public sealed class EngineEndToEndTests(RagDatabaseFixture database, FakeGateway
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("ärende " + name,
             name == "flagged" ? "Sökande: Tolvan Tolvansson, personnummer 19121212-1212." : string.Empty))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/flagged"), site.Url("/p/clean")], Classification.Public);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var run = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
@@ -116,7 +104,7 @@ public sealed class EngineEndToEndTests(RagDatabaseFixture database, FakeGateway
             : EngineKit.Html(EngineKit.Page("förskola " + name))));
         var urls = Enumerable.Range(0, 6).Select(i => site.Url($"/p/s{i}")).ToArray();
         var seed = await EngineKit.SeedUrlListAsync(database, urls);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
@@ -147,7 +135,7 @@ public sealed class EngineEndToEndTests(RagDatabaseFixture database, FakeGateway
     {
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("avfall " + name))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/kept"), site.Url("/p/removed")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);

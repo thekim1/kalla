@@ -27,22 +27,11 @@ namespace Kalla.Worker.Tests.Connectors;
 /// which <c>indexed</c> keeps and a replace clears until the new bytes pass (§9.1).
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly byte[] Eicar = Encoding.ASCII.GetBytes(@"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-upload-engine-");
     private readonly CapturingLoggerProvider _logs = new();
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task Eicar_is_quarantined_with_event_5102_the_run_degrades_and_the_same_bytes_in_another_department_embed_from_the_cache()
@@ -53,7 +42,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var other = await SeedUploadAsync();
         var gate = new EmbeddingGate();
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, gate, _logs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, gate, _logs);
         try
         {
             var (a, b, virus) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -75,7 +64,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
                 SELECT count(*) FROM content."QuarantinedFiles"
                 WHERE "SourceId" = $1 AND "RunId" = $2 AND "Origin" = 'upload' AND "Name" = 'virus.pdf' AND "Sha256" = $3 AND "Signature" = $4
                 """, seed.SourceId, run, Convert.FromHexString(sha), EicarOnlyScanner.Signature)).ShouldBe(1);
-            Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(_blobs.FullName, "quarantine", seed.SourceId.ToString("D"), sha)), 0, 4).ShouldBe("URB2");
+            Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(BlobRoot.FullName, "quarantine", seed.SourceId.ToString("D"), sha)), 0, 4).ShouldBe("URB2");
             var events = _logs.Entries.Where(e => e.EventId.Id == 5102 && e.Message.Contains(seed.SourceId.ToString(), StringComparison.Ordinal)).ToList();
             events.Count.ShouldBe(1);
             events[0].Message.ShouldContain(sha);
@@ -110,7 +99,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var first = Note("Avfall " + marker);
         var seed = await SeedUploadAsync();
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
         try
         {
             var (slot, keep) = (Guid.NewGuid(), Guid.NewGuid());
@@ -166,7 +155,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var seed = await SeedUploadAsync();
         var scanner = new GatedScanner();
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs,
             services: services => services.AddSingleton<IMalwareScanner>(scanner));
         try
         {
@@ -223,7 +212,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
             var stored = File.ReadAllBytes(UploadPath(seed, damaged, damagedNote));
             stored[^17] ^= 0x01; // the last ciphertext byte of the final segment, before its 16-byte tag
             File.WriteAllBytes(UploadPath(seed, damaged, damagedNote), stored);
-            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs);
+            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
 
             (await EngineKit.WaitForRunAsync(database, run)).ShouldBe(new RunCounters(RunStates.Degraded, 1, 0, 0, 0, 2, 0));
             (await Sql.ScalarAsync<string>(database.Connection(null), """
@@ -256,7 +245,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var note = Note("Badplatser " + marker);
         var seed = await SeedUploadAsync(Classification.Public);
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
         try
         {
             var slot = Guid.NewGuid();
@@ -279,7 +268,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var marker = Guid.NewGuid().ToString("N");
         var seed = await SeedUploadAsync();
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
         try
         {
             var (empty, good) = (Guid.NewGuid(), Guid.NewGuid());
@@ -303,7 +292,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var marker = Guid.NewGuid().ToString("N");
         var seed = await SeedUploadAsync();
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs,
             services: services => services.AddSingleton<IEmbeddingProfileStore, NoEmbeddingProfiles>());
         try
         {
@@ -327,7 +316,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
         var seed = await SeedUploadAsync();
         await EngineKit.PublishAsync(database, seed, "files", """{"pathRules":[{"match":"bygglov-*.md","on":"path","tags":["Bygglov"]}]}""");
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
         try
         {
             var run = await CommitAsync(seed,
@@ -350,7 +339,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
     }
 
     private string UploadPath(SourceSeed seed, Guid slot, byte[] bytes) =>
-        Path.Combine(_blobs.FullName, UploadConnector.BlobKeyOf(seed.SourceId, slot, Convert.ToHexStringLower(SHA256.HashData(bytes))).Value);
+        Path.Combine(BlobRoot.FullName, UploadConnector.BlobKeyOf(seed.SourceId, slot, Convert.ToHexStringLower(SHA256.HashData(bytes))).Value);
 
     private static bool Contains(byte[] bytes, string text) => bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(text)) >= 0;
 
@@ -361,7 +350,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
     private Task<SourceSeed> SeedUploadAsync(string level = Classification.Internal) => EngineKit.SeedUploadAsync(database, level);
 
     private Task<Guid> CommitAsync(SourceSeed seed, params (UploadOperation Operation, Guid Slot, string? Name, byte[]? Bytes)[] files) =>
-        UploadKit.CommitAsync(database, _blobs, seed, files);
+        UploadKit.CommitAsync(database, BlobRoot, seed, files);
 
     private Task<string> SlotStateAsync(Guid slot) =>
         Sql.ScalarAsync<string>(database.Connection(null), """SELECT "State" FROM content."Uploads" WHERE "Id" = $1""", slot);

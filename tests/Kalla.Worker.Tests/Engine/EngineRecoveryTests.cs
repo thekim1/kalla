@@ -15,20 +15,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// fence keeps the old set live.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-engine-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_worker_killed_during_a_fetch_loses_no_work()
     {
@@ -47,14 +35,14 @@ public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/slow"), site.Url("/p/c")]);
         try
         {
-            var first = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+            var first = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
             var runId = await EngineKit.SyncNowAsync(database, seed);
             await reached.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
             var slowJob = await HeldFetchAsync(runId);
             await first.KillAsync();
             release.TrySetResult();
 
-            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
             var run = await EngineKit.WaitForRunAsync(database, runId);
 
             await ShouldBeCompleteAsync(seed, run, documents: 3);
@@ -80,13 +68,13 @@ public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGateway
         {
             var gate = new EmbeddingGate();
             gate.Arm();
-            await using var first = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, gate);
+            await using var first = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, gate);
             var runId = await EngineKit.SyncNowAsync(database, seed);
             await gate.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
             await first.KillAsync();
             gate.Open();
 
-            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
             var run = await EngineKit.WaitForRunAsync(database, runId);
 
             await ShouldBeCompleteAsync(seed, run, documents: 2);
@@ -107,7 +95,7 @@ public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
         try
         {
-            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs))
+            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot))
             {
                 (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(1);
             }
@@ -118,7 +106,7 @@ public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGateway
             var orphan = await WriteOrphanAsync(document, newVersion);
             (await EngineKit.StrayChunksAsync(database, seed)).ShouldBe(0, "a writing set's chunks are invisible");
 
-            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs))
+            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot))
             {
                 var run = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
                 run.ShouldBe(new RunCounters(RunStates.Succeeded, 0, 1, 0, 0, 0, 0));
@@ -144,7 +132,7 @@ public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
         try
         {
-            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs))
+            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot))
             {
                 (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(1);
             }

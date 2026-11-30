@@ -26,26 +26,15 @@ namespace Kalla.Worker.Tests.Engine;
 /// <c>identity-changed</c>.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-settings-blobs-");
     private readonly ConcurrentQueue<string> _requests = new();
     private readonly ConcurrentDictionary<string, string[]> _links = new(StringComparer.Ordinal);
     private readonly string _tag = Guid.NewGuid().ToString("N");
     private volatile string[] _sitemap = [];
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     // The worker's own scheduler stays out of the way: the tests run its pass themselves.
     private static readonly Dictionary<string, string?> QuietScheduler = new() { ["Worker:SchedulerSeconds"] = "600" };
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task Narrowing_a_crawls_exclude_removes_the_documents_without_a_request_and_widening_traverses_now()
@@ -55,7 +44,7 @@ public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewa
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Crawl(site, exclude: ["**/q/*"]));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).ShouldBe(new RunCounters(RunStates.Succeeded, 7, 0, 0, 0, 0, 0));
@@ -95,7 +84,7 @@ public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewa
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Crawl(site, exclude: []));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(4);
@@ -135,7 +124,7 @@ public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewa
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Crawl(site, exclude: []));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(7);
@@ -167,7 +156,7 @@ public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewa
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Crawl(site, exclude: []));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(5);
@@ -247,7 +236,7 @@ public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewa
         });
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
@@ -276,7 +265,7 @@ public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewa
         string[] urls = [site.Url("/p/a?visning=1").AbsoluteUri, site.Url("/p/b").AbsoluteUri, site.Url("/p/c").AbsoluteUri];
         var seed = await EngineKit.SeedUrlListAsync(database, urls.Select(u => new Uri(u)));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(3);

@@ -30,29 +30,17 @@ namespace Kalla.Worker.Tests.Preview;
 /// documents are refused; a URL-list preflight reports a robots-disallowed and an egress-blocked URL with their reasons.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     /// <summary>Tables a preview may change (engine design §11, §19) and the instance heartbeat, which moves every second.</summary>
     private static readonly string[] Unwatched = ["Jobs", "CrawlHosts", "WorkerInstances"];
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-preview-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_stage_preview_of_a_live_document_changes_no_live_row_or_blob_and_its_blobs_are_swept_after_24_hours()
     {
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("bygglov " + name))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(1);
@@ -146,7 +134,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/").AbsoluteUri } });
         await ApplySiteProfileAsync(seed,
             new Pipelines.SiteProfiles.SiteProfile { MainRoot = "main", LastmodReliable = true });
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
@@ -200,7 +188,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
             return Task.FromResult(EngineKit.Html(EngineKit.Page("förskola " + name)));
         });
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/other")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var url = site.Url("/p/new").AbsoluteUri;
@@ -253,7 +241,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"parkering {name} {marker}"))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
         var recorder = new GatewayCallRecorder();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
             services: s => s.AddHttpClient(Worker.Processing.Embedding.EmbeddingClient.HttpClientName).AddHttpMessageHandler(recorder.Handler));
         try
         {
@@ -294,7 +282,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"kontakt {name} {marker}",
             "Frågor besvaras av anna.svensson@gmail.com."))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/other")], Kalla.Domain.Classification.Public);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             async Task<JsonElement> PersonalDataAsync()
@@ -330,7 +318,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
     {
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("bygglov " + name))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var draft = await DraftAsync(seed, """
@@ -362,7 +350,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
     {
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page(name))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var six = await EnqueueAsync(seed, new StagePreviewPayload
@@ -389,7 +377,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
             app.MapGet("/p/{name}", (string name) => EngineKit.Html(EngineKit.Page(name)));
         });
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var open = site.Url("/p/open").AbsoluteUri;
@@ -435,7 +423,7 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
         });
         self = site;
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var job = await EnqueueAsync(seed, new PreflightPayload
@@ -582,8 +570,8 @@ public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory
     /// <summary>Every blob outside <c>previews/</c> and <c>tmp/</c>, with its length.</summary>
     private string[] LiveBlobs() =>
     [
-        .. _blobs.EnumerateFiles("*", SearchOption.AllDirectories)
-            .Select(f => (Path: Path.GetRelativePath(_blobs.FullName, f.FullName).Replace(Path.DirectorySeparatorChar, '/'), f.Length))
+        .. BlobRoot.EnumerateFiles("*", SearchOption.AllDirectories)
+            .Select(f => (Path: Path.GetRelativePath(BlobRoot.FullName, f.FullName).Replace(Path.DirectorySeparatorChar, '/'), f.Length))
             .Where(f => BlobKey.TryCreate(f.Path, out var key) && key.Area is not ("previews" or "tmp"))
             .Select(f => $"{f.Path} {f.Length}")
             .Order(StringComparer.Ordinal),

@@ -25,20 +25,8 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// this project references both the worker and kalla-api.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class EvaluatorApiContractTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EvaluatorApiContractTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-contract-");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task The_evaluator_and_the_retrieve_endpoint_return_the_same_chunks_in_the_same_order_for_every_smoke_question()
     {
@@ -61,7 +49,7 @@ public sealed class EvaluatorApiContractTests(RagDatabaseFixture database, FakeG
         var target = (await worker.Services.GetRequiredService<EvaluationStore>().LoadAsync(seed.CollectionId, Ct)).ShouldNotBeNull();
         target.Questions.Count.ShouldBe(30);
         using var session = worker.Services.GetRequiredService<RetrievalEvaluator>().Open(target);
-        await using var api = EvaluationSmokeKit.ApiHost(database, gateway, _blobs);
+        await using var api = EvaluationSmokeKit.ApiHost(database, gateway, BlobRoot);
         using var http = await EvaluationSmokeKit.ClientAsync(api, key);
 
         var differences = new List<string>();
@@ -124,7 +112,7 @@ public sealed class EvaluatorApiContractTests(RagDatabaseFixture database, FakeG
         target.Demote.Keys.ShouldBe([seed.SourceId]);
         var row = target.Questions.ShouldHaveSingleItem();
         var evaluator = worker.Services.GetRequiredService<RetrievalEvaluator>();
-        await using var api = EvaluationSmokeKit.ApiHost(database, gateway, _blobs);
+        await using var api = EvaluationSmokeKit.ApiHost(database, gateway, BlobRoot);
         using var http = await EvaluationSmokeKit.ClientAsync(api, key);
 
         var drifted = target with { Profile = target.Profile with { CanaryCheckedAt = DateTimeOffset.UtcNow, CanarySimilarity = 0.5 } };
@@ -199,7 +187,7 @@ public sealed class EvaluatorApiContractTests(RagDatabaseFixture database, FakeG
             {
                 ["Gateway:BaseUrl"] = "http://fake-gateway",
                 ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey,
-                ["BlobStore:Root"] = _blobs.FullName,
+                ["BlobStore:Root"] = BlobRoot.FullName,
                 ["Worker:Classes"] = JobClasses.Eval,
                 ["Worker:SchedulerSeconds"] = "600",
             }, engine: true);

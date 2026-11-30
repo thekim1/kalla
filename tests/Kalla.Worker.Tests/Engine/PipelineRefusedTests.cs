@@ -12,18 +12,9 @@ namespace Kalla.Worker.Tests.Engine;
 /// event 5105 <c>rag.pipeline.refused</c>, once, with the pipeline and version ids and the reason.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PipelineRefusedTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class PipelineRefusedTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-refused-");
     private readonly CapturingLoggerProvider _logs = new();
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_sync_of_an_invalid_published_version_fails_without_a_run_and_logs_event_5105_once()
@@ -32,7 +23,7 @@ public sealed class PipelineRefusedTests(RagDatabaseFixture database, FakeGatewa
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("Refused " + marker))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url($"/p/{marker}")]);
         var version = await EngineKit.PublishAsync(database, seed, "no-such-template-" + marker[..8], "{}");
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
         try
         {
             var job = await EngineKit.SyncNowAsync(database, seed);

@@ -14,18 +14,9 @@ namespace Kalla.Worker.Tests.Engine;
 /// goes through the output cache to the embed job, so the values survive its serialization.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ChunkContentKindEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ChunkContentKindEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-content-kind-");
     private readonly string _marker = Guid.NewGuid().ToString("N");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task Table_row_groups_lists_and_prose_get_their_content_kind_and_only_later_groups_of_a_large_table_are_marked()
@@ -33,7 +24,7 @@ public sealed class ChunkContentKindEngineTests(RagDatabaseFixture database, Fak
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(name == "taxa" ? Taxa() : EngineKit.Page($"bygglov {_marker}"))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/taxa"), site.Url("/p/plain")]);
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed), TimeSpan.FromMinutes(3))).Added.ShouldBe(2);

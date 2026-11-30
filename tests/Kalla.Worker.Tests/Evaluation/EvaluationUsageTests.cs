@@ -21,7 +21,7 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// <c>query-embed</c> (cache misses only) and <c>rerank</c> rows, each call carrying its evaluation run's id.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class EvaluationUsageTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class EvaluationUsageTests(RagDatabaseFixture database) : EngineTest(database.ResetAsync)
 {
     private const string Model = "fors/chat-onprem";
     private const string NoCostModel = "fake-no-cost";
@@ -42,21 +42,18 @@ public sealed class EvaluationUsageTests(RagDatabaseFixture database) : IAsyncLi
     private static readonly string[] SetSteps = [EvalModelClient.GenerateStep, EvalModelClient.JudgeStep, EvalSetGenerator.DedupStep];
 
     private readonly EvalGatewayFactory _gateway = new();
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-usage-");
     private PlatformSettings? _previous;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _previous = await EvalSeeds.SetModelsAsync(database, Model);
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         await EvalSeeds.RestoreModelsAsync(database, _previous is not null, _previous);
-        _blobs.Delete(recursive: true);
+        await base.DisposeAsync();
         await _gateway.DisposeAsync();
     }
 
@@ -200,7 +197,7 @@ public sealed class EvaluationUsageTests(RagDatabaseFixture database) : IAsyncLi
         try
         {
             var recorder = new GatewayCallRecorder();
-            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs, s =>
+            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot, s =>
             {
                 s.UseGatewayCredentialCeiling();
                 s.AddHttpClient(EmbeddingClient.HttpClientName).AddHttpMessageHandler(recorder.Handler);
@@ -290,7 +287,7 @@ public sealed class EvaluationUsageTests(RagDatabaseFixture database) : IAsyncLi
         {
             ["Gateway:BaseUrl"] = "http://fake-gateway",
             ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey,
-            ["BlobStore:Root"] = _blobs.FullName,
+            ["BlobStore:Root"] = BlobRoot.FullName,
             ["Worker:Classes"] = JobClasses.Eval,
             ["Worker:SchedulerSeconds"] = "600",
         }, engine: true);

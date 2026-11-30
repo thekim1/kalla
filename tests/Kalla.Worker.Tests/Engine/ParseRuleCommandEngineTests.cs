@@ -21,20 +21,9 @@ namespace Kalla.Worker.Tests.Engine;
 /// worker's rule cache), and after a <c>disable-parse-rule</c> job the document is back on its built-in parse key.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class ParseRuleCommandEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ParseRuleCommandEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-parse-rule-commands-");
     private readonly string _marker = Guid.NewGuid().ToString("N");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task An_edited_rule_applies_to_the_next_parse_and_a_disabled_one_no_longer_does()
@@ -44,7 +33,7 @@ public sealed class ParseRuleCommandEngineTests(RagDatabaseFixture database, Fak
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url($"/p/kallelse-{_marker}.pdf")]);
         var converter = new RecordingConverter();
         var profileId = Guid.CreateVersion7();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, services: services =>
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(converter);
             services.AddSingleton<IParserBuild>(new FixedBuild());

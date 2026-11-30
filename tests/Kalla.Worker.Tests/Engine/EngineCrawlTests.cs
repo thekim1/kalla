@@ -27,12 +27,11 @@ namespace Kalla.Worker.Tests.Engine;
 /// once the run's fetches are done.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly string LongText = string.Concat(Enumerable.Repeat(
         "Bygglov krävs för nya byggnader, tillbyggnader och vissa ändringar av fasaden. Handläggaren granskar ritningar och situationsplan. ", 40));
 
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-engine-blobs-");
     private readonly ConcurrentDictionary<string, int> _hits = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _status = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _softMissing = new(StringComparer.Ordinal);
@@ -42,16 +41,6 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     private volatile bool _linksE = true;
     private volatile bool _softNotFound;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_crawl_syncs_the_site_into_live_chunks_with_its_report_and_a_second_run_is_unchanged()
     {
@@ -59,7 +48,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         // The gauge is the maximum over every active crawl source: another test's incomplete run must not count here.
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         using var gauge = new GaugeRecorder(worker.Services.GetRequiredService<IMeterFactory>(), "rag.crawl.incomplete_runs");
         try
         {
@@ -108,7 +97,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     {
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(4);
@@ -143,7 +132,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         _softNotFound = true;
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             // Seeds /, /p/a, /p/b; linked only from the start page: /p/c, /p/d, /p/e.
@@ -188,7 +177,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         // An incremental run stays incremental only when the host's profile marks lastmod reliable.
         await ApplySiteProfileAsync(seed, TestSite.Host, new Pipelines.SiteProfiles.SiteProfile { MainRoot = "main", LastmodReliable = true });
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var fullId = await EngineKit.SyncNowAsync(database, seed);
@@ -222,7 +211,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         var gate = new StageBlobGate();
         try
         {
-            var first = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, services: services =>
+            var first = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
                 services.AddSingleton<IBlobStore>(sp => new GatedBlobStore(new EnvelopeBlobStore(sp.GetRequiredService<BlobEnvelope>(),
                     new FileSystemBlobStore(sp.GetRequiredService<IOptions<BlobStoreOptions>>(), sp.GetRequiredService<TimeProvider>())), gate)));
             var runId = await EngineKit.SyncNowAsync(database, seed);
@@ -234,7 +223,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
             fetched.ShouldBeGreaterThan(0);
             await first.KillAsync();
 
-            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
             var run = await EngineKit.WaitForRunAsync(database, runId);
 
             run.ShouldBe(new RunCounters(RunStates.Succeeded, 4, 0, 0, 0, 0, 0));
@@ -259,7 +248,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     {
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(4);
@@ -303,7 +292,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(5);
@@ -389,7 +378,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
             MainRoot = "main",
             IdentityRule = new() { Pattern = @"^/(?:.*/)?(?:[^/]+\.)?(?<id>[0-9]+\.[0-9a-f]{10,})\.html$", Replacement = "/${id}.html", Verified = true },
         });
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var first = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
@@ -420,7 +409,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     {
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         using var gauge = new GaugeRecorder(worker.Services.GetRequiredService<IMeterFactory>(), "rag.crawl.incomplete_runs");
         try
         {
@@ -467,7 +456,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         _linksDE = true;
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             // The start page fails, so its links (/p/c, /p/d, /p/e) are never found; the sitemap's /p/a and /p/b are.
@@ -526,7 +515,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
             return Task.FromResult(name == "b" && Volatile.Read(ref failing) ? Results.StatusCode(StatusCodes.Status403Forbidden) : EngineKit.Html(EngineKit.Page("skola " + name)));
         });
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).ShouldBe(new RunCounters(RunStates.Degraded, 1, 0, 0, 0, 1, 0));
@@ -569,7 +558,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
             });
         });
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/").AbsoluteUri } });
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var runId = await EngineKit.SyncNowAsync(database, seed);

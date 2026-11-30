@@ -23,22 +23,10 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
 [Trait(TestCategory.Name, Category)]
-public sealed class EvaluationSmokeTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EvaluationSmokeTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     /// <summary>The trait value <c>verify.yml</c> filters on.</summary>
     public const string Category = "EvaluationSmoke";
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-smoke-");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task The_smoke_pages_ingested_by_the_worker_reach_recall_at_10_of_0_8_and_every_answer_is_cited()
@@ -50,8 +38,8 @@ public sealed class EvaluationSmokeTests(RagDatabaseFixture database, FakeGatewa
         try
         {
             await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
-            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
-            var run = await UploadKit.CommitAsync(database, _blobs, seed,
+            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+            var run = await UploadKit.CommitAsync(database, BlobRoot, seed,
                 [.. pages.Select(p => (UploadOperation.Add, slots[p.FileName], (string?)p.FileName, (byte[]?)Encoding.UTF8.GetBytes(p.Markdown)))]);
 
             (await EngineKit.WaitForRunAsync(database, run)).ShouldBe(new RunCounters(RunStates.Succeeded, 13, 0, 0, 0, 0, 0));
@@ -74,7 +62,7 @@ public sealed class EvaluationSmokeTests(RagDatabaseFixture database, FakeGatewa
         var (_, internalKey) = await EvaluationSmokeKit.AddClientAsync(database, ClientKinds.Internal, Classification.Sensitive);
         var (integration, integrationKey) = await EvaluationSmokeKit.AddClientAsync(database, ClientKinds.Integration, Classification.Internal);
         var assistant = await EvaluationSmokeKit.AddAssistantAsync(database, seed, integration);
-        await using var api = EvaluationSmokeKit.ApiHost(database, gateway, _blobs, "knowledge,chat");
+        await using var api = EvaluationSmokeKit.ApiHost(database, gateway, BlobRoot, "knowledge,chat");
 
         using (var retrieval = await EvaluationSmokeKit.ClientAsync(api, internalKey))
         {

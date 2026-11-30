@@ -20,7 +20,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// (at least half of them degrade the run, <c>render.mostly_empty</c>), and a refused <c>readySelector</c> fails its item at once.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly Dictionary<string, string?> Renderer = new()
     {
@@ -28,22 +28,13 @@ public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFa
         ["Render:Endpoint"] = RenderTestKit.Options().Endpoint,
     };
 
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-render-blobs-");
     private readonly string _tag = Guid.NewGuid().ToString("N");
     private readonly FakeRenderer _renderer = new();
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _renderer.Render = (request, _) => Task.FromResult(FakeRenderer.Page(EngineKit.Page($"renderad {request.Url.AbsolutePath} {_tag}")));
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
     }
 
     [Fact]
@@ -58,7 +49,7 @@ public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFa
         string[] urls = [site.Url("/p/a").AbsoluteUri, site.Url("/p/b").AbsoluteUri];
         var seed = await EngineKit.SeedUrlListAsync(database, urls.Select(u => new Uri(u)));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {
@@ -93,7 +84,7 @@ public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFa
             fetchMode = "browser",
         });
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {
@@ -132,7 +123,7 @@ public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFa
             fetchMode = "browser",
         });
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {
@@ -173,7 +164,7 @@ public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFa
             readySelector = "<h1>",
         });
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {
@@ -216,7 +207,7 @@ public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFa
             fetchMode = "browser",
         });
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {

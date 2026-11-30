@@ -17,28 +17,17 @@ namespace Kalla.Worker.Tests.Engine;
 /// and documents without one keep the identity check.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private const string IdentityPattern = @"^/(?:.*/)?(?:[^/]+\.)?(?<id>[0-9]+\.[0-9a-f]{10,})\.html$";
 
     // The worker's own scheduler stays out of the way: a settings change gets only the run the test starts.
     private static readonly Dictionary<string, string?> QuietScheduler = new() { ["Worker:SchedulerSeconds"] = "600" };
 
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-fetchurl-blobs-");
     private readonly ConcurrentQueue<string> _requests = new();
     private readonly ConcurrentDictionary<string, int> _status = new(StringComparer.Ordinal);
     private readonly string _tag = Guid.NewGuid().ToString("N");
     private int _notModified;
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_crawl_requests_the_path_form_stores_it_as_the_document_url_and_keeps_the_node_id_identity()
@@ -47,7 +36,7 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site, demote: [Glob(site, "/annan/**")]));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         await ApplyIdentityRuleAsync(seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             var firstId = await EngineKit.SyncNowAsync(database, seed);
@@ -100,7 +89,7 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         await ApplyIdentityRuleAsync(seed, lastmodReliable: true);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
@@ -137,7 +126,7 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         await ApplyIdentityRuleAsync(seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
@@ -166,7 +155,7 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         await ApplyIdentityRuleAsync(seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
@@ -197,7 +186,7 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         await ApplyIdentityRuleAsync(seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: QuietScheduler);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: QuietScheduler);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).ShouldBe(new RunCounters(RunStates.Degraded, 4, 0, 0, 0, 2, 0));

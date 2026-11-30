@@ -15,20 +15,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// wanted key is swapped back with no job, as a <c>reprocess</c> run does (§12.3, §14 rule 1).
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-drift-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_document_whose_job_was_lost_is_re_enqueued_by_the_sweep_and_ends_live()
     {
@@ -41,7 +29,7 @@ public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFact
         {
             var gate = new EmbeddingGate();
             gate.Arm();
-            await using var first = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, gate);
+            await using var first = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, gate);
             var runId = await EngineKit.SyncNowAsync(database, seed);
             await gate.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
             await first.KillAsync();
@@ -49,7 +37,7 @@ public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFact
             await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "RunId" = $1 AND "Class" = 'embed'""", runId);
             gate.Open();
 
-            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+            await using var second = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
             await EngineKit.WaitForRunAsync(database, runId);
             (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(0, "the lost job left the document without a live set");
 
@@ -77,7 +65,7 @@ public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFact
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         try
         {
-            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs))
+            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot))
             {
                 (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
                 var current = await worker.Services.GetRequiredService<DriftSweep>().RunAsync(Ct);
@@ -88,7 +76,7 @@ public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFact
             var version = await PublishNewVersionAsync(seed);
 
             // A worker that runs no parse or embed jobs, so the sweep's jobs stay queued while the next sweeps run.
-            await using (var idle = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs,
+            await using (var idle = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
                 settings: new Dictionary<string, string?> { ["Worker:Classes"] = JobClasses.Command }))
             {
                 var sweep = idle.Services.GetRequiredService<DriftSweep>();
@@ -98,7 +86,7 @@ public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFact
                 (await OpenParseJobsAsync(seed)).ShouldBe(2);
             }
 
-            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs))
+            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot))
             {
                 // The short pages chunk alike under the new version, so both live sets are re-keyed (unchanged, version.unaffected).
                 (await EngineKit.WaitForRunAsync(database, await SweepRunAsync(seed))).ShouldBe(new RunCounters(RunStates.Succeeded, 0, 0, 2, 0, 0, 0));
@@ -129,7 +117,7 @@ public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFact
         var profile = await ApplySiteProfileAsync(seed.Classification, url.IdnHost);
         try
         {
-            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(1);
             (await SiteProfileVersionsAsync(seed)).ShouldBe((profile, profile), "the fetch path applies the host's profile");
 
@@ -163,7 +151,7 @@ public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFact
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         try
         {
-            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs,
+            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
                 settings: new Dictionary<string, string?> { ["Worker:Classes"] = "preview,command,sync,fetch,parse,embed" });
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
             var v1 = (A: await LiveSetAsync(seed, a), B: await LiveSetAsync(seed, b));

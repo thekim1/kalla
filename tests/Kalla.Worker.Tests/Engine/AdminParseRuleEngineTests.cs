@@ -23,20 +23,9 @@ namespace Kalla.Worker.Tests.Engine;
 /// to its built-in key, which the parse cache serves without a parser call.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class AdminParseRuleEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class AdminParseRuleEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-parse-rules-");
     private readonly string _marker = Guid.NewGuid().ToString("N");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_rule_change_re_keys_only_the_documents_it_matches()
@@ -46,7 +35,7 @@ public sealed class AdminParseRuleEngineTests(RagDatabaseFixture database, FakeG
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url($"/p/kallelse-{_marker}.pdf"), site.Url($"/p/rapport-{_marker}.pdf")]);
         var converter = new RecordingConverter();
         var ruleId = Guid.CreateVersion7();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, services: services =>
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(converter);
             services.AddSingleton<IParserBuild>(new FixedBuild());

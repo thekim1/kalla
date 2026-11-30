@@ -21,7 +21,7 @@ namespace Kalla.Worker.Tests.Preview;
 /// it says so once; the stage preview shows the fetch mode.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly Dictionary<string, string?> Renderer = new()
     {
@@ -37,21 +37,12 @@ public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayF
     private const string Shell =
         "<!doctype html><html lang=\"sv\"><head><title>Bygglov</title><script src=\"/app.js\"></script></head><body><main><div id=\"app\">Laddar</div></main></body></html>";
 
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-render-preview-blobs-");
     private readonly FakeRenderer _renderer = new();
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _renderer.Render = (request, _) => Task.FromResult(request.Url.AbsolutePath == "/p/slow" ? FakeRenderer.NotReady() : FakeRenderer.Page(FullPage));
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
     }
 
     [Fact]
@@ -59,7 +50,7 @@ public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayF
     {
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(name == "shell" ? Shell : FullPage)));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {
@@ -102,7 +93,7 @@ public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayF
             "<!doctype html><html lang=\"sv\"><head><title>Bygglov</title></head><body><main></main></body></html>"));
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(Shell)));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {
@@ -132,7 +123,7 @@ public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayF
         _renderer.Render = (request, _) => Task.FromResult(FakeRenderer.NotReady(request.Url.AbsolutePath == "/p/bad" ? RenderReasons.BadSelector : RenderReasons.SelectorNotFound));
         await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(Shell)));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {
@@ -168,7 +159,7 @@ public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayF
             Settings = JsonSerializer.SerializeToElement(new { startUrls, fetchMode }),
         };
 
-        await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
                          services: s => s.AddSingleton<IRenderer>(_renderer)))
         {
             var browser = await ResultAsync<PreflightResult>(await EnqueueAsync(seed, Payload("browser")));
@@ -177,7 +168,7 @@ public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayF
             render.ShouldAllBe(c => c.Code == Preflight.RenderSuggested && c.State == PreflightState.Pass, "the form already fetches with a browser");
         }
 
-        await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: new Dictionary<string, string?> { ["Worker:SchedulerSeconds"] = "600" }))
+        await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: new Dictionary<string, string?> { ["Worker:SchedulerSeconds"] = "600" }))
         {
             var result = await ResultAsync<PreflightResult>(await EnqueueAsync(seed, Payload("http")));
             var render = result.Checks.Where(c => c.Check == Preflight.Render).ShouldHaveSingleItem();
@@ -195,7 +186,7 @@ public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayF
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "Settings" = $2::jsonb WHERE "Id" = $1""", seed.SourceId,
             JsonSerializer.Serialize(new { urls = new[] { site.Url("/p/a").AbsoluteUri }, fetchMode = "browser" }));
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: Renderer,
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: Renderer,
             services: s => s.AddSingleton<IRenderer>(_renderer));
         try
         {

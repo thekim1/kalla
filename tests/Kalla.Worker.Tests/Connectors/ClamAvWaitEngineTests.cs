@@ -18,20 +18,8 @@ namespace Kalla.Worker.Tests.Connectors;
 /// clock), and after 24 h it ends <c>failed</c> <c>clamav.unavailable</c>, counted in the run, which ends degraded.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class ClamAvWaitEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ClamAvWaitEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-clamav-wait-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_file_without_a_verdict_requeues_under_24_h_then_fails_clamav_unavailable_while_the_page_goes_live()
     {
@@ -44,7 +32,7 @@ public sealed class ClamAvWaitEngineTests(RagDatabaseFixture database, FakeGatew
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         var scanner = new ScriptedScanner(new ScanResult.Unavailable(ScanWait.Unavailable, CountsAttempt: false));
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, services: services =>
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IMalwareScanner>(scanner);
             services.AddSingleton(new ScanWait(clock));

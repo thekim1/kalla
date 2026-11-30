@@ -23,20 +23,9 @@ namespace Kalla.Worker.Tests.Engine;
 /// later normal runs of the unchanged content keep it. Page texts and paths carry the test's marker.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-chunk-set-salt-");
     private readonly string _marker = Guid.NewGuid().ToString("N");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_parse_rule_change_puts_a_new_set_live_through_its_reprocess_sync_and_disabling_it_swaps_the_old_set_back()
@@ -46,7 +35,7 @@ public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFa
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url($"/p/kallelse-{_marker}.pdf")]);
         var converter = new OcrConverter();
         var profileId = Guid.CreateVersion7();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, services: services =>
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(converter);
             services.AddSingleton<IParserBuild>(new FixedBuild());
@@ -107,7 +96,7 @@ public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFa
     {
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"bygglov {name} {_marker}"))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url($"/p/a-{_marker}")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(1);
