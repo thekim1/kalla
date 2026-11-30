@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Kalla.Pipelines.Json;
+using Kalla.Domain.Json;
 
 namespace Kalla.Pipelines.Definitions;
 

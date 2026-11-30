@@ -23,7 +23,11 @@ public sealed record ResourceRef(ResourceKind Kind, Guid Id)
 /// A client of the registry (<c>config."Clients"</c>, identity design §4.1) as the snapshot holds it;
 /// <see cref="IsManagedByDeployment"/>: the deployment's own client (§5.2), the only <c>open-webui</c> client whose users are trusted.
 /// </summary>
-public sealed record ClientEntry(Guid Id, string Name, string Kind, string Ceiling, bool StoresHistory, bool IsEnabled, bool IsManagedByDeployment = false);
+public sealed record ClientEntry(Guid Id, string Name, string Kind, string Ceiling, bool StoresHistory, bool IsEnabled, bool IsManagedByDeployment = false)
+{
+    /// <summary><c>Clients.ToolPolicy</c> (tools design §5.1 layer 4): <c>none</c> unless set, so a client calls no server tool by default.</summary>
+    public string ToolPolicy { get; init; } = Tools.ClientToolPolicies.None;
+}
 
 /// <summary>
 /// The key a principal authenticated with: id, client, kind (<c>sk</c>/<c>pk</c>), team, scopes and

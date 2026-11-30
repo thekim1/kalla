@@ -1,13 +1,19 @@
 using System.Text;
 using System.Text.Json;
-using Kalla.Pipelines.Json;
+using Kalla.Domain.Json;
 
-namespace Kalla.Pipelines.Tests;
+namespace Kalla.Domain.Tests;
 
-/// <summary>RFC 8785 (engine design §3.3; to-verify #17 asks for it with the validator).</summary>
+/// <summary>RFC 8785 (engine design §3.3, tools design §4.4; to-verify #17 asks for it with the validator).</summary>
 public sealed class CanonicalJsonTests
 {
-    private static string Canonical(string json) => Encoding.UTF8.GetString(CanonicalJson.Serialize(Repository.Json(json)));
+    private static string Canonical(string json) => Encoding.UTF8.GetString(CanonicalJson.Serialize(Json(json)));
+
+    private static JsonElement Json(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
 
     [Fact]
     public void Sorts_members_by_utf16_code_units_and_drops_whitespace()
@@ -45,11 +51,11 @@ public sealed class CanonicalJsonTests
     [Fact]
     public void Equal_documents_written_differently_hash_alike()
     {
-        CanonicalJson.Sha256(Repository.Json("""{"b":[1,2.0],"a":"x"}"""))
-            .ShouldBe(CanonicalJson.Sha256(Repository.Json("""{ "a" : "x", "b" : [1e0, 2] }""")));
+        CanonicalJson.Sha256(Json("""{"b":[1,2.0],"a":"x"}"""))
+            .ShouldBe(CanonicalJson.Sha256(Json("""{ "a" : "x", "b" : [1e0, 2] }""")));
     }
 
     [Fact]
     public void Refuses_duplicate_names() =>
-        Should.Throw<JsonException>(() => CanonicalJson.Serialize(Repository.Json("""{"a":1,"a":2}""")));
+        Should.Throw<JsonException>(() => CanonicalJson.Serialize(Json("""{"a":1,"a":2}""")));
 }
