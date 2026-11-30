@@ -1,0 +1,25 @@
+{
+  "schema": "ume-tariff/1",
+  "area": "plan-och-bygg",
+  "valid_from": "2026-01-01",
+  "sample_data": true,
+  "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.umea.se/bygga/avgifter" },
+  "fee_types": [
+    {
+      "id": "bygglov-tillbyggnad-enbostadshus",
+      "name": "Bygglov, tillbyggnad av en- eller tvåbostadshus",
+      "unit": "m2",
+      "min_quantity": 1,
+      "max_quantity": 500,
+      "brackets": [
+        { "from": 0, "to": 15, "amount": 6500 },
+        { "from": 15, "to": 50, "amount": 9800 },
+        { "from": 50, "to": 500, "amount": 14200 }
+      ],
+      "options": [
+        { "id": "startbesked", "name": "Startbesked och slutbesked", "amount": 4400 },
+        { "id": "utstakning", "name": "Utstakning", "amount": 3100 }
+      ]
+    }
+  ]
+}
