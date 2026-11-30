@@ -66,6 +66,7 @@ src/Kalla.Worker.Core/**                    a
 src/Kalla.Worker.Processing/**              a
 src/Kalla.Worker.Connectors/**              a
 src/Kalla.Worker.Engine/**                  a
+src/Kalla.Worker.Evaluation/**              a
 src/Kalla.Pipelines/**                      a
 src/Kalla.Domain/Ports/IJobQueue.cs         a
 src/Kalla.Domain/Ports/IBlobStore.cs        a
