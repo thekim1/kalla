@@ -29,7 +29,7 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
                  {
                      "content.CrawlClaims", "content.LeaderLeases", "config.CollectionAudiences",
                      "config.DepartmentSettings",
-                     "config.SkillShares", "config.SkillVersionFiles", "config.ToolDepartmentGrants",
+                     // config.SkillShares, SkillVersionFiles and ToolDepartmentGrants came with B-86.
                  })
         {
             var parts = table.Split('.');

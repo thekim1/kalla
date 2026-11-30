@@ -15,7 +15,7 @@ namespace Kalla.Worker.Engine;
 /// seen again within its 14-day grace was revived (<see cref="DocumentStore.UpsertFetchedAsync"/>: <c>DeletedAt</c> cleared)
 /// and is not touched. A purged document's raw blobs are tombstoned (<c>document.purged</c>) when no other document of its
 /// level has that content (a soft-deleted one counts: it may be revived, and it tombstones them at its own purge), so
-/// <see cref="BlobPurgeSweep"/> removes them after the blob purge delay. Part of the nightly <c>MaintenanceService</c> (the host's).
+/// <see cref="BlobPurgeSweep"/> removes them after the blob purge delay. Part of the nightly <see cref="Jobs.MaintenanceService"/>.
 /// First it queues <c>delete-source</c> for every deleted source that still has a document or an upload slot that is not
 /// deleted (one deleted before the admin queued the command, or a command lost), with the command's dedup key, so no deleted
 /// source keeps live content for longer than a night.

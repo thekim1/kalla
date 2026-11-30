@@ -56,11 +56,10 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
   a sitemap) gives the values of to-verify #137 and extracts every page to its golden; a fixture site with no CMS
   fingerprint gets a profile from the landmarks; a host that has a profile is not learned again by this path; the
   sample's fetches are paced by `CrawlHosts`; #137's fixture part recorded in `results-a.md` (its live part with
-  A-L1), with how many sampled pages of the fixture hosts still fell through to `body` (there is no SmartReader
-  fallback: to-verify #31 closed as dropped, user 2026-11-29, connectors §5.6).
+  A-L1), and #31 recorded as the main session answers on #1135 (SmartReader still wanted or not).
 - **Waits on:** A-44.
 - **Read:** connectors §5.6, §6.3; processing §3.7; admin §4.5 (*Site profiles*), §4.7; data-model §2.2
-  (`SiteProfiles`, `SiteProfileVersions`); to-verify #137.
+  (`SiteProfiles`, `SiteProfileVersions`); to-verify #31, #137.
 
 ### [ ] A-46 Site-profile re-learning, the guardrail and proposals (connectors §5.6, *Applied automatically*, *Re-learning*)
 - **Do:** re-learn when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
@@ -90,49 +89,25 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Waits on:** A-44.
 - **Read:** Decisions "Parser"; parser §3, §4; connectors §9.2; postponed Z1.
 
-### [ ] A-48 E-mail (`.eml`, `.msg`) with attachments as child documents (connectors §10; Z1 decided 2026-11-29)
-- **Do:** the parser's e-mail route (parser §5): Docling's e-mail backend for the body (`.msg` through `python-oxmsg`,
-  never `extract-msg`), our splitter for the attachments (inline images under 50 KB dropped, an attached message as
-  `message/rfc822`, a reference attachment listed `skipped: "reference"`), the response's `email_header` block,
-  `email` metadata and `attachments[]` with one multipart part per attachment (§5.2), names as data only, the limits of
-  §5.3 (`attachments`, `attachment_bytes`, `mime_depth`) in `contracts/parser/`. In the worker (connectors §10): the
-  parts written to their raw blobs before the parent's fenced commit; in that commit the child `Documents` rows
-  (`IdentityKind` `attachment`, `<parent identity>#att/<ordinal>`, `ParentDocumentId`, `AttachmentOrdinal`, `Depth`,
-  `DisplayName`), soft-deleted children for ordinals that are gone, one `fetch` per new or changed child; the
-  attachment intake (own ClamAV scan, sniff, §9.2's types, the depth rule: no deeper than the attachments of an
-  attached e-mail, else `skipped` `attachment.depth`; `attachment.reference`); a run item per child; deletion with the
-  parent in the same transaction, deletion-guard counts without children; replacing an uploaded e-mail re-runs the
-  children; sender and recipients never in chunk text, *Detect personal data* on what is. `.eml`/`.msg` no longer
-  `format_deferred`, uploaded or crawled.
-- **Paths:** `src/parser/**`, `contracts/parser/**`, `contracts/jobs/**`, `src/Kalla.Worker*/**`, `tests/**` (a's),
-  `tests/fixtures/**`; the schema and the citation side by B-103, the admin side by B-104.
-- **Done when:** an uploaded `.eml` and `.msg`, each with a PDF attachment, give a parent and a child document, each
-  searched and cited on its own (the child "Bilaga *name* i *subject*", knowledge §10.3); an `.eml` attached to an
-  `.eml` gives its attachments as depth-2 children and a third level `skipped` `attachment.depth`; an attached zip ends
-  `unsupported` `upload.archive` and the e-mail is indexed; an EICAR attachment ends `malware` and the run is degraded;
-  101 attachments → `limit_exceeded` with no children; replacing the e-mail without one attachment soft-deletes that
-  child; removing the parent removes every child; no sender or recipient address in any chunk; to-verify #64 and
-  #189 recorded.
-- **Waits on:** A-44; B-103 (the schema).
-- **Read:** parser §5; connectors §9.2, §9.3, §10, §11; data-model §2.2 (`Documents`); knowledge §10.3; processing §9;
-  to-verify #64, #189.
+### [ ] A-48 E-mail (`.eml`, `.msg`) with attachments as child documents (postponed Z1)
+- **Do:** as the design the main session writes (asked on #1135): the parser's e-mail route (Docling's email backend
+  with `python-oxmsg`, never `extract-msg`), subject and date in the chunk text, From/To/Cc as metadata only, each
+  attachment a child document with its own identity, citation and deletion with the parent.
+- **Paths:** `src/parser/**`, `contracts/parser/**`, `src/Kalla.Worker*/**`, `tests/**` (a's), `tests/fixtures/**`;
+  the schema for child documents by stream b.
+- **Done when:** to be set with the design; at least: an uploaded `.eml` and `.msg` with a PDF attachment give a
+  parent and a child document, each cited on its own; removing the parent removes the child; to-verify #64 recorded.
+- **Waits on:** the design (#1135: child documents in data-model and connectors §10, the parser contract, attachment
+  limits); A-44.
+- **Read:** parser §5; connectors §9.2, §10; postponed Z1; to-verify #64.
 
-### [ ] A-49 Macro-enabled Office files read as text (parser §3.1; Z1 decided 2026-11-29)
-- **Do:** `.docm`, `.xlsm` and `.pptm`, uploaded and crawled, go the way of `.docx`, `.xlsx` and `.pptx`: the parser
-  writes a **macro-free copy** into the job directory (the package without `vbaProject.bin`, `vbaData.xml`, their
-  signature parts and the relationships that name them, the main part's content type set to the plain format's), under
-  the OOXML zip limits of §11, and converts the copy; nothing reads, decompiles or runs the removed parts. The result
-  keeps `input.format` `docm`/`xlsm`/`pptm` with the warning `macros_removed`; the stored original is the file as
-  received, ClamAV-scanned. `upload.macro_enabled` and the parser's `macro_enabled` reason go. **Archives stay
-  refused** (`upload.archive`, `unsupported_format` `archive`), for uploads and crawls; nothing changes for them. The
-  knowledge API never serves the original (no `download_url`, `content` 404 `content_not_served`): B-103.
-- **Paths:** `src/parser/**`, `contracts/parser/**`, `src/Kalla.Worker*/**`, `tests/**` (a's), `tests/fixtures/**`.
-- **Done when:** an uploaded and a crawled fixture of each of the three formats is indexed with the plain format's
-  text and its macro-enabled media type; the malicious corpus's `.docm` is converted with a test that the VBA part's
-  bytes are in no output and the part was never opened (parser §15.3); a zip upload still ends `unsupported`
-  `upload.archive`; to-verify #188 recorded.
-- **Waits on:** A-44.
-- **Read:** parser §3, §3.1, §11, §15.3; connectors §9.2, §11; knowledge §3.5; to-verify #188.
+### [ ] A-49 Archives and macro-enabled Office files (postponed Z1)
+- **Do:** as Z1 is decided (asked on #1135): today zip, 7z, rar, tar and gz are refused `upload.archive` and
+  `.docm`/`.xlsm`/`.pptm` `upload.macro_enabled`.
+- **Paths:** as A-48.
+- **Done when:** to be set with the decision.
+- **Waits on:** Z1 decided (user, main session); A-44.
+- **Read:** parser §3; connectors §9.2; postponed Z1.
 
 ### [ ] A-50 The shared crawl frontier: claims, one request for every source (connectors §6.1, §6.2)
 - **Do:** `CrawlFrontier` one row per (level, URL) with the last response's facts, the per-source fields in
@@ -140,35 +115,29 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
   page limit stay exact); the freshness window (`Settings.Crawl.FreshnessHours`, 12 h; 0 for manual and forced runs)
   serves a claim from the frontier's last response without a request; the `fetch` job writes the raw blob once and
   serves every open run's claim for its URL with that source's scope and depth, with the fact `fetch.shared` on a run
-  item served by another run's request; the nav-link claim cache (LRU of 100k per run and instance). **Removal checks
-  on the claim** (§6.2, *Removal checks*): `CrawlClaims.Listed` set by `MarkListed` and cleared, with `RemovalCheck`
-  set at depth 0, when a complete listing no longer holds the URL; the claims upsert writes `RemovalCheck`; the `fetch`
-  job reads the URL's open claims and sends `HEAD` (then `GET` if refused) only when every claim is a removal check,
-  else the normal `GET`, answering each removal-check claim from that response (404/410 → that source's document
-  `Gone`, 200 → reached); a redirect target from a removal check gets the source's flagged claim; a run's seed counts
-  leave out its own flagged claims. The per-source batch top-up of §6.0 stays until A-51.
+  item served by another run's request; the nav-link claim cache (LRU of 100k per run and instance). Removal checks
+  keep working where the main session places them (asked on #1135). The per-source batch top-up of §6.0 stays until
+  A-51.
 - **Paths:** `src/Kalla.Worker*/**`, `contracts/jobs/**`, `tests/Kalla.Worker.Tests/**`, `tests/Kalla.ContractTests/**`.
 - **Done when:** two crawl sources on one fixture host traversed in one window send one request per page, and the
   second source's run items carry `fetch.shared`; both runs' page counts exact; a URL fetched within 12 hours is served
-  without a request, and a manual run fetches it; a URL that left one source's sitemap but is still in the other's is
-  fetched once with `GET`, the first source's document `Gone` on a 404 and kept on a 200, and a URL that left both is
-  checked with `HEAD`; the seed counts leave out flagged claims; the existing crawl, continue and deletion-guard tests
-  pass.
-- **Waits on:** A-44; B-100 (the migration, with `Listed` and `RemovalCheck` on `CrawlClaims`).
-- **Read:** connectors §5.4, §6.0–§6.3 (§6.2 *Removal checks*); data-model §2.2 (`CrawlFrontier`, `CrawlClaims`,
-  `CrawlRuns`); performance pass §3.6.
+  without a request, and a manual run fetches it; a removal check still re-requests a URL that left the sitemap; the
+  existing crawl, continue and deletion-guard tests pass.
+- **Waits on:** A-44; B-100 (the migration).
+- **Read:** connectors §5.4, §6.0–§6.3; data-model §2.2 (`CrawlFrontier`, `CrawlClaims`, `CrawlRuns`); performance pass
+  §3.6.
 
 ### [ ] A-51 The frontier releaser (connectors §6.3)
 - **Do:** `FrontierReleaser` (`PeriodicTimer` 1 s, one leader by `pg_try_advisory_xact_lock`, no in-memory state the
   next tick needs): per host with `pending` entries whose `NextAllowedAt` is within 2 s, not paused or blocked, release
-  `max(0, ⌈rate × 2 s⌉ − released-but-unfinished)` as `fetch` jobs spaced by the host interval, entries with a
-  removal-check claim of an open run first (§6.2), then manual runs, then depth, then `ClaimedAt`; the night window
-  per run (§6.5); `rag.crawl.releaser.duration`. It replaces §6.0's per-source top-up (`Crawl:FetchBatchPerHost`
-  retired: on the retired list and in the upgrade guide if a deployment sets it).
+  `max(0, ⌈rate × 2 s⌉ − released-but-unfinished)` as `fetch` jobs spaced by the host interval, manual runs first, then
+  depth, then `ClaimedAt`; the night window per run (§6.5); `rag.crawl.releaser.duration`. It replaces §6.0's
+  per-source top-up (`Crawl:FetchBatchPerHost` retired: on the retired list and in the upgrade guide if a deployment
+  sets it).
 - **Paths:** as A-50, plus `deploy/**` and `docs/**` for a retired key.
 - **Done when:** a 10,000-URL fixture crawl never holds more than ⌈rate × 2 s⌉ released fetches per host; the slot
-  statement still sends one request per interval with two sources and a preview on the host; removal checks go
-  first, then a manual run's URLs; a traversal outside its window releases nothing and shows "waiting for crawl window".
+  statement still sends one request per interval with two sources and a preview on the host; a manual run's URLs go
+  first; a traversal outside its window releases nothing and shows "waiting for crawl window".
 - **Waits on:** A-50.
 - **Read:** connectors §6.3–§6.6; engine §9.6.
 
@@ -178,17 +147,13 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
   and the candidate version and apply to that route, or the earliest stage whose code version differs; none → re-keyed
   only. Documents are grouped by first affected stage, each group with `EstimateCost` (parser pages, embedding tokens
   from current chunk counts) and a time from engine §18's rates. The same plan serves a pipeline-parameter change of a
-  source (connectors §12.3) and a new site-profile version (`parse` for the host's HTML). The result is numbers and
-  codes only, never text: `contracts/jobs/v1/preview.publish-plan.result.schema.json` as engine §12.2 (`groups[]` in
-  the template's stage order with `fromStage`, `documents`, `parserPages`, `embeddingTokens`, `llmTokens`,
-  `estimatedMinutes`; `rekeyedOnly`; the sums; `estimatedCostUsd` for the whole plan; `sources[]`), and P1's top-level
-  `fromStage` goes. The admin's table of it is B-102, which waits on this contract.
+  source (connectors §12.3) and a new site-profile version (`parse` for the host's HTML). The result's shape in
+  `contracts/jobs/` grows by the groups; the admin's display of them is stream b's (asked on #1135).
 - **Paths:** `src/Kalla.Pipelines/**`, `src/Kalla.Worker*/**`, `contracts/jobs/**`, `tests/Kalla.Pipelines.Tests/**`,
   `tests/Kalla.Worker.Tests/**`.
 - **Done when:** a changed `chunkTokens` plans every document from *Chunk* with 0 parser pages; a changed OCR mode plans
-  the parser documents from *Parse* and re-keys the HTML ones; an unchanged draft has no groups and `rekeyedOnly` =
-  `documents`; a stage version bump plans from that stage; the `reprocess` run's counts match the plan's groups; the
-  contract test validates the result against the schema and `documents` = the groups' sum + `rekeyedOnly`.
+  the parser documents from *Parse* and re-keys the HTML ones; an unchanged draft plans every document re-keyed; a stage
+  version bump plans from that stage; the `reprocess` run's counts match the plan's groups.
 - **Waits on:** A-44.
 - **Read:** engine §3.2, §3.3, §12.1, §12.2, §18; connectors §12.3, §12.4; admin §4.7.
 
@@ -206,37 +171,30 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Waits on:** A-44.
 - **Read:** processing §11; engine §18; performance pass §3.9.
 
-### [ ] A-54 Renderer: a rendered page is one visit, its own subrequests a burst (connectors §8.3 *Politeness*; A-13)
-- **Do:** as connectors §8.3 *Politeness* (user, 2026-11-29): the main document is a `fetch` that takes the host's
-  slot (§6.3); the page's own subrequests take no slot and go as the browser issues them, bounded per host by its
-  connection cap and per page by `Render:MaxRequests` and `Render:MaxBytes`; when the page is done every host it sent
-  a subrequest to gets `NextAllowedAt = greatest(NextAllowedAt, now() + interval)` (the interval includes
-  `Crawl-delay`, which spaces visits, not subrequests); no burst on a host in back-off or paused (slots one by one, as
-  before), a blocked host's refused; the guard, robots.txt, the method policy and the blocked-hosts list on every
-  subrequest; cache hits and blocked requests cost nothing; `renderPerHost` unchanged; subrequest latencies feed
-  `LatencyEwmaMs`. Every rendered host, municipal and external. Measured in A-13: ≈ 5.7 s a page at 1 req/s against
-  ≈ 0.6 s in a browser.
+### [ ] A-54 Renderer: a per-page burst of an external single-page app's own subrequests (A-13)
+- **Do:** as the main session designs it (asked on #1135). Measured in A-13: an external single-page app takes
+  ≈ 5.7 s a page at 1 req/s against ≈ 0.6 s in a browser, because every subrequest is paced by the host budget
+  (connectors §8.3 *Politeness*).
 - **Paths:** `src/Kalla.Worker*/**` (Connectors), `tests/Kalla.Worker.Tests/**`.
-- **Done when:** on the fixture single-page app at 1 req/s a page renders in well under `Render:PageTimeout` with its
-  subrequests not paced (page time measured again and recorded in `results-a.md` beside A-13's); the next page on the
-  host starts no earlier than the interval after the previous one finished; a `Crawl-delay` host spaces pages, not
-  subrequests; a host in back-off gets no burst; a disallowed or blocked subrequest is still refused.
-- **Waits on:** A-44.
-- **Read:** connectors §6.3, §6.4, §8.3, §8.8; `results-a.md` "item A-13 (live sites)".
+- **Done when:** to be set with the design; at least the page time measured again on the fixture single-page app.
+- **Waits on:** the design; A-44.
+- **Read:** connectors §6.3, §8.3, §8.8; `results-a.md` "item A-13 (live sites)".
+
+### [ ] A-55 Renderer: an asset cache kept across runs with conditional revalidation (A-13)
+- **Do:** as the main session designs it (asked on #1135): the first pages of each run render cold because the asset
+  cache lives for one run (connectors §8.3 *Asset cache*).
+- **Paths:** as A-54.
+- **Done when:** to be set with the design.
+- **Waits on:** the design; A-44.
+- **Read:** connectors §8.3; `results-a.md` "item A-13 (live sites)".
 
 ## P2 wave 3: stream b's tools in the deployment (user, 2026-11-26; #1135)
 
 ### [ ] A-56 Tools in the deployment: the `mcp` network, `kalla-mcp-kommun`, the tool identity's credential, the audit key
 - **Do:** `deploy/compose.mcp.yaml` (an overlay like `compose.ingestion.yaml`): `kalla-mcp-kommun` pinned by digest
   with the hardened anchor in zone `tools-hosted` (`cpu_shares` 256, `cpus` 0.5, `mem_limit` 384m), the internal `mcp`
-  network with `kalla-api` and `kalla-admin` only (never the worker); the tool identity's credential in `kalla-api` and
-  `kalla-admin` only (tools §4.6): on Entra the certificate `/run/certs/kalla-tools-entra.pfx`, on Keycloak the secret
-  file `Tools__ClientSecret` in `kalla-secrets/api` and `kalla-secrets/admin`, written by the bootstrap from the
-  optional `KALLA_TOOLS_CLIENT_SECRET` (default empty, so it needs no approval; repo-and-deployment §7.1), never the
-  worker's; the realm additions for tools, `deploy/keycloak/rag-additions.tools.json`, **written by B-89** (stream b's
-  path; its `kalla-tools` client and `kalla-mcp-kommun`'s client, role and client scope, identity §11.2): this item
-  documents in `docs/keycloak.md` and the production setup how the operator adds it to the additions directory, with
-  `KALLA_TOOLS_CLIENT_SECRET` the same value in the realm import and in Källa's stack;
+  network with `kalla-api` and `kalla-admin` only (never the worker); the tool identity's credential mounted in
+  `kalla-api` and `kalla-admin` only, as B-89 settles it (asked on #1135 for a Keycloak deployment);
   `Security__ToolAuditKey` generated by the bootstrap (api and admin; Decisions "Deployment values across releases");
   the image in `release.yml` and the image scan; the Portainer stack and the Kubernetes templates likewise; the Entra
   registrations of identity §12's package 2 (`kalla-tools` with a certificate, `kalla-mcp-kommun` with app role
@@ -246,25 +204,9 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Paths:** `deploy/**` (not b's), `.github/**`, `images/**`, `infra/**`, `docs/**` (not b's).
 - **Done when:** `deploy-checks` pass; a Compose stack with the overlay starts `kalla-mcp-kommun` reachable from
   `kalla-api` and `kalla-admin` and not from `kalla-worker`; a new and an upgraded deployment get a generated
-  `Security__ToolAuditKey`; with `KALLA_TOOLS_CLIENT_SECRET` set the bootstrap writes `Tools__ClientSecret` for api and
-  admin and not the worker, and unset writes none; the release builds and scans the image; `bicep build` of package 2
-  passes.
-- **Waits on:** B-93 (the server and its project), B-89 (the credential in code and `rag-additions.tools.json`), B-90
-  (the audit key in code).
-- **Read:** tools §2.2, §4.6, §8.1, §8.3; repo-and-deployment §6.1, §6.2, §6.3, §7.1; identity §11.2, §12; to-verify
-  #93, #153, #186.
-
-## Held (user, 2026-11-29; #1135): not in a wave, don't take
-
-### [ ] A-55 Renderer: an asset cache kept across runs with conditional revalidation (A-13)
-- **Held** 2026-11-29 (user, #1135 answer 10): left wave 3. The asset cache lives for the run (connectors §8.3); one
-  kept across runs is held until a measurement shows that a run's cold first pages matter, which A-54's burst makes
-  cheap.
-- **Do:** connectors §8.3 *Asset cache* across runs with conditional revalidation, if the user releases it.
-- **Paths:** as A-54.
-- **Done when:** set when the user releases it.
-- **Waits on:** the user's release after a measurement (A-54's page times); A-54.
-- **Read:** connectors §8.3; roadmap *P2 Broaden* (*Held until measured*); `results-a.md` "item A-13 (live sites)".
+  `Security__ToolAuditKey`; the release builds and scans the image; `bicep build` of package 2 passes.
+- **Waits on:** B-93 (the server and its project), B-89 (the credential), B-90 (the audit key in code).
+- **Read:** tools §2.2, §4.6, §8.3; repo-and-deployment §6.1, §6.2, §6.3, §7.1; identity §12; to-verify #93, #153.
 
 ## Live (the live block, see the roadmap)
 

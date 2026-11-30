@@ -62,17 +62,23 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         string[] setup = ["config.SetupSessions", "config.SetupTests"];
         string[] assistantUsage = ["chat.AssistantDailyUsage", "chat.AssistantDailyOutcomes"]; // and the test panel's turns per outcome (Decisions "Cost per outcome")
 
+        // Skills and tools (B-86, data-model §1.2): the admin manages them, the api reads them all (the in-process tool hub), the
+        // worker none; both hub processes append the tool audit, only the admin reads it.
+        string[] skillsAndTools = [.. new[] { "Skills", "SkillVersions", "SkillVersionFiles", "SkillVersionLinks", "SkillShares", "ToolServers", "Tools", "ToolDefinitions", "ToolApprovals", "ToolDepartmentGrants" }
+            .Select(t => "config." + t)];
+        string[] toolAudit = ["audit.ToolCallEvents", "audit.ToolDefinitionObservations"];
+
         // config.Sources and content.Documents are column grants for the api (below), so they are not table privileges.
         (await PrivilegesAsync(Api, "SELECT")).ShouldBe([.. configRead, .. keys, "config.KeyLastUse", .. retrievalConfig, .. shares, .. apiServingConfig, .. gatewayKeys, "content.ChunkSets", "content.Chunks",
-            "content.KeywordStatistics", .. chat], ignoreOrder: true); // the keyword stop list's statistics (#499)
-        (await PrivilegesAsync(Api, "INSERT")).ShouldBe(["config.KeyLastUse", "audit.AuditLog", .. chat], ignoreOrder: true);
+            "content.KeywordStatistics", .. chat, .. skillsAndTools], ignoreOrder: true); // the keyword stop list's statistics (#499)
+        (await PrivilegesAsync(Api, "INSERT")).ShouldBe(["config.KeyLastUse", "audit.AuditLog", .. chat, .. toolAudit], ignoreOrder: true);
         (await PrivilegesAsync(Api, "UPDATE")).ShouldBe(["config.KeyLastUse", .. chat], ignoreOrder: true);
         (await PrivilegesAsync(Api, "DELETE")).ShouldBe(chat, ignoreOrder: true);
 
         (await PrivilegesAsync(Admin, "SELECT")).ShouldBe([.. all, "config.PublishedAssistantVersions"], ignoreOrder: true); // explain access (identity §4.9)
-        (await PrivilegesAsync(Admin, "INSERT")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.DataProtectionKeys", "content.Jobs", "content.BlobTombstones", .. evaluationWrites, "audit.AuditLog", .. assistantUsage], ignoreOrder: true);
-        (await PrivilegesAsync(Admin, "UPDATE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.ConfigVersion", .. evaluationWrites, .. assistantUsage], ignoreOrder: true);
-        (await PrivilegesAsync(Admin, "DELETE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions"], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "INSERT")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.DataProtectionKeys", "content.Jobs", "content.BlobTombstones", .. evaluationWrites, "audit.AuditLog", .. assistantUsage, .. skillsAndTools, .. toolAudit], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "UPDATE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.ConfigVersion", .. evaluationWrites, .. assistantUsage, .. skillsAndTools], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "DELETE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", .. skillsAndTools], ignoreOrder: true);
 
         // The worker also reads the model mirror (the evaluation's residency checks, #130).
         (await PrivilegesAsync(Worker, "SELECT")).ShouldBe([.. configRead, .. ingestionConfig, .. workerTables, .. ingestionContent, .. servingContent, "config.GatewayModels", .. collectionUsage],

@@ -5,8 +5,11 @@ using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Robots;
 using Kalla.Worker.Connectors.Uploads;
 using Kalla.Worker.Connectors.UrlList;
+using Kalla.Worker.Evaluation;
+using Kalla.Worker.Evaluation.Generation;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Parsing;
+using Kalla.Worker.Preview;
 using Kalla.Worker.Processing;
 using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Parse;
@@ -31,10 +34,10 @@ public static class EngineExtensions
     /// <summary>
     /// The pipeline engine (engine design §2–§10, §14, §16): the parser client and its adapters (when
     /// <c>Parser:BaseUrl</c> is set), the processing stages with their SQL stores, the connectors the engine runs, the
-    /// <c>sync</c>, <c>fetch</c>, <c>parse</c> and <c>embed</c> handlers, the run finalizer and the scheduler. Call
+    /// <c>sync</c>, <c>fetch</c>, <c>parse</c> and <c>embed</c> handlers, the run finalizer and the scheduler, the
+    /// <c>preview</c> and <c>eval</c> classes. Call
     /// after <c>AddRagWorker</c>, which registers the parts the job machinery itself needs (the blob store, the stage manifest,
-    /// runs, the index writer and the maintenance sweeps). The <c>preview</c> and <c>eval</c> classes, which use what this
-    /// registers, are the host's (<c>AddRagPreviewAndEvaluation</c>), so the engine doesn't reference them (#511).
+    /// runs, the index writer and the maintenance sweeps).
     /// </summary>
     public static IHostApplicationBuilder AddRagEngine(this IHostApplicationBuilder builder)
     {
@@ -100,6 +103,9 @@ public static class EngineExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, FetchJobHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, ParseJobHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, EmbedJobHandler>());
+        builder.AddRagPreview();
+        builder.AddRagEvaluation();
+        builder.AddRagEvalSets();
 
         services.AddHostedService<RunFinalizer>();
         services.AddHostedService<SyncScheduler>();

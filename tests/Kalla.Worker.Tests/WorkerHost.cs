@@ -80,7 +80,6 @@ internal sealed class WorkerHost : IAsyncDisposable
         if (engine)
         {
             builder.AddRagEngine();
-            builder.AddRagPreviewAndEvaluation();
         }
 
         services?.Invoke(builder.Services);

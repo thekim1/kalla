@@ -38,7 +38,7 @@ public static class CommandExtensions
 }
 
 /// <summary>Reading a command payload against its contract (<c>contracts/jobs/v1/command.{kind}.payload.schema.json</c>).</summary>
-public static class CommandPayload
+internal static class CommandPayload
 {
     /// <summary>The payload when it is valid against its schema (lengths, patterns, required members), else null.</summary>
     public static T? Read<T>(JsonElement payload) where T : class
@@ -64,7 +64,7 @@ public static class CommandPayload
 /// together. The completion is the fence: a job that lost its lease (reclaimed or cancelled) completes no row, and
 /// everything it wrote is rolled back.
 /// </summary>
-public static class CommandCommit
+internal static class CommandCommit
 {
     public static Task<JobResult> CompleteAsync<TResult>(EngineCommit commit, IJobQueue queue, LeasedJob job, WorkerIdentity identity, TResult result,
         CancellationToken cancellationToken) =>

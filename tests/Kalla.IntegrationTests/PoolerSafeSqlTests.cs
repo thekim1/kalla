@@ -27,7 +27,7 @@ public sealed partial class PoolerSafeSqlTests
     /// </summary>
     private static readonly (string File, string Sql)[] SessionSetAllowed =
     [
-        (Path.Combine("Kalla.Worker.Engine", "Engine", "HnswIndexHealth.cs"), "SET statement_timeout = 0"),
+        (Path.Combine("Kalla.Worker", "Engine", "HnswIndexHealth.cs"), "SET statement_timeout = 0"),
     ];
 
     /// <summary>The repository's <c>src</c>, next to <c>Kalla.slnx</c>.</summary>

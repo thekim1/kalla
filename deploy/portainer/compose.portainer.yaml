@@ -2092,6 +2092,14 @@ configs:
       -- Assistant templates (P2, data-model AssistantTemplates): starting points copied into a new assistant's first draft,
       -- read and written only by kalla-admin.
       GRANT SELECT, INSERT, UPDATE, DELETE ON config."AssistantTemplates" TO kalla_admin;
+      -- Skills and tools (P2, data-model 1.2; tools design 2): the admin manages them; the tool hub runs in process in kalla-api
+      -- and kalla-admin, so the api reads every skill and tool table and never writes one. The worker reads none of them.
+      GRANT SELECT, INSERT, UPDATE, DELETE ON config."Skills", config."SkillVersions", config."SkillVersionFiles",
+        config."SkillVersionLinks", config."SkillShares", config."ToolServers", config."Tools", config."ToolDefinitions",
+        config."ToolApprovals", config."ToolDepartmentGrants" TO kalla_admin;
+      GRANT SELECT ON config."Skills", config."SkillVersions", config."SkillVersionFiles", config."SkillVersionLinks",
+        config."SkillShares", config."ToolServers", config."Tools", config."ToolDefinitions", config."ToolApprovals",
+        config."ToolDepartmentGrants" TO kalla_api;
 
       -- content: the worker owns it; the admin reads it and enqueues jobs (decisions are command jobs, data-model §12.2).
       GRANT SELECT, INSERT, UPDATE, DELETE ON content."Jobs", content."WorkerInstances", content."RunItems" TO kalla_worker;
@@ -2163,6 +2171,10 @@ configs:
       -- The HNSW index-health rebuild (knowledge design §6.4): REINDEX INDEX CONCURRENTLY needs MAINTAIN (Postgres 17).
       GRANT MAINTAIN ON content."Chunks" TO kalla_worker;
       GRANT SELECT ON audit."AuditLog" TO kalla_admin;
+      -- The tool hub's audit (P2, tools design 4.4, 9.1): the process that ran the call, or saw a changed definition, appends;
+      -- only the admin reads. The worker runs no tools.
+      GRANT INSERT ON audit."ToolCallEvents", audit."ToolDefinitionObservations" TO kalla_api, kalla_admin;
+      GRANT SELECT ON audit."ToolCallEvents", audit."ToolDefinitionObservations" TO kalla_admin;
 
       -- Functions (data-model §1.2). The keyword query function calls the aggregate with the caller's rights.
       REVOKE ALL ON ALL FUNCTIONS IN SCHEMA config, content, chat, audit FROM kalla_api, kalla_admin, kalla_worker;

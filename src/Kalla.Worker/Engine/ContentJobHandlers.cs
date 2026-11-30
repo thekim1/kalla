@@ -16,7 +16,7 @@ using Outcome = Kalla.Pipelines.Jobs.RunItemOutcome;
 namespace Kalla.Worker.Engine;
 
 /// <summary>Maps a stage's transient refusal to the queue (engine design §7.3).</summary>
-public static class StageResults
+internal static class StageResults
 {
     public static JobResult From(StageTransientException transient) => new JobResult.TransientError(transient.Code, transient.RetryAfter, transient.CountsAttempt);
 }
