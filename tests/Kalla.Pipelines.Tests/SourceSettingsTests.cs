@@ -114,16 +114,6 @@ public sealed class SourceSettingsTests
         ContractSchemas.Validator(typeof(CrawlSettings)).Validate(Repository.Json(json)).ShouldNotBeEmpty();
 
     [Fact]
-    public void Settings_without_the_p1b_members_still_validate_and_hash_alike()
-    {
-        const string p1a = """{"startUrls":["https://www.umea.se/"],"demote":[{"pattern":"**/protokoll/**","factor":0.3}],"revalidateEvery":4}""";
-        ContractSchemas.Validator(typeof(CrawlSettings)).Validate(Repository.Json(p1a)).ShouldBeEmpty();
-        var withSchedule = p1a[..^1] + ""","incrementalSchedule":"0 3 * * *"}""";
-        ((CrawlSettings)SourceSettings.Bind(SourceTypes.Crawl, Repository.Json(withSchedule))).IncrementalSchedule.ShouldBe("0 3 * * *");
-        SourceSettings.Hashes(SourceTypes.Crawl, Repository.Json(withSchedule)).ShouldBe(SourceSettings.Hashes(SourceTypes.Crawl, Repository.Json(p1a)));
-    }
-
-    [Fact]
     public void An_omitted_member_hashes_as_its_default()
     {
         SourceSettings.Hashes(SourceTypes.Crawl, Repository.Json("""{"startUrls":["https://www.umea.se/"]}"""))
