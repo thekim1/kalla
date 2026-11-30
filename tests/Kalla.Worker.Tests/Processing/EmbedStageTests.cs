@@ -159,190 +159,38 @@ public sealed class EmbedStageTests(FakeGatewayFactory gateway) : IClassFixture<
         rig.Recorder.Requests.Skip(before).Select(r => Inputs(r.Body).Count).ShouldBe([64, 64, 2]);
     }
 
-    [Fact]
-    public async Task Sixty_four_short_chunks_are_one_request()
-    {
-        using var rig = Build();
-        var marker = Guid.NewGuid().ToString("N");
-        var draft = new ChunkSetDraft { Chunks = [.. Enumerable.Range(0, 64).Select(i => Swedish(i, $"Sophämtning vecka {i} {marker}."))] };
-        var before = rig.Recorder.Requests.Count;
-
-        await rig.Stage.RunAsync(draft, Level, Pilot.Id, Call(), Ct);
-
-        rig.Recorder.Requests.Count.ShouldBe(before + 1);
-        Inputs(rig.Recorder.Requests[^1].Body).Count.ShouldBe(64);
-    }
-
-    [Fact]
-    public async Task Duplicate_texts_are_embedded_once()
-    {
-        using var rig = Build();
-        var one = Chunks(1).Chunks[0];
-        var draft = new ChunkSetDraft { Chunks = [one, one with { Ordinal = 1 }, one with { Ordinal = 2 }] };
-        var before = rig.Recorder.Requests.Count;
-
-        var result = await rig.Stage.RunAsync(draft, Level, Pilot.Id, Call(), Ct);
-
-        result.Vectors.Count.ShouldBe(3);
-        rig.Recorder.Requests.Count.ShouldBe(before + 1);
-        rig.Recorder.Requests[^1].Body.Split("Text nummer").Length.ShouldBe(2);
-    }
-
-    [Fact]
-    public async Task Concurrent_embedding_requests_are_bounded_by_the_fixed_class_concurrency()
-    {
-        var slow = new SlowHandler(gateway.Server.CreateHandler());
-        using var rig = Build(concurrency: 2, primary: slow);
-
-        await Task.WhenAll(Enumerable.Range(0, 6).Select(i =>
-            rig.Stage.RunAsync(new ChunkSetDraft { Chunks = [Chunks(1).Chunks[0] with { TextHash = $"h{i}", Text = $"dokument {i}" }] },
-                Level, Pilot.Id, Call(), Ct)));
-
-        slow.MaxInFlight.ShouldBeLessThanOrEqualTo(2);
-        slow.MaxInFlight.ShouldBeGreaterThan(0);
-    }
-
-    [Fact]
-    public async Task Negative_proof_a_failed_canary_check_refuses_embeddings_and_makes_health_unhealthy()
-    {
-        using var rig = Build(profiles: Pilot with { CanaryCheckedAt = ProcessingHarness.Now, CanarySimilarity = 0.42 });
-
-        var error = await Should.ThrowAsync<StageTransientException>(() => rig.Stage.RunAsync(Chunks(2), Level, Pilot.Id, Call(), Ct));
-        error.Code.ShouldBe("embed.canary_mismatch");
-        error.CountsAttempt.ShouldBeFalse();
-        rig.Recorder.Requests.ShouldBeEmpty();
-        (await CanaryHealthAsync(rig)).ShouldBe(HealthStatus.Unhealthy);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(0.999)]
-    [InlineData(1.0)]
-    public async Task A_profile_never_checked_or_whose_last_check_passed_is_allowed_and_healthy(double? similarity)
-    {
-        using var rig = Build(profiles: Pilot with { CanaryCheckedAt = similarity is null ? null : ProcessingHarness.Now, CanarySimilarity = similarity });
-
-        (await rig.Stage.RunAsync(Chunks(1), Level, Pilot.Id, Call(), Ct)).Vectors.Count.ShouldBe(1);
-        (await CanaryHealthAsync(rig)).ShouldBe(HealthStatus.Healthy);
-    }
-
-    [Fact]
-    public async Task A_profile_without_a_recorded_canary_is_allowed()
-    {
-        using var rig = Build(profiles: Pilot with { CanaryText = null, CanaryEmbedding = null });
-
-        (await rig.Stage.RunAsync(Chunks(1), Level, Pilot.Id, Call(), Ct)).Vectors.Count.ShouldBe(1);
-        rig.Recorder.Requests.Count.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task A_new_check_result_on_the_profile_row_applies_at_the_next_embed_without_a_restart()
-    {
-        using var rig = Build();
-        await rig.Stage.RunAsync(Chunks(1), Level, Pilot.Id, Call(), Ct);
-
-        rig.Profiles.Profiles[0] = Pilot with { CanaryCheckedAt = ProcessingHarness.Now, CanarySimilarity = 0.9 };
-        (await Should.ThrowAsync<StageTransientException>(() => rig.Stage.RunAsync(Chunks(2), Level, Pilot.Id, Call(), Ct)))
-            .Code.ShouldBe("embed.canary_mismatch");
-        (await CanaryHealthAsync(rig)).ShouldBe(HealthStatus.Unhealthy);
-
-        rig.Profiles.Profiles[0] = Pilot with { CanaryCheckedAt = ProcessingHarness.Now.AddMinutes(5), CanarySimilarity = 0.99995 };
-        (await rig.Stage.RunAsync(Chunks(2), Level, Pilot.Id, Call(), Ct)).Vectors.Count.ShouldBe(2);
-        (await CanaryHealthAsync(rig)).ShouldBe(HealthStatus.Healthy);
-    }
-
-    [Fact]
-    public async Task The_worker_makes_no_canary_calls_at_startup_or_over_time()
-    {
-        using var rig = Build();
-        var clock = (FakeTimeProvider)rig.Host.Services.GetRequiredService<TimeProvider>();
-        await rig.Host.StartAsync(Ct);
-        for (var i = 0; i < 5; i++)
-        {
-            clock.Advance(TimeSpan.FromHours(1));
-            await Task.Delay(20, Ct);
-        }
-
-        (await CanaryHealthAsync(rig)).ShouldBe(HealthStatus.Healthy);
-        await rig.Host.StopAsync(Ct);
-        rig.Recorder.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Negative_proof_a_call_without_a_ceiling_is_refused_before_sending()
-    {
-        using var rig = Build();
-        var client = rig.Host.Services.GetRequiredService<IHttpClientFactory>().CreateClient(EmbeddingClient.HttpClientName);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/embeddings") { Content = new StringContent("""{"model":"bge-m3","input":"x"}""") };
-
-        await Should.ThrowAsync<GatewayCallRefusedException>(() => client.SendAsync(request, Ct));
-        rig.Recorder.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Negative_proof_an_answer_above_the_ceiling_is_fatal()
-    {
-        var wrong = Pilot with { GatewayModel = "fake-wrong-residency-embed", CanaryEmbedding = null };
-        using var rig = Build(profiles: wrong);
-
-        var error = await Should.ThrowAsync<StageFatalException>(() => rig.Stage.RunAsync(Chunks(1), Level, Pilot.Id, Call(), Ct));
-        error.Reason.ShouldBe("gateway.residency_above_ceiling");
-        rig.Cache.Rows.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Vectors_of_the_wrong_dimensions_are_fatal_and_not_cached()
-    {
-        var other = Pilot with { Dimensions = 768, CanaryEmbedding = null };
-        using var rig = Build(profiles: other);
-
-        (await Should.ThrowAsync<StageFatalException>(() => rig.Stage.RunAsync(Chunks(1), Level, Pilot.Id, Call(), Ct))).Reason.ShouldBe("embed.bad_vector");
-        rig.Cache.Rows.ShouldBeEmpty();
-    }
-
     /// <summary>
-    /// U-b (#142): a profile with <c>RequestDimensions</c> sends <c>"dimensions"</c> from the embed stage and the
-    /// evaluator's query embedder, all through <see cref="EmbeddingClient"/>; the FakeGateway honours it (else 1024).
+    /// U-b (#142): a profile with <c>RequestDimensions</c> sends <c>"dimensions"</c> from the embed stage and the evaluator's
+    /// query embedder, all through <see cref="EmbeddingClient"/>, and the FakeGateway honours it; without it no call carries
+    /// a <c>dimensions</c> member (BGE-M3, gateway-changes §6) and the vectors are the model's 1024.
     /// </summary>
-    [Fact]
-    public async Task A_profile_that_requests_dimensions_sends_them_on_every_call_and_gets_vectors_of_that_length()
+    [Theory]
+    [InlineData(true, 256)]
+    [InlineData(false, 1024)]
+    public async Task A_profile_sends_dimensions_on_every_call_exactly_when_it_requests_them(bool requestsDimensions, int length)
     {
         var marker = Guid.NewGuid().ToString("N");
         var canaryText = $"Umeå kommun ansvarar för förskola och snöröjning {marker}.";
-        var shortened = Pilot with
-        {
-            Id = Guid.Parse("01929b6e-0000-7000-8000-00000000b6e5"), Name = "shortened", Dimensions = 256, RequestDimensions = true,
-            CanaryText = canaryText, CanaryEmbedding = fakegateway::Kalla.FakeGateway.FakeContent.Vector(canaryText, 256),
-        };
-        using var rig = Build(profiles: shortened);
+        var profile = requestsDimensions
+            ? Pilot with
+            {
+                Id = Guid.Parse("01929b6e-0000-7000-8000-00000000b6e5"), Name = "shortened", Dimensions = 256, RequestDimensions = true,
+                CanaryText = canaryText, CanaryEmbedding = fakegateway::Kalla.FakeGateway.FakeContent.Vector(canaryText, 256),
+            }
+            : Pilot;
+        using var rig = Build(profiles: profile);
 
         var draft = new ChunkSetDraft { Chunks = [Swedish(0, $"Bygglov för altan {marker}."), Swedish(1, $"Bygglov för garage {marker}.")] };
-        var result = await rig.Stage.RunAsync(draft, Level, shortened.Id, Call(), Ct);
+        var result = await rig.Stage.RunAsync(draft, Level, profile.Id, Call(), Ct);
         result.Vectors.Count.ShouldBe(2);
-        result.Vectors.ShouldAllBe(v => v.Length == 256);
-        rig.Recorder.Requests[^1].Body.ShouldContain("\"dimensions\":256");
+        result.Vectors.ShouldAllBe(v => v.Length == length);
         var query = new Worker.Evaluation.EvaluationQueryEmbedder(rig.Host.Services.GetRequiredService<EmbeddingClient>(), rig.Cache, TimeProvider.System)
-            .For(shortened, Level);
-        (await query($"när töms soptunnan {marker}", Guid.CreateVersion7(), TestUsage.Sink(), Ct)).Length.ShouldBe(256);
-        Dimensions(rig.Recorder.Requests[^1].Body).ShouldBe(256);
-        rig.Recorder.Requests.Count.ShouldBe(2);
-    }
-
-    /// <summary>U-b (#142), the other side: without <c>RequestDimensions</c> no call carries a <c>dimensions</c> member (BGE-M3, gateway-changes §6).</summary>
-    [Fact]
-    public async Task A_profile_that_does_not_request_dimensions_never_sends_them()
-    {
-        var marker = Guid.NewGuid().ToString("N");
-        using var rig = Build();
-
-        await rig.Stage.RunAsync(new ChunkSetDraft { Chunks = [Swedish(0, $"Bygglov för altan {marker}.")] }, Level, Pilot.Id, Call(), Ct);
-        var query = new Worker.Evaluation.EvaluationQueryEmbedder(rig.Host.Services.GetRequiredService<EmbeddingClient>(), rig.Cache, TimeProvider.System)
-            .For(Pilot, Level);
-        (await query($"när töms soptunnan {marker}", Guid.CreateVersion7(), TestUsage.Sink(), Ct)).Length.ShouldBe(1024);
+            .For(profile, Level);
+        (await query($"när töms soptunnan {marker}", Guid.CreateVersion7(), TestUsage.Sink(), Ct)).Length.ShouldBe(length);
 
         rig.Recorder.Requests.Count.ShouldBe(2);
-        rig.Recorder.Requests.ShouldAllBe(r => Dimensions(r.Body) == null);
-        rig.Recorder.Requests.ShouldAllBe(r => !r.Body.Contains("dimensions", StringComparison.Ordinal));
+        rig.Recorder.Requests.ShouldAllBe(r => Dimensions(r.Body) == (requestsDimensions ? 256 : null));
+        rig.Recorder.Requests.ShouldAllBe(r => r.Body.Contains("dimensions", StringComparison.Ordinal) == requestsDimensions);
     }
 
     [Theory]

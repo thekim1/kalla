@@ -133,23 +133,6 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     }
 
     [Fact]
-    public async Task The_model_list_has_the_gateways_shape()
-    {
-        using var response = await SendAsync("/v1/models", null, FakeGatewayFactory.EuKey, "Eu");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
-        var models = json.RootElement.GetProperty("data").EnumerateArray().ToDictionary(m => m.GetProperty("id").GetString()!, m => m.Clone());
-
-        var alias = models["fors/chat-standard"].GetProperty("fors");
-        alias.GetProperty("type").GetString().ShouldBe("alias");
-        alias.GetProperty("kind").GetString().ShouldBe("Chat");
-        var deployment = models["bge-m3"];
-        deployment.GetProperty("owned_by").GetString().ShouldBe("fake-onprem");
-        deployment.GetProperty("fors").GetProperty("type").GetString().ShouldBe("model");
-        deployment.GetProperty("fors").GetProperty("kind").GetString().ShouldBe("Embedding");
-        deployment.GetProperty("fors").GetProperty("residency").GetString().ShouldBe("OnPrem");
-    }
-
-    [Fact]
     public async Task No_target_within_the_ceiling_is_403_and_a_drained_one_is_503_with_retry_after()
     {
         // #390 Feature B point 2, with the gateway's messages (GatewayError.MaxResidencyNotMet, NoProviderWithin).

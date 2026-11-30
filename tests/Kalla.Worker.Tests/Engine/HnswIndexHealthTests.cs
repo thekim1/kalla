@@ -60,18 +60,6 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
     }
 
     [Fact]
-    public async Task A_healthy_index_has_recall_one()
-    {
-        var seed = await EngineKit.SeedUrlListAsync(database, []);
-        var profile = await _writer.AddEmbeddingProfileAsync(Dimensions, Ct);
-        await DocumentsAsync(seed, profile, 40);
-
-        var recall = await Health().MeasureAsync(profile, Dimensions, EveryCollection, Ct);
-
-        Numbers(recall).ShouldBe((1, 20, 1.0));
-    }
-
-    [Fact]
     public async Task Collections_searched_exactly_are_not_measured()
     {
         var seed = await EngineKit.SeedUrlListAsync(database, []);
@@ -81,42 +69,6 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         var recall = await Health().MeasureAsync(profile, Dimensions, EveryCollection with { ExactScanMaxChunks = 12 }, Ct);
 
         Numbers(recall).ShouldBe((0, 0, null), "a collection of at most exactScanMaxChunks chunks is searched exactly");
-    }
-
-    [Fact]
-    public async Task Below_the_floor_the_index_is_rebuilt_and_measured_again()
-    {
-        var seed = await EngineKit.SeedUrlListAsync(database, []);
-        var profile = await _writer.AddEmbeddingProfileAsync(Dimensions, Ct);
-        await DocumentsAsync(seed, profile, 30);
-        var before = await FileNodeAsync(profile);
-
-        var outcome = await Health().CheckAsync(profile, Dimensions, EveryCollection with { RecallFloor = 1.01 }, Ct);
-
-        outcome.ShouldNotBeNull();
-        outcome.IndexName.ShouldBe(HnswIndexHealth.IndexName(profile));
-        outcome.Before.Recall.ShouldBe(1.0);
-        outcome.Rebuilt.ShouldBeTrue();
-        Numbers(outcome.After!).ShouldBe((1, 20, 1.0));
-        (await FileNodeAsync(profile)).ShouldNotBe(before, "REINDEX writes the index anew");
-        (await Sql.ScalarAsync<bool>(database.Connection(null), """
-            SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass($1)
-            """, $"content.\"{HnswIndexHealth.IndexName(profile)}\"")).ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task At_or_above_the_floor_nothing_is_rebuilt()
-    {
-        var seed = await EngineKit.SeedUrlListAsync(database, []);
-        var profile = await _writer.AddEmbeddingProfileAsync(Dimensions, Ct);
-        await DocumentsAsync(seed, profile, 30);
-        var before = await FileNodeAsync(profile);
-
-        var outcome = await Health().CheckAsync(profile, Dimensions, EveryCollection, Ct);
-
-        outcome.ShouldNotBeNull();
-        outcome.Rebuilt.ShouldBeFalse();
-        (await FileNodeAsync(profile)).ShouldBe(before);
     }
 
     /// <summary>
@@ -376,6 +328,7 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         await DocumentsAsync(seed, profile, 30);
         await SetRetrievalAsync("""{"exactScanMaxChunks":0,"minHnswSelectivity":0,"hnswRecallFloor":1.01,"hnswCheckSample":5}""");
         await using var runner = new CommandRunner(database, s => s.AddSingleton(Health()));
+        var before = await FileNodeAsync(profile);
 
         var run = await runner.RunAsync(new CheckHnswIndexCommand { EmbeddingProfileId = profile, Trigger = HnswCheckTrigger.Nightly }, seed.DepartmentId);
 
@@ -391,6 +344,10 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
             FROM audit."AuditLog" WHERE "EntityId" = $1
             """, profile.ToString("D"));
         audit.ShouldBe($"system:worker|hnsw-reindex|embeddingprofile|kalla-worker|{HnswIndexHealth.IndexName(profile)}|nightly|1");
+        (await FileNodeAsync(profile)).ShouldNotBe(before, "REINDEX writes the index anew");
+        (await Sql.ScalarAsync<bool>(database.Connection(null), """
+            SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass($1)
+            """, $"content.\"{HnswIndexHealth.IndexName(profile)}\"")).ShouldBeTrue();
     }
 
     [Fact]
@@ -401,6 +358,7 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         await DocumentsAsync(seed, profile, 30);
         await SetRetrievalAsync("""{"exactScanMaxChunks":0,"minHnswSelectivity":0,"hnswCheckSample":5}""");
         await using var runner = new CommandRunner(database, s => s.AddSingleton(Health()));
+        var before = await FileNodeAsync(profile);
 
         var run = await runner.RunAsync(new CheckHnswIndexCommand { EmbeddingProfileId = profile, Trigger = HnswCheckTrigger.Sync }, seed.DepartmentId);
 
@@ -412,6 +370,7 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         (result with { Recall = null }).ShouldBe(new CheckHnswIndexResult { Scopes = 1, Queries = 5, Recall = null });
         (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM audit."AuditLog" WHERE "EntityId" = $1""", profile.ToString("D")))
             .ShouldBe(0);
+        (await FileNodeAsync(profile)).ShouldBe(before);
     }
 
     [Fact]

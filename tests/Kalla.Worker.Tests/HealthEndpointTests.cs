@@ -5,7 +5,7 @@ using Kalla.TestKit;
 
 namespace Kalla.Worker.Tests;
 
-/// <summary>Every service answers the probes and /version (P0 checklist #4); the worker's readiness needs its database.</summary>
+/// <summary>Every service answers the probes (P0 checklist #4); the worker's readiness needs its database.</summary>
 [Collection(RagDatabaseGroup3.Name)]
 public sealed class HealthEndpointTests(RagDatabaseFixture database) : IAsyncLifetime
 {
@@ -21,12 +21,12 @@ public sealed class HealthEndpointTests(RagDatabaseFixture database) : IAsyncLif
 
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
 
-    [Theory]
-    [InlineData("/health/live")]
-    [InlineData("/health/ready")]
-    [InlineData("/version")]
-    public async Task Endpoint_answers_ok(string path)
+    // /health/live and /version come from the same MapDefaultEndpoints call as /health/ready; Kalla.Mcp.Kommun.Tests probes
+    // all three, and the release boot test probes them on the deployed services.
+    [Fact]
+    public async Task Readiness_answers_ok()
     {
+        const string path = "/health/ready";
         using var client = _factory.CreateClient();
 
         // Readiness turns green once the config monitor has confirmed the first version.
