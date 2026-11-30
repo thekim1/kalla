@@ -106,8 +106,8 @@ sections keep only what was asked and what was built.
 ## SA-8 Authenticated intranet crawl
 
 - **Missing.** The crawler sends no cookies or credentials (`CrawlHttpClient` in
-  `src/Kalla.Worker/Connectors/Egress/CrawlHttpClient.cs`; `HttpFetcher` in
-  `src/Kalla.Worker/Connectors/Http/HttpFetcher.cs`).
+  `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlHttpClient.cs`; `HttpFetcher` in
+  `src/Kalla.Worker.Connectors/Connectors/Http/HttpFetcher.cs`).
 - **Why.** Requirement 1, if the intranet requires a login.
 - **Sketch.** A per-source credential reference (a secret file named in deployment config, never in the settings
   JSON), sent only to the source's scope hosts through the egress guard (basic, bearer or NTLM per host), audited;
@@ -137,7 +137,7 @@ sections keep only what was asked and what was built.
 
 - **Missing.** An upload without `X-Upload-Id` is a new slot, whatever its name; only byte-identical files are skipped
   (`UploadEndpoints.UploadIdHeader` in `src/Kalla.AdminApi/UploadEndpoints.cs`; `upload.duplicate` in
-  `src/Kalla.Worker/Connectors/Uploads/UploadSlots.cs`; connectors §9.3). Only the row's **Replace** in the file list
+  `src/Kalla.Worker.Connectors/Connectors/Uploads/UploadSlots.cs`; connectors §9.3). Only the row's **Replace** in the file list
   keeps the document (`FileRows.vue`, `FileUpload.vue` in `src/admin-ui/src/components/files/`).
 - **Why.** An edited file uploaded as new leaves the old version searchable ([`03-updates.md`](03-updates.md) §3).
   **The main risk for an upload-only pilot** (main session, 2026-11-23): every edit of a Word, PDF or Markdown file
@@ -162,12 +162,12 @@ sections keep only what was asked and what was built.
 
 - **Missing.** The admin's allowed set has `.md` only (`UploadEndpoints.Allowed` in
   `src/Kalla.AdminApi/UploadEndpoints.cs`); the worker's sniffer maps `.markdown` too (`FileTypeSniffer` in
-  `src/Kalla.Worker/Connectors/Uploads/FileTypeSniffer.cs`).
+  `src/Kalla.Worker.Connectors/Connectors/Uploads/FileTypeSniffer.cs`).
 - **Sketch.** Add `.markdown` to the allowed set. **Size S.**
 
 ## SA-14 Push-triggered refresh
 
-- **Missing.** Syncs start by schedule or by an admin in the admin UI (`src/Kalla.Worker/Engine/SyncScheduler.cs`;
+- **Missing.** Syncs start by schedule or by an admin in the admin UI (`src/Kalla.Worker.Engine/Engine/SyncScheduler.cs`;
   `POST /api/sources/{id}/sync`, `POST /api/documents/{id}/reprocess`); nothing outside can trigger them.
 - **Why.** Requirement 7 with minutes instead of a night's delay.
 - **Sketch.** The same service credential as SA-9 on "sync source" and "refetch URL" (the latter a `reprocess` from

@@ -30,10 +30,10 @@ documents: §13; questions: §14; unverified facts: §15; deferred or removed: �
 | Bifrost `~/git/rag-platforms/bifrost` | `a09cea0` (2026-10-29) | list/call filter symmetry, two lists, skill versions |
 | Agent Skills spec `github.com/agentskills/agentskills` (cloned into the scratchpad) | `69ef37e` (2026-08-09) | `docs/specification.mdx`, `docs/client-implementation/adding-skills-support.mdx`, `docs/skill-creation/evaluating-skills.mdx`, `skills-ref/src/skills_ref/validator.py` |
 | Anthropic skills `github.com/anthropics/skills` | `ca45fc4` (2026-10-28) | `template/SKILL.md`, `spec/` (points to agentskills.io) |
-| NuGet `ModelContextProtocol`, `.Core`, `.AspNetCore` | **2.3.0** (published 2026-10-20; still the latest stable on 2026-10-30) | client and server APIs below, from the packages' XML docs |
+| NuGet `ModelContextProtocol`, `.Core`, `.AspNetCore` | **2.4.0** (published 2026-11-07; pinned in `Directory.Packages.props`). First read at 2.3.0; re-checked member by member against 2.4.0 at the tools wave's start (2026-11-30, `work/results-b.md` row 53): every API below is there with the same signature and defaults | client and server APIs below, from the packages' XML docs |
 | Open WebUI `~/git/rag-platforms/open-webui` | `f7ac7ee` (v0.12.5); `ow/` = `backend/open_webui/`, `src/` = its Svelte front end | `status` events (§6.7) |
 
-**MCP SDK 2.3.0 facts this design relies on** (XML docs in the packages): `McpClient.CreateAsync(IClientTransport,
+**MCP SDK facts this design relies on** (XML docs in the packages; they hold on 2.3.0 and 2.4.0): `McpClient.CreateAsync(IClientTransport,
 McpClientOptions, ILoggerFactory, CancellationToken)`, `ListToolsAsync`, `CallToolAsync(string,
 IReadOnlyDictionary<string,object>, IProgress, RequestOptions, CancellationToken)`, `McpClient.ServerInstructions`,
 `ServerInfo`, `ServerCapabilities`; `HttpClientTransport(HttpClientTransportOptions, HttpClient, ILoggerFactory, bool
@@ -397,7 +397,8 @@ var transport = new HttpClientTransport(new HttpClientTransportOptions
     TransportMode = HttpTransportMode.StreamableHttp,        // no AutoDetect: it would fall back to legacy SSE
     Name = server.Slug,
     // credentials added per HTTP request by ToolAuthHandler (§4.6), so a pooled client picks up a refreshed token
-    ConnectionTimeout = TimeSpan.FromSeconds(3),
+    // no ConnectionTimeout: the SDK applies it to the legacy SSE transport only; the 3 s connect bound is the
+    // SocketsHttpHandler's ConnectTimeout in the table below
     EnableStandaloneGetStream = false,                       // no unsolicited server messages are consumed
     OwnsSession = true,
 }, httpClientFactory.CreateClient($"mcp:{server.Id:N}"), loggerFactory, ownsHttpClient: false);
@@ -426,8 +427,9 @@ var client = await McpClient.CreateAsync(transport, new McpClientOptions
 
 One pooled `McpClient` per (server, config version) per process, shared by all calls: the same service credential
 serves every user and our template servers are stateless 2026-07-28 servers, so the client holds no user state.
-Recreated on a new config version, on transport failure (`ClientTransportClosedException`) or a session 404, at most
-once per call; capped (`Tools:MaxPooledClients` 50) and closed after 10 minutes idle. Each (re)connection re-lists the
+Recreated on a new config version, on transport failure (`ClientTransportClosedException`), on a session 404 (the SDK
+throws `HttpRequestException` with `StatusCode` 404 for it, not `ClientTransportClosedException`), or when
+`McpClient.Completion` has completed, at most once per call; capped (`Tools:MaxPooledClients` 50) and closed after 10 minutes idle. Each (re)connection re-lists the
 tools and verifies them (§4.4). Per-call connections (for servers that may keep session state, and for OBO) are P3.
 
 ### 4.4 Discovery, pinned definitions and drift
@@ -503,15 +505,21 @@ headers.
 ### 4.7 Execution, validation, timeouts, retries
 
 1. **Policy re-check** (§5.2) against the process's snapshot; denial → `outcome = denied` + 5002.
-2. **Arguments**: JSON object ≤ `Tools:MaxArgumentBytes` 8 KiB; validated against the pinned `inputSchema` by an
-   in-house subset validator unless the JSON Schema 2020-12 validator adopted in P1 offers a regex timeout, decided at P2
-   start (`to-verify.md`) (`type`, `properties`, `required`, `additionalProperties`, `enum`, `const`, `minimum`,
-   `maximum`, `minLength`, `maxLength`, `pattern` with a 50 ms regex timeout, `items`, `minItems`, `maxItems`, `format`
-   `date`/`date-time`/`uri`); unsupported keywords are ignored (the server validates too) and listed at approval.
-   Invalid → `outcome = invalid_arguments` with the validation message (counts as a call).
+2. **Arguments**: JSON object ≤ `Tools:MaxArgumentBytes` 8 KiB; validated against the pinned `inputSchema` by the
+   platform's JSON Schema 2020-12 validator, `LateApexEarlySpeed.Json.Schema` (the pin of `Directory.Packages.props`;
+   postponed V1, decided 2026-11-30 on B-84's re-check, `work/results-b.md` row V1): there is no in-house subset
+   validator.
+   - `JsonSchemaOptions.RegexMatchTimeout` is passed per `Validate` call, **50 ms** for tool arguments (the pipelines
+     keep the library's 200 ms); a pattern that runs past it makes the arguments invalid.
+   - Every keyword of 2020-12 is checked, so nothing is "unsupported" and approval lists no ignored keywords.
+     Patterns are .NET regular expressions.
+   - An external `$ref` is refused and never fetched.
+   - Invalid → `outcome = invalid_arguments` with the validation message (counts as a call).
 3. **Rate limits** (§4.9), then the server's **bulkhead** (§2.2).
 4. **Call**: `CallToolAsync(name, arguments, progress: null, options, ct)` with `ct` = min(deadline of the run,
-   `ToolServers.TimeoutMs` (default **10,000**, max 30,000)). Cancellation cancels the request.
+   `ToolServers.TimeoutMs` (default **10,000**, max 30,000)). Cancellation cancels the request: over Streamable HTTP the
+   SDK aborts the POST and sends no `notifications/cancelled`. On a stateless server, as ours are, the abort cancels
+   the tool's handler; a stateful third-party server may keep working after our timeout.
 5. **Response cap**: above `ToolServers.MaxResponseBytes` (default **262,144**) the response is aborted → `too_large` +
    5015.
 6. **Retries**: none after a request reached the server. One retry only when the connection could not be established
@@ -914,7 +922,7 @@ Kalla.Mcp.Kommun/
 │   ├── Tools/FeeTools.cs          # [McpServerToolType] class, one method per tool; later AddressTools, ContactTools
 │   ├── Data/                      # data files or clients of the wrapped systems
 │   ├── appsettings.json           # Mcp:Audience, Mcp:RequiredRole, Upstream:* (no secrets)
-│   └── Kalla.Mcp.Kommun.csproj      # ModelContextProtocol.AspNetCore 2.3.0, container publish (chiseled, non-root)
+│   └── Kalla.Mcp.Kommun.csproj      # ModelContextProtocol.AspNetCore 2.4.0, container publish (chiseled, non-root)
 ├── tests/Kalla.Mcp.Kommun.Tests/    # contract, auth, golden tools/list, injection fixtures, limits
 ├── contracts/tools.golden.json    # the tools/list the owner pre-registers for approval
 ├── .github/workflows/verify.yml   # build, test, image, SBOM (gateway practice)
@@ -931,7 +939,7 @@ Kalla.Mcp.Kommun/
 | Errors | business errors as `isError` results with a short Swedish text; never stack traces |
 | Observability | OpenTelemetry (traces continue from the caller's `traceparent`), `/health/live`, `/health/ready`, `/version`, JSON logs without arguments |
 | Golden file | `contracts/tools.golden.json` = canonical `tools/list` (§4.4 canonicalisation); CI fails when the server's list differs; the file is what the owner **pre-registers** before deploying (§4.4) |
-| Contract tests | `tools/list` = golden; each tool called with the golden examples; schema-invalid input → `isError`; 401 without token, 403 wrong `aud`/role/delegated token; no `Mcp-Session-Id` header; response ≤ 64 KiB; description lint (the §4.5 heuristics) |
+| Contract tests | `tools/list` = golden; each tool called with the golden examples, which are a test file (`tests/<project>.Tests/GoldenExamples.json`), so the golden file stays the pure `tools/list` an owner pre-registers; schema-invalid input → `isError`; 401 without token, 403 wrong `aud`/role/delegated token; no `Mcp-Session-Id` header; response ≤ 64 KiB; description lint (the §4.5 heuristics) |
 
 ### 8.2 OpenAPI → MCP generator
 
@@ -970,7 +978,7 @@ and contact directory (plan §7) are added to the same server later.
 
 | Tool | Input | Output (structured) |
 |---|---|---|
-| `list_fee_types` | `{ "area": "plan-och-bygg" }` (optional) | `{ "fee_types": [ { "id", "name", "unit", "valid_from" } ] }` |
+| `list_fee_types` | `{ "area": "plan-och-bygg" }` (optional) | `{ "fee_types": [ { "id", "name", "unit", "valid_from", "options": [ { "id", "name" } ], "source": { "title", "url" }, "sample_data" } ] }`: each entry names its source and validity date as every result does (§8.1 *Output*), and its options, since descriptions never list ids and a model has no other way to learn them |
 | `calculate_fee` | `{ "fee_type": "<id>", "quantity": 25, "options": ["startbesked"] }` | `{ "fee_type", "name", "valid_from", "lines": [ { "description", "amount" } ], "total", "currency": "SEK", "vat_included": false, "source": { "title", "url" }, "sample_data": true, "disclaimer" }` |
 
 Tariff data is **data, not code** (`Data/tariffs/*.json`, schema `Contracts/tariff.schema.json` in the project), loaded at start and
@@ -988,7 +996,10 @@ validated (fail to start on an invalid file):
                    { "id": "utstakning", "name": "Utstakning", "amount": 3100 } ] } ] }
 ```
 
-- Arithmetic in `decimal`, brackets half-open `[from, to)`, amounts rounded to whole kronor; out-of-range quantity →
+- Arithmetic in `decimal`, brackets half-open `[from, to)`, except that the range's upper end belongs to the last
+  bracket when `max_quantity` equals that bracket's `to` (500 m² is in the 1–500 range). The loader refuses a tariff
+  whose brackets leave a gap or don't cover `[min_quantity, max_quantity]`. Amounts rounded to whole kronor;
+  out-of-range quantity →
   `isError` "Uppgiften ligger utanför taxans intervall (1–500 m²)."
 - Levels: `Residency OnPrem`, clearance `internal`, result level `public`, `ContainsThirdPartyText = false` (municipal
   tariffs); auth `client-credentials`; no egress network while it wraps no system.
@@ -1084,7 +1095,7 @@ histograms; tool ids appear in logs and the audit).
 
 ### 11.2 Integration (Testcontainers: Postgres, Keycloak, Redis for the multi-host rate limits; FakeGateway; `FakeMcpServer`)
 
-`FakeMcpServer` (in `Kalla.TestKit`, built on the SDK 2.3.0 server) has modes: normal, slow (> timeout), huge
+`FakeMcpServer` (in `Kalla.TestKit`, built on the SDK's server) has modes: normal, slow (> timeout), huge
 (> 256 KiB), `isError`, image/audio/resource-link content, changed definition after N lists, added/removed tool,
 401/403, invalid JSON-RPC, redirect. FakeGateway gains **scripted tool modes** (per-step assistant messages with
 `tool_calls` streamed in deltas, or text), so loop tests are deterministic.
@@ -1122,7 +1133,7 @@ The nightly suite runs the same fixtures against the pilot's real gateway models
 
 ### 11.4 MCP conformance and contracts
 
-- `/mcp` exercised with the SDK 2.3.0 client in three protocol versions (`2025-06-18`, `2025-11-25`, `2026-07-28`):
+- `/mcp` exercised with the SDK's client in three protocol versions (`2025-06-18`, `2025-11-25`, `2026-07-28`):
   stateless (no `Mcp-Session-Id`), 401 with `resource_metadata`, 403 `insufficient_scope`, ceiling filtering.
 - The template's contract tests (§8.1) run in the template's CI and, against `kalla-mcp-kommun`, in ours.
 - Recorded traffic from real MCP clients (VS Code, Copilot Studio, Claude; M1) replayed at every SDK upgrade.
@@ -1149,9 +1160,9 @@ Moved to [`../archive/design-history/tools.md`](../archive/design-history/tools.
 
 ## 15. To verify
 
-- **MCP SDK 2.3.0**: composing `McpAuthenticationHandler` (challenge, metadata) with our JWT bearer policy scheme; that
-  cancelling `CallToolAsync` sends `notifications/cancelled`; `ListToolsAsync` pagination; the package version at P2
-  start (V1).
+- **MCP SDK**: checked on 2.4.0 at the wave's start (to-verify #53, resolved 2026-11-30): `McpAuthenticationHandler`
+  composes with our JWT bearer policy scheme; `ListToolsAsync` pages; cancelling `CallToolAsync` aborts the POST
+  (§4.7 step 4); a session 404 is an `HttpRequestException` (§4.3); `ConnectionTimeout` is SSE-only (§4.2).
 - **MCP clients** (M1, split by provider on 2026-11-29): on Keycloak, one real client against `/mcp` before the
   endpoint is turned on in a deployment (to-verify #187); the Entra items of identity §8 before `/mcp` is offered to an
   external client on Entra (#54); which clients use resources and prompts (P3).

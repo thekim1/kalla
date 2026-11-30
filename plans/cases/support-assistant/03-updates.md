@@ -17,12 +17,12 @@ on a schedule. For uploaded files it follows an admin's action. Nothing reacts t
 
 **Schedule.** `Sources.Schedule` (cron, Europe/Stockholm) or the platform default by type: crawl weekly, Saturday
 01:00; URL list nightly, 02:00; both with a per-source jitter of up to 90 minutes
-(`EngineSettings.DefaultSchedules` and `ScheduleJitterMinutes` in `src/Kalla.Worker/Engine/EngineSettings.cs`;
-`SyncScheduler` in `src/Kalla.Worker/Engine/SyncScheduler.cs`). Missed
+(`EngineSettings.DefaultSchedules` and `ScheduleJitterMinutes` in `src/Kalla.Worker.Engine/Engine/EngineSettings.cs`;
+`SyncScheduler` in `src/Kalla.Worker.Engine/Engine/SyncScheduler.cs`). Missed
 occurrences collapse into one run.
 
 **Crawl window.** A traversal fetches only inside `crawlWindow` (default `22:00-06:00`); equal start and end mean
-always open (`CrawlWindow` in `src/Kalla.Worker/Connectors/Crawl/CrawlWindow.cs`). Manual "sync now" ignores it
+always open (`CrawlWindow` in `src/Kalla.Worker.Connectors/Connectors/Crawl/CrawlWindow.cs`). Manual "sync now" ignores it
 (connectors §6.5).
 
 **Incremental runs** (only changed sitemap entries) need the host's site profile to mark `lastmod` reliable, which
@@ -68,7 +68,7 @@ duplicates are skipped (`upload.duplicate`, connectors §9.3). The old version s
 it, and the assistant may cite either. The editors' routine must be "Replace", or gap SA-11 (replace by name) closes
 it. For an upload-only pilot this is the main risk to answer quality ([`06-gaps.md`](06-gaps.md) SA-11).
 
-Upload sources have no schedule (`SyncScheduler.Due` in `src/Kalla.Worker/Engine/SyncScheduler.cs`): nothing re-reads a
+Upload sources have no schedule (`SyncScheduler.Due` in `src/Kalla.Worker.Engine/Engine/SyncScheduler.cs`): nothing re-reads a
 file that was edited elsewhere.
 
 ## 4. Markdown in Git or on a file share
