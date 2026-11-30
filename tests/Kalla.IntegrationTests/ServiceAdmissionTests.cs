@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Infrastructure;
 using Kalla.Infrastructure.Persistence;
@@ -16,9 +17,12 @@ namespace Kalla.IntegrationTests;
 /// <summary>
 /// The service fences of data-model §10 (<see cref="ServiceAdmission"/>): a migration marked <see cref="StopsServicesAttribute"/>
 /// holds its roles out of the schemas on an upgrade until a service with a build that contains it is admitted. Each test
-/// builds its own database (init.sql, then the migrations up to a chosen one), so the upgrade starts from a real older schema.
+/// builds its own database on the collection's container (as init.sql left it, then the migrations up to a chosen one), so
+/// the upgrade starts from a real older schema. The fences, the admission function and the schema grants it gives and takes
+/// are all per database, so the container's roles are shared safely.
 /// </summary>
-public sealed class ServiceAdmissionTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
 {
     /// <summary>
     /// The migration before <c>RemoveWorkerConcurrency</c>, which stops the admin (0.6.0). The last migration after it that
@@ -33,7 +37,7 @@ public sealed class ServiceAdmissionTests
     [Fact]
     public async Task A_first_install_sets_no_fence_and_every_role_works_without_admission()
     {
-        await using var database = new RagDatabase();
+        await using var database = new RagDatabase(container);
         await database.StartWithoutMigrationsAsync();
         await using (var db = TestPostgres.Context(database.Connection(Migrator)))
         {
@@ -122,7 +126,7 @@ public sealed class ServiceAdmissionTests
         }
 
         await Sql.ShouldBeDeniedAsync(database.Connection(Admin), ReadSettings);
-        using (var admin = ServiceHost(database.Connection(Admin), new CapturingLoggerProvider()))
+        using (var admin = ServiceHost(database.Connection(Admin), new FakeLogCollector()))
         {
             await admin.StartAsync(Ct);
             await admin.StopAsync(Ct);
@@ -133,21 +137,21 @@ public sealed class ServiceAdmissionTests
         // A fence beyond every migration of this build: the worker's start fails with one Critical line.
         await Sql.ExecuteAsync(database.Connection(Migrator),
             "INSERT INTO public.kalla_service_fences (role, fence) VALUES ('kalla_worker', '99991231235959_FromALaterRelease')");
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         using (var worker = ServiceHost(database.Connection(Worker), logs))
         {
             var error = await Should.ThrowAsync<PostgresException>(() => worker.StartAsync(Ct));
             error.SqlState.ShouldBe(ServiceAdmission.RefusedSqlState);
         }
 
-        var critical = logs.Entries.Where(e => e.Category == typeof(SchemaAdmissionService).FullName).ShouldHaveSingleItem();
+        var critical = logs.GetSnapshot().Where(e => e.Category == typeof(SchemaAdmissionService).FullName).ShouldHaveSingleItem();
         critical.Level.ShouldBe(LogLevel.Critical);
         critical.Message.ShouldContain("99991231235959_FromALaterRelease");
         critical.Message.ShouldContain(CurrentBuild(database));
 
         // Without the function (development, or a database migrated before it existed) nothing is asked.
         await Sql.ExecuteAsync(database.Connection(Migrator), "DROP FUNCTION public.kalla_admit(text)");
-        using (var worker = ServiceHost(database.Connection(Worker), new CapturingLoggerProvider()))
+        using (var worker = ServiceHost(database.Connection(Worker), new FakeLogCollector()))
         {
             await worker.StartAsync(Ct);
             await worker.StopAsync(Ct);
@@ -174,9 +178,9 @@ public sealed class ServiceAdmissionTests
     }
 
     /// <summary>A database with the roles of init.sql and the schema of the release before <see cref="Fence"/>.</summary>
-    private static async Task<RagDatabase> DatabaseBeforeFenceAsync()
+    private async Task<RagDatabase> DatabaseBeforeFenceAsync()
     {
-        var database = new RagDatabase();
+        var database = new RagDatabase(container);
         await database.StartWithoutMigrationsAsync();
         await using var db = TestPostgres.Context(database.Connection(Migrator));
         await db.GetService<IMigrator>().MigrateAsync(BeforeFence, Ct);
@@ -189,10 +193,10 @@ public sealed class ServiceAdmissionTests
         return db.Database.GetMigrations().Last();
     }
 
-    private static IHost ServiceHost(string connection, CapturingLoggerProvider logs)
+    private static IHost ServiceHost(string connection, FakeLogCollector logs)
     {
         var builder = Builder(connection);
-        builder.Logging.AddProvider(logs);
+        builder.Logging.AddProvider(new FakeLoggerProvider(logs));
         builder.AddRagDatabase(admitAtStart: true);
         return builder.Build();
     }

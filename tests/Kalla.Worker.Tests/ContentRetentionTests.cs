@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Infrastructure.Jobs;
 using Kalla.TestKit;
@@ -12,14 +13,8 @@ namespace Kalla.Worker.Tests;
 /// <c>system:retention</c>. Each table gets a row just inside its rule and two just outside it (the older one goes first).
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class ContentRetentionTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class ContentRetentionTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task Only_the_rows_past_their_age_go_one_batch_per_table_and_call_and_the_run_is_audited()
     {
@@ -77,14 +72,14 @@ public sealed class ContentRetentionTests(RagDatabaseFixture database) : IAsyncL
             VALUES ('internal', '{{profile}}', '\x01', now() - interval '31 days', '[1,0]'), ('internal', '{{profile}}', '\x02', now() - interval '1 day', '[1,0]')
             """);
         var audited = await Sql.ScalarAsync<long>(database.Connection(null), """SELECT coalesce(max("Id"), 0) FROM audit."AuditLog" """);
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var worker = await WorkerHost.StartAsync(database, logs: logs);
 
         await worker.Services.GetRequiredService<MaintenanceService>().RunAsync(Ct);
 
         (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."EmbeddingCache" WHERE "EmbeddingProfileId" = $1""", profile))
             .ShouldBe(1);
-        logs.Entries.ShouldContain(e => e.Message.StartsWith("Content retention removed", StringComparison.Ordinal));
+        logs.GetSnapshot().ShouldContain(e => e.Message.StartsWith("Content retention removed", StringComparison.Ordinal));
         (await Sql.ScalarAsync<long>(database.Connection(null), """
             SELECT count(*) FROM audit."AuditLog" WHERE "Id" > $1 AND "Actor" = 'system:retention' AND "Service" = 'kalla-worker'
             """, audited)).ShouldBe(1);

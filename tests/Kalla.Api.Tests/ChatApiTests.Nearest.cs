@@ -3,8 +3,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
-using Kalla.TestKit;
 
 namespace Kalla.Api.Tests;
 
@@ -98,7 +98,7 @@ public sealed partial class ChatApiTests
     {
         // §3.8: no live link has the asked topic, so the turn ends not-found without a search.
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs,
             links: [new CollectionLink(db.PublicCollection, ["altan"]), new CollectionLink(db.SectionCollection, ["plank"])]);
         using var client = Client(api, db.IntegrationKey);
@@ -113,7 +113,7 @@ public sealed partial class ChatApiTests
     public async Task Nearest_follows_the_links_as_the_requests_topics_narrowed_them()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
 
         // The public collection linked for "altan", the section collection whole: "altan" searches only chunks tagged altan in
         // both, and only the altan page carries it, so the turn's nearest hit is that page's collection and tag.
@@ -156,7 +156,7 @@ public sealed partial class ChatApiTests
     public async Task A_nearest_value_that_is_not_a_boolean_is_refused_before_any_model_call(string kalla)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 

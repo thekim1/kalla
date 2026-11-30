@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Answering.Chat;
 using Kalla.TestKit;
 
@@ -82,7 +83,7 @@ public sealed partial class ChatApiTests
     /// with the contact links <paramref name="notFound"/> and general-knowledge level <paramref name="generalKnowledge"/>, the
     /// recording gateway, extra <paramref name="settings"/>, and the chat service on <paramref name="time"/>.
     /// </summary>
-    private WebApplicationFactory<Program> EscalationHost(ConcurrentQueue<GatewayCall> calls, FakeTimeProvider time, CapturingLoggerProvider logs,
+    private WebApplicationFactory<Program> EscalationHost(ConcurrentQueue<GatewayCall> calls, FakeTimeProvider time, FakeLogCollector logs,
         EscalationFault fault = EscalationFault.None, string? output = null, string? notFound = HelpLinks, string generalKnowledge = "off",
         string chatSettings = "", bool condenseModel = true, string embeddingModel = "bge-m3", params (string Key, string Value)[] settings)
     {
@@ -104,7 +105,7 @@ public sealed partial class ChatApiTests
     public async Task A_not_found_turn_gets_the_route_and_a_summary_from_one_call_at_the_condense_ceiling()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, EscalationFault.Output,
             "Användaren undrar hur långt det är till månen. Se [källan](https://evil.example/m) [1] eller ring 070-123 45 67.");
         using var escalations = Metric<long>(api, "rag.chat.escalation");
@@ -137,7 +138,7 @@ public sealed partial class ChatApiTests
     public async Task An_answered_turn_gets_escalation_null_and_no_call()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -156,7 +157,7 @@ public sealed partial class ChatApiTests
     public async Task A_general_knowledge_stream_writes_follow_ups_and_escalation_in_one_second_chunk_from_calls_run_together()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, EscalationFault.Together, generalKnowledge: "fallback");
         using var client = Client(api, db.IntegrationKey);
 
@@ -186,7 +187,7 @@ public sealed partial class ChatApiTests
     public async Task A_skipped_summary_makes_no_call_and_the_route_comes_in_the_only_ume_chunk(string kind)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         (string, string)[] settings = kind == "timeout-zero" ? [("Chat:EscalationTimeout", "00:00:00")] : [];
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, condenseModel: kind != "no-condense-model", settings: settings);
         using var escalations = Metric<long>(api, "rag.chat.escalation");
@@ -207,7 +208,7 @@ public sealed partial class ChatApiTests
     public async Task Without_the_assistants_links_the_platforms_are_the_contacts_and_without_either_there_are_none()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using (var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, notFound: """{"sv":"Inget svar."}""",
             chatSettings: ""","notFound":{"links":[{"title":"Kontaktcenter","url":"https://www.umea.se/kontakt"}]}"""))
         {
@@ -232,7 +233,7 @@ public sealed partial class ChatApiTests
         const string question = "Kvantgravitation xyzzy plutonium?";
         const string platformLinks = ""","notFound":{"links":[{"title":"Kontaktcenter","url":"https://www.umea.se/kontakt"}]}""";
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         (string? NotFound, string Title, string Url)[] cases =
         [
             ("""{"sv":"Inget svar."}""", "Kontaktcenter", "https://www.umea.se/kontakt"), // no links of its own: the platform's
@@ -258,7 +259,7 @@ public sealed partial class ChatApiTests
     public async Task A_timed_out_summary_is_null_and_the_json_answer_waits_no_longer_than_the_budget()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, EscalationFault.Timeout);
         using var escalations = Metric<long>(api, "rag.chat.escalation");
         using var client = Client(api, db.IntegrationKey);
@@ -276,7 +277,7 @@ public sealed partial class ChatApiTests
         // The telemetry scan (§17, §18.9) for a marker only the escalation call's output carries.
         const string Marker = "zebrafinkmanen";
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, EscalationFault.Output,
             "Användaren frågar om avståndet till " + Marker + " och vill ha hjälp.");
         using var client = Client(api, db.IntegrationKey);

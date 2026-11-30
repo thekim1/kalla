@@ -18,14 +18,8 @@ namespace Kalla.Worker.Tests;
 /// and applies, the reaper recovers from a killed worker.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class DispatcherTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class DispatcherTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task The_cancel_run_command_is_applied()
     {

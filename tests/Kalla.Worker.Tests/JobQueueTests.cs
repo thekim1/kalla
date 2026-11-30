@@ -9,14 +9,9 @@ namespace Kalla.Worker.Tests;
 
 /// <summary>The Postgres <see cref="IJobQueue"/> against the real schema and roles (data-model §4.2, §4.3).</summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class JobQueueTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task A_dedup_key_held_by_an_open_job_skips_the_enqueue_until_that_job_ends()

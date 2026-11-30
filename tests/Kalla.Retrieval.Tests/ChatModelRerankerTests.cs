@@ -7,6 +7,7 @@ using Kalla.Domain;
 using Kalla.Domain.Retrieval;
 using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
+using Microsoft.Extensions.Logging.Testing;
 using static Kalla.Retrieval.Tests.Make;
 
 namespace Kalla.Retrieval.Tests;
@@ -134,7 +135,7 @@ public sealed partial class ChatModelRerankerTests : IDisposable
     public async Task Unscored_passages_keep_their_fused_order_below_the_scored_ones_and_the_count_is_logged()
     {
         // Six passages in fused order 5, 1, 2, 6, 3, 4; the model scores only 6, 3 and 1 (three of six: half).
-        var logger = new ListLogger<ChatModelReranker>();
+        var logger = new FakeLogger<ChatModelReranker>();
         var gateway = Gateway(prompt =>
         {
             var ids = PassageIds(prompt);
@@ -149,7 +150,7 @@ public sealed partial class ChatModelRerankerTests : IDisposable
         result.Hits.Select(h => h.Candidate.ChunkId).ShouldBe([Id(6), Id(1), Id(3), Id(5), Id(2)]);
         result.Hits.Select(h => h.Scores.RerankScore).ShouldBe([0.9, 0.5, 0.2, null, null]);
         result.Degraded.ShouldBeNull();
-        logger.Messages.ShouldContain(m => m.Contains("left 3 of 6 passages unscored", StringComparison.Ordinal));
+        logger.Collector.Messages.ShouldContain(m => m.Contains("left 3 of 6 passages unscored", StringComparison.Ordinal));
     }
 
     [Fact]

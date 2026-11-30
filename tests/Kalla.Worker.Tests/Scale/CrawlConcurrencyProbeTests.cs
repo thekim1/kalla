@@ -1,8 +1,8 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Crawl;
@@ -36,63 +36,6 @@ internal sealed record ProbeKnobs(int Pages, TimeSpan Latency, TimeSpan RenderTi
 
     private static int Read(string name, int fallback) =>
         int.TryParse(Environment.GetEnvironmentVariable(name), NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0 ? value : fallback;
-}
-
-/// <summary>
-/// The worker's own <c>rag.jobs.requeued</c> (by reason) and <c>rag.jobs.duration</c> (executions) of <c>fetch</c> jobs,
-/// filtered to its <see cref="IMeterFactory"/>: a process-wide listener would count other tests' workers too (#431).
-/// </summary>
-internal sealed class FetchJobMeters : IDisposable
-{
-    private readonly MeterListener _listener = new();
-    private readonly ConcurrentDictionary<string, long> _requeued = new(StringComparer.Ordinal);
-    private long _executions;
-
-    public FetchJobMeters(IMeterFactory factory)
-    {
-        _listener.InstrumentPublished = (instrument, listener) =>
-        {
-            if (ReferenceEquals(instrument.Meter.Scope, factory) && instrument.Name is "rag.jobs.requeued" or "rag.jobs.duration")
-            {
-                listener.EnableMeasurementEvents(instrument);
-            }
-        };
-        _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
-        {
-            if (Tag(tags, "class") == JobClasses.Fetch && Tag(tags, "reason") is { } reason)
-            {
-                _requeued.AddOrUpdate(reason, value, (_, n) => n + value);
-            }
-        });
-        _listener.SetMeasurementEventCallback<double>((_, _, tags, _) =>
-        {
-            if (Tag(tags, "class") == JobClasses.Fetch)
-            {
-                Interlocked.Increment(ref _executions);
-            }
-        });
-        _listener.Start();
-    }
-
-    /// <summary>Fetch jobs run to an outcome (a requeue without an attempt included).</summary>
-    public long Executions => Interlocked.Read(ref _executions);
-
-    public long Requeued(string reason) => _requeued.GetValueOrDefault(reason);
-
-    public void Dispose() => _listener.Dispose();
-
-    private static string? Tag(ReadOnlySpan<KeyValuePair<string, object?>> tags, string key)
-    {
-        foreach (var tag in tags)
-        {
-            if (string.Equals(tag.Key, key, StringComparison.Ordinal))
-            {
-                return tag.Value as string;
-            }
-        }
-
-        return null;
-    }
 }
 
 /// <summary>One sample: fetch jobs running in the worker, requests in flight at the site, renders in progress.</summary>
@@ -244,7 +187,10 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
                 s.AddSingleton<ICrawlPolicySource>(policy);
                 s.AddSingleton<IRenderer>(renderer);
             });
-            using var meters = new FetchJobMeters(worker.Services.GetRequiredService<IMeterFactory>());
+            // The worker's own meter: a process-wide listener would count other tests' workers too (#431).
+            var meters = worker.Services.GetRequiredService<IMeterFactory>();
+            using var requeued = new MetricCollector<long>(meters, Microsoft.Extensions.Hosting.Extensions.TelemetryName, "rag.jobs.requeued");
+            using var durations = new MetricCollector<double>(meters, Microsoft.Extensions.Hosting.Extensions.TelemetryName, "rag.jobs.duration");
             await using var sampler = new LaneSampler(worker.Services.GetRequiredService<RunningJobs>(), worker.Services.GetRequiredService<RenderSlots>(), site,
                 [.. seeds.Select(s => s.DepartmentId)]);
 
@@ -264,7 +210,7 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
             var wall = clock.Elapsed;
             var samples = await sampler.StopAsync(site.FirstPageAt ?? 0, site.LastPageAt ?? long.MaxValue);
 
-            var result = Result(hosts, preset, browserPercent, browser.Count, site, policy, knobs, wall, samples, meters);
+            var result = Result(hosts, preset, browserPercent, browser.Count, site, policy, knobs, wall, samples, requeued, durations);
             Report(result);
 
             runs.ShouldAllBe(r => r.State == RunStates.Succeeded && r.Failed == 0);
@@ -308,11 +254,17 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
     /// slots. The largest bound binds when the crawl took at most 1.25 × it; otherwise the fetch lanes when all were busy in at
     /// least half the samples (a lane also holds a job waiting up to 1 s in process for its host slot); otherwise, without
     /// requeues, the worker's own throughput (its database pool of 10, the machine's CPU); otherwise the time went to requeue
-    /// delays (<c>render.busy</c> 3 s, politeness, the 2 s poll).
+    /// delays (<c>render.busy</c> 3 s, politeness, the 2 s poll). <paramref name="requeued"/> and <paramref name="durations"/> are the
+    /// worker's <c>rag.jobs.requeued</c> (by reason) and <c>rag.jobs.duration</c> (one per run to an outcome, a requeue without an
+    /// attempt included); only <c>fetch</c> jobs count.
     /// </summary>
     private static ProbeResult Result(int hosts, string preset, int browserPercent, int browserHosts, ScaleSite site, FixedCrawlPolicy policy,
-        ProbeKnobs knobs, TimeSpan wall, IReadOnlyList<LaneSample> samples, FetchJobMeters meters)
+        ProbeKnobs knobs, TimeSpan wall, IReadOnlyList<LaneSample> samples, MetricCollector<long> requeued, MetricCollector<double> durations)
     {
+        static bool Fetch(IReadOnlyDictionary<string, object?> tags) => tags.GetValueOrDefault("class") as string == JobClasses.Fetch;
+        long Requeued(string reason) =>
+            requeued.GetMeasurementSnapshot().Where(m => Fetch(m.Tags) && m.Tags.GetValueOrDefault("reason") as string == reason).Sum(m => m.Value);
+        var executions = durations.GetMeasurementSnapshot().Count(m => Fetch(m.Tags));
         var profile = policy.Current.ProfileOf(site.Hosts[0]);
         var interval = 1 / Math.Min(profile.RequestsPerSecond, profile.MaxConnections / knobs.Latency.TotalSeconds);
         var httpBound = browserHosts == hosts ? 0 : (knobs.Pages + 1) * interval;
@@ -325,7 +277,7 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
         var (name, bound) = renderBound > hostBound ?("Render:MaxConcurrent", renderBound)
             : browserBound >= httpBound ? ("browser host pacing (renderPerHost 1)", browserBound)
             : ("host pacing", httpBound);
-        var requeues = meters.Requeued(HostBudget.Politeness) + meters.Requeued(RenderReasons.Busy);
+        var requeues = Requeued(HostBudget.Politeness) + Requeued(RenderReasons.Busy);
         var binding = span.TotalSeconds <= 1.25 * bound ? name
             : lanesFull >= 0.5 ? "fetch lanes"
             : requeues == 0 ? "worker throughput (lanes not full, no requeues: database pool or CPU)"
@@ -334,7 +286,7 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
         return new ProbeResult(hosts, preset, browserPercent, browserHosts, site.PagesServed, wall, span,
             site.Hosts.Max(h => site.Load(h).MaxInFlight), profile.MaxConnections, fetchesMean, lanesFull,
             samples.Count == 0 ? 0 : samples.Average(s => s.Requests), samples.Count == 0 ? 0 : samples.Average(s => s.Renders),
-            meters.Executions, meters.Requeued(HostBudget.Politeness), meters.Requeued(RenderReasons.Busy), hostBound, renderBound, binding, knobs);
+            executions, Requeued(HostBudget.Politeness), Requeued(RenderReasons.Busy), hostBound, renderBound, binding, knobs);
     }
 
     private static void Report(ProbeResult result)

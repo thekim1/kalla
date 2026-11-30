@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Answering.Chat;
 using Kalla.TestKit;
 
@@ -45,7 +46,7 @@ public sealed partial class ChatApiTests
     public async Task An_invalid_ume_from_an_integration_client_is_refused_before_any_model_call(string kalla, string code, string param)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -104,7 +105,7 @@ public sealed partial class ChatApiTests
     public async Task Related_documents_list_each_retrieved_document_once_and_match_the_annotations()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -200,7 +201,7 @@ public sealed partial class ChatApiTests
     {
         // #726 (§7.3): with an open assistant, the answer call's frame is the level the request tightened it to.
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, """{"answer":{"generalKnowledge":"open"}}""");
         using var client = Client(api, db.IntegrationKey);
         var name = Snapshot().Assistants[db.AssistantId].Name;
@@ -257,7 +258,7 @@ public sealed partial class ChatApiTests
     public async Task Low_coverage_after_a_failed_condense_lists_what_the_answer_was_built_from()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.Error, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -297,7 +298,7 @@ public sealed partial class ChatApiTests
     public async Task Related_documents_make_no_extra_embedding_gateway_call_or_sql_statement()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
         (await AnswerAsync(await AskWith(client, AltanQuestion))).ShouldStartWith("Testsvar på"); // warm: config, embedding cache

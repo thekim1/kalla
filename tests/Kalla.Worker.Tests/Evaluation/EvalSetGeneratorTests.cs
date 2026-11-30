@@ -24,7 +24,7 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// from its chat scripts: an array is played in call order, and the worker generates and judges one chunk at a time.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const string Model = "fors/chat-onprem";
     private const string Category = "Kalla.Worker.Evaluation.Generation.EvalSetGenerator";
@@ -47,18 +47,17 @@ public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : IAsyncL
     private readonly EvalGatewayFactory _gateway = new();
     private PlatformSettings? _previous;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _previous = await EvalSeeds.SetModelsAsync(database, Model);
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         await EvalSeeds.RestoreModelsAsync(database, _previous is not null, _previous);
         await _gateway.DisposeAsync();
+        await base.DisposeAsync();
     }
 
     private static string Reply(string question, string answer, string type = "fakta") =>
@@ -195,7 +194,7 @@ public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : IAsyncL
             var stored = (await EvalSeeds.QuestionsAsync(database, result.GetProperty("setId").GetGuid())).Select(q => q.Question).ToList();
             stored.ShouldContain(goodA);
             stored.Count(q => q == goodB || q == duplicate).ShouldBe(1, "one of two near-duplicates is kept");
-            var dropped = rig.Logs.Entries.Where(e => e.Category == Category && e.Message.Contains("was dropped", StringComparison.Ordinal)).Select(e => e.Message).ToList();
+            var dropped = rig.Logs.GetSnapshot().Where(e => e.Category == Category && e.Message.Contains("was dropped", StringComparison.Ordinal)).Select(e => e.Message).ToList();
             foreach (var reason in replies.Select(r => r.Reason).OfType<string>())
             {
                 dropped.Count(m => m.EndsWith($"({reason})", StringComparison.Ordinal)).ShouldBe(1, $"{reason}: {string.Join("; ", dropped)}");

@@ -33,7 +33,7 @@ namespace Kalla.Worker.Tests.Connectors;
 /// fast the machine is: slots are compared with each other, never with the wall clock.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class ConnectorStoreTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private static readonly byte[] Eicar = Encoding.ASCII.GetBytes(@"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
 
@@ -41,17 +41,19 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : IAsyncLif
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _freshStatus = new(StringComparer.Ordinal);
     private TestSite _site = null!;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private Infrastructure.Jobs.JobDatabase Worker => database.Database(RagDatabase.Worker);
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _site = await TestSite.StartAsync(Map);
     }
 
-    public async ValueTask DisposeAsync() => await _site.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _site.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task Slots_from_the_statement_are_never_closer_than_the_interval_even_when_taken_concurrently()

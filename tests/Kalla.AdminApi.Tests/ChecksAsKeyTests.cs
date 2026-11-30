@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
@@ -84,7 +85,7 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
     }
 
     private static async Task<WebApplicationFactory<Program>> AdminAsync(AdminDatabaseFixture database, WebApplicationFactory<FakeGatewayProgram> gateway,
-        CapturingLoggerProvider? logs = null)
+        FakeLogCollector? logs = null)
     {
         var factory = OnGateway(database.HeaderFactory(), gateway, logs);
         (await factory.Services.GetRequiredService<GatewayContextReader>().ReadAsync(Ct)).ShouldBeTrue();
@@ -92,12 +93,12 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
     }
 
     private static WebApplicationFactory<Program> OnGateway(WebApplicationFactory<Program> admin, WebApplicationFactory<FakeGatewayProgram> gateway,
-        CapturingLoggerProvider? logs = null) =>
+        FakeLogCollector? logs = null) =>
         admin.AdminWith(gateway, [GatewayApi.HttpClientName, GatewayContextReader.HttpClientName], services =>
         {
             if (logs is not null)
             {
-                services.AddLogging(b => b.AddProvider(logs));
+                services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(logs)));
             }
         });
 
@@ -284,7 +285,7 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
     public async Task A_missing_echo_on_the_save_check_is_gateway_unavailable_with_5011()
     {
         var seed = await SeedAsync();
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var gateway = Gateway(dropEcho: true);
         await using var factory = await AdminAsync(database, gateway, logs);
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
@@ -294,7 +295,7 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
 
         response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable, await response.Content.ReadAsStringAsync(Ct));
         (await Json(response)).GetProperty("code").GetString().ShouldBe(AdminErrorCodes.GatewayUnavailable.Code);
-        logs.Entries.ShouldContain(e => e.EventId.Id == 5011);
+        logs.GetSnapshot().ShouldContain(e => e.Id.Id == 5011);
         // #1115: the one code says nothing of the cause, so the check logs it.
         logs.Logged(typeof(GatewayModelCheck).FullName!, $"as the key {Full} failed: {nameof(GatewayDelegationEchoException)}").ShouldBeTrue(logs.Text);
     }

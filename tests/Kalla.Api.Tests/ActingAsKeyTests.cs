@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Infrastructure;
 using Kalla.Infrastructure.Gateway;
@@ -42,7 +43,7 @@ public sealed class ActingAsKeyTests(FakeGateway fake) : IClassFixture<FakeGatew
     }
 
     /// <summary>A host with the shared gateway client over <paramref name="primary"/>; <paramref name="features"/> as if read from the context.</summary>
-    private static IHost Build(HttpMessageHandler primary, string[]? features = null, bool requireEcho = true, CapturingLoggerProvider? logs = null,
+    private static IHost Build(HttpMessageHandler primary, string[]? features = null, bool requireEcho = true, FakeLogCollector? logs = null,
         string key = FakeGateway.ApiCredentialKey)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
@@ -52,7 +53,7 @@ public sealed class ActingAsKeyTests(FakeGateway fake) : IClassFixture<FakeGatew
             new("Gateway:Key", key),
             new("Gateway:RequireDelegationEcho", requireEcho ? "true" : "false"),
         ]);
-        builder.Logging.ClearProviders().AddProvider(logs ?? new CapturingLoggerProvider());
+        builder.Logging.ClearProviders().AddProvider(new FakeLoggerProvider(logs));
         builder.AddGatewayClient(Client).ConfigurePrimaryHttpMessageHandler(() => primary);
         builder.Services.UseGatewayCredentialCeiling();
         builder.Services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => primary);
@@ -129,7 +130,7 @@ public sealed class ActingAsKeyTests(FakeGateway fake) : IClassFixture<FakeGatew
     public async Task A_missing_echo_aborts_the_call_with_event_5011_unless_the_check_is_off()
     {
         await using var dropping = fake.WithWebHostBuilder(web => web.UseSetting("FakeGateway:DropOnBehalfOfEcho", "true"));
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var assistant = Guid.NewGuid();
         using (var host = Build(dropping.Server.CreateHandler(), Acting, logs: logs))
         {
@@ -138,7 +139,7 @@ public sealed class ActingAsKeyTests(FakeGateway fake) : IClassFixture<FakeGatew
             refused.GatewayKeyId.ShouldBe(Chatbot);
         }
 
-        var entry = logs.Entries.Single(e => e.EventId.Id == 5011);
+        var entry = logs.GetSnapshot().Single(e => e.Id.Id == 5011);
         entry.Level.ShouldBe(LogLevel.Warning);
         entry.Message.ShouldContain(Chatbot.ToString());
         entry.Message.ShouldContain(assistant.ToString());
@@ -202,7 +203,7 @@ public sealed class ActingAsKeyTests(FakeGateway fake) : IClassFixture<FakeGatew
     [Fact]
     public async Task A_bad_request_on_an_acted_call_is_logged_at_error_and_returned()
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var stub = Answering(HttpStatusCode.BadRequest, """{"error":{"code":"invalid_request","message":"x-fors-on-behalf-of must be one key id"}}""");
         using var host = Build(stub, Acting, logs: logs);
 
@@ -210,7 +211,7 @@ public sealed class ActingAsKeyTests(FakeGateway fake) : IClassFixture<FakeGatew
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         stub.Requests.Count.ShouldBe(1);
-        logs.Entries.ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("invalid_request"));
+        logs.GetSnapshot().ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("invalid_request"));
     }
 
     [Fact]

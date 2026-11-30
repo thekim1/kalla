@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Domain.Access;
 using Kalla.Domain.Entities;
@@ -235,8 +236,8 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"items": [], "total": 0}""", Encoding.UTF8, "application/json") }));
         var options = new StaticOptionsMonitor<OpenWebUiOptions>(new OpenWebUiOptions { BaseUrl = new Uri("http://owui.test/"), AdminApiKey = "sk-feedback-test" });
         using var meters = new Meters();
-        var logs = new CapturingLoggerProvider();
-        using var loggers = new LoggerFactory([logs]);
+        var logs = new FakeLogCollector();
+        using var loggers = new LoggerFactory([new FakeLoggerProvider(logs)]);
         var importer = new FeedbackImporter(openWebUi, api, new Snapshot(PolicySnapshot.Empty with { Version = 1, Clients = ManagedOpenWebUi(clientId) }), options,
             TimeProvider.System, meters,
             loggers.CreateLogger<FeedbackImporter>());
@@ -249,7 +250,7 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
             return (reader.GetInt32(0), reader.GetString(1));
         }
 
-        int Alerts() => logs.Entries.Count(e => e.Level == LogLevel.Error && e.Message.Contains("feedback import alert", StringComparison.Ordinal));
+        int Alerts() => logs.GetSnapshot().Count(e => e.Level == LogLevel.Error && e.Message.Contains("feedback import alert", StringComparison.Ordinal));
 
         for (var run = 1; run <= 3; run++)
         {

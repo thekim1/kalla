@@ -9,14 +9,8 @@ namespace Kalla.Worker.Tests.Processing;
 /// (#353) as <c>kalla_worker</c>.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class EmbeddingProfileStoreTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class EmbeddingProfileStoreTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task The_store_reads_RequestDimensions_and_its_default_is_false()
     {

@@ -6,9 +6,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Answering.Chat;
 using Kalla.Infrastructure.Gateway;
-using Kalla.TestKit;
 
 namespace Kalla.Api.Tests;
 
@@ -63,7 +63,7 @@ public sealed partial class ChatApiTests
     public async Task A_progress_or_timings_value_that_is_not_a_boolean_is_refused_before_any_model_call(string kalla, string param)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 

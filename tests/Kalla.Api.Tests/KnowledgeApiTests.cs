@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.TestKit;
 
 namespace Kalla.Api.Tests;
@@ -288,11 +289,11 @@ public sealed class KnowledgeApiTests(KnowledgeFixture db) : IClassFixture<Knowl
     [Fact]
     public async Task The_grant_never_reaches_the_logs_even_at_trace_level()
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         using var api = db.ApiHost().WithWebHostBuilder(web =>
         {
             web.UseSetting("Logging:LogLevel:Default", "Trace");
-            web.ConfigureLogging(logging => logging.AddProvider(logs));
+            web.ConfigureLogging(logging => logging.AddProvider(new FakeLoggerProvider(logs)));
         });
         using var client = api.CreateHttpsClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", db.InternalKey);
@@ -303,7 +304,7 @@ public sealed class KnowledgeApiTests(KnowledgeFixture db) : IClassFixture<Knowl
         using var response = await client.GetAsync(new Uri(link, UriKind.Relative), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        logs.Entries.ShouldNotBeEmpty();
+        logs.GetSnapshot().ShouldNotBeEmpty();
         logs.Text.ShouldNotContain(grant);
         logs.Text.ShouldNotContain(db.InternalKey);
     }

@@ -22,21 +22,23 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// collection, so each test looks only at the set jobs of its own.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class EvalSetTriggerTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class EvalSetTriggerTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const string Model = "fors/chat-onprem";
 
     private PlatformSettings? _previous;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _previous = await EvalSeeds.SetModelsAsync(database, Model);
     }
 
-    public async ValueTask DisposeAsync() => await EvalSeeds.RestoreModelsAsync(database, _previous is not null, _previous);
+    public override async ValueTask DisposeAsync()
+    {
+        await EvalSeeds.RestoreModelsAsync(database, _previous is not null, _previous);
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task The_first_finished_syncs_enqueue_exactly_one_generate_set()

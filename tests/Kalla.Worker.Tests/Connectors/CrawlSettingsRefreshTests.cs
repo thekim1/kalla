@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain.Entities;
@@ -22,19 +23,17 @@ namespace Kalla.Worker.Tests.Connectors;
 /// loopback (admitted by <c>Crawl:AllowedPrivateRanges</c>).
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class CrawlSettingsRefreshTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class CrawlSettingsRefreshTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const int SentinelPort = 7001;
 
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
-    private readonly CapturingLoggerProvider _logs = new();
+    private readonly FakeLogCollector _logs = new();
     private TestSite _site = null!;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _site = await TestSite.StartAsync(app =>
         {
             app.MapGet("/robots.txt", () => Results.Text("User-agent: *\nAllow: /\n"));
@@ -42,7 +41,11 @@ public sealed class CrawlSettingsRefreshTests(RagDatabaseFixture database) : IAs
         });
     }
 
-    public async ValueTask DisposeAsync() => await _site.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _site.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task A_changed_allowed_port_reaches_the_guard_of_a_running_worker_within_one_refresh()

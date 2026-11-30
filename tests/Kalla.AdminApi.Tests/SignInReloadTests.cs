@@ -15,6 +15,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain.Admin;
@@ -45,7 +46,7 @@ public sealed class SignInReloadTests(AdminDatabaseFixture database)
     private readonly FakeTimeProvider _time = new(DateTimeOffset.UtcNow);
 
     /// <summary>The admin API with no deployment authority or secret, plus <paramref name="settings"/>.</summary>
-    private WebApplicationFactory<Program> Host(CapturingLoggerProvider? logs = null, params (string Key, string Value)[] settings) =>
+    private WebApplicationFactory<Program> Host(FakeLogCollector? logs = null, params (string Key, string Value)[] settings) =>
         database.Factory().WithWebHostBuilder(web =>
         {
             web.UseSetting("Oidc:Authority", "");
@@ -58,7 +59,7 @@ public sealed class SignInReloadTests(AdminDatabaseFixture database)
             web.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_time));
             if (logs is not null)
             {
-                web.ConfigureTestServices(services => services.AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace)));
+                web.ConfigureTestServices(services => services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace)));
             }
         });
 
@@ -189,7 +190,7 @@ public sealed class SignInReloadTests(AdminDatabaseFixture database)
     [Fact]
     public async Task A_changed_deployment_value_applies_to_the_next_challenge()
     {
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var factory = Host(logs, ("Oidc:Authority", Deployed), ("Oidc:ClientSecret", "deploy-secret-1"));
         await ClearWizardAsync(factory);
         ShouldGoTo(await ChallengeAsync(factory), Deployed, new OidcOptions().ClientId);
@@ -216,7 +217,7 @@ public sealed class SignInReloadTests(AdminDatabaseFixture database)
     [Fact]
     public async Task Without_an_authority_the_host_starts_reports_it_and_refuses_a_sign_in_without_a_500()
     {
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var factory = Host(logs);
         await ClearWizardAsync(factory);
 
@@ -258,7 +259,7 @@ public sealed class SignInReloadTests(AdminDatabaseFixture database)
     [Fact]
     public async Task An_unreadable_stored_secret_refuses_the_sign_in_as_not_configured_with_its_own_log_line()
     {
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var factory = Host(logs);
         try
         {

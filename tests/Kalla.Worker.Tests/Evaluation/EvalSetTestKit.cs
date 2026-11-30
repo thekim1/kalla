@@ -6,12 +6,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
@@ -45,9 +45,10 @@ internal sealed record EvalCall(string Step, string Model, bool HasTemperature, 
 /// The FakeGateway in process, one per test (its chat scripts cycle per step and process, so every test starts at the
 /// first answer). <see cref="Script"/> sets the fake's own <c>FakeGateway:ChatScripts:&lt;step&gt;</c> (#221): the fake
 /// answers <c>eval-generate</c> and <c>eval-judge</c> from it, or from its built-in defaults without a script.
-/// <see cref="RecordingHandler"/> records the chat calls the worker sends (<see cref="Calls"/>) and never answers them.
+/// <see cref="RecordingHandler"/> records the chat calls the worker sends (<see cref="Calls"/>) and never answers them. TestKit's
+/// <see cref="FakeGateway"/> settings, then the worker tests' assigned keys (<see cref="TestGatewayKeys.Settings"/>), then the scripts.
 /// </summary>
-public sealed class EvalGatewayFactory : WebApplicationFactory<fakegateway::Program>
+public sealed class EvalGatewayFactory : FakeGateway
 {
     private readonly ScriptSource _scripts = new();
 
@@ -71,17 +72,9 @@ public sealed class EvalGatewayFactory : WebApplicationFactory<fakegateway::Prog
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration(config =>
         {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FakeGateway:Keys:OnPrem"] = FakeGateway.OnPremKey,
-                ["FakeGateway:Keys:Eu"] = FakeGateway.EuKey,
-                ["FakeGateway:Keys:External"] = FakeGateway.ExternalKey,
-                ["FakeGateway:CredentialKeys:worker:Key"] = FakeGateway.WorkerCredentialKey,
-                ["FakeGateway:CredentialKeys:worker:MaxResidency"] = "Eu",
-            });
             config.AddInMemoryCollection(TestGatewayKeys.Settings);
             config.Add(_scripts);
         });
@@ -136,13 +129,13 @@ internal sealed class EvalRig : IAsyncDisposable
 {
     private readonly IHost _host;
 
-    private EvalRig(IHost host, CapturingLoggerProvider logs)
+    private EvalRig(IHost host, FakeLogCollector logs)
     {
         _host = host;
         Logs = logs;
     }
 
-    public CapturingLoggerProvider Logs { get; }
+    public FakeLogCollector Logs { get; }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -160,8 +153,8 @@ internal sealed class EvalRig : IAsyncDisposable
         }
 
         builder.Configuration.AddInMemoryCollection(settings);
-        var logs = new CapturingLoggerProvider();
-        builder.Logging.ClearProviders().AddProvider(logs);
+        var logs = new FakeLogCollector();
+        builder.Logging.ClearProviders().AddProvider(new FakeLoggerProvider(logs));
         builder.Services.AddSingleton(database.Database(RagDatabase.Worker));
         builder.Services.AddSingleton<IJobQueue>(database.Queue(RagDatabase.Worker));
         builder.Services.AddSingleton<WorkerIdentity>();

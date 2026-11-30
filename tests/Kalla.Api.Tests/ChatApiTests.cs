@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Access;
@@ -551,8 +552,8 @@ public sealed partial class ChatApiTests(KnowledgeFixture db) : IClassFixture<Kn
     {
         // #284: chat with a foreign issued id, the detail and the delete of another client's conversation each write a 5002
         // with reason conversation_not_owned, naming the conversation id and nothing of its content.
-        var logs = new CapturingLoggerProvider();
-        await using var api = Host().WithWebHostBuilder(web => web.ConfigureLogging(l => l.AddProvider(logs)));
+        var logs = new FakeLogCollector();
+        await using var api = Host().WithWebHostBuilder(web => web.ConfigureLogging(l => l.AddProvider(new FakeLoggerProvider(logs))));
         using var owner = Client(api, db.IntegrationKey);
         using var other = Client(api, db.InternalKey);
         using var first = await Ask(owner, "Behöver jag bygglov för en altan högre än 1,2 meter?");
@@ -572,7 +573,7 @@ public sealed partial class ChatApiTests(KnowledgeFixture db) : IClassFixture<Kn
         (await other.GetAsync($"/v1/conversations/{conversationId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await other.DeleteAsync($"/v1/conversations/{conversationId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        var events = logs.Entries.Where(e => e.Category == Kalla.Infrastructure.Security.SecurityEvents.Category && e.EventId.Id == 5002).ToList();
+        var events = logs.GetSnapshot().Where(e => e.Category == Kalla.Infrastructure.Security.SecurityEvents.Category && e.Id.Id == 5002).ToList();
         events.Count(e => e.Message.Contains("conversation_not_owned", StringComparison.Ordinal)).ShouldBe(3);
         events.ShouldAllBe(e => e.Message.Contains(conversationId.ToString("D"), StringComparison.Ordinal));
         string.Join('\n', events.Select(e => e.Message)).ShouldNotContain("plank");

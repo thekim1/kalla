@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Kalla.Infrastructure;
@@ -112,7 +113,7 @@ public sealed partial class ConfigVersionTests(RagDatabaseFixture database) : IA
     public async Task Within_the_grace_window_decisions_and_readiness_hold_then_refuse_with_503()
     {
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var service = await StartServiceAsync(new ProbeKeyCache(database.Connection(Migrator)), time, logs, maxUnconfirmedSeconds: 5);
         (await GetAsync(service, "/keyed")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
@@ -133,7 +134,7 @@ public sealed partial class ConfigVersionTests(RagDatabaseFixture database) : IA
         (await GetAsync(service, "/keyed")).StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         (await GetAsync(service, "/health/ready")).StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         // One security event for the first refusal; the second falls in the same minute.
-        logs.Entries.Count(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5004).ShouldBe(1);
+        logs.GetSnapshot().Count(e => e.Category == SecurityEvents.Category && e.Id.Id == 5004).ShouldBe(1);
 
         // It resumes once the monitor confirms again.
         await service.Monitor.StartAsync(Ct);
@@ -154,12 +155,12 @@ public sealed partial class ConfigVersionTests(RagDatabaseFixture database) : IA
     [Fact]
     public async Task Every_request_logs_under_the_config_version_it_started_with()
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var service = await StartServiceAsync(new ProbeKeyCache(database.Connection(Migrator)), logs: logs);
 
         (await GetAsync(service, "/keyed")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
-        var entry = logs.Entries.Single(e => e.Message == "keyed request");
+        var entry = logs.GetSnapshot().Single(e => e.Message == "keyed request");
         entry.ScopeValue(ConfigVersionLogScope.Key).ShouldBe(service.State.Version);
     }
 
@@ -283,23 +284,23 @@ public sealed partial class ConfigVersionTests(RagDatabaseFixture database) : IA
     [Fact]
     public async Task A_failing_handler_is_logged_keeps_the_version_unconfirmed_and_is_retried()
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var cache = new ProbeKeyCache(database.Connection(Migrator));
         await using var service = await StartServiceAsync(cache, logs: logs);
         var before = service.State.Version;
         cache.FailNext = true;
 
         await Sql.ExecuteAsync(database.Connection(Migrator), $"""INSERT INTO keyprobe."Keys" VALUES ('{Guid.NewGuid()}', NULL)""");
-        await WaitUntilAsync(() => logs.Entries.Any(e => e.Level == LogLevel.Error && e.Exception is InvalidOperationException));
+        await WaitUntilAsync(() => logs.GetSnapshot().Any(e => e.Level == LogLevel.Error && e.Exception is InvalidOperationException));
         service.State.Version.ShouldBe(before);
-        logs.Entries.First(e => e.Level == LogLevel.Error).Message.ShouldContain(nameof(ProbeKeyCache));
+        logs.GetSnapshot().First(e => e.Level == LogLevel.Error).Message.ShouldContain(nameof(ProbeKeyCache));
 
         // The next poll offers the change again.
         await WaitUntilAsync(() => service.State.Version > before, TimeSpan.FromSeconds(5));
         logs.Text.ShouldNotContain("lost its database connection");
     }
 
-    private async Task<TestService> StartServiceAsync(ProbeKeyCache cache, FakeTimeProvider? time = null, CapturingLoggerProvider? logs = null, int maxUnconfirmedSeconds = 90,
+    private async Task<TestService> StartServiceAsync(ProbeKeyCache cache, FakeTimeProvider? time = null, FakeLogCollector? logs = null, int maxUnconfirmedSeconds = 90,
         INotificationListener? listener = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development, ApplicationName = "config-test" });
@@ -309,7 +310,7 @@ public sealed partial class ConfigVersionTests(RagDatabaseFixture database) : IA
             ["ConnectionStrings:ragdb"] = database.Connection(Api),
             ["Config:MaxUnconfirmedSeconds"] = maxUnconfirmedSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
-        builder.Logging.ClearProviders().AddProvider(logs ?? new CapturingLoggerProvider());
+        builder.Logging.ClearProviders().AddProvider(new FakeLoggerProvider(logs));
         if (time is not null)
         {
             builder.Services.AddSingleton<TimeProvider>(time);

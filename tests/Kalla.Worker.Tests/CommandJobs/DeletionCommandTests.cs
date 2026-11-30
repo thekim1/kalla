@@ -13,7 +13,7 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// and a job that lost its lease writes nothing.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class DeletionCommandTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class DeletionCommandTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const string Admin = "admin-oid";
 
@@ -27,14 +27,18 @@ public sealed class DeletionCommandTests(RagDatabaseFixture database) : IAsyncLi
 
     private CommandRunner _runner = null!;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
         // After the reset: it disposes the data sources the runner's queue and database use.
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _runner = new CommandRunner(database);
     }
 
-    public ValueTask DisposeAsync() => _runner.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _runner.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task A_confirm_deletes_the_proposed_documents_drops_one_seen_again_and_the_finalizer_recomputes_the_run()

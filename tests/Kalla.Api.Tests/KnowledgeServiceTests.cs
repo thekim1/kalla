@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Answering;
 using Kalla.Answering.Chat;
@@ -418,7 +419,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
     }
 
     /// <summary>The engine's reranker as the knowledge role builds it, on the services' gateway client to <paramref name="gateway"/>.</summary>
-    private static (RerankRouter Reranker, IHost Host, ListLogger<GatewayReranker> Log) GatewayRerankers(WebApplicationFactory<fakegateway::Program> gateway)
+    private static (RerankRouter Reranker, IHost Host, FakeLogger<GatewayReranker> Log) GatewayRerankers(WebApplicationFactory<fakegateway::Program> gateway)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
@@ -428,7 +429,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
         builder.Services.UseGatewayCredentialCeiling();
         var host = builder.Build();
         var clients = host.Services.GetRequiredService<IHttpClientFactory>();
-        var log = new ListLogger<GatewayReranker>(LogLevel.Warning);
+        var log = new FakeLogger<GatewayReranker>(FakeLogs.AtLeast(LogLevel.Warning));
         return (new RerankRouter(new ChatModelReranker(clients), new GatewayReranker(clients, logger: log)), host, log);
     }
 
@@ -468,7 +469,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
             kept.Results.ShouldAllBe(r => r.Scores.RerankScore == null);
         }
 
-        log.Messages.ShouldHaveSingleItem().ShouldContain("HTTP 404");
+        log.Collector.Messages.ShouldHaveSingleItem().ShouldContain("HTTP 404");
     }
 
     [Fact]
@@ -1018,8 +1019,8 @@ public sealed class QueryEmbedderTests(FakeGateway fake) : IClassFixture<FakeGat
     public async Task A_failed_call_says_why_in_the_log_without_the_query()
     {
         // #781: a time-out, like every other failure of the call, used to leave nothing in the log.
-        using var logs = new CapturingLoggerProvider();
-        using var factory = LoggerFactory.Create(l => l.AddProvider(logs));
+        var logs = new FakeLogCollector();
+        using var factory = LoggerFactory.Create(l => l.AddProvider(new FakeLoggerProvider(logs)));
         var hanging = Scripted(_ => throw new TaskCanceledException("the attempt's limit"));
         var (embedder, host) = Build(hanging, logger: factory.CreateLogger<GatewayQueryEmbedder>());
         using var _ = host;
@@ -1028,7 +1029,7 @@ public sealed class QueryEmbedderTests(FakeGateway fake) : IClassFixture<FakeGat
         var failure = await Should.ThrowAsync<QueryEmbeddingUnavailableException>(() => embedder.EmbedAsync(Profile, "bygglov anslutning", null, Ct));
 
         failure.Reason.ShouldBe(RetrievalDegradation.EmbeddingUnavailable);
-        var entry = logs.Entries.Single(e => e.Level == LogLevel.Warning);
+        var entry = logs.GetSnapshot().Single(e => e.Level == LogLevel.Warning);
         entry.Message.ShouldContain("embedding_unavailable");
         entry.Message.ShouldContain("timed out");
         entry.Message.ShouldContain(nameof(TaskCanceledException));

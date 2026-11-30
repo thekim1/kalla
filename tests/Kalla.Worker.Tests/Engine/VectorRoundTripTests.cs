@@ -13,14 +13,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// What is read back is the same floats, bit for bit, including values whose shortest text form needs nine digits.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class VectorRoundTripTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class VectorRoundTripTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     /// <summary>Unit-length-like values plus the awkward ones: subnormal, extremes, negative zero, one ulp apart.</summary>
     private static float[] Vector(int seed)
     {

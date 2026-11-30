@@ -14,14 +14,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// document of the level has the same content.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class DocumentPurgeTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class DocumentPurgeTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public ValueTask InitializeAsync() => new(database.ResetAsync());
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task A_document_removed_from_a_live_source_is_purged_after_its_grace_unless_seen_again()
     {

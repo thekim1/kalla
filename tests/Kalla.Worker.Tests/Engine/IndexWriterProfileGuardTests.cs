@@ -15,14 +15,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// requeued without an attempt, and leaves no set; the embedding cache's put is guarded the same way and writes nothing.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class IndexWriterProfileGuardTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class IndexWriterProfileGuardTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task A_profile_changed_between_embedding_and_the_set_insert_refuses_the_insert_and_an_unchanged_one_writes()
     {

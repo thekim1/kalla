@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Security;
@@ -41,7 +42,7 @@ public sealed class SetupOpenWebUiTests(AdminDatabaseFixture database) : IAsyncL
 
     public async ValueTask DisposeAsync() => await ResetAsync(Admin, completed: true);
 
-    private WebApplicationFactory<Program> Host(FakeProvider provider, CapturingLoggerProvider? logs = null, string environment = "Development",
+    private WebApplicationFactory<Program> Host(FakeProvider provider, FakeLogCollector? logs = null, string environment = "Development",
         params (string Key, string Value)[] settings) =>
         SetupHosts.Host(database.Factory().WithWebHostBuilder(web =>
         {
@@ -202,7 +203,7 @@ public sealed class SetupOpenWebUiTests(AdminDatabaseFixture database) : IAsyncL
     {
         using var provider = new FakeProvider();
         provider.Overrides[TokenPath] = () => TokenError("invalid_grant");
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var host = Host(provider, logs);
         using var session = await SessionAsync(host, Admin);
 
@@ -355,7 +356,7 @@ public sealed class SetupOpenWebUiTests(AdminDatabaseFixture database) : IAsyncL
     public async Task Complete_needs_the_sessions_passed_platform_admin_test_saves_the_values_and_leaves_setup_open()
     {
         using var provider = new FakeProvider();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var host = Host(provider, logs);
         using var session = await SessionAsync(host, Admin);
         async Task<HttpResponseMessage> CompleteAsync(Guid testId, string? providerName = "Chatten") =>

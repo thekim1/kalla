@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
@@ -26,7 +27,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// 10 % of the profile's chunks live. Each test has an embedding profile of its own, so its index and counts are its own.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const int Dimensions = 16;
 
@@ -37,11 +38,9 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
     private NpgsqlDataSource _dataSource = null!;
     private (bool HadRow, string? Retrieval) _settings;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         // The worker role's MAINTAIN on content."Chunks" (data-model §1.2), which the rebuild needs.
         await Sql.ExecuteAsync(database.Connection(null), """GRANT MAINTAIN ON content."Chunks" TO kalla_worker""");
         _writer = new ContentFixtureWriter(database.Connection(RagDatabase.Worker), database.Connection(RagDatabase.Admin));
@@ -51,12 +50,13 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         _settings = (row is not null, row?.Retrieval);
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         await RestoreRetrievalAsync();
         await _writer.DisposeAsync();
         await _dataSource.DisposeAsync();
         await _metrics.DisposeAsync();
+        await base.DisposeAsync();
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         await DocumentsAsync(first, profile, 8);
         await DocumentsAsync(second, profile, 8);
         var assistant = await AssistantAsync([(first.CollectionId, []), (second.CollectionId, [])]);
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
 
         var outcome = await Health(logs).CheckAsync(profile, Dimensions, EveryCollection with { RecallFloor = 1.01 }, Ct);
 
@@ -199,7 +199,7 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         outcome.Before.Scopes.ShouldBe(3, "each collection alone and the assistant's two together");
         outcome.Before.ByScope.Count.ShouldBe(3);
         outcome.Before.Recall.ShouldBe(outcome.Before.ByScope.Min(s => s.Recall));
-        var failing = logs.Entries.Where(e => e.Level == LogLevel.Warning && e.Message.Contains("of the scope", StringComparison.Ordinal)).ToList();
+        var failing = logs.GetSnapshot().Where(e => e.Level == LogLevel.Warning && e.Message.Contains("of the scope", StringComparison.Ordinal)).ToList();
         failing.Count.ShouldBe(6, "three scopes below the floor, before and after the rebuild");
         failing.ShouldContain(e => e.Message.Contains($"assistants {assistant:D}", StringComparison.Ordinal) &&
                                    e.Message.Contains(first.CollectionId.ToString("D"), StringComparison.Ordinal) &&
@@ -490,9 +490,9 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : IAsyncLi
         })
         .Build();
 
-    private HnswIndexHealth Health(CapturingLoggerProvider? logs = null) => new(_dataSource, database.Connection(RagDatabase.Worker),
+    private HnswIndexHealth Health(FakeLogCollector? logs = null) => new(_dataSource, database.Connection(RagDatabase.Worker),
         new HnswIndexMetrics(_metrics.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>()),
-        logs is null ? NullLogger<HnswIndexHealth>.Instance : new LoggerFactory([logs]).CreateLogger<HnswIndexHealth>());
+        logs is null ? NullLogger<HnswIndexHealth>.Instance : new LoggerFactory([new FakeLoggerProvider(logs)]).CreateLogger<HnswIndexHealth>());
 
     private static (int Scopes, int Queries, double? Recall) Numbers(HnswRecall recall) => (recall.Scopes, recall.Queries, recall.Recall);
 

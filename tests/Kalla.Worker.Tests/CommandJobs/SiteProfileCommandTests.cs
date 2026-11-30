@@ -15,20 +15,24 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// documents on that host at that level. Writes commit with the job or not at all.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class SiteProfileCommandTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class SiteProfileCommandTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const string Umea = "www.umea.se";
 
     private CommandRunner _runner = null!;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
         // After the reset: it disposes the data sources the runner's queue and database use.
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _runner = new CommandRunner(database);
     }
 
-    public ValueTask DisposeAsync() => _runner.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _runner.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task The_first_edit_of_a_host_creates_its_profile_and_applies_version_1()

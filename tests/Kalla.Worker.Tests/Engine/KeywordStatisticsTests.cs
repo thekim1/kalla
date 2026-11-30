@@ -16,14 +16,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// on the same data.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class KeywordStatisticsTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class KeywordStatisticsTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     private sealed record Row(string Lexeme, long Ndoc, long ChunkCount, DateTime ComputedAt);
 
     [Fact]

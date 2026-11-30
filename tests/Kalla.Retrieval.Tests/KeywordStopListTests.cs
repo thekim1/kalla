@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain.Retrieval;
 using Kalla.TestKit;
@@ -163,16 +164,16 @@ public sealed class KeywordStopListTests
     {
         // #499, B-25: a refresh that fails (for example on the role's statement timeout) is visible, not silent.
         var index = new FakeIndex { Counts = [new(Profile, CollectionA, 10_000)], LexemeFailure = new TimeoutException("KeywordStatistics") };
-        var logger = new ListLogger<ScopeSizeCache>(LogLevel.Warning);
+        var logger = new FakeLogger<ScopeSizeCache>(FakeLogs.AtLeast(LogLevel.Warning));
         var time = new FakeTimeProvider();
         using var cache = new ScopeSizeCache(index, time, logger: logger);
         (await cache.StopLexemesAsync(OneCollection(), Ct)).ShouldBeEmpty();
-        logger.Messages.ShouldHaveSingleItem().ShouldBe("The search statistics statement KeywordStatistics failed; searches keep none yet");
+        logger.Collector.Messages.ShouldHaveSingleItem().ShouldBe("The search statistics statement KeywordStatistics failed; searches keep none yet");
 
         index.CountsFailure = new TimeoutException("count");
         time.Advance(TimeSpan.FromMinutes(10));
         (await cache.SizeAsync(OneCollection(), Ct)).ScopeChunks.ShouldBe(10_000); // the previous counts are kept
-        logger.Messages.ShouldContain("The search statistics statement CountChunks failed; searches keep the previous ones");
+        logger.Collector.Messages.ShouldContain("The search statistics statement CountChunks failed; searches keep the previous ones");
     }
 
     [Fact]

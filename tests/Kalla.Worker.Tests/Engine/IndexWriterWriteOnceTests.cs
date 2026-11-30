@@ -15,7 +15,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// swapped. A test trigger records every insert and update on <c>content."Chunks"</c> by set.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class IndexWriterWriteOnceTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class IndexWriterWriteOnceTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const string InstallRecorder = """
         CREATE TABLE IF NOT EXISTS public.chunk_writes (set_id uuid, op text);
@@ -32,15 +32,17 @@ public sealed class IndexWriterWriteOnceTests(RagDatabaseFixture database) : IAs
         DROP TABLE IF EXISTS public.chunk_writes;
         """;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         await Sql.ExecuteAsync(database.Connection(null), InstallRecorder);
     }
 
-    public async ValueTask DisposeAsync() => await Sql.ExecuteAsync(database.Connection(null), RemoveRecorder);
+    public override async ValueTask DisposeAsync()
+    {
+        await Sql.ExecuteAsync(database.Connection(null), RemoveRecorder);
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task A_set_of_at_most_1000_chunks_is_written_once_in_the_swap_and_only_the_previous_set_is_updated()

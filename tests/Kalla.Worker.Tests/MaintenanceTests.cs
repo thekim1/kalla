@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Infrastructure.Jobs;
 using Kalla.TestKit;
 using Kalla.Worker.Jobs;
@@ -8,14 +9,8 @@ namespace Kalla.Worker.Tests;
 
 /// <summary><c>Worker:Maintenance</c> (data-model §4.4, §8): run-item partitions and terminal-job cleanup, as <c>kalla_worker</c>.</summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class MaintenanceTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class MaintenanceTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task Terminal_jobs_older_than_7_days_are_deleted_in_batches_and_nothing_else()
     {
@@ -38,7 +33,7 @@ public sealed class MaintenanceTests(RagDatabaseFixture database) : IAsyncLifeti
     [Fact]
     public async Task A_maintenance_run_creates_partitions_and_warns_when_run_items_lag_in_the_default_partition()
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var worker = await WorkerHost.StartAsync(database, logs: logs);
         var runId = Guid.NewGuid();
         // A run item beyond today + 7 days lands in RunItems_default (worker role, through the parent).
@@ -50,9 +45,9 @@ public sealed class MaintenanceTests(RagDatabaseFixture database) : IAsyncLifeti
         {
             await worker.Services.GetRequiredService<MaintenanceService>().RunAsync(Ct);
 
-            logs.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("RunItems_default", StringComparison.Ordinal));
-            logs.Entries.ShouldContain(e => e.Message.StartsWith("Run-item partitions:", StringComparison.Ordinal));
-            logs.Entries.ShouldContain(e => e.Message.StartsWith("Deleted 0 terminal jobs", StringComparison.Ordinal));
+            logs.GetSnapshot().ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("RunItems_default", StringComparison.Ordinal));
+            logs.GetSnapshot().ShouldContain(e => e.Message.StartsWith("Run-item partitions:", StringComparison.Ordinal));
+            logs.GetSnapshot().ShouldContain(e => e.Message.StartsWith("Deleted 0 terminal jobs", StringComparison.Ordinal));
             (await Sql.ScalarAsync<long>(database.Connection(null),
                 """SELECT count(*) FROM pg_inherits WHERE inhparent = 'content."RunItems"'::regclass""")).ShouldBeGreaterThanOrEqualTo(9);
         }

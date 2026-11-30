@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Admin;
 using Kalla.TestKit;
 
@@ -17,7 +18,7 @@ public sealed partial class KeycloakSignInTests
     {
         var connection = keycloak.Database.Connection(RagDatabase.Admin);
         await SetupHosts.ResetAsync(connection, completed: false);
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         try
         {
             await using var factory = SetupHosts.Host(keycloak.Factory(), logs: logs);

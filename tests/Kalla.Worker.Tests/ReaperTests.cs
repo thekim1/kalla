@@ -12,14 +12,9 @@ namespace Kalla.Worker.Tests;
 /// jobs without using an attempt; the third reclaim dead-letters a poison suspect.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ReaperTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class ReaperTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private static readonly TimeSpan InstanceTimeout = TimeSpan.FromSeconds(30);
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task A_job_of_an_instance_silent_for_30_seconds_is_reclaimed_without_using_an_attempt()

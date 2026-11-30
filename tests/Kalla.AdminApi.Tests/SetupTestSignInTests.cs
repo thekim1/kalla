@@ -12,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
@@ -192,7 +193,7 @@ public sealed class SetupTestSignInTests(AdminDatabaseFixture database) : IAsync
 
     public async ValueTask DisposeAsync() => await ResetAsync(Admin, completed: true);
 
-    private WebApplicationFactory<Program> Host(FakeProvider provider, CapturingLoggerProvider? logs = null, string environment = "Development",
+    private WebApplicationFactory<Program> Host(FakeProvider provider, FakeLogCollector? logs = null, string environment = "Development",
         params (string Key, string Value)[] settings) =>
         SetupHosts.Host(database.Factory().WithWebHostBuilder(web =>
         {
@@ -454,7 +455,7 @@ public sealed class SetupTestSignInTests(AdminDatabaseFixture database) : IAsync
     public async Task The_callback_runs_the_sign_in_checks_stores_the_result_once_and_answers_replays_and_forgeries_alike()
     {
         using var provider = new FakeProvider();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var host = Host(provider, logs);
         using var session = await SessionAsync(host, Admin);
         var (testId, query, state) = await StartAsync(session, provider);
@@ -778,7 +779,7 @@ public sealed class SetupTestSignInTests(AdminDatabaseFixture database) : IAsync
     public async Task Complete_saves_only_the_sessions_latest_passed_test_of_a_platform_admin_with_the_same_values()
     {
         using var provider = new FakeProvider();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var host = Host(provider, logs);
         using var session = await SessionAsync(host, Admin);
         using var other = await SessionAsync(host, Admin);

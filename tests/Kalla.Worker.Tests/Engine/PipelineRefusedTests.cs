@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Security;
 using Kalla.Pipelines.Definitions;
-using Kalla.TestKit;
 using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Engine;
@@ -14,7 +14,7 @@ namespace Kalla.Worker.Tests.Engine;
 [Collection(RagDatabaseGroup2.Name)]
 public sealed class PipelineRefusedTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private readonly CapturingLoggerProvider _logs = new();
+    private readonly FakeLogCollector _logs = new();
 
     [Fact]
     public async Task A_sync_of_an_invalid_published_version_fails_without_a_run_and_logs_event_5105_once()
@@ -32,11 +32,11 @@ public sealed class PipelineRefusedTests(RagDatabaseFixture database, FakeGatewa
             (await Sql.JobAsync(database.Connection(null), job)).LastError.ShouldBe(PipelineValidationCodes.TemplateUnknown);
             (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."Runs" WHERE "SourceId" = $1""", seed.SourceId))
                 .ShouldBe(0, "a refused version opens no run");
-            var events = _logs.Entries
-                .Where(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5105 && e.Message.Contains(version.ToString(), StringComparison.Ordinal))
+            var events = _logs.GetSnapshot()
+                .Where(e => e.Category == SecurityEvents.Category && e.Id.Id == 5105 && e.Message.Contains(version.ToString(), StringComparison.Ordinal))
                 .ToList();
             events.Count.ShouldBe(1);
-            events[0].EventId.Name.ShouldBe("rag.pipeline.refused");
+            events[0].Id.Name.ShouldBe("rag.pipeline.refused");
             events[0].Level.ShouldBe(LogLevel.Warning);
             events[0].Message.ShouldContain(seed.PipelineId.ToString());
             events[0].Message.ShouldContain(PipelineValidationCodes.TemplateUnknown);

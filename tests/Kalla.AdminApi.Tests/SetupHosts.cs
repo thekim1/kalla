@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
 
@@ -42,7 +43,7 @@ internal static class SetupHosts
     /// <paramref name="factory"/> without a deployment sign-in (so setup is not completed by the deployment), with <see cref="Secret"/>,
     /// <paramref name="settings"/> after them, and the given output, log capture and clock.
     /// </summary>
-    public static WebApplicationFactory<Program> Host(WebApplicationFactory<Program> factory, SetupOutput? output = null, CapturingLoggerProvider? logs = null,
+    public static WebApplicationFactory<Program> Host(WebApplicationFactory<Program> factory, SetupOutput? output = null, FakeLogCollector? logs = null,
         TimeProvider? time = null, params (string Key, string Value)[] settings) =>
         factory.WithWebHostBuilder(web =>
         {
@@ -59,7 +60,7 @@ internal static class SetupHosts
                 services.AddSingleton(new SetupConsole((output ?? new SetupOutput()).Writer));
                 if (logs is not null)
                 {
-                    services.AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
+                    services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
                 }
 
                 if (time is not null)
@@ -123,8 +124,8 @@ internal static class SetupHosts
     }
 
     /// <summary>The security events of <paramref name="logs"/> with <paramref name="id"/>.</summary>
-    public static IReadOnlyList<LogEntry> Events(CapturingLoggerProvider logs, int id) =>
-        [.. logs.Entries.Where(e => e.Category == Kalla.Infrastructure.Security.SecurityEvents.Category && e.EventId.Id == id)];
+    public static IReadOnlyList<FakeLogRecord> Events(FakeLogCollector logs, int id) =>
+        [.. logs.GetSnapshot().Where(e => e.Category == Kalla.Infrastructure.Security.SecurityEvents.Category && e.Id.Id == id)];
 
     /// <summary>Every form of <paramref name="code"/> that could leak: grouped, plain, lower case.</summary>
     public static IEnumerable<string> Forms(string code) => [code, code.Replace("-", "", StringComparison.Ordinal), code.ToLowerInvariant()];
