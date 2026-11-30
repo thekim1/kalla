@@ -56,6 +56,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<SiteProfile> SiteProfiles => Set<SiteProfile>();
     public DbSet<SiteProfileVersion> SiteProfileVersions => Set<SiteProfileVersion>();
     public DbSet<CrawlFrontierEntry> CrawlFrontier => Set<CrawlFrontierEntry>();
+    public DbSet<CrawlClaim> CrawlClaims => Set<CrawlClaim>();
     public DbSet<CrawlRun> CrawlRuns => Set<CrawlRun>();
     public DbSet<ConnectorCheckpoint> ConnectorCheckpoints => Set<ConnectorCheckpoint>();
     public DbSet<Upload> Uploads => Set<Upload>();
