@@ -23,7 +23,7 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
 [Trait(TestCategory.Name, Category)]
-public sealed class EvaluationSmokeTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EvaluationSmokeTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     /// <summary>The trait value <c>verify.yml</c> filters on.</summary>
     public const string Category = "EvaluationSmoke";

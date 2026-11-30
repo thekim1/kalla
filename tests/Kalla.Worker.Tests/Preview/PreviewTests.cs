@@ -30,7 +30,7 @@ namespace Kalla.Worker.Tests.Preview;
 /// documents are refused; a URL-list preflight reports a robots-disallowed and an egress-blocked URL with their reasons.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class PreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

@@ -21,7 +21,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// worker's rule cache), and after a <c>disable-parse-rule</c> job the document is back on its built-in parse key.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class ParseRuleCommandEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ParseRuleCommandEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

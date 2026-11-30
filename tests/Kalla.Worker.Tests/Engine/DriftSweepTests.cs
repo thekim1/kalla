@@ -15,7 +15,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// wanted key is swapped back with no job, as a <c>reprocess</c> run does (§12.3, §14 rule 1).
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class DriftSweepTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

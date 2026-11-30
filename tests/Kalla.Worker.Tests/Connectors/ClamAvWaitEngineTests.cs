@@ -18,7 +18,7 @@ namespace Kalla.Worker.Tests.Connectors;
 /// clock), and after 24 h it ends <c>failed</c> <c>clamav.unavailable</c>, counted in the run, which ends degraded.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class ClamAvWaitEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ClamAvWaitEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

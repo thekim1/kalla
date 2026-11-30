@@ -34,7 +34,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// (<c>scripts/dev/test_seed_url_list.py</c>).
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class DevSeedScriptTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class DevSeedScriptTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private const string ProfileName = "engine-test-embedding";
     private const string KeyPepper = "dev-seed-test-pepper-0123456789abcdef";

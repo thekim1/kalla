@@ -24,8 +24,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// so a later re-processing without a request dates its chunks the same way.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway)
-    : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly DateTimeOffset LastModified = new(2026, 3, 1, 8, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Lastmod = new(2026, 1, 15, 0, 0, 0, TimeSpan.Zero);

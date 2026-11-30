@@ -3,8 +3,14 @@ using Kalla.TestKit;
 
 namespace Kalla.IntegrationTests;
 
-/// <summary>One ragdb with the production roles for every test class of the collection.</summary>
-public sealed class RagDatabaseFixture : RagDatabase, IAsyncLifetime;
+/// <summary>
+/// One ragdb with the production roles for every test class of the collection, and the one container of the classes that
+/// need a database of their own (<c>new RagDatabase(container)</c>, <see cref="FreshRagDatabaseFixture"/>).
+/// </summary>
+public sealed class RagDatabaseFixture() : RagDatabase(templates: true), IAsyncLifetime;
+
+/// <summary>A migrated database of the test class's own on the collection's container, for a class that looks at whole tables.</summary>
+public sealed class FreshRagDatabaseFixture(RagDatabaseFixture container) : RagDatabase(container), IAsyncLifetime;
 
 [CollectionDefinition(Name)]
 public sealed class RagDatabaseGroup : ICollectionFixture<RagDatabaseFixture>

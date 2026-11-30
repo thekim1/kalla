@@ -21,7 +21,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// fails the document with <c>gateway.delegation_not_applied</c>, logs event 5011 and stores no vector.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

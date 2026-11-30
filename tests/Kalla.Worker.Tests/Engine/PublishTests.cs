@@ -22,7 +22,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// caches); each finished publish or rollback run enqueues one <c>eval</c> <c>publish-report</c>.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     // The eval class stays off, so the publish reports stay queued where the tests can count them.
     private static readonly Dictionary<string, string?> NoEval = new() { ["Worker:Classes"] = "preview,command,sync,fetch,parse,embed" };

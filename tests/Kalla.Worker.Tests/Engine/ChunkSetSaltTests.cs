@@ -23,7 +23,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// later normal runs of the unchanged content keep it. Page texts and paths carry the test's marker.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

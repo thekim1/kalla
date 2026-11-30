@@ -9,16 +9,18 @@ namespace Kalla.IntegrationTests;
 /// #168: the AppHost's Postgres runs no init.sql, so the migrator, as the dev superuser (no roles path), creates the
 /// <c>vector</c> extension itself before the migrations need it.
 /// </summary>
-public sealed class DevMigrationTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class DevMigrationTests(RagDatabaseFixture container)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task The_dev_migrator_creates_the_vector_extension_on_a_bare_database()
     {
-        await using var postgres = TestPostgres.Builder().WithDatabase("ragdb").Build();
-        await postgres.StartAsync(Ct);
-        var connection = postgres.GetConnectionString();
+        // A bare database on the collection's container, as the AppHost's Postgres makes ragdb: from template1, without init.sql.
+        var name = "bare_" + Guid.NewGuid().ToString("N");
+        await Sql.ExecuteAsync(container.Connection(null), $"CREATE DATABASE {name}");
+        var connection = new NpgsqlConnectionStringBuilder(container.Connection(null, pooling: false)) { Database = name }.ConnectionString;
         await using (var bare = new NpgsqlConnection(connection))
         {
             await bare.OpenAsync(Ct);

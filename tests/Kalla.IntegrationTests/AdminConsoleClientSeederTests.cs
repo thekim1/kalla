@@ -13,7 +13,8 @@ namespace Kalla.IntegrationTests;
 /// internal client, as P2's <c>rag-internal</c>, stands beside it), and takes over an <c>admin-console</c> made by hand, revoking its
 /// keys. Its own database: the managed rows are unique per kind and name.
 /// </summary>
-public sealed class AdminConsoleClientSeederTests(RagDatabaseFixture database) : IClassFixture<RagDatabaseFixture>
+[Collection(RagDatabaseGroup.Name)]
+public sealed class AdminConsoleClientSeederTests(FreshRagDatabaseFixture database) : IClassFixture<FreshRagDatabaseFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

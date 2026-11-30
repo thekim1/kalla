@@ -14,7 +14,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// goes through the output cache to the embed job, so the values survive its serialization.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ChunkContentKindEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ChunkContentKindEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-content-kind-");
     private readonly string _marker = Guid.NewGuid().ToString("N");

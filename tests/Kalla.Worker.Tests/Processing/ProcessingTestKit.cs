@@ -24,6 +24,8 @@ using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Processing.Persistence;
 using Kalla.Worker.Processing.Pii;
 
+[assembly: AssemblyFixture(typeof(Kalla.Worker.Tests.Processing.FakeGatewayFactory))]
+
 namespace Kalla.Worker.Tests.Processing;
 
 /// <summary>Paths of the repository's fixtures.</summary>
@@ -446,14 +448,37 @@ public sealed class InMemoryProfiles(params EmbeddingProfileRecord[] profiles) :
         Task.FromResult<IReadOnlyList<EmbeddingProfileRecord>>([.. Profiles.Where(p => p.State == "active")]);
 }
 
-/// <summary>The FakeGateway in process with the per-level dev keys (as <c>Kalla.Api.Tests</c>' factory).</summary>
-public sealed class FakeGatewayFactory : WebApplicationFactory<fakegateway::Program>
+/// <summary>
+/// The FakeGateway in process with the per-level dev keys (as <c>Kalla.Api.Tests</c>' factory), one host for the whole
+/// assembly (an assembly fixture). Sharing it is safe: its only state is the served requests and the chat scripts' cycle
+/// counters; the tests read the requests by their own run id (<see cref="TestGatewayKeys.Served"/>), and it has no
+/// scripts. A test that needs other settings derives its own host with <see cref="WithWebHostBuilder"/>.
+/// </summary>
+public sealed class FakeGatewayFactory : WebApplicationFactory<fakegateway::Program>, IAsyncLifetime
 {
     public const string OnPremKey = "fake-onprem-key-0123456789";
     public const string EuKey = "fake-eu-key-0123456789";
 
     /// <summary>The worker's credential key (identity design §4.7): every ceiling up to <c>Eu</c>.</summary>
     public const string WorkerCredentialKey = "fake-worker-credential-key-0123456789";
+
+    private readonly Lock _derive = new();
+
+    /// <summary>Starts the host before the first test: the base factory's lazy start is not thread-safe, and collections run in parallel.</summary>
+    public ValueTask InitializeAsync()
+    {
+        StartServer();
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>A host of its own with more settings; one at a time, as the base factory's list of derived factories is not thread-safe.</summary>
+    public new WebApplicationFactory<fakegateway::Program> WithWebHostBuilder(Action<IWebHostBuilder> configuration)
+    {
+        lock (_derive)
+        {
+            return base.WithWebHostBuilder(configuration);
+        }
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

@@ -20,7 +20,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// (at least half of them degrade the run, <c>render.mostly_empty</c>), and a refused <c>readySelector</c> fails its item at once.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class RenderEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly Dictionary<string, string?> Renderer = new()
     {

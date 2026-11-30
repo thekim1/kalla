@@ -16,7 +16,7 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// refused.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class ReprocessDocumentCommandTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ReprocessDocumentCommandTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

@@ -14,7 +14,8 @@ namespace Kalla.IntegrationTests;
 /// that already holds the key; under another name it replaces the managed one. Its own database: the managed rows are unique per
 /// kind and name.
 /// </summary>
-public sealed class OpenWebUiClientSeederTests(RagDatabaseFixture database) : IClassFixture<RagDatabaseFixture>
+[Collection(RagDatabaseGroup.Name)]
+public sealed class OpenWebUiClientSeederTests(FreshRagDatabaseFixture database) : IClassFixture<FreshRagDatabaseFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly KeyHasher Hasher = new(System.Text.Encoding.UTF8.GetBytes(new string('p', 32)));

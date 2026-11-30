@@ -12,7 +12,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// event 5105 <c>rag.pipeline.refused</c>, once, with the pipeline and version ids and the reason.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PipelineRefusedTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class PipelineRefusedTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-refused-");
     private readonly CapturingLoggerProvider _logs = new();

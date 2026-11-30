@@ -4,14 +4,15 @@ using Kalla.TestKit;
 namespace Kalla.IntegrationTests;
 
 /// <summary>Knowledge design §6.4: an interrupted HNSW rebuild's invalid <c>_ccnew</c> index is dropped by the next migration run.</summary>
-public sealed class InvalidRebuildIndexTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class InvalidRebuildIndexTests(RagDatabaseFixture container)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task A_migration_run_drops_an_invalid_rebuild_index_and_keeps_valid_ones()
     {
-        await using var database = new RagDatabase();
+        await using var database = new RagDatabase(container);
         await database.InitializeAsync();
         await Sql.ExecuteAsync(database.Connection(null), """
             CREATE INDEX "IX_Chunks_Embedding_00000000000000000000000000000001_ccnew" ON content."Chunks" ("Id");

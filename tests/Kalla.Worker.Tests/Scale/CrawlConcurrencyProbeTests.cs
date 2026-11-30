@@ -177,7 +177,7 @@ internal sealed record ProbeResult(
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
 [Trait(TestCategory.Name, Category)]
-public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>
+public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, FakeGatewayFactory gateway)
 {
     public const string Category = "Scale";
 

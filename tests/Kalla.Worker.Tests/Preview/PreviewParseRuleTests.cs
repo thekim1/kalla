@@ -25,7 +25,7 @@ namespace Kalla.Worker.Tests.Preview;
 /// under the built-in key.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PreviewParseRuleTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class PreviewParseRuleTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
