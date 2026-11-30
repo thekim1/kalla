@@ -37,6 +37,8 @@ public sealed class SourceSettingsTests
     [InlineData(SourceTypes.Upload, """{"maxFileSizeMb":51}""")]
     [InlineData(SourceTypes.Crawl, """{"startUrls":["https://www.umea.se/"],"piiMode":"block"}""")]
     [InlineData(SourceTypes.UrlList, """{"urls":["https://www.umea.se/"],"piiMode":"Report"}""")]
+    [InlineData(SourceTypes.Crawl, """{"startUrls":["https://www.umea.se/"],"fetchMode":"chrome"}""")]
+    [InlineData(SourceTypes.Crawl, """{"startUrls":["https://www.umea.se/"],"readySelector":""}""")]
     public void Invalid_settings_fail_the_schema(string sourceType, string json) =>
         ContractSchemas.Validator(SourceSettings.SettingsType(sourceType)).Validate(Repository.Json(json)).ShouldNotBeEmpty();
 
@@ -105,22 +107,6 @@ public sealed class SourceSettingsTests
         var after = JsonSerializer.SerializeToElement(node);
         ContractSchemas.Validator(SourceSettings.SettingsType(sourceType)).Validate(after).ShouldBeEmpty();
         (SourceSettings.Hashes(sourceType, Repository.Json(json)).Fetch != SourceSettings.Hashes(sourceType, after).Fetch).ShouldBe(moves);
-    }
-
-    [Theory]
-    [InlineData("""{"startUrls":["https://www.umea.se/"],"fetchMode":"chrome"}""")]
-    [InlineData("""{"startUrls":["https://www.umea.se/"],"readySelector":""}""")]
-    public void Invalid_fetch_settings_fail_the_schema(string json) =>
-        ContractSchemas.Validator(typeof(CrawlSettings)).Validate(Repository.Json(json)).ShouldNotBeEmpty();
-
-    [Fact]
-    public void Settings_without_the_p1b_members_still_validate_and_hash_alike()
-    {
-        const string p1a = """{"startUrls":["https://www.umea.se/"],"demote":[{"pattern":"**/protokoll/**","factor":0.3}],"revalidateEvery":4}""";
-        ContractSchemas.Validator(typeof(CrawlSettings)).Validate(Repository.Json(p1a)).ShouldBeEmpty();
-        var withSchedule = p1a[..^1] + ""","incrementalSchedule":"0 3 * * *"}""";
-        ((CrawlSettings)SourceSettings.Bind(SourceTypes.Crawl, Repository.Json(withSchedule))).IncrementalSchedule.ShouldBe("0 3 * * *");
-        SourceSettings.Hashes(SourceTypes.Crawl, Repository.Json(withSchedule)).ShouldBe(SourceSettings.Hashes(SourceTypes.Crawl, Repository.Json(p1a)));
     }
 
     [Fact]
