@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalla:schema:ume-tariff:1",
+  "title": "ume-tariff/1",
+  "description": "A municipal tariff for kalla-mcp-kommun's fee calculator (tools design §8.5). One file per area under Data/tariffs. Amounts in whole kronor, excluding VAT; brackets are half-open [from, to).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "area", "valid_from", "sample_data", "source", "fee_types"],
+  "properties": {
+    "schema": { "const": "ume-tariff/1" },
+    "area": { "$ref": "#/$defs/id" },
+    "valid_from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "format": "date" },
+    "sample_data": { "type": "boolean" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "url"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "url": { "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 500 }
+      }
+    },
+    "fee_types": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "unit", "min_quantity", "max_quantity", "brackets"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "$ref": "#/$defs/text" },
+          "unit": { "enum": ["m2", "st", "m", "timme"] },
+          "min_quantity": { "type": "number", "minimum": 0 },
+          "max_quantity": { "type": "number", "exclusiveMinimum": 0 },
+          "brackets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from", "to", "amount"],
+              "properties": {
+                "from": { "type": "number", "minimum": 0 },
+                "to": { "type": "number", "exclusiveMinimum": 0 },
+                "amount": { "$ref": "#/$defs/amount" }
+              }
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "amount"],
+              "properties": {
+                "id": { "$ref": "#/$defs/id" },
+                "name": { "$ref": "#/$defs/text" },
+                "amount": { "$ref": "#/$defs/amount" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 80 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "amount": { "type": "integer", "minimum": 0, "maximum": 100000000 }
+  }
+}

@@ -241,7 +241,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-85, B-88.
 - **Read:** tools §6.1–§6.6, §6.8–§6.10, §11.1, §11.2; chat §4.1, §6.3, §7.2, §8, §9.
 
-### [ ] B-93 `kalla-mcp-kommun` with the mock fee calculator (tools §8.1, §8.5)
+### [x] B-93 `kalla-mcp-kommun` with the mock fee calculator (tools §8.1, §8.5)
 - **Do:** the project `src/Kalla.Mcp.Kommun` with `tests/Kalla.Mcp.Kommun.Tests` (tools §8.1: an ordinary project of
   this repository, in `Kalla.slnx` and the AppHost, built and tested by `verify.yml`, released with Källa, no workflow
   of its own), following the template's conventions: `MapMcp("/mcp")` stateless; JWT for this server only, app-only,
