@@ -20,7 +20,7 @@ namespace Kalla.AdminApi.Tests;
 /// the save tests first and stores the new canary, a used profile changes only its ceiling, and <b>Test</b> reports the
 /// gateway's refusal, the residency and the dimension count against the FakeGateway.
 /// </summary>
-public sealed class EmbeddingProfileEndpointsTests(GatewayClientFixture database) : IClassFixture<GatewayClientFixture>
+public sealed class EmbeddingProfileEndpointsTests(GatewayModelSyncFixture database) : IClassFixture<GatewayModelSyncFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
