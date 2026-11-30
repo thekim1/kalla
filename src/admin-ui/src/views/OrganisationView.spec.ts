@@ -1,18 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser, department } from '@/test/fixtures'
+import { department } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import { PLATFORM } from '@/utils/labels'
 import OrganisationView from './OrganisationView.vue'
 
 describe('Organisation: synced departments (P0 checklist #11)', () => {
   it('lists the synced departments with their teams', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser()
-    auth.status = 'authenticated'
+    signedInAs('rag-viewer')
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([
       department({ name: 'Kommunledningskontoret', costCenterCode: '1000', teams: [{ id: 't', name: 'Digitalisering & AI', code: 'digitalisering-ai', isActive: true }] }),
       department({ name: 'Gammal förvaltning', costCenterCode: '9000', isActive: false, teams: [] }),
@@ -32,10 +28,7 @@ describe('Organisation: synced departments (P0 checklist #11)', () => {
   })
 
   it('lets a platform admin sync now and says what changed', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-platform-admin'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-platform-admin')
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([department()])
     vi.spyOn(api.organisation, 'syncStatus').mockResolvedValue({
       enabled: true, lastRunAt: '2026-10-30T12:00:00Z', lastSuccessAt: '2026-10-30T12:00:00Z', consecutiveFailures: 0, lastError: null, lastResult: null, gateway: null, degraded: null, adminUrl: null,
@@ -51,10 +44,7 @@ describe('Organisation: synced departments (P0 checklist #11)', () => {
   })
 
   it('shows each department\'s member groups and how its knowledge bases are shared (admin design §5.10)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser()
-    auth.status = 'authenticated'
+    signedInAs('rag-viewer')
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([
       department({ name: 'Kommunledningskontoret', memberGroups: ['Kommunstyrelsen', 'KLK-alla'], sharing: { department: 2, selected: 1, municipality: 3, sharedWithDepartments: 4 } }),
       department({ name: 'Fritid', memberGroups: [] }),
@@ -84,10 +74,7 @@ describe('Organisation: synced departments (P0 checklist #11)', () => {
     for (const [adminUrl, href] of [
       ['https://gateway-admin.example.invalid/', 'https://gateway-admin.example.invalid/organisation'], ['javascript:alert(1)', null], [null, null],
     ] as const) {
-      setActivePinia(createPinia())
-      const auth = useAuthStore()
-      auth.user = bffUser({ roles: ['rag-platform-admin'] })
-      auth.status = 'authenticated'
+      signedInAs('rag-platform-admin')
       vi.spyOn(api.organisation, 'departments').mockResolvedValue([department()])
       vi.spyOn(api.organisation, 'syncStatus').mockResolvedValue(status(adminUrl))
       const wrapper = mount(OrganisationView)

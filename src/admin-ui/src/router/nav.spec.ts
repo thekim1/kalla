@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
-import { createPinia, setActivePinia } from 'pinia'
 import { ROLES } from '@/api/types'
 import { ragRoles, useAuthStore } from '@/stores/auth'
 import { createAppRouter, routes } from '.'
@@ -50,7 +49,6 @@ describe('search', () => {
   })
 
   it('opens the old addresses of the Platform objects pages where their content went', async () => {
-    setActivePinia(createPinia())
     const router = createAppRouter(createMemoryHistory())
     const auth = useAuthStore()
     auth.user = { name: 'P', email: 'p@example.se', roles: ['rag-platform-admin'] } as never
@@ -84,7 +82,6 @@ describe('search', () => {
 
   it('shows each role its groups in that order, without an empty group (B-81)', () => {
     const groupsFor = (roles: string[]) => {
-      setActivePinia(createPinia())
       const auth = useAuthStore()
       auth.user = { isAuthenticated: true, name: 'A', email: null, roles, departmentCodes: [], departmentSources: [], sessionExpiresAt: null, signIn: { configured: true }, setup: { open: false }, openWebUi: { enabled: true } }
       auth.status = 'authenticated'
@@ -108,7 +105,6 @@ describe('search', () => {
 
 describe('the phone\'s bottom menu (admin design §5.2; B-74)', () => {
   const signIn = (roles: string[]) => {
-    setActivePinia(createPinia())
     const auth = useAuthStore()
     auth.user = { isAuthenticated: true, name: 'A', email: null, roles, departmentCodes: [], departmentSources: [], sessionExpiresAt: null, signIn: { configured: true }, setup: { open: false }, openWebUi: { enabled: true } }
     auth.status = 'authenticated'
@@ -149,7 +145,6 @@ describe('roles', () => {
   })
 
   it('opens the pages to any rag-* role and nothing to a user without one', () => {
-    setActivePinia(createPinia())
     const auth = useAuthStore()
     auth.user = { isAuthenticated: true, name: 'A', email: null, roles: ['rag-viewer'], departmentCodes: [], departmentSources: [], sessionExpiresAt: null, signIn: { configured: true }, setup: { open: false }, openWebUi: { enabled: true } }
     auth.status = 'authenticated'
@@ -165,7 +160,6 @@ describe('roles', () => {
 
 describe('Costs (admin design §3.3, §8.6; B-41)', () => {
   function signIn(roles: string[]) {
-    setActivePinia(createPinia())
     const auth = useAuthStore()
     auth.user = { isAuthenticated: true, name: 'A', email: null, roles, departmentCodes: [], departmentSources: [], sessionExpiresAt: null, signIn: { configured: true }, setup: { open: false }, openWebUi: { enabled: true } }
     auth.status = 'authenticated'

@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { AnswerEvaluation, AnswerRunSummary } from '@/api/types'
 import { ANSWER_EVALUATION as L } from '@/utils/labels'
@@ -23,11 +22,6 @@ async function open(value: AnswerEvaluation) {
 }
 
 describe('the Quality tab\'s answer evaluation (admin design §5.5.4, B-58)', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    setActivePinia(createPinia())
-  })
-
   it('shows the last run\'s figures beside the run before, its counts and the live uncited rate', async () => {
     const wrapper = await open(evaluation())
     expect(api.assistantTests.answerEvaluation).toHaveBeenCalledWith('a1')

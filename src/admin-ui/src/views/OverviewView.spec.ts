@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { api } from '@/api'
 import type { AttentionItem, CollectionSetup, Overview } from '@/api/types'
-import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { bffUser } from '@/test/fixtures'
@@ -40,7 +39,6 @@ function setupOf(overrides: Partial<CollectionSetup>): CollectionSetup {
 const LinkStub = { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' }
 
 function signIn(overrides: Parameters<typeof bffUser>[0]) {
-  setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = bffUser(overrides)
   auth.status = 'authenticated'

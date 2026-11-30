@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { ContentGapReport, ContentGapRow } from '@/api/types'
 import { CONTENT_GAPS as L, COSTS } from '@/utils/labels'
@@ -36,11 +35,6 @@ function rows(wrapper: Awaited<ReturnType<typeof open>>): string[] {
 }
 
 describe('the Content gaps card (admin design §8.7, B-62)', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    setActivePinia(createPinia())
-  })
-
   it('shows the share line and the nearest documents most first: a link, no hit, a deleted one and one it may not open', async () => {
     const wrapper = await open(report([
       row({ notFound: 4, answeredGeneral: 1 }),

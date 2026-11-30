@@ -1,5 +1,6 @@
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 import { enableAutoUnmount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 
 // jsdom lacks a few browser APIs used by the app.
 if (!window.matchMedia) {
@@ -40,6 +41,9 @@ if (!Element.prototype.hasPointerCapture) {
 // Unmount every wrapper before the body is emptied: a component left mounted would otherwise keep patching into nodes
 // that are gone (a teleport's anchors in the body, for one).
 enableAutoUnmount(afterEach)
+
+// Every test starts with a fresh Pinia, so no store state carries over from an earlier test.
+beforeEach(() => setActivePinia(createPinia()))
 
 afterEach(() => {
   document.body.innerHTML = ''

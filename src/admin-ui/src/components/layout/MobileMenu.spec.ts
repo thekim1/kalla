@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { NavGroup } from '@/router/nav'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import MobileMenu from './MobileMenu.vue'
 
 const groups: NavGroup[] = [
@@ -14,10 +12,7 @@ const groups: NavGroup[] = [
 
 describe('The phone Menu sheet (admin design §5.2)', () => {
   it('lets Home stand alone: its group heading is for assistive technology only, the others show', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: {} }, { path: '/collections', name: 'collections', component: {} }] })
     await router.push('/')
     const wrapper = mount(MobileMenu, {

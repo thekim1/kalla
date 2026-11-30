@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import { ERROR_MESSAGES } from '@/utils/messages'
@@ -30,7 +29,6 @@ function open(props: Partial<InstanceType<typeof PublishDraftDialog>['$props']> 
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
   vi.spyOn(api.assistants, 'diff').mockResolvedValue(diff)

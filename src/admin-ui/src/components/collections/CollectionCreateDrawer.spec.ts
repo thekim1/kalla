@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
@@ -10,7 +9,6 @@ import CollectionCreateDrawer from './CollectionCreateDrawer.vue'
 
 describe('Create knowledge base (admin design §5.4 step 2)', () => {
   it('asks who may read the content, with no level preselected, and creates the collection', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser()
     const create = vi.spyOn(api.collections, 'create').mockResolvedValue(collection())
     const wrapper = mount(CollectionCreateDrawer, {
@@ -79,7 +77,6 @@ describe('Create knowledge base (admin design §5.4 step 2)', () => {
   }
 
   it('creates the knowledge base and its upload source named Files in one submit (§5.5.7)', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser()
     vi.spyOn(api.collections, 'create').mockResolvedValue(collection({ id: 'c7', classification: 'public' }))
     const addSource = vi.spyOn(api.collections, 'addSource').mockResolvedValue({ id: 's7' } as never)
@@ -93,7 +90,6 @@ describe('Create knowledge base (admin design §5.4 step 2)', () => {
   })
 
   it('still reports the knowledge base as created when its upload source fails', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser()
     vi.spyOn(api.collections, 'create').mockResolvedValue(collection({ id: 'c8', classification: 'internal' }))
     const failure = new ApiError(500, 'POST', { code: 'internal' })
@@ -107,7 +103,6 @@ describe('Create knowledge base (admin design §5.4 step 2)', () => {
   })
 
   it('asks in the order of the decision, the contact pre-filled and folded into one line until Change (§5.12, Drawers)', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser({ name: 'Anna Andersson', email: 'anna@umea.se' })
     const wrapper = mount(CollectionCreateDrawer, {
       props: { open: false, departments: [department({ id: 'd1', name: 'Stadsbyggnad' })] },

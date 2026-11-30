@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { Assistant, AttentionItem } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import { ATTENTION } from '@/utils/labels'
 import { attentionLink } from './attention'
 import NeedsAttention from './NeedsAttention.vue'
@@ -16,10 +14,7 @@ const unused: AttentionItem = {
 }
 
 function setup(roles: string[]) {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
+  signedInAs(...roles)
   vi.spyOn(api.assistants, 'get').mockResolvedValue({ id: 'a1', version: '42' } as Assistant)
   return mount(NeedsAttention, { props: { items: [unused] }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
 }
@@ -85,7 +80,6 @@ describe('the backup items (admin design §5.5.1, #1134)', () => {
   })
 
   it('shows the times as a date and time', () => {
-    setActivePinia(createPinia())
     const wrapper = mount(NeedsAttention, {
       props: { items: [backup('backup_status_stale', { statusAt: '2026-11-29T11:50:00Z' }), backup('backup_old', { newestAt: '2026-11-28T09:59:00Z', hours: '26' })] },
       global: { stubs: { RouterLink: RouterLinkStub } },

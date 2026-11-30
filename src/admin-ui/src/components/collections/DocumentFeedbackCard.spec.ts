@@ -1,10 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { DocumentFeedbackReport, DocumentFeedbackRow } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import { COSTS, DOCUMENT_FEEDBACK as L } from '@/utils/labels'
 import { DOCUMENT_FEEDBACK_MESSAGES } from '@/utils/messages'
 import DocumentFeedbackCard from './DocumentFeedbackCard.vue'
@@ -18,9 +16,7 @@ function report(documents: DocumentFeedbackRow[]): DocumentFeedbackReport {
 }
 
 async function open(value: DocumentFeedbackReport, roles = ['rag-department-admin']) {
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
+  signedInAs(...roles)
   vi.spyOn(api.documentFeedback, 'collection').mockResolvedValue(value)
   const wrapper = mount(DocumentFeedbackCard, { props: { collectionId: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
   await flushPromises()
@@ -32,11 +28,6 @@ function rows(wrapper: Awaited<ReturnType<typeof open>>): string[] {
 }
 
 describe('the Feedback on documents card (admin design §8.8, B-66)', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    setActivePinia(createPinia())
-  })
-
   it('says what a count means and lists the documents most downvoted first, each linked with Show the ratings', async () => {
     const wrapper = await open(report([row({}), row({ documentId: 'd2', title: null, deleted: true, thumbsDown: 1, thumbsUp: 0 })]))
     expect(api.documentFeedback.collection).toHaveBeenCalledWith('c1', expect.objectContaining({ from: expect.any(String), to: expect.any(String) }))

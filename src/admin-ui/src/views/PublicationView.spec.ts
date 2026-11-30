@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { EvaluationRun, Pipeline, Publication, RunSummary, Source } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import PublicationView from './PublicationView.vue'
 
 const definition = { schema: 1, template: 'website', templateVersion: 1, params: {} }
@@ -31,20 +29,13 @@ const evalRun = (id: string, recall: number, compared: string | null, startedAt:
   candidate: false, thresholdProposal: null, startedAt, finishedAt: startedAt, documentGone: null,
 })
 
-function signIn(roles: string[]) {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
-}
-
 const confirmButton = (label: string) => [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label).at(-1)!
 
 afterEach(() => vi.restoreAllMocks())
 
 describe('Publication (admin design §6.6, §6.7)', () => {
   it('shows the plan and confirms it with the pipeline version; then follows the re-processing', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     const get = vi.spyOn(api.publications, 'get').mockResolvedValue(publication)
     vi.spyOn(api.pipelines, 'get').mockResolvedValue(pipeline('draft', null))
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
@@ -75,7 +66,7 @@ describe('Publication (admin design §6.6, §6.7)', () => {
   })
 
   it('shows the evaluation report after the re-processing and rolls back to the version published before', async () => {
-    signIn(['rag-pipeline-editor'])
+    signedInAs('rag-pipeline-editor')
     vi.spyOn(api.publications, 'get').mockResolvedValue({ ...publication, published: true, draftState: 'published' })
     vi.spyOn(api.pipelines, 'get').mockResolvedValue(pipeline('published', '2026-11-02T08:00:00Z'))
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
@@ -103,7 +94,7 @@ describe('Publication (admin design §6.6, §6.7)', () => {
   })
 
   it('says when a newer plan has replaced this one, and keeps a reader from confirming', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     vi.spyOn(api.publications, 'get').mockResolvedValue({ ...publication, superseded: true })
     vi.spyOn(api.pipelines, 'get').mockResolvedValue(pipeline('draft', null))
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { ApiError } from '@/api/client'
@@ -19,7 +18,6 @@ const mountView = () => mount(CollectionsView, { global: { stubs: { RouterLink: 
 
 describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
   it('lists Ours, Shared with us and All, with owner, sharing, documents and topics', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser({ roles: ['rag-department-admin'] })
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     const list = vi.spyOn(api.collections, 'list').mockImplementation(async (q) => ({
@@ -59,7 +57,6 @@ describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
   })
 
   it('shows the live document count, the same one the Overview shows (#374)', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser({ roles: ['rag-viewer'] })
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     vi.spyOn(api.collections, 'list').mockResolvedValue({ total: 1, items: [collectionSummary({ name: 'umea.se', documentCount: 1166 })] })
@@ -72,7 +69,6 @@ describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
   })
 
   it('says so when nothing is shared with the department', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser()
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     vi.spyOn(api.collections, 'list').mockResolvedValue({ total: 0, items: [] })
@@ -86,7 +82,6 @@ describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
   })
 
   it('opens a new knowledge base of files on the file list of Content, also when its source could not be made (§5.5.7)', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser({ roles: ['rag-editor'] })
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     vi.spyOn(api.collections, 'list').mockResolvedValue({ total: 0, items: [] })
@@ -107,7 +102,6 @@ describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
   })
 
   it('shows the last fetch linked to its run and the quality, and opens a row as a link (§5.5.2)', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser({ roles: ['rag-viewer'] })
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     vi.spyOn(api.collections, 'list').mockResolvedValue({
@@ -150,7 +144,6 @@ describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
   })
 
   it('keeps the search and the view in the address, so a link or a reload opens the same list (§5.12 Filters)', async () => {
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser({ roles: ['rag-department-admin'] })
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     const list = vi.spyOn(api.collections, 'list').mockResolvedValue({ total: 0, items: [] })
@@ -170,7 +163,6 @@ describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
 
   it('reads a view it doesn’t know as Ours, and runs the search a moment after typing (#1063)', async () => {
     vi.useFakeTimers()
-    setActivePinia(createPinia())
     useAuthStore().user = bffUser({ roles: ['rag-department-admin'] })
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     const list = vi.spyOn(api.collections, 'list').mockResolvedValue({ total: 0, items: [] })

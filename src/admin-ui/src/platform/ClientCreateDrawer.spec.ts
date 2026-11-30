@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import type { ApiKey, AssistantSummary, Client } from '@/api/types'
@@ -41,7 +40,6 @@ const assistants = [assistant('a1', 'Bygglov', 'public'), assistant('a2', 'Perso
 const ticked = (wrapper: VueWrapper, id: string) => wrapper.get(`[data-test=assistant-${id}] input`).element as HTMLInputElement
 
 function signIn(openWebUi = true) {
-  setActivePinia(createPinia())
   useAuthStore().user = bffUser({ roles: ['rag-platform-admin'], openWebUi: { enabled: openWebUi } })
 }
 

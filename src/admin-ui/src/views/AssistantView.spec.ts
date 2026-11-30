@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import type { Assistant, AssistantDraft, ClientSummary, VersionDiff } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser, collectionSummary } from '@/test/fixtures'
-import { button, openMenu } from '@/test/helpers'
+import { collectionSummary } from '@/test/fixtures'
+import { button, openMenu, signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
 import { ASSISTANT, MODEL_AVAILABILITY, UNSAVED } from '@/utils/labels'
 import AssistantView from './AssistantView.vue'
@@ -38,13 +36,6 @@ const versionDiff: VersionDiff = {
   from: 3, to: 4, toDraft: true, changed: true, settings: [{ name: 'model', from: 'fors/chat-eu', to: 'fors/chat' }], collectionsAdded: [], collectionsRemoved: [],
   topicsChanged: [], notFoundSv: noText, notFoundEn: noText,
   instructions: { changed: true, tooLong: false, lines: [{ op: 'delete', text: 'Svara kort.' }, { op: 'insert', text: 'Svara kort och vänligt.' }] },
-}
-
-function signIn(roles: string[]) {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
 }
 
 function mocks() {
@@ -80,7 +71,7 @@ async function publishThroughDialog(wrapper: VueWrapper, confirmGeneralKnowledge
 describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   it('has Publish draft as its one primary action beside Compare with published, and the rest in the ⋯ menu by role (§5.5.4, §5.12 rule 1)', async () => {
     const header = async (roles: string[], overrides: Partial<Assistant>) => {
-      signIn(roles)
+      signedInAs(...roles)
       mocks()
       vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, ...overrides })
       const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
@@ -110,7 +101,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('saves the draft with model, instructions and a knowledge base picked with a topic, and shows the V-rule warnings in plain words', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     const list = vi.spyOn(api.collections, 'list')
     const save = vi.spyOn(api.assistants, 'saveDraft').mockResolvedValue({ ...draft, gatewayModel: 'fors/chat-eu', warnings: [], version: 'd8' })
@@ -174,7 +165,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('shows a shared knowledge base with its owner, and removes a topic or the link', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, collectionLinks: [{ collectionId: 'c2', tags: ['avfall', 'kompost'] }, { collectionId: 'c1', tags: [] }] })
     const save = vi.spyOn(api.assistants, 'saveDraft').mockResolvedValue({ ...draft, warnings: [], version: 'd8' })
@@ -194,7 +185,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('says in the draft form\'s lead what saving does, per state, and names the header\'s menu item Edit name and contact (UI4 B; admin design §5.7)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'version').mockResolvedValue({
       number: 2, state: 'published', gatewayModel: null, systemPrompt: '', querySteps: {}, notFound: {}, collectionLinks: [],
@@ -220,7 +211,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('shows general knowledge as one scale with the chosen level\'s help under it, tied to the group (UI4 B, B-78)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     const wrapper = mount(AssistantView, { props: { id: 'a1' } })
     await flushPromises()
@@ -237,7 +228,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('discards the draft\'s changes back to the saved values, and says before the first publish what saving does (B-77)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: null })
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
@@ -257,7 +248,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('saves the draft through the save bar with its consequence, and asks before a tab change with unsaved changes (B-77)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 2 })
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
@@ -283,7 +274,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('sends each link back with the topics it was loaded with', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, gatewayModel: 'fors/chat-eu', collectionLinks: [{ collectionId: 'c1', tags: ['bygglov', 'altan'] }] })
     const save = vi.spyOn(api.assistants, 'saveDraft').mockResolvedValue({ ...draft, warnings: [], version: 'd8' })
@@ -298,7 +289,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('keeps the model and the query settings in a collapsed Advanced section, and saves from it', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, rerankers: ['gateway'] })
     vi.spyOn(api.assistants, 'draft').mockResolvedValue({
@@ -351,7 +342,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('disables the rerank choice with a hint while the platform has no rerank model, the usual setup (B-16)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
     await flushPromises()
@@ -364,7 +355,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('keeps a stored reranker the platform has no model for, with a hint that the plain ranking is used (B-16)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, querySteps: { retrieval: { rerank: 'chat' } } })
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
@@ -385,7 +376,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     ]
 
     async function mountWith(overrides: Partial<Assistant>) {
-      signIn(['rag-viewer'])
+      signedInAs('rag-viewer')
       mocks()
       vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, ...overrides })
       vi.spyOn(api.clients, 'list').mockResolvedValue(portalClients)
@@ -437,7 +428,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('with no draft, shows the published version\'s settings and saves them as the new draft', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 3, draft: null })
     const draftCall = vi.spyOn(api.assistants, 'draft')
@@ -466,7 +457,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('offers every general knowledge level on a public assistant with a warning, and publishes after the confirmation in the Publish dialog (V36, #445, B-82)', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, classification: 'public' })
     vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, warnings: [], querySteps: { answer: { generalKnowledge: 'supplement' } } })
@@ -499,7 +490,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('does not publish a public assistant with general knowledge until the dialog\'s confirmation is ticked (V36, B-82)', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, classification: 'public' })
     vi.mocked(api.assistants.draft).mockResolvedValue({ ...draft, warnings: [], querySteps: { answer: { generalKnowledge: 'supplement' } } })
@@ -515,7 +506,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('greys out a model the platform\'s key may not use at the assistant\'s ceiling, and asks at its level (#447)', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     const models = vi.spyOn(api.gateway, 'models').mockResolvedValue([
       { name: 'fors/chat-eu', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: true },
@@ -534,7 +525,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('keeps every model choosable with a hint when the gateway could not be asked (#447)', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     vi.spyOn(api.gateway, 'models').mockResolvedValue([
       { name: 'fors/chat-eu', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: null },
@@ -548,7 +539,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('tests the draft, publishes it, and sets the audience', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     const test = vi.spyOn(api.assistants, 'test').mockResolvedValue({
       target: 'Draft', versionNumber: 1, durationMs: 812.4, generalKnowledge: 'off', condense: { used: false, outcome: null },
@@ -589,7 +580,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('links a platform admin from Who can use it to Add app, with this assistant ticked (admin design §5.9.1)', async () => {
-    signIn(['rag-platform-admin'])
+    signedInAs('rag-platform-admin')
     mocks()
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
@@ -601,7 +592,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('opens the tab named in ?tab= and keeps the tab in the address when it changes', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     route.query = { tab: 'versions' }
     const versions = vi.spyOn(api.assistants, 'versions').mockResolvedValue([])
@@ -618,7 +609,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('restores an earlier version after one confirmation, keeping the draft', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 3 })
     const versions = vi.spyOn(api.assistants, 'versions').mockResolvedValue([
@@ -652,7 +643,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('compares an earlier version with the draft (B-56)', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 3 })
     vi.spyOn(api.assistants, 'versions').mockResolvedValue([
@@ -675,7 +666,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('shows the diff of a draft based on an older version and publishes it only when confirmed (draft_base_changed, B-56)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 3 })
     const publish = vi.spyOn(api.assistants, 'publish')
@@ -698,7 +689,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('deletes the assistant for Manage after its name is typed, naming its apps and recent questions; an editor has no Delete', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 2, audienceClientIds: ['k1'], version: 'a3' })
     vi.spyOn(api.assistants, 'list').mockResolvedValue({ items: [{ id: 'a1', questions7d: 42 } as never], total: 1, page: 1, pageSize: 50 } as never)
@@ -725,7 +716,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     expect(push).toHaveBeenCalledWith({ name: 'assistants' })
     wrapper.unmount()
 
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     const editor = mount(AssistantView, { props: { id: 'a1' } })
     await flushPromises()
@@ -734,7 +725,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('archives and brings back the assistant, and sets retention within the level\'s maximum', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     const archive = vi.spyOn(api.assistants, 'archive').mockResolvedValue({ ...assistant, state: 'archived', version: 'a4' })
     const unarchive = vi.spyOn(api.assistants, 'unarchive').mockResolvedValue({ ...assistant, state: 'active', version: 'a5' })
@@ -776,7 +767,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('sets general knowledge on the draft, keeps the other query steps, and shows the badge (P1b item 40)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 2, generalKnowledge: 'fallback' })
     vi.spyOn(api.assistants, 'draft').mockResolvedValue({
@@ -804,7 +795,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('shows a general-knowledge answer of the test panel with its outcome', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     const caveat = '*Jag hittar inget om detta i kommunens källor. Svaret bygger på allmän kunskap och kan vara fel för Umeå kommun.*'
     vi.spyOn(api.assistants, 'test').mockResolvedValue({
@@ -826,7 +817,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('tests at a stricter general knowledge level, offering only levels up to the draft\'s, and shows the level it ran at (#726)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, querySteps: { answer: { generalKnowledge: 'fallback' } } })
     const test = vi.spyOn(api.assistants, 'test').mockResolvedValue({
@@ -865,7 +856,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
   })
 
   it('offers only Off besides the assistant\'s own level when the draft keeps to the knowledge bases (#726)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     const wrapper = mount(AssistantView, { props: { id: 'a1' } })
     await flushPromises()
@@ -883,7 +874,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     }
 
     it('uses the model\'s limits by default, shows them, and stores no value while checked', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       withLimits()
       vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, gatewayModel: 'fors/chat-eu' })
@@ -906,7 +897,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     })
 
     it('unchecked, takes a number up to the model\'s limit', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       withLimits()
       vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, gatewayModel: 'fors/chat-eu' })
@@ -930,7 +921,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     })
 
     it('shows the platform ceiling when it is lower than the model\'s limit, and bounds the override by it', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       withLimits()
       vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, maxAnswerTokens: 4000 })
@@ -949,7 +940,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     })
 
     it('does not show a platform ceiling above the model\'s limit', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       withLimits()
       vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, maxAnswerTokens: 100_000 })
@@ -960,7 +951,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     })
 
     it('opens a stored override unchecked, drops it when checked again, and says when the model\'s limit is unknown', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, gatewayModel: 'fors/chat-eu', querySteps: { answer: { maxOutputTokens: 800 } } })
       const save = vi.spyOn(api.assistants, 'saveDraft').mockResolvedValue({ ...draft, warnings: [], version: 'd8' })
@@ -978,7 +969,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     })
 
     it('the test panel says when the answer stopped at the length limit, and what limit was sent', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       vi.spyOn(api.assistants, 'test').mockResolvedValue({
         target: 'Draft', versionNumber: 1, durationMs: 500, generalKnowledge: 'off', condense: { used: false, outcome: null },
@@ -999,7 +990,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     })
 
     it('the test panel shows chat\'s reason when the assistant\'s key is unusable or its budget spent (B-44)', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       for (const [code, reason] of [
         ['test_assistant_unavailable', 'The assistant is unavailable: its gateway key is disabled.'],
@@ -1017,7 +1008,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     })
 
     it('the test panel shows no length notice for a complete answer, and the provider\'s default when no limit was sent', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       mocks()
       vi.spyOn(api.assistants, 'test').mockResolvedValue({
         target: 'Draft', versionNumber: 1, durationMs: 500, generalKnowledge: 'off', condense: { used: false, outcome: null },
@@ -1058,7 +1049,7 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
   }
 
   it('opens the tab an old ?tab= value moved to, so bookmarks keep working, and Build for an unknown one', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     vi.spyOn(api.feedback, 'summary').mockResolvedValue({ totals: { answers: 0, notFound: 0, thumbsUp: 0, thumbsDown: 0 }, imports: [], lastUsedOn: null })
     vi.spyOn(api.costs, 'assistant').mockResolvedValue({ rows: [], outcomes: [] } as never)
@@ -1072,7 +1063,7 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
   })
 
   it('has Build, Quality, Versions, Access and Usage, each in ?tab=', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
     await flushPromises()
@@ -1093,7 +1084,7 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
   })
 
   it('puts the test panel beside the draft from 1,280 px, folds it under the form below, and keeps the answer when the window narrows', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'test').mockResolvedValue(testResult)
     const resize = screen('wide')
@@ -1127,7 +1118,7 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
   })
 
   it('says the panel tests the saved draft while the form has unsaved changes', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     screen('wide')
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
@@ -1140,7 +1131,7 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
   })
 
   it('on a phone, opens the test as a full-height sheet from Try the draft in the save bar, with the unsaved draft kept', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     mocks()
     vi.spyOn(api.assistants, 'test').mockResolvedValue(testResult)
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
@@ -1164,7 +1155,7 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
   })
 
   it('tells one story on Access with one save bar for the apps and the storage, and folds Check access', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     vi.spyOn(api.dataProtection, 'get').mockResolvedValue({
       classification: 'internal', allowedHistoryModes: ['none'], defaultHistoryMode: 'none', retentionDefaultDays: 90, retentionMaxDays: 180, version: '1',
@@ -1193,7 +1184,7 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
   })
 
   it('shows on Usage the last use and the period\'s questions, not found and ratings, above the Cost card', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     mocks()
     const summary = vi.spyOn(api.feedback, 'summary').mockResolvedValue({
       totals: { answers: 1240, notFound: 31, thumbsUp: 40, thumbsDown: 0 }, imports: [], lastUsedOn: '2026-11-20',

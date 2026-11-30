@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { AuditSummary } from '@/api/types'
 import { AUDIT, AUDIT_EVENTS, AUDIT_OBJECT_TYPES, PLATFORM, FILTERS } from '@/utils/labels'
@@ -27,7 +26,6 @@ afterEach(() => {
 describe('Granskningslogg (admin design §9.1)', () => {
   it('lists entries newest first, filters by period and event, pages by keyset and shows the snapshot as JSON text', async () => {
     vi.useFakeTimers()
-    setActivePinia(createPinia())
     const list = vi.spyOn(api.audit, 'list').mockImplementation(async (q) =>
       q.after ? { items: [entry(5, { action: 'publish' })], next: null } : { items: [entry(9), entry(8, { service: 'system:retention', actorName: null, actor: 'system' })], next: 8 },
     )
@@ -72,7 +70,6 @@ describe('Granskningslogg (admin design §9.1)', () => {
   })
 
   it('shows events in plain words with the code as title, and an unknown event as its code', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.audit, 'list').mockResolvedValue({
       items: [entry(2, { entityType: 'source', action: 'sync' }), entry(1, { entityType: 'widget', action: 'frobnicate' })], next: null,
     })
@@ -85,7 +82,6 @@ describe('Granskningslogg (admin design §9.1)', () => {
   })
 
   it('names the object, links it to its page while it exists, and shows the id when there is no name', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.audit, 'list').mockResolvedValue({
       items: [
         entry(6, { entityType: 'collection', entityId: 'c1', entityName: 'Bygglov', entityExists: true }),
@@ -115,7 +111,6 @@ describe('Granskningslogg (admin design §9.1)', () => {
 
   it('offers the type of object and the event as pickers, and Only this object sets the object filter under More filters', async () => {
     vi.useFakeTimers()
-    setActivePinia(createPinia())
     const list = vi.spyOn(api.audit, 'list').mockResolvedValue({
       items: [entry(2, { entityType: 'source', action: 'sync', entityId: 's1', entityName: 'Webbsidor' })], next: null,
     })
@@ -162,7 +157,6 @@ describe('Granskningslogg (admin design §9.1)', () => {
 
   it('has Who and Type of object as chips, the event, service and object under More filters, and Clear filters', async () => {
     vi.useFakeTimers()
-    setActivePinia(createPinia())
     const list = vi.spyOn(api.audit, 'list').mockResolvedValue({ items: [], next: null })
     const wrapper = mountPage()
     await flushPromises()
@@ -188,7 +182,6 @@ describe('Granskningslogg (admin design §9.1)', () => {
   })
 
   it('says so when nothing matches', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.audit, 'list').mockResolvedValue({ items: [], next: null })
     const wrapper = mountPage()
     await flushPromises()
@@ -197,7 +190,6 @@ describe('Granskningslogg (admin design §9.1)', () => {
 
   it('loads nothing after the page is left while a filter change waits', async () => {
     vi.useFakeTimers()
-    setActivePinia(createPinia())
     const list = vi.spyOn(api.audit, 'list').mockResolvedValue({ items: [], next: null })
     const wrapper = mountPage()
     await flushPromises()

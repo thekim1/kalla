@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { PLATFORM } from '@/utils/labels'
 import PlatformResourceView from './PlatformResourceView.vue'
 import { resetOpenApiCache } from './schema'
@@ -34,7 +33,6 @@ function rowOf(wrapper: ReturnType<typeof mount>, name: string) {
 
 describe('Gateway models: embedding canary on demand (admin design §4.5, §5.8)', () => {
   it('shows the stored last check per profile without probing the gateway and runs the check only when the button is pressed', async () => {
-    setActivePinia(createPinia())
     document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
     const fetch = vi.fn((url: string, init?: RequestInit) => {
       if (url === '/api/gateway/canary-check' && init?.method === 'POST') return Promise.resolve(json(results))
@@ -72,7 +70,6 @@ describe('Gateway models: embedding canary on demand (admin design §4.5, §5.8)
   })
 
   it('is not shown on other platform pages', async () => {
-    setActivePinia(createPinia())
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(json([]))))
     const wrapper = mount(PlatformResourceView, { props: { resource: 'data-protection' }, attachTo: document.body })
     await flushPromises()

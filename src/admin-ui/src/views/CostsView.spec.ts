@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/api'
 import type { CostReport, DepartmentCostRow } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import { sumTotals } from '@/components/costs/costs'
 import { formatUsdCost } from '@/utils/format'
 import { COSTS, FILTERS } from '@/utils/labels'
@@ -25,10 +23,7 @@ function report(rows: DepartmentCostRow[]): CostReport {
 }
 
 async function mountView(path = '/costs') {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles: ['rag-department-admin'] })
-  auth.status = 'authenticated'
+  signedInAs('rag-department-admin')
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/costs', name: 'costs', component: CostsView }] })
   await router.push(path)
   const wrapper = mount(CostsView, { global: { plugins: [router] } })

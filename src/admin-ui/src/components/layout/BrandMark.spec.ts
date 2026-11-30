@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { bffUser } from '@/test/fixtures'
 import BrandMark from './BrandMark.vue'
 
 function mark(logoUrl: string | null | undefined, size?: 'sm' | 'md' | 'lg') {
-  setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = bffUser({ logoUrl })
   return { wrapper: mount(BrandMark, { props: size ? { size } : {} }), auth }
