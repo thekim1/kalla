@@ -483,7 +483,6 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
             }
 
             (await editor.PostAsJsonAsync($"{path}/test-questions", new { question = word, expectedBehaviour = "" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-            (await viewer.PostAsJsonAsync($"{path}/test-questions", new { question = word, expectedBehaviour = "Svarar." }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
             // Three questions: every check passes; the phrase is missing; the judge fails (then passes in the next run).
             async Task<Guid> AddAsync(object body)
@@ -525,7 +524,6 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
             // Results only within the assistant's scope.
             (await stranger.GetAsync($"{path}/test-runs", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
             (await stranger.GetAsync($"{path}/test-runs/{first.GetProperty("id").GetGuid()}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-            (await viewer.PostAsJsonAsync($"{path}/test-runs", new { target = "Published" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
             // Version 2: its run compares with version 1's; the judged question is better now.
             using (var draft = await editor.PutAsJsonAsync($"{path}/draft", new

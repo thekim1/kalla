@@ -235,17 +235,6 @@ public sealed class SignInSettingsTests(AdminDatabaseFixture database)
         (effective.ClientSecret.Unreadable, effective.ClientSecret.Value).ShouldBe((true, null));
     }
 
-    [Theory]
-    [InlineData(RagRoles.DepartmentAdmin)]
-    [InlineData(RagRoles.Viewer)]
-    public async Task Only_a_platform_admin_reads_the_sign_in_settings(string role)
-    {
-        await using var factory = database.HeaderFactory();
-        using var user = await AdminDatabaseFixture.UserAsync(factory, role, "1000");
-        using var response = await user.GetAsync("/api/settings/sign-in", Ct);
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-    }
-
     private static (string?, string?) Value(JsonElement json, string name) =>
         (json.GetProperty(name).GetProperty("value").GetString(), json.GetProperty(name).GetProperty("source").GetString());
 

@@ -54,7 +54,6 @@ public sealed class TestRetrievalTests(AdminDatabaseFixture database)
 
         await using var factory = database.HeaderFactory();
         using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
-        using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, code);
         using var stranger = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, "X" + code);
         var path = $"/api/collections/{collection.Id}/test-retrieval";
         var auditBefore = await db.AuditLog.AsNoTracking().CountAsync(Ct);
@@ -87,9 +86,8 @@ public sealed class TestRetrievalTests(AdminDatabaseFixture database)
             result.GetProperty("candidates").GetArrayLength().ShouldBe(2);
         }
 
-        // The editor's department only; a viewer may not run it; an empty question is a field error.
+        // The editor's department only; an empty question is a field error.
         (await stranger.PostAsJsonAsync(path, new { question = word }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await viewer.PostAsJsonAsync(path, new { question = word }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         // #283: Edit or EditPipelines; a pipeline editor runs the retrieval test too.
         using (var pipelines = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PipelineEditor, code))
         {

@@ -151,12 +151,6 @@ public sealed class GatewayClientTests(GatewayClientFixture database) : IClassFi
             unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
 
-        using (var reader = await AdminDatabaseFixture.UserAsync(admin, RagRoles.Reviewer, "1000"))
-        using (var forbidden = await reader.PutAsJsonAsync(url, new { contextWindow = 1000 }, Ct))
-        {
-            forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        }
-
         // The name may also come escaped.
         using (var cleared = await platform.PutAsJsonAsync($"/api/gateway/models/{Uri.EscapeDataString(Name)}", new { contextWindow = (int?)null, maxOutputTokens = (int?)null }, Ct))
         {

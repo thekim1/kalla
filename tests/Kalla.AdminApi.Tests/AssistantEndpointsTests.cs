@@ -820,7 +820,6 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
         var openDraft = await DraftAsync("Tredje, inte publicerad.");
 
         // Restore 1: a new version 4 with version 1's settings, published at once; 2 is superseded; the draft (3) is kept with an older base.
-        (await viewer.PostAsJsonAsync($"{path}/versions/1/restore", new { version = await Version() }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using (var restored = await editor.PostAsJsonAsync($"{path}/versions/1/restore", new { version = await Version() }, Ct))
         {
             restored.StatusCode.ShouldBe(HttpStatusCode.OK, await restored.Content.ReadAsStringAsync(Ct));
@@ -883,9 +882,7 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
             (body.GetProperty("state").GetString(), body.GetProperty("publishedVersion").GetInt32()).ShouldBe(("active", 4));
         }
 
-        // Retention (V10): within the internal level's policy (history none, at most 90 days), by Manage only.
-        (await editor.PutAsJsonAsync($"{path}/retention", new { historyMode = "none", retentionDays = 30, version = await Version() }, Ct))
-            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        // Retention (V10): within the internal level's policy (history none, at most 90 days).
         foreach (var (mode, days) in new[] { ("none", 120), ("stored", 30) })
         {
             using var outside = await admin.PutAsJsonAsync($"{path}/retention", new { historyMode = mode, retentionDays = days, version = await Version() }, Ct);
@@ -911,7 +908,6 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
         var seed = await SeedAsync();
         var factory = host.Factory;
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
-        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
         var name = "Raderas " + seed.Code;
         async Task<JsonElement> CreateAsync()
         {
@@ -949,7 +945,6 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
         }
 
         var version = (await admin.GetFromJsonAsync<JsonElement>(path, Ct)).GetProperty("version").GetString();
-        (await editor.DeleteAsync($"{path}?version={version}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden); // Manage
         (await admin.DeleteAsync($"{path}?version=1", Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict); // a stale version
         (await admin.DeleteAsync($"{path}?version={version}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 

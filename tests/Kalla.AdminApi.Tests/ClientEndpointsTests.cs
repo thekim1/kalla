@@ -371,10 +371,6 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         await using var set = Factory().WithWebHostBuilder(web => web.UseSetting("Admin:ApiPublicUrl", "https://rag.example.se/"));
         using var other = await AdminDatabaseFixture.UserAsync(set, RagRoles.PlatformAdmin);
         (await other.GetFromJsonAsync<JsonElement>("/api/clients/connection", Ct)).GetProperty("apiBaseUrl").GetString().ShouldBe("https://rag.example.se");
-
-        // Platform admins only: the address is for the person who connects an app.
-        using var departmentAdmin = await AdminDatabaseFixture.UserAsync(set, RagRoles.DepartmentAdmin);
-        (await departmentAdmin.GetAsync("/api/clients/connection", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]

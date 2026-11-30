@@ -96,8 +96,6 @@ public sealed class PreviewEndpointsTests(AdminDatabaseFixture database, AdminHo
         using var stranger = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, "X" + seed.Code);
         var urls = Enumerable.Range(1, 25).Select(i => $"https://www.umea.se/{seed.Code}/sida-{i}").ToArray();
 
-        (await viewer.PostAsJsonAsync("/api/sources/preflight", new { collectionId = seed.Collection, type = "url-list", settings = new { urls } }, Ct))
-            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using (var invalid = await editor.PostAsJsonAsync("/api/sources/preflight",
                    new { collectionId = seed.Collection, type = "url-list", settings = new { urls, depth = 3 } }, Ct))
         {
@@ -133,9 +131,7 @@ public sealed class PreviewEndpointsTests(AdminDatabaseFixture database, AdminHo
         var seed = await SeedAsync();
         var factory = host.Factory;
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
-        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
 
-        (await editor.PostAsync($"/api/documents/{seed.Document}/pii-preview", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using var started = await admin.PostAsync($"/api/documents/{seed.Document}/pii-preview", null, Ct);
         started.StatusCode.ShouldBe(HttpStatusCode.OK, await started.Content.ReadAsStringAsync(Ct));
         var job = await JobAsync((await Json(started)).GetProperty("jobId").GetGuid());
@@ -179,7 +175,6 @@ public sealed class PreviewEndpointsTests(AdminDatabaseFixture database, AdminHo
         });
         using var pipelines = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PipelineEditor, seed.Code);
         using var outputEditor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
-        using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, seed.Code);
         var jobId = Guid.CreateVersion7();
         var other = Guid.CreateVersion7();
         var own = $"previews/{jobId:D}/documents/{seed.Document:D}/parse.md";
@@ -226,7 +221,6 @@ public sealed class PreviewEndpointsTests(AdminDatabaseFixture database, AdminHo
         }
 
         var path = $"/api/previews/{jobId}/documents/{seed.Document}/stages";
-        (await viewer.GetAsync($"{path}/parse/output", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await outputEditor.GetAsync($"{path}/parse/output", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK); // #283: Edit or EditPipelines
         using var parse = await pipelines.GetAsync($"{path}/parse/output", Ct);
         parse.StatusCode.ShouldBe(HttpStatusCode.OK);

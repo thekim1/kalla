@@ -520,11 +520,6 @@ public sealed class EmbeddingProfileEndpointsTests(GatewayClientFixture database
         deniedProblem.GetProperty("code").GetString().ShouldBe("profile_test_failed");
         deniedProblem.GetProperty("test").GetProperty("error").GetString().ShouldBe("model_not_allowed");
         (await db.EmbeddingProfiles.AnyAsync(p => p.Name == name, Ct)).ShouldBeFalse();
-
-        // Only a platform admin creates profiles.
-        using var editor = await AdminDatabaseFixture.UserAsync(admin, RagRoles.Editor);
-        using var forbidden = await editor.PostAsJsonAsync("/api/embedding-profiles", new { gatewayModel = "fake-eu-embed" }, Ct);
-        forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]

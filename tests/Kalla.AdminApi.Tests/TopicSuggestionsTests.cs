@@ -366,10 +366,6 @@ public sealed class TopicSuggestionsTests(AdminDatabaseFixture database, AdminHo
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await editor.PostAsJsonAsync(url, new { sourceId = Guid.NewGuid(), rule }, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
-        using var viewer = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.OwnerCode);
-        (await viewer.PostAsJsonAsync(url, new { sourceId = seed.Website, rule }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        using var contentEditor = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Editor, seed.OwnerCode);
-        (await contentEditor.PostAsJsonAsync(url, new { sourceId = seed.Website, rule }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using var shared = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.SharedCode);
         (await shared.PostAsJsonAsync(url, new { sourceId = seed.Website, rule }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }

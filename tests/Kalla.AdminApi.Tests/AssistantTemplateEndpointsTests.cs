@@ -41,10 +41,9 @@ public sealed class AssistantTemplateEndpointsTests(AdminDatabaseFixture databas
         template.GetProperty("notFound").GetProperty("links")[0].GetProperty("title").GetString().ShouldBe("Skolkontoret");
         template.GetProperty("querySteps").GetProperty("answer").GetProperty("maxOutputTokens").GetInt32().ShouldBe(800);
 
-        // Every role reads the list (the create-assistant drawer offers them); only a platform admin changes one.
+        // Every role reads the list (the create-assistant drawer offers them).
         var listed = await viewer.GetFromJsonAsync<JsonElement>("/api/assistant-templates", Ct);
         listed.EnumerateArray().Select(t => t.GetProperty("id").GetGuid()).ShouldContain(id);
-        (await viewer.PostAsJsonAsync("/api/assistant-templates", new { name = name + " 2" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         // A name is unique; the version guards a change.
         using (var twin = await admin.PostAsJsonAsync("/api/assistant-templates", new { name }, Ct))

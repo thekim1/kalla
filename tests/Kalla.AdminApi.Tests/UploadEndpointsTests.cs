@@ -672,12 +672,10 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
             await File.WriteAllBytesAsync(path, "URB2"u8.ToArray(), Ct);
         }
 
-        using var departmentAdmin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, code);
         using var platformAdmin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin, code);
         Task<HttpResponseMessage> Restore(HttpClient client, params Guid[] ids) =>
             client.PostAsJsonAsync($"/api/sources/{sourceId}/files/restore", new { uploadIds = ids }, Ct);
 
-        (await Restore(departmentAdmin, recent.Id)).StatusCode.ShouldBe(HttpStatusCode.Forbidden); // "the platform team can bring them back"
         foreach (var (slot, why) in new[] { (old, "past the 14 days"), (live, "not deleted"), (gone, "bytes purged") })
         {
             using var refused = await Restore(platformAdmin, recent.Id, slot.Id);

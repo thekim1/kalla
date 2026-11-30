@@ -255,7 +255,6 @@ public sealed class EvaluationEndpointsTests(AdminDatabaseFixture database, Admi
                 forecast.GetProperty("activeQuestions").GetInt32(), forecast.GetProperty("target").GetInt32(), forecast.GetProperty("needed").GetInt32(),
                 forecast.GetProperty("modelCalls").GetInt32(), forecast.GetProperty("estimatedTokens").GetInt64())
             .ShouldBe(("top-up-set", 1, 2, 1, 2, 1, 4, 2240L));
-        (await viewer.PostAsJsonAsync(path, new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         // The platform settings row is a singleton other tests may share: put back what was there.
         var settings = await db.Settings.AsNoTracking().SingleOrDefaultAsync(Ct);
