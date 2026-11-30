@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The tool hub (tools design §2.1, §4): a library run in process by the chat role of kalla-api and by kalla-admin, never
+    by the worker. It becomes the kalla-tools service only in P3 (§16).
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kalla.Domain\Kalla.Domain.csproj" />
+    <ProjectReference Include="..\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
