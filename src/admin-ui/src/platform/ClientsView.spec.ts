@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { ApiKey, Client } from '@/api/types'
 import { LEVEL_LABEL, PLATFORM_CLIENTS } from '@/utils/labels'
@@ -14,7 +13,6 @@ vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('v
 
 describe('Apps and keys page (admin design §5.9, §5.9.1)', () => {
   it('lists each app with its kind, information class, state, active keys and last use, and opens its drawer', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.clients, 'list').mockResolvedValue([
       { id: 'c1', name: 'Open WebUI', kind: 'open-webui', classificationCeiling: 'internal', isEnabled: true, isManagedByDeployment: false, activeKeys: 2, lastUsedAt: null },
       { id: 'c2', name: 'Search', kind: 'integration', classificationCeiling: 'public', isEnabled: false, isManagedByDeployment: false, activeKeys: 0, lastUsedAt: null },
@@ -43,7 +41,6 @@ describe('Apps and keys page (admin design §5.9, §5.9.1)', () => {
   })
 
   it('opens Add app with the assistant ticked when it comes from an assistant page', async () => {
-    setActivePinia(createPinia())
     route.query = { connect: 'a1' }
     vi.spyOn(api.clients, 'list').mockResolvedValue([])
     vi.spyOn(api.assistants, 'list').mockResolvedValue({ items: [], total: 0 })
@@ -58,7 +55,6 @@ describe('Apps and keys page (admin design §5.9, §5.9.1)', () => {
   })
 
   it('lists every key with its app on All keys, filters by status, and opens the key in its app\'s drawer', async () => {
-    setActivePinia(createPinia())
     route.query = { tab: 'keys' }
     const key = (id: string, name: string, clientId: string, clientName: string, status: string, lastUsedAt: string | null = null) =>
       ({ id, name, clientId, clientName, status, prefix: `kalla-sk-${id}`, expiresAt: null, lastUsedAt }) as ApiKey

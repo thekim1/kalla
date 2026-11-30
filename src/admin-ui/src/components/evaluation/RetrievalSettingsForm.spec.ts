@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { collection as collectionFixture } from '@/test/fixtures'
 import type { Collection } from '@/api/types'
@@ -14,7 +13,6 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Search settings (admin design §7.1, V16)', () => {
   it('shows the saved values, checks the ranges and saves only the fields set, with the version read', async () => {
-    setActivePinia(createPinia())
     const save = vi.spyOn(api.collections, 'retrievalSettings').mockResolvedValue({ ...collection, version: '8' })
     const wrapper = mount(RetrievalSettingsForm, { props: { collection, canEdit: true } })
 
@@ -35,7 +33,6 @@ describe('Search settings (admin design §7.1, V16)', () => {
   })
 
   it('saves recency switched off as null, fills in the proposal, and tries values without saving', async () => {
-    setActivePinia(createPinia())
     const save = vi.spyOn(api.collections, 'retrievalSettings').mockResolvedValue(collection)
     const run = vi.spyOn(api.evaluation, 'run').mockResolvedValue({ jobId: 'j', alreadyQueued: false })
     const wrapper = mount(RetrievalSettingsForm, { props: { collection, canEdit: true, proposal: { coverageMaxDistance: 0.38, coverageMinKeywordScore: 2.5 } } })
@@ -57,14 +54,12 @@ describe('Search settings (admin design §7.1, V16)', () => {
   })
 
   it('is read-only without Edit', () => {
-    setActivePinia(createPinia())
     const wrapper = mount(RetrievalSettingsForm, { props: { collection, canEdit: false } })
     expect(wrapper.find('[data-test=save-bar-save]').exists()).toBe(false)
     expect(wrapper.get('#rs-candidates').attributes('disabled')).toBeDefined()
   })
 
   it('keeps unsaved settings when the knowledge base changes from elsewhere, takes its own save, and is clean once gone (B-77)', async () => {
-    setActivePinia(createPinia())
     const saved = { ...collection, retrievalSettings: { ...collection.retrievalSettings, candidates: 90 }, version: '9' }
     vi.spyOn(api.collections, 'retrievalSettings').mockResolvedValue(saved)
     const onDirty = vi.fn()

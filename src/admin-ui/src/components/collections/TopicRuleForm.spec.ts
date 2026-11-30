@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { PathRuleJson } from '@/api/types'
 import TopicRuleForm from './TopicRuleForm.vue'
@@ -9,7 +8,6 @@ const sources = [{ id: 's1', name: 'umea.se' }, { id: 's2', name: 'Filer' }]
 const preview = (matched: number) => ({ matched, total: 2323, checked: 2323, partial: false, sample: matched ? [{ documentId: 'd1', title: 'Bygglov', url: 'https://www.umea.se/bygga/bygglov/', displayName: null }] : [] })
 
 function mountForm(initial: { sourceId: string; rule: PathRuleJson; tag: string } | null = null) {
-  setActivePinia(createPinia())
   return mount(TopicRuleForm, { props: { open: true, collectionId: 'c1', sources, initial }, attachTo: document.body })
 }
 
@@ -72,7 +70,6 @@ describe('The topic form (admin design §5.5.2; Decisions "Topics editor")', () 
 
   it('takes the first source when the sources arrive after the form opened', async () => {
     const previewSpy = vi.spyOn(api.collections, 'previewTopicRule').mockResolvedValue(preview(10))
-    setActivePinia(createPinia())
     const wrapper = mount(TopicRuleForm, { props: { open: true, collectionId: 'c1', sources: [], initial: null }, attachTo: document.body })
     await flushPromises()
     q<HTMLInputElement>('topic-kind-type')!.click()

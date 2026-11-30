@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { Job } from '@/api/types'
 import { PII_ACTIONS as L, PREVIEW } from '@/utils/labels'
@@ -15,10 +14,6 @@ async function open() {
 }
 
 describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5.5.3, V26; B-63)', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    setActivePinia(createPinia())
-  })
   afterEach(() => {
     document.body.innerHTML = ''
   })

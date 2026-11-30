@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { ClientSummary } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -10,7 +9,6 @@ import ExplainAccess from './ExplainAccess.vue'
 const clients = [{ id: 'c1', name: 'Open WebUI (pilot)' }] as ClientSummary[]
 
 function signIn(openWebUi = true) {
-  setActivePinia(createPinia())
   useAuthStore().user = bffUser({ roles: ['rag-department-admin'], openWebUi: { enabled: openWebUi } })
 }
 

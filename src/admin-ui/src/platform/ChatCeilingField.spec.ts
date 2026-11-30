@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { PLATFORM } from '@/utils/labels'
 import SettingsSectionForm from './SettingsSectionForm.vue'
 import { resetOpenApiCache } from './schema'
@@ -19,7 +18,6 @@ afterEach(() => {
 })
 
 async function openChat(value: Record<string, unknown>) {
-  setActivePinia(createPinia())
   document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
   const fetch = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/openapi/v1.json') return Promise.resolve(json(doc))

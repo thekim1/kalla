@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { MapRow } from '@/api/types'
 import { department } from '@/test/fixtures'
@@ -34,7 +33,6 @@ const draftOnly: MapRow = { ...sharedIn, assistant: { ...sharedIn.assistant!, id
 
 describe('Map (admin design §5.5.6, as a table)', () => {
   it('has a row per path with the responsible contact, and filters by department and by what to show', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([department({ id: 'd1', name: 'Bygg och miljö' }), department({ id: 'd2', name: 'Kultur' })])
     const map = vi.spyOn(api.organisation, 'map').mockImplementation(async (id) => ({
       departmentId: id, departmentName: id === 'd1' ? 'Bygg och miljö' : 'Kultur', rows: id === 'd1' ? [own, sharedIn, draftOnly] : [],
@@ -83,7 +81,6 @@ describe('Map (admin design §5.5.6, as a table)', () => {
   })
 
   it('reads another department’s id from the address as all of the user’s, and offers no Clear filters for a department chip it hides (#1063)', async () => {
-    setActivePinia(createPinia())
     const mine = '11111111-1111-4111-8111-111111111111'
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([department({ id: mine, name: 'Bygg och miljö' })])
     const map = vi.spyOn(api.organisation, 'map').mockImplementation(async (id) => ({ departmentId: id, departmentName: 'Bygg och miljö', rows: [own] }))
@@ -98,7 +95,6 @@ describe('Map (admin design §5.5.6, as a table)', () => {
   })
 
   it('switches to the drawing, one card per department, and keeps the switch in the address apart from the filters (B-67)', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([department({ id: 'd1', name: 'Bygg och miljö' }), department({ id: 'd2', name: 'Kultur' })])
     vi.spyOn(api.organisation, 'map').mockImplementation(async (id) => ({ departmentId: id, departmentName: id === 'd1' ? 'Bygg och miljö' : 'Kultur', rows: id === 'd1' ? [own, sharedIn, draftOnly] : [] }))
     route.query = { view: 'drawing', show: 'unlinked' }
@@ -126,7 +122,6 @@ describe('Map (admin design §5.5.6, as a table)', () => {
   })
 
   it('has a row per source path, and reads a department from a later address change as all of the user\'s (#1072, #1083)', async () => {
-    setActivePinia(createPinia())
     const mine = '11111111-1111-4111-8111-111111111111'
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([department({ id: mine, name: 'Bygg och miljö' }), department({ id: 'd2', name: 'Kultur' })])
     const twoSources: MapRow = { ...own, collection: { ...own.collection, sources: [{ id: 's1', name: 'Blanketter (filer)', type: 'upload' }, { id: 's2', name: 'umea.se/blanketter', type: 'crawl' }] } }

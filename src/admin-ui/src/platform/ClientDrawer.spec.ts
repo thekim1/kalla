@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { ApiKey, AssistantSummary, Client } from '@/api/types'
 import { assistantSummary } from '@/test/fixtures'
@@ -29,7 +28,6 @@ const assistant = (id: string, name: string, classification: AssistantSummary['c
 
 describe('An app\'s drawer (admin design §5.9, §5.9.1)', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
     vi.spyOn(api.keys, 'list').mockResolvedValue([
       { ...key, lastUsedAt: '2026-11-01T08:00:00Z' }, { ...key, id: 'k0', name: 'Old key', status: 'revoked', expiresAt: null },
     ])

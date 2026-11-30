@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { FeedbackItem } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -14,7 +13,6 @@ const replace = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRoute: () => route, useRouter: () => ({ replace }) }))
 
 function signIn(roles: string[], openWebUi = true) {
-  setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = bffUser({ roles, openWebUi: { enabled: openWebUi } })
   auth.status = 'authenticated'

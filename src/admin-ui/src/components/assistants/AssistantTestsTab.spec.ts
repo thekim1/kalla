@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { Assistant, TestQuestion, TestRunReport, TestRunSummary } from '@/api/types'
 import { ASSISTANT_TESTS as L } from '@/utils/labels'
@@ -36,7 +35,6 @@ async function open(canEdit = true) {
 describe('Test questions (admin design §7.4, B-57)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    setActivePinia(createPinia())
     vi.spyOn(api.assistantTests, 'questions').mockResolvedValue(questions)
     vi.spyOn(api.assistantTests, 'runs').mockResolvedValue([run])
     vi.spyOn(api.assistantTests, 'report').mockResolvedValue(report)

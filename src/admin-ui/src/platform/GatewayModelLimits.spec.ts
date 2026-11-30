@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { formatNumber } from '@/utils/format'
 import { PLATFORM } from '@/utils/labels'
 import { PLATFORM_RULE_MESSAGES } from '@/utils/messages'
@@ -25,7 +24,6 @@ function json(body: unknown, status = 200) {
 }
 
 function mountModels(respond: (url: string, init?: RequestInit) => Response | undefined) {
-  setActivePinia(createPinia())
   document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
   const fetch = vi.fn((url: string, init?: RequestInit) => {
     const answer = respond(url, init)
@@ -46,7 +44,6 @@ afterEach(() => {
 
 describe('Gateway models: a model\'s limits (Decisions "Answer length from the model", admin design §4.5)', () => {
   it('shows each model\'s limits and saves them for the model, with a slash in its name', async () => {
-    setActivePinia(createPinia())
     document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
     const fetch = vi.fn((url: string, init?: RequestInit) => {
       if (url === '/openapi/v1.json') return Promise.resolve(json(doc))

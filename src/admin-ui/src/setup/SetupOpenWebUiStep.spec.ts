@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
@@ -19,7 +18,6 @@ const CHAT_IDP = 'https://chat-idp.example.org/realms/chat/.well-known/openid-co
 /** The wizard resumed (a live setup session) with `state`. */
 async function resume(state: SetupState): Promise<VueWrapper> {
   vi.spyOn(api.setup, 'state').mockResolvedValue(state)
-  setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = bffUser({ isAuthenticated: false, name: null, signIn: { configured: false }, setup: { open: true } })
   auth.status = 'unauthenticated'

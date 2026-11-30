@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Pipeline, Source } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import { PIPELINE } from '@/utils/labels'
 import PipelineCard from './PipelineCard.vue'
 
@@ -17,10 +15,7 @@ const platformPipeline: Pipeline = {
 const source = { id: 's1', name: 'umea.se/bygga', collectionId: 'c1', pipelineId: 'p1' } as Source
 
 function setup(roles: string[]) {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
+  signedInAs(...roles)
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: {} }, { path: '/publications/:id', name: 'publication', component: {} }, { path: '/collections/:id', name: 'collection', component: {} }] })
   vi.spyOn(api.pipelines, 'get').mockResolvedValue(platformPipeline)
   vi.spyOn(api.templates, 'get').mockResolvedValue({

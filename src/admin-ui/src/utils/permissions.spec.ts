@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { createPinia, setActivePinia } from 'pinia'
 import raw from '../../../../contracts/admin/v1/permissions.json?raw'
 import { ROLES } from '@/api/types'
 import { FEEDBACK_ROLES, MANAGE_ROLES, PLATFORM_ADMIN } from '@/router/nav'
@@ -11,7 +10,6 @@ const contract = JSON.parse(raw) as { policies: Record<string, string[]> }
 const contractRoles = [...new Set(Object.values(contract.policies).flat())].sort()
 
 function signIn(roles: string[]) {
-  setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = { isAuthenticated: true, name: 'A', email: null, roles, departmentCodes: [], departmentSources: [], sessionExpiresAt: null, signIn: { configured: true }, setup: { open: false }, openWebUi: { enabled: true } }
   auth.status = 'authenticated'

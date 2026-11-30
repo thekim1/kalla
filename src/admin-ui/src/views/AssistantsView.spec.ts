@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { AssistantSummary } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { assistantSummary, bffUser } from '@/test/fixtures'
+import { assistantSummary } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import AssistantsView from './AssistantsView.vue'
 
 const push = vi.fn()
@@ -18,10 +17,7 @@ const mountView = () => mount(AssistantsView, { global: { stubs: { RouterLink: R
 
 describe('Assistants (admin design §5.3, §5.5.4)', () => {
   it('shows the General knowledge badge for a published version above off (P1b item 40)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     vi.spyOn(api.assistants, 'list').mockResolvedValue({ total: 3, items: [row('a1', 'open'), row('a2', 'off'), row('a3', null)] })
 
@@ -34,10 +30,7 @@ describe('Assistants (admin design §5.3, §5.5.4)', () => {
   })
 
   it('marks an archived assistant Archived, not Draft only, and lists it last', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     vi.spyOn(api.assistants, 'list').mockResolvedValue({ total: 3, items: [{ ...row('old', null), state: 'archived' }, row('a1', 'off'), row('a2', null)] })
 
@@ -52,10 +45,7 @@ describe('Assistants (admin design §5.3, §5.5.4)', () => {
   })
 
   it('shows the knowledge bases, model, publication and questions of 7 days, and opens a row as a link (§5.5.4, §5.5.2)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-viewer'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-viewer')
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
     vi.spyOn(api.assistants, 'list').mockResolvedValue({
       total: 2,

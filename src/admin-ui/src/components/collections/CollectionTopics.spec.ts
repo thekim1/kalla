@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { Pipeline, Publication, Source, SourceTopicSuggestions, Topic } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
-import { openMenu } from '@/test/helpers'
+import { openMenu, signedInAs } from '@/test/helpers'
 import CollectionTopics from './CollectionTopics.vue'
 
 const sources = [{ id: 's1', name: 'umea.se' }, { id: 's2', name: 'Filer' }]
@@ -29,10 +26,7 @@ const files: SourceTopicSuggestions = {
 }
 
 function setup(roles: string[]) {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
+  signedInAs(...roles)
   vi.spyOn(api.collections, 'topics').mockResolvedValue({ collectionId: 'c1', topics })
   return vi.spyOn(api.collections, 'topicSuggestions').mockResolvedValue({ collectionId: 'c1', sources: [files, web] })
 }

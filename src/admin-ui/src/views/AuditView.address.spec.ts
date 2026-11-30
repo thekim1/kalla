@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import AuditView from './AuditView.vue'
 
@@ -16,7 +15,6 @@ afterEach(() => {
 })
 
 async function open(query: Record<string, string>) {
-  setActivePinia(createPinia())
   route.query = query
   const list = vi.spyOn(api.audit, 'list').mockResolvedValue({ items: [], next: null })
   const wrapper = mount(AuditView, { attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })

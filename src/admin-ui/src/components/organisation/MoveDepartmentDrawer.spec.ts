@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { Collection, Department } from '@/api/types'
 import MoveDepartmentDrawer from './MoveDepartmentDrawer.vue'
@@ -10,7 +9,6 @@ const department = (id: string, name: string, teams: Department['teams'] = []): 
 
 describe('Change department (#811, admin design §3.2)', () => {
   it('asks for an owner team when the new department has several, and offers none only when it has no team', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([
       department('old', 'Fritid'),
       department('two', 'Skola', [{ id: 'a', name: 'Grundskola', code: null, isActive: true }, { id: 'b', name: 'Gymnasium', code: null, isActive: true }]),
@@ -34,7 +32,6 @@ describe('Change department (#811, admin design §3.2)', () => {
   })
 
   it('checks the impact, lists the shares it adds, moves with the token and drops the impact when a field changes', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([
       department('old', 'Fritid'),
       department('new', 'Vuxenutbildning', [{ id: 't1', name: 'Komvux', code: null, isActive: true }]),
@@ -78,7 +75,6 @@ describe('Change department (#811, admin design §3.2)', () => {
   })
 
   it('shows the sources that block the move and offers no Move, and a changed field asks for a new check', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([department('old', 'Fritid'), department('new', 'Vuxenutbildning'), department('x', 'Skola')])
     vi.spyOn(api.collections, 'moveImpact').mockResolvedValue({ shares: [], sourcesOnDepartmentPipelines: ['umea.se vuxen (Fritids pipeline)'], ownerTeamId: null, brokenLinks: [], scopedKeys: [], impactToken: null })
     const wrapper = mount(MoveDepartmentDrawer, {

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { EMBEDDING_PROFILES as E, PLATFORM } from '@/utils/labels'
 import { ERROR_MESSAGES, embeddingTestMessage } from '@/utils/messages'
 import PlatformResourceView from './PlatformResourceView.vue'
@@ -75,7 +74,6 @@ function stub(answers: { test?: unknown; put?: () => Response; post?: () => Resp
 }
 
 async function open(name: string) {
-  setActivePinia(createPinia())
   document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
   const wrapper = mount(PlatformResourceView, { props: { resource: 'gateway-models' }, attachTo: document.body })
   await flushPromises()
@@ -92,7 +90,6 @@ const q = <T extends Element>(selector: string) => document.body.querySelector<T
 
 describe('Gateway models: embedding profiles editable before use (admin design ยง4.5, ยง5.8)', () => {
   it('lists the profiles with whether content uses them', async () => {
-    setActivePinia(createPinia())
     stub()
     const wrapper = mount(PlatformResourceView, { props: { resource: 'gateway-models' }, attachTo: document.body })
     await flushPromises()
@@ -190,7 +187,6 @@ describe('Gateway models: embedding profiles editable before use (admin design ย
   })
 
   it('creates a profile from an embedding model, leaving out what the server takes from the model', async () => {
-    setActivePinia(createPinia())
     document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
     const fetch = stub({ list: [] })
     const wrapper = mount(PlatformResourceView, { props: { resource: 'gateway-models' }, attachTo: document.body })
@@ -221,7 +217,6 @@ describe('Gateway models: embedding profiles editable before use (admin design ย
   })
 
   it('says why a create was refused when its test embedding failed', async () => {
-    setActivePinia(createPinia())
     document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
     const test = { ok: false, dimensions: null, residency: null, error: 'model_not_allowed', detail: null }
     stub({

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { COMMON } from '@/utils/labels'
 import PlatformResourceView from './PlatformResourceView.vue'
 import { resetOpenApiCache } from './schema'
@@ -17,7 +16,6 @@ afterEach(() => {
 
 describe('Platform objects: the generic list and form (admin design §5.8)', () => {
   it('shows a row\'s actions above its edit form', async () => {
-    setActivePinia(createPinia())
     const profiles = [{ id: 'sp1', host: 'www.umea.se', presetId: 'sitevision', appliedVersion: 2, appliedAt: '2026-11-01T12:00:00Z' }]
     const doc = { paths: { '/api/site-profiles/{id}': { put: { requestBody: { content: { 'application/json': { schema: { properties: { presetId: { type: 'string' } } } } } } } } } }
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(
@@ -34,7 +32,6 @@ describe('Platform objects: the generic list and form (admin design §5.8)', () 
   })
 
   it('drops a shown-once secret when the drawer closes', async () => {
-    setActivePinia(createPinia())
     document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
     const profiles = [{ id: 'sp1', host: 'www.umea.se', presetId: 'sitevision', appliedVersion: 2, appliedAt: '2026-11-01T12:00:00Z' }]
     const doc = { paths: { '/api/site-profiles/{id}': { put: { requestBody: { content: { 'application/json': { schema: { properties: { presetId: { type: 'string' } } } } } } } } } }
@@ -57,7 +54,6 @@ describe('Platform objects: the generic list and form (admin design §5.8)', () 
   })
 
   it('deletes an assistant template after asking, with its version, and keeps it when the question is declined (B-54)', async () => {
-    setActivePinia(createPinia())
     document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
     const templates = [{ id: 't1', name: 'Intern policy', description: 'Medarbetare.', isActive: true, notFound: {}, querySteps: {}, systemPrompt: 'x', version: '42' }]
     const doc = { paths: { '/api/assistant-templates/{id}': { put: { requestBody: { content: { 'application/json': { schema: { properties: { name: { type: 'string' } } } } } } } } } }

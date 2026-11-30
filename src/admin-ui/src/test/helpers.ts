@@ -1,4 +1,6 @@
 import { DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { useAuthStore } from '@/stores/auth'
+import { bffUser } from '@/test/fixtures'
 
 /** The first button whose visible text contains `text` (icon buttons also carry the icon’s name as text). */
 export function button(wrapper: VueWrapper, text: string) {
@@ -21,4 +23,12 @@ export function openMenu(): DOMWrapper<Element> {
   const el = [...document.body.querySelectorAll('[data-test=menu]')].at(-1)
   if (!el) throw new Error('No ⋯ menu is open')
   return new DOMWrapper(el)
+}
+
+/** Signs in the fixture's user with `roles` and returns the auth store. */
+export function signedInAs(...roles: string[]) {
+  const auth = useAuthStore()
+  auth.user = bffUser({ roles })
+  auth.status = 'authenticated'
+  return auth
 }

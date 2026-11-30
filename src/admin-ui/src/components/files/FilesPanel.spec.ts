@@ -1,15 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import type { DocumentDetail, Source, UploadFile, UploadSummary } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { bffUser } from '@/test/fixtures'
 import { FILES } from '@/utils/labels'
 import FilesPanel from './FilesPanel.vue'
-import { openMenu } from '@/test/helpers'
+import { openMenu, signedInAs } from '@/test/helpers'
 
 const source = { id: 's1', type: 'upload', name: 'Blanketter', settings: { maxFileSizeMb: 20 } } as unknown as Source
 const slot = (id: string, fileName: string, state: string, reason: string | null = null): UploadFile => ({
@@ -19,13 +16,6 @@ const summary = (overrides: Partial<UploadSummary> = {}): UploadSummary => ({
   total: 0, processing: 0, indexed: 0, failed: 0, bytes: 0, lastUploadAt: null, notScanned: 0, ...overrides,
 })
 const page = (items: UploadFile[], next: string | null = null) => ({ items, next })
-
-function signIn(roles: string[] = ['rag-editor']): void {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
-}
 
 function pick(wrapper: ReturnType<typeof mount>, test: string, files: File[]): Promise<void> {
   const input = wrapper.get(`[data-test=${test}]`).element as HTMLInputElement
@@ -44,7 +34,7 @@ afterEach(() => {
 
 describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   it('uploads chosen files to one batch, retries a failed one, and commits them as one sync', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'taxa.pdf', 'indexed')]))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValue({ batchId: 'b1', maxFiles: 100, maxBytes: 500 })
@@ -78,7 +68,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('takes a dropped folder with its paths, lists refused files as skipped, and splits the rest over batches of the API limits', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary())
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([]))
     const batch = vi.spyOn(api.sources, 'uploadBatch')
@@ -120,7 +110,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('lists a large upload as counts and its first 50 rows, failed and skipped files first (#712)', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary())
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([]))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValue({ batchId: 'b1', maxFiles: 100, maxBytes: 10_000 })
@@ -150,7 +140,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('offers a folder picker that keeps each file\'s relative path', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary())
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([]))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValue({ batchId: 'b1', maxFiles: 100, maxBytes: 500 })
@@ -171,7 +161,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('says that folders are kept, with a link to the Topics tab on the knowledge base page', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary())
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([]))
     const onSource = mount(FilesPanel, { props: { source, canEdit: true } })
@@ -187,7 +177,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('replaces a slot with new bytes and deletes selected slots after a confirmation', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 1, failed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'taxa.pdf', 'indexed'), slot('u2', 'gammal.doc', 'refused', 'upload.format_deferred')]))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValueOnce({ batchId: 'b2', maxFiles: 100, maxBytes: 500 }).mockResolvedValueOnce({ batchId: 'b3', maxFiles: 100, maxBytes: 500 })
@@ -217,7 +207,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('removes one file from its row\'s ⋯ menu after the same confirmation, and shows the bulk bar only while rows are selected (§5.12)', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'taxa.pdf', 'indexed')]))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValue({ batchId: 'b4', maxFiles: 100, maxBytes: 500 })
@@ -238,7 +228,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('lets a platform admin restore a removed file within 14 days (connectors §9.3)', async () => {
-    signIn(['rag-platform-admin'])
+    signedInAs('rag-platform-admin')
     const days = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString()
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
     const files = vi.spyOn(api.sources, 'files').mockImplementation(async (_id, query) => (query?.deleted
@@ -265,7 +255,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('offers no restore to a department admin', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary())
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([{ ...slot('u3', 'taxa-2025.pdf', 'deleted'), deletedAt: new Date().toISOString() }]))
     const wrapper = mount(FilesPanel, { props: { source, canEdit: true } })
@@ -276,7 +266,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('shows a reader the list without the drop zone, selection or Retry failed', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, failed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'taxa.pdf', 'refused', 'upload.archive')]))
     const wrapper = mount(FilesPanel, { props: { source, canEdit: false } })
@@ -289,7 +279,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('says once in the summary how many files were not scanned for malware, not on each row, and notes it in a file’s details (#535; §5.12 rule 5)', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 3, processing: 1, indexed: 2, notScanned: 2 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([
       slot('u1', 'pending.pdf', 'unscanned'),
@@ -309,7 +299,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
 
   it('shows the summary bar and refreshes it and the rows every 3 s while files are processing', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    signIn()
+    signedInAs('rag-editor')
     const counts = vi.spyOn(api.sources, 'filesSummary')
       .mockResolvedValueOnce(summary({ total: 120, processing: 34, indexed: 84, failed: 2 }))
       .mockResolvedValueOnce(summary({ total: 120, processing: 10, indexed: 108, failed: 2 }))
@@ -343,7 +333,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
 
   it('keeps every loaded row, the cursor and the selection when a poll refreshes more than 200 rows (#709)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 500, processing: 500 }))
     let all = Array.from({ length: 500 }, (_, i) => slot(`u${i + 1}`, `f${String(i + 1).padStart(3, '0')}.pdf`, 'received'))
     const files = vi.spyOn(api.sources, 'files').mockImplementation(async (_id, query) => {
@@ -384,7 +374,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
 
   it('stops polling while the page is hidden and when the card goes away, and starts again after an upload', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    signIn()
+    signedInAs('rag-editor')
     let processing = 5
     const counts = vi.spyOn(api.sources, 'filesSummary').mockImplementation(async () => summary({ total: 5, processing, indexed: 5 - processing }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([]))
@@ -428,7 +418,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
 
   it('searches (debounced), filters by state with the summary\'s counts and sorts, from the first page each time', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 120, processing: 0, indexed: 118, failed: 2 }))
     const files = vi.spyOn(api.sources, 'files').mockImplementation(async (_id, query) =>
       query?.after ? page([slot('u2', 'b.pdf', 'indexed')]) : page([slot('u1', 'a.pdf', 'indexed')], 'cursor-1'))
@@ -468,7 +458,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('groups the rows under folder headers when sorted by name, files without a folder first', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 5, indexed: 5 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([
       slot('u1', 'HR/policy.pdf', 'indexed'), slot('u2', 'HR/Policys/semester.pdf', 'indexed'), slot('u3', 'HR/zz.pdf', 'indexed'),
@@ -491,7 +481,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('selects all loaded rows and removes them after a confirmation', async () => {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 2 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'a.pdf', 'indexed'), slot('u2', 'HR/b.pdf', 'indexed')]))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValue({ batchId: 'b9', maxFiles: 100, maxBytes: 500 })
@@ -511,7 +501,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
 
   it('retries the failed files and polls for their progress', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    signIn()
+    signedInAs('rag-editor')
     const counts = vi.spyOn(api.sources, 'filesSummary')
       .mockResolvedValueOnce(summary({ total: 3, indexed: 1, failed: 2 }))
       .mockResolvedValue(summary({ total: 3, processing: 2, indexed: 1 }))
@@ -532,7 +522,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('opens a file\'s details from its row: folder, size, uploaded, state and reason, passages, users; Replace keeps the folder', async () => {
-    signIn()
+    signedInAs('rag-editor')
     const indexed: UploadFile = { ...slot('u1', 'HR/Policys/semester.pdf', 'indexed'), documentId: 'd1', replacedAt: '2026-11-03T08:00:00Z' }
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 1, failed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([indexed, slot('u2', 'gammal.doc', 'malware', 'upload.archive')]))
@@ -587,7 +577,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 
   it('shows a reader the passage count of an indexed file without asking for the passages', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([{ ...slot('u1', 'a.pdf', 'indexed'), documentId: 'd1' }]))
     vi.spyOn(api.documents, 'get').mockResolvedValue({
@@ -612,7 +602,7 @@ describe('Files: a known name replaces by default (admin design §5.5.7 point 6,
 
   /** The panel over these live files, with batches and commits that succeed. */
   async function panel(live: UploadFile[]) {
-    signIn()
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: live.length, indexed: live.length }))
     const files = vi.spyOn(api.sources, 'files').mockResolvedValue(page(live))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValue({ batchId: 'b1', maxFiles: 100, maxBytes: 500 })
@@ -700,7 +690,7 @@ describe('Files: a known name replaces by default (admin design §5.5.7 point 6,
   })
 
   it('ignores case, takes the newest of two live files with the path, and reads every page of the lookup', async () => {
-    signIn()
+    signedInAs('rag-editor')
     const older = slot('u1', 'Rutiner/Lösenord.docx', 'indexed')
     const newer = { ...slot('u2', 'rutiner/lösenord.docx', 'indexed'), uploadedAt: '2026-11-05T10:00:00Z' }
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 2 }))

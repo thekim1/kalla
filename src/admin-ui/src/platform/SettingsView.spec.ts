@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { filterEntries, navGroups, searchEntries } from '@/router/nav'
 import { PLATFORM, PROMPT_TEXTS, SETTINGS_PAGE } from '@/utils/labels'
 import { resetOpenApiCache } from './schema'
@@ -23,7 +22,6 @@ function json(body: unknown) {
 }
 
 function mountPage(section?: string) {
-  setActivePinia(createPinia())
   return mount(SettingsView, { props: { section }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
 }
 

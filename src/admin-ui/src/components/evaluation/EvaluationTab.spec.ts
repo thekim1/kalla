@@ -1,22 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import type { EvaluationResult, EvaluationRun } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import { EVALUATION } from '@/utils/labels'
 import EvaluationTab from './EvaluationTab.vue'
 
 function signIn(roles: string[]) {
-  setActivePinia(createPinia())
   // The trend (B-69) has no runs unless a test gives it some.
   vi.spyOn(api.collections, 'evaluationTrend').mockResolvedValue({ runs: [] })
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
+  signedInAs(...roles)
 }
 const dialogButton = (label: string) => [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label).at(-1)!
 

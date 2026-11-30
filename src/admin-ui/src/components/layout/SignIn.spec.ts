@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { bffUser } from '@/test/fixtures'
@@ -8,7 +7,6 @@ import { SIGN_IN } from '@/utils/labels'
 import SignIn from './SignIn.vue'
 
 async function signInPage(flags: { configured: boolean; open: boolean; logoUrl?: string | null }) {
-  setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = bffUser({
     isAuthenticated: false,

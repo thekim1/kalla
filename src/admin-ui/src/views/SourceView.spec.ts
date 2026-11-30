@@ -1,16 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { RunSummary, Source } from '@/api/types'
 import { ApiError } from '@/api/client'
-import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { SOURCE_PAGE } from '@/utils/labels'
 import { bffUser } from '@/test/fixtures'
 import SourceView from './SourceView.vue'
-import { openMenu } from '@/test/helpers'
+import { openMenu, signedInAs } from '@/test/helpers'
 
 const push = vi.fn()
 vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRouter: () => ({ push }) }))
@@ -34,10 +32,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     const upload = vi.fn()
     const FilesPanel = defineComponent({ setup: (_, { expose }) => { expose({ upload }); return () => h('div') } })
     const header = async (roles: string[], overrides: Partial<Source>) => {
-      setActivePinia(createPinia())
-      const auth = useAuthStore()
-      auth.user = bffUser({ roles })
-      auth.status = 'authenticated'
+      signedInAs(...roles)
       vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, ...overrides })
       vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
       vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -63,10 +58,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('shows the settings, runs with their counts, the personal-data report, and starts a sync', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     const runs = vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({})], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue({
@@ -125,10 +117,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('leads back through the breadcrumb and keeps each section title inside its card (admin design §5.12, Every page)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-viewer'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.collections, 'get').mockResolvedValue({ id: 'c1', name: 'Bygga och bo' } as never)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({})], next: null })
@@ -147,10 +136,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('puts the kept documents and the quarantine in one card, Held and quarantined (admin design §5.7)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-viewer'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -164,9 +150,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('offers Manage the highlights and Clear on a flagged document, and shows a cleared one as cleared (B-63)', async () => {
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-department-admin'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-department-admin')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue({
@@ -189,10 +173,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('says a source’s own schedule as it is, and that a paused source has no next scheduled fetch (engine design §9.6)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, schedule: '0 6 * * 1-5', scheduleInForce: '0 6 * * 1-5', state: 'paused', nextRunAt: null })
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -204,10 +185,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('pauses and resumes with the source’s version, shows the paused state, and hides both without Edit (B-70)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    const auth = signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -241,10 +219,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('reloads the source and says so when someone else changed it first (409)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     const get = vi.spyOn(api.sources, 'get').mockResolvedValueOnce(source).mockResolvedValue({ ...source, state: 'paused', nextRunAt: null, version: '9' })
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -262,10 +237,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('makes Resume the primary action of a paused source, hides Fetch now and Continue, and says what pausing means (#1007)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, state: 'paused', nextRunAt: null })
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({ state: 'failed' })], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -287,10 +259,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('offers no Pause on an upload source, which has no schedule (#1007)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, type: 'upload', settings: {}, scheduleInForce: null, nextRunAt: null })
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -302,10 +271,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('shows a refusal other than a version conflict as an error, without reloading (#1007)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     const get = vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
@@ -323,10 +289,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('offers Continue beside Sync now when the latest crawl run can be continued, and reloads the runs (#804)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     const runs = vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({ state: 'failed' })], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue({ applies: false, piiMode: 'off', collectionClassification: 'public', truncated: false, documents: [] })
@@ -346,10 +309,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('offers no Continue for a source that is not a crawl', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, type: 'url-list', settings: { urls: ['https://www.umea.se/a'] } })
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({ state: 'failed' })], next: null })
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue({ applies: false, piiMode: 'off', collectionClassification: 'public', truncated: false, documents: [] })
@@ -363,10 +323,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('shows the Demote rules and opens Edit source with the collection for its level ceiling', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue({
       ...source, settings: { ...source.settings, sitemaps: ['https://www.umea.se/sitemap1.xml.gz'], demote: [{ pattern: 'www.umea.se/bygga/**/arkiv/**', factor: 0.5 }] },
     })
@@ -387,10 +344,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('deletes the source for Manage after its name is typed; an editor has no Delete (Decisions "Deleting knowledge bases, sources and assistants")', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-department-admin'] })
-    auth.status = 'authenticated'
+    const auth = signedInAs('rag-department-admin')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.sources, 'piiReport').mockRejectedValue(new Error('x'))
@@ -428,12 +382,9 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('polls a running run, shows its progress in place and reloads the runs when it ends (#803)', async () => {
-    setActivePinia(createPinia())
     vi.useFakeTimers()
     try {
-      const auth = useAuthStore()
-      auth.user = bffUser({ roles: ['rag-editor'] })
-      auth.status = 'authenticated'
+      signedInAs('rag-editor')
       vi.spyOn(api.sources, 'get').mockResolvedValue(source)
       vi.spyOn(api.sources, 'piiReport').mockRejectedValue(new Error('x'))
       const progress = { processed: 10, admitted: 40, maxPages: 2500, waiting: 30, seeds: 1, seedsFailed: 0, limitHit: false }
@@ -469,12 +420,9 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('backs a long running run’s poll off to every 5 s after 30 s, though each read replaces its row (admin design §4.7; #803)', async () => {
-    setActivePinia(createPinia())
     vi.useFakeTimers()
     try {
-      const auth = useAuthStore()
-      auth.user = bffUser({ roles: ['rag-editor'] })
-      auth.status = 'authenticated'
+      signedInAs('rag-editor')
       vi.spyOn(api.sources, 'get').mockResolvedValue(source)
       vi.spyOn(api.sources, 'piiReport').mockRejectedValue(new Error('x'))
       const progress = { processed: 10, admitted: 40, maxPages: 2500, waiting: 30, seeds: 1, seedsFailed: 0, limitHit: false }
@@ -497,12 +445,9 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('stops polling a running run when a read fails, and when the page is left (#803)', async () => {
-    setActivePinia(createPinia())
     vi.useFakeTimers()
     try {
-      const auth = useAuthStore()
-      auth.user = bffUser({ roles: ['rag-editor'] })
-      auth.status = 'authenticated'
+      signedInAs('rag-editor')
       vi.spyOn(api.sources, 'get').mockResolvedValue(source)
       vi.spyOn(api.sources, 'piiReport').mockRejectedValue(new Error('x'))
       const progress = { processed: 10, admitted: 40, maxPages: 2500, waiting: 30, seeds: 1, seedsFailed: 0, limitHit: false }

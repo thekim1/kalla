@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { PROMPT_TEXTS as P } from '@/utils/labels'
 import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import PromptTextsPanel from './PromptTextsPanel.vue'
@@ -32,7 +31,6 @@ afterEach(() => {
 })
 
 async function open(put: () => Response = () => json({ value: {}, version: '4' })) {
-  setActivePinia(createPinia())
   document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
   const server = { version: '3' }
   const fetch = vi.fn((url: string, init?: RequestInit) => {

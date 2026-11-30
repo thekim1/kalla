@@ -1,24 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import DeletionDecision from './DeletionDecision.vue'
 import HeldDocuments from './HeldDocuments.vue'
 
-function signIn(roles: string[]) {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
-}
 const dialogButton = (label: string) => [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label).at(-1)!
 
 describe('Removal waiting for a decision and Kept documents (admin design §5.5.3, connectors §13)', () => {
   it('lists the proposals and confirms with the count the user saw; a newer run answers deletion_superseded', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.runs, 'deletions').mockResolvedValue({
       items: [{ documentId: 'd1', title: 'Altan', url: 'https://www.umea.se/bygga/altan', reason: 'http.404', exempt: false, decision: null, lastSeenAt: '2026-10-23T10:00:00Z' }],
       next: null,
@@ -51,7 +43,7 @@ describe('Removal waiting for a decision and Kept documents (admin design §5.5.
   })
 
   it('keeps the documents (reject), and an editor sees no decision buttons', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.runs, 'deletions').mockResolvedValue({ items: [], next: null, guard: { percent: 20, minCount: 5, maxCount: 500 } })
     const reject = vi.spyOn(api.runs, 'rejectDeletions').mockResolvedValue({ jobId: 'j' })
     const wrapper = mount(DeletionDecision, { props: { runId: 'r1', proposedCount: 7 }, attachTo: document.body })
@@ -63,14 +55,14 @@ describe('Removal waiting for a decision and Kept documents (admin design §5.5.
     expect(reject).toHaveBeenCalledWith('r1', 7)
     wrapper.unmount()
 
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     const readOnly = mount(DeletionDecision, { props: { runId: 'r1', proposedCount: 7 } })
     await flushPromises()
     expect(readOnly.find('[data-test=keep]').exists()).toBe(false)
   })
 
   it('lists held documents and releases them after a confirmation', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.sources, 'held').mockResolvedValue({
       items: [{ id: 'd1', title: 'Altan', url: null, displayName: null, heldAt: '2026-10-30T10:00:00Z', heldBy: 'anna', lastSeenAt: '2026-10-23T10:00:00Z' }],
       next: null,

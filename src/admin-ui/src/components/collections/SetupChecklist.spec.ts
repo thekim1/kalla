@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import type { CollectionSetup } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { bffUser } from '@/test/fixtures'
@@ -19,7 +18,6 @@ function setupOf(overrides: Partial<CollectionSetup> = {}): CollectionSetup {
 const LinkStub = { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' }
 
 function mountWith(openWebUi: boolean, setup: CollectionSetup) {
-  setActivePinia(createPinia())
   useAuthStore().user = bffUser({ roles: ['rag-editor'], openWebUi: { enabled: openWebUi } })
   return mount(SetupChecklist, { props: { setup }, global: { stubs: { RouterLink: LinkStub } } })
 }

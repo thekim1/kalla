@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { collection as collectionFixture } from '@/test/fixtures'
 import type { Collection, Job, PreflightResult, PreviewOutput, Source, StagePreviewResult } from '@/api/types'
@@ -21,7 +20,6 @@ function input(selector: string, value: string): void {
 const click = (test: string) => document.body.querySelector<HTMLButtonElement>(`[data-test=${test}]`)!.click()
 
 async function open() {
-  setActivePinia(createPinia())
   const wrapper = mount(SourceDrawer, { props: { open: false, collection }, attachTo: document.body })
   await wrapper.setProps({ open: true })
   await flushPromises()

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
@@ -19,7 +18,6 @@ const noSession = () => new ApiError(401, 'GET', { code: 'setup_session_required
 const fakePopup = () => ({ closed: false, close: vi.fn(), location: { href: 'about:blank' } })
 
 async function mountWizard(open = true): Promise<VueWrapper> {
-  setActivePinia(createPinia())
   const auth = useAuthStore()
   auth.user = bffUser({ isAuthenticated: false, name: null, signIn: { configured: false }, setup: { open } })
   auth.status = 'unauthenticated'

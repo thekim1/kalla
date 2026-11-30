@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
 import type { Collection, DocumentSummary, Source, SourceListItem } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser, collection, collectionSummary, collectionUser } from '@/test/fixtures'
-import { button, openMenu } from '@/test/helpers'
+import { collection, collectionSummary, collectionUser } from '@/test/fixtures'
+import { button, openMenu, signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
 import { COLLECTION, RETRIEVAL, UNSAVED } from '@/utils/labels'
 import CollectionEditDrawer from '@/components/collections/CollectionEditDrawer.vue'
@@ -30,17 +28,10 @@ function document(overrides: Partial<DocumentSummary>): DocumentSummary {
   }
 }
 
-function signIn(roles: string[]) {
-  setActivePinia(createPinia())
-  const auth = useAuthStore()
-  auth.user = bffUser({ roles })
-  auth.status = 'authenticated'
-}
-
 describe('Knowledge base (admin design §5.5.2)', () => {
   it('has one primary action by state and role, and the rest in the ⋯ menu with Delete last (§5.5.2, §5.12 rule 1)', async () => {
     const header = async (roles: string[], publishedAt: string | null) => {
-      signIn(roles)
+      signedInAs(...roles)
       vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, publishedAt })
       vi.spyOn(api.collections, 'sources').mockResolvedValue([])
       vi.spyOn(api.documents, 'list').mockResolvedValue({ items: [], next: null })
@@ -67,7 +58,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('shows the state, who uses it, its sources, and documents filtered to personal data', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([
       { id: 's1', collectionId: 'c1', type: 'crawl', name: 'umea.se/bygga', classification: 'internal', state: 'active', documents: 0, lastRun: null },
@@ -100,7 +91,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('loads the documents when opened on the Documents tab (a link or a reload)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     route.query = { tab: 'documents' }
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
@@ -117,7 +108,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('shows the document count, the last fetch with its result and the latest quality on the overview', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([
       {
@@ -152,7 +143,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('lists each source with its last run and document count on the Sources tab (§5.5.2)', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([
       {
@@ -180,7 +171,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('shows the live document count of the list, not every document that is not deleted (#374)', async () => {
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     // The review's case: 1 166 live documents of 1 270; the sources still say 1 270 if they count differently.
     vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, documentCount: 1166 })
     vi.spyOn(api.collections, 'sources').mockResolvedValue([
@@ -194,7 +185,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('marks an archived assistant in Used by on the overview and the Sharing tab (#374)', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.collections, 'get').mockResolvedValue(collection({
       usedBy: [
         collectionUser({ id: 'a1', name: 'Permits assistant' }),
@@ -225,7 +216,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('deletes an unused knowledge base after its name is typed (Decisions "Deleting knowledge bases, sources and assistants")', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.collections, 'get').mockResolvedValue(collection({ usedBy: [], documentCount: 0, version: '7' }))
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
     const remove = vi.spyOn(api.collections, 'remove').mockResolvedValue(undefined)
@@ -251,7 +242,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('names the assistants and sources that keep a knowledge base in use, with no Delete button; an editor has no Delete', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.collections, 'get').mockResolvedValue(collection({
       usedBy: [collectionUser({ id: 'a2', name: 'GK check', state: 'archived', published: false, draft: true })],
     }))
@@ -271,7 +262,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     expect(remove).not.toHaveBeenCalled()
     wrapper.unmount()
 
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     const editor = mount(CollectionView, { props: { id: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
     await editor.get('[data-test=menu-button]').trigger('click')
@@ -279,7 +270,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('offers Add contact on an empty contact, which opens the Edit drawer; a reader sees no button (§5.5.2)', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     vi.spyOn(api.collections, 'get').mockResolvedValue(collection())
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
 
@@ -291,7 +282,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     expect(wrapper.getComponent(CollectionEditDrawer).props('open')).toBe(true)
     wrapper.unmount()
 
-    signIn(['rag-viewer'])
+    signedInAs('rag-viewer')
     const reader = mount(CollectionView, { props: { id: 'c1' } })
     await flushPromises()
     expect(reader.text()).toContain('No contact yet')
@@ -299,7 +290,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('shows a set contact without Add contact', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     vi.spyOn(api.collections, 'get').mockResolvedValue(collection({ contactName: 'Anna', contactEmail: 'anna@umea.se' }))
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
 
@@ -310,7 +301,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('lets a department admin publish with the version it read', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
     const publish = vi.spyOn(api.collections, 'publish').mockResolvedValue({ ...base, publishedAt: '2026-11-01T11:00:00Z', version: '8' })
@@ -325,7 +316,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('takes the evaluation report threshold proposal to Tune the search on the same Quality tab, filled in', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
     vi.spyOn(api.collections, 'evaluation').mockResolvedValue({
@@ -354,7 +345,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('shows Get started on Overview until the checklist is done', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
     const setup = vi.spyOn(api.collections, 'setup').mockResolvedValue({
@@ -374,7 +365,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('opens a knowledge base shared with the department read-only: Overview and Topics, nothing else', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.collections, 'get').mockResolvedValue({
       ...collectionSummary({
         id: 'c9', name: 'umea.se', departmentId: 'd9', departmentName: 'Kommunikation', classification: 'public', publishedAt: '2026-11-01T10:00:00Z',
@@ -405,7 +396,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('shows the owner the topics with the rule that sets each one', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
     vi.spyOn(api.collections, 'topics').mockResolvedValue({ collectionId: 'c1', topics: [
@@ -429,7 +420,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('saves the sharing with selected departments, lists who uses it, and names the assistants when a narrowing is refused (V35)', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     const shared = collection({
       sharedWith: 'municipality', version: '7',
       usedBy: [
@@ -483,7 +474,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('shows the sharing to an editor without letting them change it', async () => {
-    signIn(['rag-editor'])
+    signedInAs('rag-editor')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
     vi.spyOn(api.organisation, 'departmentNames').mockResolvedValue([{ id: 'd1', name: 'Kommunikation' }])
@@ -510,7 +501,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     }
 
     it('is under the sources on Content, opens from the old ?tab=files, and shows a reader the list without the drop zone', async () => {
-      signIn(['rag-viewer'])
+      signedInAs('rag-viewer')
       route.query = { tab: 'files' }
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([crawl, upload('s2', 'Files')])
@@ -533,7 +524,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('picks the upload source with a select when there are several, and links the folder hint to Topics', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       route.query = { tab: 'files' }
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([upload('s2', 'Files'), upload('s3', 'Blanketter')])
@@ -555,7 +546,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('says so without an upload source; Add files on Content creates one and shows its file list', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       route.query = { tab: 'files' } // e.g. after the source failed in the create drawer
       vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, classification: 'public' })
       const list = vi.spyOn(api.collections, 'sources').mockResolvedValueOnce([crawl]).mockResolvedValue([crawl, upload('s2', 'Files')])
@@ -577,7 +568,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('opens straight onto the file list when an upload is the only source, the source folded to one line above it', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       route.query = { tab: 'content' }
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([{ ...upload('s2', 'Blanketter'), documents: 41 }])
@@ -593,7 +584,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('offers no Add files to a reader, nor once there is an upload source', async () => {
-      signIn(['rag-viewer'])
+      signedInAs('rag-viewer')
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([crawl])
       const reader = mount(CollectionView, { props: { id: 'c1' } })
@@ -601,7 +592,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       await button(reader, 'Content (1)').trigger('click')
       expect(reader.find('[data-test=add-files]').exists()).toBe(false)
 
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([crawl, upload('s2', 'Files')])
       const editor = mount(CollectionView, { props: { id: 'c1' } })
@@ -613,7 +604,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
   })
 
   it('asks before a tab change while the sharing has unsaved changes, and drops them on Yes (B-77)', async () => {
-    signIn(['rag-department-admin'])
+    signedInAs('rag-department-admin')
     vi.spyOn(api.collections, 'get').mockResolvedValue(collection({ sharedWith: 'department', version: '7' }))
     vi.spyOn(api.collections, 'sources').mockResolvedValue([])
     vi.spyOn(api.organisation, 'departmentNames').mockResolvedValue([{ id: 'd1', name: 'Kommunikation' }, { id: 'd2', name: 'Bygg och miljö' }])
@@ -647,7 +638,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     }
 
     it('has Overview, Content, Documents, Topics, Quality and Sharing, with the counts, each in ?tab=', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, documentCount: 1204 })
       vi.spyOn(api.collections, 'sources').mockResolvedValue([{ ...failedCrawl, lastRun: null }])
       vi.spyOn(api.collections, 'evaluation').mockResolvedValue({ hasSet: false, questions: [], latestRuns: [] })
@@ -663,7 +654,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('opens the tab an old ?tab= value moved to, so bookmarks keep working', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([])
       vi.spyOn(api.collections, 'evaluation').mockResolvedValue({ hasSet: false, questions: [], latestRuns: [] })
@@ -678,7 +669,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('puts a dot on Content after a failed fetch and on Quality without an evaluation, named for assistive technology', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, documentCount: 840 })
       vi.spyOn(api.collections, 'sources').mockResolvedValue([failedCrawl])
       vi.spyOn(api.collections, 'evaluation').mockResolvedValue({ hasSet: false, questions: [], latestRuns: [] })
@@ -700,7 +691,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('has no dot on a healthy knowledge base: a run less than 5 points below the one before is not worse (Home\'s rule)', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, documentCount: 840 })
       vi.spyOn(api.collections, 'sources').mockResolvedValue([{ ...failedCrawl, lastRun: { ...failedCrawl.lastRun!, state: 'succeeded' } }])
       // More losses than wins, but recall 3 points down: Home lists nothing, so neither does the page (#1049).
@@ -718,7 +709,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('marks Quality worse, the tab and only its tile, at 5 points or more below the run before, as Home does', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, documentCount: 840 })
       vi.spyOn(api.collections, 'sources').mockResolvedValue([{ ...failedCrawl, lastRun: { ...failedCrawl.lastRun!, state: 'succeeded' } }])
       // Even wins and losses, but recall 5 points down: worse (AttentionList.Points).
@@ -732,7 +723,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('waits for the sources before saying Never, says so when they cannot be read, and asks for a run once questions exist', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       let answer: (v: SourceListItem[]) => void = () => undefined
       vi.spyOn(api.collections, 'sources').mockReturnValue(new Promise((resolve) => (answer = resolve)))
@@ -754,7 +745,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     })
 
     it('shows the run Try without saving starts once it ends, without a reload (#1049)', async () => {
-      signIn(['rag-editor'])
+      signedInAs('rag-editor')
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([])
       const overview = vi.spyOn(api.collections, 'evaluation').mockResolvedValue({ hasSet: true, questions: [], latestRuns: [] })

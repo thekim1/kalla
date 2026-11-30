@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { api } from '@/api'
 import type { Run } from '@/api/types'
-import { useAuthStore } from '@/stores/auth'
-import { bffUser } from '@/test/fixtures'
+import { signedInAs } from '@/test/helpers'
 import { RUN_PAGE } from '@/utils/labels'
 import RunView from './RunView.vue'
 
@@ -25,10 +23,7 @@ const run: Run = {
 
 describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   it('leads back through the breadcrumb to the knowledge bases and the run\'s source, named once it has loaded (admin design §5.12)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-viewer'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-viewer')
     vi.spyOn(api.runs, 'get').mockResolvedValue(run)
     vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
     let named: (value: never) => void = () => undefined
@@ -46,10 +41,7 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('offers Continue on a run that can be continued and opens the source when it started (#804)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.runs, 'get').mockResolvedValue({ ...run, canContinue: true })
     vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
     const started = vi.spyOn(api.runs, 'continue').mockResolvedValue({ jobId: 'j', runId: null, alreadyRunning: false, kind: 'continue' })
@@ -64,10 +56,7 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('says what a continue run took over, what the scope dropped and the page limit, and offers no Continue when it cannot (#804)', async () => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = bffUser({ roles: ['rag-editor'] })
-    auth.status = 'authenticated'
+    signedInAs('rag-editor')
     vi.spyOn(api.runs, 'get').mockResolvedValue({
       ...run, continuesRunId: 'r0',
       report: { ...run.report, continued: { from: 'r0', open: 120, failed: 3, dropped: 2, admitted: 100 } },
@@ -86,7 +75,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('shows the counters, the crawl report in Swedish and the failed documents with their reason', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.runs, 'get').mockResolvedValue(run)
     const items = vi.spyOn(api.runs, 'items').mockResolvedValue({
       items: [{ id: 1, createdAt: '', documentId: null, identity: 'https://www.umea.se/saknas', outcome: 'failed', reason: 'http.404', strategy: null, durationMs: 12, costUsd: null }],
@@ -110,7 +98,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('shows a running crawl’s progress, refreshes it and the documents with each poll, and stops when the run ends (#803)', async () => {
-    setActivePinia(createPinia())
     vi.useFakeTimers()
     try {
       const running: Run = {
@@ -146,7 +133,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('says a run’s files were not scanned for malware when its report says malwareScan off, and nothing otherwise (#535)', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.runs, 'get').mockResolvedValueOnce({ ...run, report: { ...run.report, malwareScan: 'off' } }).mockResolvedValueOnce(run)
     const off = mount(RunView, { props: { id: 'r1' }, global: { stubs: { RouterLink: true } } })
@@ -158,7 +144,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('names the websites fetched with their own politeness and why robots.txt was ignored (connectors design §6.6)', async () => {
-    setActivePinia(createPinia())
     const none = {
       requestsPerSecond: null, maxConnections: null, crawlDelay: null, adaptToLatency: null, crawlWindow: null, maxRetryAfterSeconds: null,
       maxBackoffFactor: null, breakerOff: null, breakerThreshold: null, breakerPauseMinutes: null, robotsIgnoredReason: null, userAgent: null, renderPerHost: null,
@@ -181,7 +166,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('counts the rendered pages, those with no main text, render failures and pages kept from their last good content of a browser crawl (connectors design §8.6)', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.runs, 'get').mockResolvedValue({ ...run, report: { ...run.report, render: { rendered: 1240, empty: 4, failures: 3, keptFromLastGood: 2 } } })
     vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
 
@@ -197,7 +181,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('has no renderer card for an HTTP crawl', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.runs, 'get').mockResolvedValue(run)
     vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
     const wrapper = mount(RunView, { props: { id: 'r1' }, global: { stubs: { RouterLink: true } } })
@@ -206,7 +189,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('shows the deletion decision when the guard held deletions back', async () => {
-    setActivePinia(createPinia())
     vi.spyOn(api.runs, 'get').mockResolvedValue({ ...run, run: { ...run.run, state: 'awaiting-deletion-confirmation', proposedDeletions: 212 } })
     vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
     const deletions = vi.spyOn(api.runs, 'deletions').mockResolvedValue({ items: [], next: null, guard: { percent: 20, minCount: 5, maxCount: 500 } })
@@ -218,7 +200,6 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   })
 
   it('stops polling a running crawl when a refresh fails, and shows the error with Retry', async () => {
-    setActivePinia(createPinia())
     vi.useFakeTimers()
     try {
       const running: Run = { ...run, report: null, run: { ...run.run, state: 'running', finishedAt: null } }
