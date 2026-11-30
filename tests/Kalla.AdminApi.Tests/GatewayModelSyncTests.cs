@@ -22,7 +22,7 @@ namespace Kalla.AdminApi.Tests;
 /// Its own ragdb with one embedding profile (FakeGateway's <c>bge-m3</c>, 1024 dimensions, ceiling <c>Eu</c>): the sync
 /// removes every catalogue row the fake does not serve, and the canary is recorded once per database.
 /// </summary>
-public sealed class GatewayClientFixture : RagDatabase, IAsyncLifetime
+public sealed class GatewayModelSyncFixture : RagDatabase, IAsyncLifetime
 {
     /// <summary>kalla-admin's credential key (identity design §4.7): one key at every ceiling up to its maximum.</summary>
     public const string AdminKey = "fake-admin-credential-key-gw-0123456789";
@@ -77,11 +77,11 @@ public sealed class GatewayClientFixture : RagDatabase, IAsyncLifetime
 }
 
 /// <summary>
-/// The gateway client, release-1 side (P1a item 13; gateway-changes §13.4, admin §4.5, §4.6 V8, §4.10, identity §4.7):
+/// The admin's model sync and gateway checks, release-1 side (P1a item 13; gateway-changes §13.4, admin §4.5, §4.6 V8, §4.10, identity §4.7):
 /// the model mirror, the profile canary and its on-demand check (#353), V8's <c>/v1/models</c> check and the per-level status,
 /// against the FakeGateway.
 /// </summary>
-public sealed class GatewayClientTests(GatewayClientFixture database) : IClassFixture<GatewayClientFixture>
+public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IClassFixture<GatewayModelSyncFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

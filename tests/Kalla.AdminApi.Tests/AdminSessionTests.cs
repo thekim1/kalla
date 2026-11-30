@@ -39,7 +39,7 @@ public sealed class AdminDatabaseFixture : RagDatabase, IAsyncLifetime
         web.UseSetting("Oidc:ClientSecret", "test-secret");
         web.UseSetting("Gateway:ListModelsTimeout", ListModelsTimeout);
         // The shared database's mirror is seeded by the tests: the gateway syncs, which start with any host that has a
-        // gateway key, stay off here (OrganisationSyncTests and GatewayClientTests run them on databases of their own).
+        // gateway key, stay off here (OrganisationSyncTests and GatewayModelSyncTests run them on databases of their own).
         web.ConfigureTestServices(services => services.RemoveGatewaySyncs());
         // As the gateway's AdminFixture: a static OIDC configuration, so nothing is fetched from the placeholder authority. It
         // follows the effective authority the options were built with (identity design §19), and none is set without one.
