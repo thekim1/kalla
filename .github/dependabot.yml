@@ -66,10 +66,8 @@ updates:
       - dependency-name: "xunit*"
       - dependency-name: BenchmarkDotNet
       - dependency-name: MessagePack
-      - dependency-name: NSubstitute
       - dependency-name: Scalar.AspNetCore
       - dependency-name: Shouldly
-      - dependency-name: WireMock.Net
     groups:
       nuget-minor: {patterns: ["*"], update-types: [minor, patch]}
   - package-ecosystem: npm
