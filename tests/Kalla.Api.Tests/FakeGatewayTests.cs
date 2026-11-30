@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Kalla.TestKit;
 
 namespace Kalla.Api.Tests;
 
@@ -18,7 +19,7 @@ namespace Kalla.Api.Tests;
 /// <c>/v1/models</c> by ceiling, 1024-dim embeddings, cited answers, the stream modes of chat design §18.4, the optional
 /// Cohere-compatible rerank and the catalogue.
 /// </summary>
-public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class FakeGatewayTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -30,7 +31,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     public async Task Every_endpoint_requires_the_ceiling_for_dev_keys(string path, string? body)
     {
         using var rerank = Rerank();
-        using var noCeiling = await SendAsync(path, body, FakeGatewayFactory.EuKey, ceiling: null, rerank);
+        using var noCeiling = await SendAsync(path, body, FakeGateway.EuKey, ceiling: null, rerank);
         await AssertErrorAsync(noCeiling, HttpStatusCode.BadRequest, "invalid_request", "This API key requires the x-fors-max-residency header (OnPrem, Eu or External).");
 
         using var noKey = await SendAsync(path, body, key: null, ceiling: "Eu", rerank);
@@ -39,7 +40,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         using var unknownKey = await SendAsync(path, body, "made-up", ceiling: "Eu", rerank);
         await AssertErrorAsync(unknownKey, HttpStatusCode.Unauthorized, "invalid_api_key");
 
-        using var ok = await SendAsync(path, body, FakeGatewayFactory.EuKey, ceiling: " eu ", rerank);
+        using var ok = await SendAsync(path, body, FakeGateway.EuKey, ceiling: " eu ", rerank);
         ok.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
@@ -55,7 +56,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         // #390 Feature B point 4: one message for every malformed value (RequestStages.ReadMaxResidency).
         foreach (var (path, body) in new[] { ("/v1/models", (string?)null), ("/v1/chat/completions", """{"model":"fors/chat-onprem","messages":[]}""") })
         {
-            using var response = await SendAsync(path, body, FakeGatewayFactory.OnPremKey, ceiling);
+            using var response = await SendAsync(path, body, FakeGateway.OnPremKey, ceiling);
             await AssertErrorAsync(response, HttpStatusCode.BadRequest, "invalid_request", "x-fors-max-residency must be one of OnPrem, Eu, External.");
         }
     }
@@ -68,7 +69,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         {
             c.Request.Method = "GET";
             c.Request.Path = "/v1/models";
-            c.Request.Headers.Authorization = "Bearer " + FakeGatewayFactory.OnPremKey;
+            c.Request.Headers.Authorization = "Bearer " + FakeGateway.OnPremKey;
             c.Request.Headers["x-fors-max-residency"] = "";
         }, Ct);
         context.Response.StatusCode.ShouldBe(400);
@@ -81,7 +82,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     {
         using var client = fake.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/v1/models");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", FakeGatewayFactory.OnPremKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", FakeGateway.OnPremKey);
         request.Headers.TryAddWithoutValidation("x-fors-max-residency", ["OnPrem", "OnPrem"]).ShouldBeTrue();
         using var response = await client.SendAsync(request, Ct);
         await AssertErrorAsync(response, HttpStatusCode.BadRequest, "invalid_request", "x-fors-max-residency must be one of OnPrem, Eu, External.");
@@ -93,11 +94,11 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         // The key's level alone applies; the drained model's 503 is the plain no_eligible_provider, without Retry-After
         // (gateway: Retry-After only on the ceiling 503).
         using var optional = fake.WithWebHostBuilder(b => b.ConfigureAppConfiguration(c => c.AddInMemoryCollection([new("FakeGateway:RequireMaxResidency", "false")])));
-        using var answered = await SendAsync("/v1/chat/completions", Chat("fors/chat-standard"), FakeGatewayFactory.EuKey, ceiling: null, optional);
+        using var answered = await SendAsync("/v1/chat/completions", Chat("fors/chat-standard"), FakeGateway.EuKey, ceiling: null, optional);
         answered.StatusCode.ShouldBe(HttpStatusCode.OK);
         answered.Headers.GetValues("x-fors-residency").ShouldBe(["Eu"]);
 
-        using var drained = await SendAsync("/v1/chat/completions", Chat("fake-drained"), FakeGatewayFactory.OnPremKey, ceiling: null, optional);
+        using var drained = await SendAsync("/v1/chat/completions", Chat("fake-drained"), FakeGateway.OnPremKey, ceiling: null, optional);
         await AssertErrorAsync(drained, HttpStatusCode.ServiceUnavailable, "no_eligible_provider", "No available provider can handle the request for this alias within the key's restrictions.");
         drained.Headers.RetryAfter.ShouldBeNull();
     }
@@ -105,7 +106,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     [Fact]
     public async Task A_key_sent_with_another_levels_ceiling_is_refused()
     {
-        using var response = await SendAsync("/v1/models", null, FakeGatewayFactory.OnPremKey, "Eu");
+        using var response = await SendAsync("/v1/models", null, FakeGateway.OnPremKey, "Eu");
         await AssertErrorAsync(response, HttpStatusCode.Forbidden, "key_level_mismatch");
     }
 
@@ -113,7 +114,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     public async Task Models_are_listed_by_ceiling_with_their_residencies()
     {
         // #390 Feature B point 8: only what the ceiling allows, an alias's residencies narrowed (ModelListEndpoint).
-        var onPrem = await ModelsAsync(FakeGatewayFactory.OnPremKey, "OnPrem");
+        var onPrem = await ModelsAsync(FakeGateway.OnPremKey, "OnPrem");
         onPrem.Keys.ShouldContain("bge-m3");
         onPrem.Keys.ShouldContain("fors/chat-onprem");
         onPrem["fors/chat-standard"].ShouldBe(["OnPrem"]);
@@ -121,12 +122,12 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         onPrem.Keys.ShouldNotContain("fors/chat-advanced");
         onPrem.Keys.ShouldNotContain("fake-drained"); // its in-ceiling target is drained
 
-        var eu = await ModelsAsync(FakeGatewayFactory.EuKey, "Eu");
+        var eu = await ModelsAsync(FakeGateway.EuKey, "Eu");
         eu["fors/chat-standard"].ShouldBe(["OnPrem", "Eu"]);
         eu["fors/chat-eu"].ShouldBe(["Eu"]);
         eu.Keys.ShouldNotContain("fors/chat-advanced");
 
-        var external = await ModelsAsync(FakeGatewayFactory.ExternalKey, "External");
+        var external = await ModelsAsync(FakeGateway.ExternalKey, "External");
         external["fors/chat-standard"].ShouldBe(["OnPrem", "Eu"]);
         external["fors/chat-advanced"].ShouldBe(["External"]);
         external["fake-drained"].ShouldBe(["External"]);
@@ -163,7 +164,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         using var onPrem = await ChatAsync("fake-fail-fallback", "Hej");
         await AssertErrorAsync(onPrem, HttpStatusCode.BadGateway, "all_providers_failed");
         onPrem.Headers.Contains("x-fors-residency").ShouldBeFalse();
-        using var eu = await ChatAsync("fake-fail-fallback", "Hej", FakeGatewayFactory.EuKey, "Eu");
+        using var eu = await ChatAsync("fake-fail-fallback", "Hej", FakeGateway.EuKey, "Eu");
         eu.StatusCode.ShouldBe(HttpStatusCode.OK);
         eu.Headers.GetValues("x-fors-residency").ShouldBe(["Eu"]);
     }
@@ -182,14 +183,14 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         error.GetProperty("request_id").GetString().ShouldBe(requestId);
         error.GetProperty("param").ValueKind.ShouldBe(JsonValueKind.Null);
 
-        using var wrongKind = await SendAsync("/v1/embeddings", """{"model":"fors/chat-onprem","input":"x"}""", FakeGatewayFactory.OnPremKey, "OnPrem");
+        using var wrongKind = await SendAsync("/v1/embeddings", """{"model":"fors/chat-onprem","input":"x"}""", FakeGateway.OnPremKey, "OnPrem");
         await AssertErrorAsync(wrongKind, HttpStatusCode.BadRequest, "invalid_request", "The model 'fors/chat-onprem' cannot be used with this endpoint.");
     }
 
     [Fact]
     public async Task Answers_carry_their_residency_and_wrong_residency_lies_about_it()
     {
-        using var standard = await ChatAsync("fors/chat-standard", "Hej", key: FakeGatewayFactory.EuKey, ceiling: "Eu");
+        using var standard = await ChatAsync("fors/chat-standard", "Hej", key: FakeGateway.EuKey, ceiling: "Eu");
         standard.Headers.GetValues("x-fors-residency").ShouldBe(["Eu"]);
 
         using var onPrem = await ChatAsync("fors/chat-standard", "Hej");
@@ -207,7 +208,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
             {"model":"fors/chat-onprem","messages":[
               {"role":"system","content":"Källor: [1] Bygglov ... [2] Avgifter ..."},
               {"role":"user","content":"Vad kostar bygglov?"}]}
-            """, FakeGatewayFactory.OnPremKey, "OnPrem");
+            """, FakeGateway.OnPremKey, "OnPrem");
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         var content = json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()!;
@@ -252,14 +253,14 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
             ["model"] = "fors/chat-onprem", ["messages"] = new[] { new { role = "user", content = question } }, ["max_tokens"] = maxTokens,
         }.Where(p => p.Value is not null).ToDictionary());
 
-        using var open = await SendAsync("/v1/chat/completions", Body(null), FakeGatewayFactory.OnPremKey, "OnPrem");
+        using var open = await SendAsync("/v1/chat/completions", Body(null), FakeGateway.OnPremKey, "OnPrem");
         open.Headers.GetValues("x-fake-max-tokens").ShouldBe(["none"]);
         var whole = await open.Content.ReadFromJsonAsync<JsonElement>(Ct);
         whole.GetProperty("choices")[0].GetProperty("finish_reason").GetString().ShouldBe("stop");
         var full = whole.GetProperty("usage").GetProperty("completion_tokens").GetInt32();
         full.ShouldBeGreaterThan(5);
 
-        using var capped = await SendAsync("/v1/chat/completions", Body(5), FakeGatewayFactory.OnPremKey, "OnPrem");
+        using var capped = await SendAsync("/v1/chat/completions", Body(5), FakeGateway.OnPremKey, "OnPrem");
         capped.Headers.GetValues("x-fake-max-tokens").ShouldBe(["5"]);
         var cut = await capped.Content.ReadFromJsonAsync<JsonElement>(Ct);
         cut.GetProperty("choices")[0].GetProperty("finish_reason").GetString().ShouldBe("length");
@@ -285,7 +286,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     public async Task Base64_embeddings_round_trip()
     {
         var floats = (await EmbedAsync("""{"model":"bge-m3","input":"Bygglov"}"""))[0];
-        using var response = await SendAsync("/v1/embeddings", """{"model":"bge-m3","input":"Bygglov","encoding_format":"base64"}""", FakeGatewayFactory.OnPremKey, "OnPrem");
+        using var response = await SendAsync("/v1/embeddings", """{"model":"bge-m3","input":"Bygglov","encoding_format":"base64"}""", FakeGateway.OnPremKey, "OnPrem");
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         var bytes = Convert.FromBase64String(json.RootElement.GetProperty("data")[0].GetProperty("embedding").GetString()!);
         System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes).ToArray().ShouldBe(floats);
@@ -300,7 +301,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         using var rerank = Rerank();
         using var response = await SendAsync("/v1/rerank", """
             {"model":"bge-reranker-v2-m3","query":"bygglov avgift","documents":["Matsedel",{"text":"Avgift för bygglov"},"Bygglov"],"top_n":2}
-            """, FakeGatewayFactory.EuKey, "Eu", rerank);
+            """, FakeGateway.EuKey, "Eu", rerank);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.GetValues("x-fors-residency").ShouldBe(["Eu"]);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
@@ -315,7 +316,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
 
         using var all = await SendAsync("/v1/rerank", """
             {"model":"bge-reranker-v2-m3","query":"bygglov","documents":["Matsedel",{"text":"Bygglov"}],"return_documents":true}
-            """, FakeGatewayFactory.EuKey, "Eu", rerank);
+            """, FakeGateway.EuKey, "Eu", rerank);
         using var allJson = JsonDocument.Parse(await all.Content.ReadAsStringAsync(Ct));
         var allResults = allJson.RootElement.GetProperty("results");
         allResults.GetArrayLength().ShouldBe(2); // no top_n: every document
@@ -326,20 +327,20 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     public async Task Rerank_refuses_like_the_gateway()
     {
         using var rerank = Rerank();
-        using var noDocuments = await SendAsync("/v1/rerank", """{"model":"bge-reranker-v2-m3","query":"bygglov","documents":[]}""", FakeGatewayFactory.EuKey, "Eu", rerank);
+        using var noDocuments = await SendAsync("/v1/rerank", """{"model":"bge-reranker-v2-m3","query":"bygglov","documents":[]}""", FakeGateway.EuKey, "Eu", rerank);
         await AssertErrorAsync(noDocuments, HttpStatusCode.BadRequest, "invalid_request");
 
-        using var chatModel = await SendAsync("/v1/rerank", """{"model":"fors/chat-eu","query":"a","documents":["a"]}""", FakeGatewayFactory.EuKey, "Eu", rerank);
+        using var chatModel = await SendAsync("/v1/rerank", """{"model":"fors/chat-eu","query":"a","documents":["a"]}""", FakeGateway.EuKey, "Eu", rerank);
         await AssertErrorAsync(chatModel, HttpStatusCode.BadRequest, "invalid_request", "The model 'fors/chat-eu' cannot be used with this endpoint.");
 
-        using var onChat = await SendAsync("/v1/chat/completions", Chat("bge-reranker-v2-m3"), FakeGatewayFactory.EuKey, "Eu", rerank);
+        using var onChat = await SendAsync("/v1/chat/completions", Chat("bge-reranker-v2-m3"), FakeGateway.EuKey, "Eu", rerank);
         await AssertErrorAsync(onChat, HttpStatusCode.BadRequest, "invalid_request");
 
         // The reranker is an EU provider (Berget AI): an OnPrem ceiling cannot reach it.
-        using var onPrem = await SendAsync("/v1/rerank", """{"model":"bge-reranker-v2-m3","query":"a","documents":["a"]}""", FakeGatewayFactory.OnPremKey, "OnPrem", rerank);
+        using var onPrem = await SendAsync("/v1/rerank", """{"model":"bge-reranker-v2-m3","query":"a","documents":["a"]}""", FakeGateway.OnPremKey, "OnPrem", rerank);
         await AssertErrorAsync(onPrem, HttpStatusCode.Forbidden, "max_residency_not_met");
 
-        var models = await ModelsAsync(FakeGatewayFactory.EuKey, "Eu", rerank);
+        var models = await ModelsAsync(FakeGateway.EuKey, "Eu", rerank);
         models["bge-reranker-v2-m3"].ShouldBe(["Eu"]);
     }
 
@@ -348,17 +349,17 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     {
         // Rerank is optional (user, 2026-11-06): the default fake is a gateway without a rerank provider, which answers
         // 404 for the model (400 for a model of another kind) and lists none; with it on, /v1/models lists a Rerank model.
-        using var unknown = await SendAsync("/v1/rerank", """{"model":"bge-reranker-v2-m3","query":"a","documents":["a"]}""", FakeGatewayFactory.EuKey, "Eu");
+        using var unknown = await SendAsync("/v1/rerank", """{"model":"bge-reranker-v2-m3","query":"a","documents":["a"]}""", FakeGateway.EuKey, "Eu");
         await AssertErrorAsync(unknown, HttpStatusCode.NotFound, "model_not_found");
 
-        using var chatModel = await SendAsync("/v1/rerank", """{"model":"fors/chat-eu","query":"a","documents":["a"]}""", FakeGatewayFactory.EuKey, "Eu");
+        using var chatModel = await SendAsync("/v1/rerank", """{"model":"fors/chat-eu","query":"a","documents":["a"]}""", FakeGateway.EuKey, "Eu");
         await AssertErrorAsync(chatModel, HttpStatusCode.BadRequest, "invalid_request");
 
-        (await ModelsAsync(FakeGatewayFactory.ExternalKey, "External")).Keys.ShouldNotContain("bge-reranker-v2-m3");
+        (await ModelsAsync(FakeGateway.ExternalKey, "External")).Keys.ShouldNotContain("bge-reranker-v2-m3");
 
         using var enabled = Rerank();
         using var enabledClient = enabled.CreateClient();
-        enabledClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", FakeGatewayFactory.ApiCredentialKey);
+        enabledClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", FakeGateway.ApiCredentialKey);
         enabledClient.DefaultRequestHeaders.Add("x-fors-max-residency", "External");
         (await enabledClient.GetStringAsync("/v1/models", Ct)).ShouldContain("\"kind\":\"Rerank\"");
     }
@@ -373,13 +374,13 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         Cost(chat).ShouldBe(Usd((chatUsage.GetProperty("prompt_tokens").GetInt64() * 0.15m + chatUsage.GetProperty("completion_tokens").GetInt64() * 0.60m) / 1_000_000m));
         chat.Headers.GetValues("x-fors-cost-usd").Single().ShouldMatch(@"^\d+\.\d{8}$");
 
-        using var embedding = await SendAsync("/v1/embeddings", """{"model":"bge-m3","input":["Ansök om bygglov","Matsedel"]}""", FakeGatewayFactory.OnPremKey, "OnPrem");
+        using var embedding = await SendAsync("/v1/embeddings", """{"model":"bge-m3","input":["Ansök om bygglov","Matsedel"]}""", FakeGateway.OnPremKey, "OnPrem");
         var embeddingTokens = (await embedding.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("usage").GetProperty("prompt_tokens").GetInt64();
         Cost(embedding).ShouldBe(Usd(embeddingTokens * 0.02m / 1_000_000m));
 
         using var enabled = Rerank();
         using var rerank = await SendAsync("/v1/rerank", """{"model":"bge-reranker-v2-m3","query":"bygglov","documents":["Bygglov för altan","Matsedel"]}""",
-            FakeGatewayFactory.EuKey, "Eu", enabled);
+            FakeGateway.EuKey, "Eu", enabled);
         var rerankTokens = (await rerank.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("usage").GetProperty("prompt_tokens").GetInt64();
         Cost(rerank).ShouldBe(Usd(rerankTokens * 0.10m / 1_000_000m));
     }
@@ -415,7 +416,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         events.ShouldNotContain(e => e.StartsWith(':'));
 
         // It is priced like every chat model, so a caller's estimate has prices.
-        var models = await ModelsAsync(FakeGatewayFactory.OnPremKey, "OnPrem");
+        var models = await ModelsAsync(FakeGateway.OnPremKey, "OnPrem");
         models.Keys.ShouldContain("fake-no-cost");
     }
 
@@ -424,7 +425,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     {
         // FakeGateway:CachedInputTokens: usage.prompt_tokens_details.cached_tokens (at most the prompt), priced at 0.075.
         using var cached = fake.WithWebHostBuilder(b => b.ConfigureAppConfiguration(c => c.AddInMemoryCollection([new("FakeGateway:CachedInputTokens", "4")])));
-        using var response = await SendAsync("/v1/chat/completions", Chat("fors/chat-onprem"), FakeGatewayFactory.OnPremKey, "OnPrem", cached);
+        using var response = await SendAsync("/v1/chat/completions", Chat("fors/chat-onprem"), FakeGateway.OnPremKey, "OnPrem", cached);
         var usage = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("usage");
         var prompt = usage.GetProperty("prompt_tokens").GetInt64();
         var cachedTokens = usage.GetProperty("prompt_tokens_details").GetProperty("cached_tokens").GetInt64();
@@ -456,7 +457,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
             stream_options = new { include_usage = true },
             messages = new[] { new { role = "user", content = "Hur söker jag bygglov?" } },
         });
-        using var response = await SendAsync("/v1/chat/completions", body, FakeGatewayFactory.OnPremKey, "OnPrem", factory, streamCost: streamCost);
+        using var response = await SendAsync("/v1/chat/completions", body, FakeGateway.OnPremKey, "OnPrem", factory, streamCost: streamCost);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var text = await response.Content.ReadAsStringAsync(Ct);
         return [.. text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries)];
@@ -467,7 +468,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
     {
         // B-35: the organisation is in /v1/fors/context and the models' facts on /v1/models (FakeGatewayContractTests).
         using var client = fake.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", FakeGatewayFactory.AdminCredentialKey);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", FakeGateway.AdminCredentialKey);
         foreach (var path in new[] { "departments", "teams", "providers", "models", "prices" })
         {
             (await client.GetAsync($"/v1/catalog/{path}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -513,7 +514,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
     }
 
-    private Task<HttpResponseMessage> ChatAsync(string model, string question, string key = FakeGatewayFactory.OnPremKey, string ceiling = "OnPrem") =>
+    private Task<HttpResponseMessage> ChatAsync(string model, string question, string key = FakeGateway.OnPremKey, string ceiling = "OnPrem") =>
         SendAsync("/v1/chat/completions", JsonSerializer.Serialize(new { model, messages = new[] { new { role = "user", content = question } } }), key, ceiling);
 
     private async Task<List<string>> StreamAsync(string model, bool includeUsage = false)
@@ -525,7 +526,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
             stream_options = new { include_usage = includeUsage },
             messages = new[] { new { role = "user", content = "Hur söker jag bygglov?" } },
         });
-        using var response = await SendAsync("/v1/chat/completions", body, FakeGatewayFactory.OnPremKey, "OnPrem");
+        using var response = await SendAsync("/v1/chat/completions", body, FakeGateway.OnPremKey, "OnPrem");
         response.Content.Headers.ContentType!.MediaType.ShouldBe("text/event-stream");
         var text = await response.Content.ReadAsStringAsync(Ct);
         return [.. text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(e => e["data: ".Length..])];
@@ -553,7 +554,7 @@ public sealed class FakeGatewayTests(FakeGatewayFactory fake) : IClassFixture<Fa
 
     private async Task<List<float[]>> EmbedAsync(string body)
     {
-        using var response = await SendAsync("/v1/embeddings", body, FakeGatewayFactory.OnPremKey, "OnPrem");
+        using var response = await SendAsync("/v1/embeddings", body, FakeGateway.OnPremKey, "OnPrem");
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         return [.. json.GetProperty("data").EnumerateArray().Select(d => d.GetProperty("embedding").EnumerateArray().Select(x => x.GetSingle()).ToArray())];

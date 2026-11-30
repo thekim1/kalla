@@ -16,7 +16,7 @@ namespace Kalla.Api.Tests;
 /// step and period from the requests it served, the budgets from its options, <c>usage.read</c> on the admin's credential key
 /// only, and both answers held to the pinned contract (<c>IntegrationUsage</c>, <c>IntegrationBudgets</c>).
 /// </summary>
-public sealed class FakeIntegrationApiTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class FakeIntegrationApiTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private static readonly Guid Chatbot = new("019a0000-0000-7000-8000-00000000b001"); // a dev assigned key (Eu; the FakeGateway's appsettings.json)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -65,8 +65,8 @@ public sealed class FakeIntegrationApiTests(FakeGatewayFactory fake) : IClassFix
     public async Task Usage_per_key_and_step_holds_that_keys_calls_only_by_day_and_by_month()
     {
         await using var gateway = Gateway();
-        using var api = As(gateway, FakeGatewayFactory.ApiCredentialKey);
-        using var admin = As(gateway, FakeGatewayFactory.AdminCredentialKey);
+        using var api = As(gateway, FakeGateway.ApiCredentialKey);
+        using var admin = As(gateway, FakeGateway.AdminCredentialKey);
         var run = Guid.NewGuid();
         await ChatAsync(api, Chatbot, "condense", run);
         await ChatAsync(api, Chatbot, "chat-answer", run);
@@ -100,7 +100,7 @@ public sealed class FakeIntegrationApiTests(FakeGatewayFactory fake) : IClassFix
     public async Task Budgets_come_from_the_options_and_an_exhausted_one_says_so()
     {
         await using var gateway = Gateway();
-        using var admin = As(gateway, FakeGatewayFactory.AdminCredentialKey);
+        using var admin = As(gateway, FakeGateway.AdminCredentialKey);
 
         var budgets = await admin.GetFromJsonAsync<JsonObject>($"/integration/v1/budgets?keyId={Chatbot}", Ct);
 
@@ -123,13 +123,13 @@ public sealed class FakeIntegrationApiTests(FakeGatewayFactory fake) : IClassFix
             (await none.GetAsync($"/integration/v1/usage?{period}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
 
-        using var dev = As(gateway, FakeGatewayFactory.EuKey); // not a credential key
+        using var dev = As(gateway, FakeGateway.EuKey); // not a credential key
         (await dev.GetAsync($"/integration/v1/usage?{period}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        using var api = As(gateway, FakeGatewayFactory.ApiCredentialKey); // a credential key without usage.read
+        using var api = As(gateway, FakeGateway.ApiCredentialKey); // a credential key without usage.read
         (await api.GetAsync($"/integration/v1/usage?{period}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await api.GetAsync($"/integration/v1/budgets?keyId={Chatbot}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
-        using var admin = As(gateway, FakeGatewayFactory.AdminCredentialKey);
+        using var admin = As(gateway, FakeGateway.AdminCredentialKey);
         (await admin.GetAsync("/integration/v1/usage?from=2025-01-01&to=2026-01-02", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest); // 367 days
         (await admin.GetAsync($"/integration/v1/usage?{period}&groupBy=team", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await admin.GetAsync($"/integration/v1/usage?{period}&keyId={Guid.NewGuid()}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);

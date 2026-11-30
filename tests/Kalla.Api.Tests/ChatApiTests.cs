@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Answering.Chat;
@@ -59,6 +61,16 @@ public sealed partial class ChatApiTests(KnowledgeFixture db) : IClassFixture<Kn
 
     private static Task<HttpResponseMessage> Ask(HttpClient client, string question, string model = "bygg") =>
         client.PostAsJsonAsync("/v1/chat/completions", new { model, messages = new[] { new { role = "user", content = question } } }, Ct);
+
+    /// <summary>The measurements of <paramref name="instrument"/> from <paramref name="api"/>'s meters only.</summary>
+    private static MetricCollector<T> Metric<T>(WebApplicationFactory<Program> api, string instrument)
+        where T : struct =>
+        new(api.Services.GetRequiredService<IMeterFactory>(), Microsoft.Extensions.Hosting.Extensions.TelemetryName, instrument);
+
+    /// <summary>Each measurement so far as the values of its <paramref name="tags"/>, joined with <c>/</c>.</summary>
+    private static string[] Tagged<T>(MetricCollector<T> metric, params string[] tags)
+        where T : struct =>
+        [.. metric.GetMeasurementSnapshot().Select(m => string.Join('/', tags.Select(t => m.Tags.GetValueOrDefault(t))))];
 
     [Fact]
     public async Task Models_are_the_assistants_the_caller_may_use()

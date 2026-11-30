@@ -5,9 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Domain.Admin;
@@ -27,7 +25,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup3.Name)]
 public sealed class IntegrationReadbackTests(AdminDatabaseFixture database)
 {
-    private const string AdminKey = "sk-ume-readback-admin-00000000000000";
     private const string ApiKey = "sk-ume-readback-api-0000000000000000";
     private static readonly Guid Chatbot = new("019a0000-0000-7000-8000-00000000b001"); // a dev assigned key of the FakeGateway
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -35,15 +32,13 @@ public sealed class IntegrationReadbackTests(AdminDatabaseFixture database)
     private int _integrationCalls;
 
     /// <summary>The FakeGateway; <paramref name="integrationApiUrl"/> false: its context names no Integration API address.</summary>
-    private static WebApplicationFactory<FakeGatewayProgram> Gateway(bool usageRead = true, bool integrationApiUrl = true) => new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+    private static WebApplicationFactory<FakeGatewayProgram> Gateway(bool usageRead = true, bool integrationApiUrl = true) => AdminGateway.Create(web =>
     {
-        web.UseEnvironment("Development");
         if (!integrationApiUrl)
         {
             web.UseSetting("FakeGateway:Gateway:IntegrationApiUrl", "");
         }
 
-        web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
         web.UseSetting("FakeGateway:CredentialKeys:admin:Scopes:0", usageRead ? "usage.read" : "organisation.read");
         web.UseSetting("FakeGateway:CredentialKeys:api:Key", ApiKey);
         web.UseSetting("FakeGateway:AssignedKeys:0:Budgets:0:Scope", "Department");
@@ -54,26 +49,12 @@ public sealed class IntegrationReadbackTests(AdminDatabaseFixture database)
     /// <summary>kalla-admin with its context read once from <paramref name="gateway"/>, which names the Integration API's address (M-17 C11).</summary>
     private async Task<WebApplicationFactory<Program>> AdminAsync(WebApplicationFactory<FakeGatewayProgram> gateway, HttpMessageHandler? integration = null)
     {
-        var factory = database.HeaderFactory().WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", AdminKey);
-            web.ConfigureTestServices(services =>
-            {
-                services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-                services.AddHttpClient(IntegrationApiClient.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new CountingHandler(integration ?? gateway.Server.CreateHandler(), counted: () => Interlocked.Increment(ref _integrationCalls)));
-            });
-        });
+        var factory = database.HeaderFactory().AdminWith(gateway, [GatewayContextReader.HttpClientName], services =>
+            services.AddHttpClient(IntegrationApiClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
+                new CountingHandler(integration ?? gateway.Server.CreateHandler(), counted: () => Interlocked.Increment(ref _integrationCalls))),
+            credentialCeiling: false);
         (await factory.Services.GetRequiredService<GatewayContextReader>().ReadAsync(Ct)).ShouldBeTrue();
         return factory;
-    }
-
-    /// <summary>An Integration API that answers every call with 503.</summary>
-    private sealed class Unavailable : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
     }
 
     /// <summary>A department with the dev key <see cref="Chatbot"/> in its mirror.</summary>
@@ -190,7 +171,7 @@ public sealed class IntegrationReadbackTests(AdminDatabaseFixture database)
         // #701: the standard resilience handler is off this client, so a 503 is not retried (3 attempts spent the API's budget).
         var code = await SeedAsync();
         await using var gateway = Gateway();
-        using var unavailable = new Unavailable();
+        using var unavailable = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))); // the Integration API
         await using var factory = await AdminAsync(gateway, unavailable);
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, code);
 

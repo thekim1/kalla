@@ -4,8 +4,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Domain.Admin;
@@ -14,7 +12,6 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
 using FakeCatalog = fakegateway::Kalla.FakeGateway.FakeCatalog;
 using FakeGatewayOptions = fakegateway::Kalla.FakeGateway.FakeGatewayOptions;
-using FakeGatewayProgram = fakegateway::Program;
 
 namespace Kalla.AdminApi.Tests;
 
@@ -136,10 +133,8 @@ public sealed class BffTests(AdminDatabaseFixture database)
     /// </summary>
     private async Task<JsonElement> OrganisationNameFromContextAsync(string organisationName, bool feature = true)
     {
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+        await using var gateway = AdminGateway.Create(web =>
         {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", ContextKey);
             web.UseSetting("FakeGateway:Gateway:OrganisationName", organisationName);
             if (!feature)
             {
@@ -147,13 +142,7 @@ public sealed class BffTests(AdminDatabaseFixture database)
                 web.ConfigureTestServices(services => services.PostConfigure<FakeGatewayOptions>(o => o.Gateway.Features.Remove(GatewayFeatures.OrganisationNameFeature)));
             }
         });
-        await using var factory = database.Factory().WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", ContextKey);
-            web.ConfigureTestServices(services =>
-                services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler()));
-        });
+        await using var factory = database.Factory().AdminWith(gateway, [GatewayContextReader.HttpClientName], credentialCeiling: false);
         (await factory.Services.GetRequiredService<GatewayContextReader>().ReadAsync(Ct)).ShouldBeTrue();
         using var client = AdminDatabaseFixture.HttpsClient(factory);
         using var response = await client.GetAsync("/bff/user", Ct);
@@ -161,8 +150,6 @@ public sealed class BffTests(AdminDatabaseFixture database)
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         return json.RootElement.GetProperty("organisationName").Clone();
     }
-
-    private const string ContextKey = "sk-ume-bff-organisation-0000000000";
 
     [Fact]
     public async Task The_user_document_names_the_gateways_organisation_before_sign_in() =>

@@ -3,9 +3,7 @@ extern alias fakegateway;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -24,35 +22,22 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup2.Name)]
 public sealed class GatewayModelAvailabilityTests(AdminDatabaseFixture database)
 {
-    private const string AdminKey = "fake-eu-key-availability-0123456"; // kalla-admin\'s credential key
     private const string Listed = "fors/chat-eu"; // the FakeGateway serves it at Eu
     private const string ListedRerank = "bge-reranker-v2-m3"; // served while FakeGateway:RerankEnabled
     private const string ExternalOnly = "fors/chat-advanced"; // served only at External
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-    {
-        web.UseEnvironment("Development");
-        web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-        web.UseSetting("FakeGateway:RerankEnabled", "true");
-    });
+    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => AdminGateway.Create(web => web.UseSetting("FakeGateway:RerankEnabled", "true"));
 
     private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway, CountingHandler? counter = null, TimeProvider? time = null) =>
-        database.HeaderFactory().WithWebHostBuilder(web =>
+        database.HeaderFactory().AdminWith(gateway, [], services =>
         {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", AdminKey);
-            web.ConfigureTestServices(services =>
+            services.AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => counter ?? (HttpMessageHandler)gateway.Server.CreateHandler());
+            if (time is not null)
             {
-                services.UseGatewayCredentialCeiling();
-                services.AddHttpClient(GatewayApi.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => counter ?? (HttpMessageHandler)gateway.Server.CreateHandler());
-                if (time is not null)
-                {
-                    services.AddSingleton(time);
-                }
-            });
+                services.AddSingleton(time);
+            }
         });
 
     private async Task<string> MirrorAsync()

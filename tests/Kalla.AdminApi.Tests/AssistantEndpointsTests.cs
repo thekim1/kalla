@@ -4,7 +4,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +26,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup6.Name)]
 public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, AssistantEndpointsTests.Host host) : IClassFixture<AssistantEndpointsTests.Host>
 {
-    private const string AdminKey = "fake-eu-key-assistants-0123456789"; // kalla-admin\'s credential key
     private const string Model = "fors/chat-eu";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -51,24 +49,12 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
         draft.CollectionLinks.ShouldBe([new CollectionLink(second, ["bygglov", "altan"]), CollectionLink.Whole(first)]);
     }
 
-    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-    {
-        web.UseEnvironment("Development");
-        web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-    });
-
     /// <summary>The class's admin host with kalla-admin's credential key, on a FakeGateway of its own.</summary>
     public sealed class Host(AdminDatabaseFixture database) : AdminHost(database)
     {
-        private readonly WebApplicationFactory<FakeGatewayProgram> _gateway = Gateway();
+        private readonly WebApplicationFactory<FakeGatewayProgram> _gateway = AdminGateway.Create();
 
-        protected override WebApplicationFactory<Program> Configure(WebApplicationFactory<Program> host) => host.WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", AdminKey);
-            web.ConfigureTestServices(services =>
-                services.UseGatewayCredentialCeiling().AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _gateway.Server.CreateHandler()));
-        });
+        protected override WebApplicationFactory<Program> Configure(WebApplicationFactory<Program> host) => host.AdminWith(_gateway, [GatewayApi.HttpClientName]);
 
         protected override ValueTask CleanupAsync() => _gateway.DisposeAsync();
     }

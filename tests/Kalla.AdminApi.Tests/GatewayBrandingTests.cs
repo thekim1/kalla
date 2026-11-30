@@ -3,7 +3,6 @@ extern alias fakegateway;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +20,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup5.Name)]
 public sealed class GatewayBrandingTests(AdminDatabaseFixture database)
 {
-    private const string ContextKey = "sk-ume-bff-branding-000000000000000";
     private static readonly byte[] Svg = Encoding.UTF8.GetBytes("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0a6"/></svg>""");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -31,10 +29,8 @@ public sealed class GatewayBrandingTests(AdminDatabaseFixture database)
     /// <summary>kalla-admin with its context read once from a FakeGateway whose admin console has <paramref name="logo"/>.</summary>
     private async Task<(WebApplicationFactory<FakeGatewayProgram> Gateway, WebApplicationFactory<Program> Admin)> StartAsync(byte[]? logo, bool feature = true)
     {
-        var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+        var gateway = AdminGateway.Create(web =>
         {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", ContextKey);
             if (logo is not null)
             {
                 web.UseSetting("FakeGateway:Gateway:OrganisationLogo", Convert.ToBase64String(logo));
@@ -46,17 +42,10 @@ public sealed class GatewayBrandingTests(AdminDatabaseFixture database)
                 web.ConfigureTestServices(services => services.PostConfigure<FakeGatewayOptions>(o => o.Gateway.Features.Remove(GatewayFeatures.OrganisationLogoFeature)));
             }
         });
-        var admin = database.Factory().WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", ContextKey);
-            web.ConfigureTestServices(services =>
-            {
-                services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-                services.AddHttpClient(GatewayBranding.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new Counting(gateway.Server.CreateHandler(), () => { Interlocked.Increment(ref _logoReads); return _logoFailure; }));
-            });
-        });
+        var admin = database.Factory().AdminWith(gateway, [GatewayContextReader.HttpClientName], services =>
+            services.AddHttpClient(GatewayBranding.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
+                new Counting(gateway.Server.CreateHandler(), () => { Interlocked.Increment(ref _logoReads); return _logoFailure; })),
+            credentialCeiling: false);
         (await admin.Services.GetRequiredService<GatewayContextReader>().ReadAsync(Ct)).ShouldBeTrue();
         return (gateway, admin);
     }

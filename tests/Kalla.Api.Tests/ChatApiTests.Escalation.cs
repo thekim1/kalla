@@ -1,19 +1,11 @@
-extern alias fakegateway;
-
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Answering.Chat;
 using Kalla.TestKit;
-using FakeChatScripts = fakegateway::Kalla.FakeGateway.FakeChatScripts;
 
 namespace Kalla.Api.Tests;
 
@@ -48,49 +40,42 @@ public sealed partial class ChatApiTests
 
     private static readonly TimeSpan EscalationBudget = new ChatOptions().EscalationTimeout;
 
-    /// <summary>The FakeGateway behind a recorder; the <c>escalation</c> call is answered as <paramref name="fault"/> says.</summary>
-    private sealed class EscalationGateway(ConcurrentQueue<GatewayCall> calls, EscalationFault fault, FakeTimeProvider time, string? output,
-        TaskCompletionSource escalationStarted, TaskCompletionSource followUpsStarted) : DelegatingHandler
+    /// <summary>The <c>escalation</c> call answered as <paramref name="fault"/> says.</summary>
+    private static Func<string?, CancellationToken, Task<HttpResponseMessage?>> EscalationAnswer(EscalationFault fault, FakeTimeProvider time, string? output,
+        TaskCompletionSource escalationStarted, TaskCompletionSource followUpsStarted) => async (step, cancellationToken) =>
     {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        if (fault == EscalationFault.Together && step is Escalation.Step or FollowUps.Step)
         {
-            var step = request.Headers.TryGetValues(FakeChatScripts.StepHeader, out var s) ? s.Single() : null;
-            var ceiling = request.Headers.TryGetValues(Infrastructure.Gateway.GatewayHeaders.MaxResidency, out var c) ? c.Single() : null;
-            var body = request.Content is null ? default : JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken)).RootElement.Clone();
-            calls.Enqueue(new GatewayCall(request.RequestUri!.AbsolutePath, step, ceiling, body));
-            if (fault == EscalationFault.Together && step is Escalation.Step or FollowUps.Step)
-            {
-                // Each call goes on only once the other one has started: run one after the other, the first would wait here
-                // until the 30 s ran out and the test would fail on its missing result.
-                (step == Escalation.Step ? escalationStarted : followUpsStarted).TrySetResult();
-                await (step == Escalation.Step ? followUpsStarted : escalationStarted).Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
-                return await base.SendAsync(request, cancellationToken);
-            }
-
-            if (step != Escalation.Step || fault == EscalationFault.None)
-            {
-                return await base.SendAsync(request, cancellationToken);
-            }
-
-            if (fault == EscalationFault.Timeout)
-            {
-                time.Advance(EscalationBudget);
-                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                throw new InvalidOperationException("unreachable");
-            }
-
-            var answer = new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = JsonContent.Create(new
-                {
-                    choices = new[] { new { message = new { content = output }, finish_reason = "stop" } },
-                    usage = new { prompt_tokens = 300, completion_tokens = 60 },
-                }),
-            };
-            answer.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, "Eu");
-            return answer;
+            // Each call goes on only once the other one has started: run one after the other, the first would wait here
+            // until the 30 s ran out and the test would fail on its missing result.
+            (step == Escalation.Step ? escalationStarted : followUpsStarted).TrySetResult();
+            await (step == Escalation.Step ? followUpsStarted : escalationStarted).Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            return null;
         }
-    }
+
+        if (step != Escalation.Step || fault == EscalationFault.None)
+        {
+            return null;
+        }
+
+        if (fault == EscalationFault.Timeout)
+        {
+            time.Advance(EscalationBudget);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("unreachable");
+        }
+
+        var answer = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new
+            {
+                choices = new[] { new { message = new { content = output }, finish_reason = "stop" } },
+                usage = new { prompt_tokens = 300, completion_tokens = 60 },
+            }),
+        };
+        answer.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, "Eu");
+        return answer;
+    };
 
     /// <summary>
     /// The chat host with <c>Settings.Chat.condenseModel</c> (and <paramref name="chatSettings"/>' members), the fixture's assistant
@@ -109,51 +94,7 @@ public sealed partial class ChatApiTests
         });
         var escalationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var followUpsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        return db.ApiHost(snapshot).WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Rag:Roles", "knowledge,chat");
-            foreach (var (key, value) in settings)
-            {
-                web.UseSetting(key, value);
-            }
-
-            web.ConfigureLogging(l => l.AddProvider(logs));
-            web.ConfigureTestServices(services =>
-            {
-                services.UseGatewayCredentialCeiling(Kalla.Domain.Residency.External);
-                services.AddHttpClient(GatewayChatClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
-                    new EscalationGateway(calls, fault, time, output, escalationStarted, followUpsStarted) { InnerHandler = db.Gateway.Server.CreateHandler() });
-                services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ChatService>(sp, (TimeProvider)time));
-            });
-        });
-    }
-
-    /// <summary>Records <c>reason/summary</c> of <c>rag.chat.escalation</c> from <paramref name="api"/>'s meters only.</summary>
-    private static MeterListener EscalationCounter(WebApplicationFactory<Program> api, ConcurrentQueue<string> counted)
-    {
-        var meters = api.Services.GetRequiredService<IMeterFactory>();
-        var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name == "rag.chat.escalation" && ReferenceEquals(instrument.Meter.Scope, meters))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
-        {
-            var named = new Dictionary<string, string?>();
-            foreach (var tag in tags)
-            {
-                named[tag.Key] = tag.Value as string;
-            }
-
-            counted.Enqueue($"{named["reason"]}/{named["summary"]}");
-        });
-        listener.Start();
-        return listener;
+        return RecordingHost(snapshot, calls, EscalationAnswer(fault, time, output, escalationStarted, followUpsStarted), time, logs, settings: settings);
     }
 
     private static (string Title, string Url)[] Contacts(JsonElement escalation) =>
@@ -163,11 +104,10 @@ public sealed partial class ChatApiTests
     public async Task A_not_found_turn_gets_the_route_and_a_summary_from_one_call_at_the_condense_ceiling()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        var counted = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, EscalationFault.Output,
             "Användaren undrar hur långt det är till månen. Se [källan](https://evil.example/m) [1] eller ring 070-123 45 67.");
-        using var listener = EscalationCounter(api, counted);
+        using var escalations = Metric<long>(api, "rag.chat.escalation");
         using var client = Client(api, db.IntegrationKey);
 
         var (body, kalla) = await KallaAnswerAsync(await AskUme(client, Moon, """{"escalation":true}"""));
@@ -190,7 +130,7 @@ public sealed partial class ChatApiTests
         user.ShouldBe("Ärende: " + Moon + "\n\nUtfall: Inget svar hittades i källorna."); // no answer text, no search query (not condensed)
         calls.ShouldNotContain(c => c.Step == "chat-answer"); // the not-found text needs no answer call
         body.GetProperty("usage").GetProperty("total_tokens").GetInt32().ShouldBe(0); // the summary's tokens are not the answer's usage
-        counted.ShouldBe(["not-found/" + Escalation.Used]);
+        Tagged(escalations, "reason", "summary").ShouldBe(["not-found/" + Escalation.Used]);
     }
 
     [Fact]
@@ -246,11 +186,10 @@ public sealed partial class ChatApiTests
     public async Task A_skipped_summary_makes_no_call_and_the_route_comes_in_the_only_ume_chunk(string kind)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        var counted = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         (string, string)[] settings = kind == "timeout-zero" ? [("Chat:EscalationTimeout", "00:00:00")] : [];
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, condenseModel: kind != "no-condense-model", settings: settings);
-        using var listener = EscalationCounter(api, counted);
+        using var escalations = Metric<long>(api, "rag.chat.escalation");
         using var client = Client(api, db.IntegrationKey);
 
         using var response = await AskUme(client, Moon, """{"escalation":true}""", stream: true, usage: true);
@@ -261,7 +200,7 @@ public sealed partial class ChatApiTests
         Contacts(escalation).Length.ShouldBe(1);
         escalation.GetProperty("summary").ValueKind.ShouldBe(JsonValueKind.Null);
         calls.ShouldNotContain(c => c.Step == Escalation.Step);
-        counted.ShouldBe(["not-found/" + Escalation.Skipped]);
+        Tagged(escalations, "reason", "summary").ShouldBe(["not-found/" + Escalation.Skipped]);
     }
 
     [Fact]
@@ -319,17 +258,16 @@ public sealed partial class ChatApiTests
     public async Task A_timed_out_summary_is_null_and_the_json_answer_waits_no_longer_than_the_budget()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        var counted = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         await using var api = EscalationHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, EscalationFault.Timeout);
-        using var listener = EscalationCounter(api, counted);
+        using var escalations = Metric<long>(api, "rag.chat.escalation");
         using var client = Client(api, db.IntegrationKey);
 
         var (_, kalla) = await KallaAnswerAsync(await AskUme(client, Moon, """{"escalation":true}"""));
         var escalation = kalla.GetProperty("escalation");
         escalation.GetProperty("summary").ValueKind.ShouldBe(JsonValueKind.Null);
         Contacts(escalation).Length.ShouldBe(1); // the route still comes
-        counted.ShouldBe(["not-found/timeout"]);
+        Tagged(escalations, "reason", "summary").ShouldBe(["not-found/timeout"]);
     }
 
     [Fact]

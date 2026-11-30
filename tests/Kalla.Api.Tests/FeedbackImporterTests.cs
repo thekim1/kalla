@@ -43,33 +43,20 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
         ], "total": 4}
         """;
 
-    private sealed class FakeOpenWebUi(string page) : HttpMessageHandler
+    /// <summary>
+    /// Open WebUI whose feedback list answers <paramref name="page"/>'s page (read at each call, so a test changes a rating in
+    /// Open WebUI by changing it) first and an empty one after, and which deletes any feedback.
+    /// </summary>
+    private static StubHandler OpenWebUi(Func<string> page) => new(request =>
     {
-        public List<string> Deleted { get; } = [];
-
-        /// <summary>The first page the list answers; a test changes it to change a rating in Open WebUI.</summary>
-        public string Page { get; set; } = page;
-
-        public string? Authorization { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        if (request.Method == HttpMethod.Delete)
         {
-            Authorization = request.Headers.Authorization?.ToString();
-            if (request.Method == HttpMethod.Delete)
-            {
-                Deleted.Add(request.RequestUri!.AbsolutePath);
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("true") });
-            }
-
-            var body = request.RequestUri!.Query.Contains("page=1", StringComparison.Ordinal) ? Page : """{"items": [], "total": 4}""";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("true") });
         }
-    }
 
-    private sealed class Clients(HttpMessageHandler handler) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
-    }
+        var body = request.RequestUri!.Query.Contains("page=1", StringComparison.Ordinal) ? page() : """{"items": [], "total": 4}""";
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+    });
 
     private sealed class Snapshot(PolicySnapshot snapshot) : IPolicySnapshotSource
     {
@@ -122,7 +109,7 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
         var page = RecordedPage.Replace("{{NOW}}", now.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("{{YOUNG}}", now.AddHours(-2).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("{{OLD}}", now.AddDays(-200).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        using var openWebUi = new FakeOpenWebUi(page);
+        using var openWebUi = OpenWebUi(() => page);
         var assistant = new AssistantEntry(assistantId, "kompost", "Kompostguiden", "internal", "none", "active", department, null, null, []);
         // The deployment's own Open WebUI client is the one whose feedback is imported (identity §5.2, M-17 C4).
         var snapshot = PolicySnapshot.Empty with
@@ -131,14 +118,15 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
         };
         var options = new StaticOptionsMonitor<OpenWebUiOptions>(new OpenWebUiOptions { BaseUrl = new Uri("http://owui.test/"), AdminApiKey = "sk-feedback-test" });
         using var meters = new Meters();
-        var importer = new FeedbackImporter(new Clients(openWebUi), api, new Snapshot(snapshot), options, TimeProvider.System, meters,
+        var importer = new FeedbackImporter(openWebUi, api, new Snapshot(snapshot), options, TimeProvider.System, meters,
             NullLogger<FeedbackImporter>.Instance);
 
         (await importer.RunOnceAsync(Ct)).ShouldBeTrue();
         (await importer.RunOnceAsync(Ct)).ShouldBeTrue(); // a second run changes nothing
 
-        openWebUi.Authorization.ShouldBe("Bearer sk-feedback-test");
-        openWebUi.Deleted.ShouldBe(["/api/v1/evaluations/feedback/fb-old", "/api/v1/evaluations/feedback/fb-old"]);
+        openWebUi.Requests[^1].Header("Authorization").ShouldBe("Bearer sk-feedback-test");
+        openWebUi.Requests.Where(r => r.Method == HttpMethod.Delete).Select(r => r.Path)
+            .ShouldBe(["/api/v1/evaluations/feedback/fb-old", "/api/v1/evaluations/feedback/fb-old"]);
         await using (var feedback = api.CreateCommand($"""
             SELECT "MessageId", "ExternalId", "Rating", "Score", "ReasonCategory", "CommentCiphertext" IS NULL FROM chat."Feedback" WHERE "ClientId" = '{clientId}'
             """))
@@ -197,7 +185,8 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
             """;
 
         var now = DateTimeOffset.UtcNow;
-        using var openWebUi = new FakeOpenWebUi(Item(-1, now));
+        var page = Item(-1, now);
+        using var openWebUi = OpenWebUi(() => page);
         var assistant = new AssistantEntry(assistantId, "sopor", "Sopguiden", "internal", "none", "active", department, null, null, []);
         var snapshot = PolicySnapshot.Empty with
         {
@@ -205,7 +194,7 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
         };
         var options = new StaticOptionsMonitor<OpenWebUiOptions>(new OpenWebUiOptions { BaseUrl = new Uri("http://owui.test/"), AdminApiKey = "sk-feedback-test" });
         using var meters = new Meters();
-        var importer = new FeedbackImporter(new Clients(openWebUi), api, new Snapshot(snapshot), options, TimeProvider.System, meters,
+        var importer = new FeedbackImporter(openWebUi, api, new Snapshot(snapshot), options, TimeProvider.System, meters,
             NullLogger<FeedbackImporter>.Instance);
 
         async Task<Dictionary<Guid, (int Up, int Down, Guid Department)>> CountsAsync()
@@ -229,20 +218,9 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
         (await CountsAsync()).ShouldBe(new Dictionary<Guid, (int, int, Guid)> { [twoChunks] = (0, 1, department), [oneChunk] = (0, 1, department) }, ignoreOrder: true);
 
         // The user changes the thumb in Open WebUI: one count moves from down to up for each cited document.
-        openWebUi.Page = Item(1, now.AddSeconds(5));
+        page = Item(1, now.AddSeconds(5));
         (await importer.RunOnceAsync(Ct)).ShouldBeTrue();
         (await CountsAsync()).ShouldBe(new Dictionary<Guid, (int, int, Guid)> { [twoChunks] = (1, 0, department), [oneChunk] = (1, 0, department) }, ignoreOrder: true);
-    }
-
-    /// <summary>Open WebUI that answers 401 while <see cref="Failing"/>, else an empty feedback list.</summary>
-    private sealed class FlakyOpenWebUi : HttpMessageHandler
-    {
-        public bool Failing { get; set; } = true;
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(Failing
-                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"items": [], "total": 0}""", Encoding.UTF8, "application/json") });
     }
 
     [Fact]
@@ -250,12 +228,16 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
     {
         var clientId = Guid.CreateVersion7();
         await using var api = NpgsqlDataSource.Create(db.Connection(RagDatabase.Api));
-        using var openWebUi = new FlakyOpenWebUi();
+        // Open WebUI that answers 401 while failing, else an empty feedback list.
+        var failing = true;
+        using var openWebUi = new StubHandler(_ => Task.FromResult(failing
+            ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"items": [], "total": 0}""", Encoding.UTF8, "application/json") }));
         var options = new StaticOptionsMonitor<OpenWebUiOptions>(new OpenWebUiOptions { BaseUrl = new Uri("http://owui.test/"), AdminApiKey = "sk-feedback-test" });
         using var meters = new Meters();
         var logs = new CapturingLoggerProvider();
         using var loggers = new LoggerFactory([logs]);
-        var importer = new FeedbackImporter(new Clients(openWebUi), api, new Snapshot(PolicySnapshot.Empty with { Version = 1, Clients = ManagedOpenWebUi(clientId) }), options,
+        var importer = new FeedbackImporter(openWebUi, api, new Snapshot(PolicySnapshot.Empty with { Version = 1, Clients = ManagedOpenWebUi(clientId) }), options,
             TimeProvider.System, meters,
             loggers.CreateLogger<FeedbackImporter>());
 
@@ -280,7 +262,7 @@ public sealed class FeedbackImporterTests(KnowledgeFixture db) : IClassFixture<K
         (await StateAsync()).ShouldBe((FeedbackImportState.AlertAfterFailedRuns, "failed:401"));
         Alerts().ShouldBe(1);
 
-        openWebUi.Failing = false;
+        failing = false;
         (await importer.RunOnceAsync(Ct)).ShouldBeTrue();
         (await StateAsync()).ShouldBe((0, "ok"));
         Alerts().ShouldBe(1);

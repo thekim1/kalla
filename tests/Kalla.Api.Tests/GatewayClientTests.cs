@@ -21,7 +21,7 @@ namespace Kalla.Api.Tests;
 /// more with the same ceiling, never a wider one (#390 Feature B point 1), and a connection failure with no response
 /// once more within 300 ms, never after the first byte (chat design §8.3, B-17).
 /// </summary>
-public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private const string Client = "gateway-test";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -73,7 +73,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
     {
         // B-37: one key per service (identity design §4.7); the fake accepts it at any ceiling up to its residencies.
         var recording = new RecordingHandler(fake.Server.CreateHandler());
-        using var host = Build(recording, key: FakeGatewayFactory.ApiCredentialKey);
+        using var host = Build(recording, key: FakeGateway.ApiCredentialKey);
         var body = path.EndsWith("embeddings", StringComparison.Ordinal)
             ? $$"""{"model":"{{model}}","input":"Bygglov"}"""
             : $$"""{"model":"{{model}}","messages":[{"role":"user","content":"Hej"}]}""";
@@ -83,7 +83,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         recording.Requests.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
             r => Ceiling(r).ShouldBe(ResidencyCeiling.ToHeader(ceiling)),
-            r => Key(r).ShouldBe(FakeGatewayFactory.ApiCredentialKey),
+            r => Key(r).ShouldBe(FakeGateway.ApiCredentialKey),
             r => r.Body.ShouldBe(body));
         ResidencyCeiling.TryParse(response.Headers.GetValues(GatewayHeaders.Residency).Single(), out var served).ShouldBeTrue();
         ((int)served).ShouldBeLessThanOrEqualTo((int)ceiling);
@@ -95,7 +95,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
         // A credential key that allows Eu at most (register M2): a public assistant's External call is a configuration gap, not sent.
         var logs = new CapturingLoggerProvider();
         var stub = Stub();
-        using var host = Build(stub, logs: logs, key: FakeGatewayFactory.ApiCredentialKey, maxResidency: Residency.Eu);
+        using var host = Build(stub, logs: logs, key: FakeGateway.ApiCredentialKey, maxResidency: Residency.Eu);
 
         (await Should.ThrowAsync<GatewayKeyMissingException>(() => SendAsync(host, Post("v1/chat/completions").WithMaxResidency(Residency.External))))
             .Ceiling.ShouldBe(Residency.External);
@@ -115,7 +115,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
         // credential key that allows every residency does not raise the worker above Eu: an embedding profile's Eu ceiling
         // stays callable (B-37).
         var stub = Stub();
-        using var host = Build(stub, key: FakeGatewayFactory.WorkerCredentialKey, cap: Residency.Eu);
+        using var host = Build(stub, key: FakeGateway.WorkerCredentialKey, cap: Residency.Eu);
 
         await Should.ThrowAsync<GatewayKeyMissingException>(() => SendAsync(host, Post("v1/chat/completions").WithMaxResidency(Residency.External)));
         using var eu = await SendAsync(host, Post("v1/embeddings").WithMaxResidency(Residency.Eu));
@@ -135,7 +135,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
         var recording = new RecordingHandler(gateway.Server.CreateHandler());
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
-            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:RetryDelay", "00:00:00"), new("Gateway:Key", FakeGatewayFactory.ApiCredentialKey),
+            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:RetryDelay", "00:00:00"), new("Gateway:Key", FakeGateway.ApiCredentialKey),
         ]);
         builder.AddGatewayClient(Client).ConfigurePrimaryHttpMessageHandler(() => recording);
         builder.Services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
@@ -222,7 +222,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
     {
         // No context to read (the reader's client has no gateway behind it): fail closed.
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
-        builder.Configuration.AddInMemoryCollection([new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGatewayFactory.ApiCredentialKey)]);
+        builder.Configuration.AddInMemoryCollection([new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGateway.ApiCredentialKey)]);
         var stub = Stub();
         builder.AddGatewayClient(Client).ConfigurePrimaryHttpMessageHandler(() => stub);
         builder.Services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new UnreachableHandler());
@@ -242,7 +242,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
         // #691 review: a black-holed gateway (the connect hangs) must not throw TaskCanceledException into the caller.
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
-            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGatewayFactory.ApiCredentialKey), new("Gateway:FirstContextWait", "00:00:00.200"),
+            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGateway.ApiCredentialKey), new("Gateway:FirstContextWait", "00:00:00.200"),
         ]);
         var stub = Stub();
         builder.AddGatewayClient(Client).ConfigurePrimaryHttpMessageHandler(() => stub);
@@ -289,9 +289,9 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
     public async Task A_call_with_a_key_other_than_the_services_is_refused_before_sending()
     {
         var stub = Stub();
-        using var host = Build(stub, key: FakeGatewayFactory.ApiCredentialKey);
+        using var host = Build(stub, key: FakeGateway.ApiCredentialKey);
         var request = Post("v1/chat/completions").WithMaxResidency(Residency.Eu);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", FakeGatewayFactory.WorkerCredentialKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", FakeGateway.WorkerCredentialKey);
 
         await Should.ThrowAsync<GatewayCallRefusedException>(() => SendAsync(host, request));
         stub.Requests.Count.ShouldBe(0);
@@ -302,7 +302,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
     {
         // As the gateway: the worker's key allows OnPrem and Eu, so an External ceiling is answered within Eu, and a model
         // served only at External has no target within it (403 max_residency_not_met).
-        using var host = Build(fake.Server.CreateHandler(), key: FakeGatewayFactory.WorkerCredentialKey);
+        using var host = Build(fake.Server.CreateHandler(), key: FakeGateway.WorkerCredentialKey);
 
         using var advanced = await SendAsync(host, Post("v1/chat/completions", """{"model":"fors/chat-advanced","messages":[{"role":"user","content":"Hej"}]}""")
             .WithMaxResidency(Residency.External));
@@ -379,7 +379,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
         response.StatusCode.ShouldBe(status);
         recording.Requests.Count.ShouldBe(2);
         recording.Requests.ShouldAllBe(r => Ceiling(r) == ResidencyCeiling.ToHeader(ceiling)); // never wider
-        recording.Requests.Select(Key).Distinct().ShouldBe([FakeGatewayFactory.ApiCredentialKey]);
+        recording.Requests.Select(Key).Distinct().ShouldBe([FakeGateway.ApiCredentialKey]);
         recording.Requests.Select(r => r.Body).Distinct().Count().ShouldBe(1);
     }
 
@@ -453,7 +453,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
         response.Headers.GetValues(GatewayHeaders.Residency).ShouldBe(["Eu"]);
         recording.Requests.Count.ShouldBe(2);
         recording.Requests.Select(Ceiling).ShouldBe(["Eu", "Eu"]); // never wider
-        recording.Requests.Select(Key).Distinct().ShouldBe([FakeGatewayFactory.ApiCredentialKey]);
+        recording.Requests.Select(Key).Distinct().ShouldBe([FakeGateway.ApiCredentialKey]);
         recording.Requests.Select(r => r.Body).Distinct().Count().ShouldBe(1);
     }
 
@@ -552,7 +552,7 @@ public sealed class GatewayClientTests(FakeGatewayFactory fake) : IClassFixture<
     private static string Chat(string model) => $$"""{"model":"{{model}}","messages":[{"role":"user","content":"Hej"}]}""";
 
     private static IHost Build(HttpMessageHandler primary, CapturingLoggerProvider? logs = null, bool retryFailed = true,
-        string key = FakeGatewayFactory.ApiCredentialKey, Residency? maxResidency = null, Residency? cap = null)
+        string key = FakeGateway.ApiCredentialKey, Residency? maxResidency = null, Residency? cap = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([

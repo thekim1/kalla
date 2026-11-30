@@ -24,9 +24,6 @@ namespace Kalla.AdminApi.Tests;
 /// </summary>
 public sealed class GatewayModelSyncFixture : RagDatabase, IAsyncLifetime
 {
-    /// <summary>kalla-admin's credential key (identity design §4.7): one key at every ceiling up to its maximum.</summary>
-    public const string AdminKey = "fake-admin-credential-key-gw-0123456789";
-
     public Guid ProfileId { get; } = Guid.CreateVersion7();
 
     async ValueTask IAsyncLifetime.InitializeAsync()
@@ -40,13 +37,6 @@ public sealed class GatewayModelSyncFixture : RagDatabase, IAsyncLifetime
         });
         await db.SaveChangesAsync();
     }
-
-    /// <summary>The FakeGateway with kalla-admin's credential key.</summary>
-    public WebApplicationFactory<FakeGatewayProgram> Gateway() => new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-    {
-        web.UseEnvironment("Development");
-        web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-    });
 
     /// <summary>
     /// The admin API with its credential key (none when <paramref name="key"/> is false), whose residencies reach up to
@@ -64,7 +54,7 @@ public sealed class GatewayModelSyncFixture : RagDatabase, IAsyncLifetime
             web.UseSetting("Gateway:ListModelsTimeout", AdminDatabaseFixture.ListModelsTimeout);
             if (key)
             {
-                web.UseSetting("Gateway:Key", AdminKey);
+                web.UseSetting("Gateway:Key", AdminGateway.AdminKey);
             }
 
             web.ConfigureTestServices(services =>
@@ -105,7 +95,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     {
         // Decisions "Answer length from the model" (admin design §4.5, §4.10): ContextWindow and MaxOutputTokens are manual
         // while the gateway sends none for the model (fors/chat-onprem), and come from /v1/models once it does (fors/chat-eu).
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         await SyncedAsync(admin);
         using var platform = await AdminDatabaseFixture.UserAsync(admin, RagRoles.PlatformAdmin);
@@ -173,7 +163,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     public async Task A_gateway_rerank_model_is_mirrored_as_kind_rerank_and_goes_when_the_gateway_drops_it()
     {
         // B-16: Settings.Retrieval.gatewayRerankModel names a rerank row (V32); the gateway's catalogue Kind "Rerank".
-        await using (var gateway = database.Gateway().WithWebHostBuilder(web => web.UseSetting("FakeGateway:RerankEnabled", "true")))
+        await using (var gateway = AdminGateway.Create(web => web.UseSetting("FakeGateway:RerankEnabled", "true")))
         await using (var admin = database.AdminApi(gateway, Residency.Eu))
         {
             await SyncedAsync(admin);
@@ -184,7 +174,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
             models["bge-reranker-v2-m3"].InputPerMillionUsd.ShouldBe(0.10m);
         }
 
-        await using (var gateway = database.Gateway())
+        await using (var gateway = AdminGateway.Create())
         await using (var admin = database.AdminApi(gateway, Residency.Eu))
         {
             await SyncedAsync(admin);
@@ -196,7 +186,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task The_mirror_holds_each_model_and_alias_within_the_ceiling_with_its_facts_and_an_unchanged_etag_writes_nothing()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         var sync = await SyncedAsync(admin);
 
@@ -264,7 +254,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task Manual_rows_are_kept_and_a_catalogue_row_the_gateway_no_longer_serves_is_removed_with_one_audit_entry()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         await SyncedAsync(admin);
         var gone = "gone-" + Guid.NewGuid().ToString("N");
@@ -315,7 +305,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task The_profile_canary_is_recorded_once_from_the_gateway_at_the_profile_ceiling_and_never_replaced()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         await SyncedAsync(admin);
 
@@ -338,7 +328,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task V8_lists_the_model_at_the_ceiling_or_refuses_with_its_code()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         await SyncedAsync(admin);
         var drained = "fake-drained";
@@ -370,7 +360,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task Under_a_max_residency_V8_checks_a_public_ceiling_at_the_cap()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var eu = database.AdminApi(gateway, Residency.Eu);
         await using var admin = eu.WithWebHostBuilder(web => web.ConfigureTestServices(services => services.UseGatewayCredentialCeiling(Residency.Eu)));
         await SyncedAsync(admin);
@@ -389,7 +379,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task The_status_embeds_once_per_held_key_at_its_ceiling_and_shows_the_canary()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         await SyncedAsync(admin);
         using var platform = await AdminDatabaseFixture.UserAsync(admin, RagRoles.PlatformAdmin);
@@ -412,7 +402,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task The_canary_check_stores_each_profiles_similarity_audits_it_and_the_status_shows_it()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         await SyncedAsync(admin);
         var drifted = Guid.CreateVersion7();
@@ -464,7 +454,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task The_last_canary_check_is_read_from_the_database_without_a_gateway_request()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using (var recording = database.AdminApi(gateway, Residency.Eu))
         {
             await SyncedAsync(recording);
@@ -503,7 +493,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task A_canary_check_the_gateway_cannot_answer_reports_the_error_and_stores_nothing()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using (var recording = database.AdminApi(gateway, Residency.Eu))
         {
             await SyncedAsync(recording);
@@ -533,7 +523,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task Without_a_gateway_the_canary_check_says_so_per_profile()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using (var recording = database.AdminApi(gateway, Residency.Eu))
         {
             await SyncedAsync(recording);
@@ -552,7 +542,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     public async Task Dimensions_are_sent_only_when_asked()
     {
         // #142: the canary and the status probe pass the profile's Dimensions when it sets RequestDimensions.
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu);
         var api = admin.Services.GetRequiredService<GatewayApi>();
 
@@ -563,7 +553,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     [Fact]
     public async Task One_level_failing_oddly_is_that_levels_error_and_the_page_still_answers()
     {
-        await using var gateway = database.Gateway();
+        await using var gateway = AdminGateway.Create();
         await using var admin = database.AdminApi(gateway, Residency.Eu).WithWebHostBuilder(web => web.ConfigureTestServices(services =>
             services.UseGatewayCredentialCeiling().AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
                 new MalformedAtOnPrem { InnerHandler = gateway.Server.CreateHandler() })));

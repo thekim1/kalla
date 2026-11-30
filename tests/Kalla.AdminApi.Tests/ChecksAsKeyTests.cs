@@ -4,7 +4,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +27,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup8.Name)]
 public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyTests.Host host) : IClassFixture<ChecksAsKeyTests.Host>
 {
-    private const string AdminKey = "sk-ume-checks-as-key-0000000000000";
     private const string AnswerModel = "fors/chat-eu";
     private const string CondenseModel = "fors/chat-standard";
 
@@ -41,10 +39,8 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static WebApplicationFactory<FakeGatewayProgram> Gateway(bool acting = true, bool dropEcho = false) =>
-        new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+        AdminGateway.Create(web =>
         {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
             web.UseSetting("FakeGateway:DropOnBehalfOfEcho", dropEcho ? "true" : "false");
             foreach (var (n, id, status, model) in new[] { (5, AnswerOnly, "Active", AnswerModel), (6, Disabled, "Disabled", (string?)null), (7, Full, "Active", null) })
             {
@@ -97,20 +93,12 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
 
     private static WebApplicationFactory<Program> OnGateway(WebApplicationFactory<Program> admin, WebApplicationFactory<FakeGatewayProgram> gateway,
         CapturingLoggerProvider? logs = null) =>
-        admin.WithWebHostBuilder(web =>
+        admin.AdminWith(gateway, [GatewayApi.HttpClientName, GatewayContextReader.HttpClientName], services =>
         {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", AdminKey);
-            web.ConfigureTestServices(services =>
+            if (logs is not null)
             {
-                services.UseGatewayCredentialCeiling();
-                services.AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-                services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-                if (logs is not null)
-                {
-                    services.AddLogging(b => b.AddProvider(logs));
-                }
-            });
+                services.AddLogging(b => b.AddProvider(logs));
+            }
         });
 
     private sealed record Seed(string Code, Guid Department, Guid Collection);

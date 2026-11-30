@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -88,8 +89,7 @@ public sealed class DownloadIntegrityTests(KnowledgeFixture db) : IClassFixture<
     public async Task A_body_counts_ok_when_read_to_its_end_and_integrity_when_a_segment_fails()
     {
         var (security, logs, _, meters) = Security();
-        var outcomes = new List<string>();
-        using var listener = Listener(outcomes, meters);
+        using var downloads = Downloads(meters);
 
         await using (var ok = security.CountDownload(new MemoryStream(new byte[100]), 100, "key", Guid.Empty, null))
         {
@@ -106,7 +106,7 @@ public sealed class DownloadIntegrityTests(KnowledgeFixture db) : IClassFixture<
             _ = await abandoned.ReadAsync(new byte[10], Ct); // the client went away
         }
 
-        outcomes.ShouldBe(["ok/key", "integrity/grant"]);
+        Outcomes(downloads).ShouldBe(["ok/key", "integrity/grant"]);
         logs.Entries.ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("integrity check", StringComparison.Ordinal));
     }
 
@@ -130,10 +130,9 @@ public sealed class DownloadIntegrityTests(KnowledgeFixture db) : IClassFixture<
         File.Delete(path);
         await File.WriteAllBytesAsync(path, bytes, Ct);
 
-        var outcomes = new List<string>();
-        using var listener = Listener(outcomes, meter: null);
         using var api = db.ApiHost().WithWebHostBuilder(web => web.ConfigureTestServices(services =>
             services.AddSingleton<IDocumentContentReader>(new AsInternal(new EnvelopeContentReader(envelope, NullLogger<EnvelopeContentReader>.Instance)))));
+        using var downloads = Downloads(api.Services.GetRequiredService<IMeterFactory>());
         using var client = api.CreateHttpsClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", db.InternalKey);
 
@@ -143,43 +142,17 @@ public sealed class DownloadIntegrityTests(KnowledgeFixture db) : IClassFixture<
             await response.Content.ReadAsByteArrayAsync(Ct);
         });
 
-        lock (outcomes)
-        {
-            outcomes.ShouldContain("integrity/key");
-            outcomes.ShouldNotContain("ok/key");
-        }
+        Outcomes(downloads).ShouldContain("integrity/key");
+        Outcomes(downloads).ShouldNotContain("ok/key");
     }
 
-    /// <summary>Records <c>outcome/kind</c> of <c>rag.documents.downloads</c>; from <paramref name="meter"/>'s meters only, or any.</summary>
-    private static MeterListener Listener(List<string> outcomes, IMeterFactory? meter)
-    {
-        var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name == "rag.documents.downloads" && (meter is null || ReferenceEquals(instrument.Meter.Scope, meter)))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
-        {
-            string? outcome = null, kind = null;
-            foreach (var tag in tags)
-            {
-                if (tag.Key == "outcome") { outcome = tag.Value as string; }
-                if (tag.Key == "kind") { kind = tag.Value as string; }
-            }
+    /// <summary>The <c>rag.documents.downloads</c> measurements of <paramref name="meters"/>' meters only.</summary>
+    private static MetricCollector<long> Downloads(IMeterFactory meters) =>
+        new(meters, Microsoft.Extensions.Hosting.Extensions.TelemetryName, "rag.documents.downloads");
 
-            lock (outcomes)
-            {
-                outcomes.Add($"{outcome}/{kind}");
-            }
-        });
-        listener.Start();
-        return listener;
-    }
+    /// <summary>Each download counted so far as <c>outcome/kind</c>.</summary>
+    private static string[] Outcomes(MetricCollector<long> downloads) =>
+        [.. downloads.GetMeasurementSnapshot().Select(m => $"{m.Tags["outcome"]}/{m.Tags["kind"]}")];
 
     private sealed class InternalPolicy : IBlobKeyPolicy
     {

@@ -11,5 +11,10 @@
     <ProjectReference Include="..\..\src\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
     <!-- ContentFixtureWriter: the worker's SearchText rule and the pgvector data source settings. -->
     <ProjectReference Include="..\..\src\Kalla.Retrieval\Kalla.Retrieval.csproj" />
+    <!--
+      FakeGateway: its top-level Program would clash with a service's, so under an alias, and private, so it does not flow to
+      every test project; one that uses FakeGateway references the project itself (WebApplicationFactory needs its deps file).
+    -->
+    <ProjectReference Include="..\..\src\Kalla.FakeGateway\Kalla.FakeGateway.csproj" Aliases="fakegateway" PrivateAssets="all" />
   </ItemGroup>
 </Project>
