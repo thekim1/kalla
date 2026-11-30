@@ -164,13 +164,15 @@ public sealed class ChildDocumentTests(KnowledgeFixture db) : IClassFixture<Know
     {
         await using var writer = new ContentFixtureWriter(db.Connection(RagDatabase.Worker), db.Connection(RagDatabase.Admin));
         var spec = new FixtureDocumentSpec { CollectionId = db.MailCollection, EmbeddingProfileId = db.ProfileId, SourceId = db.MailSource };
+        // Embedded as every live chunk is (the other tests of this class search the same collection).
+        var embedding = Enumerable.Repeat(1f, KnowledgeFixture.Dimensions).ToArray();
         var mail = await writer.AddDocumentAsync(spec with { IdentityKind = IdentityKinds.Upload, Title = "Gammalt ärende" },
-            [new FixtureChunk("Ett gammalt ärende.")], Ct);
+            [new FixtureChunk("Ett gammalt ärende.") { Embedding = embedding }], Ct);
         var child = await writer.AddDocumentAsync(spec with
         {
             IdentityKind = IdentityKinds.Attachment, CanonicalIdentity = $"upload:{Guid.NewGuid()}#att/0", Parent = new FixtureParent(mail.Id, 0),
             DisplayName = "beslut.pdf", MediaType = "application/pdf",
-        }, [new FixtureChunk("Beslutet i det gamla ärendet.")], Ct);
+        }, [new FixtureChunk("Beslutet i det gamla ärendet.") { Embedding = embedding }], Ct);
         (await DocumentAsync(child.Id))["parent"]!["title"]!.GetValue<string>().ShouldBe("Gammalt ärende");
 
         // Outside the mail collection (the default snapshot) it is not visible, as its e-mail is not.
