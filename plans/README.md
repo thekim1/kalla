@@ -36,6 +36,8 @@ With something still to choose from:
   and a proposed order.
 - [`assistant-keys-and-budgets-options.md`](proposals/assistant-keys-and-budgets-options.md): options paper; its
   outbound question is decided (#580: an assigned gateway key per assistant), the inbound one stays open.
+- [`test-suite-reduction.md`](proposals/test-suite-reduction.md): ten refactors for fewer, simpler tests (duplicates,
+  backward-compatibility guards, shared fixtures and fakes), one PR each by the owning stream (2026-11-30).
 
 Adopted, being built (their rules are in the decisions and designs each names):
 - [`admin-ui-ux-pass.md`](proposals/admin-ui-ux-pass.md): a UX pass over every admin page with mockups; eleven
