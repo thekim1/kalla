@@ -22,7 +22,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// that later checks its names does not hold it.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly string[] ListLike =
     [

@@ -10,14 +10,15 @@ namespace Kalla.IntegrationTests;
 /// The three assistant templates (admin design §4.5, B-54) are seeded into an empty table only: a second start adds none
 /// and restores none, and the first template takes the settings row's default instructions.
 /// </summary>
-public sealed class AssistantTemplateSeederTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class AssistantTemplateSeederTests(RagDatabaseFixture container)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task The_three_templates_are_seeded_once_and_a_second_start_neither_adds_nor_restores_one()
     {
-        await using var database = new RagDatabase(); // its own: the seeder looks at the whole table
+        await using var database = new RagDatabase(container); // its own: the seeder looks at the whole table
         await database.InitializeAsync();
         await using var db = TestPostgres.Context(database.Connection(RagDatabase.Migrator));
         (await SettingsSeeder.SeedAsync(db, new SettingsSeedOptions(), TimeProvider.System, NullLogger.Instance, Ct)).ShouldBeTrue();
@@ -45,7 +46,7 @@ public sealed class AssistantTemplateSeederTests
     [Fact]
     public async Task Without_a_settings_row_the_first_template_takes_the_codes_instructions()
     {
-        await using var database = new RagDatabase();
+        await using var database = new RagDatabase(container);
         await database.InitializeAsync();
         await using var db = TestPostgres.Context(database.Connection(RagDatabase.Migrator));
 

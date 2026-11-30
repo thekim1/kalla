@@ -24,7 +24,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// (<c>updated</c>). Each PDF's content and parse output carry the test's marker, so the outputs counted are this test's.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

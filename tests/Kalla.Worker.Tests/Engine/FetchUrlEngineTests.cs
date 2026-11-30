@@ -17,7 +17,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// and documents without one keep the identity check.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private const string IdentityPattern = @"^/(?:.*/)?(?:[^/]+\.)?(?<id>[0-9]+\.[0-9a-f]{10,})\.html$";
 

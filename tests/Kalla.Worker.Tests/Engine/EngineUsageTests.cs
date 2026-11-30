@@ -22,7 +22,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// cost split by <c>source</c>.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private const string NoCostModel = fakegateway::Kalla.FakeGateway.FakeCatalog.NoCostModel;
 

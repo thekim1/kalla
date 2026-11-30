@@ -27,6 +27,12 @@ public sealed class SchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_pinned_image_offers_pgvector_0_8_7()
+    {
+        (await Sql.ScalarAsync<string>(database.Connection(null), "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")).ShouldBe("0.8.7");
+    }
+
+    [Fact]
     public async Task The_service_registration_finds_the_history_in_the_config_schema()
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });

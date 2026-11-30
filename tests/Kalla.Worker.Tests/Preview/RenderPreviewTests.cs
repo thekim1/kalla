@@ -21,7 +21,7 @@ namespace Kalla.Worker.Tests.Preview;
 /// it says so once; the stage preview shows the fetch mode.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class RenderPreviewTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly Dictionary<string, string?> Renderer = new()
     {

@@ -10,14 +10,15 @@ namespace Kalla.IntegrationTests;
 /// <c>answers</c> runs per assistant, each kind counted on its own, and removes every run of an assistant whose row is gone;
 /// a run's results go with it.
 /// </summary>
-public sealed class AssistantTestRetentionTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class AssistantTestRetentionTests(RagDatabaseFixture container)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task The_content_step_keeps_the_last_twenty_test_runs_and_sixty_answer_runs_per_assistant_and_none_of_a_deleted_one()
     {
-        await using var database = new RagDatabase(); // its own: the step looks at every run
+        await using var database = new RagDatabase(container); // its own: the step looks at every run
         await database.InitializeAsync();
         await using var db = TestPostgres.Context(database.Connection(RagDatabase.Migrator));
         var department = new Department { Id = Guid.CreateVersion7(), Name = "Retention", CostCenterCode = "RT1", SyncedAt = DateTimeOffset.UtcNow };

@@ -6,14 +6,15 @@ using Kalla.TestKit;
 namespace Kalla.IntegrationTests;
 
 /// <summary>Issue #175: <c>Settings.Engine.PiiOwnDomains</c> seeded with <c>umea.se</c>, insert-if-absent.</summary>
-public sealed class SettingsSeederTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class SettingsSeederTests(RagDatabaseFixture container)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task The_first_settings_row_gets_the_own_domains_and_an_existing_row_is_never_changed()
     {
-        await using var database = new RagDatabase(); // its own: Settings is one row per database
+        await using var database = new RagDatabase(container); // its own: Settings is one row per database
         await database.InitializeAsync();
         await using var db = TestPostgres.Context(database.Connection(RagDatabase.Migrator));
 
@@ -34,7 +35,7 @@ public sealed class SettingsSeederTests
     [Fact]
     public async Task The_first_settings_row_gets_the_seeded_crawl_ports()
     {
-        await using var database = new RagDatabase();
+        await using var database = new RagDatabase(container);
         await database.InitializeAsync();
         await using var db = TestPostgres.Context(database.Connection(RagDatabase.Migrator));
 

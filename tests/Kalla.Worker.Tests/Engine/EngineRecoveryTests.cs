@@ -15,7 +15,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// fence keeps the old set live.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EngineRecoveryTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

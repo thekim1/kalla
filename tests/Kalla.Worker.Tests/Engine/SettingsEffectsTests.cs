@@ -26,7 +26,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// <c>identity-changed</c>.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class SettingsEffectsTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-settings-blobs-");
     private readonly ConcurrentQueue<string> _requests = new();

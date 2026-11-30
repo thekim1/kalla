@@ -14,7 +14,7 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// to the next top-up; a revived document makes the <c>stale</c> human question active again at the next run.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EvaluationGoneDocumentTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EvaluationGoneDocumentTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-gone-blobs-");
 

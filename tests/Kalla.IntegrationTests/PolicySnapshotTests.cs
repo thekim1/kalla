@@ -61,7 +61,7 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
     [Fact]
     public async Task The_snapshot_carries_the_trusted_proxies_parsed()
     {
-        await using var own = new RagDatabase(); // its own: Settings is one row per database
+        await using var own = new RagDatabase(database); // its own: Settings is one row per database
         await own.InitializeAsync();
         await using (var db = TestPostgres.Context(own.Connection(Migrator)))
         {

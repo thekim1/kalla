@@ -23,7 +23,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// to its built-in key, which the parse cache serves without a parser call.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class AdminParseRuleEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class AdminParseRuleEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

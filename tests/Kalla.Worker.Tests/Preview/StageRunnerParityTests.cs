@@ -22,7 +22,7 @@ namespace Kalla.Worker.Tests.Preview;
 /// outputs are byte for byte the same.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class StageRunnerParityTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class StageRunnerParityTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly string[] Stages = [StageNames.Detect, StageNames.Parse, StageNames.Clean, StageNames.Chunk, StageNames.PersonalData];
 

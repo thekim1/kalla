@@ -5,14 +5,15 @@ using Kalla.TestKit;
 namespace Kalla.IntegrationTests;
 
 /// <summary>Knowledge design §6.4: in Development the HNSW defaults are set on the database, so every new connection has them.</summary>
-public sealed class DevDatabaseSettingsTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class DevDatabaseSettingsTests(RagDatabaseFixture container)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task The_hnsw_defaults_reach_a_new_superuser_connection()
     {
-        await using var database = new RagDatabase(); // its own: the settings are per database
+        await using var database = new RagDatabase(container); // its own: the settings are per database
         await database.InitializeAsync();
         await using (var db = TestPostgres.Context(database.Connection(null)))
         {

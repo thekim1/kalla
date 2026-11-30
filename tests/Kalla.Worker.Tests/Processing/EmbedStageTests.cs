@@ -26,7 +26,7 @@ namespace Kalla.Worker.Tests.Processing;
 /// concurrency, the stored canary result; and the negative proofs: a failed canary check refuses embeddings, a call without a ceiling is
 /// refused before sending, an answer above the ceiling or with the wrong dimensions is fatal.
 /// </summary>
-public sealed class EmbedStageTests(FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>
+public sealed class EmbedStageTests(FakeGatewayFactory gateway)
 {
     private const string Level = Classification.Public;
 

@@ -26,7 +26,7 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// and a reranked variant without its model skipped.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly EvaluationVariant[] ThreeWay = [EvaluationVariant.Vector, EvaluationVariant.Hybrid, EvaluationVariant.HybridNoDecompounder];
 

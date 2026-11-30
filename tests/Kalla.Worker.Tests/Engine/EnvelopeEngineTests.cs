@@ -11,7 +11,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// source's blobs stay plaintext.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class EnvelopeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EnvelopeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-envelope-engine-");
 

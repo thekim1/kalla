@@ -21,7 +21,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// same build hits (simplification pass §2, parser design §7.6).
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private const int Pages = 4;
 

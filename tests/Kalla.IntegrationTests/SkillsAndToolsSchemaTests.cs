@@ -222,7 +222,8 @@ public sealed class SkillsAndToolsSchemaTests(RagDatabaseFixture database)
 /// B-86's done-when: the migration applies on an empty database (every other test) and on one with data of the release
 /// before it, and its <c>Down</c> returns to that release.
 /// </summary>
-public sealed class SkillsAndToolsMigrationTests
+[Collection(RagDatabaseGroup.Name)]
+public sealed class SkillsAndToolsMigrationTests(RagDatabaseFixture container)
 {
     private const string Before = "20261125065304_AssistantUnusedKeptUntil";
 
@@ -231,7 +232,7 @@ public sealed class SkillsAndToolsMigrationTests
     [Fact]
     public async Task The_migration_applies_on_a_seeded_database_and_rolls_back()
     {
-        await using var database = new RagDatabase();
+        await using var database = new RagDatabase(container);
         await database.StartWithoutMigrationsAsync();
         await using var db = TestPostgres.Context(database.Connection(Migrator));
         var migrator = db.GetService<IMigrator>();

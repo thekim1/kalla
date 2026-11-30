@@ -22,7 +22,8 @@ namespace Kalla.IntegrationTests;
 /// adds the 30 smoke questions once the worker has indexed every expected document; after that it writes nothing. Its own
 /// database: the demo collection exists once.
 /// </summary>
-public sealed class DemoSeederTests(RagDatabaseFixture database) : IClassFixture<RagDatabaseFixture>, IDisposable
+[Collection(RagDatabaseGroup.Name)]
+public sealed class DemoSeederTests(FreshRagDatabaseFixture database) : IClassFixture<FreshRagDatabaseFixture>, IDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static string Smoke => Path.GetDirectoryName(TestPostgres.RepositoryFile(Path.Combine("tests", "evaluation", "smoke", "questions.json")))!;

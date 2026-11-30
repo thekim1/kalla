@@ -27,7 +27,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// once the run's fetches are done.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly string LongText = string.Concat(Enumerable.Repeat(
         "Bygglov krävs för nya byggnader, tillbyggnader och vissa ändringar av fasaden. Handläggaren granskar ritningar och situationsplan. ", 40));

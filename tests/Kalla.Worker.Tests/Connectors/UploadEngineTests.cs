@@ -27,7 +27,7 @@ namespace Kalla.Worker.Tests.Connectors;
 /// which <c>indexed</c> keeps and a replace clears until the new bytes pass (§9.1).
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private static readonly byte[] Eicar = Encoding.ASCII.GetBytes(@"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
 

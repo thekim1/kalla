@@ -25,7 +25,7 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// this project references both the worker and kalla-api.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class EvaluatorApiContractTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IClassFixture<FakeGatewayFactory>, IAsyncLifetime
+public sealed class EvaluatorApiContractTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
 {
     private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-contract-");
 
