@@ -77,4 +77,10 @@
     <!-- JSON Schema 2020-12 validator (to-verify #17): BSD-3-Clause, 2026-10-16. Corvus.Text.Json.Validator was checked first: its analyzers flow into every consuming project and flag System.Text.Json code. -->
     <PackageVersion Include="LateApexEarlySpeed.Json.Schema" Version="4.2.4" />
   </ItemGroup>
+  <ItemGroup Label="Tools">
+    <!-- MCP C# SDK (B-84, to-verify #53): Apache-2.0, 2026-11-07. -->
+    <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />
+  </ItemGroup>
 </Project>
