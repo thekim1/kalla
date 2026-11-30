@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kalla.Mcp.Example/Kalla.Mcp.Example.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kalla.Mcp.Example.Tests/Kalla.Mcp.Example.Tests.csproj" />
+  </Folder>
+</Solution>

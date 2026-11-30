@@ -1,0 +1,43 @@
+# Build, test, image and SBOM on every pull request and push to main (tools design §8.1). The contract tests compare
+# tools/list with contracts/tools.golden.json: a definition change fails here until the golden file is updated, and the
+# updated file is what the owner pre-registers in Källa's admin before deploying (tools design §8.4).
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build and test
+        run: |
+          dotnet build Kalla.Mcp.Example.slnx -c Release --nologo
+          dotnet test --solution Kalla.Mcp.Example.slnx -c Release --no-build
+      - name: Image and SBOM
+        env:
+          # Microsoft.Sbom.DotNetTool ships only tools/net8.0; the runner has .NET 10.
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          project=src/Kalla.Mcp.Example
+          dotnet publish "$project" -c Release -t:PublishContainer --os linux --arch x64 --nologo \
+            -p:ContainerArchiveOutputPath="$RUNNER_TEMP/kalla-mcp-example.tar.gz"
+          publish="$project/bin/Release/net10.0/linux-x64/publish"
+          dotnet dnx Microsoft.Sbom.DotNetTool@4.1.13 -y -- generate -b "$publish" -bc "$project" \
+            -pn kalla-mcp-example -pv "0.0.0-${GITHUB_SHA::12}" -ps "Umeå kommun" -nsb https://www.umea.se/kalla -V Warning
+          mkdir -p out && mv "$publish/_manifest/spdx_2.2/manifest.spdx.json" out/kalla-mcp-example.spdx.json
+          mv "$RUNNER_TEMP/kalla-mcp-example.tar.gz" out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kalla-mcp-example
+          path: out/

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <!-- Test names with underscores; xUnit owns fixture lifetimes; InlineData arrays. -->
+    <NoWarn>$(NoWarn);CA1707;CA2000;CA1861;CA1812;CA1822</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kalla.Mcp.Example\Kalla.Mcp.Example.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\contracts\tools.golden.json" Link="Contracts\tools.golden.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="GoldenExamples.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
