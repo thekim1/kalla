@@ -70,7 +70,7 @@ test.describe.serial('setup wizard', () => {
 
   test.afterAll(async () => { await context?.close() })
 
-  test('before a session: the sign-in page offers setup, step 1 says where the code is and refuses a wrong one', async () => {
+  test('before a session: the sign-in page offers setup and step 1 says where the code is', async () => {
     await page.goto('/')
     await expect(hook('setup-open')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Set up sign-in' })).toBeVisible()
@@ -85,13 +85,7 @@ test.describe.serial('setup wizard', () => {
     await expect(hook('code-step')).toContainText(/writes the code to its output/)
     await expect(hook('code-step')).toContainText('docker compose logs kalla-admin')
     await scan(page, 'step 1: setup code')
-
-    // Well formed (26 Crockford base32 characters), but not the code. The throttle's 429 is covered by the unit tests.
-    const code = page.getByRole('textbox', { name: 'Setup code' })
-    await code.fill('00000-00000-00000-00000-000000')
-    await page.getByRole('button', { name: 'Continue' }).click()
-    await expect(hook('code-step')).toContainText(/The setup code is not right/)
-    await expect(code).toBeFocused()
+    // A wrong code, the throttle's 429 and Finish without a platform admin's passed test are SetupWizard.spec.ts's.
   })
 
   test('the code in lower case without dashes opens step 2: the redirect URIs copy, and a reload resumes past the code', async () => {
@@ -153,16 +147,8 @@ test.describe.serial('setup wizard', () => {
     await expectFinish(false)
   })
 
-  test('a person who is not a platform admin passes the test, but Finish stays disabled', async () => {
+  test('a platform admin passes the test against the provider and Finish opens', async () => {
     await typeSecret(secretField(), adminClientSecret())
-    await testSignIn('rag-viewer')
-    await expect(hook('test-passed')).toBeVisible()
-    await expect(hook('is-admin')).toHaveText('No')
-    await expect(hook('not-admin-help')).toContainText(/Give this person the role rag-platform-admin/)
-    await expectFinish(false)
-  })
-
-  test('a platform admin passes; a changed value makes the test stale until it is changed back', async () => {
     const expiry = page.getByLabel('Secret expires on (optional)')
     await expiry.fill(expiresOn)
     await testSignIn('rag-platform-admin')
@@ -170,12 +156,7 @@ test.describe.serial('setup wizard', () => {
     await expect(hook('is-admin')).toHaveText('Yes')
     await expect(hook('test-stale')).toHaveCount(0)
     await scan(page, 'step 3: a passed test')
-
-    await expiry.fill(dateIn(11))
-    await expect(hook('test-stale')).toContainText(/Test again before finishing/)
-    await expectFinish(false)
-    await expiry.fill(expiresOn)
-    await expect(hook('test-stale')).toHaveCount(0)
+    // A value changed after the test marks it stale: SetupWizard.spec.ts.
     await expectFinish(true)
   })
 

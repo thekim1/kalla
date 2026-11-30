@@ -103,6 +103,11 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
         GatewayContract.Differences(list, "ModelList").ShouldBeEmpty();
         var models = list["data"]!.AsArray().ToDictionary(m => m!["id"]!.GetValue<string>(), m => m!["fors"]!);
         models.ShouldNotBeEmpty();
+        // The schema pins type and residency to their enums; kind is a free string, so the values the model sync reads here.
+        (models["fors/chat-standard"]["type"]!.GetValue<string>(), models["fors/chat-standard"]["kind"]!.GetValue<string>()).ShouldBe(("alias", "Chat"));
+        (models["bge-m3"]["type"]!.GetValue<string>(), models["bge-m3"]["kind"]!.GetValue<string>(), models["bge-m3"]["residency"]!.GetValue<string>())
+            .ShouldBe(("model", "Embedding", "OnPrem"));
+        list["data"]!.AsArray().Single(m => m!["id"]!.GetValue<string>() == "bge-m3")!["owned_by"]!.GetValue<string>().ShouldBe("fake-onprem");
         if (ceiling >= Residency.Eu)
         {
             models["fors/chat-eu"]["context_window"]!.GetValue<int>().ShouldBe(128000);

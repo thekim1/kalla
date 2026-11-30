@@ -238,28 +238,22 @@ public sealed class UploadTests : IDisposable
         Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(_root.FullName, quarantined.Key.Value))[..4]).ShouldBe("URB2");
     }
 
+    /// <summary>
+    /// A public upload is stored as received and read as stored. An internal one stored plain or with a damaged segment
+    /// fails with <see cref="UploadConnector.BlobDamaged"/>: <c>UploadEngineTests</c> runs that through the engine.
+    /// </summary>
     [Fact]
-    public async Task An_internal_upload_stored_plain_or_with_a_damaged_segment_fails_and_a_public_upload_is_read_as_stored()
+    public async Task A_public_upload_is_read_as_stored()
     {
         var sourceId = Guid.NewGuid();
         var store = TestBlobKeys.Store(_root);
         var connector = new UploadConnector(store, new EicarOnlyScanner(), new InMemoryUploadSlots(), TimeProvider.System);
-        var context = new FetchContext(sourceId, Classification.Internal, Guid.NewGuid(), default, false);
-
-        var plain = await SealAsync(sourceId, "beslut.pdf", Bytes("pdf"), Classification.Public);
-        (await connector.FetchAsync(context, plain, TestContext.Current.CancellationToken)).ShouldBe(new FetchOutcome.Failed(UploadConnector.BlobDamaged));
-
-        var damaged = await SealAsync(sourceId, "beslut.pdf", Bytes("pdf"), Classification.Internal);
-        var path = Path.Combine(_root.FullName, UploadConnector.BlobKeyOf(sourceId, damaged.Hints.Upload!.UploadId, damaged.Hints.Upload.Sha256).Value);
-        var stored = File.ReadAllBytes(path);
-        stored[^17] ^= 0x01; // the last ciphertext byte of the final segment, before its 16-byte tag
-        File.WriteAllBytes(path, stored);
-        (await connector.FetchAsync(context, damaged, TestContext.Current.CancellationToken)).ShouldBe(new FetchOutcome.Failed(UploadConnector.BlobDamaged));
+        var context = new FetchContext(sourceId, Classification.Public, Guid.NewGuid(), default, false);
 
         var open = await SealAsync(sourceId, "beslut.pdf", Bytes("pdf"), Classification.Public);
         File.ReadAllBytes(Path.Combine(_root.FullName, UploadConnector.BlobKeyOf(sourceId, open.Hints.Upload!.UploadId, open.Hints.Upload.Sha256).Value))
             .ShouldBe(Bytes("pdf"));
-        (await connector.FetchAsync(context with { Classification = Classification.Public }, open, TestContext.Current.CancellationToken))
+        (await connector.FetchAsync(context, open, TestContext.Current.CancellationToken))
             .ShouldBeOfType<FetchOutcome.Content>().Raw.ContentHash.ShouldBe(open.Hints.Upload.Sha256);
     }
 

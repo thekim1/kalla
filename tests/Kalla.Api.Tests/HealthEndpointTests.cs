@@ -7,16 +7,15 @@ namespace Kalla.Api.Tests;
 /// <summary>Every service answers the probes and /version (P0 checklist #4); kalla-api now needs its database and keys to start.</summary>
 public sealed class HealthEndpointTests(KnowledgeFixture db) : IClassFixture<KnowledgeFixture>
 {
-    [Theory]
-    [InlineData("/health/live")]
-    [InlineData("/health/ready")]
-    [InlineData("/version")]
-    public async Task Endpoint_answers_ok(string path)
+    // /health/live and /version come from the same MapDefaultEndpoints call as /health/ready; Kalla.Mcp.Kommun.Tests probes
+    // all three, and the release boot test probes them on the deployed services.
+    [Fact]
+    public async Task Readiness_answers_ok()
     {
         using var api = db.ApiHost();
         using var client = api.CreateHttpsClient();
 
-        using var response = await GetWhenOkAsync(client, path);
+        using var response = await GetWhenOkAsync(client, "/health/ready");
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
