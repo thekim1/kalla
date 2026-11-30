@@ -54,21 +54,6 @@ public sealed class RobotsTxtTests
         Parse(Rfc9309Example.Replace("bazbot", "UmeaKommunBot", StringComparison.Ordinal)).IsAllowed(Url(path)).ShouldBe(allowed);
 
     [Fact]
-    public void A_group_for_us_without_rules_allows_everything() =>
-        Parse(Rfc9309Example.Replace("quxbot", "UmeaKommunBot", StringComparison.Ordinal)).IsAllowed(Url("/example/")).ShouldBeTrue();
-
-    [Theory]
-    [InlineData("UmeaKommunBot")]
-    [InlineData("umeakommunbot")]
-    [InlineData("UmeaKommunBot/1.0")]
-    public void The_product_token_matches_case_insensitively(string agent) =>
-        Parse($"User-agent: {agent}\nDisallow: /\n\nUser-agent: *\nAllow: /\n").IsAllowed(Url("/a")).ShouldBeFalse();
-
-    [Fact]
-    public void A_longer_name_is_not_ours() =>
-        Parse("User-agent: UmeaKommunBotX\nDisallow: /\n").IsAllowed(Url("/a")).ShouldBeTrue();
-
-    [Fact]
     public void Groups_naming_us_are_combined()
     {
         var robots = Parse("User-agent: UmeaKommunBot\nDisallow: /a\n\nUser-agent: *\nDisallow: /\n\nUser-agent: UmeaKommunBot\nDisallow: /b\n");
@@ -78,16 +63,28 @@ public sealed class RobotsTxtTests
         robots.IsAllowed(Url("/c")).ShouldBeTrue();
     }
 
-    [Theory]
-    // RFC 9309 §5.2: the longest match wins.
-    [InlineData("/example/page/", true)]
-    [InlineData("/example/page/disallowed.gif", false)]
-    public void The_longest_match_wins(string path, bool allowed) =>
-        Parse("User-Agent: UmeaKommunBot\nAllow : /example/page/\nDisallow : /example/page/disallowed.gif\n").IsAllowed(Url(path)).ShouldBe(allowed);
+    public static TheoryData<string, string, bool> Files => new()
+    {
+        // robots.txt, path, allowed
+        { Rfc9309Example.Replace("quxbot", "UmeaKommunBot", StringComparison.Ordinal), "/example/", true }, // our group, no rules
+        // The product token matches case-insensitively and before a version; a longer name is not ours.
+        { "User-agent: UmeaKommunBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n", "/a", false },
+        { "User-agent: umeakommunbot\nDisallow: /\n\nUser-agent: *\nAllow: /\n", "/a", false },
+        { "User-agent: UmeaKommunBot/1.0\nDisallow: /\n\nUser-agent: *\nAllow: /\n", "/a", false },
+        { "User-agent: UmeaKommunBotX\nDisallow: /\n", "/a", true },
+        // RFC 9309 §5.2: the longest match wins; Allow wins a tie.
+        { "User-Agent: UmeaKommunBot\nAllow : /example/page/\nDisallow : /example/page/disallowed.gif\n", "/example/page/", true },
+        { "User-Agent: UmeaKommunBot\nAllow : /example/page/\nDisallow : /example/page/disallowed.gif\n", "/example/page/disallowed.gif", false },
+        { "User-agent: *\nDisallow: /page\nAllow: /page\n", "/page", true },
+        // robots.txt itself is always allowed; an empty Disallow, comments, a BOM and a nonsense line change nothing.
+        { "User-agent: *\nDisallow: /\n", "/robots.txt", true },
+        { "\uFEFF# a comment\nUser-agent: * # everyone\nDisallow: # nothing\n\nnonsense line\n", "/a", true },
+    };
 
-    [Fact]
-    public void Allow_wins_a_tie() =>
-        Parse("User-agent: *\nDisallow: /page\nAllow: /page\n").IsAllowed(Url("/page")).ShouldBeTrue();
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void A_file_allows_or_disallows_a_path(string robots, string path, bool allowed) =>
+        Parse(robots).IsAllowed(Url(path)).ShouldBe(allowed);
 
     [Theory]
     [InlineData("Disallow: /*.php$", "/index.php", false)]
@@ -106,14 +103,6 @@ public sealed class RobotsTxtTests
     [InlineData("Disallow: /%7Ejoe/", "/~joe/index.html", false)]
     public void Wildcards_anchors_and_encoding(string rule, string path, bool allowed) =>
         Parse($"User-agent: *\n{rule}\n").IsAllowed(Url(path)).ShouldBe(allowed);
-
-    [Fact]
-    public void Robots_txt_itself_is_always_allowed() =>
-        Parse("User-agent: *\nDisallow: /\n").IsAllowed(Url("/robots.txt")).ShouldBeTrue();
-
-    [Fact]
-    public void An_empty_disallow_and_comments_change_nothing() =>
-        Parse("﻿# a comment\nUser-agent: * # everyone\nDisallow: # nothing\n\nnonsense line\n").IsAllowed(Url("/a")).ShouldBeTrue();
 
     [Fact]
     public void Missing_and_unreachable_files_allow_and_disallow_everything()

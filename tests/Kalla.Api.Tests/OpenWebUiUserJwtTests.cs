@@ -56,32 +56,41 @@ public sealed class OpenWebUiUserJwtTests(KnowledgeFixture db) : IClassFixture<K
     }
 
     [Fact]
-    public void A_valid_token_gives_the_user_and_every_rule_refuses_with_its_code()
+    public void A_valid_token_gives_the_user()
     {
         var user = Check(Jwt(Claims())).User.ShouldNotBeNull();
         (user.Subject, user.Name, user.Email, user.Role).ShouldBe(("u-123", "Anna", "anna@umea.se", "user"));
-
-        Check(null).Refusal.ShouldBe("user_jwt_missing");
-        Check(Jwt(Claims(), secret: "another-secret-of-at-least-32-bytes-xx")).Refusal.ShouldBe("user_jwt_invalid");
-        Check(Jwt(Claims(), header: new { alg = "none" })).Refusal.ShouldBe("user_jwt_invalid");
-        Check(Jwt(Claims(), header: new { alg = "HS256", kid = "k1" })).Refusal.ShouldBe("user_jwt_invalid");
-        Check(Jwt(Claims(iss: "someone-else"))).Refusal.ShouldBe("user_jwt_invalid");
-        Check(Jwt(Claims(lifetime: 3600))).Refusal.ShouldBe("user_jwt_invalid"); // lifetime above 600 s
-        Check(Jwt(Claims(iat: Now.AddMinutes(5)))).Refusal.ShouldBe("user_jwt_invalid"); // issued in the future
-        Check(Jwt(Claims(iat: Now.AddMinutes(-10)))).Refusal.ShouldBe("user_jwt_expired");
-        Check(Jwt(Claims(role: "pending"))).Refusal.ShouldBe("user_jwt_role");
-        Check(Jwt(Claims(sub: ""))).Refusal.ShouldBe("user_jwt_invalid");
-        Check("not.a.jwt").Refusal.ShouldBe("user_jwt_invalid");
-        // Another algorithm with the same secret (long enough for HS512, so only the algorithm pin refuses), and a token
-        // without iat or exp (#512).
         Check(Jwt(Claims(), LongSecret), LongSecret).User.ShouldNotBeNull();
-        Check(Signed(Claims(), "HS384"), LongSecret).Refusal.ShouldBe("user_jwt_invalid");
-        Check(Signed(Claims(), "HS512"), LongSecret).Refusal.ShouldBe("user_jwt_invalid");
-        Check(Jwt(new { sub = "u-123", role = "user", iss = "open-webui", exp = Now.AddMinutes(5).ToUnixTimeSeconds() })).Refusal.ShouldBe("user_jwt_invalid");
-        Check(Jwt(new { sub = "u-123", role = "user", iss = "open-webui", iat = Now.ToUnixTimeSeconds() })).Refusal.ShouldBe("user_jwt_invalid");
-        // Out of DateTimeOffset's range, with a valid signature: a refusal, not a 500 (#205 review).
-        Check(Jwt(new { sub = "u-123", role = "user", iss = "open-webui", iat = Now.ToUnixTimeSeconds(), exp = long.MaxValue })).Refusal.ShouldBe("user_jwt_invalid");
     }
+
+    public static TheoryData<string, string?, string, string> Refusals => new()
+    {
+        // case, token, the secret the check uses, refusal
+        { "no token", null, Secret, "user_jwt_missing" },
+        { "another secret", Jwt(Claims(), secret: "another-secret-of-at-least-32-bytes-xx"), Secret, "user_jwt_invalid" },
+        { "alg none", Jwt(Claims(), header: new { alg = "none" }), Secret, "user_jwt_invalid" },
+        { "a kid", Jwt(Claims(), header: new { alg = "HS256", kid = "k1" }), Secret, "user_jwt_invalid" },
+        { "another issuer", Jwt(Claims(iss: "someone-else")), Secret, "user_jwt_invalid" },
+        { "a lifetime above 600 s", Jwt(Claims(lifetime: 3600)), Secret, "user_jwt_invalid" },
+        { "issued in the future", Jwt(Claims(iat: Now.AddMinutes(5))), Secret, "user_jwt_invalid" },
+        { "expired", Jwt(Claims(iat: Now.AddMinutes(-10))), Secret, "user_jwt_expired" },
+        { "a pending role", Jwt(Claims(role: "pending")), Secret, "user_jwt_role" },
+        { "an empty subject", Jwt(Claims(sub: "")), Secret, "user_jwt_invalid" },
+        { "not a JWT", "not.a.jwt", Secret, "user_jwt_invalid" },
+        // Another algorithm with the same secret (long enough for HS512, so only the algorithm pin refuses).
+        { "HS384", Signed(Claims(), "HS384"), LongSecret, "user_jwt_invalid" },
+        { "HS512", Signed(Claims(), "HS512"), LongSecret, "user_jwt_invalid" },
+        // A token without iat or exp (#512).
+        { "no iat", Jwt(new { sub = "u-123", role = "user", iss = "open-webui", exp = Now.AddMinutes(5).ToUnixTimeSeconds() }), Secret, "user_jwt_invalid" },
+        { "no exp", Jwt(new { sub = "u-123", role = "user", iss = "open-webui", iat = Now.ToUnixTimeSeconds() }), Secret, "user_jwt_invalid" },
+        // Out of DateTimeOffset's range, with a valid signature: a refusal, not a 500 (#205 review).
+        { "exp out of range", Jwt(new { sub = "u-123", role = "user", iss = "open-webui", iat = Now.ToUnixTimeSeconds(), exp = long.MaxValue }), Secret, "user_jwt_invalid" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public void Every_rule_refuses_with_its_code(string scenario, string? token, string secret, string refusal) =>
+        Check(token, secret).Refusal.ShouldBe(refusal, scenario);
 
     /// <summary>kalla-api with the fixture's Open WebUI client the deployment's own (<paramref name="managed"/>) or one made by hand.</summary>
     private WebApplicationFactory<Program> Host(bool managed)

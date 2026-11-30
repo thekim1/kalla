@@ -155,13 +155,14 @@ public sealed class StageRuleTests
         extraction.Document.Blocks.Single().Text.ShouldBe("Text i artikeln.");
     }
 
-    [Fact]
-    public void Html_root_alternatives_are_tried_in_order_not_in_document_order()
-    {
-        Html("<article><p>Puff för en nyhet.</p></article><main><p>Sidans text.</p></main>").Blocks.Single().Text.ShouldBe("Sidans text.");
-        Html("""<div class="top"><h1>Rubrik</h1></div><div class="top"><p>Lista.</p></div>""", new SiteProfile { MainRoot = "main, .top" })
-            .Blocks.Single().Text.ShouldBe("Rubrik");
-    }
+    [Theory]
+    // Root alternatives are tried in order, not in document order.
+    [InlineData("<article><p>Puff för en nyhet.</p></article><main><p>Sidans text.</p></main>", null, "Sidans text.")]
+    [InlineData("""<div class="top"><h1>Rubrik</h1></div><div class="top"><p>Lista.</p></div>""", "main, .top", "Rubrik")]
+    // A list item of paragraphs keeps its lines.
+    [InlineData("<main><ul><li><span>Kontakt</span><p>Enhet</p><address><p>Gatan 1<br>Huset</p></address></li></ul></main>", null, "Kontakt\nEnhet\nGatan 1\nHuset")]
+    public void Html_the_root_gives_one_block(string html, string? mainRoot, string text) =>
+        (mainRoot is null ? Html(html) : Html(html, new SiteProfile { MainRoot = mainRoot })).Blocks.Single().Text.ShouldBe(text);
 
     [Theory]
     [InlineData("main, .top", new[] { "main", ".top" })]
@@ -179,13 +180,6 @@ public sealed class StageRuleTests
     }
 
     [Fact]
-    public void Html_a_list_item_of_paragraphs_keeps_its_lines()
-    {
-        var parsed = Html("<main><ul><li><span>Kontakt</span><p>Enhet</p><address><p>Gatan 1<br>Huset</p></address></li></ul></main>");
-        parsed.Blocks.Single().Text.ShouldBe("Kontakt\nEnhet\nGatan 1\nHuset");
-    }
-
-    [Fact]
     public void Html_tables_keep_header_rows_and_spans()
     {
         var parsed = Html("<main><table><tr><th>A</th><th>B</th></tr><tr><td rowspan=\"2\">x</td><td>1</td></tr><tr><td>2</td></tr></table></main>");
@@ -196,19 +190,13 @@ public sealed class StageRuleTests
 
     private static ParsedDocument Doc(params DocBlock[] blocks) => new() { Title = "Titel", Blocks = blocks };
 
-    [Fact]
-    public void Clean_dehyphenates_except_suspended_compounds_and_capitals()
-    {
-        var cleaned = Cleaner.Clean(Doc(new DocBlock(BlockKinds.Paragraph, "Ansökan om pro-\njektstöd, kommun-\noch regionförbund och EU-\nmedel.")));
-        cleaned.Blocks.Single().Text.ShouldBe("Ansökan om projektstöd, kommun- och regionförbund och EU-medel.");
-    }
-
-    [Fact]
-    public void Clean_normalises_unicode_and_swedish_paragraph_signs()
-    {
-        var cleaned = Cleaner.Clean(Doc(new DocBlock(BlockKinds.Paragraph, "Enligt §4 gäller ﬁnans och år ord­et​.")));
-        cleaned.Blocks.Single().Text.ShouldBe("Enligt § 4 gäller finans och år ordet.");
-    }
+    [Theory]
+    // Dehyphenated except suspended compounds and capitals.
+    [InlineData("Ansökan om pro-\njektstöd, kommun-\noch regionförbund och EU-\nmedel.", "Ansökan om projektstöd, kommun- och regionförbund och EU-medel.")]
+    // Unicode normalised (ligatures, soft hyphens, zero-width spaces) and a space after the paragraph sign.
+    [InlineData("Enligt §4 gäller ﬁnans och år ord­et​.", "Enligt § 4 gäller finans och år ordet.")]
+    public void Clean_mends_a_paragraph(string text, string cleaned) =>
+        Cleaner.Clean(Doc(new DocBlock(BlockKinds.Paragraph, text))).Blocks.Single().Text.ShouldBe(cleaned);
 
     [Fact]
     public void Clean_drops_page_numbers_tables_of_contents_and_tiny_blocks()
