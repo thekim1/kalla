@@ -21,9 +21,9 @@ Gateway citations are `path:line` in the gateway's repository (Fors) at `e25b491
 README "Iterative Index Scans": relaxed order may return rows slightly out of distance order, re-sort outside a
 materialised CTE); NuGet **`Pgvector` 0.3.2** (depends on `Npgsql` ≥ 8.0.5; contains `Pgvector.Npgsql` with
 `UseVector()` on `INpgsqlTypeMapper`, `Vector`, `HalfVector`, `SparseVector`); NuGet **`ModelContextProtocol` /
-`ModelContextProtocol.AspNetCore` / `.Core` 2.3.0** (net8/9/10; `McpServerToolAttribute` with `Name`, `Title`,
+`ModelContextProtocol.AspNetCore` / `.Core` 2.3.0, re-checked on 2.4.0 (pinned, tools design *Sources*)** (net8/9/10; `McpServerToolAttribute` with `Name`, `Title`,
 `ReadOnly`, `Idempotent`, `Destructive`, `OpenWorld`, `UseStructuredContent`, `OutputSchemaType`;
-`CallToolResult.StructuredContent`; `ResourceLinkBlock`; `HttpServerTransportOptions.Stateless`; `MapMcp`,
+`CallToolResult.StructuredContent`; `ResourceLinkBlock`; `HttpServerTransportOptions.SessionMode` (`HttpServerSessionMode.Stateless`); `MapMcp`,
 `WithHttpTransport`, `WithTools`).
 
 ## 1. Summary of decisions
@@ -1043,11 +1043,11 @@ With the halfvec index (§6.4) a 64 GB host keeps 10M chunks below the first tri
 
 ## 14. MCP exposure (P2 outline)
 
-**Later (P2):** `/mcp` early in P2, ahead of the tool hub, with `search_knowledge` and `list_collections` only. In `Kalla.Api` (role `mcp`), MCP C# SDK 2.3.0: `AddMcpServer().WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)` (the default as of protocol
+**Later (P2):** `/mcp` early in P2, ahead of the tool hub, with `search_knowledge` and `list_collections` only. In `Kalla.Api` (role `mcp`), MCP C# SDK 2.4.0: `AddMcpServer().WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)` (the default as of protocol
 2026-07-28; tools design §7.1),
 `MapMcp("/mcp")`, tools as `[McpServerTool(Name = "search_knowledge", ReadOnly = true, Idempotent = true,
 OpenWorld = false, UseStructuredContent = true)]` methods calling `IRetriever` in process with `Purpose = Mcp`.
-Authentication and metadata: identity §8 (delegated `Mcp.Use`, pre-registered `mcp-client` rows).
+Authentication and metadata: identity §8 (delegated `Mcp.Use`, pre-registered `mcp-client` rows; the client-key fallback there is designed, not built).
 
 ```json
 {
@@ -1072,10 +1072,10 @@ Authentication and metadata: identity §8 (delegated `Mcp.Use`, pre-registered `
 
 | Topic | Rule |
 |---|---|
-| Ceiling | `public` for every `mcp-client` row in P2, never `sensitive` (`CK_Clients_Mcp`, identity §4.1); the client's model receives results outside our residency rules, which is why |
+| Ceiling | `public` by default for every `mcp-client` row, raised to `internal` only by a platform admin, never `sensitive` (`CK_Clients_Mcp`, identity §4.1, §8; Decisions "Tools and MCP"); the client's model receives results outside our residency rules, which is why |
 | Collections | `CollectionAudiences` for the user's client, department or group (§4.2) |
 | Output shaping | `structuredContent` = the §3.2 response without `scores` and `config_version`, `top_k` ≤ 20, `expand` off, each `text` ≤ 2,000 characters, total ≤ 24,000 characters; `content` = one text block per result wrapped as `<source n="…" title="…" url="…">…</source>` with the untrusted-content label (tools plan §3 rule 1) |
-| Links | `download_url` grants bound to the MCP client (`cl`), lifetime 1 hour |
+| Links | one `ResourceLinkBlock` per result with a `download_url` grant bound to the MCP client (`cl`), lifetime 1 hour (tools design §7.2) |
 | Other tools | `list_collections()` = §3.3. P3 (tools design §7): `get_document({ id })` and resources `document://{id}` (§3.4), `ask_assistant` |
 | Attribution | query embeddings charged to the first searched collection's owner team (§5.2) |
 | Coverage | returned as `coverage` in `structuredContent`, so agents can say "not found" too |

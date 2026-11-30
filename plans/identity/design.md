@@ -976,6 +976,12 @@ and the endpoint exists only where the `mcp` role is on (tools design §7.1).
 - Both kinds of metadata document and the challenge are served by the MCP SDK's `McpAuthenticationHandler` at its
   default `ResourceMetadataUri` (same paths as above); our JWT bearer configuration (§7) authenticates (tools design
   §7.3; composition *to verify*).
+- **Client-key fallback** (user, 2026-11-30; designed, not built): if the M1 checks below show that the MCP clients the
+  municipality uses can't complete this OAuth flow, `/mcp` also accepts a Källa key (§3, `Authorization: Bearer` or
+  `x-api-key`) belonging to an `mcp-client` row. The principal is then the client, not a person: it reaches only
+  collections whose audience names that client (§4.3), its ceiling is `public` and isn't raised for a key, and
+  rotation, revocation and attribution are the keys' own. It is turned on by a decision recorded with the failed
+  check, never by default.
 - **M1 unknowns** (postponed-decisions M1, split by provider on 2026-11-29):
   - **Keycloak, before `/mcp` is turned on in a deployment** (to-verify #187, with the item that builds `/mcp`): one
     real MCP client signs in and calls `search_knowledge`. Recorded: whether it accepts the realm's discovery document
