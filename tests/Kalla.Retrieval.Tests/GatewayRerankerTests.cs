@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Retrieval;
@@ -43,7 +44,7 @@ public sealed class GatewayRerankerTests : IDisposable
         new("altan bygglov", Scope(RetrievalPlatformSettings.Default with { GatewayRerankModel = Model }, (CollectionA, RetrievalSettings.Default)), Embed: Embed,
             Rerank: new RerankCall(Residency.Eu, Guid.Parse("01929b6e-0000-7000-8000-0000000000bb"), RerankerKind.Gateway));
 
-    private RetrievalEngine Engine(StubHandler gateway, ListLogger<GatewayReranker>? logger = null, TimeSpan? timeout = null) =>
+    private RetrievalEngine Engine(StubHandler gateway, FakeLogger<GatewayReranker>? logger = null, TimeSpan? timeout = null) =>
         new(_index, _sizes, new RetrievalEngineOptions { GatewayRerankTimeout = timeout ?? TimeSpan.FromSeconds(5) },
             new GatewayReranker(gateway, logger: logger), new FakeTexts());
 
@@ -84,7 +85,7 @@ public sealed class GatewayRerankerTests : IDisposable
     {
         var refuse = true;
         var gateway = Gateway(body => refuse ? Error(status) : Results(body, new Dictionary<Guid, double> { [Id(6)] = 0.9 }));
-        var logger = new ListLogger<GatewayReranker>(LogLevel.Warning);
+        var logger = new FakeLogger<GatewayReranker>(FakeLogs.AtLeast(LogLevel.Warning));
         using var engine = Engine(gateway, logger);
 
         for (var i = 0; i < 3; i++)
@@ -96,7 +97,7 @@ public sealed class GatewayRerankerTests : IDisposable
         }
 
         gateway.Requests.Count.ShouldBe(3);
-        var line = logger.Messages.ShouldHaveSingleItem();
+        var line = logger.Collector.Messages.ShouldHaveSingleItem();
         line.ShouldContain(Model);
         line.ShouldContain(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture));
         line.ShouldNotContain("altan"); // never the query or the passages
@@ -106,7 +107,7 @@ public sealed class GatewayRerankerTests : IDisposable
         (await engine.SearchAsync(Request(), Ct)).Degraded.ShouldBeNull();
         refuse = true;
         await engine.SearchAsync(Request(), Ct);
-        logger.Messages.Count.ShouldBe(2);
+        logger.Collector.Messages.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -117,7 +118,7 @@ public sealed class GatewayRerankerTests : IDisposable
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             return Error(HttpStatusCode.OK);
         });
-        var logger = new ListLogger<GatewayReranker>(LogLevel.Warning);
+        var logger = new FakeLogger<GatewayReranker>(FakeLogs.AtLeast(LogLevel.Warning));
         using var engine = Engine(gateway, logger, TimeSpan.FromMilliseconds(100));
         var started = System.Diagnostics.Stopwatch.StartNew();
 
@@ -129,7 +130,7 @@ public sealed class GatewayRerankerTests : IDisposable
         }
 
         started.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
-        logger.Messages.ShouldHaveSingleItem().ShouldContain("timed out");
+        logger.Collector.Messages.ShouldHaveSingleItem().ShouldContain("timed out");
     }
 
     [Fact]

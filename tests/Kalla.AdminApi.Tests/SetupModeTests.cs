@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain.Admin;
 using Kalla.TestKit;
@@ -30,7 +31,7 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
 
     public async ValueTask DisposeAsync() => await ResetAsync(Admin, completed: true);
 
-    private WebApplicationFactory<Program> Host(SetupOutput? output = null, CapturingLoggerProvider? logs = null, TimeProvider? time = null,
+    private WebApplicationFactory<Program> Host(SetupOutput? output = null, FakeLogCollector? logs = null, TimeProvider? time = null,
         params (string Key, string Value)[] settings) => SetupHosts.Host(database.Factory(), output, logs, time, settings);
 
     private static async Task<bool> SetupOpenAsync(HttpClient client)
@@ -74,8 +75,8 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
     {
         await ResetAsync(Admin, completed: false);
         var (outA, outB) = (new SetupOutput(), new SetupOutput());
-        using var logsA = new CapturingLoggerProvider();
-        using var logsB = new CapturingLoggerProvider();
+        var logsA = new FakeLogCollector();
+        var logsB = new FakeLogCollector();
         await using var a = Host(outA, logsA);
         await using var b = Host(outB, logsB);
 
@@ -136,7 +137,7 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
     {
         await ResetAsync(Admin, completed: false);
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var host = Host(logs: logs, time: time);
         using var client = await ClientAsync(host);
         var code = await CodeAsync(Admin);
@@ -228,7 +229,7 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
     public async Task A_reopen_value_opens_setup_once_is_consumed_at_the_opening_and_a_restart_with_it_does_not_open_again()
     {
         await ResetAsync(Admin, completed: true);
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var output = new SetupOutput();
         await using (var host = Host(output, logs, settings: (SetupMode.ReopenKey, "2026-11-15")))
         {
@@ -248,7 +249,7 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
         }
 
         var again = new SetupOutput();
-        using var logsAgain = new CapturingLoggerProvider();
+        var logsAgain = new FakeLogCollector();
         await using (var sameValue = Host(again, logsAgain, settings: (SetupMode.ReopenKey, "2026-11-15")))
         {
             using var client = await ClientAsync(sameValue);
@@ -296,13 +297,13 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
             await db.Settings.ExecuteDeleteAsync(Ct);
         }
 
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var output = new SetupOutput();
         await using var host = Host(output, logs, settings: [("Oidc:Authority", "https://idp.invalid/realms/fors"), ("Oidc:ClientSecret", "deployed-secret")]);
         using var client = await ClientAsync(host);
         (await SetupOpenAsync(client)).ShouldBeFalse();
         (await RowAsync(Admin)).ShouldBeNull(); // not even the declaring deployment's branch creates it
-        logs.Entries.ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("settings row is missing", StringComparison.Ordinal), logs.Text);
+        logs.GetSnapshot().ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("settings row is missing", StringComparison.Ordinal), logs.Text);
         (await PostAsync(client, "/bff/setup/session", new { code = "x" })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         output.Text.ShouldBeEmpty();
     }
@@ -312,12 +313,12 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
     {
         await ResetAsync(Admin, completed: false);
         // The Portainer stage-1 case: the authority from the deployment, the client id only by default, no secret yet.
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using (var authorityOnly = Host(logs: logs, settings: ("Oidc:Authority", "https://idp.invalid/realms/fors")))
         {
             using var client = await ClientAsync(authorityOnly);
             (await SetupOpenAsync(client)).ShouldBeTrue();
-            logs.Entries.ShouldContain(e => e.Level == LogLevel.Information && e.Message.Contains("sets the authority but no client secret", StringComparison.Ordinal),
+            logs.GetSnapshot().ShouldContain(e => e.Level == LogLevel.Information && e.Message.Contains("sets the authority but no client secret", StringComparison.Ordinal),
                 logs.Text);
         }
 
@@ -337,7 +338,7 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
     public async Task Outside_development_without_a_setup_secret_setup_stays_closed_logs_the_file_and_consumes_nothing()
     {
         await ResetAsync(Admin, completed: true);
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var output = new SetupOutput();
         await using var host = SetupHosts.Host(database.Factory().WithWebHostBuilder(web => web.UseEnvironment("Staging")), output, logs,
             settings: [(SetupSecret.Key, "too-short"), (SetupMode.ReopenKey, "r1")]);
@@ -347,7 +348,7 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
         var row = (await RowAsync(Admin))!;
         row.SetupNonce.ShouldBeNull();
         row.SetupReopenConsumed.ShouldBeNull(); // the value opens setup at the first start that has the secret
-        logs.Entries.ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains(SetupSecret.FileName, StringComparison.Ordinal), logs.Text);
+        logs.GetSnapshot().ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains(SetupSecret.FileName, StringComparison.Ordinal), logs.Text);
         output.Text.ShouldBeEmpty();
     }
 
@@ -413,7 +414,7 @@ public sealed partial class SetupModeTests(AdminDatabaseFixture database) : IAsy
     {
         await ResetAsync(Admin, completed: false);
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var host = Host(logs: logs, time: time);
         using var client = await ClientAsync(host);
         using var response = await PostAsync(client, "/bff/setup/session", new { code = (await CodeAsync(Admin)).ToLowerInvariant() });

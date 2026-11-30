@@ -20,18 +20,12 @@ namespace Kalla.Worker.Tests;
 /// <see cref="CountingJobQueue"/> counting their <c>ReadyDepartmentsAsync</c> probes.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class IdleDispatchTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class IdleDispatchTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     /// <summary>Longer than every wait below, so only a wake-up or a due job can end a lane's wait.</summary>
     private const int LongIdleWaitSeconds = 120;
 
     private static readonly TimeSpan IdleWindow = TimeSpan.FromSeconds(20);
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task An_idle_worker_issues_no_lane_query_between_notifications()

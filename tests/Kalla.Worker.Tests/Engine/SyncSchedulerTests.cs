@@ -15,18 +15,12 @@ namespace Kalla.Worker.Tests.Engine;
 /// scheduled run to the next night.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class SyncSchedulerTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class SyncSchedulerTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private static readonly DateTimeOffset CreatedAt = DateTimeOffset.Parse("2026-10-10T12:00:00Z", CultureInfo.InvariantCulture);
 
     // 02:00 CEST on the 11th.
     private static readonly DateTimeOffset FirstOccurrence = DateTimeOffset.Parse("2026-10-11T00:00:00Z", CultureInfo.InvariantCulture);
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task A_new_source_s_first_scheduled_run_is_anchored_on_its_creation_not_its_last_edit()

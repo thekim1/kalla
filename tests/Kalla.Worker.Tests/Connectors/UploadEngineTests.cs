@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Pipelines.Jobs;
@@ -31,7 +32,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
 {
     private static readonly byte[] Eicar = Encoding.ASCII.GetBytes(@"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
 
-    private readonly CapturingLoggerProvider _logs = new();
+    private readonly FakeLogCollector _logs = new();
 
     [Fact]
     public async Task Eicar_is_quarantined_with_event_5102_the_run_degrades_and_the_same_bytes_in_another_department_embed_from_the_cache()
@@ -65,7 +66,7 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
                 WHERE "SourceId" = $1 AND "RunId" = $2 AND "Origin" = 'upload' AND "Name" = 'virus.pdf' AND "Sha256" = $3 AND "Signature" = $4
                 """, seed.SourceId, run, Convert.FromHexString(sha), EicarOnlyScanner.Signature)).ShouldBe(1);
             Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(BlobRoot.FullName, "quarantine", seed.SourceId.ToString("D"), sha)), 0, 4).ShouldBe("URB2");
-            var events = _logs.Entries.Where(e => e.EventId.Id == 5102 && e.Message.Contains(seed.SourceId.ToString(), StringComparison.Ordinal)).ToList();
+            var events = _logs.GetSnapshot().Where(e => e.Id.Id == 5102 && e.Message.Contains(seed.SourceId.ToString(), StringComparison.Ordinal)).ToList();
             events.Count.ShouldBe(1);
             events[0].Message.ShouldContain(sha);
             (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."Documents" WHERE "SourceId" = $1""", seed.SourceId))

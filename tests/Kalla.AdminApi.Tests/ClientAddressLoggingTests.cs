@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.TestKit;
 
 namespace Kalla.AdminApi.Tests;
@@ -26,11 +27,11 @@ public sealed class ClientAddressLoggingTests(AdminDatabaseFixture database)
     [MemberData(nameof(Clients))]
     public async Task A_failing_call_logs_no_host(string name)
     {
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var factory = database.HeaderFactory().WithWebHostBuilder(web =>
         {
             web.UseSetting("Gateway:BaseUrl", "http://gateway-secret.invalid:8443/");
-            web.ConfigureTestServices(services => services.AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace)));
+            web.ConfigureTestServices(services => services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace)));
         });
         using var client = factory.Services.GetRequiredService<IHttpClientFactory>().CreateClient(name);
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://gateway-secret.invalid:8443/v1/models");

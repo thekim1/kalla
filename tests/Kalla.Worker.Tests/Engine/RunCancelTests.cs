@@ -6,14 +6,8 @@ namespace Kalla.Worker.Tests.Engine;
 
 /// <summary>A cancelled run keeps the counters of what it did before the cancel (engine design §10.1, §10.4).</summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class RunCancelTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class RunCancelTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task A_cancelled_run_keeps_its_counters()
     {

@@ -2,6 +2,7 @@ extern alias fakegateway;
 
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Security;
 using Kalla.TestKit;
@@ -103,7 +104,7 @@ public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGate
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"bibliotek {name} {Guid.NewGuid():N}"))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/alfa")]);
         await TestGatewayKeys.AssignAsync(database, seed.CollectionId, TestGatewayKeys.KnowledgeBase);
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var cached = await CacheRowsAsync();
         await using var worker = await StartWorkerAsync(site, dropping, logs);
         try
@@ -112,7 +113,7 @@ public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGate
 
             (await EngineKit.WaitForRunAsync(database, run)).ShouldBe(new RunCounters(RunStates.Failed, 0, 0, 0, 0, 1, 0));
             (await RunItemsAsync(run)).ShouldBe($"failed:{GatewayRefusals.DelegationNotApplied}");
-            var events = logs.Entries.Where(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5011).ToList();
+            var events = logs.GetSnapshot().Where(e => e.Category == SecurityEvents.Category && e.Id.Id == 5011).ToList();
             events.ShouldNotBeEmpty();
             events.ShouldAllBe(e => e.Message.Contains(TestGatewayKeys.KnowledgeBase.ToString(), StringComparison.Ordinal) &&
                                     e.Message.Contains(seed.CollectionId.ToString(), StringComparison.Ordinal) &&
@@ -128,7 +129,7 @@ public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGate
     }
 
     /// <summary>A worker with the engine on <paramref name="fake"/>, acting as keys from its first job.</summary>
-    private async Task<WorkerHost> StartWorkerAsync(TestSite site, WebApplicationFactory<fakegateway::Program> fake, CapturingLoggerProvider? logs = null,
+    private async Task<WorkerHost> StartWorkerAsync(TestSite site, WebApplicationFactory<fakegateway::Program> fake, FakeLogCollector? logs = null,
         IReadOnlyDictionary<string, string?>? settings = null)
     {
         var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: logs, settings: settings, services: s =>

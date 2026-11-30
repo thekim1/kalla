@@ -8,6 +8,7 @@ using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Answering;
@@ -31,10 +32,10 @@ public sealed class DownloadIntegrityTests(KnowledgeFixture db) : IClassFixture<
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private static (KnowledgeSecurity Security, CapturingLoggerProvider Logs, FakeTimeProvider Time, IMeterFactory Meters) Security()
+    private static (KnowledgeSecurity Security, FakeLogCollector Logs, FakeTimeProvider Time, IMeterFactory Meters) Security()
     {
-        var logs = new CapturingLoggerProvider();
-        var loggers = LoggerFactory.Create(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
+        var logs = new FakeLogCollector();
+        var loggers = LoggerFactory.Create(b => b.AddProvider(new FakeLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
         var meters = new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<IMeterFactory>();
         var state = new ConfigVersionState(Options.Create(new ConfigOptions()), time, new HostingEnvironment { EnvironmentName = "Development" }, loggers);
@@ -48,8 +49,8 @@ public sealed class DownloadIntegrityTests(KnowledgeFixture db) : IClassFixture<
         return http;
     }
 
-    private static List<LogEntry> AuthFailures(CapturingLoggerProvider logs) =>
-        [.. logs.Entries.Where(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5001)];
+    private static List<FakeLogRecord> AuthFailures(FakeLogCollector logs) =>
+        [.. logs.GetSnapshot().Where(e => e.Category == SecurityEvents.Category && e.Id.Id == 5001)];
 
     [Fact]
     public void A_burst_after_the_last_emit_is_flushed_once_its_minute_has_passed()
@@ -107,7 +108,7 @@ public sealed class DownloadIntegrityTests(KnowledgeFixture db) : IClassFixture<
         }
 
         Outcomes(downloads).ShouldBe(["ok/key", "integrity/grant"]);
-        logs.Entries.ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("integrity check", StringComparison.Ordinal));
+        logs.GetSnapshot().ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("integrity check", StringComparison.Ordinal));
     }
 
     [Fact]

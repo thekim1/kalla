@@ -20,21 +20,17 @@ namespace Kalla.Worker.Tests.Connectors;
 /// applies only to the bytes it scanned.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class UploadSlotStateTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class UploadSlotStateTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private SourceSeed _seed = null!;
     private Guid _run;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _seed = await EngineKit.SeedUploadAsync(database);
         _run = await CommandSeeds.RunAsync(database, _seed, RunStates.Running, DateTimeOffset.UtcNow);
     }
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Theory]
     [InlineData(ChunkSetStates.Live)]

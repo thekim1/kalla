@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Kalla.Answering.Chat;
 using Kalla.Domain;
@@ -46,8 +47,8 @@ public sealed class GatewayChatClientTests
     public async Task Temperature_is_left_out_unless_the_assistant_sets_it()
     {
         using var gateway = Gateway(HttpStatusCode.OK, Answer);
-        using var logs = new CapturingLoggerProvider();
-        using var loggers = LoggerFactory.Create(b => b.AddProvider(logs));
+        var logs = new FakeLogCollector();
+        using var loggers = LoggerFactory.Create(b => b.AddProvider(new FakeLoggerProvider(logs)));
         var client = new GatewayChatClient(gateway, Options.Create(new ChatOptions()), loggers.CreateLogger<GatewayChatClient>());
 
         await client.CompleteAsync("claude-opus-5-5", Residency.Eu, [new ChatMessageIn("user", "Hej?")], 64, null, Guid.CreateVersion7(), "chat-answer", Ct);
@@ -65,15 +66,15 @@ public sealed class GatewayChatClientTests
     {
         using var gateway = Gateway(HttpStatusCode.BadRequest,
             """{"error":{"message":"`temperature` is deprecated for this model.","type":"invalid_request_error","code":"provider_rejected"}}""");
-        using var logs = new CapturingLoggerProvider();
-        using var loggers = LoggerFactory.Create(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
+        var logs = new FakeLogCollector();
+        using var loggers = LoggerFactory.Create(b => b.AddProvider(new FakeLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
         var client = new GatewayChatClient(gateway, Options.Create(new ChatOptions()), loggers.CreateLogger<GatewayChatClient>());
 
         var refused = await Should.ThrowAsync<ChatException>(() =>
             client.CompleteAsync("claude-opus-5-5", Residency.Eu, [new ChatMessageIn("user", "Hej?")], 64, 0.2, Guid.CreateVersion7(), "chat-answer", Ct));
 
         refused.Status.ShouldBe(502);
-        var warning = logs.Entries.ShouldHaveSingleItem();
+        var warning = logs.GetSnapshot().ShouldHaveSingleItem();
         warning.Level.ShouldBe(LogLevel.Warning);
         warning.Message.ShouldBe("The gateway refused a chat call: HTTP 400, code provider_rejected, request req-7f3a");
         logs.Text.ShouldNotContain("deprecated");

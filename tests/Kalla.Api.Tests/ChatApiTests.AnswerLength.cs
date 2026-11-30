@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Access;
 using Kalla.TestKit;
 
@@ -20,7 +21,7 @@ public sealed partial class ChatApiTests
     private async Task<JsonElement> AnswerCallAsync(Func<PolicySnapshot, PolicySnapshot>? change = null, object? request = null)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, change: change);
         using var client = Client(api, db.IntegrationKey);
         using var response = request is null

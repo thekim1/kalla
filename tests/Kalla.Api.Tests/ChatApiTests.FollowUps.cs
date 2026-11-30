@@ -10,6 +10,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Access;
 using Kalla.TestKit;
@@ -95,7 +96,7 @@ public sealed partial class ChatApiTests
     /// The chat host with <c>Settings.Chat.condenseModel</c>, the snapshot as <paramref name="change"/> leaves it, the recording
     /// gateway for chat calls, extra <paramref name="settings"/>, and the chat service on <paramref name="time"/>.
     /// </summary>
-    private WebApplicationFactory<Program> FollowUpHost(ConcurrentQueue<GatewayCall> calls, FakeTimeProvider time, CapturingLoggerProvider logs,
+    private WebApplicationFactory<Program> FollowUpHost(ConcurrentQueue<GatewayCall> calls, FakeTimeProvider time, FakeLogCollector logs,
         FollowUpFault fault = FollowUpFault.None, string? output = null, TaskCompletionSource? started = null, Func<PolicySnapshot, PolicySnapshot>? change = null,
         Kalla.Domain.Residency ceiling = Kalla.Domain.Residency.External, params (string Key, string Value)[] settings)
     {
@@ -124,7 +125,7 @@ public sealed partial class ChatApiTests
     public async Task After_an_answer_one_follow_up_call_at_the_condense_ceiling_gives_the_accepted_suggestions()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var outcomes = Metric<long>(api, "rag.chat.follow_ups");
         using var tokens = Metric<long>(api, "rag.chat.tokens");
@@ -167,7 +168,7 @@ public sealed partial class ChatApiTests
     public async Task An_external_answer_gets_its_follow_ups_at_eu()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs,
             change: s => WithAssistant(s, a => a with { Classification = Domain.Classification.Public }));
         using var client = Client(api, db.IntegrationKey);
@@ -182,7 +183,7 @@ public sealed partial class ChatApiTests
     public async Task The_stream_writes_the_follow_ups_in_a_second_ume_chunk_before_usage_and_done()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -209,7 +210,7 @@ public sealed partial class ChatApiTests
         var calls = new ConcurrentQueue<GatewayCall>();
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, time, logs, FollowUpFault.Hang, started: started);
         using var outcomes = Metric<long>(api, "rag.chat.follow_ups");
         using var tokens = Metric<long>(api, "rag.chat.tokens");
@@ -270,7 +271,7 @@ public sealed partial class ChatApiTests
     public async Task A_failed_or_empty_follow_up_call_gives_none_and_the_answer_stands(FollowUpFault fault, string? output, string outcome)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, fault, output);
         using var outcomes = Metric<long>(api, "rag.chat.follow_ups");
         using var client = Client(api, db.IntegrationKey);
@@ -282,7 +283,7 @@ public sealed partial class ChatApiTests
         Tagged(outcomes, "outcome").ShouldBe([outcome]);
         if (fault == FollowUpFault.Residency)
         {
-            logs.Entries.ShouldContain(e => e.Category == Infrastructure.Security.SecurityEvents.Category && e.EventId.Id == 5003);
+            logs.GetSnapshot().ShouldContain(e => e.Category == Infrastructure.Security.SecurityEvents.Category && e.Id.Id == 5003);
         }
     }
 
@@ -293,7 +294,7 @@ public sealed partial class ChatApiTests
         const string Output = "Gäller det för 19800101-1234?\nKan jag mejla anna.andersson@umea.se?\nRing 090-16 10 00?\nLäs www.umea.se/bygglov?\n" +
             "Hur söker jag bygglov för ett plank?";
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, FollowUpFault.Output, Output);
         using var client = Client(api, db.IntegrationKey);
 
@@ -309,7 +310,7 @@ public sealed partial class ChatApiTests
     public async Task Skipped_turns_make_no_follow_up_call_and_carry_none_in_their_only_ume_chunk(string kind)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         Func<PolicySnapshot, PolicySnapshot>? change = null;
         (string Key, string Value)[] settings = [];
         var ceiling = Kalla.Domain.Residency.External;
@@ -347,7 +348,7 @@ public sealed partial class ChatApiTests
     public async Task A_general_knowledge_answer_gets_follow_ups_from_its_own_text_without_caveat_links_or_sources()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, change: s => WithAssistant(s, a => a with
         {
             Published = a.Published! with
@@ -377,7 +378,7 @@ public sealed partial class ChatApiTests
         const string Marker = "zebrafinkaltan";
         const string Output = "Hur bygger jag en " + Marker + "?\nVad kostar en " + Marker + " i Umeå?";
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, FollowUpFault.Output, Output);
         using var client = Client(api, db.IntegrationKey);
 
@@ -471,7 +472,7 @@ public sealed partial class ChatApiTests
         spans.ShouldAllBe(s => !s.Contains(Marker, StringComparison.OrdinalIgnoreCase));
         measured.ShouldContain(m => m.StartsWith("rag.chat.follow_ups 1 outcome=used", StringComparison.Ordinal));
         measured.ShouldAllBe(m => !m.Contains(Marker, StringComparison.OrdinalIgnoreCase));
-        logs.Entries.ShouldNotBeEmpty();
+        logs.GetSnapshot().ShouldNotBeEmpty();
         logs.Text.ShouldNotContain(Marker, Case.Insensitive);
     }
 }

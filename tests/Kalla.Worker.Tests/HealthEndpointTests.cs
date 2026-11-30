@@ -7,19 +7,23 @@ namespace Kalla.Worker.Tests;
 
 /// <summary>Every service answers the probes (P0 checklist #4); the worker's readiness needs its database.</summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class HealthEndpointTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class HealthEndpointTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private WebApplicationFactory<Program> _factory = null!;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
             .UseSetting("ConnectionStrings:ragdb", database.Connection(RagDatabase.Worker))
             .UseSetting("Worker:Maintenance", "false"));
     }
 
-    public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _factory.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     // /health/live and /version come from the same MapDefaultEndpoints call as /health/ready; Kalla.Mcp.Kommun.Tests probes
     // all three, and the release boot test probes them on the deployed services.

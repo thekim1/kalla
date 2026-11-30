@@ -18,19 +18,21 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// tombstones their raw blobs.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class DeleteSourceCommandTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class DeleteSourceCommandTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private CommandRunner _runner = null!;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _runner = new CommandRunner(database);
     }
 
-    public ValueTask DisposeAsync() => _runner.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _runner.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task A_deleted_sources_content_leaves_the_index_at_once_and_is_purged_after_its_grace()

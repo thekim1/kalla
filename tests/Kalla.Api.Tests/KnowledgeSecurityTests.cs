@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Answering;
 using Kalla.Domain;
@@ -27,10 +28,10 @@ public sealed class KnowledgeSecurityTests(KnowledgeFixture db) : IClassFixture<
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private (WebApplicationFactory<Program> Api, CapturingLoggerProvider Logs) Host(PolicySnapshot? snapshot = null, bool confirmed = true,
+    private (WebApplicationFactory<Program> Api, FakeLogCollector Logs) Host(PolicySnapshot? snapshot = null, bool confirmed = true,
         params (string Key, string Value)[] settings)
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var api = db.ApiHost(snapshot, confirmed).WithWebHostBuilder(web =>
         {
             foreach (var (key, value) in settings)
@@ -38,7 +39,7 @@ public sealed class KnowledgeSecurityTests(KnowledgeFixture db) : IClassFixture<
                 web.UseSetting(key, value);
             }
 
-            web.ConfigureLogging(logging => logging.AddProvider(logs));
+            web.ConfigureLogging(logging => logging.AddProvider(new FakeLoggerProvider(logs)));
         });
         return (api, logs);
     }
@@ -65,8 +66,8 @@ public sealed class KnowledgeSecurityTests(KnowledgeFixture db) : IClassFixture<
         return more?.Invoke(snapshot) ?? snapshot;
     }
 
-    private static IEnumerable<LogEntry> Events(CapturingLoggerProvider logs, int id) =>
-        logs.Entries.Where(e => e.Category == SecurityEvents.Category && e.EventId.Id == id);
+    private static IEnumerable<FakeLogRecord> Events(FakeLogCollector logs, int id) =>
+        logs.GetSnapshot().Where(e => e.Category == SecurityEvents.Category && e.Id.Id == id);
 
     private static async Task<string> Body(HttpResponseMessage response)
     {
@@ -268,7 +269,7 @@ public sealed class KnowledgeSecurityTests(KnowledgeFixture db) : IClassFixture<
     }
 
     /// <summary><see cref="Host"/> with the connection address taken from <see cref="RemoteAddressFromHeader"/>.</summary>
-    private (WebApplicationFactory<Program> Api, CapturingLoggerProvider Logs) AddressedHost(PolicySnapshot? snapshot = null,
+    private (WebApplicationFactory<Program> Api, FakeLogCollector Logs) AddressedHost(PolicySnapshot? snapshot = null,
         params (string Key, string Value)[] settings)
     {
         var (host, logs) = Host(snapshot, true, settings);
@@ -434,7 +435,7 @@ public sealed class KnowledgeSecurityTests(KnowledgeFixture db) : IClassFixture<
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await invalid.Content.ReadAsStringAsync(Ct)).ShouldNotContain(Marker);
 
-        logs.Entries.ShouldNotBeEmpty();
+        logs.GetSnapshot().ShouldNotBeEmpty();
         logs.Text.ShouldNotContain(Marker);
     }
 }

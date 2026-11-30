@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
 
@@ -22,7 +23,7 @@ public sealed partial class ChatApiTests
     public async Task Topics_narrow_the_links_and_the_answer_lists_the_ones_searched()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, links: TopicLinks("altan", "skrivare"));
         using var client = Client(api, db.IntegrationKey);
 
@@ -58,7 +59,7 @@ public sealed partial class ChatApiTests
         // The public collection is linked for "skrivare" only; asking for "altan", which its altan page carries, leaves the link
         // out, and the whole link has nothing tagged altan.
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, links: TopicLinks("skrivare"));
         using var client = Client(api, db.IntegrationKey);
 
@@ -73,7 +74,7 @@ public sealed partial class ChatApiTests
     public async Task A_turn_with_no_link_left_ends_not_found_without_a_search()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs,
             links: [new CollectionLink(db.PublicCollection, ["altan"]), new CollectionLink(db.SectionCollection, ["plank"])]);
         using var client = Client(api, db.IntegrationKey);
@@ -94,7 +95,7 @@ public sealed partial class ChatApiTests
     public async Task Invalid_topics_are_refused_before_any_model_call(string kalla)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -109,7 +110,7 @@ public sealed partial class ChatApiTests
     public async Task Twenty_topics_are_accepted()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, links: TopicLinks("altan"));
         using var client = Client(api, db.IntegrationKey);
 

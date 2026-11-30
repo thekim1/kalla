@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
@@ -51,7 +52,7 @@ internal sealed class WorkerHost : IAsyncDisposable
     public IServiceProvider Services => _app.Services;
 
     public static async Task<WorkerHost> StartAsync(RagDatabaseFixture database, Action<IServiceCollection>? services = null,
-        IReadOnlyDictionary<string, string?>? settings = null, CapturingLoggerProvider? logs = null, bool engine = false)
+        IReadOnlyDictionary<string, string?>? settings = null, FakeLogCollector? logs = null, bool engine = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development, ApplicationName = "worker-test" });
         builder.WebHost.UseTestServer();
@@ -71,7 +72,7 @@ internal sealed class WorkerHost : IAsyncDisposable
         }
 
         builder.Configuration.AddInMemoryCollection(configuration);
-        builder.Logging.ClearProviders().AddProvider(logs ?? new CapturingLoggerProvider());
+        builder.Logging.ClearProviders().AddProvider(new FakeLoggerProvider(logs));
         builder.DefaultWorkerPoolSize();
         builder.AddServiceDefaults();
         builder.AddRagDatabase();

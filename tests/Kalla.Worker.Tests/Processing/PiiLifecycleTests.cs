@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain;
 using Kalla.Infrastructure.Security;
@@ -32,21 +33,21 @@ public sealed class PiiLifecycleTests
     ];
 
     private readonly InMemoryChunkSetStore _store = new();
-    private readonly CapturingLoggerProvider _logs = new();
+    private readonly FakeLogCollector _logs = new();
     private readonly FakeTimeProvider _clock = new(ProcessingHarness.Now);
     private readonly PiiLifecycle _lifecycle;
     private int _version;
 
     public PiiLifecycleTests()
     {
-        _lifecycle = new PiiLifecycle(_store, LoggerFactory.Create(b => b.AddProvider(_logs)), _clock);
+        _lifecycle = new PiiLifecycle(_store, LoggerFactory.Create(b => b.AddProvider(new FakeLoggerProvider(_logs))), _clock);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static PiiSwapContext Public => new(Classification.Public, Source, Guid.CreateVersion7(), PiiFlagRules.Default);
 
-    private IEnumerable<LogEntry> Events => _logs.Entries.Where(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5103);
+    private IEnumerable<FakeLogRecord> Events => _logs.GetSnapshot().Where(e => e.Category == SecurityEvents.Category && e.Id.Id == 5103);
 
     /// <summary>A new set of the document from text, through the real personal-data stage, written invisible.</summary>
     private async Task<Guid> WriteAsync(string text, string collection = Classification.Public, PersonalDataStage? stage = null)

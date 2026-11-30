@@ -11,18 +11,22 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// limits (500, 1,000, 10) and unknown collections, questions and documents are refused with nothing written.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class EvalQuestionCommandTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class EvalQuestionCommandTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private CommandRunner _runner = null!;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
         // After the reset: it disposes the data sources the runner's queue and database use.
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _runner = new CommandRunner(database);
     }
 
-    public ValueTask DisposeAsync() => _runner.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _runner.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task A_question_is_created_updated_and_retired_and_a_repeated_create_is_the_same_result()

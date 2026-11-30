@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Answering;
 using Kalla.Answering.Chat;
@@ -66,7 +67,7 @@ public sealed partial class ChatApiTests
     /// the credential key's <paramref name="ceiling"/>, and the chat service on <paramref name="time"/>.
     /// </summary>
     private WebApplicationFactory<Program> RecordingHost(PolicySnapshot snapshot, ConcurrentQueue<GatewayCall> calls,
-        Func<string?, CancellationToken, Task<HttpResponseMessage?>> answer, FakeTimeProvider time, CapturingLoggerProvider logs,
+        Func<string?, CancellationToken, Task<HttpResponseMessage?>> answer, FakeTimeProvider time, FakeLogCollector logs,
         WebApplicationFactory<fakegateway::Program>? gateway = null, bool queryEmbeddings = false, Kalla.Domain.Residency ceiling = Kalla.Domain.Residency.External,
         (string Key, string Value)[]? settings = null)
     {
@@ -80,7 +81,7 @@ public sealed partial class ChatApiTests
                 web.UseSetting(key, value);
             }
 
-            web.ConfigureLogging(l => l.AddProvider(logs));
+            web.ConfigureLogging(l => l.AddProvider(new FakeLoggerProvider(logs)));
             web.ConfigureTestServices(services =>
             {
                 services.UseGatewayCredentialCeiling(ceiling);
@@ -131,7 +132,7 @@ public sealed partial class ChatApiTests
     /// <paramref name="querySteps"/>, the recording gateway (the fixture's FakeGateway, or <paramref name="gateway"/>) for chat and
     /// query embeddings, and the chat service on <paramref name="time"/>; <paramref name="links"/> replaces the published links.
     /// </summary>
-    private WebApplicationFactory<Program> LongHost(ConcurrentQueue<GatewayCall> calls, LongFault fault, FakeTimeProvider time, CapturingLoggerProvider logs,
+    private WebApplicationFactory<Program> LongHost(ConcurrentQueue<GatewayCall> calls, LongFault fault, FakeTimeProvider time, FakeLogCollector logs,
         string? querySteps = null, bool condenseModel = true, WebApplicationFactory<fakegateway::Program>? gateway = null,
         IReadOnlyList<CollectionLink>? links = null)
     {
@@ -184,7 +185,7 @@ public sealed partial class ChatApiTests
     public async Task A_question_of_2000_characters_is_the_query_and_one_of_2001_is_condensed_on_the_first_turn()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -214,7 +215,7 @@ public sealed partial class ChatApiTests
     public async Task A_question_of_16000_characters_is_accepted_and_16001_is_refused()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 
@@ -235,7 +236,7 @@ public sealed partial class ChatApiTests
         const string Query = "Behöver jag bygglov för en altan högre än 1,2 meter?";
         await using var gateway = db.Gateway.WithWebHostBuilder(web => web.UseSetting(FakeChatScripts.SectionName + ":" + Condenser.LongStep, Query));
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, gateway: gateway);
         using var client = Client(api, db.IntegrationKey);
 
@@ -265,7 +266,7 @@ public sealed partial class ChatApiTests
         string? querySteps, bool condenseModel)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, fault, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, querySteps, condenseModel);
         using var condense = Metric<long>(api, "rag.chat.condense");
         using var client = Client(api, db.IntegrationKey);
@@ -277,14 +278,14 @@ public sealed partial class ChatApiTests
         calls.Count(c => c.Step == Condenser.LongStep).ShouldBe(reason == "disabled" ? 0 : 1);
         Tagged(condense, "kind", "outcome").ShouldBe(["long/" + reason]);
 
-        var fallback = logs.Entries.Where(e => e.Category == typeof(ChatService).FullName && e.Message.Contains("first 2,000 characters", StringComparison.Ordinal))
+        var fallback = logs.GetSnapshot().Where(e => e.Category == typeof(ChatService).FullName && e.Message.Contains("first 2,000 characters", StringComparison.Ordinal))
             .ShouldHaveSingleItem();
         fallback.Level.ShouldBe(LogLevel.Information);
         fallback.Message.ShouldEndWith("condense " + reason);
         logs.Text.ShouldNotContain("månen"); // never the text
         if (fault == LongFault.Residency)
         {
-            logs.Entries.ShouldContain(e => e.Category == Infrastructure.Security.SecurityEvents.Category && e.EventId.Id == 5003);
+            logs.GetSnapshot().ShouldContain(e => e.Category == Infrastructure.Security.SecurityEvents.Category && e.Id.Id == 5003);
         }
     }
 
@@ -293,7 +294,7 @@ public sealed partial class ChatApiTests
     {
         // The counterpart of the fallbacks: a condense that worked is no reason to answer from weak hits.
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var condense = Metric<long>(api, "rag.chat.condense");
         using var client = Client(api, db.IntegrationKey);
@@ -306,7 +307,7 @@ public sealed partial class ChatApiTests
     public async Task A_long_follow_up_makes_exactly_one_condense_call()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
         using var client = Client(api, db.IntegrationKey);
 

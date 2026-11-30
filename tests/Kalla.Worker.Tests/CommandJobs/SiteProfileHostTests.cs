@@ -20,20 +20,22 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// another port.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class SiteProfileHostTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class SiteProfileHostTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     private CommandRunner _runner = null!;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
         // After the reset: it disposes the data sources the runner's queue and database use.
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _runner = new CommandRunner(database);
     }
 
-    public ValueTask DisposeAsync() => _runner.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _runner.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task A_profile_stored_for_a_host_is_found_by_every_lookup_whatever_the_urls_port()

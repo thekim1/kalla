@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain;
 using Kalla.Infrastructure.Security;
@@ -21,18 +22,12 @@ namespace Kalla.Worker.Tests.Processing;
 /// stays null. The engine's fenced swap and the pending sweep are covered in <see cref="PiiModeEngineTests"/>.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class PiiFlaggedAtTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class PiiFlaggedAtTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 1, 8, 0, 0, TimeSpan.Zero);
 
-    private readonly CapturingLoggerProvider _logs = new();
+    private readonly FakeLogCollector _logs = new();
     private readonly FakeTimeProvider _clock = new(Start);
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task A_flagged_set_gets_its_flag_time_a_re_flag_keeps_the_first_and_a_clean_set_stays_null()
@@ -42,7 +37,7 @@ public sealed class PiiFlaggedAtTests(RagDatabaseFixture database) : IAsyncLifet
         {
             var document = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}");
             var store = new PostgresChunkSetStore(database.Database(RagDatabase.Worker));
-            var lifecycle = new PiiLifecycle(store, LoggerFactory.Create(b => b.AddProvider(_logs)), _clock);
+            var lifecycle = new PiiLifecycle(store, LoggerFactory.Create(b => b.AddProvider(new FakeLoggerProvider(_logs))), _clock);
             var context = new PiiSwapContext(Classification.Public, seed.SourceId, null, PiiFlagRules.Default);
 
             var flagged = await WriteAsync(seed, document, new PiiCounts { Personnummer = 1 });
@@ -69,7 +64,7 @@ public sealed class PiiFlaggedAtTests(RagDatabaseFixture database) : IAsyncLifet
     }
 
     private int Events(Guid chunkSetId) =>
-        _logs.Entries.Count(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5103 && e.Message.Contains(chunkSetId.ToString(), StringComparison.Ordinal));
+        _logs.GetSnapshot().Count(e => e.Category == SecurityEvents.Category && e.Id.Id == 5103 && e.Message.Contains(chunkSetId.ToString(), StringComparison.Ordinal));
 
     private async Task<DateTimeOffset?> FlaggedAtAsync(Guid chunkSetId)
     {

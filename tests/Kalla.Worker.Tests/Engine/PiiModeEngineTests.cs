@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
@@ -30,7 +31,7 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
         "Johan Berglund, 070-344 55 66", "Sara Ek, 070-355 66 77",
     ];
 
-    private readonly CapturingLoggerProvider _logs = new();
+    private readonly FakeLogCollector _logs = new();
     // Letters only (hex digits mapped to g–p): the marker can never read as a phone number or personnummer.
     private readonly string _marker = string.Concat(Guid.NewGuid().ToString("N").Select(c => char.IsAsciiDigit(c) ? (char)('g' + (c - '0')) : c));
 
@@ -143,8 +144,8 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
         Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Sources" SET "Settings" = "Settings" || '{"piiMode":"report"}'::jsonb WHERE "Id" = $1""",
             seed.SourceId);
 
-    private IEnumerable<LogEntry> FlaggedEvents(Guid document) =>
-        _logs.Entries.Where(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5103 && e.Message.Contains(document.ToString(), StringComparison.Ordinal));
+    private IEnumerable<FakeLogRecord> FlaggedEvents(Guid document) =>
+        _logs.GetSnapshot().Where(e => e.Category == SecurityEvents.Category && e.Id.Id == 5103 && e.Message.Contains(document.ToString(), StringComparison.Ordinal));
 
     private Task<Guid> DocumentAsync(SourceSeed seed, string path) =>
         Sql.ScalarAsync<Guid>(database.Connection(null), """SELECT "Id" FROM content."Documents" WHERE "SourceId" = $1 AND "Url" LIKE '%' || $2""",

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
@@ -52,7 +53,7 @@ public sealed partial class ChatApiTests
     {
         // §3.8: no live link has the asked topic, so the turn ends not-found without a search; its nearest hit is none.
         var calls = new ConcurrentQueue<GatewayCall>();
-        using var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs,
             links: [new CollectionLink(db.PublicCollection, ["altan"]), new CollectionLink(db.SectionCollection, ["plank"])]);
         using var client = Client(api, db.IntegrationKey);

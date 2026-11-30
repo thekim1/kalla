@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Access;
@@ -35,9 +36,9 @@ public sealed class OpenWebUiSignInTests(KnowledgeFixture db) : IClassFixture<Kn
     private const string ProviderUrl = "https://idp.test/realms/fors/.well-known/openid-configuration";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private (WebApplicationFactory<Program> Api, CapturingLoggerProvider Logs) Host(PolicySnapshot? snapshot = null, params (string Key, string Value)[] settings)
+    private (WebApplicationFactory<Program> Api, FakeLogCollector Logs) Host(PolicySnapshot? snapshot = null, params (string Key, string Value)[] settings)
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var api = db.ApiHost(snapshot ?? db.Snapshot()).WithWebHostBuilder(web =>
         {
             web.UseSetting("Rag:Roles", "knowledge,chat");
@@ -48,7 +49,7 @@ public sealed class OpenWebUiSignInTests(KnowledgeFixture db) : IClassFixture<Kn
 
             web.ConfigureTestServices(services =>
                 services.UseGatewayCredentialCeiling().AddHttpClient(GatewayChatClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => db.Gateway.Server.CreateHandler()));
-            web.ConfigureLogging(logging => logging.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
+            web.ConfigureLogging(logging => logging.AddProvider(new FakeLoggerProvider(logs)).SetMinimumLevel(LogLevel.Trace));
         });
         return (api, logs);
     }
@@ -164,7 +165,7 @@ public sealed class OpenWebUiSignInTests(KnowledgeFixture db) : IClassFixture<Kn
             api.Services.GetRequiredService<KnowledgeSecurity>().FlushAuthFailures();
         }
 
-        logs.Entries.Where(e => e.EventId.Id == 5001).Select(e => e.Message).ShouldContain(m => m.Contains(DenyReasons.ClientNotAllowed));
+        logs.GetSnapshot().Where(e => e.Id.Id == 5001).Select(e => e.Message).ShouldContain(m => m.Contains(DenyReasons.ClientNotAllowed));
         logs.Text.ShouldNotContain(Secret);
 
         // An Open WebUI client the deployment does not manage is just another client.
@@ -223,7 +224,7 @@ public sealed class OpenWebUiSignInTests(KnowledgeFixture db) : IClassFixture<Kn
             unreadable.GetProperty("client_secret").ValueKind.ShouldBe(JsonValueKind.Null);
         }
 
-        logs.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("Open WebUI's stored client secret cannot be read"));
+        logs.GetSnapshot().ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("Open WebUI's stored client secret cannot be read"));
         logs.Text.ShouldNotContain(Secret);
     }
 

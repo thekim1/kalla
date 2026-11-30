@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Admin;
 using Kalla.Infrastructure.Security;
 using Kalla.TestKit;
@@ -31,8 +32,8 @@ public sealed class SignInSettingsTests(AdminDatabaseFixture database)
     private static EffectiveSignIn Resolve(IConfiguration configuration, OidcWizardValues wizard, Func<StoredSecretValue>? secret = null) =>
         SignInSettings.Resolve(configuration, wizard, secret ?? (() => StoredSecretValue.NotSet), null, 7, null);
 
-    private static SettingsSecretProtector Protector(IDataProtectionProvider provider, ListLogger<SettingsSecretProtector>? logger = null) =>
-        new(provider, logger ?? new ListLogger<SettingsSecretProtector>());
+    private static SettingsSecretProtector Protector(IDataProtectionProvider provider, FakeLogger<SettingsSecretProtector>? logger = null) =>
+        new(provider, logger ?? new FakeLogger<SettingsSecretProtector>());
 
     [Fact]
     public void A_deployment_value_wins_over_the_wizard_and_a_blank_one_counts_as_unset()
@@ -103,7 +104,7 @@ public sealed class SignInSettingsTests(AdminDatabaseFixture database)
     public void A_secret_round_trips_as_ciphertext_and_one_the_key_ring_cannot_read_is_unreadable_without_an_exception()
     {
         var provider = new EphemeralDataProtectionProvider();
-        var logger = new ListLogger<SettingsSecretProtector>();
+        var logger = new FakeLogger<SettingsSecretProtector>();
         var protector = Protector(provider, logger);
 
         var ciphertext = protector.Protect(StoredSecret.IdentityOidcClientSecret, WizardSecret);
@@ -122,8 +123,8 @@ public sealed class SignInSettingsTests(AdminDatabaseFixture database)
             (result.State, result.Value).ShouldBe((StoredSecretState.Unreadable, null));
         }
 
-        logger.Entries.Count.ShouldBe(3);
-        logger.Entries.ShouldAllBe(m => m.Level == LogLevel.Warning && !m.Message.Contains(WizardSecret) && m.Message.Contains(StoredSecret.IdentityOidcClientSecret.Purpose));
+        logger.Collector.Count.ShouldBe(3);
+        logger.Collector.GetSnapshot().ShouldAllBe(m => m.Level == LogLevel.Warning && !m.Message.Contains(WizardSecret) && m.Message.Contains(StoredSecret.IdentityOidcClientSecret.Purpose));
     }
 
     [Fact]

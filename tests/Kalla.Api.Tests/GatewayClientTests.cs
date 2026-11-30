@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Infrastructure;
 using Kalla.Infrastructure.Gateway;
@@ -93,7 +94,7 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
     public async Task A_call_above_the_services_maximum_is_refused_before_sending_and_logged()
     {
         // A credential key that allows Eu at most (register M2): a public assistant's External call is a configuration gap, not sent.
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         var stub = Stub();
         using var host = Build(stub, logs: logs, key: FakeGateway.ApiCredentialKey, maxResidency: Residency.Eu);
 
@@ -102,7 +103,7 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
         using var eu = await SendAsync(host, Post("v1/embeddings").WithMaxResidency(Residency.Eu));
 
         stub.Requests.Count.ShouldBe(1);
-        logs.Entries.Where(e => e.Category == typeof(ResidencyCeilingHandler).FullName).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+        logs.GetSnapshot().Where(e => e.Category == typeof(ResidencyCeilingHandler).FullName).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
             e => e.Level.ShouldBe(LogLevel.Warning),
             e => e.Message.ShouldContain("External"),
             e => e.Message.ShouldContain("maximum Eu"));
@@ -322,14 +323,14 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
     [InlineData("v1/embeddings", """{"model":"fake-wrong-residency-embed","input":"Hej"}""")]
     public async Task An_answer_from_above_the_ceiling_is_aborted_with_event_5003(string path, string body)
     {
-        var logs = new CapturingLoggerProvider();
+        var logs = new FakeLogCollector();
         using var host = Build(fake.Server.CreateHandler(), logs: logs);
 
         var error = await Should.ThrowAsync<GatewayResidencyException>(() => SendAsync(host, Post(path, body).WithMaxResidency(Residency.OnPrem)));
 
         error.Ceiling.ShouldBe(Residency.OnPrem);
         error.Observed.ShouldBe("External");
-        logs.Entries.ShouldContain(e => e.Category == SecurityEvents.Category && e.EventId.Id == 5003);
+        logs.GetSnapshot().ShouldContain(e => e.Category == SecurityEvents.Category && e.Id.Id == 5003);
     }
 
     [Fact]
@@ -551,7 +552,7 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
 
     private static string Chat(string model) => $$"""{"model":"{{model}}","messages":[{"role":"user","content":"Hej"}]}""";
 
-    private static IHost Build(HttpMessageHandler primary, CapturingLoggerProvider? logs = null, bool retryFailed = true,
+    private static IHost Build(HttpMessageHandler primary, FakeLogCollector? logs = null, bool retryFailed = true,
         string key = FakeGateway.ApiCredentialKey, Residency? maxResidency = null, Residency? cap = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
@@ -561,7 +562,7 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
             new("Gateway:Key", key),
             new("Gateway:ServiceMaximum", "External"), // ignored: the maximum is set in code only
         ]);
-        builder.Logging.ClearProviders().AddProvider(logs ?? new CapturingLoggerProvider());
+        builder.Logging.ClearProviders().AddProvider(new FakeLoggerProvider(logs));
         if (cap is { } serviceMaximum)
         {
             builder.CapGatewayCalls(serviceMaximum);

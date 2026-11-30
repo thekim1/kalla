@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Kalla.TestKit;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Malware;
@@ -56,8 +57,8 @@ public sealed class ClamAvModeTests
     public async Task With_the_scan_off_any_environment_starts_without_clamd_with_a_healthy_check_and_logs_5106_at_start()
     {
         var builder = Builder(Environments.Production, ("ClamAv:Mode", "off"), ("ClamAv:Host", "kalla-clamav"));
-        var logs = new CapturingLoggerProvider();
-        builder.Logging.AddProvider(logs);
+        var logs = new FakeLogCollector();
+        builder.Logging.AddProvider(new FakeLoggerProvider(logs));
         builder.AddRagConnectors();
         await using var services = builder.Services.BuildServiceProvider();
 
@@ -69,8 +70,8 @@ public sealed class ClamAvModeTests
 
         await ((IHostedService)ActivatorUtilities.CreateInstance(services, notice.ImplementationType!)).StartAsync(Ct);
 
-        var entry = logs.Entries.Where(e => e.EventId.Id == 5106).ShouldHaveSingleItem();
-        entry.EventId.Name.ShouldBe("rag.malware.scan_off");
+        var entry = logs.GetSnapshot().Where(e => e.Id.Id == 5106).ShouldHaveSingleItem();
+        entry.Id.Name.ShouldBe("rag.malware.scan_off");
         entry.Level.ShouldBe(LogLevel.Warning);
         entry.Category.ShouldBe(Infrastructure.Security.SecurityEvents.Category);
     }

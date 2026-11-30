@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
@@ -202,14 +203,14 @@ internal static class EngineKit
     /// <paramref name="services"/> add to (and override) the defaults.
     /// </summary>
     public static Task<WorkerHost> StartWorkerAsync(RagDatabaseFixture database, TestSite site, FakeGatewayFactory gateway, DirectoryInfo blobs,
-        EmbeddingGate? gate = null, CapturingLoggerProvider? logs = null, IReadOnlyDictionary<string, string?>? settings = null,
+        EmbeddingGate? gate = null, FakeLogCollector? logs = null, IReadOnlyDictionary<string, string?>? settings = null,
         Action<IServiceCollection>? services = null) =>
         StartCoreAsync(database, site, gateway, blobs, gate, logs ?? Logs, settings, services);
 
-    public static CapturingLoggerProvider Logs { get; } = new();
+    public static FakeLogCollector Logs { get; } = new();
 
     private static Task<WorkerHost> StartCoreAsync(RagDatabaseFixture database, TestSite site, FakeGatewayFactory gateway, DirectoryInfo blobs,
-        EmbeddingGate? gate, CapturingLoggerProvider? logs, IReadOnlyDictionary<string, string?>? settings, Action<IServiceCollection>? extra) =>
+        EmbeddingGate? gate, FakeLogCollector? logs, IReadOnlyDictionary<string, string?>? settings, Action<IServiceCollection>? extra) =>
         WorkerHost.StartAsync(database, services =>
         {
             services.AddSingleton<IDnsResolver>(site.Resolver());
@@ -274,7 +275,7 @@ internal static class EngineKit
             if (waited.Elapsed > (timeout ?? TimeSpan.FromSeconds(90)))
             {
                 throw new TimeoutException($"Run {runId} did not finish; jobs: {await JobsTextAsync(database, runId)}\n" +
-                    string.Join("\n", Logs.Entries.Where(e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Warning).Take(5)));
+                    string.Join("\n", Logs.GetSnapshot().Where(e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Warning).Take(5).Select(e => e.Text)));
             }
 
             await Task.Delay(100, Ct);

@@ -59,7 +59,7 @@ templates/mcp-server/                P2 wave 3: `dotnet new kalla-mcp-server` te
 infra/entra/                         Bicep (Graph extension) for RAG's own app registrations, applied by entra.yml (§8.1)
 tests/
   Directory.Build.props              copy
-  Kalla.TestKit/                   TestPostgres (stock pgvector image), TestSecrets, TestClock, CapturingLoggerProvider, TestCategory (copy + adapt); `FakeMcpServer` (P2, tools design §11.2)
+  Kalla.TestKit/                   TestPostgres (stock pgvector image), TestSecrets, TestClock, FakeLogs (helpers over `Microsoft.Extensions.Diagnostics.Testing`'s log capture), TestCategory (copy + adapt); `FakeMcpServer` (P2, tools design §11.2)
   Kalla.Domain.Tests/              access policy, classification, residency matrix, cache keys
   Kalla.Api.Tests/                 WebApplicationFactory + FakeGateway: chat, knowledge, keys, fail-closed config
   Kalla.Worker.Tests/              pipeline stages (golden fixtures), site profiles (umea.se regression corpus), queue, SSRF guard, ClamAV client

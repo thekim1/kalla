@@ -21,20 +21,24 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// the new scope. An edit or disable that changes nothing writes nothing; refused commands write nothing.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ParseRuleCommandTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class ParseRuleCommandTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
 {
     private const string Admin = "admin-oid";
 
     private CommandRunner _runner = null!;
 
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
         // After the reset: it disposes the data sources the runner's queue and database use.
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _runner = new CommandRunner(database);
     }
 
-    public ValueTask DisposeAsync() => _runner.DisposeAsync();
+    public override async ValueTask DisposeAsync()
+    {
+        await _runner.DisposeAsync();
+        await base.DisposeAsync();
+    }
 
     [Fact]
     public async Task The_first_edit_creates_a_manual_rule_and_a_changing_edit_makes_a_new_revision()

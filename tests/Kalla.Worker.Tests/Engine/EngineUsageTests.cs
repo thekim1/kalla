@@ -1,9 +1,9 @@
 extern alias fakegateway;
 
 using Kalla.TestKit;
-using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Worker.Processing.Embedding;
@@ -114,7 +114,10 @@ public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFac
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
             services: s => s.AddHttpClient(EmbeddingClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => fake.Server.CreateHandler())
                 .AddHttpMessageHandler(recorder.Handler).Services.UseGatewayCredentialCeiling());
-        using var metrics = new MeasurementRecorder(worker.Services.GetRequiredService<IMeterFactory>(), "rag.embed.tokens", "rag.ingestion.cost");
+        // The worker's own meter only: other hosts' are ignored.
+        var meters = worker.Services.GetRequiredService<IMeterFactory>();
+        using var tokenMeter = new MetricCollector<long>(meters, Microsoft.Extensions.Hosting.Extensions.TelemetryName, "rag.embed.tokens");
+        using var costMeter = new MetricCollector<double>(meters, Microsoft.Extensions.Hosting.Extensions.TelemetryName, "rag.ingestion.cost");
         try
         {
             foreach (var seed in new[] { charged, estimated })
@@ -132,16 +135,16 @@ public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFac
             estimatedCalls.ShouldNotBeEmpty();
             estimatedCalls.ShouldAllBe(c => c.CostUsd == null, "fake-no-cost sends no cost");
 
-            var tokens = metrics.Of("rag.embed.tokens");
+            var tokens = tokenMeter.GetMeasurementSnapshot();
             tokens.Count.ShouldBe(calls.Count, "once per answered call");
-            tokens.Sum(m => m.Value).ShouldBe((double)calls.Sum(c => c.InputTokens), "the input tokens of every embedding call");
+            tokens.Sum(m => m.Value).ShouldBe(calls.Sum(c => c.InputTokens), "the input tokens of every embedding call");
             tokens.ShouldAllBe(m => m.Tags.Count == 0, "rag.embed.tokens has no tags");
 
-            var cost = metrics.Of("rag.ingestion.cost");
+            var cost = costMeter.GetMeasurementSnapshot();
             cost.Count.ShouldBe(calls.Count, "once per answered call");
             cost.ShouldAllBe(m => m.Tags.Keys.Order().SequenceEqual(new[] { "class", "source" }), "the job class and the source, no id or text");
-            cost.ShouldAllBe(m => m.Tags["class"] == JobClasses.Embed, "the job class the embedding calls ran in");
-            var bySource = cost.GroupBy(m => m.Tags["source"]).ToDictionary(g => g.Key!, g => g.ToList());
+            cost.ShouldAllBe(m => (string?)m.Tags["class"] == JobClasses.Embed, "the job class the embedding calls ran in");
+            var bySource = cost.GroupBy(m => (string?)m.Tags["source"]).ToDictionary(g => g.Key!, g => g.ToList());
             bySource.Keys.Order().ShouldBe(["estimate", "gateway"]);
             bySource["gateway"].Count.ShouldBe(gatewayCalls.Count);
             bySource["gateway"].Sum(m => m.Value).ShouldBe((double)gatewayCalls.Sum(c => c.CostUsd!.Value), 1e-9, "the gateway's x-fors-cost-usd");
@@ -176,34 +179,3 @@ public sealed class EngineUsageTests(RagDatabaseFixture database, FakeGatewayFac
         return items;
     }
 }
-
-/// <summary>The measurements a worker's meter records on the named counters, with their tags (other hosts' meters are ignored).</summary>
-internal sealed class MeasurementRecorder : IDisposable
-{
-    private readonly MeterListener _listener = new();
-    private readonly ConcurrentQueue<RecordedMeasurement> _measurements = new();
-
-    public MeasurementRecorder(IMeterFactory factory, params string[] names)
-    {
-        _listener.InstrumentPublished = (instrument, listener) =>
-        {
-            if (names.Contains(instrument.Name) && ReferenceEquals(instrument.Meter.Scope, factory))
-            {
-                listener.EnableMeasurementEvents(instrument);
-            }
-        };
-        _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => Add(instrument, value, tags));
-        _listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => Add(instrument, value, tags));
-        _listener.Start();
-    }
-
-    /// <summary>What <paramref name="name"/> recorded so far.</summary>
-    public IReadOnlyList<RecordedMeasurement> Of(string name) => [.. _measurements.Where(m => m.Name == name)];
-
-    public void Dispose() => _listener.Dispose();
-
-    private void Add(Instrument instrument, double value, ReadOnlySpan<KeyValuePair<string, object?>> tags) =>
-        _measurements.Enqueue(new RecordedMeasurement(instrument.Name, value, tags.ToArray().ToDictionary(t => t.Key, t => t.Value?.ToString())));
-}
-
-internal sealed record RecordedMeasurement(string Name, double Value, IReadOnlyDictionary<string, string?> Tags);
