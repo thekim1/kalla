@@ -23,6 +23,13 @@ namespace Kalla.AdminApi.Tests;
 /// <summary>A ragdb with the production roles for the admin API's database tests (one per admin-db-N collection).</summary>
 public sealed class AdminDatabaseFixture : RagDatabase, IAsyncLifetime
 {
+    /// <summary>
+    /// <c>Gateway:ListModelsTimeout</c> of the test hosts (#1115, as #584 and #781 for other limits): the model checks' 5 s default
+    /// is for a gateway on the network, and an in-process FakeGateway on a busy runner could pass it, turning a test's expected
+    /// refusal into <c>gateway_unavailable</c>. No test here is about the time-out itself.
+    /// </summary>
+    public const string ListModelsTimeout = "00:00:30";
+
     /// <summary>The admin API on this database as <c>kalla_admin</c>, with a placeholder identity provider.</summary>
     public WebApplicationFactory<Program> Factory() => new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
     {
@@ -30,6 +37,7 @@ public sealed class AdminDatabaseFixture : RagDatabase, IAsyncLifetime
         web.UseSetting("ConnectionStrings:ragdb", Connection(Admin));
         web.UseSetting("Oidc:Authority", "https://idp.invalid/realms/fors");
         web.UseSetting("Oidc:ClientSecret", "test-secret");
+        web.UseSetting("Gateway:ListModelsTimeout", ListModelsTimeout);
         // The shared database's mirror is seeded by the tests: the gateway syncs, which start with any host that has a
         // gateway key, stay off here (OrganisationSyncTests and GatewayClientTests run them on databases of their own).
         web.ConfigureTestServices(services => services.RemoveGatewaySyncs());

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kalla.Domain;
+using Microsoft.Extensions.Options;
 
 namespace Kalla.Infrastructure.Gateway;
 
@@ -13,15 +14,9 @@ namespace Kalla.Infrastructure.Gateway;
 /// answer's <c>x-fors-residency</c> is checked by <see cref="ResidencyCeilingHandler"/>. P1 sends no
 /// <c>x-fors-on-behalf-of</c> (gateway release 2).
 /// </summary>
-public sealed class GatewayApi(IHttpClientFactory clients)
+public sealed class GatewayApi(IHttpClientFactory clients, IOptionsMonitor<GatewayOptions> options)
 {
     public const string HttpClientName = "gateway-admin";
-
-    /// <summary>
-    /// How long <see cref="ListModelsAsync"/> waits for the list (#696): the admin's model checks and pickers wait on it, some of them
-    /// before a config write. The client's other calls (the model mirror, canary embeddings) keep HttpClient's timeout.
-    /// </summary>
-    public static readonly TimeSpan ListModelsTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -61,8 +56,9 @@ public sealed class GatewayApi(IHttpClientFactory clients)
     /// <remarks>
     /// With <paramref name="asKey"/> (gateway phase 2) the list is the assigned key's, within both keys' residencies and the
     /// ceiling (gateway-changes §5.5), while the gateway acts as keys; a refusal of the key throws <see cref="GatewayKeyRefusedException"/>
-    /// and a missing echo <see cref="GatewayDelegationEchoException"/>. An answer that takes longer than <see cref="ListModelsTimeout"/>
-    /// throws <see cref="GatewayUnavailableException"/>.
+    /// and a missing echo <see cref="GatewayDelegationEchoException"/>. An answer that takes longer than
+    /// <see cref="GatewayOptions.ListModelsTimeout"/> throws <see cref="GatewayUnavailableException"/>; the client's other calls (the
+    /// model mirror, canary embeddings) keep HttpClient's timeout.
     /// </remarks>
     public async Task<IReadOnlySet<string>> ListModelsAsync(Residency ceiling, CancellationToken cancellationToken, Guid? asKey = null)
     {
@@ -73,7 +69,7 @@ public sealed class GatewayApi(IHttpClientFactory clients)
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ListModelsTimeout);
+        timeout.CancelAfter(options.CurrentValue.ListModelsTimeout);
         try
         {
             using var response = await SendAsync(request, timeout.Token);

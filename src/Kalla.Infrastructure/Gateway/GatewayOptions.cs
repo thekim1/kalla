@@ -43,6 +43,12 @@ public sealed class GatewayOptions
     /// </summary>
     public TimeSpan? FirstContextWait { get; set; }
 
+    /// <summary>
+    /// How long <see cref="GatewayApi.ListModelsAsync"/> waits for <c>GET /v1/models</c> (<c>Gateway:ListModelsTimeout</c>, 5 s; #696):
+    /// the admin's model checks and pickers wait on it, some of them before a config write.
+    /// </summary>
+    public TimeSpan ListModelsTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
     /// <summary>How often each service reads its own <c>GET /v1/fors/context</c> for the gateway's features (identity §4.7).</summary>
     public TimeSpan ContextInterval { get; set; } = TimeSpan.FromMinutes(5);
 
