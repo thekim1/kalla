@@ -10,7 +10,7 @@ run outcomes (§10.2), the index writer (§14), config rules (§15) and the exec
 [`../parser/design.md`](../parser/design.md) §3, §11. The umea.se findings behind the site profile and change
 detection are in [`../archive/passes/simplification-pass.md`](../archive/passes/simplification-pass.md) §13; removed and deferred items are listed in
 §23; items moved to P2 (reasoning: [weakness review §1](../archive/passes/weakness-review.md#1-p1-builds-a-platform-before-anyone-sees-one-good-answer))
-in §24. The P1 parts are implemented in `src/Kalla.Worker/Connectors` (where a part is not built yet, the section says
+in §24. The P1 parts are implemented in `src/Kalla.Worker.Connectors/Connectors` (where a part is not built yet, the section says
 so). Changes needed elsewhere: §20; questions: §21.
 
 Citations: `onyx/…` = `~/git/rag-platforms/onyx/backend/onyx/…`, `owui/…` =
@@ -534,7 +534,7 @@ below, `CrawlFrontier` has the per-source key of §6.0 and `CrawlClaims` does no
 |---|---|---|
 | `CrawlHosts` | M | `Host` PK, `RequestsPerSecond`, `MaxConnections`, `NextAllowedAt`, `RobotsBlobPath`, `RobotsFetchedAt`, **`Kind`** (`municipal`/`external`, derived from settings), **`RobotsStatus`**, **`CrawlDelaySeconds`**, **`BackoffFactor numeric(6,2)`**, **`PausedUntil`**, **`LatencyEwmaMs`**, **`BlockedAt`** (platform admin block) |
 | `CrawlFrontier` | L | PK (`Classification`, `UrlHash`), `Url`, `Host`, `State` (**`idle`/`pending`/`released`**), `NextFetchAt`, **`LastFetchedAt`**, **`LastStatus smallint`**, **`RedirectTo`**, **`ETag`**, **`LastModified`**, **`ContentHash`**, **`SitemapLastMod`** (the last response's facts: one request serves every source, §6.2); `SourceIds` and `Depth` move to claims |
-| **`CrawlClaims`** | L | PK (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth smallint`, `Leaf bool`, `Listed bool`, `RemovalCheck bool` (§6.2, *Removal checks*), `ClaimedAt`; IX (`RunId`) |
+| **`CrawlClaims`** | L | PK (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth smallint`, `Leaf bool`, `Listed bool`, `RemovalCheck bool` (§6.2, *Removal checks*), `FetchUrl` (§6.2, *The URL as found*), `ClaimedAt`; IX (`RunId`) |
 | **`CrawlRuns`** | L | `RunId` PK, `Classification`, `SourceId`, `Admitted int`, `MaxPages`, `MaxDepth`, `LimitHit`, `Seeds int`, `SeedsFailed` (the ratio of §5.4), `PausedHosts jsonb`, `TrapStats jsonb`, `Complete bool` |
 | **`SiteProfiles`**, **`SiteProfileVersions`** | L | §5.6 (per level and host) |
 
@@ -570,6 +570,16 @@ RETURNING "UrlHash";
    served by another run's request carries the fact `fetch.shared` (run id).
 
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
+
+**The URL as found** (`FetchUrl`, #228; placed 2026-11-30 on stream a's question, #1135). Where a site profile's
+identity rule makes the canonical URL differ from the URL a page was found under (an id-only identity), the frontier
+keeps the path form as `FetchUrl`: the request goes to it, and a source's scope check on a stored row reads it, since
+an id-only URL has no path to match a scope against. In P1 it is a column of the source's own frontier row. In the
+shared frontier it is the source's, **on the claim**: a path form is how one source found the page, and another
+source's form may lie outside this source's scope. The claims upsert writes it as it writes `RemovalCheck` (the
+latest form found wins; an admission without one keeps the stored one). The one request goes to the `FetchUrl` of the
+open claim it serves first (lowest depth, then earliest `ClaimedAt`), else to the canonical URL; every form of one
+identity names the same page.
 
 **Removal checks** (user, 2026-11-29, #1135). A removal check (§5.4) is one source's run asking whether a URL that
 left its sitemap still exists, so in the shared frontier it lives on the source's **claim**, not on the frontier row

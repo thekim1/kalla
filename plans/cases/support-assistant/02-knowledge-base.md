@@ -28,12 +28,12 @@ direct number is fine, a pasted ticket with a citizen's personnummer in an artic
 
 - The intranet hosts' address ranges are in `KALLA_CRAWL_ALLOW` (the Portainer stack's variable, or
   `init-deployment.sh --set KALLA_CRAWL_ALLOW=…` with Compose), which feeds both the worker's egress guard
-  (`CrawlOptions.AllowedPrivateRanges` in `src/Kalla.Worker/Connectors/Egress/CrawlOptions.cs`) and the host firewall
+  (`CrawlOptions.AllowedPrivateRanges` in `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlOptions.cs`) and the host firewall
   ([`../../../docs/production-setup.md`](../../../docs/production-setup.md), "2. `init-deployment.sh`"; connectors §7).
   Without it every private address is refused.
 - The pages are readable **without signing in**. The crawler sends no cookies, credentials or proxy (`CrawlHttpClient`
-  in `src/Kalla.Worker/Connectors/Egress/CrawlHttpClient.cs`; `HttpFetcher` in
-  `src/Kalla.Worker/Connectors/Http/HttpFetcher.cs`). A rendered page (`fetchMode` `browser`) keeps the cookies its own
+  in `src/Kalla.Worker.Connectors/Connectors/Egress/CrawlHttpClient.cs`; `HttpFetcher` in
+  `src/Kalla.Worker.Connectors/Connectors/Http/HttpFetcher.cs`). A rendered page (`fetchMode` `browser`) keeps the cookies its own
   responses set, within that one page only (`SetCookies` in `HttpFetcher.cs`; connectors §8.3); that is no login either.
   A login wall is gap SA-8 (question 2).
 - robots.txt is honoured by default; page-level `noindex`/`nofollow` are ignored on allow-listed municipal hosts
@@ -61,11 +61,11 @@ direct number is fine, a pasted ticket with a citizen's personnummer in an artic
 | `fetchMode`, `readySelector` | `http` (default); `browser` only if the intranet builds its pages in JavaScript | the preflight compares raw and rendered text and says "This site seems to need JavaScript" (`render.suggested`) when it does; a `browser` source renders every page in the renderer container, at most `renderPerHost` at a time (connectors §8.1, §8.3). Without a `readySelector` a page counts as loaded when its text has stopped changing (the quiet rule, checked live on e.umea.se, #490) |
 
 Files linked from the pages (PDF, DOCX, MD and the other allowed types) are fetched when their URLs are in scope
-(`CrawlScope.TypesByExtension` in `src/Kalla.Worker/Connectors/Crawl/CrawlScope.cs`, `MediaTypes` in
-`src/Kalla.Worker/Connectors/Http/MediaTypes.cs`); images and video are excluded by default (Decisions "Site
+(`CrawlScope.TypesByExtension` in `src/Kalla.Worker.Connectors/Connectors/Crawl/CrawlScope.cs`, `MediaTypes` in
+`src/Kalla.Worker.Connectors/Connectors/Http/MediaTypes.cs`); images and video are excluded by default (Decisions "Site
 profiles"). Their citations then link to the file's intranet URL, which is what staff expect. Links are taken from
 HTML pages only, so links inside PDFs are not followed (connectors §5.2; `PageLinks` in
-`src/Kalla.Worker/Connectors/Crawl/PageLinks.cs`). Legacy Office files (`.doc`, `.xls`, `.ppt`, `.rtf`) linked from the
+`src/Kalla.Worker.Connectors/Connectors/Crawl/PageLinks.cs`). Legacy Office files (`.doc`, `.xls`, `.ppt`, `.rtf`) linked from the
 pages end `http.format_deferred` before download until P2 (connectors §9.2): upload them instead.
 
 **Site profile.** The only built-in preset is umea.se's Sitevision profile
@@ -76,7 +76,7 @@ Learned profiles are P2 (Decisions "Site profiles").
 
 **URL list instead.** If the knowledge base is a small, fixed set of pages, a URL-list source fetches exactly those
 URLs, nightly by default and outside the crawl window (`contracts/sources/v1/url-list.schema.json`;
-`EngineSettings.DefaultSchedules` in `src/Kalla.Worker/Engine/EngineSettings.cs`). It never follows links, so new pages
+`EngineSettings.DefaultSchedules` in `src/Kalla.Worker.Engine/Engine/EngineSettings.cs`). It never follows links, so new pages
 need an edit of the list.
 
 ## 3. Source B: Word, PDF and Markdown files (upload)
@@ -85,7 +85,7 @@ need an edit of the list.
 |---|---|---|
 | Allowed types | `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.odt`, `.ods`, `.odp`, `.jpg`/`.jpeg`, `.png`, `.tif`/`.tiff`, `.txt`, **`.md`**, `.csv`, `.html`/`.htm`, and legacy `.doc`, `.xls`, `.ppt`, `.rtf` (converted by the parser's LibreOffice) | `UploadEndpoints.Allowed` in `src/Kalla.AdminApi/UploadEndpoints.cs`; connectors §9.2 |
 | Refused until P2 | `.eml`, `.msg` (`upload.format_deferred`); macro-enabled Office and archives | connectors §9.2; postponed item Z1 |
-| `.markdown` extension | refused by the admin's extension pre-check (only `.md` is listed), although the worker's sniffer knows it (`FileTypeSniffer` in `src/Kalla.Worker/Connectors/Uploads/FileTypeSniffer.cs`). Rename to `.md` (gap SA-13) | – |
+| `.markdown` extension | refused by the admin's extension pre-check (only `.md` is listed), although the worker's sniffer knows it (`FileTypeSniffer` in `src/Kalla.Worker.Connectors/Connectors/Uploads/FileTypeSniffer.cs`). Rename to `.md` (gap SA-13) | – |
 | Limits | ≤ 50 MB per file (source setting `maxFileSizeMb`), ≤ 100 files and ≤ 500 MB per batch | connectors §9.1 |
 | Scanning | every upload passes ClamAV, fail-closed | connectors §11 |
 | Delete and restore | a deleted file leaves retrieval at once and can be restored from the source's file list for 14 days (platform admin; B-24, #489, `POST /api/sources/{id}/files/restore`) | connectors §9.3, §13.4 |
@@ -94,7 +94,7 @@ need an edit of the list.
 
 **Parsing.** PDF and Office files go to the Docling parser (parser design). Markdown and plain text are parsed in the
 worker with Markdig: headings become sections, lists keep their depth, pipe tables become tables, fenced code stays code
-(`PlainTextParser` in `src/Kalla.Worker/Processing/Text/TextParsers.cs`). YAML front matter is not handled specially
+(`PlainTextParser` in `src/Kalla.Worker.Processing/Processing/Text/TextParsers.cs`). YAML front matter is not handled specially
 (the pipeline enables only pipe tables, `PlainTextParser.Pipeline`), so it would be indexed as text (unverified in a
 run): strip it, or keep it out of the files.
 
