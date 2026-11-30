@@ -15,6 +15,10 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Scalar.AspNetCore" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The skill manifest's schema (tools design §3.2), checked on every draft save. -->
+    <EmbeddedResource Include="..\..\contracts\skill\v1\manifest.schema.json" LogicalName="Kalla.AdminApi.Contracts.skill.v1.manifest.schema.json" />
+  </ItemGroup>
   <ItemGroup Condition="'$(PublishAdminUi)' == 'true'">
     <Content Include="..\admin-ui\dist\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

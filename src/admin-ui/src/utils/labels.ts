@@ -1258,6 +1258,7 @@ export const PLATFORM = {
     reviewer: 'Reviewers',
     editor: 'Editors',
     viewer: 'Read access',
+    skillEditor: 'Skill editors',
     // Assistant templates (admin design §4.5, B-54).
     name: 'Name',
     description: 'Description',
@@ -1319,6 +1320,7 @@ export const PLATFORM = {
     reviewer: 'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id.',
     editor: 'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id.',
     viewer: 'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id.',
+    skillEditor: 'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id.',
     requestsPerMinute:
       'Chat messages per minute for apps that use this key as one shared user (integration and internal clients). Empty: the platform’s per-user limit. An app that says who each user is gets the per-user limit for each of them.',
     dimensions: 'The size of each vector. It must match what the model returns.',

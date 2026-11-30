@@ -122,7 +122,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** nothing.
 - **Read:** data-model §1.2, §2.1, §2.4, §5; tools §3.3, §4.4, §4.5, §9.1.
 
-### [ ] B-87 Skills in the admin API: draft, validate, publish, serve, roll back, share (tools §3)
+### [x] B-87 Skills in the admin API: draft, validate, publish, serve, roll back, share (tools §3)
 - **Do:** admin §4.5's `/api/skills`: the draft (name as the ASCII slug, description, body, files, tool links,
   classification, test questions as `evals/evals.json`, the `kalla.json` manifest checked against
   `contracts/skill/v1/manifest.schema.json`), **validate** (the format of §3.1, the limits of §3.4, reserved tags in the

@@ -184,6 +184,7 @@ api.MapEvaluation();
 api.MapSiteProfiles();
 api.MapAssistants();
 api.MapAssistantTemplates();
+api.MapSkills();
 api.MapSources();
 api.MapRuns();
 api.MapPiiReport();

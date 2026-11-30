@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kalla.local/contracts/skill/v1/manifest.schema.json",
+  "title": "Källa skill manifest (kalla.json)",
+  "description": "The platform manifest of a skill package (tools design §3.2), ignored by other Agent Skills clients. A skill carries know-how and tools, never collections, so no other member is allowed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": { "const": "kalla-skill/1" },
+    "version": {
+      "description": "MAJOR.MINOR.PATCH, set when the version is published (tools design §3.5).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "classification": { "enum": ["public", "internal", "sensitive"] },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["department"],
+      "properties": {
+        "department": { "description": "The owning department's code; absent for a platform skill.", "type": "string", "minLength": 1, "maxLength": 50 }
+      }
+    },
+    "language": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$" },
+    "tools": {
+      "type": "array",
+      "maxItems": 15,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["server", "tool"],
+        "properties": {
+          "server": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 20 },
+          "tool": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      }
+    }
+  }
+}
