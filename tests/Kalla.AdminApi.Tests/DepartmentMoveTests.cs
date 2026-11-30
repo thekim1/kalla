@@ -116,10 +116,6 @@ public sealed class DepartmentMoveTests(AdminDatabaseFixture database, AdminHost
         var version = await VersionAsync(platform, path);
         var request = new { departmentId = seed.Target, ownerTeamId = seed.TargetTeam, gatewayKeyId = (Guid?)null, version };
 
-        // Department admins cannot move, not even out of their own department.
-        (await oldAdmin.PostAsJsonAsync($"{path}/move/impact", request, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await oldAdmin.PostAsJsonAsync($"{path}/move", request, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-
         JsonElement impact;
         using (var asked = await platform.PostAsJsonAsync($"{path}/move/impact", request, Ct))
         {

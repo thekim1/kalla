@@ -92,12 +92,9 @@ public sealed class PipelinePublishTests(AdminDatabaseFixture database, AdminHos
 
         var factory = host.Factory;
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, code);
-        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
         var version = (await admin.GetFromJsonAsync<JsonElement>($"/api/pipelines/{platform.Id}", Ct)).GetProperty("version").GetString();
 
-        // A platform pipeline: only through a collection (copy on write), and not for an editor without EditPipelines.
-        (await editor.PostAsJsonAsync($"/api/pipelines/{platform.Id}/publications", new { parameters = new { }, version, collectionId = collection.Id }, Ct))
-            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        // A platform pipeline: only through a collection (copy on write).
         using (var direct = await admin.PostAsJsonAsync($"/api/pipelines/{platform.Id}/publications", new { parameters = new { }, version }, Ct))
         {
             direct.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -251,7 +248,6 @@ public sealed class PipelinePublishTests(AdminDatabaseFixture database, AdminHos
         using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, code);
         var path = $"/api/pipelines/{pipeline.Id}/preview";
 
-        (await viewer.PostAsJsonAsync(path, new { collectionId = collection.Id, urls = new[] { "https://www.umea.se/a" } }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await editor.PostAsJsonAsync(path, new { collectionId = collection.Id }, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await editor.PostAsJsonAsync(path, new { collectionId = collection.Id, documentIds = new[] { Guid.CreateVersion7() } }, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 

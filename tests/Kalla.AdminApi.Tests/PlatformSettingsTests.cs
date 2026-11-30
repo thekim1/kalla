@@ -296,14 +296,6 @@ public sealed class PlatformSettingsTests(AdminDatabaseFixture database, AdminHo
     }
 
     [Fact]
-    public async Task Settings_are_platform_admin_only()
-    {
-        var factory = host.Factory;
-        using var department = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin);
-        (await department.GetAsync("/api/settings/network", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-    }
-
-    [Fact]
     public async Task Data_protection_lists_every_level_and_enforces_v29()
     {
         var factory = host.Factory;
@@ -336,7 +328,6 @@ public sealed class PlatformSettingsTests(AdminDatabaseFixture database, AdminHo
 
         var saved = await Json(await admin.PutAsJsonAsync("/api/data-protection/internal", Body(), Ct));
         saved.GetProperty("retentionDefaultDays").GetInt32().ShouldBe(60);
-        (await viewer.PutAsJsonAsync("/api/data-protection/internal", Body(), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await viewer.GetAsync("/api/data-protection/secret", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 

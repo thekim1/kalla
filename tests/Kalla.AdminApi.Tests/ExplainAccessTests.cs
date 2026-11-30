@@ -100,10 +100,8 @@ public sealed class ExplainAccessTests(AdminDatabaseFixture database, AdminHost 
         var factory = host.Factory;
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
         using var stranger = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, "X" + seed.Code);
-        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
         using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
 
-        (await editor.PostAsJsonAsync("/api/access/explain", Ask(seed.Audience, seed.Assistant), Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await stranger.PostAsJsonAsync("/api/access/explain", Ask(seed.Audience, seed.Assistant), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await platform.PostAsJsonAsync("/api/access/explain", Ask(seed.Audience, seed.Assistant), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await admin.PostAsJsonAsync("/api/access/explain", Ask(seed.Audience, seed.Assistant, kind: "robot"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

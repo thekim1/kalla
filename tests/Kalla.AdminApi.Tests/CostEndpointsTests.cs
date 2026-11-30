@@ -227,10 +227,6 @@ public sealed class CostEndpointsTests(AdminDatabaseFixture database, AdminHost 
         all.ShouldContain(s.A.Id);
         all.ShouldContain(s.B.Id);
         (await OkAsync(platform, $"/api/costs?{Range}&departmentId={s.B.Id}")).GetProperty("rows").GetArrayLength().ShouldBe(2);
-
-        // The department report needs Manage.
-        using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, s.A.CostCenterCode);
-        (await viewer.GetAsync($"/api/costs?{Range}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]

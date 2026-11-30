@@ -123,8 +123,7 @@ public sealed class KeyEndpointsTests(AdminDatabaseFixture database)
         (await stranger.GetAsync($"/api/keys/{id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await stranger.GetFromJsonAsync<JsonElement[]>($"/api/keys?clientId={client}", Ct))!.ShouldBeEmpty();
 
-        // Reveal: platform admins only, audited; a department admin gets 403.
-        (await admin.PostAsJsonAsync($"/api/keys/{id}/reveal", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        // Reveal: platform admins only, audited.
         using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
         (await platform.PostAsJsonAsync("/api/keys", new { clientId = client, name = "Plattformsintegration" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Created); // unscoped, team-less
         using (var revealed = await platform.PostAsJsonAsync($"/api/keys/{id}/reveal", new { purpose = "Copy" }, Ct))

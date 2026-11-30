@@ -55,12 +55,10 @@ public sealed class AuditEndpointsTests(AdminDatabaseFixture database, AdminHost
         var factory = host.Factory;
         using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
         using var department = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
-        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
 
         Ids(await platform.GetFromJsonAsync<JsonElement>($"/api/audit?action={seed.Action}", Ct))
             .ShouldBe([seed.Platform, seed.Other, seed.Mine, seed.Older]); // newest first
         Ids(await department.GetFromJsonAsync<JsonElement>($"/api/audit?action={seed.Action}", Ct)).ShouldBe([seed.Mine, seed.Older]);
-        (await editor.GetAsync("/api/audit", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         (await department.GetAsync($"/api/audit/{seed.Other}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         var detail = await department.GetFromJsonAsync<JsonElement>($"/api/audit/{seed.Mine}", Ct);

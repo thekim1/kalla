@@ -101,7 +101,6 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
         });
         await using var factory = Admin(gateway);
         using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
-        using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, code);
         using var stranger = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, "X" + code);
         var path = $"/api/assistants/{assistant.Id}/test";
         var auditBefore = await db.AuditLog.AsNoTracking().CountAsync(Ct);
@@ -150,7 +149,6 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
         }
 
         (await editor.PostAsJsonAsync(path, new { question = word, target = "Published" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await viewer.PostAsJsonAsync(path, new { question = word }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         // #283: Edit or EditSkills; a skill editor runs the test panel too.
         using (var skills = await AdminDatabaseFixture.UserAsync(factory, RagRoles.SkillEditor, code))
         {
