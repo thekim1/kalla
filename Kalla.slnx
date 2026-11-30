@@ -18,6 +18,7 @@
     <Project Path="src/Kalla.Worker.Processing/Kalla.Worker.Processing.csproj" />
     <Project Path="src/Kalla.Worker.Connectors/Kalla.Worker.Connectors.csproj" />
     <Project Path="src/Kalla.Worker.Engine/Kalla.Worker.Engine.csproj" />
+    <Project Path="src/Kalla.Worker.Evaluation/Kalla.Worker.Evaluation.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kalla.AdminApi.Tests/Kalla.AdminApi.Tests.csproj" />

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The worker's retrieval evaluation and preview (#511; engine design §11, §12.2): the eval handler, runner and scoring,
+    the nightly eval schedule, eval-set generation, and the preview's handler, stages, publish plan and blob sweep.
+    References Core, Processing, Connectors and Engine among the worker's projects. Runs in kalla-worker's process, image
+    and assembly set (the host is Kalla.Worker, which registers it with AddRagPreviewAndEvaluation); the allowed references
+    are checked by tests/Kalla.Worker.Tests/Architecture.
+  -->
+  <ItemGroup>
+    <!-- The worker's code was written against the Web SDK's implicit usings (Kalla.Worker is a Web project); the libraries keep them. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+    <Using Include="System.Net.Http.Json" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The preview's HTML (Preflight, PreviewSegment). -->
+    <PackageReference Include="AngleSharp" />
+    <!-- The evaluation's nightly cron (EvalScheduler, Europe/Stockholm). -->
+    <PackageReference Include="Cronos" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kalla.Worker.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
+    <ProjectReference Include="..\Kalla.Pipelines\Kalla.Pipelines.csproj" />
+    <ProjectReference Include="..\Kalla.Retrieval\Kalla.Retrieval.csproj" />
+    <ProjectReference Include="..\Kalla.Worker.Connectors\Kalla.Worker.Connectors.csproj" />
+    <ProjectReference Include="..\Kalla.Worker.Core\Kalla.Worker.Core.csproj" />
+    <ProjectReference Include="..\Kalla.Worker.Engine\Kalla.Worker.Engine.csproj" />
+    <ProjectReference Include="..\Kalla.Worker.Processing\Kalla.Worker.Processing.csproj" />
+  </ItemGroup>
+</Project>
