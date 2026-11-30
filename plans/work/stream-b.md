@@ -70,7 +70,7 @@ Show each page and each agent turn in a real browser on the FakeGateway stack wi
 deployment side (the `mcp` network, the server's container, the credential's mount, the audit key in the bootstrap,
 the Entra registrations) is stream a's A-56.
 
-### [ ] B-84 The re-checks first: MCP SDK, the argument validator, the Agent Skills spec (postponed M1, V1)
+### [x] B-84 The re-checks first: MCP SDK, the argument validator, the Agent Skills spec (postponed M1, V1) (#1152)
 - **Do:** the latest stable `ModelContextProtocol`, `.Core` and `.AspNetCore` against the 2.3.0 facts the tools design
   relies on (its *MCP SDK 2.3.0 facts* list and §4.2, §7.1): download into a scratch directory and read the XML docs and
   source without executing them; to-verify #53's source parts, each with a small test where the design says *test*
