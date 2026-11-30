@@ -470,6 +470,24 @@ if (externalOidc)
     }
 }
 
+// kalla-mcp-kommun, the hosted MCP server with the mock fee calculator (tools design §8.1, §8.5), reached only by the
+// in-process tool hub of api and adminapi. It accepts tokens of the local Keycloak's realm (or the external authority),
+// audience kalla-mcp-kommun with the client role Tools.Invoke, which the realm's tool rows give kalla-tools (identity
+// §11.1). Run mode only: deployments run it from deploy/compose.mcp.yaml.
+if (builder.ExecutionContext.IsRunMode)
+{
+    var mcpKommun = builder.AddProject<Projects.Kalla_Mcp_Kommun>("mcp-kommun", o => o.LaunchProfileName = "https")
+        .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https");
+    if (keycloak is not null)
+    {
+        mcpKommun.WithEnvironment("Mcp__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"));
+    }
+    else if (externalOidc)
+    {
+        mcpKommun.WithEnvironment("Mcp__Authority", builder.Configuration["Oidc:Authority"]);
+    }
+}
+
 // The admin UI is registered once stream B adds src/admin-ui (P0 checklist #11). Port 5174, so the gateway's admin UI
 // (5173) can run at the same time.
 if (File.Exists(Path.Combine(builder.AppHostDirectory, "..", "admin-ui", "package.json")))

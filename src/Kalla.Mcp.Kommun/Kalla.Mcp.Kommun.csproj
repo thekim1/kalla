@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    The hosted MCP server kalla-mcp-kommun (tools design §8.1, §8.5): an ordinary project of this repository that follows
+    the template's conventions. It wraps no system yet (the mock fee calculator), so it has no secrets, no database and no
+    egress.
+  -->
+  <PropertyGroup>
+    <UserSecretsId>kalla-mcp-kommun</UserSecretsId>
+    <ContainerRepository>kalla/mcp-kommun</ContainerRepository>
+    <KallaServiceContainer>true</KallaServiceContainer>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="LateApexEarlySpeed.Json.Schema" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kalla.ServiceDefaults\Kalla.ServiceDefaults.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Tariffs are data, not code (§8.5): copied beside the binary and validated at start. -->
+    <Content Remove="Contracts\**;Data\**" />
+    <Content Include="Data\tariffs\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The tariff schema is compiled in, so the server never runs without it. The golden file is for the tests and the owner. -->
+    <EmbeddedResource Include="Contracts\tariff.schema.json" LogicalName="Kalla.Mcp.Kommun.tariff.schema.json" />
+    <None Include="Contracts\tools.golden.json" />
+  </ItemGroup>
+</Project>

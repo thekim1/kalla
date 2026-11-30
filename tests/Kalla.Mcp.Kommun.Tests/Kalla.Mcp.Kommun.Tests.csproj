@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kalla.Mcp.Kommun\Kalla.Mcp.Kommun.csproj" />
+    <!-- CanonicalJson (RFC 8785), the canonical form tools design §4.4 hashes definitions in. -->
+    <ProjectReference Include="..\..\src\Kalla.Pipelines\Kalla.Pipelines.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\src\Kalla.Mcp.Kommun\Contracts\tools.golden.json" Link="Contracts\tools.golden.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="GoldenExamples.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
