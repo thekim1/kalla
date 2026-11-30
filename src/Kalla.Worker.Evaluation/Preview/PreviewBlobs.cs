@@ -10,7 +10,7 @@ namespace Kalla.Worker.Preview;
 /// reads see this job's blobs first and then the live store read-only (the raw blobs and cached outputs a preview reuses),
 /// and deletes and listings outside the prefix are refused. Another job's preview prefix is never written.
 /// </summary>
-public sealed class PreviewBlobs(IBlobStore inner, Guid jobId) : IBlobStore, IBlobLevelScope
+internal sealed class PreviewBlobs(IBlobStore inner, Guid jobId) : IBlobStore, IBlobLevelScope
 {
     public const string Area = "previews";
 

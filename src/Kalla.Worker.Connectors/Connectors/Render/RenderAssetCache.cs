@@ -9,7 +9,7 @@ namespace Kalla.Worker.Connectors.Render;
 /// asset changed on the site is fetched again at the next run. A <c>200</c> without <c>no-store</c> is kept; the oldest
 /// entries go first when the budget is full.
 /// </summary>
-public sealed class RenderAssetCache(IOptions<RenderOptions> options)
+internal sealed class RenderAssetCache(IOptions<RenderOptions> options)
 {
     private readonly long _capacity = options.Value.AssetCacheMb * 1024L * 1024L;
     private readonly Dictionary<string, RenderResponse> _entries = new(StringComparer.Ordinal);

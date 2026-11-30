@@ -19,6 +19,13 @@
     <!-- The scheduler's cron (engine design §9.6, Europe/Stockholm). -->
     <PackageReference Include="Cronos" />
   </ItemGroup>
+  <PropertyGroup>
+    <!-- CA1515 on (#511): types are internal unless another worker project uses them (PublicSurface.cs). -->
+    <NoWarn>$(NoWarn.Replace(';CA1515', ''))</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="..\Kalla.Worker.Libraries.globalconfig" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Kalla.Worker.Tests" />
   </ItemGroup>

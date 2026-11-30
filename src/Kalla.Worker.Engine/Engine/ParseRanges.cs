@@ -13,7 +13,7 @@ namespace Kalla.Worker.Engine;
 /// <c>result.json</c> of that range. The strategy is part of the name because the post-conversion checks request the same
 /// pages again with another strategy.
 /// </summary>
-public sealed class BlobParseRanges(IBlobStore blobs, string classification, byte[] parseKey) : IParseRangeStore
+internal sealed class BlobParseRanges(IBlobStore blobs, string classification, byte[] parseKey) : IParseRangeStore
 {
     private static readonly JsonSerializerOptions Json = ParserJson.Create();
 

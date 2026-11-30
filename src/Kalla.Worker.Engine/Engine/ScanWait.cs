@@ -9,7 +9,7 @@ namespace Kalla.Worker.Engine;
 /// from the job's <c>EnqueuedAt</c>, and only once its previous try was refused the same way (<c>LastError</c>): a job that
 /// waited for another reason (politeness, a full queue) gets at least one more scan after ClamAV first refuses it.
 /// </summary>
-public sealed class ScanWait(TimeProvider time)
+internal sealed class ScanWait(TimeProvider time)
 {
     public const string Unavailable = "clamav.unavailable";
 

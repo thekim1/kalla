@@ -8,7 +8,7 @@ using Kalla.Worker.Processing.Persistence;
 namespace Kalla.Worker.Processing.Pii;
 
 /// <summary>Event 5103 <c>rag.pii.flagged</c> (docs/security-events.md; processing design §9.5): numbers only, never values or text.</summary>
-public static partial class PiiEvents
+internal static partial class PiiEvents
 {
     [LoggerMessage(5103, LogLevel.Warning,
         "Personal data flagged on document {DocumentId} set {ChunkSetId} ({Classification}): {Types} {Counts}, source {SourceId}, run {RunId}, reflag {Reflag}",

@@ -20,7 +20,7 @@ namespace Kalla.Worker.Connectors.Crawl;
 /// and would never match, while its main text is the same for every missing page. A page with no main text has no
 /// fingerprint, so a host that serves an empty shell for every path (a JavaScript application) never marks its pages.
 /// </remarks>
-public static partial class SoftNotFound
+internal static partial class SoftNotFound
 {
     public const string Reason = "http.soft_404";
 
@@ -58,7 +58,7 @@ public static partial class SoftNotFound
 /// counters: the first fetch of a host in a run claims the probe and sends it in its own host slot; the host's other
 /// fetches wait for its answer. A probe that throws is released, so the next fetch of the host probes again.
 /// </summary>
-public sealed class SoftNotFoundFingerprints
+internal sealed class SoftNotFoundFingerprints
 {
     private readonly ConcurrentDictionary<(Guid Run, string Host), TaskCompletionSource<string?>> _hosts = new();
 

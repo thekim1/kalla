@@ -15,7 +15,7 @@ namespace Kalla.Worker.Connectors.Changes;
 /// per-request values to v1: <c>data-cid</c> is dropped and <c>sv_…</c> element ids (and the references to them) become
 /// placeholders numbered by first occurrence.
 /// </summary>
-public static partial class HtmlNoiseNormalizer
+internal static partial class HtmlNoiseNormalizer
 {
     /// <summary><c>Documents.ContentHashVersion</c> for HTML; a bump re-processes HTML documents once (release-notes item).</summary>
     public const int RulesVersion = 2;

@@ -5,7 +5,7 @@ using Kalla.Domain.Entities;
 namespace Kalla.Worker.Evaluation.Generation;
 
 /// <summary>An eligible chunk as the sampler sees it (processing design §13.1): no text, so a large collection stays cheap.</summary>
-public sealed record SampleChunk(Guid ChunkId, Guid DocumentId, string DocumentType, int Ordinal, string ContentKind = ChunkContentKinds.Text);
+internal sealed record SampleChunk(Guid ChunkId, Guid DocumentId, string DocumentType, int Ordinal, string ContentKind = ChunkContentKinds.Text);
 
 /// <summary>
 /// The sample of a generation round (processing design §13.1). The size is <c>N = min(max, 3 × D, eligible chunks)</c>,
@@ -15,7 +15,7 @@ public sealed record SampleChunk(Guid ChunkId, Guid DocumentId, string DocumentT
 /// types' chunk shares (a type with ≥ 5 % of the chunks gets ≥ 2), then without them. The seed is
 /// <c>SHA-256(setId ‖ round)</c>, so the same seed and inputs give the same order.
 /// </summary>
-public static class ChunkSampler
+internal static class ChunkSampler
 {
     public const double OverGeneration = 1.6;
     public const double MinTypeShare = 0.05;

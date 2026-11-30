@@ -9,7 +9,7 @@ namespace Kalla.Worker.Preview;
 /// prefix <c>previews/{jobId}/</c> goes once its newest blob is older than <see cref="StagePreview.BlobLifetime"/>. Runs
 /// hourly on the instance with <c>Worker:Maintenance=true</c>; preview blobs are deleted directly (no tombstone).
 /// </summary>
-public sealed partial class PreviewBlobSweep(IBlobStore blobs, IOptions<WorkerOptions> options, TimeProvider time, ILogger<PreviewBlobSweep> logger)
+internal sealed partial class PreviewBlobSweep(IBlobStore blobs, IOptions<WorkerOptions> options, TimeProvider time, ILogger<PreviewBlobSweep> logger)
     : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);

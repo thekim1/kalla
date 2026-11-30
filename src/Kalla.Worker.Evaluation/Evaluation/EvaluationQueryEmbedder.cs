@@ -11,7 +11,7 @@ namespace Kalla.Worker.Evaluation;
 /// A question's vector for one evaluation run: a call it makes carries the run's id and counts under the run's
 /// collection (<see cref="EmbeddingCall"/>; only cache misses call the gateway).
 /// </summary>
-public delegate Task<ReadOnlyMemory<float>> RunQueryEmbedder(string normalizedQuery, Guid runId, UsageSink usage, CancellationToken cancellationToken);
+internal delegate Task<ReadOnlyMemory<float>> RunQueryEmbedder(string normalizedQuery, Guid runId, UsageSink usage, CancellationToken cancellationToken);
 
 /// <summary>
 /// The evaluator's query embedder (processing design §13.5, knowledge design §5): the normalised question
@@ -21,7 +21,7 @@ public delegate Task<ReadOnlyMemory<float>> RunQueryEmbedder(string normalizedQu
 /// collection (processing design §14.7). A failed call throws <see cref="QueryEmbeddingUnavailableException"/> with the gateway
 /// error inside; the evaluator passes <c>AllowDegraded = false</c>, so the run fails rather than falling back (§5.5).
 /// </summary>
-public sealed class EvaluationQueryEmbedder(EmbeddingClient client, IEmbeddingCache cache, TimeProvider time)
+internal sealed class EvaluationQueryEmbedder(EmbeddingClient client, IEmbeddingCache cache, TimeProvider time)
 {
     public const string Step = "query-embed";
 

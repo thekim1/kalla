@@ -9,7 +9,7 @@ using Kalla.Worker.Processing.Persistence;
 namespace Kalla.Worker.Preview;
 
 /// <summary>A stage output as the admin streams it: the stage, whether it was cut at the 2 MB limit, and the value.</summary>
-public sealed record PreviewOutput<T>(string Stage, bool Truncated, T Value);
+internal sealed record PreviewOutput<T>(string Stage, bool Truncated, T Value);
 
 /// <summary>
 /// The outputs of one preview job (engine design §8, §11). Stage values are looked up by their stage key in this job's
@@ -18,7 +18,7 @@ public sealed record PreviewOutput<T>(string Stage, bool Truncated, T Value);
 /// this job's prefix. Computed values are stored only here: <c>previews/{jobId}/keys/{stage}/{key}.json.gz</c>. What the
 /// admin streams is <c>previews/{jobId}/{n}/{name}.json</c>, cut to 2 MB with a marker.
 /// </summary>
-public sealed class PreviewStore(PreviewBlobs blobs, INodeOutputStore live, Guid? baseJobId)
+internal sealed class PreviewStore(PreviewBlobs blobs, INodeOutputStore live, Guid? baseJobId)
 {
     /// <summary>The largest output shown per stage (engine design §11).</summary>
     public const int MaxOutputBytes = 2 * 1024 * 1024;

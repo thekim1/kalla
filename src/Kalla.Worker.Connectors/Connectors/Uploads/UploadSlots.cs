@@ -81,7 +81,7 @@ public sealed record UploadBatchPlan(IReadOnlyList<UploadSlot> Writes, IReadOnly
 /// closes the slot. Re-planning a batch after a crash re-emits the fetches of the slots it wrote (they carry its batch id;
 /// the <c>fetch</c> dedup key absorbs the repeats).
 /// </summary>
-public static class UploadBatchPlanner
+internal static class UploadBatchPlanner
 {
     public const string Duplicate = "upload.duplicate";
     public const string UnknownSlot = "upload.unknown_slot";

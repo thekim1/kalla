@@ -62,7 +62,7 @@ public sealed partial class RenderOptions
 }
 
 /// <summary>A typo in <c>Render:*</c> fails at start: an endpoint that is not a WebSocket URL with a path, values out of range.</summary>
-public sealed class RenderOptionsValidator : IValidateOptions<RenderOptions>
+internal sealed class RenderOptionsValidator : IValidateOptions<RenderOptions>
 {
     public ValidateOptionsResult Validate(string? name, RenderOptions options)
     {

@@ -20,6 +20,13 @@
     <!-- The renderer's client (connectors design §8.3). The host references it too, so the Node driver lands in the image. -->
     <PackageReference Include="Microsoft.Playwright" />
   </ItemGroup>
+  <PropertyGroup>
+    <!-- CA1515 on (#511): types are internal unless another worker project uses them (PublicSurface.cs). -->
+    <NoWarn>$(NoWarn.Replace(';CA1515', ''))</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="..\Kalla.Worker.Libraries.globalconfig" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Kalla.Worker.Tests" />
   </ItemGroup>

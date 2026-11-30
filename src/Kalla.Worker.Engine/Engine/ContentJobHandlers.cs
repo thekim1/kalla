@@ -26,7 +26,7 @@ public static class StageResults
 /// pinned pipeline version; the document path runs <c>detect</c> to <c>personal-data</c> inline and commits the
 /// continuation. A job of a run that is no longer running, or of a paused source, ends without effect.
 /// </summary>
-public sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
+internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
     ConfigVersionState config) : IJobHandler
 {
     public string JobClass => JobClasses.Fetch;
@@ -78,7 +78,7 @@ public sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlLi
 /// set's key matches what <c>EnsureCurrent</c> wants. A forced reprocess's bypass (<see cref="ParsePayload.BypassFrom"/>)
 /// goes to the segment and to a yielded job's continuation.
 /// </summary>
-public sealed partial class ParseJobHandler(
+internal sealed partial class ParseJobHandler(
     SourceContexts sources,
     DocumentStore documents,
     ProcessingSegment segment,
@@ -205,7 +205,7 @@ public sealed partial class ParseJobHandler(
 /// transaction that writes the item (engine design §7.7, §10.6). A spent budget or an unusable key waits until the next full
 /// hour; on the job's last attempt the document ends <c>failed</c> with that reason (§7.3).
 /// </summary>
-public sealed partial class EmbedJobHandler(
+internal sealed partial class EmbedJobHandler(
     SourceContexts sources,
     DocumentStore documents,
     IndexWriter index,

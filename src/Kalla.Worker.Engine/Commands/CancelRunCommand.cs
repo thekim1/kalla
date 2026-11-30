@@ -10,7 +10,7 @@ namespace Kalla.Worker.Commands;
 /// <c>cancel:{runId}</c>. Cancels the run's queued and running jobs; a running one stops at its owner's next heartbeat
 /// without committing; the run ends <c>cancelled</c>. Result: <c>{"cancelledJobs":n}</c>.
 /// </summary>
-public sealed class CancelRunCommand(IJobQueue queue, RunStore runs) : ICommandHandler
+internal sealed class CancelRunCommand(IJobQueue queue, RunStore runs) : ICommandHandler
 {
     public const string KindName = "cancel-run";
 

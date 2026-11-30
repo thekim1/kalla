@@ -11,7 +11,7 @@ namespace Kalla.Worker.Connectors.Hosts;
 /// <c>incompleteRunsAlert</c> (int, the alert of §5.4). Other members belong to other readers and are ignored; absent
 /// members keep the defaults. The profiles are clamped to the deployment's ceilings when they are resolved.
 /// </summary>
-public static class PlatformCrawlSettings
+internal static class PlatformCrawlSettings
 {
     public static (EgressPolicy Egress, CrawlPolicy Crawl) Parse(string? json, PolitenessCeilings? ceilings = null)
     {

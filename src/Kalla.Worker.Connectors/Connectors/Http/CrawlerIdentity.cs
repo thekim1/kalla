@@ -7,7 +7,7 @@ namespace Kalla.Worker.Connectors.Http;
 /// politeness profile may send another, §6.6) and the product token robots.txt groups, meta robots and
 /// <c>X-Robots-Tag</c> prefixes are matched against: the User-Agent up to its first <c>/</c> or space.
 /// </summary>
-public static class CrawlerIdentity
+internal static class CrawlerIdentity
 {
     public const string DefaultUserAgent = "UmeaKommunBot/1.0";
 

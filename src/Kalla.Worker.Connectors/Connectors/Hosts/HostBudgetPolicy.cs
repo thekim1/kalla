@@ -69,7 +69,7 @@ public sealed record HostResponse(HostResponseKind Kind, TimeSpan? Latency, Time
 /// The budget arithmetic of connectors design §6.3–§6.4, pure so the database statement and the in-memory store of the
 /// tests compute the same thing: the interval, the slot taken from <c>NextAllowedAt</c>, back-off and latency.
 /// </summary>
-public static class HostBudgetPolicy
+internal static class HostBudgetPolicy
 {
     public const double MunicipalRequestsPerSecond = 10;
     public const int MunicipalConnections = 4;

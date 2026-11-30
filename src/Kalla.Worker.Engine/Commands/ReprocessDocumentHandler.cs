@@ -24,7 +24,7 @@ namespace Kalla.Worker.Commands;
 /// never fetches. The engine's parts come from the job's scope (they are registered by <c>AddRagEngine</c>). Result
 /// <see cref="ReprocessDocumentResult"/>.
 /// </summary>
-public sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
+internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
 {
     public const string FetchUnsupported = StageBypass.FetchUnsupported;
     public const string DocumentUnknown = "document.unknown";

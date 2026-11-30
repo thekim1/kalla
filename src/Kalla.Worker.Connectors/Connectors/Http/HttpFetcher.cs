@@ -63,7 +63,7 @@ public abstract record HttpFetchResult
         public IReadOnlyList<string> SetCookies { get; init; } = [];
     }
 
-    public sealed record NotModified(Validators Validators, Uri FinalUrl) : HttpFetchResult;
+    internal sealed record NotModified(Validators Validators, Uri FinalUrl) : HttpFetchResult;
 
     /// <summary>Any other final status (4xx, 5xx, a 3xx without a usable <c>Location</c> is <see cref="Error"/>), and the 2xx of a <c>HEAD</c>.</summary>
     public sealed record Status(HttpStatusCode Code, TimeSpan? RetryAfter, Uri FinalUrl) : HttpFetchResult;
@@ -78,16 +78,16 @@ public abstract record HttpFetchResult
     /// A redirect to <paramref name="Target"/> outside the source scope (§3.2): <paramref name="Permanent"/> (301, 308) on a
     /// known document is a deletion candidate, a temporary one (302, 303, 307: a sign-in wall) a skip.
     /// </summary>
-    public sealed record OutOfScope(Uri Target, bool Permanent) : HttpFetchResult;
+    internal sealed record OutOfScope(Uri Target, bool Permanent) : HttpFetchResult;
 
     /// <summary>A network or protocol failure: <c>net.*</c>, <c>tls.*</c>, <c>redirect.*</c>.</summary>
-    public sealed record Error(string Reason, bool Transient) : HttpFetchResult;
+    internal sealed record Error(string Reason, bool Transient) : HttpFetchResult;
 
     /// <summary>
     /// A bot challenge or WAF block on a 200 or 403 (§5.3, <c>http.challenge</c>): transient, the host backs off as on a 429
     /// (<paramref name="RetryAfter"/> when the response named one). Never solved or evaded.
     /// </summary>
-    public sealed record Challenge(TimeSpan? RetryAfter) : HttpFetchResult;
+    internal sealed record Challenge(TimeSpan? RetryAfter) : HttpFetchResult;
 }
 
 /// <summary>

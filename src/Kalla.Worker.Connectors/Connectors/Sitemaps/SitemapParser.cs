@@ -6,13 +6,13 @@ using System.Xml;
 namespace Kalla.Worker.Connectors.Sitemaps;
 
 /// <summary>One <c>&lt;url&gt;</c> or <c>&lt;sitemap&gt;</c> entry: its <c>loc</c> as written and its <c>lastmod</c>, if valid.</summary>
-public sealed record SitemapEntry(string Location, DateTimeOffset? LastModified);
+internal sealed record SitemapEntry(string Location, DateTimeOffset? LastModified);
 
 /// <param name="IsIndex">A <c>sitemapindex</c>: the entries are child sitemaps.</param>
 /// <param name="Entries">At most <see cref="SitemapParser.MaxEntries"/>.</param>
 /// <param name="Truncated">More entries than the limit; the rest were dropped (and counted in the crawl report).</param>
 /// <param name="Error">Why the file was refused (<c>sitemap.*</c>); entries read before the error are kept.</param>
-public sealed record SitemapDocument(bool IsIndex, IReadOnlyList<SitemapEntry> Entries, bool Truncated, string? Error);
+internal sealed record SitemapDocument(bool IsIndex, IReadOnlyList<SitemapEntry> Entries, bool Truncated, string? Error);
 
 /// <summary>
 /// The sitemaps.org protocol (connectors design §5.1): <see cref="XmlReader"/> with DTDs prohibited and no resolver, so
@@ -21,7 +21,7 @@ public sealed record SitemapDocument(bool IsIndex, IReadOnlyList<SitemapEntry> E
 /// mark and white space) is not <c>&lt;</c> is a plain-text sitemap: one URL per line, lines that are not absolute
 /// http(s) URLs skipped, and none at all <c>sitemap.invalid</c>.
 /// </summary>
-public static class SitemapParser
+internal static class SitemapParser
 {
     public const int MaxEntries = 50_000;
     public const long MaxUncompressedBytes = 50L * 1024 * 1024;

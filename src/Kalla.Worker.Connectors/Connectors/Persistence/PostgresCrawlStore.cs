@@ -12,7 +12,7 @@ namespace Kalla.Worker.Connectors.Persistence;
 /// <c>Admitted</c> exactly and never pass <c>MaxPages</c>; the upsert's <c>RunId IS DISTINCT FROM</c> condition makes a
 /// repeated admission (a resumed listing, a link on many pages) a no-op.
 /// </summary>
-public sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierStore, ICrawlRunStore
+internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierStore, ICrawlRunStore
 {
     private const string FrontierColumns = """
         "Classification", "SourceId", "UrlHash", "Url", "Host", "State", "RunId", "Depth", "Leaf", "LastFetchedAt", "LastStatus",

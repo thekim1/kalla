@@ -12,7 +12,7 @@ namespace Kalla.Worker.Connectors.Persistence;
 /// external at 1 req/s, no extra ports), so a database hiccup never widens the egress rules. Host politeness profiles are
 /// clamped to the deployment's ceilings (<c>Crawl:MaxHostRate</c>, <c>Crawl:MaxHostConnections</c>).
 /// </summary>
-public sealed partial class PlatformCrawlSettingsSource(JobDatabase database, IOptions<CrawlOptions> options, TimeProvider time, ILogger<PlatformCrawlSettingsSource> logger)
+internal sealed partial class PlatformCrawlSettingsSource(JobDatabase database, IOptions<CrawlOptions> options, TimeProvider time, ILogger<PlatformCrawlSettingsSource> logger)
     : BackgroundService, IEgressPolicySource, ICrawlPolicySource
 {
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);

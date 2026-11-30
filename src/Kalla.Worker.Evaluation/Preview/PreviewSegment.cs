@@ -26,7 +26,7 @@ namespace Kalla.Worker.Preview;
 /// the attempt's model calls (an <c>embed: true</c> preview's embeddings, counted under the collection with the job's id as
 /// <c>x-fors-run-id</c>, engine design §10.6).
 /// </summary>
-public sealed record PreviewRun(Guid JobId, PipelineRun Pipeline, PreviewCollectionRow Collection, IReadOnlyList<string> Stages, PreviewStore Store, JobUsage Usage)
+internal sealed record PreviewRun(Guid JobId, PipelineRun Pipeline, PreviewCollectionRow Collection, IReadOnlyList<string> Stages, PreviewStore Store, JobUsage Usage)
 {
     /// <summary>The knowledge base the preview's calls are counted under and run as: the payload's collection.</summary>
     public UsageOwner UsageOwner => new(Collection.Id, Collection.Classification, Collection.DepartmentId, Collection.GatewayKeyId);
@@ -37,7 +37,7 @@ public sealed record PreviewRun(Guid JobId, PipelineRun Pipeline, PreviewCollect
 }
 
 /// <summary>One document's fetched content: where its raw bytes are and what the stages read besides them.</summary>
-public sealed record PreviewContent(int Index, string Level, byte[] ContentHash, BlobKey RawKey)
+internal sealed record PreviewContent(int Index, string Level, byte[] ContentHash, BlobKey RawKey)
 {
     public string? MediaType { get; init; }
 
@@ -65,16 +65,16 @@ public sealed record PreviewContent(int Index, string Level, byte[] ContentHash,
 }
 
 /// <summary>The personal-data output of a preview: the counts, the rules that fired, the state the set would get and, with <c>piiSpans</c>, where each match is.</summary>
-public sealed record PreviewPii(PiiCounts Counts, IReadOnlyList<string> TypesFired, string State)
+internal sealed record PreviewPii(PiiCounts Counts, IReadOnlyList<string> TypesFired, string State)
 {
     public IReadOnlyList<PreviewPiiSpan>? Spans { get; init; }
 }
 
 /// <summary>A match in a chunk's <c>Text</c>: offsets and type only, never the value.</summary>
-public sealed record PreviewPiiSpan(int Ordinal, string Type, int Start, int Length);
+internal sealed record PreviewPiiSpan(int Ordinal, string Type, int Start, int Length);
 
 /// <summary>The stage results of one document, in stage order; the stage begun last is the one a failure belongs to.</summary>
-public sealed class PreviewStageLog(IReadOnlyList<string> stages, TimeProvider time)
+internal sealed class PreviewStageLog(IReadOnlyList<string> stages, TimeProvider time)
 {
     private readonly List<PreviewStageResult> _results = [];
     private string? _current;
@@ -150,7 +150,7 @@ public sealed class PreviewStageLog(IReadOnlyList<string> stages, TimeProvider t
 /// page with a URL also gets its extraction with the built-in defaults only, next to the one under the host's site
 /// profile (or the preset its fingerprint selects).
 /// </summary>
-public sealed class PreviewSegment(
+internal sealed class PreviewSegment(
     DetectStage detect,
     HtmlExtractor html,
     IHtmlPresetCatalog presets,
@@ -405,7 +405,7 @@ public sealed class PreviewSegment(
 }
 
 /// <summary>The embedding cache as a preview sees it: lookups only; puts and touches do nothing (engine design §11: no cache writes).</summary>
-public sealed class ReadOnlyEmbeddingCache(IEmbeddingCache inner) : IEmbeddingCache
+internal sealed class ReadOnlyEmbeddingCache(IEmbeddingCache inner) : IEmbeddingCache
 {
     public Task<IReadOnlyDictionary<string, float[]>> GetAsync(string classification, Guid profileId, IReadOnlyCollection<string> textHashes,
         CancellationToken cancellationToken) => inner.GetAsync(classification, profileId, textHashes, cancellationToken);

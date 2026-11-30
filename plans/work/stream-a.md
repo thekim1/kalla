@@ -19,7 +19,7 @@ item's `src/Kalla.Worker*/**` means the worker host and its libraries (not the s
 into a migration by stream b (`src/Kalla.Infrastructure/Persistence/**` is b's): the item names the B item that
 carries it. Show what a crawl or preview changes on the FakeGateway stack with the demo seed before the PR.
 
-### [ ] A-44 The worker split into libraries, one process and one image (#511)
+### [x] A-44 The worker split into libraries, one process and one image (#511) (#1145, #1146, #1148, #1151, #1158, #1167)
 - **Taken** 2026-11-29: the plan is #511's
   [plan comment](https://github.com/thekim1/kalla/issues/511#issuecomment-7261348264), one PR per step, each green
   on its own.

@@ -15,7 +15,7 @@ namespace Kalla.Worker.Preview;
 /// once. A stage's refusal without an attempt (parser or NER busy) requeues the preview, which then reuses the outputs it
 /// already wrote.
 /// </summary>
-public sealed class PreviewJobHandler(StagePreview stagePreview, Preflight preflight, PublishPlan publishPlan, ConfigVersionState config) : IJobHandler
+internal sealed class PreviewJobHandler(StagePreview stagePreview, Preflight preflight, PublishPlan publishPlan, ConfigVersionState config) : IJobHandler
 {
     public const string InvalidPayload = "preview.invalid_payload";
     public const string UnknownKind = "preview.unknown_kind";

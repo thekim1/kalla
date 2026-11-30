@@ -6,7 +6,7 @@ using Kalla.Worker.Processing.Pii;
 namespace Kalla.Worker.Evaluation.Generation;
 
 /// <summary>Why a generated candidate was dropped (logged per chunk, never with text).</summary>
-public static class FilterReasons
+internal static class FilterReasons
 {
     public const string Format = "format";
     public const string Language = "rules.language";
@@ -21,7 +21,7 @@ public static class FilterReasons
 }
 
 /// <summary>The judge's three ratings (1–5) of a candidate (processing design §13.1 filter 3).</summary>
-public sealed record JudgeScores(int Answerable, int Understandable, int Specific);
+internal sealed record JudgeScores(int Answerable, int Understandable, int Specific);
 
 /// <summary>
 /// The filters of processing design §13.1, cheap first: (1) rules: Swedish (the §2 detector), 6–25 words, ends with
@@ -29,7 +29,7 @@ public sealed record JudgeScores(int Answerable, int Understandable, int Specifi
 /// most 0.8 of the question's content words are found verbatim in the chunk; (3) the judge's ratings all ≥ 4;
 /// (4) near-duplicates: cosine ≥ 0.92 to a kept question. Retrieval is never consulted (rule 5).
 /// </summary>
-public sealed class QuestionFilters(PiiPatterns patterns)
+internal sealed class QuestionFilters(PiiPatterns patterns)
 {
     public const int MinWords = 6;
     public const int MaxWords = 25;

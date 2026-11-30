@@ -33,7 +33,7 @@ public sealed record TraversalHistoryEntry(bool Complete, bool Incremental);
 /// others are <c>CrawlRuns.SeedsFailed</c>. Only a complete traversal turns documents not reached into <c>not-seen</c>
 /// candidates; explicit <c>Gone</c> counts in any run.
 /// </summary>
-public static class TraversalCompleteness
+internal static class TraversalCompleteness
 {
     public const string LimitPages = "crawl.limit_pages";
     public const string HostPaused = "crawl.host_paused";

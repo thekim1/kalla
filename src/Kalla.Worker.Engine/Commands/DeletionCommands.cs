@@ -120,7 +120,7 @@ internal static class DeletionRows
 /// <see cref="RunFinalizer"/> recomputes its counters and state from the run items. Everything commits with the job. Result
 /// <see cref="DeletionCommandResult"/>. The admin's audit event 6001 is the admin's.
 /// </summary>
-public sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
 {
     // A document seen by a fetch after the decision was read is not deleted (the LastSeenAt re-check under the row lock).
     private const string SoftDeleteSql = """
@@ -203,7 +203,7 @@ public sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue queue
 /// <see cref="ReleaseHoldHandler"/>), and the run ends <c>degraded</c>, all with the job. Result
 /// <see cref="DeletionCommandResult"/>.
 /// </summary>
-public sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
 {
     private const string HoldSql = """
         UPDATE content."Documents" SET "HeldAt" = $2, "HeldBy" = $3 WHERE "Id" = ANY($1) AND "DeletedAt" IS NULL
@@ -243,7 +243,7 @@ public sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queue,
 /// documents are cleared, with the job; the documents become deletion candidates again at the next reconcile. A source
 /// without holds releases none. Result <see cref="ReleaseHoldResult"/>.
 /// </summary>
-public sealed class ReleaseHoldHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
+internal sealed class ReleaseHoldHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
 {
     public const string SourceUnknown = "source.unknown";
 

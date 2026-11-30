@@ -20,7 +20,7 @@ namespace Kalla.Worker.Engine;
 /// <param name="IdentityKind"><c>url</c> or <c>upload</c>.</param>
 /// <param name="Identity">The listed identity (the frontier URL or <c>upload:&lt;slot&gt;</c>); a fetched page's final URL replaces it.</param>
 /// <param name="FrontierUrlHash">The source's frontier row the fetch completes in its commit (URL lists, crawls), or null.</param>
-public sealed record FetchCase(SourceContext Source, RunRow Run, PipelineRun Pipeline, LeasedJob Job, string IdentityKind, string Identity, byte[]? FrontierUrlHash)
+internal sealed record FetchCase(SourceContext Source, RunRow Run, PipelineRun Pipeline, LeasedJob Job, string IdentityKind, string Identity, byte[]? FrontierUrlHash)
 {
     public string? DisplayName { get; init; }
 
@@ -41,7 +41,7 @@ public sealed record FetchCase(SourceContext Source, RunRow Run, PipelineRun Pip
 }
 
 /// <summary>What <see cref="DocumentIngest.EnsureCurrentAsync"/> did with a document.</summary>
-public enum EnsureOutcome
+internal enum EnsureOutcome
 {
     /// <summary>The live set has the wanted key: nothing written (the caller records <c>unchanged</c>).</summary>
     Current,
@@ -59,7 +59,7 @@ public enum EnsureOutcome
 /// <c>parse</c> for parser-bound documents), the frontier row and the job's completion commit in one fenced transaction;
 /// every other outcome is a run item committed with the job. Run items are written only at a terminal outcome.
 /// </summary>
-public sealed partial class DocumentIngest(
+internal sealed partial class DocumentIngest(
     JobDatabase database,
     IJobQueue queue,
     DocumentStore documents,

@@ -7,7 +7,7 @@ using Kalla.Worker.Connectors.Crawl;
 namespace Kalla.Worker.Connectors.Persistence;
 
 /// <summary><see cref="ISiteProfileReader"/> over <c>content."SiteProfiles"</c> and the applied <c>SiteProfileVersions</c> row.</summary>
-public sealed class PostgresSiteProfileReader(JobDatabase database) : ISiteProfileReader
+internal sealed class PostgresSiteProfileReader(JobDatabase database) : ISiteProfileReader
 {
     private const string AppliedSql = """
         SELECT p."Id", v."Number", p."PresetId", v."Profile"::text

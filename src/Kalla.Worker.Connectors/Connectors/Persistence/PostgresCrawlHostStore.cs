@@ -11,7 +11,7 @@ namespace Kalla.Worker.Connectors.Persistence;
 /// instance shares one budget per host (when it takes no slot, a read of the free time follows); responses are applied
 /// with <see cref="HostBudgetPolicy.Apply"/> under a row lock.
 /// </summary>
-public sealed class PostgresCrawlHostStore(JobDatabase database) : ICrawlHostStore
+internal sealed class PostgresCrawlHostStore(JobDatabase database) : ICrawlHostStore
 {
     private const string Columns = """
         "Host", "Kind", "RequestsPerSecond", "MaxConnections", "NextAllowedAt", "RobotsStatus", "RobotsFetchedAt",

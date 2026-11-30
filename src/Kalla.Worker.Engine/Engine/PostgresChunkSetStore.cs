@@ -15,7 +15,7 @@ namespace Kalla.Worker.Engine;
 /// own write and fenced swap are <see cref="IndexWriter"/>'s; this store's <see cref="SwapAsync"/> is the unfenced
 /// state change those paths need.
 /// </summary>
-public sealed class PostgresChunkSetStore(JobDatabase database) : IChunkSetStore
+internal sealed class PostgresChunkSetStore(JobDatabase database) : IChunkSetStore
 {
     private const string SetColumns = """
         "Id", "DocumentId", "PipelineVersionId", "SiteProfileVersionId", "EmbeddingProfileId", "ContentHash", "Classification", "CollectionId",

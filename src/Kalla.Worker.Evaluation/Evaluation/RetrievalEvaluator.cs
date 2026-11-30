@@ -20,7 +20,7 @@ namespace Kalla.Worker.Evaluation;
 /// <see cref="GatewayReranker"/> (<c>/v1/rerank</c>), both on the <c>gateway-rerank</c> client behind a
 /// <see cref="RerankRouter"/>, with the passages read by <see cref="PostgresHydrator"/> on the same pool.
 /// </summary>
-public sealed class RetrievalEvaluator(
+internal sealed class RetrievalEvaluator(
     NpgsqlDataSource dataSource,
     EvaluationQueryEmbedder embedder,
     IHttpClientFactory clients,
@@ -63,7 +63,7 @@ public sealed class RetrievalEvaluator(
 /// search belongs to an evaluation run: its query embedding (a cache miss of the job's first search of the question) and its
 /// rerank call carry the run's id and are counted in the run's <see cref="UsageSink"/> (processing design §14.7).
 /// </summary>
-public sealed class EvaluationSession : IDisposable
+internal sealed class EvaluationSession : IDisposable
 {
     private readonly ScopeSizeCache _sizes;
     private readonly RetrievalEngine _engine;

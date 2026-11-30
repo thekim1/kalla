@@ -27,7 +27,7 @@ namespace Kalla.Worker.Engine;
 /// bypasses the output cache from <c>fromStage</c> on (default <c>parse</c>; engine design §8, <see cref="StageBypass"/>);
 /// <c>fromStage</c> <c>fetch</c> is refused, since a reprocess never fetches.
 /// </summary>
-public sealed partial class SyncJobHandler(
+internal sealed partial class SyncJobHandler(
     SourceContexts sources,
     RunStore runs,
     UrlListSource urlLists,

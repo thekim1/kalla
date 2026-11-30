@@ -23,7 +23,7 @@ namespace Kalla.Worker.Connectors.Render;
 /// failed or timed-out one drops the connection (<c>render.unavailable</c> for the page, a reconnect for the next), and
 /// the connection and Playwright's Node driver are closed after 60 s without a render.
 /// </summary>
-public sealed partial class PlaywrightRenderer(IOptions<RenderOptions> options, TimeProvider time, ILogger<PlaywrightRenderer> logger) : IRenderer, IAsyncDisposable
+internal sealed partial class PlaywrightRenderer(IOptions<RenderOptions> options, TimeProvider time, ILogger<PlaywrightRenderer> logger) : IRenderer, IAsyncDisposable
 {
     /// <summary>Connecting, creating a context or page, serialising.</summary>
     public static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(15);

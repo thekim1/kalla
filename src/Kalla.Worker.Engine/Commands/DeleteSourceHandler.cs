@@ -18,7 +18,7 @@ namespace Kalla.Worker.Commands;
 /// <see cref="DocumentPurge"/> removes the documents after their grace. Idempotent: a second run finds nothing left.
 /// Refused for a source that is not deleted. Result <see cref="DeleteSourceResult"/>.
 /// </summary>
-public sealed class DeleteSourceHandler(JobDatabase database, IJobQueue queue, RunStore runs, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class DeleteSourceHandler(JobDatabase database, IJobQueue queue, RunStore runs, WorkerIdentity identity, TimeProvider time) : ICommandHandler
 {
     public const string SourceNotFound = "source.not_found";
     public const string SourceNotDeleted = "source.not_deleted";

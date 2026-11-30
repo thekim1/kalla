@@ -1,0 +1,8 @@
+# CA1515 (make public types internal) in the worker libraries (#511): Kalla.Worker.Core, .Processing, .Connectors,
+# .Engine and .Evaluation include this file and take CA1515 out of Directory.Build.props' NoWarn. The rule is off by
+# default and looks only at applications, so it is raised here and pointed at class libraries. A new public type in a
+# library is an error unless another worker project uses it: then it is listed in that library's PublicSurface.cs.
+is_global = true
+
+dotnet_diagnostic.CA1515.severity = warning
+dotnet_code_quality.CA1515.output_kind = DynamicallyLinkedLibrary

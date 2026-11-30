@@ -32,7 +32,7 @@ namespace Kalla.Worker.Preview;
 /// <c>Result</c>. With <c>basePreviewJobId</c> the earlier preview's raw content and stage outputs are reused, so only the
 /// stages whose key changed run.
 /// </summary>
-public sealed partial class StagePreview(
+internal sealed partial class StagePreview(
     PreviewConfig config,
     SourceContexts sources,
     DocumentStore documents,

@@ -112,7 +112,7 @@ public static class LanguageDetector
 /// Text decoding for the worker-side parsers (processing design §3.7, parser design §3): a BOM wins, then strict UTF-8,
 /// then Windows-1252.
 /// </summary>
-public static class TextDecoding
+internal static class TextDecoding
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 

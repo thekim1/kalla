@@ -63,7 +63,7 @@ public sealed class Bgem3TokenCounter : ITokenCounter
 }
 
 /// <summary>Cuts at word boundaries by token count, with any <see cref="ITokenCounter"/> (processing design §6.2 rules 2–3).</summary>
-public static class TokenCuts
+internal static class TokenCuts
 {
     /// <summary>
     /// How far a sum of separately counted whitespace-separated parts may fall short of the exact count of the joined

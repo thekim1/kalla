@@ -18,7 +18,7 @@ public sealed record ChunkOptions(int ChunkTokens = 400, int OverlapPercent = 15
 }
 
 /// <summary>The embedded string (processing design §6.5): <c>prefix + "\n\n" + Text</c>, NFC; the body alone without a prefix.</summary>
-public static class ChunkText
+internal static class ChunkText
 {
     public const string PathSeparator = " › ";
 

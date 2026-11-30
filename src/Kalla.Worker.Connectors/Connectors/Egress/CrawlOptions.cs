@@ -64,7 +64,7 @@ public sealed class CrawlOptions
 }
 
 /// <summary>Every entry of <see cref="CrawlOptions.AllowedPrivateRanges"/> must be a CIDR, a typo fails at start, not open; the batch is bounded.</summary>
-public sealed class CrawlOptionsValidator : IValidateOptions<CrawlOptions>
+internal sealed class CrawlOptionsValidator : IValidateOptions<CrawlOptions>
 {
     public const int MaxFetchBatchPerHost = 100;
 

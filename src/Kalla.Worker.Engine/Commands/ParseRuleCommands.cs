@@ -203,7 +203,7 @@ internal static class ParseRuleFollowUp
 /// its audit entry (the new revision) and the reprocess syncs of the old and the new scope (<see cref="ParseRuleFollowUp"/>)
 /// commit with the job; an edit that changes nothing writes nothing. Result <see cref="ParseRuleCommandResult"/>.
 /// </summary>
-public sealed class EditParseRuleHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class EditParseRuleHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
 {
     public const string ConcurrentCreate = "parse_rule.concurrent_create";
 
@@ -283,7 +283,7 @@ public sealed class EditParseRuleHandler(JobDatabase database, IJobQueue queue, 
 /// (<see cref="ParseRuleFollowUp"/>) commit with the job. A rule that is disabled already is the result as it is, with nothing
 /// written. An unknown, built-in or other-level row is refused. Result <see cref="ParseRuleCommandResult"/>.
 /// </summary>
-public sealed class DisableParseRuleHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class DisableParseRuleHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
 {
     private const string DisableSql = $"""
         UPDATE content."ParseProfiles" SET "State" = '{ParseProfileStates.Disabled}' WHERE "Id" = $1

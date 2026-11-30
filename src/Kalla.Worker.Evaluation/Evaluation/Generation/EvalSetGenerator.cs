@@ -27,7 +27,7 @@ namespace Kalla.Worker.Evaluation.Generation;
 /// <c>x-fors-run-id</c>, runs as the collection's gateway key and is counted under the collection; the round's commit adds them
 /// to <c>CollectionDailyUsage</c> (engine design §7.7, §10.6).
 /// </summary>
-public sealed partial class EvalSetGenerator(EvalSetStore store, EvalModelClient models, EmbeddingClient embeddings, IEmbeddingProfileStore profiles,
+internal sealed partial class EvalSetGenerator(EvalSetStore store, EvalModelClient models, EmbeddingClient embeddings, IEmbeddingProfileStore profiles,
     QuestionFilters filters, ITokenCounter tokens, ILogger<EvalSetGenerator> logger) : IEvalSetHandler
 {
     public const string InvalidPayload = "eval.invalid_payload";
