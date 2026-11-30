@@ -1,0 +1,83 @@
+[
+  {
+    "tool": "list_fee_types",
+    "arguments": {},
+    "structured": {
+      "fee_types": [
+        {
+          "id": "bygglov-tillbyggnad-enbostadshus",
+          "name": "Bygglov, tillbyggnad av en- eller tvåbostadshus",
+          "unit": "m2",
+          "valid_from": "2026-01-01",
+          "options": [
+            { "id": "startbesked", "name": "Startbesked och slutbesked" },
+            { "id": "utstakning", "name": "Utstakning" }
+          ],
+          "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.umea.se/bygga/avgifter" },
+          "sample_data": true
+        }
+      ]
+    }
+  },
+  {
+    "tool": "list_fee_types",
+    "arguments": { "area": "plan-och-bygg" },
+    "structured": { "fee_types": [ { "id": "bygglov-tillbyggnad-enbostadshus" } ] }
+  },
+  {
+    "tool": "list_fee_types",
+    "arguments": { "area": "miljo-och-halsa" },
+    "structured": { "fee_types": [] }
+  },
+  {
+    "tool": "calculate_fee",
+    "arguments": { "fee_type": "bygglov-tillbyggnad-enbostadshus", "quantity": 25, "options": [ "startbesked" ] },
+    "structured": {
+      "fee_type": "bygglov-tillbyggnad-enbostadshus",
+      "name": "Bygglov, tillbyggnad av en- eller tvåbostadshus",
+      "valid_from": "2026-01-01",
+      "lines": [
+        { "description": "Bygglov, tillbyggnad av en- eller tvåbostadshus (15–50 m²)", "amount": 9800 },
+        { "description": "Startbesked och slutbesked", "amount": 4400 }
+      ],
+      "total": 14200,
+      "currency": "SEK",
+      "vat_included": false,
+      "source": { "title": "Plan- och bygglovstaxa (exempel)", "url": "https://www.umea.se/bygga/avgifter" },
+      "sample_data": true
+    }
+  },
+  {
+    "tool": "calculate_fee",
+    "arguments": { "fee_type": "bygglov-tillbyggnad-enbostadshus", "quantity": 15 },
+    "structured": { "lines": [ { "amount": 9800 } ], "total": 9800 }
+  },
+  {
+    "tool": "calculate_fee",
+    "arguments": { "fee_type": "bygglov-tillbyggnad-enbostadshus", "quantity": 14.5, "options": [ "startbesked", "utstakning" ] },
+    "structured": { "lines": [ { "amount": 6500 }, { "amount": 4400 }, { "amount": 3100 } ], "total": 14000 }
+  },
+  {
+    "tool": "calculate_fee",
+    "arguments": { "fee_type": "bygglov-tillbyggnad-enbostadshus", "quantity": 500 },
+    "structured": { "lines": [ { "amount": 14200 } ], "total": 14200 }
+  },
+  {
+    "tool": "calculate_fee",
+    "arguments": { "fee_type": "bygglov-tillbyggnad-enbostadshus", "quantity": 501 },
+    "isError": true,
+    "text": "Uppgiften ligger utanför taxans intervall (1–500 m²)."
+  },
+  {
+    "tool": "calculate_fee",
+    "arguments": { "fee_type": "parkeringstillstand", "quantity": 1 },
+    "isError": true,
+    "text": "Okänd avgiftstyp."
+  },
+  {
+    "tool": "calculate_fee",
+    "arguments": { "fee_type": "bygglov-tillbyggnad-enbostadshus", "quantity": 25, "options": [ "rivning" ] },
+    "isError": true,
+    "text": "Okänt tillval för avgiftstypen."
+  }
+]

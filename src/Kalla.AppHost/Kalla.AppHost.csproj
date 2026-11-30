@@ -22,6 +22,7 @@
     <ProjectReference Include="..\Kalla.AdminApi\Kalla.AdminApi.csproj" />
     <ProjectReference Include="..\Kalla.Api\Kalla.Api.csproj" />
     <ProjectReference Include="..\Kalla.FakeGateway\Kalla.FakeGateway.csproj" />
+    <ProjectReference Include="..\Kalla.Mcp.Kommun\Kalla.Mcp.Kommun.csproj" />
     <ProjectReference Include="..\Kalla.MigrationService\Kalla.MigrationService.csproj" />
     <ProjectReference Include="..\Kalla.Worker\Kalla.Worker.csproj" />
   </ItemGroup>
