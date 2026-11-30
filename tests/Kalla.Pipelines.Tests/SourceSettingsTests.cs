@@ -37,6 +37,8 @@ public sealed class SourceSettingsTests
     [InlineData(SourceTypes.Upload, """{"maxFileSizeMb":51}""")]
     [InlineData(SourceTypes.Crawl, """{"startUrls":["https://www.umea.se/"],"piiMode":"block"}""")]
     [InlineData(SourceTypes.UrlList, """{"urls":["https://www.umea.se/"],"piiMode":"Report"}""")]
+    [InlineData(SourceTypes.Crawl, """{"startUrls":["https://www.umea.se/"],"fetchMode":"chrome"}""")]
+    [InlineData(SourceTypes.Crawl, """{"startUrls":["https://www.umea.se/"],"readySelector":""}""")]
     public void Invalid_settings_fail_the_schema(string sourceType, string json) =>
         ContractSchemas.Validator(SourceSettings.SettingsType(sourceType)).Validate(Repository.Json(json)).ShouldNotBeEmpty();
 
@@ -106,12 +108,6 @@ public sealed class SourceSettingsTests
         ContractSchemas.Validator(SourceSettings.SettingsType(sourceType)).Validate(after).ShouldBeEmpty();
         (SourceSettings.Hashes(sourceType, Repository.Json(json)).Fetch != SourceSettings.Hashes(sourceType, after).Fetch).ShouldBe(moves);
     }
-
-    [Theory]
-    [InlineData("""{"startUrls":["https://www.umea.se/"],"fetchMode":"chrome"}""")]
-    [InlineData("""{"startUrls":["https://www.umea.se/"],"readySelector":""}""")]
-    public void Invalid_fetch_settings_fail_the_schema(string json) =>
-        ContractSchemas.Validator(typeof(CrawlSettings)).Validate(Repository.Json(json)).ShouldNotBeEmpty();
 
     [Fact]
     public void An_omitted_member_hashes_as_its_default()
