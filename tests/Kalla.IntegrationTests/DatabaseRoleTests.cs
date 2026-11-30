@@ -98,7 +98,7 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
     private static readonly string[] IngestionContentTables =
     [
         "KeywordStatistics", // kept by the worker (knowledge design §6.2, #499)
-        "NodeManifest", "WorkerNodeSupport", "CrawlHosts", "SiteProfiles", "SiteProfileVersions", "CrawlFrontier", "CrawlRuns",
+        "NodeManifest", "WorkerNodeSupport", "CrawlHosts", "SiteProfiles", "SiteProfileVersions", "CrawlFrontier", "CrawlClaims", "CrawlRuns",
         "ConnectorCheckpoints", "Uploads", "DeletionProposals", "QuarantinedFiles", "Documents", "NodeOutputs", "ChunkSets",
         "Chunks", "EmbeddingCache", "Runs", "ParseObservations", "ParseProfiles", "BlobTombstones",
     ];
@@ -131,7 +131,7 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         await Sql.ShouldBeDeniedAsync(api, """SELECT "PiiClearedBy" FROM content."Documents" """);
         await Sql.ShouldBeDeniedAsync(api, """UPDATE content."Documents" SET "Title" = 'x' """);
         // The api never reads pipelines, connector state, uploads or the crawl frontier.
-        foreach (var table in new[] { "config.\"Pipelines\"", "config.\"PipelineVersions\"", "content.\"Uploads\"", "content.\"CrawlFrontier\"", "content.\"Runs\"" })
+        foreach (var table in new[] { "config.\"Pipelines\"", "config.\"PipelineVersions\"", "content.\"Uploads\"", "content.\"CrawlFrontier\"", "content.\"CrawlClaims\"", "content.\"Runs\"" })
         {
             await Sql.ShouldBeDeniedAsync(api, $"SELECT count(*) FROM {table}");
         }

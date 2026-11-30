@@ -2107,12 +2107,12 @@ configs:
       GRANT INSERT ON content."Jobs" TO kalla_admin;
       -- Ingestion content (data-model §1.2, §2.2): the worker writes it all, the admin reads it all (incl. the test panel).
       GRANT SELECT, INSERT, UPDATE, DELETE ON content."NodeManifest", content."WorkerNodeSupport", content."CrawlHosts",
-        content."SiteProfiles", content."SiteProfileVersions", content."CrawlFrontier", content."CrawlRuns",
+        content."SiteProfiles", content."SiteProfileVersions", content."CrawlFrontier", content."CrawlClaims", content."CrawlRuns",
         content."ConnectorCheckpoints", content."Uploads", content."DeletionProposals", content."QuarantinedFiles",
         content."Documents", content."NodeOutputs", content."ChunkSets", content."Chunks", content."EmbeddingCache",
         content."Runs", content."ParseObservations", content."ParseProfiles", content."BlobTombstones" TO kalla_worker;
       GRANT SELECT ON content."NodeManifest", content."WorkerNodeSupport", content."CrawlHosts", content."SiteProfiles",
-        content."SiteProfileVersions", content."CrawlFrontier", content."CrawlRuns", content."ConnectorCheckpoints",
+        content."SiteProfileVersions", content."CrawlFrontier", content."CrawlClaims", content."CrawlRuns", content."ConnectorCheckpoints",
         content."Uploads", content."DeletionProposals", content."QuarantinedFiles", content."Documents", content."NodeOutputs",
         content."ChunkSets", content."Chunks", content."EmbeddingCache", content."Runs", content."ParseObservations",
         content."ParseProfiles", content."BlobTombstones" TO kalla_admin;

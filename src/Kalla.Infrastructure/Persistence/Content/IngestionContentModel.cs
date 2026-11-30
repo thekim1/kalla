@@ -97,6 +97,23 @@ internal static class IngestionContentModel
             e.HasIndex(x => new { x.Host, x.NextFetchAt }).HasFilter("\"State\" = 'pending'");
         });
 
+        modelBuilder.Entity<CrawlClaim>(e =>
+        {
+            // The shared frontier's per-source claims (connectors design §6.1, §6.2; B-100). No foreign key to the
+            // frontier: A-50 re-keys CrawlFrontier to (Classification, UrlHash), and config rows are referenced by id.
+            e.ToTable("CrawlClaims", ContentSchema, t =>
+            {
+                ClassificationCheck(t, "CrawlClaims");
+                t.HasCheckConstraint("CK_CrawlClaims_Depth", "\"Depth\" >= 0");
+            });
+            e.HasKey(x => new { x.Classification, x.UrlHash, x.SourceId });
+            e.Property(x => x.Classification).HasMaxLength(20);
+            e.Property(x => x.Listed).HasDefaultValue(false);
+            e.Property(x => x.RemovalCheck).HasDefaultValue(false);
+            e.Property(x => x.ClaimedAt).HasDefaultValueSql("now()");
+            e.HasIndex(x => x.RunId);
+        });
+
         modelBuilder.Entity<CrawlRun>(e =>
         {
             e.ToTable("CrawlRuns", ContentSchema, t => ClassificationCheck(t, "CrawlRuns"));

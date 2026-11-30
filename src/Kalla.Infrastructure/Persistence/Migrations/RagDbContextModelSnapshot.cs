@@ -1506,6 +1506,54 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kalla.Domain.Entities.CrawlClaim", b =>
+                {
+                    b.Property<string>("Classification")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<byte[]>("UrlHash")
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ClaimedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<short>("Depth")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool>("Leaf")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Listed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("RemovalCheck")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Classification", "UrlHash", "SourceId");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("CrawlClaims", "content", t =>
+                        {
+                            t.HasCheckConstraint("CK_CrawlClaims_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
+
+                            t.HasCheckConstraint("CK_CrawlClaims_Depth", "\"Depth\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Kalla.Domain.Entities.CrawlFrontierEntry", b =>
                 {
                     b.Property<string>("Classification")
