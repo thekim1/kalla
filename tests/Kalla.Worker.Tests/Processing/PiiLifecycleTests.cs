@@ -5,7 +5,6 @@ using Kalla.Domain;
 using Kalla.Infrastructure.Security;
 using Kalla.Pipelines.Processing;
 using Kalla.Pipelines.Sources;
-using Kalla.TestKit;
 using Kalla.Worker.Processing;
 using Kalla.Worker.Processing.Persistence;
 using Kalla.Worker.Processing.Pii;

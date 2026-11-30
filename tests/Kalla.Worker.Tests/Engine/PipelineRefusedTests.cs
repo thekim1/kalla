@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Security;
 using Kalla.Pipelines.Definitions;
-using Kalla.TestKit;
 using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Engine;

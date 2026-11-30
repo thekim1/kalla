@@ -4,7 +4,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
-using Kalla.TestKit;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Malware;
 

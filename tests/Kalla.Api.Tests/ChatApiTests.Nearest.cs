@@ -5,7 +5,6 @@ using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
-using Kalla.TestKit;
 
 namespace Kalla.Api.Tests;
 

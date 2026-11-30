@@ -9,7 +9,6 @@ using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.Logging.Testing;
 using Kalla.Answering.Chat;
 using Kalla.Infrastructure.Gateway;
-using Kalla.TestKit;
 
 namespace Kalla.Api.Tests;
 

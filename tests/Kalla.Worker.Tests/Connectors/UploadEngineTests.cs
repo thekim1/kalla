@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Pipelines.Jobs;
-using Kalla.TestKit;
 using Kalla.Worker.Connectors.Malware;
 using Kalla.Worker.Connectors.Uploads;
 using Kalla.Worker.Processing.Persistence;
