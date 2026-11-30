@@ -16,7 +16,7 @@ namespace Kalla.Worker.Evaluation;
 /// made <c>stale</c> by a run because an expected document was gone. No expected documents means the expected outcome is
 /// "not found" (weakness review §2).
 /// </summary>
-public sealed record EvaluationQuestionRow(Guid Id, EvaluationLayer Layer, string Question, IReadOnlyList<Guid> ExpectedDocumentIds)
+internal sealed record EvaluationQuestionRow(Guid Id, EvaluationLayer Layer, string Question, IReadOnlyList<Guid> ExpectedDocumentIds)
 {
     public bool Answerable => ExpectedDocumentIds.Count > 0;
 
@@ -34,7 +34,7 @@ public sealed record EvaluationQuestionRow(Guid Id, EvaluationLayer Layer, strin
 /// worker's credential key). <see cref="Questions"/> are the questions the run searches; <see cref="Gone"/> are those whose
 /// expected document is gone, left out of every run and counted as <c>documentGone</c> (processing design §13.3).
 /// </summary>
-public sealed record EvaluationTarget(
+internal sealed record EvaluationTarget(
     Guid CollectionId,
     string Classification,
     Guid DepartmentId,
@@ -67,17 +67,17 @@ public sealed record EvaluationTarget(
 }
 
 /// <summary>A finished earlier run to compare with: its id and, per answerable question, the rank it found (null: not found).</summary>
-public sealed record ComparedRun(Guid Id, IReadOnlyDictionary<Guid, int?> Ranks);
+internal sealed record ComparedRun(Guid Id, IReadOnlyDictionary<Guid, int?> Ranks);
 
 /// <summary>One <c>EvaluationRuns</c> row with its <c>EvaluationResults</c> rows, written together.</summary>
-public sealed record EvaluationRunRecord(EvaluationRun Run, IReadOnlyList<EvaluationResult> Results);
+internal sealed record EvaluationRunRecord(EvaluationRun Run, IReadOnlyList<EvaluationResult> Results);
 
 /// <summary>
 /// The evaluation tables as the <c>eval</c> class reads and writes them (data-model §2.2, schema part 2 of PR #93): the
 /// collection, its settings and profile, the set's questions, earlier runs, and the runs a job writes in the same
 /// transaction as its completion (engine design §7.6), so a retried job never leaves half a run.
 /// </summary>
-public sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileStore profiles)
+internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileStore profiles)
 {
     private const string CollectionSql = """
         SELECT c."Classification", c."DepartmentId", c."PublishedAt", c."EmbeddingProfileId", c."RetrievalSettings"::text,

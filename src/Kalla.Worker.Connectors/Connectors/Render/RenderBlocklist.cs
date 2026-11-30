@@ -7,7 +7,7 @@ namespace Kalla.Worker.Connectors.Render;
 /// widgets, which add requests and no content, plus <c>Render:BlockedHosts</c>. A host matches itself and its
 /// subdomains. Their requests are answered with an empty 204.
 /// </summary>
-public sealed class RenderBlocklist(IOptions<RenderOptions> options)
+internal sealed class RenderBlocklist(IOptions<RenderOptions> options)
 {
     /// <summary>The built-in list.</summary>
     public static IReadOnlyList<string> BuiltIn { get; } =

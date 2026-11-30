@@ -9,7 +9,7 @@ namespace Kalla.Worker.Processing.Parse;
 /// Runs are listed in page order (a strategy may appear twice); pages are compressed to ranges; a string over the limit
 /// is cut and ends with <c>…</c>.
 /// </summary>
-public static class StrategyString
+internal static class StrategyString
 {
     public const int MaxLength = 500;
 

@@ -26,7 +26,7 @@ public sealed class ClamAvContainer : IAsyncLifetime
 
     public void RequireImage() => Assert.SkipWhen(Image is null, $"{ImageVariable} is not set (CI's backend job sets it).");
 
-    public ClamAvScanner Scanner(TimeProvider? time = null) =>
+    internal ClamAvScanner Scanner(TimeProvider? time = null) =>
         new(Options.Create(new ClamAvOptions { Host = _container!.Hostname, Port = _container.GetMappedPublicPort(Port) }),
             time ?? TimeProvider.System, ConnectorTestKit.Metrics());
 

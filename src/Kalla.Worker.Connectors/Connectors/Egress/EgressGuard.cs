@@ -18,7 +18,7 @@ public enum EgressPurpose
 }
 
 /// <summary>The guard's verdict on a URL or an address; <see cref="Reason"/> and <see cref="AddressClass"/> are 5101's attributes.</summary>
-public sealed record EgressDecision(string? Reason, string? AddressClass)
+internal sealed record EgressDecision(string? Reason, string? AddressClass)
 {
     public static EgressDecision Allowed { get; } = new(null, null);
 
@@ -26,7 +26,7 @@ public sealed record EgressDecision(string? Reason, string? AddressClass)
 }
 
 /// <summary>A refused destination: the fetch ends <c>blocked</c> with reason <c>egress.&lt;Reason&gt;</c>.</summary>
-public sealed class EgressBlockedException : Exception
+internal sealed class EgressBlockedException : Exception
 {
     public EgressBlockedException(EgressDecision decision)
         : base($"Egress refused: {decision.Reason} ({decision.AddressClass ?? "-"}).")
@@ -67,13 +67,13 @@ internal sealed class SystemDnsResolver : IDnsResolver
 /// The run-time part of the guard's rules (<c>Settings.Crawl</c>: <c>AllowedPorts</c> beyond 80 and 443, hosts blocked by a
 /// platform admin). Read through <see cref="IEgressPolicySource"/>.
 /// </summary>
-public sealed record EgressPolicy(IReadOnlySet<int> AllowedPorts, IReadOnlySet<string> BlockedHosts)
+internal sealed record EgressPolicy(IReadOnlySet<int> AllowedPorts, IReadOnlySet<string> BlockedHosts)
 {
     public static EgressPolicy Default { get; } = new(new HashSet<int>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 }
 
 /// <summary>Where the guard reads <see cref="EgressPolicy"/> (<c>Settings.Crawl</c>, <c>PlatformCrawlSettingsSource</c>).</summary>
-public interface IEgressPolicySource
+internal interface IEgressPolicySource
 {
     EgressPolicy Current { get; }
 }

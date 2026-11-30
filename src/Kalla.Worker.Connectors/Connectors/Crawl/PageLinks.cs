@@ -91,7 +91,7 @@ public sealed record PageLinks(IReadOnlyList<string> Links, bool NoIndex, bool N
 /// <c>X-Robots-Tag</c> for <c>robots</c> or our product token (also the token-prefixed header form). <c>rel="nofollow"</c>
 /// on single links is ignored. Runs before noise normalisation, which rewrites link targets.
 /// </summary>
-public static class LinkExtractor
+internal static class LinkExtractor
 {
     public const int MaxLinks = 5000;
 

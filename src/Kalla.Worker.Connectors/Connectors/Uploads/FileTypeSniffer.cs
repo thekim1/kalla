@@ -6,7 +6,7 @@ using Kalla.Worker.Connectors.Http;
 namespace Kalla.Worker.Connectors.Uploads;
 
 /// <summary>What a file is by its bytes (connectors design §9.2).</summary>
-public enum FileClass
+internal enum FileClass
 {
     /// <summary>An allowed P1 type.</summary>
     Allowed,
@@ -26,7 +26,7 @@ public enum FileClass
 
 /// <param name="MediaType">The sniffed media type, or null when unknown.</param>
 /// <param name="Class">Whether P1 accepts it.</param>
-public sealed record SniffedType(string? MediaType, FileClass Class);
+internal sealed record SniffedType(string? MediaType, FileClass Class);
 
 /// <summary>
 /// Type sniffing by magic bytes (connectors design §9.2): PDF, PNG, JPEG, TIFF; ZIP containers by their
@@ -35,7 +35,7 @@ public sealed record SniffedType(string? MediaType, FileClass Class);
 /// RTF and e-mail headers deferred; other archives and executables refused; text by a UTF-8 heuristic, HTML by its
 /// opening tag, Markdown and CSV by extension. Reads at most the container's index and two small entries.
 /// </summary>
-public static class FileTypeSniffer
+internal static class FileTypeSniffer
 {
     public const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     public const string Pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -277,14 +277,14 @@ public static class FileTypeSniffer
 /// <param name="MediaType">The sniffed type (it wins over the declared one).</param>
 /// <param name="Reason">Why not: <c>upload.format_deferred</c>, <c>upload.macro_enabled</c>, <c>upload.archive</c>, <c>upload.type_unknown</c>, <c>upload.type_mismatch</c>.</param>
 /// <param name="DeclaredDiffers">The declared type or the extension names another type (a fact on the run item).</param>
-public sealed record TypeVerdict(bool Allowed, string? MediaType, string? Reason, bool DeclaredDiffers);
+internal sealed record TypeVerdict(bool Allowed, string? MediaType, string? Reason, bool DeclaredDiffers);
 
 /// <summary>
 /// The type check of an upload (connectors design §9.2): the sniffed type wins; a declared allowed type (by the browser's
 /// type or the extension) whose sniffed type is not allowed is <c>upload.type_mismatch</c>; otherwise a refused file gets
 /// its class's reason.
 /// </summary>
-public static class UploadTypeCheck
+internal static class UploadTypeCheck
 {
     public const string FormatDeferred = "upload.format_deferred";
     public const string MacroEnabled = "upload.macro_enabled";

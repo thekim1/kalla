@@ -14,7 +14,7 @@ namespace Kalla.Worker.Processing.Text;
 /// (headings <c>level_source: markdown</c>, lists with depth, pipe tables, fenced code); plain text as paragraphs split
 /// on blank lines.
 /// </summary>
-public static partial class PlainTextParser
+internal static partial class PlainTextParser
 {
     public const int Version = 1;
 
@@ -205,7 +205,7 @@ public static partial class PlainTextParser
 /// 50 lines; the first row is the header when every value is non-numeric and distinct; one table block; at most
 /// <see cref="MaxCells"/> cells (parser design §7.4).
 /// </summary>
-public static class CsvTableParser
+internal static class CsvTableParser
 {
     public const int Version = 1;
     public const int MaxCells = 200_000;

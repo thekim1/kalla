@@ -24,14 +24,14 @@ namespace Kalla.Worker.Engine;
 /// <param name="Candidates">The deletion candidates.</param>
 /// <param name="EmptyListing">The traversal was complete and reached no document.</param>
 /// <param name="Report">The crawl report's sections, a JSON object merged into <c>Runs.Report</c> in the reconcile commit.</param>
-public sealed record CrawlReconcile(TraversalVerdict Verdict, IReadOnlyList<DeletionCandidate> Candidates, bool EmptyListing, string Report);
+internal sealed record CrawlReconcile(TraversalVerdict Verdict, IReadOnlyList<DeletionCandidate> Candidates, bool EmptyListing, string Report);
 
 /// <summary>
 /// The crawl report's renderer counts (connectors design §8.6): pages rendered (every ready render whose content was stored,
 /// with or without main text), of those the pages whose main text was empty (<c>parse.empty</c>, e.g. ready before the
 /// content loaded), render failures, and of those the pages kept from their last good content.
 /// </summary>
-public sealed record RenderSection(int Rendered, int Empty, int Failures, int KeptFromLastGood);
+internal sealed record RenderSection(int Rendered, int Empty, int Failures, int KeptFromLastGood);
 
 /// <summary>
 /// The engine's part of a <c>crawl</c> source (connectors design §5, §6.0; engine design §9.2). Listing: the run's mode
@@ -44,7 +44,7 @@ public sealed record RenderSection(int Rendered, int Empty, int Failures, int Ke
 /// window's) releases again what lost its job; when nothing can move any more (the rows of hosts the run ended, §6.4) the
 /// run goes on to its reconcile. Reconcile: completeness, deletion candidates and the crawl report's sections.
 /// </summary>
-public sealed class CrawlSourceRunner(
+internal sealed class CrawlSourceRunner(
     CrawlConnector connector,
     CrawlTraversal traversal,
     FetchTopUp topUp,

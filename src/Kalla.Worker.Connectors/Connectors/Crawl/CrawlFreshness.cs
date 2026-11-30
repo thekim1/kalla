@@ -158,10 +158,10 @@ public static class CrawlReportSections
 }
 
 /// <summary>One fetch of a sampled URL: its noise-normalised content hash (§12.2) and the sitemap <c>lastmod</c> it had then.</summary>
-public sealed record LastmodObservation(string ContentHash, DateTimeOffset? Lastmod, DateTimeOffset FetchedAt);
+internal sealed record LastmodObservation(string ContentHash, DateTimeOffset? Lastmod, DateTimeOffset FetchedAt);
 
 /// <summary>A sampled URL's first and second fetch.</summary>
-public sealed record LastmodSamplePair(string Url, LastmodObservation First, LastmodObservation Second);
+internal sealed record LastmodSamplePair(string Url, LastmodObservation First, LastmodObservation Second);
 
 /// <param name="Passed">At most 2 % of the compared URLs changed their content without a newer <c>lastmod</c>.</param>
 /// <param name="Compared">Pairs fetched at least 7 days apart.</param>
@@ -169,7 +169,7 @@ public sealed record LastmodSamplePair(string Url, LastmodObservation First, Las
 /// <param name="ChangedWithoutNewerLastmod">Changed URLs whose <c>lastmod</c> did not move forward.</param>
 /// <param name="Examples">Up to 10 of those URLs (for the recorded result, admin only).</param>
 /// <param name="Refusal">Why the sample cannot pass whatever its share: <c>sample.too_small</c>.</param>
-public sealed record LastmodSampleResult(bool Passed, int Compared, int Changed, int ChangedWithoutNewerLastmod, IReadOnlyList<string> Examples, string? Refusal)
+internal sealed record LastmodSampleResult(bool Passed, int Compared, int Changed, int ChangedWithoutNewerLastmod, IReadOnlyList<string> Examples, string? Refusal)
 {
     public double Share => Compared == 0 ? 0 : (double)ChangedWithoutNewerLastmod / Compared;
 }
@@ -181,7 +181,7 @@ public sealed record LastmodSampleResult(bool Passed, int Compared, int Changed,
 /// then is <c>lastmodReliable</c> proposed for the host, as an <c>edit-site-profile</c> command (P1: a platform admin
 /// applies it by hand from the recorded result).
 /// </summary>
-public static class LastmodSample
+internal static class LastmodSample
 {
     public const int Size = 500;
     public const int MaxChangedPercent = 2;

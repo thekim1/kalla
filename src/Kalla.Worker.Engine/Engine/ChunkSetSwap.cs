@@ -24,7 +24,7 @@ namespace Kalla.Worker.Engine;
 /// A new set of at most <see cref="IndexWriter.BatchSize"/> chunks not written yet: the swap inserts it (engine design §14
 /// rule 2a, #501). Null for a set already in the table (written invisible, or a kept one).
 /// </param>
-public sealed record SwapRequest(SourceContext Source, DocumentRow Document, Guid ExecutionId, byte[] ContentHash, Guid PipelineVersionId, Guid RunId,
+internal sealed record SwapRequest(SourceContext Source, DocumentRow Document, Guid ExecutionId, byte[] ContentHash, Guid PipelineVersionId, Guid RunId,
     ChunkSetRecord Set, ChunkSetRow? Live, bool SwappedBack, LeasedJob? Job, SetWrite? Write = null)
 {
     /// <summary>
@@ -35,10 +35,10 @@ public sealed record SwapRequest(SourceContext Source, DocumentRow Document, Gui
 }
 
 /// <summary>The chunks of a set the swap inserts (rule 2a) and the profile they were embedded with (the profile guard).</summary>
-public sealed record SetWrite(IReadOnlyList<ChunkRecord> Chunks, EmbeddingProfileRecord EmbeddedWith);
+internal sealed record SetWrite(IReadOnlyList<ChunkRecord> Chunks, EmbeddingProfileRecord EmbeddedWith);
 
 /// <summary>What <see cref="ChunkSetSwap.SwapAsync"/> did.</summary>
-public enum SwapResult
+internal enum SwapResult
 {
     /// <summary>Committed: the set is <c>live</c> or <c>held</c>, the previous one <c>superseded</c>.</summary>
     Swapped,
@@ -63,7 +63,7 @@ public enum SwapResult
 /// the run item and the job's completion, then the job's model calls (<see cref="SwapRequest.Usage"/>). Live answers see the old
 /// set until this commit and the new one after it.
 /// </summary>
-public sealed partial class ChunkSetSwap(
+internal sealed partial class ChunkSetSwap(
     EngineSettings settings,
     IChunkSetStore chunkSets,
     IndexWriter index,

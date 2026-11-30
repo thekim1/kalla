@@ -7,7 +7,7 @@ using Kalla.Worker.Processing.Persistence;
 namespace Kalla.Worker.Processing.Embedding;
 
 /// <summary>The embed stage's fixed limits (processing design §11).</summary>
-public static class EmbedLimits
+internal static class EmbedLimits
 {
     public const int MaxInputs = 64;
     public const double CanaryMinCosine = EmbeddingCanaryThreshold.MinCosine;
@@ -40,7 +40,7 @@ public static class EmbeddingCanary
 }
 
 /// <summary>Unhealthy while an active profile's last canary check failed; one read of the profile rows, no gateway call.</summary>
-public sealed class EmbeddingCanaryHealth(IEmbeddingProfileStore profiles) : IHealthCheck
+internal sealed class EmbeddingCanaryHealth(IEmbeddingProfileStore profiles) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {

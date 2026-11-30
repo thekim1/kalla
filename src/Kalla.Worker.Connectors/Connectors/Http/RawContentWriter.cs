@@ -11,7 +11,7 @@ using Kalla.Worker.Connectors.Urls;
 namespace Kalla.Worker.Connectors.Http;
 
 /// <summary>What storing a fetched body produced; <paramref name="Links"/> only when links were asked for.</summary>
-public sealed record StoredContent(FetchOutcome Outcome, PageLinks? Links);
+internal sealed record StoredContent(FetchOutcome Outcome, PageLinks? Links);
 
 /// <summary>
 /// The store step of <see cref="PageFetcher"/>, which every HTTP connector shares (connectors design §11, §12): files are
@@ -23,7 +23,7 @@ public sealed record StoredContent(FetchOutcome Outcome, PageLinks? Links);
 /// page whose main text matches the host's soft-404 fingerprint (§5.3) is <c>failed</c> <c>http.soft_404</c> before
 /// anything is stored.
 /// </summary>
-public sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider time)
+internal sealed class RawContentWriter(IMalwareScanner scanner, TimeProvider time)
 {
     /// <summary>A file waits this long when ClamAV has no verdict (§11, fail closed).</summary>
     public static readonly TimeSpan ScanRetry = TimeSpan.FromSeconds(30);

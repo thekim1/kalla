@@ -20,7 +20,7 @@ namespace Kalla.Worker.Engine;
 /// is checked; <see cref="HnswIndexHealth"/> decides which scopes are HNSW-searched. Chunk counts are the live chunk sets'
 /// <c>ChunkCount</c>.
 /// </summary>
-public static class HnswCheckTriggers
+internal static class HnswCheckTriggers
 {
     /// <summary>A finished run triggers a check when it made more than this share of the profile's live chunks live.</summary>
     public const int RunPercent = 10;
@@ -115,7 +115,7 @@ public static class HnswCheckTriggers
 /// <see cref="HnswCheckTriggers.NightlyAsync"/> checks not enqueued since it. Missed occurrences after an outage collapse
 /// into one check.
 /// </summary>
-public sealed partial class HnswCheckScheduler(JobDatabase database, IJobQueue queue, IOptions<WorkerOptions> options, TimeProvider time,
+internal sealed partial class HnswCheckScheduler(JobDatabase database, IJobQueue queue, IOptions<WorkerOptions> options, TimeProvider time,
     ILogger<HnswCheckScheduler> logger) : BackgroundService
 {
     /// <summary>03:00 every night: after maintenance (02:00), before the nightly evaluation runs (03:30).</summary>

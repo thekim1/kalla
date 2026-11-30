@@ -8,7 +8,7 @@ namespace Kalla.Worker.Commands;
 /// One admin decision applied by the worker (engine design §9.1, admin design §4.7): the payload's <c>kind</c> selects the
 /// handler; the rest of the payload is its ids and parameters.
 /// </summary>
-public interface ICommandHandler
+internal interface ICommandHandler
 {
     /// <summary>The <c>kind</c> of the payload, for example <c>cancel-run</c>.</summary>
     string Kind { get; }

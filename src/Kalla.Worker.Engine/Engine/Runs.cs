@@ -262,7 +262,7 @@ public sealed class RunStore(JobDatabase database)
 /// (<see cref="HnswCheckTriggers.AfterRunAsync"/>, knowledge design §6.4). After the commit, each finished run's collection gets
 /// its keyword statistics checked (<see cref="KeywordStatisticsService"/>, knowledge design §6.2).
 /// </summary>
-public sealed partial class RunFinalizer(
+internal sealed partial class RunFinalizer(
     JobDatabase database,
     IJobQueue queue,
     EngineSettings settings,

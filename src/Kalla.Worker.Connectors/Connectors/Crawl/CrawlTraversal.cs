@@ -52,7 +52,7 @@ public abstract record CrawlFetchResult
     public sealed record NotReached(string Reason) : CrawlFetchResult;
 
     /// <summary>The row is not released for this run (a duplicate or cancelled job): nothing to do.</summary>
-    public sealed record Stale : CrawlFetchResult;
+    internal sealed record Stale : CrawlFetchResult;
 }
 
 /// <summary>

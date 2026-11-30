@@ -49,7 +49,7 @@ namespace Kalla.Worker.Preview;
 /// or <c>render.selector_not_found</c>). These entries are information and never <c>fail</c>.</item>
 /// </list>
 /// </summary>
-public sealed partial class Preflight(
+internal sealed partial class Preflight(
     PreviewConfig config,
     HttpFetcher fetcher,
     PageFetcher pages,

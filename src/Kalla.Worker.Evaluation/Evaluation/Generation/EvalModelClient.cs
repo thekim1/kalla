@@ -11,10 +11,10 @@ using Kalla.Worker.Jobs;
 namespace Kalla.Worker.Evaluation.Generation;
 
 /// <summary>One chat answer: the message text (empty when the answer had none) and the tokens the gateway counted.</summary>
-public sealed record ChatReply(string Content, int Tokens);
+internal sealed record ChatReply(string Content, int Tokens);
 
 /// <summary>A gateway answer that ends the job: <see cref="Result"/> is what the job ends with.</summary>
-public sealed class EvalStopException : Exception
+internal sealed class EvalStopException : Exception
 {
     public EvalStopException()
     {
@@ -56,7 +56,7 @@ public sealed class EvalStopException : Exception
 /// its answered call's usage (tokens and <c>x-fors-cost-usd</c>, <see cref="GatewayUsageReader"/>) goes to the caller's
 /// <see cref="UsageSink"/> (engine design §7.7, §10.6); the catalogue read costs nothing and is not recorded.
 /// </summary>
-public sealed class EvalModelClient(IHttpClientFactory clients, IOptionsMonitor<GatewayOptions> gateway, GatewayCeiling serviceCeiling, TimeProvider clock)
+internal sealed class EvalModelClient(IHttpClientFactory clients, IOptionsMonitor<GatewayOptions> gateway, GatewayCeiling serviceCeiling, TimeProvider clock)
 {
     public const string HttpClientName = "gateway-eval";
 

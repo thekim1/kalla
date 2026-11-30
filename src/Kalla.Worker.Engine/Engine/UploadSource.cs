@@ -19,7 +19,7 @@ namespace Kalla.Worker.Engine;
 /// (<see cref="EngineCommit.AddRunItemAsync"/>: <c>indexed</c>, <c>refused</c> or <c>malware</c>, carried by
 /// <see cref="FetchCase.ContentHash"/> at the fetch). Deleted slots become <c>upload.deleted</c> candidates in the reconcile phase.
 /// </summary>
-public sealed class UploadSource(
+internal sealed class UploadSource(
     UploadConnector connector,
     IUploadSlotReader slots,
     IUploadSlotWriter writer,

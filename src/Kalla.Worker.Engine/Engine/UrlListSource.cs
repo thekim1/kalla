@@ -32,7 +32,7 @@ namespace Kalla.Worker.Engine;
 /// <c>render.busy</c>, released without an attempt, §8.3), the row's host slot (§6.3), the connector's conditional GET (or
 /// render), then <see cref="DocumentIngest"/>, which completes the frontier row in the document's commit.
 /// </summary>
-public sealed class UrlListSource(
+internal sealed class UrlListSource(
     UrlListConnector connector,
     ICrawlFrontierStore frontier,
     ICrawlRunStore crawlRuns,

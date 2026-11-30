@@ -117,7 +117,7 @@ public sealed record RenderResponse(int Status, IReadOnlyDictionary<string, stri
 }
 
 /// <summary>No browser could be used for the page: <c>render.unavailable</c> (§8.4); transient.</summary>
-public sealed class RenderUnavailableException : Exception
+internal sealed class RenderUnavailableException : Exception
 {
     public RenderUnavailableException()
         : base("The renderer is unavailable.")

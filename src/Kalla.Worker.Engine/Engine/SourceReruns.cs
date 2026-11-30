@@ -15,7 +15,7 @@ using Outcome = Kalla.Pipelines.Jobs.RunItemOutcome;
 namespace Kalla.Worker.Engine;
 
 /// <summary>Where a <c>reprocess</c> run's iteration stands: the last document handled, in id order.</summary>
-public sealed record ReprocessCheckpoint : Connectors.ConnectorCheckpoint
+internal sealed record ReprocessCheckpoint : Connectors.ConnectorCheckpoint
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -35,7 +35,7 @@ public sealed record ReprocessCheckpoint : Connectors.ConnectorCheckpoint
 /// and crawl rows are admitted to the source's frontier for this run (a crawl's as leaves, so a retried page adds no
 /// links), uploads get their slot's <c>fetch</c> job. Neither kind reconciles deletions; both end through the finalizer.
 /// </summary>
-public sealed class SourceReruns(
+internal sealed class SourceReruns(
     SourceContexts sources,
     DocumentStore documents,
     DocumentIngest ingest,
@@ -339,4 +339,4 @@ internal sealed record CarriedRow(string Url, string? FetchUrl, string Host, sho
 /// open and those whose fetch had failed, the rows the current scope or <c>maxDepth</c> dropped, and the rows admitted (fewer
 /// than taken over when <c>maxPages</c> was reached).
 /// </summary>
-public sealed record ContinuedSection(Guid From, int Open, int Failed, int Dropped, int Admitted);
+internal sealed record ContinuedSection(Guid From, int Open, int Failed, int Dropped, int Admitted);

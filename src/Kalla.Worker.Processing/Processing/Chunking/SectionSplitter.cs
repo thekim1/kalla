@@ -5,7 +5,7 @@ using Kalla.Worker.Processing.Parse;
 namespace Kalla.Worker.Processing.Chunking;
 
 /// <summary>A section of the split (processing design §5.1); <see cref="Blocks"/> may be empty (a heading that only contributes to paths).</summary>
-public sealed record Section(int Ordinal, int Level, IReadOnlyList<string> HeadingPath, string? Heading, IReadOnlyList<DocBlock> Blocks, int? PageStart, int? PageEnd);
+internal sealed record Section(int Ordinal, int Level, IReadOnlyList<string> HeadingPath, string? Heading, IReadOnlyList<DocBlock> Blocks, int? PageStart, int? PageEnd);
 
 /// <summary>
 /// <c>Split by headings</c> (processing design §5, part of <c>chunk</c>): the title is level 0 and the first element of
@@ -14,7 +14,7 @@ public sealed record Section(int Ordinal, int Level, IReadOnlyList<string> Headi
 /// <c>font_size</c> levels are re-levelled from the heading text by Swedish numbering (§5.2); implausible headings are
 /// demoted; levels deeper than the parse rule's <c>maxLevel</c> become bold paragraphs.
 /// </summary>
-public static partial class SectionSplitter
+internal static partial class SectionSplitter
 {
     public static IReadOnlyList<Section> Split(ParsedDocument document)
     {
@@ -163,7 +163,7 @@ public static partial class SectionSplitter
 /// <c>:</c> followed by space and an upper-case letter or digit, except after the abbreviation list, single capitals as
 /// initials and <c>§</c> references.
 /// </summary>
-public static partial class SentenceSplitter
+internal static partial class SentenceSplitter
 {
     private static readonly HashSet<string> Abbreviations = new(StringComparer.Ordinal)
     {

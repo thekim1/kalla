@@ -29,7 +29,7 @@ public static class BlockKinds
 }
 
 /// <summary>Where a heading level comes from (parser design §7.3): <c>layout</c> and <c>font_size</c> are re-levelled (processing design §5.2).</summary>
-public static class LevelSources
+internal static class LevelSources
 {
     public const string Style = "style";
     public const string Layout = "layout";
@@ -41,7 +41,7 @@ public static class LevelSources
 }
 
 /// <summary>Block layers (parser design §7.3).</summary>
-public static class Layers
+internal static class Layers
 {
     public const string Body = "body";
     public const string Furniture = "furniture";

@@ -11,7 +11,7 @@ using Kalla.Worker.Jobs;
 namespace Kalla.Worker.Engine;
 
 /// <summary>A source as the scheduler sees it.</summary>
-public sealed record ScheduledSource(Guid SourceId, string Type, string Classification, Guid DepartmentId, string? Schedule, DateTimeOffset CreatedAt,
+internal sealed record ScheduledSource(Guid SourceId, string Type, string Classification, Guid DepartmentId, string? Schedule, DateTimeOffset CreatedAt,
     DateTimeOffset? LastScheduledFor, bool Running);
 
 /// <summary>
@@ -24,7 +24,7 @@ public sealed record ScheduledSource(Guid SourceId, string Type, string Classifi
 /// next valid time, overlaps once (Cronos). In the same pass an idle source whose settings changed in scope or identity
 /// since its newest <c>sync</c> run gets a <c>config-change</c> sync now (connectors design §12.4, <see cref="SettingsEffects"/>).
 /// </summary>
-public sealed partial class SyncScheduler(
+internal sealed partial class SyncScheduler(
     JobDatabase database,
     IJobQueue queue,
     EngineSettings settings,

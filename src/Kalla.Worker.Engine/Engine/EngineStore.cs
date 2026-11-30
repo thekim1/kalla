@@ -90,7 +90,7 @@ public sealed record FrontierCompletion(Guid SourceId, string Classification, by
 }
 
 /// <summary>Run item outcomes and identity hashes as the tables hold them.</summary>
-public static class EngineText
+internal static class EngineText
 {
     /// <summary><c>RunItems.Outcome</c>: the kebab-case outcome name (<c>too-large</c>).</summary>
     public static string Outcome(Outcome outcome) => outcome switch

@@ -14,14 +14,14 @@ namespace Kalla.Worker.Preview;
 /// a source, matches department-scoped parse rules with (its department); an <c>embed: true</c> preview's calls run as its
 /// gateway key (engine design §7.7; null: the worker's credential key).
 /// </summary>
-public sealed record PreviewCollectionRow(Guid Id, string Classification, Guid EmbeddingProfileId, Guid DepartmentId, Guid? GatewayKeyId);
+internal sealed record PreviewCollectionRow(Guid Id, string Classification, Guid EmbeddingProfileId, Guid DepartmentId, Guid? GatewayKeyId);
 
 /// <summary>
 /// The config a preview reads (engine design §11): the pipeline version, which unlike a sync's may be a saved <b>draft</b>
 /// (validated with the same rules 1–3 and the stage support check, fail closed), the collection, and the base preview's
 /// result. Read-only.
 /// </summary>
-public sealed class PreviewConfig(JobDatabase database)
+internal sealed class PreviewConfig(JobDatabase database)
 {
     private const string VersionSql = """SELECT "Definition"::text FROM config."PipelineVersions" WHERE "Id" = $1""";
 

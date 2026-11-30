@@ -8,7 +8,7 @@ using Kalla.Worker.Processing.Persistence;
 namespace Kalla.Worker.Engine;
 
 /// <summary>What bringing a document to its wanted chunk set takes (engine design §2.3).</summary>
-public enum ReconcileAction
+internal enum ReconcileAction
 {
     /// <summary>The live set (<c>live</c> or <c>held</c>) has the wanted key: nothing to do.</summary>
     Current,
@@ -28,7 +28,7 @@ public enum ReconcileAction
 /// <param name="SiteProfile">The applied site profile of the document's host (URL documents), which the segment applies too.</param>
 /// <param name="Live">The document's live set, or null.</param>
 /// <param name="Kept">The kept set with the wanted key when <paramref name="Action"/> is <see cref="ReconcileAction.SwapBack"/>.</param>
-public sealed record Reconciliation(ReconcileAction Action, ChunkSetKey Wanted, (Guid Id, HtmlProfileVersion Profile)? SiteProfile, ChunkSetRow? Live,
+internal sealed record Reconciliation(ReconcileAction Action, ChunkSetKey Wanted, (Guid Id, HtmlProfileVersion Profile)? SiteProfile, ChunkSetRow? Live,
     ChunkSetRecord? Kept);
 
 /// <summary>
@@ -43,7 +43,7 @@ public sealed record Reconciliation(ReconcileAction Action, ChunkSetKey Wanted, 
 /// Outside a fetch, re-processing is a <c>parse</c> job from the document's <c>detect</c> key (<see cref="EnqueueAsync"/>)
 /// or the segment run inline.
 /// </summary>
-public sealed class Reconciler(SiteProfiles siteProfiles, ParseRuleCatalog parseRules, IndexWriter index, IChunkSetStore chunkSets, IJobQueue queue)
+internal sealed class Reconciler(SiteProfiles siteProfiles, ParseRuleCatalog parseRules, IndexWriter index, IChunkSetStore chunkSets, IJobQueue queue)
 {
     /// <summary>The decision for <paramref name="document"/> under <paramref name="pipelineVersionId"/>, its live set read here.</summary>
     public async Task<Reconciliation> ReconcileAsync(SourceContext source, DocumentRow document, Guid pipelineVersionId, CancellationToken cancellationToken)

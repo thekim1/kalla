@@ -10,7 +10,7 @@ namespace Kalla.Worker.Processing.Persistence;
 /// and the last segment replaced by <c>*</c>), the document type, the share of pages per strategy, the §8 score and the
 /// quality facts. P1 shows them on the document page; from P2 they feed rule proposals.
 /// </summary>
-public static partial class ParseObservations
+internal static partial class ParseObservations
 {
     public static ParseObservationRecord Create(Guid documentId, string classification, Uri? url, string? displayName, string documentType,
         ParsedDocument parsed, DateTimeOffset now)

@@ -4,7 +4,7 @@ namespace Kalla.Worker.Processing.Clean;
 /// The quality facts of processing design §8 (<c>quality.*</c>): information for the run item and the crawl report,
 /// never routing; only missing pages make a document <c>degraded</c>.
 /// </summary>
-public static class QualityFacts
+internal static class QualityFacts
 {
     /// <summary>Under this many characters a document gets the info note <c>quality.short</c> (never <c>degraded</c>).</summary>
     public const int ShortChars = 200;

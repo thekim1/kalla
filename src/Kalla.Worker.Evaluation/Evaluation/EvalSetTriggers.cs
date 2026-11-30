@@ -6,7 +6,7 @@ using Kalla.Worker.Evaluation.Generation;
 namespace Kalla.Worker.Evaluation;
 
 /// <summary>Why the scheduler enqueues a set job for a collection.</summary>
-public enum EvalSetTrigger
+internal enum EvalSetTrigger
 {
     None,
 
@@ -27,7 +27,7 @@ public enum EvalSetTrigger
 /// finished run and none is running) and when its last set job was enqueued (any state; terminal jobs are deleted after
 /// 7 days, engine design §9.4).
 /// </summary>
-public sealed record EvalSetCandidate(Guid CollectionId, Guid DepartmentId, string Classification, bool HasGeneratedLayer, int? RoundDocuments,
+internal sealed record EvalSetCandidate(Guid CollectionId, Guid DepartmentId, string Classification, bool HasGeneratedLayer, int? RoundDocuments,
     int ActiveGenerated, int LiveDocuments, bool FirstSyncsFinished, DateTimeOffset? LastEnqueuedAt);
 
 /// <summary>
@@ -38,7 +38,7 @@ public sealed record EvalSetCandidate(Guid CollectionId, Guid DepartmentId, stri
 /// would repeat, so a second tick enqueues nothing. Nothing is enqueued without <c>Settings.EvaluationModel</c>: the job
 /// would refuse it.
 /// </summary>
-public static class EvalSetTriggers
+internal static class EvalSetTriggers
 {
     /// <summary>A top-up when <c>D</c> grew by at least this share since the last round (processing design §13.3).</summary>
     public const int GrowthPercent = 25;

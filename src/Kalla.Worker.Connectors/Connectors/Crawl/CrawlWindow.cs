@@ -8,7 +8,7 @@ namespace Kalla.Worker.Connectors.Crawl;
 /// after the end spans midnight (the default <c>22:00-06:00</c>), equal times mean always open. Traversals release fetches
 /// only inside it; manual runs ignore it.
 /// </summary>
-public sealed class CrawlWindow
+internal sealed class CrawlWindow
 {
 
     private CrawlWindow(TimeOnly start, TimeOnly end)

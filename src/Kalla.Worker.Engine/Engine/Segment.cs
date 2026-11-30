@@ -93,7 +93,7 @@ public sealed class StageOutputs(INodeOutputStore outputs, IBlobStore blobs, Tim
 }
 
 /// <summary>What one document's processing segment needs (engine design §7.1): the document, its pinned pipeline version and the inputs that are not parameters.</summary>
-public sealed record SegmentInput(DocumentRow Document, PipelineRun Pipeline, string CollectionClassification, BlobKey RawKey)
+internal sealed record SegmentInput(DocumentRow Document, PipelineRun Pipeline, string CollectionClassification, BlobKey RawKey)
 {
     public string? DeclaredMediaType { get; init; }
 
@@ -125,7 +125,7 @@ public sealed record SegmentInput(DocumentRow Document, PipelineRun Pipeline, st
 /// which stays (write-once). Stages before <c>fromStage</c> keep their keys and are served from the cache. A retry or a
 /// later slice of the same execution finds what the execution already stored.
 /// </summary>
-public static class StageBypass
+internal static class StageBypass
 {
     /// <summary>The settings input that carries the execution id.</summary>
     public const string Input = "bypass";
@@ -144,27 +144,27 @@ public static class StageBypass
 }
 
 /// <summary>Where a segment ended.</summary>
-public abstract record SegmentResult(IReadOnlyList<NodeOutputRecord> Outputs)
+internal abstract record SegmentResult(IReadOnlyList<NodeOutputRecord> Outputs)
 {
     /// <summary>Through <c>personal-data</c>: the <c>embed</c> job continues from <paramref name="PersonalDataKey"/>.</summary>
-    public sealed record Embed(byte[] PersonalDataKey, DocumentFacts Facts, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs)
+    internal sealed record Embed(byte[] PersonalDataKey, DocumentFacts Facts, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs)
     {
         /// <summary>The salt of the set the <c>embed</c> job writes (<see cref="ChunkSetSalt"/>): the admin rules the parse took, and a forced run's execution.</summary>
         public string? ParseRuleKey { get; init; }
     }
 
     /// <summary>A parser-bound document at the end of the <c>fetch</c> job: the <c>parse</c> job continues from <paramref name="DetectKey"/>.</summary>
-    public sealed record Parse(byte[] DetectKey, DocumentFacts Facts, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs)
+    internal sealed record Parse(byte[] DetectKey, DocumentFacts Facts, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs)
     {
         /// <summary>The segment's bypass (<see cref="SegmentInput.BypassFrom"/>), carried to the <c>parse</c> job.</summary>
         public string? BypassFrom { get; init; }
     }
 
     /// <summary>A stage ended the document (<c>skipped</c>, <c>unsupported</c>, …; engine design §7.1).</summary>
-    public sealed record Ended(Outcome Outcome, string Reason, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs);
+    internal sealed record Ended(Outcome Outcome, string Reason, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs);
 
     /// <summary>The <c>parse</c> job's slice is used up at a range boundary: the job continues in its next slice (engine design §9.5).</summary>
-    public sealed record Yielded(IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs);
+    internal sealed record Yielded(IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs);
 }
 
 /// <summary>
@@ -183,7 +183,7 @@ public abstract record SegmentResult(IReadOnlyList<NodeOutputRecord> Outputs)
 /// served from the cache; the set the <c>embed</c> job writes is salted separately (<see cref="SegmentResult.Embed.ParseRuleKey"/>),
 /// with the admin rules the parse took and, when forced, the execution id, so it is a new set that is swapped in.
 /// </summary>
-public sealed class ProcessingSegment(
+internal sealed class ProcessingSegment(
     StageOutputs outputs,
     IBlobStore blobs,
     DetectStage detect,

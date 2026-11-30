@@ -220,14 +220,15 @@ public sealed class EvalSetTriggerRuleTests
     }
 
     [Theory]
-    [InlineData(100, 125, EvalSetTrigger.Growth)]
-    [InlineData(100, 124, EvalSetTrigger.None)]
-    [InlineData(4, 5, EvalSetTrigger.Growth)]
-    [InlineData(10, 11, EvalSetTrigger.None)]
-    [InlineData(0, 50, EvalSetTrigger.None)]
-    public void A_growth_top_up_needs_25_percent_more_documents_than_the_last_round(int before, int now, EvalSetTrigger expected)
+    [InlineData(100, 125, true)]
+    [InlineData(100, 124, false)]
+    [InlineData(4, 5, true)]
+    [InlineData(10, 11, false)]
+    [InlineData(0, 50, false)]
+    public void A_growth_top_up_needs_25_percent_more_documents_than_the_last_round(int before, int now, bool growth)
     {
-        EvalSetTriggers.Due(Collection(roundDocuments: before, active: 3, documents: now), Now, Weekly, 100).ShouldBe(expected);
+        EvalSetTriggers.Due(Collection(roundDocuments: before, active: 3, documents: now), Now, Weekly, 100)
+            .ShouldBe(growth ? EvalSetTrigger.Growth : EvalSetTrigger.None);
         EvalSetTriggers.Due(Collection(roundDocuments: null, active: 3, documents: now), Now, Weekly, 100).ShouldBe(EvalSetTrigger.None, "no D recorded");
     }
 

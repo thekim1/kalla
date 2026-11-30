@@ -13,38 +13,38 @@ namespace Kalla.Worker.Evaluation.Generation;
 /// The collection a round is for: its level, embedding profile, department and gateway key (the owner of the round's model
 /// calls, which run as the key; engine design §7.7).
 /// </summary>
-public sealed record EvalTarget(Guid Id, string Classification, Guid EmbeddingProfileId, Guid DepartmentId, Guid? GatewayKeyId)
+internal sealed record EvalTarget(Guid Id, string Classification, Guid EmbeddingProfileId, Guid DepartmentId, Guid? GatewayKeyId)
 {
     /// <summary>The knowledge base the round's model calls are counted under and run as.</summary>
     public UsageOwner UsageOwner => new(Id, Classification, DepartmentId, GatewayKeyId);
 }
 
 /// <summary><c>Settings.EvaluationModel</c>, <c>Settings.EvaluationJudgeModel</c> and <c>Settings.EvaluationMaxQuestions</c>.</summary>
-public sealed record EvalSettings(string? Model, string? JudgeModel, int MaxQuestions)
+internal sealed record EvalSettings(string? Model, string? JudgeModel, int MaxQuestions)
 {
     public const int DefaultMaxQuestions = 100;
 }
 
 /// <summary>A chunk with its text, its document's title, the content hash of its set and its content kind.</summary>
-public sealed record EvalChunk(Guid ChunkId, Guid DocumentId, string Text, string HeadingPath, string Title, string DocumentType, byte[] TextHash,
+internal sealed record EvalChunk(Guid ChunkId, Guid DocumentId, string Text, string HeadingPath, string Title, string DocumentType, byte[] TextHash,
     byte[] ContentHash, string ContentKind);
 
 /// <summary>An active generated question of the set.</summary>
-public sealed record ActiveQuestion(Guid Id, string Question, string ExpectedAnswer, Guid[] ExpectedDocumentIds, byte[]? SourceContentHash,
+internal sealed record ActiveQuestion(Guid Id, string Question, string ExpectedAnswer, Guid[] ExpectedDocumentIds, byte[]? SourceContentHash,
     Guid? SourceChunkId, Guid? SourceDocumentId);
 
 /// <summary>An expected document now: deleted, or the content hash of its live set (null without one).</summary>
-public sealed record DocumentNow(bool Deleted, byte[]? LiveContentHash);
+internal sealed record DocumentNow(bool Deleted, byte[]? LiveContentHash);
 
 /// <summary>A generated question to insert.</summary>
-public sealed record NewQuestion(Guid Id, string Question, string ExpectedAnswer, Guid[] ExpectedDocumentIds, byte[] SourceContentHash, string Origin,
+internal sealed record NewQuestion(Guid Id, string Question, string ExpectedAnswer, Guid[] ExpectedDocumentIds, byte[] SourceContentHash, string Origin,
     Guid SourceChunkId);
 
 /// <summary>
 /// What a round writes: questions retired as stale, questions whose changed document still answers them, new questions, and
 /// the set's next round when this one sampled (<c>EvaluationSets."Round"</c>; null when it generated nothing).
 /// </summary>
-public sealed record EvalSetWrite(IReadOnlyList<Guid> Stale, IReadOnlyList<(Guid QuestionId, byte[] ContentHash)> Rechecked, IReadOnlyList<NewQuestion> Added,
+internal sealed record EvalSetWrite(IReadOnlyList<Guid> Stale, IReadOnlyList<(Guid QuestionId, byte[] ContentHash)> Rechecked, IReadOnlyList<NewQuestion> Added,
     int? NextRound = null);
 
 /// <summary>
@@ -53,7 +53,7 @@ public sealed record EvalSetWrite(IReadOnlyList<Guid> Stale, IReadOnlyList<(Guid
 /// group (processing design §13.1, #129). The round's writes and the job's completion commit in one transaction, fenced
 /// by the lease (engine design §7.6).
 /// </summary>
-public sealed class EvalSetStore(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time)
+internal sealed class EvalSetStore(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time)
 {
     private const string CollectionSql = """
         SELECT "Classification", "EmbeddingProfileId", "DepartmentId", "GatewayKeyId" FROM config."Collections" WHERE "Id" = $1 AND "DeletedAt" IS NULL

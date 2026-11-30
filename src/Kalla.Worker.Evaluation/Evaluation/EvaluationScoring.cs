@@ -10,7 +10,7 @@ namespace Kalla.Worker.Evaluation;
 /// One question searched once: the result and the rank of its first expected document in the top k (processing design
 /// §13.6; null when none is there, and always null for an unanswerable question).
 /// </summary>
-public sealed record QuestionOutcome(EvaluationQuestionRow Question, SearchResult Result, int? ExpectedRank)
+internal sealed record QuestionOutcome(EvaluationQuestionRow Question, SearchResult Result, int? ExpectedRank)
 {
     public bool Found => ExpectedRank is not null;
 
@@ -39,10 +39,10 @@ public sealed record QuestionOutcome(EvaluationQuestionRow Question, SearchResul
 }
 
 /// <summary>A model's prices from the mirror (<c>config."GatewayModels"</c>); either may be unknown.</summary>
-public sealed record ModelPrice(decimal? InputPerMillionUsd, decimal? OutputPerMillionUsd);
+internal sealed record ModelPrice(decimal? InputPerMillionUsd, decimal? OutputPerMillionUsd);
 
 /// <summary>recall@k and MRR@k over the answerable questions of a run (processing design §13.6), rounded as the columns hold them.</summary>
-public sealed record EvaluationTotals(int Questions, int Found, decimal? RecallAtK, decimal? Mrr);
+internal sealed record EvaluationTotals(int Questions, int Found, decimal? RecallAtK, decimal? Mrr);
 
 /// <summary>
 /// The numbers of a run (processing design §13.6, §14.1, §14.8): per question the expected rank, recall@k and MRR@k
@@ -51,7 +51,7 @@ public sealed record EvaluationTotals(int Questions, int Found, decimal? RecallA
 /// against a compared run, the coverage-threshold proposal from the human layer (knowledge design §7: the value that
 /// misclassifies the fewest answerable and unanswerable questions), and the nightly recall alert.
 /// </summary>
-public static class EvaluationScoring
+internal static class EvaluationScoring
 {
     /// <summary>The alert's drop below the 4-week median (processing design §14.8): 5 points of recall@10.</summary>
     public const decimal AlertDrop = 0.05m;

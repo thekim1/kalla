@@ -10,7 +10,7 @@ namespace Kalla.Worker.Connectors.Crawl;
 /// Session-id candidates are reported, never acted on. The state is per run and worker instance (P1: one instance); the
 /// run's totals go to <c>CrawlRuns.TrapStats</c>, and a restarted worker starts its counters again.
 /// </summary>
-public sealed partial class TrapDetector(TimeProvider time)
+internal sealed partial class TrapDetector(TimeProvider time)
 {
     public const string EndlessPath = "trap.endless_path";
     public const string QueryVariants = "trap.query_variants";

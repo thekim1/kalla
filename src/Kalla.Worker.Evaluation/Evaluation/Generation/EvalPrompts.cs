@@ -3,13 +3,13 @@ using System.Text.Json;
 namespace Kalla.Worker.Evaluation.Generation;
 
 /// <summary>A generated candidate as the model wrote it.</summary>
-public sealed record GeneratedCandidate(string Question, string Answer, string? Type);
+internal sealed record GeneratedCandidate(string Question, string Answer, string? Type);
 
 /// <summary>
 /// The Swedish prompts of processing design §13.1, versioned as <see cref="PromptVersion"/> (stored in each question's
 /// <c>Origin</c>), and the readers of their JSON answers. A change to a prompt bumps the version.
 /// </summary>
-public static class EvalPrompts
+internal static class EvalPrompts
 {
     public const string PromptVersion = "eval-sv-1";
 

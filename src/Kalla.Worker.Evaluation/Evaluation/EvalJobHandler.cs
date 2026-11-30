@@ -12,7 +12,7 @@ namespace Kalla.Worker.Evaluation;
 /// §13.3). Registered in the job's services, it receives every kind <see cref="EvalJobHandler"/> does not run itself; it
 /// reads its payload from <see cref="JobContext.Job"/> and answers an unknown kind itself.
 /// </summary>
-public interface IEvalSetHandler
+internal interface IEvalSetHandler
 {
     Task<JobResult> ExecuteAsync(JobContext context, string kind, CancellationToken cancellationToken);
 }
@@ -23,7 +23,7 @@ public interface IEvalSetHandler
 /// <see cref="IEvalSetHandler"/> when one is registered, and is refused with <see cref="Unsupported"/> otherwise. A
 /// payload that is not valid against its schema fails at once.
 /// </summary>
-public sealed partial class EvalJobHandler(EvaluationRunner runner, ConfigVersionState config, ILogger<EvalJobHandler> logger) : IJobHandler
+internal sealed partial class EvalJobHandler(EvaluationRunner runner, ConfigVersionState config, ILogger<EvalJobHandler> logger) : IJobHandler
 {
     public const string InvalidPayload = "eval.invalid_payload";
     public const string Unsupported = "eval.unsupported";

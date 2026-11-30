@@ -26,7 +26,7 @@ namespace Kalla.Worker.Evaluation;
 /// calls) carry its id as <c>x-fors-run-id</c> and are counted under the collection; the job's commit adds them to
 /// <c>CollectionDailyUsage</c> (processing design §14.7; engine design §10.6).
 /// </summary>
-public sealed partial class EvaluationRunner(
+internal sealed partial class EvaluationRunner(
     EvaluationStore store,
     RetrievalEvaluator evaluator,
     IJobQueue queue,

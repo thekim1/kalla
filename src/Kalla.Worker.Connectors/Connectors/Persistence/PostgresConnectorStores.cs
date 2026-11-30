@@ -23,7 +23,7 @@ public interface IUploadSlotWriter
 }
 
 /// <summary><c>content."Uploads"</c>, one row per slot (connectors design §9.1).</summary>
-public sealed class PostgresUploadStore(JobDatabase database) : IUploadSlotReader, IUploadSlotWriter
+internal sealed class PostgresUploadStore(JobDatabase database) : IUploadSlotReader, IUploadSlotWriter
 {
     private const string ListSql = """
         SELECT "Id", "SourceId", "Classification", "BatchId", "FileName", "DeclaredMediaType", "SniffedMediaType", "Bytes", "Sha256",
@@ -138,7 +138,7 @@ public interface IDeletionProposalStore
     Task<Guid?> WaitingRunAsync(Guid sourceId, CancellationToken cancellationToken);
 }
 
-public sealed class PostgresDeletionProposalStore(JobDatabase database) : IDeletionProposalStore
+internal sealed class PostgresDeletionProposalStore(JobDatabase database) : IDeletionProposalStore
 {
     private const string UpsertSql = """
         INSERT INTO content."DeletionProposals" ("RunId", "DocumentId", "SourceId", "Classification", "Reason", "Exempt", "Decision", "DecidedBy", "DecidedAt")
@@ -222,7 +222,7 @@ public interface IQuarantineStore
     Task AddAsync(QuarantineRecord record, CancellationToken cancellationToken);
 }
 
-public sealed class PostgresQuarantineStore(JobDatabase database) : IQuarantineStore
+internal sealed class PostgresQuarantineStore(JobDatabase database) : IQuarantineStore
 {
     private const string InsertSql = """
         INSERT INTO content."QuarantinedFiles" ("Id", "SourceId", "RunId", "Classification", "Sha256", "Signature", "Origin", "Name", "Url", "DetectedAt", "PurgeAfter")
@@ -266,7 +266,7 @@ public interface IConnectorCheckpointStore
     Task SaveAsync<T>(Guid sourceId, string classification, CheckpointKind kind, Guid? runId, T checkpoint, CancellationToken cancellationToken) where T : ConnectorCheckpoint;
 }
 
-public sealed class PostgresConnectorCheckpointStore(JobDatabase database, TimeProvider time) : IConnectorCheckpointStore
+internal sealed class PostgresConnectorCheckpointStore(JobDatabase database, TimeProvider time) : IConnectorCheckpointStore
 {
     private const string GetSql = """
         SELECT "Checkpoint"::text, "RunId" FROM content."ConnectorCheckpoints" WHERE "SourceId" = $1 AND "Kind" = $2

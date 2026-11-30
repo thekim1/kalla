@@ -15,7 +15,7 @@ namespace Kalla.Worker.Engine;
 /// <param name="SwappedBack">Documents whose kept set with the wanted key was swapped back, with no job.</param>
 /// <param name="PendingSettled">Sets whose names were still unchecked and are now settled.</param>
 /// <remarks><c>rag.reconcile.drift</c> counts <paramref name="Enqueued"/> and <paramref name="SwappedBack"/>; 0 when no work was lost.</remarks>
-public sealed record DriftResult(long Checked, long Enqueued, long SwappedBack, long PendingSettled);
+internal sealed record DriftResult(long Checked, long Enqueued, long SwappedBack, long PendingSettled);
 
 /// <summary>
 /// The nightly drift sweep (engine design §2.3, §9.4, §16): the documents of active sources, in id order, 1,000 per
@@ -33,7 +33,7 @@ public sealed record DriftResult(long Checked, long Enqueued, long SwappedBack, 
 /// still <c>pending</c> get <c>personal-data</c> again in place (<see cref="PiiLifecycle.SweepPendingAsync"/>, processing
 /// design §9.6), their state settled by the source's <c>piiMode</c>.
 /// </summary>
-public sealed partial class DriftSweep(
+internal sealed partial class DriftSweep(
     JobDatabase database,
     SourceContexts sources,
     DocumentStore documents,
@@ -283,7 +283,7 @@ public sealed partial class DriftSweep(
 }
 
 /// <summary>Runs the <see cref="DriftSweep"/> at 01:30 Europe/Stockholm on the instance with <c>Worker:Maintenance=true</c> (engine design §2.3, §9.4).</summary>
-public sealed partial class DriftSweepService(DriftSweep sweep, IOptions<WorkerOptions> options, TimeProvider time, ILogger<DriftSweepService> logger)
+internal sealed partial class DriftSweepService(DriftSweep sweep, IOptions<WorkerOptions> options, TimeProvider time, ILogger<DriftSweepService> logger)
     : BackgroundService
 {
     public static readonly TimeOnly RunAt = new(1, 30);

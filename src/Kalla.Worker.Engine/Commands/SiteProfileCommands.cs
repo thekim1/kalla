@@ -168,7 +168,7 @@ internal sealed record LockedProfile(Guid Id, string Classification, string Host
 /// and the host's reprocess syncs (<see cref="SiteProfileFollowUp"/>) commit with the job. Result
 /// <see cref="SiteProfileCommandResult"/>.
 /// </summary>
-public sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
 {
     public const string HostMismatch = "site_profile.host_mismatch";
     public const string ConcurrentCreate = "site_profile.concurrent_create";
@@ -252,7 +252,7 @@ public sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue queue
 /// the version it replaces is superseded and the host's reprocess syncs are enqueued, all with the job. A version that is
 /// already applied is the result as it is, with nothing enqueued. Result <see cref="SiteProfileCommandResult"/>.
 /// </summary>
-public sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
 {
     public const string VersionUnknown = "site_profile.version_unknown";
 

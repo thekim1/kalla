@@ -16,7 +16,7 @@ namespace Kalla.Worker.Preview;
 /// the run costs at most this. The cost stays 0: the worker reads no price (<c>config."GatewayModels"</c> is not in its
 /// grants, data-model §1.1). The plan by effect tags is P2. Read-only.
 /// </summary>
-public sealed partial class PublishPlan(JobDatabase database, ILogger<PublishPlan> logger)
+internal sealed partial class PublishPlan(JobDatabase database, ILogger<PublishPlan> logger)
 {
     public const string VersionUnknown = "plan.version_unknown";
 

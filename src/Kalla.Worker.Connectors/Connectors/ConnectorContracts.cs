@@ -16,7 +16,7 @@ public interface IConnector
     Type SettingsType { get; }
 }
 
-public interface IFetchConnector<TCheckpoint> : IConnector where TCheckpoint : ConnectorCheckpoint, new()
+internal interface IFetchConnector<TCheckpoint> : IConnector where TCheckpoint : ConnectorCheckpoint, new()
 {
     /// <summary>
     /// The <c>sync</c> job: yields work and failures; a <see cref="ListingEvent{TCheckpoint}.Checkpoint"/> is a safe resume
@@ -29,7 +29,7 @@ public interface IFetchConnector<TCheckpoint> : IConnector where TCheckpoint : C
 }
 
 /// <summary>Cheap "what exists now", for deletion detection (§2.1).</summary>
-public interface IIdListingConnector : IConnector
+internal interface IIdListingConnector : IConnector
 {
     IAsyncEnumerable<string> ListIdentitiesAsync(ListingContext context, CancellationToken cancellationToken);
 }
@@ -52,7 +52,7 @@ public interface IRetryFailedConnector : IConnector
 }
 
 /// <summary>The work item of a canonical URL identity again (URL lists and crawls), at depth 0 with no hints.</summary>
-public static class RetryWork
+internal static class RetryWork
 {
     /// <param name="canonicalIdentity">The identity.</param>
     /// <param name="fetchUrl">The URL to fetch instead of the identity (a crawl's kept path form); ignored unless an http(s) URL.</param>

@@ -16,7 +16,7 @@ using Kalla.Worker.Processing.Pii;
 namespace Kalla.Worker.Engine;
 
 /// <summary>The parser sidecar's address (<c>Parser:BaseUrl</c>, repo-and-deployment §3); without it parser-bound documents wait.</summary>
-public sealed class ParserOptions
+internal sealed class ParserOptions
 {
     public const string SectionName = "Parser";
 

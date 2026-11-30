@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace Kalla.Worker.Evaluation;
 
 /// <summary>Evaluation metrics of processing design §15 on meter <c>Kalla</c>: the nightly recall per collection and the runs written per kind.</summary>
-public sealed class EvaluationMetrics
+internal sealed class EvaluationMetrics
 {
     private readonly Gauge<double> _recall;
     private readonly Counter<long> _runs;

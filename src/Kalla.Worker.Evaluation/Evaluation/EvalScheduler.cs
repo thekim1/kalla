@@ -26,7 +26,7 @@ namespace Kalla.Worker.Evaluation;
 /// 25 % (dedup <c>eval-generate:{collectionId}</c>).</item>
 /// </list>
 /// </summary>
-public sealed partial class EvalScheduler(JobDatabase database, IJobQueue queue, IOptions<WorkerOptions> options, TimeProvider time, ILogger<EvalScheduler> logger)
+internal sealed partial class EvalScheduler(JobDatabase database, IJobQueue queue, IOptions<WorkerOptions> options, TimeProvider time, ILogger<EvalScheduler> logger)
     : BackgroundService
 {
     /// <summary>03:30 every night.</summary>

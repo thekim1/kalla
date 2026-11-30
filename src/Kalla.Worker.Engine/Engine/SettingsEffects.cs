@@ -16,7 +16,7 @@ namespace Kalla.Worker.Engine;
 /// <c>fetchMode</c>, <c>readySelector</c> or <c>scrollToLoad</c> changed (§12.3): a sync now that fetches every page again in the
 /// new mode, without validators and <c>lastmod</c> skips.
 /// </param>
-public sealed record SettingsChange(bool Identity, bool Scope, bool Fetch = false)
+internal sealed record SettingsChange(bool Identity, bool Scope, bool Fetch = false)
 {
     public static SettingsChange None { get; } = new(false, false);
 
@@ -34,7 +34,7 @@ public sealed record SettingsChange(bool Identity, bool Scope, bool Fetch = fals
 /// the last <c>sync</c> run that applied its settings (finished, and for a crawl a complete traversal;
 /// <see cref="SinceAppliedAsync"/>), so a lost or cancelled <c>config-change</c> run leaves the effect to the next sync.
 /// </summary>
-public static partial class SettingsEffects
+internal static partial class SettingsEffects
 {
     // The settings the source last applied: the newest finished sync run before this one (a crawl's only with a complete traversal).
     private const string SinceAppliedSql = """

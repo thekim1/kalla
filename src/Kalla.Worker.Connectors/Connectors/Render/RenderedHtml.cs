@@ -8,7 +8,7 @@ namespace Kalla.Worker.Connectors.Render;
 /// <c>noscript</c>, <c>style</c>, <c>template</c> and <c>iframe</c> elements and inline <c>on*</c> handlers removed.
 /// Everything downstream (links, the noise hash, the raw blob, parsing) reads the result as any fetched HTML.
 /// </summary>
-public static class RenderedHtml
+internal static class RenderedHtml
 {
     private static readonly HtmlParser Parser = new();
 
