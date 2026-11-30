@@ -1,4 +1,4 @@
-- **E-mail attachments as child documents: the schema and the serving side** (B-103, #1135): one migration adds the
+- **E-mail attachments as child documents: the schema and the serving side** (B-103, #1187): one migration adds the
   `attachment` identity kind to `content."Documents"` with `ParentDocumentId` (foreign key to the e-mail, `ON DELETE
   CASCADE`: purging an e-mail purges its attachments), `AttachmentOrdinal`, `Depth` (default 0) and the check
   `CK_Documents_Attachment` (the three set together, depth 1 or 2, and only for an attachment). The Knowledge API cites
