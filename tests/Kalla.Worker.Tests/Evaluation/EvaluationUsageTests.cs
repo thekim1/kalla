@@ -286,7 +286,7 @@ public sealed class EvaluationUsageTests(RagDatabaseFixture database) : EngineTe
         }, new Dictionary<string, string?>
         {
             ["Gateway:BaseUrl"] = "http://fake-gateway",
-            ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey,
+            ["Gateway:Key"] = FakeGateway.WorkerCredentialKey,
             ["BlobStore:Root"] = BlobRoot.FullName,
             ["Worker:Classes"] = JobClasses.Eval,
             ["Worker:SchedulerSeconds"] = "600",

@@ -13,7 +13,6 @@ using Kalla.Worker.Evaluation;
 using Kalla.Worker.Evaluation.Generation;
 using Kalla.Worker.Processing.Embedding;
 using Kalla.Worker.Tests.Engine;
-using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Evaluation;
 
@@ -250,7 +249,7 @@ public sealed class EvaluationReproducibilityTests(RagDatabaseFixture database) 
         }, new Dictionary<string, string?>
         {
             ["Gateway:BaseUrl"] = "http://fake-gateway",
-            ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey,
+            ["Gateway:Key"] = FakeGateway.WorkerCredentialKey,
             ["BlobStore:Root"] = BlobRoot.FullName,
             ["Worker:Classes"] = JobClasses.Eval,
             ["Worker:SchedulerSeconds"] = "600",

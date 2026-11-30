@@ -226,7 +226,7 @@ internal static class EngineKit
         }, Merge(new Dictionary<string, string?>
         {
             ["Gateway:BaseUrl"] = "http://fake-gateway",
-            ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey,
+            ["Gateway:Key"] = FakeGateway.WorkerCredentialKey,
             ["BlobStore:Root"] = blobs.FullName,
             ["Crawl:AllowedPrivateRanges"] = "127.0.0.1/32",
             ["Worker:FinalizerSeconds"] = FinalizerSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),

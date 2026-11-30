@@ -76,10 +76,10 @@ public sealed class EvalGatewayFactory : WebApplicationFactory<fakegateway::Prog
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["FakeGateway:Keys:OnPrem"] = FakeGatewayFactory.OnPremKey,
-                ["FakeGateway:Keys:Eu"] = FakeGatewayFactory.EuKey,
-                ["FakeGateway:Keys:External"] = "fake-external-key-0123456789",
-                ["FakeGateway:CredentialKeys:worker:Key"] = FakeGatewayFactory.WorkerCredentialKey,
+                ["FakeGateway:Keys:OnPrem"] = FakeGateway.OnPremKey,
+                ["FakeGateway:Keys:Eu"] = FakeGateway.EuKey,
+                ["FakeGateway:Keys:External"] = FakeGateway.ExternalKey,
+                ["FakeGateway:CredentialKeys:worker:Key"] = FakeGateway.WorkerCredentialKey,
                 ["FakeGateway:CredentialKeys:worker:MaxResidency"] = "Eu",
             });
             config.AddInMemoryCollection(TestGatewayKeys.Settings);
@@ -156,7 +156,7 @@ internal sealed class EvalRig : IAsyncDisposable
         };
         if (gatewayKey)
         {
-            settings["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey;
+            settings["Gateway:Key"] = FakeGateway.WorkerCredentialKey;
         }
 
         builder.Configuration.AddInMemoryCollection(settings);

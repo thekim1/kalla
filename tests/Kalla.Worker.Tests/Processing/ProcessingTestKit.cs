@@ -473,19 +473,14 @@ public sealed class InMemoryProfiles(params EmbeddingProfileRecord[] profiles) :
 }
 
 /// <summary>
-/// The FakeGateway in process with the per-level dev keys (as <c>Kalla.Api.Tests</c>' factory), one host for the whole
-/// assembly (an assembly fixture). Sharing it is safe: its only state is the served requests and the chat scripts' cycle
-/// counters; the tests read the requests by their own run id (<see cref="TestGatewayKeys.Served"/>), and it has no
-/// scripts. A test that needs other settings derives its own host with <see cref="WithWebHostBuilder"/>.
+/// TestKit's <see cref="FakeGateway"/> (its keys and settings) with the worker tests' assigned keys
+/// (<see cref="TestGatewayKeys.Settings"/>), one host for the whole assembly (an assembly fixture). Sharing it is safe: its
+/// only state is the served requests and the chat scripts' cycle counters; the tests read the requests by their own run id
+/// (<see cref="TestGatewayKeys.Served"/>), and it has no scripts. A test that needs other settings derives its own host with
+/// <see cref="WithWebHostBuilder"/>.
 /// </summary>
-public sealed class FakeGatewayFactory : WebApplicationFactory<fakegateway::Program>, IAsyncLifetime
+public sealed class FakeGatewayFactory : FakeGateway, IAsyncLifetime
 {
-    public const string OnPremKey = "fake-onprem-key-0123456789";
-    public const string EuKey = "fake-eu-key-0123456789";
-
-    /// <summary>The worker's credential key (identity design §4.7): every ceiling up to <c>Eu</c>.</summary>
-    public const string WorkerCredentialKey = "fake-worker-credential-key-0123456789";
-
     private readonly Lock _derive = new();
 
     /// <summary>Starts the host before the first test: the base factory's lazy start is not thread-safe, and collections run in parallel.</summary>
@@ -506,17 +501,8 @@ public sealed class FakeGatewayFactory : WebApplicationFactory<fakegateway::Prog
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
-        builder.ConfigureAppConfiguration(config => config
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["FakeGateway:Keys:OnPrem"] = OnPremKey,
-                ["FakeGateway:Keys:Eu"] = EuKey,
-                ["FakeGateway:Keys:External"] = "fake-external-key-0123456789",
-                ["FakeGateway:CredentialKeys:worker:Key"] = WorkerCredentialKey,
-                ["FakeGateway:CredentialKeys:worker:MaxResidency"] = "Eu",
-            })
-            .AddInMemoryCollection(TestGatewayKeys.Settings));
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(TestGatewayKeys.Settings));
     }
 }
 
@@ -552,7 +538,7 @@ internal static class TestGatewayKeys
 
     /// <summary>The worker's credential key as the fake records it: the key of a call without a key, the "via" key of an acted one.</summary>
     public static Guid WorkerCredentialId =>
-        fakegateway::Kalla.FakeGateway.FakeAccess.CredentialId(new fakegateway::Kalla.FakeGateway.FakeCredentialKey { Key = FakeGatewayFactory.WorkerCredentialKey });
+        fakegateway::Kalla.FakeGateway.FakeAccess.CredentialId(new fakegateway::Kalla.FakeGateway.FakeCredentialKey { Key = FakeGateway.WorkerCredentialKey });
 
     /// <summary>Points the worker's own context read (identity §4.7) at <paramref name="fake"/>.</summary>
     public static void ReadContextFrom(IServiceCollection services, WebApplicationFactory<fakegateway::Program> fake) =>

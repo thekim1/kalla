@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -81,6 +82,15 @@ internal static class ConnectorTestKit
     public static IMeterFactory Meters { get; } = new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<IMeterFactory>();
 
     public static ConnectorMetrics Metrics() => new(Meters);
+
+    /// <summary>The measurements of <paramref name="instrument"/> on <see cref="Meters"/>' meter only (a worker host's are ignored).</summary>
+    public static MetricCollector<T> Collect<T>(string instrument)
+        where T : struct =>
+        new(Meters, Microsoft.Extensions.Hosting.Extensions.TelemetryName, instrument);
+
+    /// <summary>The refusals a <c>rag.egress.blocked</c> collector measured so far, as (reason, purpose).</summary>
+    public static (string Reason, string Purpose)[] Refusals(MetricCollector<long> blocked) =>
+        [.. blocked.GetMeasurementSnapshot().Select(m => ((string)m.Tags["reason"]!, (string)m.Tags["purpose"]!))];
 
     public static EgressGuard Guard(FakeDnsResolver dns, IEgressPolicySource? policy = null, string? allowedPrivateRanges = null) =>
         new(Options.Create(new CrawlOptions { AllowedPrivateRanges = allowedPrivateRanges }), dns, policy ?? new FixedEgressPolicy(), Metrics());

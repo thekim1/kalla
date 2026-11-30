@@ -10,7 +10,6 @@ using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Pii;
 using Kalla.Worker.Tests.CommandJobs;
 using Kalla.Worker.Tests.Engine;
-using Kalla.Worker.Tests.Processing;
 using FakeChatScripts = fakegateway::Kalla.FakeGateway.FakeChatScripts;
 using FakeContent = fakegateway::Kalla.FakeGateway.FakeContent;
 
@@ -130,7 +129,7 @@ public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : IAsyncL
             questions.Where(q => q.SourceChunkId != doc1.ChunkIds[0]).ShouldAllBe(q => q.ExpectedDocumentIds.Length == 1);
 
             var calls = _gateway.Calls.ToList();
-            calls.ShouldAllBe(c => c.Ceiling == "Eu" && c.Key == FakeGatewayFactory.WorkerCredentialKey && c.Model == Model && c.ResponseFormat == "json_object",
+            calls.ShouldAllBe(c => c.Ceiling == "Eu" && c.Key == FakeGateway.WorkerCredentialKey && c.Model == Model && c.ResponseFormat == "json_object",
                 "an internal collection runs at Eu with the Eu key");
             calls.ShouldAllBe(c => !c.HasTemperature, "no temperature is sent");
             calls.Count(c => c.Step == EvalModelClient.GenerateStep).ShouldBe(6);
@@ -443,7 +442,7 @@ public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : IAsyncL
             var job = await rig.LeaseAsync(database, new EvalGenerateSetPayload { CollectionId = seed.CollectionId }, seed);
             (await rig.RunAsync(job)).ShouldBe(new JobResult.Committed(), rig.Logs.Text);
 
-            var key = FakeGatewayFactory.WorkerCredentialKey; // one key for every ceiling (identity design §4.7)
+            var key = FakeGateway.WorkerCredentialKey; // one key for every ceiling (identity design §4.7)
             var calls = _gateway.Calls.ToList();
             calls.Select(c => c.Step).Order(StringComparer.Ordinal).ShouldBe([EvalModelClient.GenerateStep, EvalModelClient.JudgeStep]);
             calls.ShouldAllBe(c => c.Ceiling == ceiling && c.Key == key && !c.HasTemperature);

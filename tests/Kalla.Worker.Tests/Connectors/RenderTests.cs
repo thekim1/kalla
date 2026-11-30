@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -348,21 +347,7 @@ public sealed class RenderTests : IAsyncLifetime
     [Fact]
     public async Task The_render_fetcher_refuses_a_private_address_with_purpose_render()
     {
-        var blocked = new ConcurrentQueue<(string Reason, string Purpose)>();
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, l) =>
-        {
-            if (instrument.Name == "rag.egress.blocked")
-            {
-                l.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
-        {
-            var values = tags.ToArray().ToDictionary(t => t.Key, t => t.Value as string);
-            blocked.Enqueue((values["reason"]!, values["purpose"]!));
-        });
-        listener.Start();
+        using var blocked = ConnectorTestKit.Collect<long>("rag.egress.blocked");
         await using var path = _site.Fetch(dns: _site.Resolver().Add("intern.test", "10.215.0.9"), render: RenderTestKit.Options());
         var page = Page(path);
 
@@ -372,8 +357,9 @@ public sealed class RenderTests : IAsyncLifetime
         literal.ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
         named.ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
         // The literal address is refused by the URL check, the name by its resolved address: robots.txt is asked first, so its fetch is the one refused there.
-        blocked.ShouldContain((Worker.Connectors.Egress.EgressGuard.PrivateAddress, "render"));
-        blocked.ShouldContain((Worker.Connectors.Egress.EgressGuard.PrivateAddress, "robots"));
+        var refusals = ConnectorTestKit.Refusals(blocked);
+        refusals.ShouldContain((Worker.Connectors.Egress.EgressGuard.PrivateAddress, "render"));
+        refusals.ShouldContain((Worker.Connectors.Egress.EgressGuard.PrivateAddress, "robots"));
         // Negative proof: robots.txt also refuses, without the guard.
         (await page.FetchAsync(Get("/api/hemligt", "fetch"), Ct)).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
         _hits.ShouldNotContain("GET /api/hemligt");
