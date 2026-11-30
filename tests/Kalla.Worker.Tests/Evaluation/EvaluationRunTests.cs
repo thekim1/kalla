@@ -26,27 +26,15 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// and a reranked variant without its model skipped.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly EvaluationVariant[] ThreeWay = [EvaluationVariant.Vector, EvaluationVariant.Hybrid, EvaluationVariant.HybridNoDecompounder];
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-blobs-");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task The_three_way_run_writes_three_variant_runs_with_coverage_and_a_threshold_proposal_human_first()
     {
         var fixture = await EvalKit.SeedAsync(database);
-        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
 
         var row = await EvalKit.RunJobAsync(database, fixture, new EvalOnDemandPayload { CollectionId = fixture.CollectionId, Variants = ThreeWay },
             JobDedupKeys.Eval(fixture.CollectionId));
@@ -109,7 +97,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
     public async Task The_evaluator_returns_the_ids_and_order_of_a_direct_engine_search_with_the_same_request()
     {
         var fixture = await EvalKit.SeedAsync(database);
-        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
         var target = (await worker.Services.GetRequiredService<EvaluationStore>().LoadAsync(fixture.CollectionId, Ct)).ShouldNotBeNull();
         using var session = worker.Services.GetRequiredService<RetrievalEvaluator>().Open(target);
 
@@ -153,7 +141,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
             """, model);
         try
         {
-            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
             var result = EvalKit.Result<EvalOnDemandResult>(await EvalKit.RunJobAsync(database, fixture,
                 new EvalOnDemandPayload { CollectionId = fixture.CollectionId, Variants = [EvaluationVariant.Hybrid, EvaluationVariant.HybridRerank] },
                 JobDedupKeys.Eval(fixture.CollectionId)));
@@ -206,7 +194,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
                 ON CONFLICT ("Name") DO UPDATE SET "ModelKind" = 'rerank', "InputPerMillionUsd" = 0.1, "OutputPerMillionUsd" = NULL
                 """, model);
             await using var rerankGateway = gateway.WithWebHostBuilder(web => web.UseSetting("FakeGateway:RerankEnabled", "true"));
-            await using var worker = await EvalKit.StartWorkerAsync(database, rerankGateway, _blobs);
+            await using var worker = await EvalKit.StartWorkerAsync(database, rerankGateway, BlobRoot);
             var result = EvalKit.Result<EvalOnDemandResult>(await EvalKit.RunJobAsync(database, fixture,
                 new EvalOnDemandPayload
                 {
@@ -244,7 +232,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
     public async Task A_reranked_variant_without_a_model_for_its_reranker_is_skipped_as_no_rerank_model()
     {
         var fixture = await EvalKit.SeedAsync(database);
-        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
 
         var result = EvalKit.Result<EvalOnDemandResult>(await EvalKit.RunJobAsync(database, fixture,
             new EvalOnDemandPayload
@@ -265,7 +253,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
     public async Task The_same_set_settings_and_index_give_identical_results_twice()
     {
         var fixture = await EvalKit.SeedAsync(database);
-        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
 
         var payload = new EvalOnDemandPayload { CollectionId = fixture.CollectionId, Variants = ThreeWay };
         var first = EvalKit.Result<EvalOnDemandResult>(await EvalKit.RunJobAsync(database, fixture, payload, JobDedupKeys.Eval(fixture.CollectionId)));
@@ -289,7 +277,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
     public async Task Candidate_settings_run_each_variant_once_more_marked_candidate_and_bad_ones_fail()
     {
         var fixture = await EvalKit.SeedAsync(database);
-        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
 
         var candidate = System.Text.Json.JsonDocument.Parse("""{"maxChunksPerDocument":1,"vectorWeight":2.0}""").RootElement;
         var result = EvalKit.Result<EvalOnDemandResult>(await EvalKit.RunJobAsync(database, fixture,
@@ -321,7 +309,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
             new Dictionary<Guid, int?> { [q.CompoundOnly] = 1, [q.Keyword] = null, [q.Unreachable] = 2 });
         await EvalKit.PastRunAsync(database, fixture, EvaluationRunKinds.Nightly, publishedAt.AddMinutes(30), 1m,
             new Dictionary<Guid, int?> { [q.CompoundOnly] = 1, [q.Keyword] = 1, [q.Unreachable] = null });
-        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
 
         var row = await EvalKit.RunJobAsync(database, fixture,
             new EvalPublishReportPayload { CollectionId = fixture.CollectionId, RunId = publishRun, PipelineVersionId = fixture.Seed.VersionId },
@@ -358,7 +346,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
                 await EvalKit.PastRunAsync(database, fixture, EvaluationRunKinds.Nightly, now.AddDays(-day), 0m);
             }
 
-            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
             var row = await EvalKit.RunJobAsync(database, fixture, new EvalNightlyPayload { CollectionId = fixture.CollectionId, ScheduledFor = now },
                 JobDedupKeys.EvalNightly(fixture.CollectionId));
             var result = EvalKit.Result<EvalRunResult>(row);
@@ -381,7 +369,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
         await EvalKit.PublishAsync(database, fixture);
         try
         {
-            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+            await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
             var scheduler = worker.Services.GetRequiredService<EvalScheduler>();
             await scheduler.TickAsync(Ct);
             await scheduler.TickAsync(Ct);
@@ -402,7 +390,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
     public async Task Set_kinds_go_to_the_set_handler_which_refuses_without_a_model()
     {
         var fixture = await EvalKit.SeedAsync(database);
-        await using (var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs))
+        await using (var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot))
         {
             // The engine registers the generator (Evaluation/Generation); with no Settings.EvaluationModel it refuses.
             var failed = await EvalKit.RunJobAsync(database, fixture, new EvalGenerateSetPayload { CollectionId = fixture.CollectionId },
@@ -411,7 +399,7 @@ public sealed class EvaluationRunTests(RagDatabaseFixture database, FakeGatewayF
         }
 
         var sets = new RecordingSetHandler();
-        await using (var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs, s => s.AddSingleton<IEvalSetHandler>(sets)))
+        await using (var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot, s => s.AddSingleton<IEvalSetHandler>(sets)))
         {
             await EvalKit.RunJobAsync(database, fixture, new EvalTopUpSetPayload { CollectionId = fixture.CollectionId },
                 JobDedupKeys.EvalGenerate(fixture.CollectionId));

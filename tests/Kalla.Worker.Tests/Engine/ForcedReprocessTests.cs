@@ -24,21 +24,10 @@ namespace Kalla.Worker.Tests.Engine;
 /// (<c>updated</c>). Each PDF's content and parse output carry the test's marker, so the outputs counted are this test's.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-forced-");
     private readonly string _marker = Guid.NewGuid().ToString("N");
     private readonly CountingConverter _converter = new();
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_forced_reprocess_of_a_source_re_parses_every_live_document_under_a_new_execution()
@@ -73,7 +62,7 @@ public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewa
                 (await OutputsAsync(content, "detect")).ShouldBe(1, "detect, before fromStage, is served from the cache");
                 (await OutputsAsync(content, "parse")).ShouldBe(2);
                 (await OutputExistsAsync(parseKey)).ShouldBeTrue("the old parse output is never overwritten");
-                File.Exists(Path.Join(_blobs.FullName, "parse", seed.Classification, Convert.ToHexStringLower(parseKey), "result.json")).ShouldBeTrue();
+                File.Exists(Path.Join(BlobRoot.FullName, "parse", seed.Classification, Convert.ToHexStringLower(parseKey), "result.json")).ShouldBeTrue();
                 (await Sql.ScalarAsync<string>(database.Connection(null), """
                     SELECT string_agg("Outcome" || ':' || "ExecutionId"::text, ',') FROM content."RunItems" WHERE "RunId" = $1 AND "DocumentId" = $2
                     """, run, document)).ShouldBe($"updated:{forced}", "the forced run's own set is swapped in");
@@ -188,7 +177,7 @@ public sealed class ForcedReprocessTests(RagDatabaseFixture database, FakeGatewa
         EngineKit.SiteAsync((name, _) => Task.FromResult(Results.Bytes(Encoding.ASCII.GetBytes($"%PDF-1.7\n% {name}-{_marker}\n%%EOF\n"), "application/pdf")));
 
     private Task<WorkerHost> StartAsync(TestSite site) =>
-        EngineKit.StartWorkerAsync(database, site, gateway, _blobs, services: services =>
+        EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(_converter);
             services.AddSingleton<IParserBuild>(new FixedBuild());

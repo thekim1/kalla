@@ -34,22 +34,10 @@ namespace Kalla.Worker.Tests.Engine;
 /// (<c>scripts/dev/test_seed_url_list.py</c>).
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class DevSeedScriptTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class DevSeedScriptTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private const string ProfileName = "engine-test-embedding";
     private const string KeyPepper = "dev-seed-test-pepper-0123456789abcdef";
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-devseed-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task The_seed_sql_yields_a_public_url_list_source_that_a_worker_syncs_into_live_chunks()
@@ -87,7 +75,7 @@ public sealed class DevSeedScriptTests(RagDatabaseFixture database, FakeGatewayF
 
         try
         {
-            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+            await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
             (await EngineKit.WaitForRunAsync(database, jobId)).ShouldBe(new RunCounters(RunStates.Succeeded, 3, 0, 0, 0, 0, 0));
             (await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "Trigger" FROM content."Runs" WHERE "Id" = $1""", jobId))
                 .ShouldBe("manual");
@@ -210,7 +198,7 @@ public sealed class DevSeedScriptTests(RagDatabaseFixture database, FakeGatewayF
             // The same key under another pepper is not a key of this platform.
             (await OtherPepperKeyStore(api).FindAsync(key.PlainText, Ct)).ShouldBeNull();
 
-            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs))
+            await using (var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot))
             {
                 (await EngineKit.WaitForRunAsync(database, Guid.Parse(first["sync_job_id"].ShouldNotBeNull())))
                     .ShouldBe(new RunCounters(RunStates.Succeeded, 2, 0, 0, 0, 0, 0));
@@ -403,7 +391,7 @@ public sealed class DevSeedScriptTests(RagDatabaseFixture database, FakeGatewayF
         {
             ["ConnectionStrings:ragdb"] = database.Connection(RagDatabase.Api), ["Security:KeyPepper"] = KeyPepper,
             ["Security:CacheKeyPepper"] = new string('c', 32), ["Security:DownloadGrantKeys:k1"] = new string('g', 32),
-            ["Gateway:BaseUrl"] = "http://fake-gateway", ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey, ["BlobStore:Root"] = _blobs.FullName,
+            ["Gateway:BaseUrl"] = "http://fake-gateway", ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey, ["BlobStore:Root"] = BlobRoot.FullName,
             ["Rag:Roles"] = "knowledge",
         })
         {

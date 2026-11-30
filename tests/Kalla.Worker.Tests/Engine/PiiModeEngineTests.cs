@@ -22,7 +22,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// that later checks its names does not hold it.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly string[] ListLike =
     [
@@ -30,20 +30,9 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
         "Johan Berglund, 070-344 55 66", "Sara Ek, 070-355 66 77",
     ];
 
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-pii-mode-");
     private readonly CapturingLoggerProvider _logs = new();
     // Letters only (hex digits mapped to g–p): the marker can never read as a phone number or personnummer.
     private readonly string _marker = string.Concat(Guid.NewGuid().ToString("N").Select(c => char.IsAsciiDigit(c) ? (char)('g' + (c - '0')) : c));
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task Report_mode_serves_a_page_with_contact_details_flagged_and_still_holds_a_personnummer_until_cleared()
@@ -56,7 +45,7 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
         }))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/contact"), site.Url("/p/pnr")], Classification.Public);
         await ReportAsync(seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
@@ -110,7 +99,7 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/list")], Classification.Public);
         await ReportAsync(seed);
         await EngineKit.PauseOtherSourcesAsync(database, seed);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: _logs, services: services =>
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs, services: services =>
             services.AddSingleton(sp => new PersonalDataStage(sp.GetRequiredService<PiiPatterns>(), ner, sp.GetRequiredService<IFirstNameGazetteer>(), clock)));
         try
         {

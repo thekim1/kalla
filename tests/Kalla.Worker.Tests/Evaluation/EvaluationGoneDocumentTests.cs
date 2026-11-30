@@ -14,25 +14,13 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// to the next top-up; a revived document makes the <c>stale</c> human question active again at the next run.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class EvaluationGoneDocumentTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EvaluationGoneDocumentTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-gone-blobs-");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_deleted_sources_questions_are_counted_as_document_gone_and_its_human_question_is_stale_until_the_document_is_revived()
     {
         var fixture = await EvalKit.SeedAsync(database);
-        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, _blobs);
+        await using var worker = await EvalKit.StartWorkerAsync(database, gateway, BlobRoot);
         var without = await OnDemandAsync(fixture);
         without.DocumentGone.ShouldBe(0);
 

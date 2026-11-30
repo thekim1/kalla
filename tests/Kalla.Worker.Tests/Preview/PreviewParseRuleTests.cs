@@ -25,20 +25,9 @@ namespace Kalla.Worker.Tests.Preview;
 /// under the built-in key.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class PreviewParseRuleTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class PreviewParseRuleTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-preview-rules-");
     private readonly string _marker = Guid.NewGuid().ToString("N");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task The_previews_parse_key_is_the_live_key_with_and_without_a_matching_parse_rule()
@@ -55,7 +44,7 @@ public sealed class PreviewParseRuleTests(RagDatabaseFixture database, FakeGatew
             VALUES ($1, $2, NULL, $3::jsonb, '{"ocr":"force"}', NULL, 'manual', 'active')
             """, ruleId, seed.Classification, $$"""{"pathGlob":"/p/kallelse-{{_marker}}*"}""");
         var converter = new RecordingConverter();
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, services: services =>
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(converter);
             services.AddSingleton<IParserBuild>(new FixedBuild());

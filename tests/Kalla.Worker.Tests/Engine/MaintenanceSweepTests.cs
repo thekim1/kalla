@@ -12,24 +12,12 @@ namespace Kalla.Worker.Tests.Engine;
 /// blob, and the negative proof: a tombstoned key that a row references again is never purged. A younger tombstone waits.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class MaintenanceSweepTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class MaintenanceSweepTests(RagDatabaseFixture database) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("kalla-purge-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _root.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task The_purge_deletes_old_unreferenced_blobs_and_never_a_referenced_one()
     {
-        var blobs = new FileSystemBlobStore(Options.Create(new BlobStoreOptions { Root = _root.FullName }), TimeProvider.System);
+        var blobs = new FileSystemBlobStore(Options.Create(new BlobStoreOptions { Root = BlobRoot.FullName }), TimeProvider.System);
         var referencedKey = new byte[32];
         Random.Shared.NextBytes(referencedKey);
         var referenced = new BlobKey($"stages/internal/chunk/{Convert.ToHexStringLower(referencedKey)}.json.gz");

@@ -21,20 +21,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// fails the document with <c>gateway.delegation_not_applied</c>, logs event 5011 and stores no vector.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
-public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-acting-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_sync_of_a_collection_with_a_key_sends_every_embedding_call_as_that_key_and_one_without_a_key_sends_none()
     {
@@ -143,7 +131,7 @@ public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGate
     private async Task<WorkerHost> StartWorkerAsync(TestSite site, WebApplicationFactory<fakegateway::Program> fake, CapturingLoggerProvider? logs = null,
         IReadOnlyDictionary<string, string?>? settings = null)
     {
-        var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs, logs: logs, settings: settings, services: s =>
+        var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: logs, settings: settings, services: s =>
         {
             s.UseGatewayCredentialCeiling();
             s.AddHttpClient(EmbeddingClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => fake.Server.CreateHandler());

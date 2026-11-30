@@ -24,7 +24,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// so a later re-processing without a request dates its chunks the same way.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
-public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private static readonly DateTimeOffset LastModified = new(2026, 3, 1, 8, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Lastmod = new(2026, 1, 15, 0, 0, 0, TimeSpan.Zero);
@@ -33,18 +33,6 @@ public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewa
     /// <summary>Enough text that another chunk size gives other chunks.</summary>
     private static readonly string LongText = string.Concat(Enumerable.Repeat(
         "Bygglov krävs för nya byggnader och ändringar av fasaden. Handläggaren granskar ritningar och planer. ", 40));
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-chunk-dates-");
-
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_production_segment_dates_the_chunks_by_the_first_available_source_in_the_design_order()
@@ -55,7 +43,7 @@ public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewa
         await EngineKit.PauseAsync(database, seed);
         var withRule = await EngineKit.PublishAsync(database, seed, "url-list",
             """{"pathRules":[{"match":"/p/**","on":"path","date":"2024-05-01"}]}""");
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         var rig = new SegmentRig(worker.Services, seed);
         var reliable = new SiteProfile { MainRoot = "main", LastmodReliable = true };
         var unreliable = new SiteProfile { MainRoot = "main" };
@@ -85,7 +73,7 @@ public sealed class ChunkDateEngineTests(RagDatabaseFixture database, FakeGatewa
             return Task.FromResult(EngineKit.Html(EngineKit.Page("bygglov " + name, LongText)));
         });
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(1);

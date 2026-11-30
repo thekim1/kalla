@@ -21,22 +21,11 @@ namespace Kalla.Worker.Tests.Engine;
 /// same build hits (simplification pass §2, parser design §7.6).
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
     private const int Pages = 4;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-parse-slices-");
     private readonly byte[] _pdf = Encoding.ASCII.GetBytes("%PDF-1.7\n% " + Guid.NewGuid().ToString("N") + "\n%%EOF\n");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
 
     [Fact]
     public async Task A_multi_range_parse_yields_per_slice_without_attempts_and_ends_equal_to_the_unsliced_parse()
@@ -150,7 +139,7 @@ public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFact
         EngineKit.SiteAsync((_, _) => Task.FromResult(Results.Bytes(_pdf, "application/pdf")));
 
     private Task<WorkerHost> StartAsync(TestSite site, RangeConverter converter, FixedBuild build, int sliceSeconds) =>
-        EngineKit.StartWorkerAsync(database, site, gateway, _blobs, settings: new Dictionary<string, string?>
+        EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: new Dictionary<string, string?>
         {
             ["Worker:Parse:RangePages:text-layer"] = "1",
             ["Worker:Parse:SliceSeconds"] = sliceSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -182,7 +171,7 @@ public sealed class ParseSliceTests(RagDatabaseFixture database, FakeGatewayFact
             SELECT o."BlobPath" FROM content."NodeOutputs" o JOIN content."Documents" d ON d."ParseCacheKey" = o."CacheKey" WHERE d."SourceId" = $1
             """, seed.SourceId);
         // Parse outputs of an internal source are envelope-encrypted (data-model §7): read through the envelope.
-        var blobs = TestBlobKeys.Store(_blobs);
+        var blobs = TestBlobKeys.Store(BlobRoot);
         await using var stream = await blobs.OpenReadAsync(new BlobKey(path + "/result.json"), null, Ct) ?? throw new InvalidOperationException("No parse output.");
         using var reader = new StreamReader(stream);
         return await reader.ReadToEndAsync(Ct);

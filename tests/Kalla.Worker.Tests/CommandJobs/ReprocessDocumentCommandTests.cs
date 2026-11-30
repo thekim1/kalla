@@ -16,20 +16,8 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// refused.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
-public sealed class ReprocessDocumentCommandTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class ReprocessDocumentCommandTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-reprocess-blobs-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task A_document_is_reprocessed_from_stored_content_in_a_reprocess_run_under_a_new_execution()
     {
@@ -40,7 +28,7 @@ public sealed class ReprocessDocumentCommandTests(RagDatabaseFixture database, F
             return Task.FromResult(EngineKit.Html(EngineKit.Page("bygglov " + name)));
         });
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);

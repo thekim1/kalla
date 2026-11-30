@@ -11,25 +11,15 @@ namespace Kalla.Worker.Tests.Engine;
 /// source's blobs stay plaintext.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class EnvelopeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : IAsyncLifetime
+public sealed class EnvelopeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
 {
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-envelope-engine-");
-
-    public async ValueTask InitializeAsync() => await database.ResetAsync();
-
-    public ValueTask DisposeAsync()
-    {
-        _blobs.Delete(recursive: true);
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task An_internal_source_stores_URB2_blobs_without_plaintext_and_goes_live()
     {
         var marker = $"kuvertmarkör{Guid.NewGuid():N}";
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"{marker} {name}"))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")], Classification.Internal);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var run = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
@@ -61,7 +51,7 @@ public sealed class EnvelopeEngineTests(RagDatabaseFixture database, FakeGateway
         var marker = $"öppenmarkör{Guid.NewGuid():N}";
         await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"{marker} {name}"))));
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a")], Classification.Public);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, _blobs);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
         try
         {
             var run = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
@@ -85,9 +75,9 @@ public sealed class EnvelopeEngineTests(RagDatabaseFixture database, FakeGateway
     /// <summary>The stored files under the given blob prefixes, read from disk as they are.</summary>
     private List<(string Key, byte[] Bytes)> Blobs(params string[] prefixes) =>
     [
-        .. prefixes.Select(p => new DirectoryInfo(Path.Combine(_blobs.FullName, p))).Where(d => d.Exists)
+        .. prefixes.Select(p => new DirectoryInfo(Path.Combine(BlobRoot.FullName, p))).Where(d => d.Exists)
             .SelectMany(d => d.EnumerateFiles("*", SearchOption.AllDirectories))
-            .Select(f => (Path.GetRelativePath(_blobs.FullName, f.FullName).Replace(Path.DirectorySeparatorChar, '/'), File.ReadAllBytes(f.FullName)))
+            .Select(f => (Path.GetRelativePath(BlobRoot.FullName, f.FullName).Replace(Path.DirectorySeparatorChar, '/'), File.ReadAllBytes(f.FullName)))
             .OrderBy(f => f.Item1, StringComparer.Ordinal),
     ];
 

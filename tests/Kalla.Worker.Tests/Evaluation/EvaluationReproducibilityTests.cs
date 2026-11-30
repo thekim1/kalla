@@ -25,7 +25,7 @@ namespace Kalla.Worker.Tests.Evaluation;
 /// The design places it in <c>Kalla.IntegrationTests</c> (stream B's); it lives here with the other evaluation tests.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
-public sealed class EvaluationReproducibilityTests(RagDatabaseFixture database) : IAsyncLifetime
+public sealed class EvaluationReproducibilityTests(RagDatabaseFixture database) : EngineTest(database.ResetAsync)
 {
     private const string Model = "fors/chat-onprem";
     private const int Documents = 3;
@@ -51,21 +51,18 @@ public sealed class EvaluationReproducibilityTests(RagDatabaseFixture database) 
         ["förskola", "bygglov", "snöröjning", "bibliotek", "parkering", "avfall", "färdtjänst", "simhall", "hemtjänst", "vattenmätare", "skolskjuts", "fritidsgård"];
 
     private readonly EvalGatewayFactory _gateway = new();
-    private readonly DirectoryInfo _blobs = Directory.CreateTempSubdirectory("kalla-eval-repro-");
     private PlatformSettings? _previous;
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        await database.ResetAsync();
+        await base.InitializeAsync();
         _previous = await EvalSeeds.SetModelsAsync(database, Model);
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         await EvalSeeds.RestoreModelsAsync(database, _previous is not null, _previous);
-        _blobs.Delete(recursive: true);
+        await base.DisposeAsync();
         await _gateway.DisposeAsync();
     }
 
@@ -254,7 +251,7 @@ public sealed class EvaluationReproducibilityTests(RagDatabaseFixture database) 
         {
             ["Gateway:BaseUrl"] = "http://fake-gateway",
             ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey,
-            ["BlobStore:Root"] = _blobs.FullName,
+            ["BlobStore:Root"] = BlobRoot.FullName,
             ["Worker:Classes"] = JobClasses.Eval,
             ["Worker:SchedulerSeconds"] = "600",
         }, engine: true);
