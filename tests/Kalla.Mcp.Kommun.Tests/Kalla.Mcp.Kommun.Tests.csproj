@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kalla.Mcp.Kommun\Kalla.Mcp.Kommun.csproj" />
     <!-- CanonicalJson (RFC 8785), the canonical form tools design §4.4 hashes definitions in. -->
-    <ProjectReference Include="..\..\src\Kalla.Pipelines\Kalla.Pipelines.csproj" />
+    <ProjectReference Include="..\..\src\Kalla.Domain\Kalla.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\src\Kalla.Mcp.Kommun\Contracts\tools.golden.json" Link="Contracts\tools.golden.json" CopyToOutputDirectory="PreserveNewest" />
