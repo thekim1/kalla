@@ -1,23 +1,16 @@
-extern alias fakegateway;
-
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Pipelines.Definitions;
 using Kalla.TestKit;
-using FakeGatewayProgram = fakegateway::Program;
 
 namespace Kalla.AdminApi.Tests;
 
@@ -32,7 +25,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup2.Name)]
 public sealed class PilotSetupTests(AdminDatabaseFixture database) : IDisposable
 {
-    private const string AdminKey = "fake-eu-key-pilot-setup-0123456789"; // kalla-admin\'s credential key
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private readonly string _root = Directory.CreateTempSubdirectory("kalla-pilot-").FullName;
 
@@ -94,21 +86,13 @@ public sealed class PilotSetupTests(AdminDatabaseFixture database) : IDisposable
 
         var keys = Directory.CreateDirectory(Path.Combine(_root, "keys")).FullName;
         File.WriteAllText(Path.Combine(keys, "rag-blob-internal"), Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) + "\n");
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-        {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-        });
+        await using var gateway = AdminGateway.Create();
         await using var factory = database.HeaderFactory().WithWebHostBuilder(web =>
         {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", AdminKey);
             web.UseSetting("Security:KeyPepper", "pilot-setup-test-pepper-0123456789abcdef");
             web.UseSetting("BlobStore:Root", Path.Combine(_root, "blobs"));
             web.UseSetting("KeyProvider:Directory", keys);
-            web.ConfigureTestServices(services =>
-                services.UseGatewayCredentialCeiling().AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler()));
-        });
+        }).AdminWith(gateway, [GatewayApi.HttpClientName]);
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin, code);
         var startVersion = await ConfigVersionAsync();
 

@@ -7,6 +7,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
@@ -190,31 +191,12 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
         (await db.ConfigOutbox.AnyAsync(o => o.Version > before, Ct)).ShouldBeFalse();
     }
 
-    /// <summary>Collects the <c>rag.admin.config_lock.wait</c> measurements (seconds) of <paramref name="factory"/>'s meters only.</summary>
-    private static MeterListener LockWaits(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory, List<double> waits)
-    {
-        var meters = factory.Services.GetRequiredService<IMeterFactory>();
-        var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name == ConfigLockMetrics.WaitName && ReferenceEquals(instrument.Meter.Scope, meters))
-                {
-                    instrument.Unit.ShouldBe("s");
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<double>((_, value, _, _) =>
-        {
-            lock (waits)
-            {
-                waits.Add(value);
-            }
-        });
-        listener.Start();
-        return listener;
-    }
+    /// <summary>The <c>rag.admin.config_lock.wait</c> measurements (seconds) of <paramref name="factory"/>'s meters only.</summary>
+    private static MetricCollector<double> LockWaits(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory) =>
+        new(factory.Services.GetRequiredService<IMeterFactory>(), Microsoft.Extensions.Hosting.Extensions.TelemetryName, ConfigLockMetrics.WaitName);
+
+    /// <summary>The waits measured so far.</summary>
+    private static double[] Waits(MetricCollector<double> lockWaits) => [.. lockWaits.GetMeasurementSnapshot().Select(m => m.Value)];
 
     /// <summary>Holds the config version lock on its own connection until disposed (rolled back).</summary>
     private async Task<(NpgsqlConnection Connection, NpgsqlTransaction Transaction)> HoldLockAsync()
@@ -249,8 +231,7 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
     {
         var factory = host.Factory;
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
-        List<double> waits = [];
-        using var listener = LockWaits(factory, waits);
+        using var lockWaits = LockWaits(factory);
 
         // Uncontended: one measurement per write.
         using (var first = await admin.PostAsJsonAsync("/api/clients", NewClient("Lock wait " + Guid.NewGuid()), Ct))
@@ -258,14 +239,14 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
             first.StatusCode.ShouldBe(HttpStatusCode.Created, await first.Content.ReadAsStringAsync(Ct));
         }
 
-        lock (waits) { waits.Count.ShouldBe(1); }
+        Waits(lockWaits).Length.ShouldBe(1);
+        lockWaits.Instrument.ShouldNotBeNull().Unit.ShouldBe("s");
         using (var second = await admin.PostAsJsonAsync("/api/clients", NewClient("Lock wait " + Guid.NewGuid()), Ct))
         {
             second.StatusCode.ShouldBe(HttpStatusCode.Created, await second.Content.ReadAsStringAsync(Ct));
         }
 
-        double[] uncontended;
-        lock (waits) { uncontended = [.. waits]; }
+        var uncontended = Waits(lockWaits);
         uncontended.Length.ShouldBe(2);
 
         // Contended: another transaction holds the lock while the write waits; the release comes after a known hold.
@@ -282,8 +263,7 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
             using var contended = await write;
             contended.StatusCode.ShouldBe(HttpStatusCode.Created, await contended.Content.ReadAsStringAsync(Ct));
 
-            double[] all;
-            lock (waits) { all = [.. waits]; }
+            var all = Waits(lockWaits);
             all.Length.ShouldBe(3);
             all[2].ShouldBeGreaterThanOrEqualTo(held.Elapsed.TotalSeconds);
             all[2].ShouldBeGreaterThan(uncontended.Max());
@@ -303,8 +283,7 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
             await lockRow.ExecuteNonQueryAsync(Ct);
         }
 
-        List<double> waits = [];
-        using var listener = LockWaits(factory, waits);
+        using var lockWaits = LockWaits(factory);
 
         var name = "Busy " + Guid.NewGuid();
         using var busy = await admin.PostAsJsonAsync("/api/clients", NewClient(name), Ct);
@@ -313,7 +292,7 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
         busy.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable, await busy.Content.ReadAsStringAsync(Ct));
         (await busy.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe(AdminErrorCodes.ConfigBusy.Code);
         // The busy wait is measured too: lock_timeout runs on the server, so the client-side wait covers it.
-        lock (waits) { waits.ShouldHaveSingleItem().ShouldBeGreaterThanOrEqualTo(ConfigWrites.LockTimeout.TotalSeconds); }
+        Waits(lockWaits).ShouldHaveSingleItem().ShouldBeGreaterThanOrEqualTo(ConfigWrites.LockTimeout.TotalSeconds);
         await transaction.RollbackAsync(Ct);
         await using var db = TestPostgres.Context(database.Connection(RagDatabase.Admin));
         (await db.Clients.AnyAsync(c => c.Name == name, Ct)).ShouldBeFalse();

@@ -7,11 +7,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Access;
@@ -52,54 +49,47 @@ public sealed partial class ChatApiTests
 
     private static readonly TimeSpan FollowUpBudget = new ChatOptions().FollowUpTimeout;
 
-    /// <summary>The FakeGateway behind a recorder; the <c>follow-ups</c> call is answered as <paramref name="fault"/> says.</summary>
-    private sealed class FollowUpGateway(ConcurrentQueue<GatewayCall> calls, FollowUpFault fault, FakeTimeProvider time, string? output, TaskCompletionSource started)
-        : DelegatingHandler
+    /// <summary>The <c>follow-ups</c> call answered as <paramref name="fault"/> says.</summary>
+    private static Func<string?, CancellationToken, Task<HttpResponseMessage?>> FollowUpAnswer(FollowUpFault fault, FakeTimeProvider time, string? output,
+        TaskCompletionSource started) => async (step, cancellationToken) =>
     {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        if (step != FollowUps.Step || fault == FollowUpFault.None)
         {
-            var step = request.Headers.TryGetValues(FakeChatScripts.StepHeader, out var s) ? s.Single() : null;
-            var ceiling = request.Headers.TryGetValues(Infrastructure.Gateway.GatewayHeaders.MaxResidency, out var c) ? c.Single() : null;
-            var body = request.Content is null ? default : JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken)).RootElement.Clone();
-            calls.Enqueue(new GatewayCall(request.RequestUri!.AbsolutePath, step, ceiling, body));
-            if (step != FollowUps.Step || fault == FollowUpFault.None)
-            {
-                return await base.SendAsync(request, cancellationToken);
-            }
-
-            switch (fault)
-            {
-                case FollowUpFault.Timeout:
-                    time.Advance(FollowUpBudget);
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                    throw new InvalidOperationException("unreachable");
-                case FollowUpFault.Hang:
-                    started.TrySetResult();
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                    throw new InvalidOperationException("unreachable");
-                case FollowUpFault.Error:
-                    return new HttpResponseMessage(HttpStatusCode.InternalServerError)
-                    {
-                        Content = new StringContent("""{"error":{"code":"provider_error","message":"Upstream failed."}}""", Encoding.UTF8, "application/json"),
-                    };
-                case FollowUpFault.Malformed:
-                    var malformed = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
-                    malformed.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, "Eu");
-                    return malformed;
-                default:
-                    var answer = new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = JsonContent.Create(new
-                        {
-                            choices = new[] { new { message = new { content = output ?? "Hur söker jag bygglov?" }, finish_reason = "stop" } },
-                            usage = new { prompt_tokens = 700, completion_tokens = 30 },
-                        }),
-                    };
-                    answer.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, fault == FollowUpFault.Residency ? "External" : "Eu");
-                    return answer;
-            }
+            return null;
         }
-    }
+
+        switch (fault)
+        {
+            case FollowUpFault.Timeout:
+                time.Advance(FollowUpBudget);
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                throw new InvalidOperationException("unreachable");
+            case FollowUpFault.Hang:
+                started.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                throw new InvalidOperationException("unreachable");
+            case FollowUpFault.Error:
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                {
+                    Content = new StringContent("""{"error":{"code":"provider_error","message":"Upstream failed."}}""", Encoding.UTF8, "application/json"),
+                };
+            case FollowUpFault.Malformed:
+                var malformed = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+                malformed.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, "Eu");
+                return malformed;
+            default:
+                var answer = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        choices = new[] { new { message = new { content = output ?? "Hur söker jag bygglov?" }, finish_reason = "stop" } },
+                        usage = new { prompt_tokens = 700, completion_tokens = 30 },
+                    }),
+                };
+                answer.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, fault == FollowUpFault.Residency ? "External" : "Eu");
+                return answer;
+        }
+    };
 
     /// <summary>
     /// The chat host with <c>Settings.Chat.condenseModel</c>, the snapshot as <paramref name="change"/> leaves it, the recording
@@ -112,23 +102,7 @@ public sealed partial class ChatApiTests
         var snapshot = Snapshot() with { ChatSettings = """{"condenseModel":"fors/chat-eu","condenseReasoningEffort":"none"}""" };
         snapshot = change?.Invoke(snapshot) ?? snapshot;
         var signal = started ?? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        return db.ApiHost(snapshot).WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Rag:Roles", "knowledge,chat");
-            foreach (var (key, value) in settings)
-            {
-                web.UseSetting(key, value);
-            }
-
-            web.ConfigureLogging(l => l.AddProvider(logs));
-            web.ConfigureTestServices(services =>
-            {
-                services.UseGatewayCredentialCeiling(ceiling);
-                services.AddHttpClient(GatewayChatClient.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new FollowUpGateway(calls, fault, time, output, signal) { InnerHandler = db.Gateway.Server.CreateHandler() });
-                services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ChatService>(sp, (TimeProvider)time));
-            });
-        });
+        return RecordingHost(snapshot, calls, FollowUpAnswer(fault, time, output, signal), time, logs, ceiling: ceiling, settings: settings);
     }
 
     /// <summary>The fixture's assistant changed by <paramref name="change"/>.</summary>
@@ -136,41 +110,6 @@ public sealed partial class ChatApiTests
     {
         Assistants = new Dictionary<Guid, AssistantEntry> { [db.AssistantId] = change(snapshot.Assistants[db.AssistantId]) },
     };
-
-    /// <summary>Records <c>outcome</c> of <c>rag.chat.follow_ups</c> and <c>direction/step</c> of <c>rag.chat.tokens</c> from <paramref name="api"/>'s meters only.</summary>
-    private static MeterListener FollowUpCounter(WebApplicationFactory<Program> api, ConcurrentQueue<string> outcomes, ConcurrentQueue<string> tokens)
-    {
-        var meters = api.Services.GetRequiredService<IMeterFactory>();
-        var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name is "rag.chat.follow_ups" or "rag.chat.tokens" && ReferenceEquals(instrument.Meter.Scope, meters))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
-        {
-            var named = new Dictionary<string, string?>();
-            foreach (var tag in tags)
-            {
-                named[tag.Key] = tag.Value as string;
-            }
-
-            if (instrument.Name == "rag.chat.follow_ups")
-            {
-                outcomes.Enqueue(named["outcome"]!);
-            }
-            else
-            {
-                tokens.Enqueue($"{named["direction"]}/{named["step"]}/{value}");
-            }
-        });
-        listener.Start();
-        return listener;
-    }
 
     private static string[] FollowUpList(JsonElement kalla) => [.. kalla.GetProperty("follow_ups").EnumerateArray().Select(f => f.GetString()!)];
 
@@ -185,11 +124,10 @@ public sealed partial class ChatApiTests
     public async Task After_an_answer_one_follow_up_call_at_the_condense_ceiling_gives_the_accepted_suggestions()
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        var outcomes = new ConcurrentQueue<string>();
-        var tokens = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
-        using var listener = FollowUpCounter(api, outcomes, tokens);
+        using var outcomes = Metric<long>(api, "rag.chat.follow_ups");
+        using var tokens = Metric<long>(api, "rag.chat.tokens");
         using var client = Client(api, db.IntegrationKey);
 
         using var plain = await Ask(client, AltanQuestion);
@@ -220,8 +158,8 @@ public sealed partial class ChatApiTests
         // The FakeGateway's default answer through the accept rule: the first three lines.
         FollowUpList(kalla).ShouldBe([.. FakeChatScripts.DefaultFollowUps(user).Split('\n').Take(3)]);
         body.GetProperty("usage").GetRawText().ShouldBe(plainUsage); // the answer call's only
-        outcomes.ShouldBe([FollowUps.Used]);
-        tokens.Where(t => t.Contains("/follow-ups/", StringComparison.Ordinal)).Select(t => t[..t.LastIndexOf('/')]).ShouldBe(
+        Tagged(outcomes, "outcome").ShouldBe([FollowUps.Used]);
+        Tagged(tokens, "direction", "step").Where(t => t.EndsWith("/follow-ups", StringComparison.Ordinal)).ShouldBe(
             ["input/follow-ups", "cached-input/follow-ups", "output/follow-ups"], ignoreOrder: true);
     }
 
@@ -269,13 +207,12 @@ public sealed partial class ChatApiTests
     {
         // The first kalla chunk is out before the call returns; [DONE] follows when the fake clock passes the budget, no wall-clock wait.
         var calls = new ConcurrentQueue<GatewayCall>();
-        var outcomes = new ConcurrentQueue<string>();
-        var tokens = new ConcurrentQueue<string>();
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var logs = new CapturingLoggerProvider();
         await using var api = FollowUpHost(calls, time, logs, FollowUpFault.Hang, started: started);
-        using var listener = FollowUpCounter(api, outcomes, tokens);
+        using var outcomes = Metric<long>(api, "rag.chat.follow_ups");
+        using var tokens = Metric<long>(api, "rag.chat.tokens");
         using var client = Client(api, db.IntegrationKey);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
@@ -315,8 +252,8 @@ public sealed partial class ChatApiTests
         Members(second).ShouldBe(["follow_ups"]);
         FollowUpList(second).ShouldBeEmpty();
         (time.GetUtcNow() - start).ShouldBe(FollowUpBudget);
-        outcomes.ShouldBe(["timeout"]);
-        tokens.ShouldNotContain(t => t.Contains("/follow-ups/", StringComparison.Ordinal));
+        Tagged(outcomes, "outcome").ShouldBe(["timeout"]);
+        Tagged(tokens, "step").ShouldNotContain("follow-ups");
     }
 
     public static TheoryData<FollowUpFault, string?, string> FollowUpFailures { get; } = new()
@@ -333,18 +270,16 @@ public sealed partial class ChatApiTests
     public async Task A_failed_or_empty_follow_up_call_gives_none_and_the_answer_stands(FollowUpFault fault, string? output, string outcome)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        var outcomes = new ConcurrentQueue<string>();
-        var tokens = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, fault, output);
-        using var listener = FollowUpCounter(api, outcomes, tokens);
+        using var outcomes = Metric<long>(api, "rag.chat.follow_ups");
         using var client = Client(api, db.IntegrationKey);
 
         var (body, kalla) = await KallaAnswerAsync(await AskUme(client, AltanQuestion, """{"follow_ups":3}"""));
         body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()!.ShouldStartWith("Testsvar på");
         FollowUpList(kalla).ShouldBeEmpty();
         calls.Count(c => c.Step == FollowUps.Step).ShouldBe(1); // never retried
-        outcomes.ShouldBe([outcome]);
+        Tagged(outcomes, "outcome").ShouldBe([outcome]);
         if (fault == FollowUpFault.Residency)
         {
             logs.Entries.ShouldContain(e => e.Category == Infrastructure.Security.SecurityEvents.Category && e.EventId.Id == 5003);
@@ -374,8 +309,6 @@ public sealed partial class ChatApiTests
     public async Task Skipped_turns_make_no_follow_up_call_and_carry_none_in_their_only_ume_chunk(string kind)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        var outcomes = new ConcurrentQueue<string>();
-        var tokens = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         Func<PolicySnapshot, PolicySnapshot>? change = null;
         (string Key, string Value)[] settings = [];
@@ -392,7 +325,7 @@ public sealed partial class ChatApiTests
         }
 
         await using var api = FollowUpHost(calls, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, change: change, ceiling: ceiling, settings: settings);
-        using var listener = FollowUpCounter(api, outcomes, tokens);
+        using var outcomes = Metric<long>(api, "rag.chat.follow_ups");
         using var client = Client(api, db.IntegrationKey);
 
         var question = kind switch { "not-found" => "Hur långt är det till månen i kilometer?", "conversational" => "Hej!", _ => AltanQuestion };
@@ -403,7 +336,7 @@ public sealed partial class ChatApiTests
         Members(kalla).ShouldBe(["outcome", "degraded", "follow_ups"]);
         FollowUpList(kalla).ShouldBeEmpty();
         calls.ShouldNotContain(c => c.Step == FollowUps.Step);
-        outcomes.ShouldBe([FollowUps.Skipped]);
+        Tagged(outcomes, "outcome").ShouldBe([FollowUps.Skipped]);
         if (kind == "on-prem")
         {
             calls.Single(c => c.Step == "chat-answer").Ceiling.ShouldBe("OnPrem");

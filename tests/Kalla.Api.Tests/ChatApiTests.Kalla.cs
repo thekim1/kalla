@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Answering.Chat;
 using Kalla.TestKit;
@@ -361,32 +359,8 @@ public sealed partial class ChatApiTests
     public async Task The_extension_is_counted_by_members_and_related_documents_by_entries()
     {
         await using var api = Host();
-        var meters = api.Services.GetRequiredService<IMeterFactory>();
-        var umes = new ConcurrentQueue<string>();
-        var entries = new ConcurrentQueue<int>();
-        using var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name is "rag.chat.kalla" or "rag.chat.related_documents" && ReferenceEquals(instrument.Meter.Scope, meters))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
-        {
-            string? members = null, kind = null;
-            foreach (var tag in tags)
-            {
-                members = tag.Key == "members" ? tag.Value as string : members;
-                kind = tag.Key == "client_kind" ? tag.Value as string : kind;
-            }
-
-            umes.Enqueue($"{members}/{kind}");
-        });
-        listener.SetMeasurementEventCallback<int>((_, value, _, _) => entries.Enqueue(value));
-        listener.Start();
+        using var kallas = Metric<long>(api, "rag.chat.kalla");
+        using var related = Metric<int>(api, "rag.chat.related_documents");
         using var client = Client(api, db.IntegrationKey);
 
         foreach (var (kalla, stream) in new[]
@@ -405,7 +379,7 @@ public sealed partial class ChatApiTests
         }
 
         var kind = Domain.Entities.ClientKinds.Integration;
-        umes.ShouldBe([$"outcome/{kind}", $"related/{kind}", $"follow_ups/{kind}", $"both/{kind}"]);
-        entries.ShouldBe([2, 1]);
+        Tagged(kallas, "members", "client_kind").ShouldBe([$"outcome/{kind}", $"related/{kind}", $"follow_ups/{kind}", $"both/{kind}"]);
+        related.GetMeasurementSnapshot().Select(m => m.Value).ShouldBe([2, 1]);
     }
 }

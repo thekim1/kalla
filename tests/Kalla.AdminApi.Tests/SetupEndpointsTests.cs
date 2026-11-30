@@ -305,8 +305,8 @@ public sealed class SetupEndpointsTests(AdminDatabaseFixture database)
             web.UseSetting("Gateway:Key", "refused-key");
             web.ConfigureTestServices(services =>
             {
-                services.AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new RefusingGateway());
-                services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new RefusingGateway());
+                services.AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(RefusingGateway);
+                services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(RefusingGateway);
             });
         });
         using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, seed.Code);
@@ -321,14 +321,10 @@ public sealed class SetupEndpointsTests(AdminDatabaseFixture database)
     }
 
     /// <summary>A gateway that refuses every call with <c>401 invalid_api_key</c>.</summary>
-    private sealed class RefusingGateway : HttpMessageHandler
+    private static StubHandler RefusingGateway() => new(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
-            {
-                Content = new StringContent("""{"error":{"code":"invalid_api_key","message":"Invalid API key."}}""", Encoding.UTF8, "application/json"),
-            });
-    }
+        Content = new StringContent("""{"error":{"code":"invalid_api_key","message":"Invalid API key."}}""", Encoding.UTF8, "application/json"),
+    }));
 
     [Fact]
     public async Task The_checklist_is_computed_from_state_and_the_overview_lists_only_unfinished_collections()

@@ -40,7 +40,7 @@ public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
 {
     public const int Dimensions = 1024;
 
-    public FakeGatewayFactory Gateway { get; } = new();
+    public FakeGateway Gateway { get; } = new();
 
     public Guid ProfileId { get; private set; }
     public Guid PublicCollection { get; } = Guid.CreateVersion7();
@@ -194,7 +194,7 @@ public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
         foreach (var (key, value) in new Dictionary<string, string?>
         {
             ["ConnectionStrings:ragdb"] = Connection(Api), ["Security:KeyPepper"] = KeyPepper, ["Security:CacheKeyPepper"] = new string('c', 32),
-            ["Security:DownloadGrantKeys:k1"] = GrantKey, ["Gateway:BaseUrl"] = "http://fake-gateway", ["Gateway:Key"] = FakeGatewayFactory.ApiCredentialKey,
+            ["Security:DownloadGrantKeys:k1"] = GrantKey, ["Gateway:BaseUrl"] = "http://fake-gateway", ["Gateway:Key"] = FakeGateway.ApiCredentialKey,
             ["BlobStore:Root"] = BlobRoot, ["Rag:Roles"] = "knowledge",
             // Generous limits (#781, as #584 for the service hosts): the first call through a fresh host on a busy runner can pass
             // the 2 s default, and the answer is then "search unavailable" instead of the one a test expects. The time-out
@@ -282,7 +282,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
-            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGatewayFactory.ApiCredentialKey),
+            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGateway.ApiCredentialKey),
         ]);
         builder.AddGatewayClient(GatewayQueryEmbedder.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway ?? db.Gateway.Server.CreateHandler());
         builder.Services.UseGatewayCredentialCeiling();
@@ -422,7 +422,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
-            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGatewayFactory.ApiCredentialKey),
+            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGateway.ApiCredentialKey),
         ]);
         builder.AddGatewayClient(ChatModelReranker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
         builder.Services.UseGatewayCredentialCeiling();
@@ -815,27 +815,29 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
 }
 
 /// <summary>The query embedder's cache, single flight and circuit (knowledge design §5.3, §5.4).</summary>
-public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class QueryEmbedderTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static readonly EmbeddingProfileEntry Profile = new(Guid.NewGuid(), "pilot", "bge-m3", 1024, Residency.Eu, EmbeddingProfileStates.Active, null);
 
-    private sealed class Counting(HttpMessageHandler inner, HttpStatusCode? fail = null) : DelegatingHandler(inner)
+    private sealed class Counting(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         public int Calls;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Calls);
-            if (fail is { } status)
-            {
-                return new HttpResponseMessage(status);
-            }
-
             await Task.Delay(50, cancellationToken); // long enough for concurrent misses to meet
             return await base.SendAsync(request, cancellationToken);
         }
+    }
+
+    /// <summary>A gateway that answers the <c>n</c>th call (from 1) with <paramref name="answer"/>'s response, or its exception.</summary>
+    private static StubHandler Scripted(Func<int, HttpResponseMessage> answer)
+    {
+        var calls = 0;
+        return new StubHandler(_ => Task.FromResult(answer(Interlocked.Increment(ref calls))));
     }
 
     /// <summary>
@@ -857,7 +859,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
     private static (GatewayQueryEmbedder, IHost) Build(HttpMessageHandler handler, QueryEmbeddingOptions? options = null, ILogger<GatewayQueryEmbedder>? logger = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
-        builder.Configuration.AddInMemoryCollection([new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGatewayFactory.ApiCredentialKey)]);
+        builder.Configuration.AddInMemoryCollection([new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGateway.ApiCredentialKey)]);
         builder.AddGatewayClient(GatewayQueryEmbedder.HttpClientName, retryFailed: false).ConfigurePrimaryHttpMessageHandler(() => handler);
         builder.Services.UseGatewayCredentialCeiling();
         var host = builder.Build();
@@ -963,16 +965,14 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
     {
         // #390: all_providers_failed is retried with the same ceiling, never a wider one; the client's own retry handler
         // is left out (production registers gateway-query with retryFailed: false), so exactly two calls.
-        var failing = new Counting(fake.Server.CreateHandler(), status);
-        var recording = new RecordingHandler(failing);
-        var (embedder, host) = Build(recording);
+        var failing = Scripted(_ => new HttpResponseMessage(status));
+        var (embedder, host) = Build(failing);
         using var _ = host;
         using var __ = embedder;
 
         await Should.ThrowAsync<QueryEmbeddingUnavailableException>(() => embedder.EmbedAsync(Profile, "bygglov " + status, null, Ct));
 
-        failing.Calls.ShouldBe(2);
-        recording.Requests.Select(r => r.Header("x-fors-max-residency")).ShouldBe(["Eu", "Eu"]);
+        failing.Requests.Select(r => r.Header("x-fors-max-residency")).ShouldBe(["Eu", "Eu"]);
     }
 
     [Theory]
@@ -980,7 +980,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
     [InlineData(true, 1)] // 503 with Retry-After: degrade at once
     public async Task A_503_is_retried_once_only_without_retry_after(bool retryAfter, int calls)
     {
-        var scripted = new Scripted(_ =>
+        var scripted = Scripted(_ =>
         {
             var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             if (retryAfter)
@@ -996,7 +996,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
 
         await Should.ThrowAsync<QueryEmbeddingUnavailableException>(() => embedder.EmbedAsync(Profile, "bygglov 503 " + retryAfter, null, Ct));
 
-        scripted.Calls.ShouldBe(calls);
+        scripted.Requests.Count.ShouldBe(calls);
     }
 
     [Fact]
@@ -1004,14 +1004,14 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
     {
         // #410 item 4: the embedder's one retry covers every reason together, and gateway-query has no GatewayRetryHandler
         // of its own, so no 502 is sent a third time.
-        var scripted = new Scripted(call => call == 1 ? throw new HttpRequestException("refused") : new HttpResponseMessage(HttpStatusCode.BadGateway));
+        var scripted = Scripted(call => call == 1 ? throw new HttpRequestException("refused") : new HttpResponseMessage(HttpStatusCode.BadGateway));
         var (embedder, host) = Build(scripted);
         using var _ = host;
         using var __ = embedder;
 
         await Should.ThrowAsync<QueryEmbeddingUnavailableException>(() => embedder.EmbedAsync(Profile, "bygglov anslutning", null, Ct));
 
-        scripted.Calls.ShouldBe(2);
+        scripted.Requests.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -1020,7 +1020,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
         // #781: a time-out, like every other failure of the call, used to leave nothing in the log.
         using var logs = new CapturingLoggerProvider();
         using var factory = LoggerFactory.Create(l => l.AddProvider(logs));
-        var hanging = new Scripted(_ => throw new TaskCanceledException("the attempt's limit"));
+        var hanging = Scripted(_ => throw new TaskCanceledException("the attempt's limit"));
         var (embedder, host) = Build(hanging, logger: factory.CreateLogger<GatewayQueryEmbedder>());
         using var _ = host;
         using var __ = embedder;
@@ -1035,19 +1035,11 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
         logs.Text.ShouldNotContain("bygglov");
     }
 
-    private sealed class Scripted(Func<int, HttpResponseMessage> answer) : HttpMessageHandler
-    {
-        public int Calls;
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(answer(Interlocked.Increment(ref Calls)));
-    }
-
     [Fact]
     public async Task Five_failures_open_the_circuit_and_skip_the_gateway()
     {
-        var counting = new Counting(fake.Server.CreateHandler(), HttpStatusCode.InternalServerError);
-        var (embedder, host) = Build(counting);
+        var failing = Scripted(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        var (embedder, host) = Build(failing);
         using var _ = host;
         using var __ = embedder;
 
@@ -1058,20 +1050,19 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
 
         embedder.CircuitOpen.ShouldBeTrue();
         await Should.ThrowAsync<QueryEmbeddingUnavailableException>(() => embedder.EmbedAsync(Profile, "en till", null, Ct));
-        counting.Calls.ShouldBe(5); // 500 is not retried, and the open circuit makes no call
+        failing.Requests.Count.ShouldBe(5); // 500 is not retried, and the open circuit makes no call
     }
 
     /// <summary>
     /// The gateway as seen by a call made as a key (knowledge-api §5.3, §5.4; #580 review): <paramref name="answer"/> per
     /// call and acted key, a usable answer a 1024-dimension embedding with the key echoed unless <paramref name="echo"/> is false.
     /// </summary>
-    private sealed class Acting(Func<int, Guid?, HttpResponseMessage?> answer, bool echo = true) : HttpMessageHandler
+    private static StubHandler Acting(Func<int, Guid?, HttpResponseMessage?> answer, bool echo = true)
     {
-        public int Calls;
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        var calls = 0;
+        return new StubHandler(request =>
         {
-            var call = Interlocked.Increment(ref Calls);
+            var call = Interlocked.Increment(ref calls);
             var key = request.Headers.TryGetValues(GatewayHeaders.OnBehalfOf, out var values) ? Guid.Parse(values.Single()) : (Guid?)null;
             var response = answer(call, key) ?? new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -1088,7 +1079,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
             }
 
             return Task.FromResult(response);
-        }
+        });
     }
 
     private static HttpResponseMessage Refusal(int status, string code) => new((HttpStatusCode)status)
@@ -1111,7 +1102,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
     {
         // #580 review, point 1: five questions to an assistant whose key is refused must not switch the embedding off for others.
         var refused = Guid.NewGuid();
-        var acting = new Acting((_, key) => key == refused ? Refusal(status, code) : null);
+        var acting = Acting((_, key) => key == refused ? Refusal(status, code) : null);
         var (embedder, host) = BuildActing(acting);
         using var _ = host;
         using var __ = embedder;
@@ -1126,7 +1117,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
         }
 
         embedder.CircuitOpen.ShouldBeFalse();
-        acting.Calls.ShouldBe(6); // each refused once, never retried
+        acting.Requests.Count.ShouldBe(6); // each refused once, never retried
         using (GatewayCallScope.Begin(new GatewayCall(Guid.NewGuid())))
         {
             (await embedder.EmbedAsync(Profile, "en annan assistent", null, Ct)).Vector.Length.ShouldBe(1024);
@@ -1137,7 +1128,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
     public async Task A_missing_echo_is_not_retried_and_does_not_count_toward_the_circuit()
     {
         // #580 review, point 2: the echo failure was retried once (a second 5011) and counted toward the circuit.
-        var acting = new Acting((_, _) => null, echo: false);
+        var acting = Acting((_, _) => null, echo: false);
         var (embedder, host) = BuildActing(acting);
         using var _ = host;
         using var __ = embedder;
@@ -1151,7 +1142,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
             }
         }
 
-        acting.Calls.ShouldBe(5);
+        acting.Requests.Count.ShouldBe(5);
         embedder.CircuitOpen.ShouldBeFalse();
     }
 
@@ -1159,7 +1150,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
     public async Task The_cache_and_the_single_flight_are_per_acting_key()
     {
         // #580 review, point 3 (knowledge-api §5.4): (profileId, gatewayKeyId, queryMac), so each assistant's key pays for its own.
-        var acting = new Acting((_, _) => null);
+        var acting = Acting((_, _) => null);
         var (embedder, host) = BuildActing(acting);
         using var _ = host;
         using var __ = embedder;
@@ -1175,7 +1166,7 @@ public sealed class QueryEmbedderTests(FakeGatewayFactory fake) : IClassFixture<
         var cached = await As(x);
         var other = await As(y);
 
-        acting.Calls.ShouldBe(2); // x once (then cached), y its own call
+        acting.Requests.Count.ShouldBe(2); // x once (then cached), y its own call
         (first.Usage is not null, cached.Usage is null, other.Usage is not null).ShouldBe((true, true, true));
         GatewayQueryEmbedder.CacheKey(Profile.Id, x, "m").ShouldNotBe(GatewayQueryEmbedder.CacheKey(Profile.Id, y, "m"));
         GatewayQueryEmbedder.CacheKey(Profile.Id, null, "m").ShouldBe($"{Profile.Id:N}:-:m");

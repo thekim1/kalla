@@ -25,18 +25,13 @@ namespace Kalla.AdminApi.Tests;
 /// <summary>Its own ragdb: the sync deactivates every department the context does not list.</summary>
 public sealed class OrgSyncFixture : RagDatabase, IAsyncLifetime
 {
-    /// <summary>kalla-admin's credential key, up to <c>Eu</c>: "Webb – external only" shares no residency with it.</summary>
-    public const string AdminKey = "fake-admin-credential-key-org-0123456789";
-
     /// <summary>
-    /// The FakeGateway with kalla-admin's credential key, holding <c>organisation.read</c> unless <paramref name="organisationRead"/>
-    /// is false; <paramref name="features"/> replaces the gateway's features.
+    /// The FakeGateway with kalla-admin's credential key up to <c>Eu</c> ("Webb – external only" shares no residency with it), holding
+    /// <c>organisation.read</c> unless <paramref name="organisationRead"/> is false; <paramref name="features"/> replaces the gateway's features.
     /// </summary>
     public WebApplicationFactory<FakeGatewayProgram> Gateway(bool organisationRead = true, string[]? features = null) =>
-        new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+        AdminGateway.Create(web =>
         {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
             web.UseSetting("FakeGateway:CredentialKeys:admin:MaxResidency", "Eu");
             if (organisationRead)
             {
@@ -50,7 +45,7 @@ public sealed class OrgSyncFixture : RagDatabase, IAsyncLifetime
         });
 
     /// <summary>The admin API (header sign-in) syncing from <paramref name="gateway"/> with <paramref name="key"/>.</summary>
-    public WebApplicationFactory<Program> AdminApi(WebApplicationFactory<FakeGatewayProgram> gateway, string key = AdminKey) =>
+    public WebApplicationFactory<Program> AdminApi(WebApplicationFactory<FakeGatewayProgram> gateway, string key = AdminGateway.AdminKey) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
         {
             web.UseEnvironment("Development");

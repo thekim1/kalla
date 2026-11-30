@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Kalla.TestKit;
 using FakeChatScripts = fakegateway::Kalla.FakeGateway.FakeChatScripts;
 
 namespace Kalla.Api.Tests;
@@ -13,12 +14,12 @@ namespace Kalla.Api.Tests;
 /// from <c>FakeGateway:ChatScripts:&lt;step&gt;</c> (string or cycling array), built-in defaults otherwise, after the
 /// usual access checks; any other call keeps the echo answer.
 /// </summary>
-public sealed class FakeChatScriptsTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class FakeChatScriptsTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static async Task<(HttpStatusCode Status, string Content)> AskAsync(WebApplicationFactory<fakegateway::Program> host, string? step, string user,
-        string? key = FakeGatewayFactory.OnPremKey)
+        string? key = FakeGateway.OnPremKey)
     {
         using var client = host.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")

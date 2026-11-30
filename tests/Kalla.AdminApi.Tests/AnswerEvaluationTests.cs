@@ -3,9 +3,7 @@ extern alias fakegateway;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Answering;
@@ -30,17 +28,14 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup5.Name)]
 public sealed class AnswerEvaluationTests(AdminDatabaseFixture database)
 {
-    private const string AdminKey = "sk-ume-answer-eval-0000000000000000";
     private const string Model = "fors/chat-eu";
     private static readonly Guid GoodKey = new("019a0000-0000-7000-8000-00000000e0a1");
     private static readonly Guid SpentKey = new("019a0000-0000-7000-8000-00000000e0a2");
     private static readonly Guid TeamId = new("019a0000-0000-7000-8000-000000001002");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => AdminGateway.Create(web =>
     {
-        web.UseEnvironment("Development");
-        web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
         foreach (var (n, id) in new[] { (7, GoodKey), (8, SpentKey) })
         {
             web.UseSetting($"FakeGateway:AssignedKeys:{n}:Id", id.ToString());
@@ -51,19 +46,8 @@ public sealed class AnswerEvaluationTests(AdminDatabaseFixture database)
         web.UseSetting("FakeGateway:AssignedKeys:8:BudgetExceeded", "Key");
     });
 
-    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().WithWebHostBuilder(web =>
-    {
-        web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-        web.UseSetting("Gateway:Key", AdminKey);
-        web.ConfigureTestServices(services =>
-        {
-            services.UseGatewayCredentialCeiling();
-            foreach (var name in new[] { GatewayApi.HttpClientName, GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName, GatewayContextReader.HttpClientName })
-            {
-                services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-            }
-        });
-    });
+    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().AdminWith(gateway,
+        [GatewayApi.HttpClientName, GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName, GatewayContextReader.HttpClientName]);
 
     [Fact]
     public async Task Each_published_assistant_with_questions_gets_one_judged_run_a_night_within_the_setting_and_a_refused_budget_leaves_it_unfinished()

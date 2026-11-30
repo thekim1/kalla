@@ -28,7 +28,7 @@ public sealed class EmbeddingProfileEndpointsTests(GatewayModelSyncFixture datab
     /// The FakeGateway plus two embedding models: <c>fake-eu-embed</c> served only at <c>Eu</c>, and <c>fake-denied-embed</c>,
     /// which only the <c>External</c> key may use (the gateway's per-key allowlist).
     /// </summary>
-    private WebApplicationFactory<FakeGatewayProgram> Gateway() => database.Gateway().WithWebHostBuilder(web =>
+    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => AdminGateway.Create(web =>
     {
         web.UseSetting("FakeGateway:Models:40:Name", "fake-eu-embed");
         web.UseSetting("FakeGateway:Models:40:Kind", "embedding");

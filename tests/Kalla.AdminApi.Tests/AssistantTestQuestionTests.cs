@@ -3,9 +3,7 @@ extern alias fakegateway;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Answering;
@@ -28,7 +26,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup2.Name)]
 public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
 {
-    private const string AdminKey = "sk-ume-eu-tests-00000000000000000";
     private const string Model = "fors/chat-eu";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -43,18 +40,8 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
         """{"verdict": "pass", "note": "Nämner kontaktcenter."}""",
     ];
 
-    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().WithWebHostBuilder(web =>
-    {
-        web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-        web.UseSetting("Gateway:Key", AdminKey);
-        web.ConfigureTestServices(services =>
-        {
-            services.UseGatewayCredentialCeiling();
-            services.AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-            services.AddHttpClient(GatewayChatClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-            services.AddHttpClient(GatewayQueryEmbedder.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-        });
-    });
+    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) =>
+        database.HeaderFactory().AdminWith(gateway, [GatewayApi.HttpClientName, GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName]);
 
     private static async Task<JsonElement> Json(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
 
@@ -111,11 +98,7 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
             Url = $"https://www.umea.se/{codeA}/hemlig",
         }, [new FixtureChunk($"Den hemliga rutinen för {word} gäller bara avdelning A.")], Ct);
 
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-        {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-        });
+        await using var gateway = AdminGateway.Create();
         await using var factory = Admin(gateway);
         using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, codeB);
         using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, codeB);
@@ -199,7 +182,7 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
             return (assistant, version);
         }
 
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web => web.UseEnvironment("Development"));
+        await using var gateway = FakeGateway.Create();
         await using var factory = Admin(gateway);
         var runner = new AssistantTestRunner(factory.Services.GetRequiredService<IServiceScopeFactory>(), factory.Services.GetRequiredService<AdminTestPanel>(),
             TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<AssistantTestRunner>.Instance,
@@ -313,11 +296,7 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
             Url = $"https://www.umea.se/{codeA}/kompost",
         }, [new FixtureChunk($"Så komposterar du {word} hemma i Umeå.")], Ct);
 
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-        {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-        });
+        await using var gateway = AdminGateway.Create();
         await using var factory = Admin(gateway);
         using var both = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, $"{codeA},{codeB}");
 
@@ -418,10 +397,8 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
             Url = $"https://www.umea.se/{code}/annat",
         }, [new FixtureChunk("Något helt annat.")], Ct);
 
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+        await using var gateway = AdminGateway.Create(web =>
         {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
             for (var i = 0; i < Verdicts.Length; i++)
             {
                 web.UseSetting($"FakeGateway:ChatScripts:assistant-test-judge:{i}", Verdicts[i]);
@@ -588,7 +565,7 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
         var department = new Department { Id = Guid.CreateVersion7(), Name = "Test " + code, CostCenterCode = code, SyncedAt = DateTimeOffset.UtcNow };
         db.Add(department);
         await db.SaveChangesAsync(Ct);
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web => web.UseEnvironment("Development"));
+        await using var gateway = FakeGateway.Create();
         await using var factory = Admin(gateway);
         using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
         using var created = await editor.PostAsJsonAsync("/api/assistants", new { name = "Trettio " + code, departmentId = department.Id, classification = "internal" }, Ct);

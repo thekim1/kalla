@@ -4,9 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -442,7 +440,6 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         kind.GetProperty("errorCodes").GetProperty("kind")[0].GetProperty("code").GetString().ShouldBe(AdminErrorCodes.ClientManagedByDeployment.Code);
     }
 
-    private const string AdminKey = "fake-eu-key-client-checks-0123456"; // kalla-admin's credential key
     private const string Listed = "fors/chat-eu"; // the FakeGateway serves it at Eu
 
     /// <summary>
@@ -477,23 +474,9 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         }
     }
 
-    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-    {
-        web.UseEnvironment("Development");
-        web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-    });
-
-    /// <summary>The admin API with its credential key, its <c>/v1/models</c> calls through <paramref name="probe"/>.</summary>
-    private WebApplicationFactory<Program> GatewayFactory(ModelListProbe probe) => Factory().WithWebHostBuilder(web =>
-    {
-        web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-        web.UseSetting("Gateway:Key", AdminKey);
-        web.ConfigureTestServices(services =>
-        {
-            services.UseGatewayCredentialCeiling();
-            services.AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => probe);
-        });
-    });
+    /// <summary>The admin API on <paramref name="gateway"/>, its <c>/v1/models</c> calls through <paramref name="probe"/>.</summary>
+    private WebApplicationFactory<Program> GatewayFactory(WebApplicationFactory<FakeGatewayProgram> gateway, ModelListProbe probe) =>
+        Factory().AdminWith(gateway, [], services => services.AddHttpClient(GatewayApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => probe));
 
     /// <summary>
     /// A client at <paramref name="ceiling"/> without history and published assistants of <paramref name="department"/> at
@@ -552,9 +535,9 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         var (code, department, _) = await SeedTeamAsync();
         var (clientId, ids) = await SeedPublishedAsync(code, department, Classification.Internal, Listed, "Eu", offered: false,
             Classification.Internal, Classification.Internal, Classification.Internal);
-        await using var gateway = Gateway();
+        await using var gateway = AdminGateway.Create();
         var probe = new ModelListProbe(gateway.Server.CreateHandler(), database.Connection(null));
-        await using var factory = GatewayFactory(probe);
+        await using var factory = GatewayFactory(gateway, probe);
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
         var client = await Ok(await admin.GetAsync($"/api/clients/{clientId}", Ct));
 
@@ -582,9 +565,9 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         // #700, V7: an internal assistant offered to the client would vanish from it at a public ceiling.
         var (code, department, _) = await SeedTeamAsync();
         var (clientId, _) = await SeedPublishedAsync(code, department, Classification.Internal, Listed, "Eu", offered: true, Classification.Public, Classification.Internal);
-        await using var gateway = Gateway();
+        await using var gateway = AdminGateway.Create();
         var probe = new ModelListProbe(gateway.Server.CreateHandler(), database.Connection(null));
-        await using var factory = GatewayFactory(probe);
+        await using var factory = GatewayFactory(gateway, probe);
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
         var client = await Ok(await admin.GetAsync($"/api/clients/{clientId}", Ct));
 
@@ -609,9 +592,9 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         var (code, department, _) = await SeedTeamAsync();
         var external = "external-chat-" + code.ToLowerInvariant();
         var (clientId, _) = await SeedPublishedAsync(code, department, Classification.Internal, external, "External", offered: true, Classification.Public);
-        await using var gateway = Gateway();
+        await using var gateway = AdminGateway.Create();
         var probe = new ModelListProbe(gateway.Server.CreateHandler(), database.Connection(null));
-        await using var factory = GatewayFactory(probe);
+        await using var factory = GatewayFactory(gateway, probe);
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
         var client = await Ok(await admin.GetAsync($"/api/clients/{clientId}", Ct));
 
@@ -652,9 +635,9 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
             otherId = other.Id;
         }
 
-        await using var gateway = Gateway();
+        await using var gateway = AdminGateway.Create();
         var probe = new ModelListProbe(gateway.Server.CreateHandler(), database.Connection(null));
-        await using var factory = GatewayFactory(probe);
+        await using var factory = GatewayFactory(gateway, probe);
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
 
         // (a) The assistant's own audience save.

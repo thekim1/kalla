@@ -13,15 +13,15 @@ namespace Kalla.Api.Tests;
 /// <c>CacheableJson</c> at thekim1/fors <c>v0.10.0</c>): the organisation and member groups under <c>organisation.read</c>, revoked keys left out,
 /// <c>usable</c> against the presenting credential key, and an <c>ETag</c> with an empty <c>304</c>.
 /// </summary>
-public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class FakeGatewayContractTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData(FakeGatewayFactory.AdminCredentialKey)]
-    [InlineData(FakeGatewayFactory.WorkerCredentialKey)]
-    [InlineData(FakeGatewayFactory.ApiCredentialKey)]
-    [InlineData(FakeGatewayFactory.EuKey)]
+    [InlineData(FakeGateway.AdminCredentialKey)]
+    [InlineData(FakeGateway.WorkerCredentialKey)]
+    [InlineData(FakeGateway.ApiCredentialKey)]
+    [InlineData(FakeGateway.EuKey)]
     public async Task The_context_conforms_to_the_contract(string key)
     {
         var context = await ContextAsync(key);
@@ -32,7 +32,7 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
     [Fact]
     public async Task The_admins_key_with_organisation_read_gets_the_whole_organisation_and_the_integrations_keys()
     {
-        var context = await ContextAsync(FakeGatewayFactory.AdminCredentialKey);
+        var context = await ContextAsync(FakeGateway.AdminCredentialKey);
 
         context["key"]!["integration_role"]!.GetValue<string>().ShouldBe("Credential");
         context["key"]!["integration_scopes"]!.AsArray().Select(s => s!.GetValue<string>()).ShouldBe(["organisation.read"]);
@@ -65,7 +65,7 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
     [Fact]
     public async Task Without_organisation_read_only_the_keys_teams_and_departments_are_listed_and_usable_follows_the_key()
     {
-        var context = await ContextAsync(FakeGatewayFactory.WorkerCredentialKey);
+        var context = await ContextAsync(FakeGateway.WorkerCredentialKey);
 
         context["key"]!["allowed_residencies"]!.AsArray().Select(r => r!.GetValue<string>()).ShouldBe(["OnPrem", "Eu"]);
         context["departments"]!.AsArray().Select(d => d!["name"]!.GetValue<string>())
@@ -79,7 +79,7 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
     [Fact]
     public async Task An_ordinary_key_has_no_integration_and_no_assigned_keys()
     {
-        var context = await ContextAsync(FakeGatewayFactory.EuKey);
+        var context = await ContextAsync(FakeGateway.EuKey);
 
         context["key"]!["integration_role"]!.GetValue<string>().ShouldBe("None");
         context["integration"].ShouldBeNull();
@@ -93,7 +93,7 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
     [InlineData(Residency.External)]
     public async Task The_model_list_conforms_to_the_contract_with_the_ume_facts(Residency ceiling)
     {
-        using var client = Client(FakeGatewayFactory.ApiCredentialKey);
+        using var client = Client(FakeGateway.ApiCredentialKey);
         using var request = new HttpRequestMessage(HttpMethod.Get, "v1/models");
         request.Headers.Add("x-fors-max-residency", ResidencyCeiling.ToHeader(ceiling));
         using var response = await client.SendAsync(request, Ct);
@@ -122,7 +122,7 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
     [InlineData("v1/models")]
     public async Task An_unchanged_answer_is_an_empty_304_for_its_etag(string path)
     {
-        using var client = Client(FakeGatewayFactory.AdminCredentialKey);
+        using var client = Client(FakeGateway.AdminCredentialKey);
         using var first = await client.SendAsync(Get(path), Ct);
         first.StatusCode.ShouldBe(HttpStatusCode.OK);
         var tag = first.Headers.ETag.ShouldNotBeNull();
@@ -141,7 +141,7 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
     public async Task A_renamed_or_dropped_field_is_a_difference()
     {
         // What makes this a contract test: the FakeGateway answering as camelCase, or without a required field, fails.
-        var context = await ContextAsync(FakeGatewayFactory.AdminCredentialKey);
+        var context = await ContextAsync(FakeGateway.AdminCredentialKey);
         var renamed = context.DeepClone().AsObject();
         renamed["assignedKeys"] = renamed["assigned_keys"]!.DeepClone();
         renamed.Remove("assigned_keys");
@@ -164,7 +164,7 @@ public sealed class FakeGatewayContractTests(FakeGatewayFactory fake) : IClassFi
         using var refused = await anonymous.SendAsync(Get("v1/fors/context"), Ct);
         refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
-        using var client = Client(FakeGatewayFactory.AdminCredentialKey);
+        using var client = Client(FakeGateway.AdminCredentialKey);
         using var answered = await client.SendAsync(Get("v1/fors/context"), Ct); // no x-fors-max-residency
         answered.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

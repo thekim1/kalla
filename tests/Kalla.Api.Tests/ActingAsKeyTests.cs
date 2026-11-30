@@ -19,7 +19,7 @@ namespace Kalla.Api.Tests;
 /// assigned key, the echo check (event 5011) and the typed refusal, against the FakeGateway's dev assigned keys; and the
 /// FakeGateway resolving <c>x-fors-on-behalf-of</c> as the gateway does and recording each request under the key it ran as.
 /// </summary>
-public sealed class ActingAsKeyTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class ActingAsKeyTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private const string Client = "acting-test";
 
@@ -43,7 +43,7 @@ public sealed class ActingAsKeyTests(FakeGatewayFactory fake) : IClassFixture<Fa
 
     /// <summary>A host with the shared gateway client over <paramref name="primary"/>; <paramref name="features"/> as if read from the context.</summary>
     private static IHost Build(HttpMessageHandler primary, string[]? features = null, bool requireEcho = true, CapturingLoggerProvider? logs = null,
-        string key = FakeGatewayFactory.ApiCredentialKey)
+        string key = FakeGateway.ApiCredentialKey)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
@@ -154,7 +154,7 @@ public sealed class ActingAsKeyTests(FakeGatewayFactory fake) : IClassFixture<Fa
     public async Task The_echo_is_compared_as_a_guid(bool upperCase)
     {
         var echo = upperCase ? Chatbot.ToString("D").ToUpperInvariant() : Guid.NewGuid().ToString("D");
-        using var host = Build(new Answering(HttpStatusCode.OK, echo: echo), Acting);
+        using var host = Build(Answering(HttpStatusCode.OK, echo: echo), Acting);
 
         if (upperCase)
         {
@@ -194,7 +194,7 @@ public sealed class ActingAsKeyTests(FakeGatewayFactory fake) : IClassFixture<Fa
     [Fact]
     public async Task The_worker_key_and_an_external_only_key_share_no_residency_so_acting_is_not_allowed()
     {
-        using var host = Build(fake.Server.CreateHandler(), Acting, key: FakeGatewayFactory.WorkerCredentialKey);
+        using var host = Build(fake.Server.CreateHandler(), Acting, key: FakeGateway.WorkerCredentialKey);
         var refused = await Should.ThrowAsync<GatewayKeyRefusedException>(() => SendAsync(host, Post(Chat("fors/chat-eu"), new GatewayCall(ExternalOnly))));
         (refused.Status, refused.Code).ShouldBe((403, "delegation_not_allowed"));
     }
@@ -203,13 +203,13 @@ public sealed class ActingAsKeyTests(FakeGatewayFactory fake) : IClassFixture<Fa
     public async Task A_bad_request_on_an_acted_call_is_logged_at_error_and_returned()
     {
         var logs = new CapturingLoggerProvider();
-        var stub = new Answering(HttpStatusCode.BadRequest, """{"error":{"code":"invalid_request","message":"x-fors-on-behalf-of must be one key id"}}""");
+        var stub = Answering(HttpStatusCode.BadRequest, """{"error":{"code":"invalid_request","message":"x-fors-on-behalf-of must be one key id"}}""");
         using var host = Build(stub, Acting, logs: logs);
 
         using var response = await SendAsync(host, Post(Chat("fors/chat-eu"), new GatewayCall(Chatbot)));
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        stub.Calls.ShouldBe(1);
+        stub.Requests.Count.ShouldBe(1);
         logs.Entries.ShouldContain(e => e.Level == LogLevel.Error && e.Message.Contains("invalid_request"));
     }
 
@@ -234,7 +234,7 @@ public sealed class ActingAsKeyTests(FakeGatewayFactory fake) : IClassFixture<Fa
     {
         using var client = fake.CreateClient();
         using var malformed = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions") { Content = new StringContent(Chat("fors/chat-eu"), Encoding.UTF8, "application/json") };
-        malformed.Headers.Authorization = new("Bearer", FakeGatewayFactory.ApiCredentialKey);
+        malformed.Headers.Authorization = new("Bearer", FakeGateway.ApiCredentialKey);
         malformed.Headers.Add("x-fors-max-residency", "Eu");
         foreach (var value in header.Split(", "))
         {
@@ -244,28 +244,22 @@ public sealed class ActingAsKeyTests(FakeGatewayFactory fake) : IClassFixture<Fa
         (await client.SendAsync(malformed, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         using var ordinary = new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions") { Content = new StringContent(Chat("fors/chat-eu"), Encoding.UTF8, "application/json") };
-        ordinary.Headers.Authorization = new("Bearer", FakeGatewayFactory.EuKey);
+        ordinary.Headers.Authorization = new("Bearer", FakeGateway.EuKey);
         ordinary.Headers.Add("x-fors-max-residency", "Eu");
         ordinary.Headers.Add(GatewayHeaders.OnBehalfOf, Chatbot.ToString());
         (await client.SendAsync(ordinary, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     /// <summary>Answers every request itself with <paramref name="status"/>, the body, an <c>x-fors-residency</c> of Eu and the echo given.</summary>
-    private sealed class Answering(HttpStatusCode status, string body = "{}", string? echo = null) : HttpMessageHandler
+    private static StubHandler Answering(HttpStatusCode status, string body = "{}", string? echo = null) => new(_ =>
     {
-        public int Calls { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        response.Headers.Add(GatewayHeaders.Residency, "Eu");
+        if (echo is not null)
         {
-            Calls++;
-            var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-            response.Headers.Add(GatewayHeaders.Residency, "Eu");
-            if (echo is not null)
-            {
-                response.Headers.Add(GatewayHeaders.OnBehalfOf, echo);
-            }
-
-            return Task.FromResult(response);
+            response.Headers.Add(GatewayHeaders.OnBehalfOf, echo);
         }
-    }
+
+        return Task.FromResult(response);
+    });
 }

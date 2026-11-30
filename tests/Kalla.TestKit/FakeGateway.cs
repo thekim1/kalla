@@ -4,13 +4,14 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
-namespace Kalla.Api.Tests;
+namespace Kalla.TestKit;
 
 /// <summary>
-/// The FakeGateway in process, with the three per-level dev keys, the api's, the worker's (up to <c>Eu</c>) and the admin's
-/// credential keys (the admin's with <c>organisation.read</c>) (repo-and-deployment §4.3).
+/// The FakeGateway in process. As a class fixture (<c>new FakeGateway()</c>) it has the three per-level dev keys, the api's, the
+/// worker's (up to <c>Eu</c>) and the admin's credential keys (the admin's with <c>organisation.read</c>) (repo-and-deployment
+/// §4.3); <see cref="Create"/> is the fake on its own defaults, for tests that set the keys they use.
 /// </summary>
-public sealed class FakeGatewayFactory : WebApplicationFactory<fakegateway::Program>
+public sealed class FakeGateway : WebApplicationFactory<fakegateway::Program>
 {
     public const string OnPremKey = "fake-onprem-key-0123456789";
     public const string EuKey = "fake-eu-key-0123456789";
@@ -19,12 +20,13 @@ public sealed class FakeGatewayFactory : WebApplicationFactory<fakegateway::Prog
     public const string WorkerCredentialKey = "fake-worker-credential-key-0123456789";
     public const string AdminCredentialKey = "fake-admin-credential-key-0123456789";
 
-    public static IReadOnlyDictionary<string, string?> Keys { get; } = new Dictionary<string, string?>
-    {
-        ["OnPrem"] = OnPremKey,
-        ["Eu"] = EuKey,
-        ["External"] = ExternalKey,
-    };
+    /// <summary>The FakeGateway in the Development environment on its own settings, and <paramref name="configure"/>'s.</summary>
+    public static WebApplicationFactory<fakegateway::Program> Create(Action<IWebHostBuilder>? configure = null) =>
+        new WebApplicationFactory<fakegateway::Program>().WithWebHostBuilder(web =>
+        {
+            web.UseEnvironment("Development");
+            configure?.Invoke(web);
+        });
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

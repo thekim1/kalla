@@ -3,9 +3,7 @@ extern alias fakegateway;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Answering;
@@ -26,7 +24,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup2.Name)]
 public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
 {
-    private const string AdminKey = "sk-ume-eu-panel-0000000000000000"; // kalla-admin\'s credential key
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>The rerank calls the panel sent (B-16), on the rerankers' gateway client.</summary>
@@ -35,21 +32,14 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
     /// <summary>The panel's chat calls to the gateway, in order (B-32: their bodies are what the answer model was sent).</summary>
     private readonly System.Collections.Concurrent.ConcurrentQueue<RecordedRequest> _chatCalls = new();
 
-    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().WithWebHostBuilder(web =>
-    {
-        web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-        web.UseSetting("Gateway:Key", AdminKey);
-        web.ConfigureTestServices(services =>
+    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) =>
+        database.HeaderFactory().AdminWith(gateway, [GatewayQueryEmbedder.HttpClientName], services =>
         {
-            services.UseGatewayCredentialCeiling();
             services.AddHttpClient(GatewayChatClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway.Server.CreateHandler(), _chatCalls));
-            services.AddHttpClient(GatewayQueryEmbedder.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
-
             services.AddHttpClient(Kalla.Retrieval.ChatModelReranker.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new CountingHandler(gateway.Server.CreateHandler(), counted: () => Interlocked.Increment(ref _rerankCalls)));
         });
-    });
 
     [Fact]
     public async Task The_draft_is_answered_over_an_unpublished_collection_and_nothing_is_stored()
@@ -94,11 +84,7 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
             Url = $"https://www.umea.se/{code}/kompost",
         }, [new FixtureChunk($"Så komposterar du {word} hemma i Umeå.") { HeadingPath = "Avfall › Kompost" }], Ct);
 
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-        {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-        });
+        await using var gateway = AdminGateway.Create();
         await using var factory = Admin(gateway);
         using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
         using var stranger = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, "X" + code);
@@ -232,11 +218,7 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
             Url = $"https://www.umea.se/{code}/kompost",
         }, [new FixtureChunk("Så komposterar du matavfall hemma i Umeå. Kompostbehållaren ska vara isolerad.") { HeadingPath = "Avfall › Kompost" }], Ct);
 
-        await using var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-        {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
-        });
+        await using var gateway = AdminGateway.Create();
         await using var factory = Admin(gateway);
         using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
 

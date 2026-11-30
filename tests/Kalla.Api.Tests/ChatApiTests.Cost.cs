@@ -1,7 +1,6 @@
 extern alias fakegateway;
 
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -431,47 +430,16 @@ public sealed partial class ChatApiTests
         var calls = new ConcurrentQueue<CostCall>();
         await using var gateway = CostFake();
         await using var api = CostHost(calls, gateway);
-        var meters = api.Services.GetRequiredService<IMeterFactory>();
-        var tokens = new ConcurrentQueue<(string Direction, string Step, long Value)>();
-        var costs = new ConcurrentQueue<(string Step, string Source, double Value)>();
-        using var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name is "rag.chat.tokens" or "rag.chat.cost" && ReferenceEquals(instrument.Meter.Scope, meters))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        static Dictionary<string, string?> Named(ReadOnlySpan<KeyValuePair<string, object?>> tags)
-        {
-            var named = new Dictionary<string, string?>(StringComparer.Ordinal);
-            foreach (var tag in tags)
-            {
-                named[tag.Key] = tag.Value as string;
-            }
-
-            return named;
-        }
-
-        listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
-        {
-            var named = Named(tags);
-            tokens.Enqueue((named["direction"]!, named["step"]!, value));
-        });
-        listener.SetMeasurementEventCallback<double>((_, value, tags, _) =>
-        {
-            var named = Named(tags);
-            costs.Enqueue((named["step"]!, named["source"]!, value));
-        });
-        listener.Start();
+        using var tokenMetric = Metric<long>(api, "rag.chat.tokens");
+        using var costMetric = Metric<double>(api, "rag.chat.cost");
         using var client = Client(api, db.IntegrationKey);
 
         using var response = await AskFollowUp(client, stream: false);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
 
         // §17: input, cached-input and output per step, the reranker's and the query embedding's included; the cost by source.
+        var tokens = tokenMetric.GetMeasurementSnapshot().Select(m => (Direction: m.Tags["direction"] as string, Step: m.Tags["step"] as string, m.Value)).ToList();
+        var costs = costMetric.GetMeasurementSnapshot().Select(m => (Step: m.Tags["step"] as string, Source: m.Tags["source"] as string, m.Value)).ToList();
         foreach (var call in calls)
         {
             tokens.ShouldContain(("input", call.Step!, call.Tokens.InputTokens));
@@ -487,29 +455,12 @@ public sealed partial class ChatApiTests
         // A call without a gateway cost counts as an estimate.
         calls.Clear();
         await using var noCost = CostHost(calls, gateway, model: FakeCatalog.NoCostModel, rerank: false);
-        var noCostMeters = noCost.Services.GetRequiredService<IMeterFactory>();
-        var estimates = new ConcurrentQueue<(string Step, string Source)>();
-        using var estimateListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name == "rag.chat.cost" && ReferenceEquals(instrument.Meter.Scope, noCostMeters))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        estimateListener.SetMeasurementEventCallback<double>((_, _, tags, _) =>
-        {
-            var named = Named(tags);
-            estimates.Enqueue((named["step"]!, named["source"]!));
-        });
-        estimateListener.Start();
+        using var estimates = Metric<double>(noCost, "rag.chat.cost");
         using var noCostClient = Client(noCost, db.IntegrationKey);
         using var estimated = await AskCost(noCostClient, "Behöver jag bygglov för en altan?", stream: false);
         estimated.StatusCode.ShouldBe(HttpStatusCode.OK, await estimated.Content.ReadAsStringAsync(Ct));
-        estimates.ShouldContain((GatewayChatClient.AnswerStep, "estimate"));
-        estimates.ShouldContain((GatewayQueryEmbedder.Step, "gateway"));
+        Tagged(estimates, "step", "source").ShouldContain($"{GatewayChatClient.AnswerStep}/estimate");
+        Tagged(estimates, "step", "source").ShouldContain($"{GatewayQueryEmbedder.Step}/gateway");
     }
 
     [Theory]
@@ -521,29 +472,7 @@ public sealed partial class ChatApiTests
         var calls = new ConcurrentQueue<CostCall>();
         await using var gateway = CostFake();
         await using var api = CostHost(calls, gateway, rerank: false);
-        var meters = api.Services.GetRequiredService<IMeterFactory>();
-        var ratios = new ConcurrentQueue<(double Value, string? Model)>();
-        using var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name == "rag.chat.prompt.estimate_ratio" && ReferenceEquals(instrument.Meter.Scope, meters))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<double>((_, value, tags, _) =>
-        {
-            string? model = null;
-            foreach (var tag in tags)
-            {
-                model = tag.Key == "model" ? tag.Value as string : model;
-            }
-
-            ratios.Enqueue((value, model));
-        });
-        listener.Start();
+        using var ratios = Metric<double>(api, "rag.chat.prompt.estimate_ratio");
         using var client = Client(api, db.IntegrationKey);
 
         using var answered = await AskCost(client, "Behöver jag bygglov för en altan?", stream);
@@ -552,12 +481,12 @@ public sealed partial class ChatApiTests
 
         var answer = calls.Single(c => c.Step == GatewayChatClient.AnswerStep);
         answer.Tokens.InputTokens.ShouldBeGreaterThan(0);
-        var (ratio, model) = ratios.ShouldHaveSingleItem();
+        var ratio = ratios.GetMeasurementSnapshot().ShouldHaveSingleItem();
         // Estimate over actual: characters / 3 + 4 per message against the fake's characters / 4, so a little above 4/3 and
         // never below 1 (the division the other way round would be below 1).
-        ratio.ShouldBeGreaterThan(1);
-        ratio.ShouldBeLessThan(2);
-        model.ShouldBe("fors/chat-eu");
+        ratio.Value.ShouldBeGreaterThan(1);
+        ratio.Value.ShouldBeLessThan(2);
+        ratio.Tags["model"].ShouldBe("fors/chat-eu");
     }
 }
 

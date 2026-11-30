@@ -1,7 +1,6 @@
 extern alias fakegateway;
 
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -44,8 +43,12 @@ public sealed partial class ChatApiTests
     /// <summary>One request the chat role sent to the gateway: path, <c>x-fors-step</c>, ceiling and JSON body.</summary>
     private sealed record GatewayCall(string Path, string? Step, string? Ceiling, JsonElement Body);
 
-    /// <summary>The FakeGateway behind a recorder; the <c>condense-long</c> call may be failed as <paramref name="fault"/> says.</summary>
-    private sealed class LongGateway(ConcurrentQueue<GatewayCall> calls, LongFault fault, FakeTimeProvider time) : DelegatingHandler
+    /// <summary>
+    /// The FakeGateway behind a recorder of every call; <paramref name="answer"/> answers a call by its step instead, or holds it, and
+    /// passes it on with null. The long-question, follow-up and escalation tests each fault their own step.
+    /// </summary>
+    private sealed class RecordingGateway(ConcurrentQueue<GatewayCall> calls, Func<string?, CancellationToken, Task<HttpResponseMessage?>> answer)
+        : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -53,34 +56,75 @@ public sealed partial class ChatApiTests
             var ceiling = request.Headers.TryGetValues(Infrastructure.Gateway.GatewayHeaders.MaxResidency, out var c) ? c.Single() : null;
             var body = request.Content is null ? default : JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken)).RootElement.Clone();
             calls.Enqueue(new GatewayCall(request.RequestUri!.AbsolutePath, step, ceiling, body));
-            if (step != Condenser.LongStep || fault == LongFault.None)
-            {
-                return await base.SendAsync(request, cancellationToken);
-            }
-
-            switch (fault)
-            {
-                case LongFault.Timeout:
-                    time.Advance(new ChatOptions().LongQuestionCondenseTimeout); // the budget runs out while the gateway thinks
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                    throw new InvalidOperationException("unreachable");
-                case LongFault.Error:
-                    return new HttpResponseMessage(HttpStatusCode.InternalServerError)
-                    {
-                        Content = new StringContent("""{"error":{"code":"provider_error","message":"Upstream failed."}}""", Encoding.UTF8, "application/json"),
-                    };
-                default:
-                    var answer = new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent(
-                            """{"choices":[{"message":{"content":"Rad ett\nRad två"},"finish_reason":"stop"}],"usage":{"prompt_tokens":900,"completion_tokens":5}}""",
-                            Encoding.UTF8, "application/json"),
-                    };
-                    answer.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, fault == LongFault.Residency ? "External" : "Eu");
-                    return answer;
-            }
+            return await answer(step, cancellationToken) ?? await base.SendAsync(request, cancellationToken);
         }
     }
+
+    /// <summary>
+    /// The chat host on <paramref name="snapshot"/> with <paramref name="settings"/>, its chat calls (and its query embeddings when
+    /// <paramref name="queryEmbeddings"/>) through a <see cref="RecordingGateway"/> to the fixture's FakeGateway or <paramref name="gateway"/>,
+    /// the credential key's <paramref name="ceiling"/>, and the chat service on <paramref name="time"/>.
+    /// </summary>
+    private WebApplicationFactory<Program> RecordingHost(PolicySnapshot snapshot, ConcurrentQueue<GatewayCall> calls,
+        Func<string?, CancellationToken, Task<HttpResponseMessage?>> answer, FakeTimeProvider time, CapturingLoggerProvider logs,
+        WebApplicationFactory<fakegateway::Program>? gateway = null, bool queryEmbeddings = false, Kalla.Domain.Residency ceiling = Kalla.Domain.Residency.External,
+        (string Key, string Value)[]? settings = null)
+    {
+        var upstream = gateway ?? db.Gateway;
+        HttpMessageHandler Recording() => new RecordingGateway(calls, answer) { InnerHandler = upstream.Server.CreateHandler() };
+        return db.ApiHost(snapshot).WithWebHostBuilder(web =>
+        {
+            web.UseSetting("Rag:Roles", "knowledge,chat");
+            foreach (var (key, value) in settings ?? [])
+            {
+                web.UseSetting(key, value);
+            }
+
+            web.ConfigureLogging(l => l.AddProvider(logs));
+            web.ConfigureTestServices(services =>
+            {
+                services.UseGatewayCredentialCeiling(ceiling);
+                services.AddHttpClient(GatewayChatClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(Recording);
+                if (queryEmbeddings)
+                {
+                    services.AddHttpClient(GatewayQueryEmbedder.HttpClientName).ConfigurePrimaryHttpMessageHandler(Recording);
+                }
+
+                services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ChatService>(sp, (TimeProvider)time));
+            });
+        });
+    }
+
+    /// <summary>The <c>condense-long</c> call failed as <paramref name="fault"/> says.</summary>
+    private static Func<string?, CancellationToken, Task<HttpResponseMessage?>> LongAnswer(LongFault fault, FakeTimeProvider time) => async (step, cancellationToken) =>
+    {
+        if (step != Condenser.LongStep || fault == LongFault.None)
+        {
+            return null;
+        }
+
+        switch (fault)
+        {
+            case LongFault.Timeout:
+                time.Advance(new ChatOptions().LongQuestionCondenseTimeout); // the budget runs out while the gateway thinks
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                throw new InvalidOperationException("unreachable");
+            case LongFault.Error:
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                {
+                    Content = new StringContent("""{"error":{"code":"provider_error","message":"Upstream failed."}}""", Encoding.UTF8, "application/json"),
+                };
+            default:
+                var answer = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"choices":[{"message":{"content":"Rad ett\nRad två"},"finish_reason":"stop"}],"usage":{"prompt_tokens":900,"completion_tokens":5}}""",
+                        Encoding.UTF8, "application/json"),
+                };
+                answer.Headers.Add(Infrastructure.Gateway.GatewayHeaders.Residency, fault == LongFault.Residency ? "External" : "Eu");
+                return answer;
+        }
+    };
 
     /// <summary>
     /// The chat host with <c>Settings.Chat.condenseModel</c> (unless <paramref name="condenseModel"/> is false), the assistant's
@@ -91,7 +135,6 @@ public sealed partial class ChatApiTests
         string? querySteps = null, bool condenseModel = true, WebApplicationFactory<fakegateway::Program>? gateway = null,
         IReadOnlyList<CollectionLink>? links = null)
     {
-        var upstream = gateway ?? db.Gateway;
         var snapshot = Snapshot();
         var bygg = snapshot.Assistants[db.AssistantId];
         snapshot = snapshot with
@@ -108,49 +151,7 @@ public sealed partial class ChatApiTests
                 },
             },
         };
-        return db.ApiHost(snapshot).WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Rag:Roles", "knowledge,chat");
-            web.ConfigureLogging(l => l.AddProvider(logs));
-            web.ConfigureTestServices(services =>
-            {
-                services.UseGatewayCredentialCeiling();
-                services.AddHttpClient(GatewayChatClient.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new LongGateway(calls, fault, time) { InnerHandler = upstream.Server.CreateHandler() });
-                services.AddHttpClient(GatewayQueryEmbedder.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new LongGateway(calls, LongFault.None, time) { InnerHandler = upstream.Server.CreateHandler() });
-                services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ChatService>(sp, (TimeProvider)time));
-            });
-        });
-    }
-
-    /// <summary>Records <c>kind/outcome</c> of <c>rag.chat.condense</c> from <paramref name="api"/>'s meters only.</summary>
-    private static MeterListener CondenseCounter(WebApplicationFactory<Program> api, ConcurrentQueue<string> counted)
-    {
-        var meters = api.Services.GetRequiredService<IMeterFactory>();
-        var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name == "rag.chat.condense" && ReferenceEquals(instrument.Meter.Scope, meters))
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
-        {
-            string? kind = null, outcome = null;
-            foreach (var tag in tags)
-            {
-                kind = tag.Key == "kind" ? tag.Value as string : kind;
-                outcome = tag.Key == "outcome" ? tag.Value as string : outcome;
-            }
-
-            counted.Enqueue($"{kind}/{outcome}");
-        });
-        listener.Start();
-        return listener;
+        return RecordingHost(snapshot, calls, LongAnswer(fault, time), time, logs, gateway, queryEmbeddings: true);
     }
 
     private static Task<HttpResponseMessage> AskWith(HttpClient client, string question, params object[] history) =>
@@ -264,10 +265,9 @@ public sealed partial class ChatApiTests
         string? querySteps, bool condenseModel)
     {
         var calls = new ConcurrentQueue<GatewayCall>();
-        var counted = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         await using var api = LongHost(calls, fault, new FakeTimeProvider(DateTimeOffset.UtcNow), logs, querySteps, condenseModel);
-        using var listener = CondenseCounter(api, counted);
+        using var condense = Metric<long>(api, "rag.chat.condense");
         using var client = Client(api, db.IntegrationKey);
 
         // The fixture has nothing on the moon: coverage Low. After a failed condense the turn answers from what was found (§6.2).
@@ -275,7 +275,7 @@ public sealed partial class ChatApiTests
         (await AnswerAsync(await AskWith(client, question))).ShouldStartWith("Testsvar på");
         Searched(calls).ShouldBe(Condenser.Fallback(question));
         calls.Count(c => c.Step == Condenser.LongStep).ShouldBe(reason == "disabled" ? 0 : 1);
-        counted.ShouldBe(["long/" + reason]);
+        Tagged(condense, "kind", "outcome").ShouldBe(["long/" + reason]);
 
         var fallback = logs.Entries.Where(e => e.Category == typeof(ChatService).FullName && e.Message.Contains("first 2,000 characters", StringComparison.Ordinal))
             .ShouldHaveSingleItem();
@@ -293,14 +293,13 @@ public sealed partial class ChatApiTests
     {
         // The counterpart of the fallbacks: a condense that worked is no reason to answer from weak hits.
         var calls = new ConcurrentQueue<GatewayCall>();
-        var counted = new ConcurrentQueue<string>();
         using var logs = new CapturingLoggerProvider();
         await using var api = LongHost(calls, LongFault.None, new FakeTimeProvider(DateTimeOffset.UtcNow), logs);
-        using var listener = CondenseCounter(api, counted);
+        using var condense = Metric<long>(api, "rag.chat.condense");
         using var client = Client(api, db.IntegrationKey);
 
         (await AnswerAsync(await AskWith(client, Long("Hur långt är det till månen i kilometer räknat från Umeå?", 2400)))).ShouldBe("Inget svar i källorna.");
-        counted.ShouldBe(["long/used"]);
+        Tagged(condense, "kind", "outcome").ShouldBe(["long/used"]);
     }
 
     [Fact]

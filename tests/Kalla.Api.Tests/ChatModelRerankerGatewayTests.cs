@@ -22,7 +22,7 @@ namespace Kalla.Api.Tests;
 /// the level's key, the ceiling, <c>x-fors-residency</c>) to the FakeGateway, which answers the rerank prompt deterministically
 /// (B-12; <c>FakeChatScripts.DefaultRerank</c>); and the assistant setting that turns rerank on.
 /// </summary>
-public sealed class ChatModelRerankerGatewayTests(FakeGatewayFactory fake) : IClassFixture<FakeGatewayFactory>
+public sealed class ChatModelRerankerGatewayTests(FakeGateway fake) : IClassFixture<FakeGateway>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -44,7 +44,7 @@ public sealed class ChatModelRerankerGatewayTests(FakeGatewayFactory fake) : ICl
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
-            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGatewayFactory.ApiCredentialKey),
+            new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:Key", FakeGateway.ApiCredentialKey),
         ]);
         builder.AddGatewayClient(ChatModelReranker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
         {

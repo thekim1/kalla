@@ -3,9 +3,7 @@ extern alias fakegateway;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Answering;
@@ -28,7 +26,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup2.Name)]
 public sealed class ActingAsKeyAdminTests(AdminDatabaseFixture database)
 {
-    private const string AdminKey = "sk-ume-acting-admin-000000000000000"; // kalla-admin's credential key
     private static readonly Guid AssistantKey = new("019a0000-0000-7000-8000-00000000b0ab");
     private static readonly Guid CollectionKey = new("019a0000-0000-7000-8000-00000000b0ac");
 
@@ -36,10 +33,8 @@ public sealed class ActingAsKeyAdminTests(AdminDatabaseFixture database)
 
     private readonly ConcurrentQueue<RecordedRequest> _sent = new();
 
-    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+    private static WebApplicationFactory<FakeGatewayProgram> Gateway() => AdminGateway.Create(web =>
     {
-        web.UseEnvironment("Development");
-        web.UseSetting("FakeGateway:CredentialKeys:admin:Key", AdminKey);
         foreach (var (n, id) in new[] { (5, AssistantKey), (6, CollectionKey) })
         {
             web.UseSetting($"FakeGateway:AssignedKeys:{n}:Id", id.ToString());
@@ -48,18 +43,12 @@ public sealed class ActingAsKeyAdminTests(AdminDatabaseFixture database)
         }
     });
 
-    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().WithWebHostBuilder(web =>
+    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().AdminWith(gateway, [], services =>
     {
-        web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-        web.UseSetting("Gateway:Key", AdminKey);
-        web.ConfigureTestServices(services =>
+        foreach (var name in new[] { GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName, GatewayContextReader.HttpClientName })
         {
-            foreach (var name in new[] { GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName, GatewayContextReader.HttpClientName })
-            {
-                services.UseGatewayCredentialCeiling();
-                services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway.Server.CreateHandler(), _sent));
-            }
-        });
+            services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway.Server.CreateHandler(), _sent));
+        }
     });
 
     [Fact]

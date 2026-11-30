@@ -2,7 +2,6 @@ extern alias fakegateway;
 
 using System.Net;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +12,6 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
 using static Kalla.AdminApi.Tests.SetupHosts;
 using FakeGatewayOptions = fakegateway::Kalla.FakeGateway.FakeGatewayOptions;
-using FakeGatewayProgram = fakegateway::Program;
 
 namespace Kalla.AdminApi.Tests;
 
@@ -25,7 +23,6 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup8.Name)]
 public sealed class SetupGatewaySuggestionTests(AdminDatabaseFixture database) : IAsyncLifetime
 {
-    private const string ContextKey = "sk-ume-setup-gateway-000000000000";
     private const string GatewayAuthority = "https://idp.example.se/realms/fors";
     private const string GatewayAdmin = "https://llm-admin.example.se";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -43,10 +40,8 @@ public sealed class SetupGatewaySuggestionTests(AdminDatabaseFixture database) :
     private async Task<(WebApplicationFactory<Program> Host, IAsyncDisposable Gateway)> HostAsync(string? oidcAuthority, bool feature = true,
         params (string Key, string Value)[] settings)
     {
-        var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
+        var gateway = AdminGateway.Create(web =>
         {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", ContextKey);
             if (oidcAuthority is not null)
             {
                 web.UseSetting("FakeGateway:Gateway:OidcAuthority", oidcAuthority);
@@ -58,13 +53,7 @@ public sealed class SetupGatewaySuggestionTests(AdminDatabaseFixture database) :
                 web.ConfigureTestServices(services => services.PostConfigure<FakeGatewayOptions>(o => o.Gateway.Features.Remove(GatewayFeatures.OidcAuthorityFeature)));
             }
         });
-        var host = SetupHosts.Host(database.HeaderFactory().WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", ContextKey);
-            web.ConfigureTestServices(services =>
-                services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler()));
-        }), settings: settings);
+        var host = SetupHosts.Host(database.HeaderFactory().AdminWith(gateway, [GatewayContextReader.HttpClientName], credentialCeiling: false), settings: settings);
         (await host.Services.GetRequiredService<GatewayContextReader>().ReadAsync(Ct)).ShouldBeTrue();
         return (host, gateway);
     }
@@ -155,20 +144,12 @@ public sealed class SetupGatewaySuggestionTests(AdminDatabaseFixture database) :
     private async Task<(WebApplicationFactory<Program> Host, IAsyncDisposable Gateway)> LiveHostAsync(ContextCalls calls, FakeTimeProvider time,
         params (string Key, string Value)[] settings)
     {
-        var gateway = new WebApplicationFactory<FakeGatewayProgram>().WithWebHostBuilder(web =>
-        {
-            web.UseEnvironment("Development");
-            web.UseSetting("FakeGateway:CredentialKeys:admin:Key", ContextKey);
-            // Read at each request, so the test changes what the gateway says (its own wizard saving an address).
-            web.ConfigureTestServices(services => services.PostConfigure<FakeGatewayOptions>(o => o.Gateway.OidcAuthority = calls.OidcAuthority));
-        });
-        var host = SetupHosts.Host(database.HeaderFactory().WithWebHostBuilder(web =>
-        {
-            web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
-            web.UseSetting("Gateway:Key", ContextKey);
-            web.ConfigureTestServices(services => services.AddHttpClient(GatewayContextReader.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new ContextCallsHandler(gateway.Server.CreateHandler(), calls)));
-        }), time: time, settings: settings);
+        // The OIDC authority is read at each request, so the test changes what the gateway says (its own wizard saving an address).
+        var gateway = AdminGateway.Create(web =>
+            web.ConfigureTestServices(services => services.PostConfigure<FakeGatewayOptions>(o => o.Gateway.OidcAuthority = calls.OidcAuthority)));
+        var admin = database.HeaderFactory().AdminWith(gateway, [], services => services.AddHttpClient(GatewayContextReader.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new ContextCallsHandler(gateway.Server.CreateHandler(), calls)), credentialCeiling: false);
+        var host = SetupHosts.Host(admin, time: time, settings: settings);
         var reader = host.Services.GetRequiredService<GatewayContextReader>();
         await calls.First.WaitAsync(Ct);
         await reader.ReadAsync(Ct);
