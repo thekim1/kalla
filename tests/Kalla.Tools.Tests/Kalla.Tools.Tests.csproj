@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kalla.Tools\Kalla.Tools.csproj" />
+    <ProjectReference Include="..\Kalla.TestKit\Kalla.TestKit.csproj" />
+  </ItemGroup>
+</Project>
