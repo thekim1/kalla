@@ -66,6 +66,8 @@ public sealed class UrlCanonicalizerTests
     [InlineData("http://0177.0.0.1/", "http://127.0.0.1/")]
     [InlineData("http://[0:0:0:0:0:0:0:1]:8080/", "http://[::1]:8080/")]
     [InlineData("http://[FE80::1]/", "http://[fe80::1]/")]
+    // Without the verified identity rule a Sitevision path keeps its own identity.
+    [InlineData("https://www.umea.se/sidor/forskola.4.88db09b1724ee319ca45d.html", "https://www.umea.se/sidor/forskola.4.88db09b1724ee319ca45d.html")]
     public void Applies_the_rules(string input, string expected) =>
         UrlCanonicalizer.Canonicalize(input).Value.ShouldBe(expected);
 
@@ -139,11 +141,6 @@ public sealed class UrlCanonicalizerTests
 
         UrlCanonicalizer.Canonicalize(input, options).Value.ShouldBe(expected);
     }
-
-    [Fact]
-    public void Without_the_verified_rule_a_Sitevision_path_keeps_its_own_identity() =>
-        UrlCanonicalizer.Canonicalize("https://www.umea.se/sidor/forskola.4.88db09b1724ee319ca45d.html").Value
-            .ShouldBe("https://www.umea.se/sidor/forskola.4.88db09b1724ee319ca45d.html");
 
     [Fact]
     public void Is_idempotent()

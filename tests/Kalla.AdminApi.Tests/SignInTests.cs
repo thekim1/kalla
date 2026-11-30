@@ -32,62 +32,33 @@ public sealed class DepartmentMembershipResolverTests
 
     private static string[] Values(ClaimsPrincipal user, string type) => [.. user.FindAll(type).Select(c => c.Value)];
 
-    [Fact]
-    public void A_member_group_adds_its_department_with_source_group()
+    public static TheoryData<string, (string Type, string Value)[], bool, string[], string[], string[]> Memberships => new()
     {
-        var user = User(("groups", "Byggnadsnämnden"));
-        DepartmentMembershipResolver.Apply(user, Catalogue(), Options).ShouldBe(["3000"]);
-        Values(user, AdminClaims.DepartmentCodes).ShouldBe(["3000"]);
-        Values(user, AdminClaims.GroupDepartmentCodes).ShouldBe(["3000"]);
-    }
-
-    [Fact]
-    public void Claim_codes_and_group_codes_merge_without_duplicates()
-    {
-        var user = User(("departmentCodes", "1000"), ("departmentCodes", "3000"), ("groups", "Byggnadsnämnden"));
-        DepartmentMembershipResolver.Apply(user, Catalogue(), Options).ShouldBeEmpty(); // 3000 already from the claim
-        Values(user, AdminClaims.DepartmentCodes).ShouldBe(["1000", "3000"], ignoreOrder: true);
-        Values(user, AdminClaims.GroupDepartmentCodes).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Matching_is_case_insensitive_and_unmapped_groups_add_nothing()
-    {
-        var user = User(("groups", "BYGGNADSNÄMNDEN"), ("groups", "Some-other-group"));
-        DepartmentMembershipResolver.Apply(user, Catalogue(), Options).ShouldBe(["3000"]);
-
-        var other = User(("groups", "Some-other-group"));
-        DepartmentMembershipResolver.Apply(other, Catalogue(), Options).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Inactive_departments_add_nothing() =>
-        DepartmentMembershipResolver.Apply(User(("groups", "Byggnadsnämnden")), Catalogue(active: false), Options).ShouldBeEmpty();
-
-    [Fact]
-    public void Membership_never_adds_a_role()
-    {
-        var user = User(("groups", "Byggnadsnämnden"));
-        AdminAuthentication.ApplyClaimMapping(user, Options);
-        DepartmentMembershipResolver.Apply(user, Catalogue(), Options);
-        Values(user, AdminClaims.Roles).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void An_overage_token_without_a_group_claim_keeps_the_claim_codes_only()
-    {
+        // case, claims, catalogue active → departments applied from groups, department codes, codes from groups
+        { "a member group adds its department with source group", [("groups", "Byggnadsnämnden")], true, ["3000"], ["3000"], ["3000"] },
+        {
+            "claim codes and group codes merge without duplicates", [("departmentCodes", "1000"), ("departmentCodes", "3000"), ("groups", "Byggnadsnämnden")],
+            true, [], ["1000", "3000"], []
+        },
+        { "matching is case-insensitive", [("groups", "BYGGNADSNÄMNDEN"), ("groups", "Some-other-group")], true, ["3000"], ["3000"], ["3000"] },
+        { "an unmapped group adds nothing", [("groups", "Some-other-group")], true, [], [], [] },
+        { "an inactive department adds nothing", [("groups", "Byggnadsnämnden")], false, [], [], [] },
         // Entra omits "groups" above its limit and sets _claim_names.groups; we never follow _claim_sources.
-        var user = User(("departmentCodes", "1000"), ("_claim_names", """{"groups":"src1"}"""));
-        DepartmentMembershipResolver.Apply(user, Catalogue(), Options).ShouldBeEmpty();
-        Values(user, AdminClaims.DepartmentCodes).ShouldBe(["1000"]);
-    }
+        { "an overage token keeps the claim codes only", [("departmentCodes", "1000"), ("_claim_names", """{"groups":"src1"}""")], true, [], ["1000"], [] },
+        { "a JSON array group claim is expanded first", [("groups", """["rag-pilot-users","Byggnadsnämnden"]""")], true, ["3000"], ["3000"], ["3000"] },
+    };
 
-    [Fact]
-    public void A_json_array_group_claim_is_expanded_first()
+    [Theory]
+    [MemberData(nameof(Memberships))]
+    public void Member_groups_add_departments_and_never_a_role(
+        string scenario, (string Type, string Value)[] claims, bool active, string[] applied, string[] codes, string[] groupCodes)
     {
-        var user = User(("groups", """["rag-pilot-users","Byggnadsnämnden"]"""));
+        var user = User(claims);
         AdminAuthentication.ApplyClaimMapping(user, Options);
-        DepartmentMembershipResolver.Apply(user, Catalogue(), Options).ShouldBe(["3000"]);
+        DepartmentMembershipResolver.Apply(user, Catalogue(active), Options).ShouldBe(applied, scenario);
+        Values(user, AdminClaims.DepartmentCodes).ShouldBe(codes, ignoreOrder: true, scenario);
+        Values(user, AdminClaims.GroupDepartmentCodes).ShouldBe(groupCodes, scenario);
+        Values(user, AdminClaims.Roles).ShouldBeEmpty(scenario);
     }
 }
 
@@ -95,34 +66,28 @@ public sealed class DepartmentMembershipResolverTests
 public sealed class TenantCheckTests
 {
     private const string Tenant = "11111111-2222-3333-4444-555555555555";
+    private const string Issuer = $"https://login.microsoftonline.com/{Tenant}/v2.0";
 
     private static ClaimsPrincipal User(params (string Type, string Value)[] claims) =>
         new(new ClaimsIdentity(claims.Select(c => new Claim(c.Type, c.Value)), "test"));
 
-    [Fact]
-    public void The_configured_tenant_is_required_and_a_missing_tid_is_refused()
+    public static TheoryData<string, (string Type, string Value)[], OidcOptions, string?> Tokens => new()
     {
-        var options = new OidcOptions { TenantId = Tenant };
-        TenantCheck.Refusal(User(("tid", Tenant)), options).ShouldBeNull();
-        TenantCheck.Refusal(User(("tid", "99999999-2222-3333-4444-555555555555")), options).ShouldBe(TenantCheck.WrongTenant);
-        TenantCheck.Refusal(User(), options).ShouldBe(TenantCheck.WrongTenant);
-    }
+        { "the configured tenant", [("tid", Tenant)], new() { TenantId = Tenant }, null },
+        { "another tenant", [("tid", "99999999-2222-3333-4444-555555555555")], new() { TenantId = Tenant }, TenantCheck.WrongTenant },
+        { "a missing tid", [], new() { TenantId = Tenant }, TenantCheck.WrongTenant },
+        { "a guest by acct", [("tid", Tenant), ("acct", "1")], new() { TenantId = Tenant }, TenantCheck.GuestRefused },
+        { "a guest by a foreign idp", [("tid", Tenant), ("iss", Issuer), ("idp", "https://sts.windows.net/other-tenant/")], new() { TenantId = Tenant }, TenantCheck.GuestRefused },
+        { "the tenant's own idp", [("tid", Tenant), ("iss", Issuer), ("idp", $"https://sts.windows.net/{Tenant}/")], new() { TenantId = Tenant }, null },
+        { "a member by acct", [("tid", Tenant), ("iss", Issuer), ("acct", "0")], new() { TenantId = Tenant }, null },
+        { "a guest when guests are allowed", [("tid", Tenant), ("acct", "1")], new() { TenantId = Tenant, RefuseGuests = false }, null },
+        { "a Keycloak token when no tenant is set", [("sub", "x"), ("iss", "http://localhost:8080/realms/fors")], new(), null },
+    };
 
-    [Fact]
-    public void Guests_are_refused_by_acct_or_a_foreign_idp()
-    {
-        var options = new OidcOptions { TenantId = Tenant };
-        var issuer = $"https://login.microsoftonline.com/{Tenant}/v2.0";
-        TenantCheck.Refusal(User(("tid", Tenant), ("acct", "1")), options).ShouldBe(TenantCheck.GuestRefused);
-        TenantCheck.Refusal(User(("tid", Tenant), ("iss", issuer), ("idp", "https://sts.windows.net/other-tenant/")), options).ShouldBe(TenantCheck.GuestRefused);
-        TenantCheck.Refusal(User(("tid", Tenant), ("iss", issuer), ("idp", $"https://sts.windows.net/{Tenant}/")), options).ShouldBeNull();
-        TenantCheck.Refusal(User(("tid", Tenant), ("iss", issuer), ("acct", "0")), options).ShouldBeNull();
-        TenantCheck.Refusal(User(("tid", Tenant), ("acct", "1")), new OidcOptions { TenantId = Tenant, RefuseGuests = false }).ShouldBeNull();
-    }
-
-    [Fact]
-    public void Keycloak_tokens_without_tid_acct_or_idp_pass_when_no_tenant_is_set() =>
-        TenantCheck.Refusal(User(("sub", "x"), ("iss", "http://localhost:8080/realms/fors")), new OidcOptions()).ShouldBeNull();
+    [Theory]
+    [MemberData(nameof(Tokens))]
+    public void Tenant_and_guests_are_checked(string scenario, (string Type, string Value)[] claims, OidcOptions options, string? refusal) =>
+        TenantCheck.Refusal(User(claims), options).ShouldBe(refusal, scenario);
 }
 
 /// <summary>The BFF endpoints and the sign-in steps against the real database (identity design §1).</summary>

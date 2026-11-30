@@ -93,27 +93,27 @@ public sealed class SkillsAndToolsSchemaTests(RagDatabaseFixture database)
         await Sql.ShouldBeDeniedAsync(worker, """SELECT "Skills" FROM config."PublishedAssistantVersions" """);
     }
 
-    [Theory]
-    [InlineData("public", "External", true)]
-    [InlineData("public", "OnPrem", true)]
-    [InlineData("internal", "Eu", true)]
-    [InlineData("internal", "OnPrem", true)]
-    [InlineData("internal", "External", false)]
-    [InlineData("sensitive", "OnPrem", true)]
-    [InlineData("sensitive", "Eu", false)]
-    [InlineData("sensitive", "External", false)]
-    public async Task The_clearance_check_refuses_a_level_the_residency_cannot_hold(string clearance, string residency, bool allowed)
+    [Fact]
+    public async Task The_clearance_check_is_the_domain_rule_for_every_level_and_residency()
     {
-        var insert = ServerInsert(Guid.CreateVersion7(), clearance, residency);
-        if (allowed)
+        // CK_ToolServers_Clearance and ToolLevels.ResidencyAllowed (tools design §5.3) agree on every pair.
+        var admin = database.Connection(Admin);
+        foreach (var clearance in new[] { Kalla.Domain.Classification.Public, Kalla.Domain.Classification.Internal, Kalla.Domain.Classification.Sensitive })
         {
-            await Sql.ExecuteAsync(database.Connection(Admin), insert);
-            return;
-        }
+            foreach (var residency in Enum.GetValues<Kalla.Domain.Residency>())
+            {
+                // A random id: the slug is its first 12 hex digits, which version-7 ids made in one millisecond share.
+                var insert = ServerInsert(Guid.NewGuid(), clearance, residency.ToString());
+                if (Kalla.Domain.Tools.ToolLevels.ResidencyAllowed(clearance, residency))
+                {
+                    await Sql.ExecuteAsync(admin, insert);
+                    continue;
+                }
 
-        var error = await Should.ThrowAsync<PostgresException>(() => Sql.ExecuteAsync(database.Connection(Admin), insert));
-        error.SqlState.ShouldBe(PostgresErrorCodes.CheckViolation);
-        error.ConstraintName.ShouldBe("CK_ToolServers_Clearance");
+                var error = await Should.ThrowAsync<PostgresException>(() => Sql.ExecuteAsync(admin, insert));
+                (error.SqlState, error.ConstraintName).ShouldBe((PostgresErrorCodes.CheckViolation, "CK_ToolServers_Clearance"), $"{clearance} {residency}");
+            }
+        }
     }
 
     [Fact]

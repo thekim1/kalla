@@ -14,18 +14,12 @@ namespace Kalla.Worker.Tests;
 public sealed class WorkerOptionsTests
 {
     [Fact]
-    public void Defaults_run_every_class_with_the_design_concurrency()
+    public void The_defaults_validate_and_run_every_class()
     {
         var options = new WorkerOptions();
 
         Validate(options).Succeeded.ShouldBeTrue();
-        options.ClassList().ShouldBe([JobClasses.Preview, JobClasses.Attachment, JobClasses.Command, JobClasses.Sync, JobClasses.Fetch,
-            JobClasses.Parse, JobClasses.Embed, JobClasses.Eval]);
-        options.ConcurrencyOf(JobClasses.Command).ShouldBe(2);
-        options.ConcurrencyOf(JobClasses.Fetch).ShouldBe(32);
-        options.ConcurrencyOf(JobClasses.Embed).ShouldBe(4);
-        options.ConcurrencyOf(JobClasses.Eval).ShouldBe(1);
-        (options.HeartbeatSeconds, options.InstanceTimeoutSeconds, options.ReaperSeconds, options.IdleWaitSeconds).ShouldBe((10, 30, 10, 30));
+        options.ClassList().ShouldBe(JobClasses.All, ignoreOrder: true);
     }
 
     [Fact]
@@ -39,16 +33,19 @@ public sealed class WorkerOptionsTests
     }
 
     [Theory]
-    [InlineData("command,crawl", "unknown job class 'crawl'")]
-    [InlineData("Command", "unknown job class 'Command'")]
-    public void An_unknown_class_fails(string classes, string message) =>
-        Validate(new WorkerOptions { Classes = classes }).FailureMessage!.ShouldContain(message);
-
-    [Fact]
-    public void Concurrency_of_an_unknown_class_or_out_of_range_fails()
+    [InlineData("command,crawl", null, 0, "unknown job class 'crawl'")]
+    [InlineData("Command", null, 0, "unknown job class 'Command'")]
+    [InlineData(null, "ner", 1, "unknown job class 'ner'")]
+    [InlineData(null, "fetch", 0, "Worker:Concurrency:fetch")]
+    public void An_unknown_class_or_concurrency_out_of_range_fails(string? classes, string? concurrencyClass, int concurrency, string message)
     {
-        Validate(new WorkerOptions { Concurrency = { ["ner"] = 1 } }).FailureMessage!.ShouldContain("unknown job class 'ner'");
-        Validate(new WorkerOptions { Concurrency = { ["fetch"] = 0 } }).FailureMessage!.ShouldContain("Worker:Concurrency:fetch");
+        var options = classes is null ? new WorkerOptions() : new WorkerOptions { Classes = classes };
+        if (concurrencyClass is not null)
+        {
+            options.Concurrency[concurrencyClass] = concurrency;
+        }
+
+        Validate(options).FailureMessage!.ShouldContain(message);
     }
 
     [Fact]

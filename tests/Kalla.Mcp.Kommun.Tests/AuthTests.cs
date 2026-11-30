@@ -15,9 +15,48 @@ public sealed class AuthTests(McpKommunFactory factory) : IClassFixture<McpKommu
 {
     private const string ToolsList = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
 
-    [Fact]
-    public async Task The_tool_hubs_token_lists_the_tools() =>
-        Assert.Equal(HttpStatusCode.OK, await PostAsync(McpKommunFactory.Token(McpKommunFactory.ToolHubClaims())));
+    public static TheoryData<string, Action<Dictionary<string, object>>, HttpStatusCode> Claims => new()
+    {
+        { "the tool hub's token lists the tools", _ => { }, HttpStatusCode.OK },
+        { "another audience", c => c["aud"] = "kalla-api", HttpStatusCode.Forbidden },
+        { "another hosted server", c => c["aud"] = "kalla-mcp-annat", HttpStatusCode.Forbidden },
+        { "without the role", c => c["roles"] = new[] { "Knowledge.Read.All" }, HttpStatusCode.Forbidden },
+        {
+            "the role in scope instead of roles", c =>
+            {
+                c.Remove("roles");
+                c["scope"] = "Tools.Invoke";
+            },
+            HttpStatusCode.Forbidden
+        },
+        {
+            "a delegated Keycloak token with a session", c =>
+            {
+                c["sid"] = "6f0c1f9e-session";
+                c["sub"] = "a-user";
+            },
+            HttpStatusCode.Forbidden
+        },
+        { "without client_id", c => c.Remove("client_id"), HttpStatusCode.Forbidden },
+        {
+            "a delegated Entra token, even with the role", c =>
+            {
+                c.Remove("client_id");
+                c["scp"] = "Mcp.Use";
+                c["idtyp"] = "user";
+            },
+            HttpStatusCode.Forbidden
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Claims))]
+    public async Task A_validly_signed_token_answers_by_its_claims(string token, Action<Dictionary<string, object>> change, HttpStatusCode expected)
+    {
+        var claims = McpKommunFactory.ToolHubClaims();
+        change(claims);
+        (await PostAsync(McpKommunFactory.Token(claims))).ShouldBe(expected, token);
+    }
 
     [Fact]
     public async Task No_token_is_401_with_a_bearer_challenge()
@@ -40,66 +79,6 @@ public sealed class AuthTests(McpKommunFactory factory) : IClassFixture<McpKommu
     [Fact]
     public async Task An_expired_token_is_401() =>
         Assert.Equal(HttpStatusCode.Unauthorized, await PostAsync(McpKommunFactory.Token(McpKommunFactory.ToolHubClaims(), expires: DateTime.UtcNow.AddMinutes(-10))));
-
-    [Fact]
-    public async Task A_token_for_another_audience_is_403()
-    {
-        var claims = McpKommunFactory.ToolHubClaims();
-        claims["aud"] = "kalla-api";
-        Assert.Equal(HttpStatusCode.Forbidden, await PostAsync(McpKommunFactory.Token(claims)));
-    }
-
-    [Fact]
-    public async Task A_token_for_another_hosted_server_is_403()
-    {
-        var claims = McpKommunFactory.ToolHubClaims();
-        claims["aud"] = "kalla-mcp-annat";
-        Assert.Equal(HttpStatusCode.Forbidden, await PostAsync(McpKommunFactory.Token(claims)));
-    }
-
-    [Fact]
-    public async Task A_token_without_the_role_is_403()
-    {
-        var claims = McpKommunFactory.ToolHubClaims();
-        claims["roles"] = new[] { "Knowledge.Read.All" };
-        Assert.Equal(HttpStatusCode.Forbidden, await PostAsync(McpKommunFactory.Token(claims)));
-    }
-
-    [Fact]
-    public async Task The_role_in_scope_instead_of_roles_is_403()
-    {
-        var claims = McpKommunFactory.ToolHubClaims();
-        claims.Remove("roles");
-        claims["scope"] = "Tools.Invoke";
-        Assert.Equal(HttpStatusCode.Forbidden, await PostAsync(McpKommunFactory.Token(claims)));
-    }
-
-    [Fact]
-    public async Task A_delegated_keycloak_token_with_a_session_is_403()
-    {
-        var claims = McpKommunFactory.ToolHubClaims();
-        claims["sid"] = "6f0c1f9e-session";
-        claims["sub"] = "a-user";
-        Assert.Equal(HttpStatusCode.Forbidden, await PostAsync(McpKommunFactory.Token(claims)));
-    }
-
-    [Fact]
-    public async Task A_token_without_client_id_is_403()
-    {
-        var claims = McpKommunFactory.ToolHubClaims();
-        claims.Remove("client_id");
-        Assert.Equal(HttpStatusCode.Forbidden, await PostAsync(McpKommunFactory.Token(claims)));
-    }
-
-    [Fact]
-    public async Task A_delegated_entra_token_is_403_even_with_the_role()
-    {
-        var claims = McpKommunFactory.ToolHubClaims();
-        claims.Remove("client_id");
-        claims["scp"] = "Mcp.Use";
-        claims["idtyp"] = "user";
-        Assert.Equal(HttpStatusCode.Forbidden, await PostAsync(McpKommunFactory.Token(claims)));
-    }
 
     [Fact]
     public async Task Health_and_version_need_no_token()
