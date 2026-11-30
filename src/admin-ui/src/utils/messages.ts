@@ -110,6 +110,25 @@ export const ERROR_MESSAGES: Record<string, string> = {
   setup_test_refused: 'The test sign-in could not start ({reason}).',
   setup_test_required: 'Saving needs a passed test sign-in by a platform admin with exactly these values ({reason}).',
   search_unavailable: 'The search could not run right now. Try again in a moment.',
+  skill_format: 'The skill breaks a format rule: {rule}.',
+  skill_tests_too_few: 'Add at least 5 test questions before publishing, one of them a question the skill should not answer.',
+  tool_grant_missing: 'A linked tool is not available to the department. Ask the platform team for a grant, or remove the tool.',
+  skill_below_link: 'The skill’s level is below what a linked tool returns ({level}). Raise the skill’s level or remove the tool.',
+  assistant_below_skill: 'The assistant’s level is below a linked skill ({level}). Raise the assistant’s level or remove the skill.',
+  tool_clearance: 'A tool server may not receive conversations at the assistant’s level.',
+  tool_result_level: 'A tool server returns data above the assistant’s level.',
+  too_many_skills: 'An assistant can use at most 20 skills.',
+  skill_not_shared: 'A skill belongs to another department and is not shared with this one.',
+  skill_bodies_too_long:
+    'The skills’ instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000). Remove a skill or shorten one.',
+  lethal_trifecta: 'The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.',
+  model_no_tools: 'The model {model} cannot use tools. Choose a model that can.',
+  price_unknown: 'The model {model} has no known price, so the cost of tool calls cannot be limited. Ask the platform team.',
+  version_not_increasing: 'The version must be greater than every existing version ({latest}).',
+  serve_breaks_assistants: 'Assistants that use the skill would break with this version. See the list.',
+  skill_version_not_servable: 'Version {version} cannot be served.',
+  skill_version_served: 'Version {version} is served. Serve another version before retiring it.',
+  skill_shared_in_use: 'Assistants of the departments you remove use the skill. Remove the skill from them first.',
 }
 
 /**
