@@ -38,7 +38,7 @@ public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFa
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, services: services =>
         {
             services.AddSingleton<IParserConverter>(converter);
-            services.AddSingleton<IParserBuild>(new FixedBuild());
+            services.AddSingleton<IParserBuild>(new FixedBuild("sha256:chunk-set-salt"));
             services.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
         });
         try
@@ -223,10 +223,5 @@ public sealed class ChunkSetSaltTests(RagDatabaseFixture database, FakeGatewayFa
             var result = FakeConverter.Pages(options.Pages!.From, options.Pages.To);
             return Task.FromResult(result with { Blocks = [.. result.Blocks.Select(b => b with { Md = $"{b.Md} {name} ocr {options.Ocr.Mode}" })] });
         }
-    }
-
-    private sealed class FixedBuild : IParserBuild
-    {
-        public Task<string> GetAsync(CancellationToken cancellationToken) => Task.FromResult("sha256:chunk-set-salt");
     }
 }

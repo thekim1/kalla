@@ -63,8 +63,8 @@ public sealed class SiteProfileCanonicalRulesTests
     [Fact]
     public async Task The_scope_hosts_get_the_rules_of_their_applied_profile_at_the_level()
     {
-        var reader = new ProfileReader();
-        reader.Profiles[("public", "www.umea.se")] = Umea();
+        var reader = new InMemorySiteProfiles();
+        reader.Set("public", "www.umea.se", Umea());
         var rules = new SiteProfileCanonicalRules(reader, TimeProvider.System);
 
         var hosts = await rules.ForHostsAsync("public", ["www.umea.se", "other.se"], Ct);
@@ -94,12 +94,4 @@ public sealed class SiteProfileCanonicalRulesTests
     public void A_jfif_url_is_an_image_and_not_admitted() =>
         CrawlScope.Create(new CrawlSettings { StartUrls = ["https://www.umea.se/"] }).Check("https://www.umea.se/bilder/karta.jfif")
             .ShouldBe(ScopeDecision.Out(CrawlScope.ExcludedType));
-
-    private sealed class ProfileReader : ISiteProfileReader
-    {
-        public Dictionary<(string, string), SiteProfile> Profiles { get; } = [];
-
-        public Task<AppliedSiteProfile?> GetAppliedAsync(string classification, string host, CancellationToken cancellationToken) =>
-            Task.FromResult(Profiles.TryGetValue((classification, host), out var profile) ? new AppliedSiteProfile(Guid.NewGuid(), 1, "sitevision", profile) : null);
-    }
 }

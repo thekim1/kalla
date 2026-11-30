@@ -3,6 +3,7 @@ extern alias fakegateway;
 using Kalla.TestKit;
 
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
@@ -206,6 +207,29 @@ public sealed class FakeConverter(Func<ParserConvertOptions, ParserConvertResult
 
     public static ParserPageSignals Signals(int chars, double garbled = 0, double? image = 0, bool empty = false) =>
         new(chars, 0, garbled, chars, image, "none", null, 0, 0, 0, empty, 1);
+}
+
+/// <summary>A parser that records <c>path:ocr</c> per request (the path from the PDF's comment line) and answers one paragraph per page.</summary>
+public sealed class RecordingConverter : IParserConverter
+{
+    private readonly ConcurrentQueue<string> _calls = new();
+
+    public IReadOnlyList<string> Calls => [.. _calls];
+
+    public Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken)
+    {
+        var path = Encoding.ASCII.GetString(file.Span).Split('\n')[1].Split(' ')[1];
+        _calls.Enqueue($"{path}:{options.Ocr.Mode}");
+        return Task.FromResult(FakeConverter.Pages(options.Pages!.From, options.Pages.To));
+    }
+}
+
+/// <summary>The parser's build as <paramref name="value"/>; a test changes <see cref="Value"/> to stand for a parser upgrade.</summary>
+public sealed class FixedBuild(string value) : IParserBuild
+{
+    public string Value { get; set; } = value;
+
+    public Task<string> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Value);
 }
 
 /// <summary>An inspector that answers fixed facts.</summary>

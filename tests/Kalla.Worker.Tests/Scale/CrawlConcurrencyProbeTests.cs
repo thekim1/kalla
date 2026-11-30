@@ -17,13 +17,6 @@ using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Scale;
 
-/// <summary>Every virtual host of the probe on one politeness preset (<c>Settings.Crawl.HostOverrides</c> as the admin sets it).</summary>
-internal sealed class PresetCrawlPolicy(IEnumerable<string> hosts, string preset) : ICrawlPolicySource
-{
-    public CrawlPolicy Current { get; } = new([],
-        hosts.ToDictionary(h => h, _ => new HostPoliteness { Preset = preset }, StringComparer.OrdinalIgnoreCase));
-}
-
 /// <summary>The probe's knobs, from the environment (defaults in brackets).</summary>
 /// <param name="Pages">Pages per host (<c>KALLA_SCALE_PAGES</c>, 20).</param>
 /// <param name="Latency">Each request's latency at the site (<c>KALLA_SCALE_LATENCY_MS</c>, 50).</param>
@@ -214,7 +207,13 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
         await database.ResetAsync();
 
         await using var site = await ScaleSite.StartAsync(hosts, knobs.Pages, knobs.Latency);
-        var policy = new PresetCrawlPolicy(site.Hosts, preset);
+        // Every virtual host on one politeness preset (Settings.Crawl.HostOverrides as the admin sets it).
+        var policy = new FixedCrawlPolicy();
+        foreach (var host in site.Hosts)
+        {
+            policy.Overrides[host] = new HostPoliteness { Preset = preset };
+        }
+
         var browserHosts = browserPercent == 0 ? 0 : Math.Max(1, (int)Math.Round(hosts * browserPercent / 100.0, MidpointRounding.AwayFromZero));
         // The browser sources spread evenly over the hosts.
         var browser = Enumerable.Range(0, hosts).Where(i => browserHosts > 0 && i % (hosts / browserHosts) == 0).Take(browserHosts).ToHashSet();
@@ -311,7 +310,7 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
     /// requeues, the worker's own throughput (its database pool of 10, the machine's CPU); otherwise the time went to requeue
     /// delays (<c>render.busy</c> 3 s, politeness, the 2 s poll).
     /// </summary>
-    private static ProbeResult Result(int hosts, string preset, int browserPercent, int browserHosts, ScaleSite site, PresetCrawlPolicy policy,
+    private static ProbeResult Result(int hosts, string preset, int browserPercent, int browserHosts, ScaleSite site, FixedCrawlPolicy policy,
         ProbeKnobs knobs, TimeSpan wall, IReadOnlyList<LaneSample> samples, FetchJobMeters meters)
     {
         var profile = policy.Current.ProfileOf(site.Hosts[0]);

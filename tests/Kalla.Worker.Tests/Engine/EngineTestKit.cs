@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
-using Kalla.Pipelines.Crawl;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.TestKit;
@@ -20,13 +19,6 @@ namespace Kalla.Worker.Tests.Engine;
 
 /// <summary>A seeded source and the config rows around it.</summary>
 internal sealed record SourceSeed(Guid SourceId, Guid CollectionId, Guid DepartmentId, Guid PipelineId, Guid VersionId, string Classification);
-
-/// <summary><c>site.test</c> as a municipal host with a generous budget, so the tests do not wait for politeness.</summary>
-internal sealed class FastCrawlPolicy : ICrawlPolicySource
-{
-    public CrawlPolicy Current { get; } = new(["site.test"],
-        new Dictionary<string, HostPoliteness>(StringComparer.OrdinalIgnoreCase));
-}
 
 /// <summary>
 /// Blocks embedding requests while armed (only those whose body contains <see cref="Only"/>, when set); counts the
@@ -222,7 +214,7 @@ internal static class EngineKit
         {
             services.AddSingleton<IDnsResolver>(site.Resolver());
             services.AddSingleton<IEgressPolicySource>(new FixedEgressPolicy(site.Port, site.SecurePort));
-            services.AddSingleton<ICrawlPolicySource>(new FastCrawlPolicy());
+            services.AddSingleton<ICrawlPolicySource>(new FixedCrawlPolicy("site.test"));
             services.UseGatewayCredentialCeiling();
             var client = services.AddHttpClient(EmbeddingClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
             if (gate is not null)
