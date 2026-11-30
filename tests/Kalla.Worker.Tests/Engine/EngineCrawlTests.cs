@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Options;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
@@ -49,7 +50,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         // The gauge is the maximum over every active crawl source: another test's incomplete run must not count here.
         await EngineKit.PauseOtherSourcesAsync(database, seed);
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
-        using var gauge = new GaugeRecorder(worker.Services.GetRequiredService<IMeterFactory>(), "rag.crawl.incomplete_runs");
+        using var gauge = IncompleteRuns(worker);
         try
         {
             var firstId = await EngineKit.SyncNowAsync(database, seed);
@@ -78,7 +79,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
                 report.RootElement.GetProperty("verdict").GetProperty("runFailure").ValueKind.ShouldBe(JsonValueKind.Null);
             }
 
-            gauge.Values.ShouldContain(0);
+            gauge.GetMeasurementSnapshot().Select(m => m.Value).ShouldContain(0);
             var sets = await SetsAsync(seed);
 
             var second = await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed));
@@ -410,7 +411,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
-        using var gauge = new GaugeRecorder(worker.Services.GetRequiredService<IMeterFactory>(), "rag.crawl.incomplete_runs");
+        using var gauge = IncompleteRuns(worker);
         try
         {
             _status["/p/b"] = StatusCodes.Status403Forbidden;
@@ -427,7 +428,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
                 completeness.GetProperty("consecutiveIncomplete").GetInt32().ShouldBe(1);
             }
 
-            gauge.Values.ShouldContain(1);
+            gauge.GetMeasurementSnapshot().Select(m => m.Value).ShouldContain(1);
             _status.Clear();
             var before = new Dictionary<string, int>(_hits, StringComparer.Ordinal);
 
@@ -697,6 +698,10 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         }
     }
 
+    /// <summary>The values <paramref name="worker"/>'s own meter records on <c>rag.crawl.incomplete_runs</c> (other hosts' meters are ignored).</summary>
+    private static MetricCollector<int> IncompleteRuns(WorkerHost worker) =>
+        new(worker.Services.GetRequiredService<IMeterFactory>(), Microsoft.Extensions.Hosting.Extensions.TelemetryName, "rag.crawl.incomplete_runs");
+
     private Task<bool> CrawlRunIncrementalAsync(Guid runId) =>
         Sql.ScalarAsync<bool>(database.Connection(null), """SELECT "Incremental" FROM content."CrawlRuns" WHERE "RunId" = $1""", runId);
 
@@ -724,30 +729,6 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
 
         return versions;
     }
-}
-
-/// <summary>The values a worker's meter records on one gauge (other hosts' meters are ignored).</summary>
-internal sealed class GaugeRecorder : IDisposable
-{
-    private readonly MeterListener _listener = new();
-    private readonly ConcurrentQueue<int> _values = new();
-
-    public GaugeRecorder(IMeterFactory factory, string name)
-    {
-        _listener.InstrumentPublished = (instrument, listener) =>
-        {
-            if (instrument.Name == name && ReferenceEquals(instrument.Meter.Scope, factory))
-            {
-                listener.EnableMeasurementEvents(instrument);
-            }
-        };
-        _listener.SetMeasurementEventCallback<int>((_, value, _, _) => _values.Enqueue(value));
-        _listener.Start();
-    }
-
-    public IReadOnlyList<int> Values => [.. _values];
-
-    public void Dispose() => _listener.Dispose();
 }
 
 /// <summary>Holds the first write of a stage output (a fetch job's segment, after its page was fetched) until opened.</summary>

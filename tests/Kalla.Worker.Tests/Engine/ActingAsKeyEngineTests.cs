@@ -117,7 +117,7 @@ public sealed class ActingAsKeyEngineTests(RagDatabaseFixture database, FakeGate
             events.ShouldAllBe(e => e.Message.Contains(TestGatewayKeys.KnowledgeBase.ToString(), StringComparison.Ordinal) &&
                                     e.Message.Contains(seed.CollectionId.ToString(), StringComparison.Ordinal) &&
                                     e.Message.Contains(EmbeddingClient.EmbedStep, StringComparison.Ordinal));
-            logs.Text.ShouldNotContain(FakeGatewayFactory.WorkerCredentialKey);
+            logs.Text.ShouldNotContain(FakeGateway.WorkerCredentialKey);
             (await ChunksAsync(seed)).ShouldBe(0L, "no chunk is written");
             (await CacheRowsAsync()).ShouldBe(cached, "no vector goes to the embedding cache");
         }

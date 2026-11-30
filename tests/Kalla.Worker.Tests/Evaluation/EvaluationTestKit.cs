@@ -110,7 +110,7 @@ internal static class EvalKit
         }, new Dictionary<string, string?>
         {
             ["Gateway:BaseUrl"] = "http://fake-gateway",
-            ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey,
+            ["Gateway:Key"] = FakeGateway.WorkerCredentialKey,
             ["BlobStore:Root"] = blobs.FullName,
             ["Worker:Classes"] = JobClasses.Eval,
         }, engine: true);

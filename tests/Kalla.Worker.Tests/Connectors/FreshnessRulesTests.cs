@@ -1,4 +1,3 @@
-using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
@@ -218,20 +217,10 @@ public sealed class FreshnessRulesTests
     [Fact]
     public void The_incomplete_runs_gauge_records_the_worst_source()
     {
-        var recorded = new List<int>();
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, l) =>
-        {
-            if (instrument.Name == "rag.crawl.incomplete_runs")
-            {
-                l.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<int>((_, value, _, _) => recorded.Add(value));
-        listener.Start();
+        using var gauge = ConnectorTestKit.Collect<int>("rag.crawl.incomplete_runs");
 
         ConnectorTestKit.Metrics().IncompleteRuns(TraversalCompleteness.ConsecutiveIncomplete([new(false, false), new(false, false), new(false, false)]));
 
-        recorded.ShouldBe([3]);
+        gauge.GetMeasurementSnapshot().ShouldHaveSingleItem().Value.ShouldBe(3);
     }
 }

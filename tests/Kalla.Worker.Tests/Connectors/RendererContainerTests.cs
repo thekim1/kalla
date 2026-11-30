@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using Docker.DotNet.Models;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
@@ -123,8 +122,7 @@ public sealed class RendererContainerTests(RendererContainer renderer) : IClassF
     public async Task A_fixture_spa_is_rendered_through_the_workers_guard_and_its_api_text_is_stored()
     {
         renderer.RequireImage();
-        var blocked = new ConcurrentQueue<(string Reason, string Purpose)>();
-        using var listener = Listen(blocked);
+        using var blocked = ConnectorTestKit.Collect<long>("rag.egress.blocked");
         var options = new RenderOptions { Endpoint = renderer.Endpoint };
         await using var playwright = new PlaywrightRenderer(Options.Create(options), TimeProvider.System, NullLogger<PlaywrightRenderer>.Instance);
         await using var path = _site.Fetch(renderer: playwright, render: options);
@@ -145,28 +143,7 @@ public sealed class RendererContainerTests(RendererContainer renderer) : IClassF
         _hits.ShouldContain("GET /app.js");
         _hits.ShouldContain("GET /api/news");
         _hits.ShouldNotContain("GET /bild.png", "images are not fetched");
-        blocked.ShouldContain((EgressGuard.PrivateAddress, "render"), "the page's request to a private address is refused by the guard (5101, Purpose = Render)");
-    }
-
-    private static MeterListener Listen(ConcurrentQueue<(string Reason, string Purpose)> blocked)
-    {
-        var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (instrument.Name == "rag.egress.blocked")
-                {
-                    l.EnableMeasurementEvents(instrument);
-                }
-            },
-        };
-        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
-        {
-            var values = tags.ToArray().ToDictionary(t => t.Key, t => t.Value as string);
-            blocked.Enqueue((values["reason"]!, values["purpose"]!));
-        });
-        listener.Start();
-        return listener;
+        ConnectorTestKit.Refusals(blocked).ShouldContain((EgressGuard.PrivateAddress, "render"), "the page's request to a private address is refused by the guard (5101, Purpose = Render)");
     }
 
     private void Map(WebApplication app)

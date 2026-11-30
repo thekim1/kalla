@@ -109,7 +109,7 @@ internal static class EvaluationSmokeKit
         {
             ["ConnectionStrings:ragdb"] = database.Connection(RagDatabase.Api), ["Security:KeyPepper"] = KeyPepper,
             ["Security:CacheKeyPepper"] = new string('c', 32), ["Security:DownloadGrantKeys:k1"] = new string('g', 32),
-            ["Gateway:BaseUrl"] = "http://fake-gateway", ["Gateway:Key"] = FakeGatewayFactory.WorkerCredentialKey, ["BlobStore:Root"] = blobs.FullName,
+            ["Gateway:BaseUrl"] = "http://fake-gateway", ["Gateway:Key"] = FakeGateway.WorkerCredentialKey, ["BlobStore:Root"] = blobs.FullName,
             ["Rag:Roles"] = roles, ["Chat:MessagesPerMinutePerUser"] = "0",
         })
         {

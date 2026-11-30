@@ -61,7 +61,7 @@ public sealed class EmbedStageTests(FakeGatewayFactory gateway)
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
             new("Gateway:BaseUrl", "http://fake-gateway"),
-            new("Gateway:Key", FakeGatewayFactory.WorkerCredentialKey),
+            new("Gateway:Key", FakeGateway.WorkerCredentialKey),
             new("Worker:Concurrency:embed", concurrency.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         ]);
         builder.Logging.ClearProviders();
@@ -94,7 +94,7 @@ public sealed class EmbedStageTests(FakeGatewayFactory gateway)
         result.CacheHits.ShouldBe(0);
         var call = rig.Recorder.Requests[^1];
         call.Header(GatewayHeaders.MaxResidency).ShouldBe("Eu");
-        call.Header("Authorization").ShouldBe($"Bearer {FakeGatewayFactory.WorkerCredentialKey}");
+        call.Header("Authorization").ShouldBe($"Bearer {FakeGateway.WorkerCredentialKey}");
         call.Header(GatewayHeaders.Step).ShouldBe("embed");
         call.Header(GatewayHeaders.RunId).ShouldNotBeNull();
         call.Body.ShouldContain("\"model\":\"bge-m3\"");

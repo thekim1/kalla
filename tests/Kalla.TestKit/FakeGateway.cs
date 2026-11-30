@@ -9,9 +9,10 @@ namespace Kalla.TestKit;
 /// <summary>
 /// The FakeGateway in process. As a class fixture (<c>new FakeGateway()</c>) it has the three per-level dev keys, the api's, the
 /// worker's (up to <c>Eu</c>) and the admin's credential keys (the admin's with <c>organisation.read</c>) (repo-and-deployment
-/// §4.3); <see cref="Create"/> is the fake on its own defaults, for tests that set the keys they use.
+/// §4.3); <see cref="Create"/> is the fake on its own defaults, for tests that set the keys they use. A test project's
+/// fixture derives from it to add settings (the worker tests' assembly fixture).
 /// </summary>
-public sealed class FakeGateway : WebApplicationFactory<fakegateway::Program>
+public class FakeGateway : WebApplicationFactory<fakegateway::Program>
 {
     public const string OnPremKey = "fake-onprem-key-0123456789";
     public const string EuKey = "fake-eu-key-0123456789";
