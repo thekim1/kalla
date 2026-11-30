@@ -88,7 +88,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** nothing.
 - **Read:** postponed M1, V1; tools §4.2, §4.7, §7, §15; identity §8; to-verify #53, #54, #55.
 
-### [ ] B-85 The tool policy and the pure parts in `Kalla.Domain` (tools §5)
+### [x] B-85 The tool policy and the pure parts in `Kalla.Domain` (tools §5)
 - **Do:** `ToolPolicy.Visible` and `Authorize` over `RunPolicyState` and a policy snapshot, the four layers of §5.1
   (server: usable, department grant, clearance, result level; skill: included or loaded; assistant: linked, not
   excluded; client: `ToolPolicy` `read`), built-ins passing by construction, names sorted; the clearance, result level

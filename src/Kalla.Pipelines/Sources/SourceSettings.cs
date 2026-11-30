@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kalla.Domain.Json;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Schemas;
 

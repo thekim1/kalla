@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Kalla.Domain.Json;
 using Kalla.Pipelines.Json;
 
 namespace Kalla.Worker.Processing;

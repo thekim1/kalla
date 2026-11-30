@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Net;
 using System.Runtime.CompilerServices;
 using Kalla.Domain.Entities;
+using Kalla.Domain.Tools;
 
 namespace Kalla.Domain.Access;
 
@@ -15,6 +16,9 @@ public sealed record PublishedVersionEntry(Guid Id, int Number, string GatewayMo
 {
     /// <summary>The linked collections' ids, without their topics.</summary>
     public IReadOnlyList<Guid> CollectionIds => CollectionLink.Ids(CollectionLinks);
+
+    /// <summary>The linked skills in link order (<c>AssistantVersions.Skills</c>, P2; tools design §5.1 layer 3); empty: none.</summary>
+    public IReadOnlyList<AssistantSkillLink> Skills { get; init; } = [];
 }
 
 /// <summary>An audience row (<c>AssistantAudiences</c>): <c>client</c> (P1), <c>department</c>/<c>group</c> (P2).</summary>
@@ -134,6 +138,9 @@ public sealed record PolicySnapshot(
 
     /// <summary>The known prices of the mirror's models by name; a model without any is absent (chat design §8.3).</summary>
     public IReadOnlyDictionary<string, ModelPricesEntry> ModelPrices { get; init; } = new Dictionary<string, ModelPricesEntry>(StringComparer.Ordinal);
+
+    /// <summary>Skills, tool servers, tools and their definitions (tools design §4.1, §5); empty until they are loaded.</summary>
+    public ToolCatalog ToolCatalog { get; init; } = ToolCatalog.Empty;
 
     /// <summary>An empty snapshot (before the first load; every decision refuses).</summary>
     public static PolicySnapshot Empty { get; } = new(-1, new Dictionary<Guid, ClientEntry>(), new Dictionary<Guid, AssistantEntry>(),

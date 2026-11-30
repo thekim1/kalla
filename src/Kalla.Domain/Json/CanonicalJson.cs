@@ -3,13 +3,13 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Kalla.Pipelines.Json;
+namespace Kalla.Domain.Json;
 
 /// <summary>
-/// RFC 8785 JSON Canonicalization Scheme (engine design §3.3, to-verify #17): object members sorted by their names'
-/// UTF-16 code units, no whitespace, strings with the minimal escapes, numbers in ECMAScript's shortest form. The input
-/// must be I-JSON (no duplicate names, no lone surrogates, finite numbers); anything else throws, so two different
-/// documents never share a hash by accident.
+/// RFC 8785 JSON Canonicalization Scheme (engine design §3.3, to-verify #17; tool definition hashes, tools design §4.4):
+/// object members sorted by their names' UTF-16 code units, no whitespace, strings with the minimal escapes, numbers in
+/// ECMAScript's shortest form. The input must be I-JSON (no duplicate names, no lone surrogates, finite numbers);
+/// anything else throws, so two different documents never share a hash by accident.
 /// </summary>
 public static class CanonicalJson
 {
