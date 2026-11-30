@@ -5,236 +5,227 @@ using Kalla.TestKit;
 namespace Kalla.IntegrationTests;
 
 /// <summary>
-/// Pooler-safe SQL (performance pass §3.1, §8; data-model §1.1): the services' SQL keeps no session state, so a
-/// transaction-mode PgBouncer can be put in front of <c>kalla_api</c> and <c>kalla_worker</c> later without code
-/// changes. Scans every string literal in <c>src/**/*.cs</c> for the forms PgBouncer's transaction mode does not support.
-/// Migrations and the migration service connect directly (never pooled) and are not scanned.
+/// Pooler-safe SQL (performance pass §3.1, §8; data-model §1.1): no statement may leave session state on a pooled
+/// connection, so a transaction-mode PgBouncer can be put in front of <c>kalla_api</c> and <c>kalla_worker</c> later without
+/// a code change. Scans the string literals of every C# file under <c>src/</c> (the migrations included: a function they
+/// define runs on the services' connections) and <c>deploy/postgres/app-roles.sql</c>.
 /// </summary>
 public sealed partial class PoolerSafeSqlTests
 {
     /// <summary>
-    /// Files that may LISTEN: the one dedicated listening connection per instance (<c>ConnectionStrings:ragdb-listen</c>,
-    /// data-model §4.3).
+    /// What a file may do, with the reason; <c>Sql</c>, when set, is the one statement allowed. Keep it short.
     /// </summary>
-    private static readonly string[] ListenAllowed =
+    private static readonly (string File, string Rule, string? Sql, string Reason)[] Allowed =
     [
-        Path.Combine("Kalla.Infrastructure", "Config", "ConfigVersionMonitor.cs"),
+        ("src/Kalla.Infrastructure/Config/ConfigVersionMonitor.cs", "LISTEN", null,
+            "the one listening connection per instance, unpooled, from ConnectionStrings:ragdb-listen (data-model §4.3)"),
+        ("src/Kalla.Worker.Engine/Engine/HnswIndexHealth.cs", "session SET", "SET statement_timeout = 0",
+            "the HNSW rebuild, on its own unpooled session from ConnectionStrings:ragdb-maintenance (Decisions \"M-2 open design calls\")"),
     ];
 
-    /// <summary>
-    /// The SQL allowed a session <c>SET</c>: the HNSW rebuild's <c>SET statement_timeout = 0</c>, on its own unpooled
-    /// session from <c>ConnectionStrings:ragdb-maintenance</c> (Decisions "M-2 open design calls").
-    /// </summary>
-    private static readonly (string File, string Sql)[] SessionSetAllowed =
+    private static readonly (string Rule, Regex Pattern)[] Rules =
     [
-        (Path.Combine("Kalla.Worker.Engine", "Engine", "HnswIndexHealth.cs"), "SET statement_timeout = 0"),
-    ];
-
-    /// <summary>The repository's <c>src</c>, next to <c>Kalla.slnx</c>.</summary>
-    private static string SourceRoot => Path.Combine(Path.GetDirectoryName(TestPostgres.RepositoryFile("Kalla.slnx"))!, "src");
-
-    private static readonly (string Rule, Regex Pattern)[] Forbidden =
-    [
-        // Session SET (SET LOCAL is fine), also through set_config(…, false); RESET and DISCARD undo session state.
+        // SET LOCAL is transaction-scoped and fine; set_config(…, true) likewise. RESET and DISCARD undo session state.
         ("session SET", SessionSet()),
         ("session set_config", SessionSetConfig()),
         ("RESET / DISCARD", ResetOrDiscard()),
-        // Only pg_try_advisory_xact_lock / pg_advisory_xact_lock; the session variants outlive the transaction.
+        // Only the xact variants; the session ones outlive the transaction.
         ("session advisory lock", SessionAdvisoryLock()),
         ("WITH HOLD cursor", WithHold()),
-        ("SQL-level PREPARE / EXECUTE / DEALLOCATE", SqlPrepare()),
+        ("temp table without ON COMMIT DROP", TempTable()),
+        // SQL-level PREPARE keeps a statement on the backend; EXECUTE alone runs only what a PREPARE made, and in PL/pgSQL
+        // it is dynamic SQL (EXECUTE format(…)), so it is not a rule of its own.
+        ("SQL PREPARE / DEALLOCATE", SqlPrepare()),
+        ("LISTEN", Listen()),
     ];
 
-    public static TheoryData<string> SourceFiles()
+    [Fact]
+    public void No_sql_in_the_source_keeps_session_state()
     {
-        var src = SourceRoot;
-        var data = new TheoryData<string>();
-        foreach (var file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
-                     .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
-                                 !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
-                                 !f.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
-                                 !f.Contains($"Kalla.MigrationService{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-                     .Order(StringComparer.Ordinal))
-        {
-            data.Add(Path.GetRelativePath(src, file));
-        }
+        var root = Path.GetDirectoryName(TestPostgres.RepositoryFile("Kalla.slnx"))!;
+        var files = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                        !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Append(Path.Combine(root, "deploy", "postgres", "app-roles.sql"))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        files.Count.ShouldBeGreaterThan(50);
 
-        return data;
-    }
-
-    [Theory]
-    [MemberData(nameof(SourceFiles))]
-    public void Sql_in_the_services_keeps_no_session_state(string file)
-    {
-        var literals = StringLiterals(File.ReadAllText(Path.Combine(SourceRoot, file)));
         var findings = new List<string>();
-        foreach (var literal in literals)
+        var literals = 0;
+        foreach (var file in files)
         {
-            findings.AddRange(Violations(literal)
-                .Where(rule => !(rule == "session SET" && SessionSetAllowed.Contains((file, literal))))
-                .Select(rule => $"{rule}: {Shorten(literal)}"));
-            if (Listen().IsMatch(literal) && !ListenAllowed.Contains(file))
-            {
-                findings.Add($"LISTEN outside the ragdb-listen connection: {Shorten(literal)}");
-            }
+            var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+            var text = File.ReadAllText(file);
+            var sqlTexts = file.EndsWith(".sql", StringComparison.Ordinal) ? [text] : StringLiterals(text);
+            literals += sqlTexts.Count;
+            findings.AddRange(from sql in sqlTexts
+                              from rule in Findings(sql)
+                              where !Allowed.Any(a => a.File == relative && a.Rule == rule && (a.Sql is null || a.Sql == sql.Trim()))
+                              select $"{relative}: {rule}: {Shorten(sql)}");
         }
 
-        findings.ShouldBeEmpty(file);
+        literals.ShouldBeGreaterThan(100);
+        findings.ShouldBeEmpty();
     }
 
     [Theory]
-    [InlineData("SET statement_timeout = 0")]
-    [InlineData("select 1; set search_path = config")]
-    [InlineData("SET SESSION lock_timeout = '1s'")]
-    [InlineData("SET search_path TO config, public")]
-    [InlineData("set role kalla_admin")]
-    [InlineData("SET TIME ZONE 'UTC'")]
-    [InlineData("SET \"app.user\" = 'x'")]
-    [InlineData("SELECT set_config('app.user', $1, false)")]
-    [InlineData("RESET ALL")]
-    [InlineData("DISCARD ALL")]
-    [InlineData("SELECT pg_advisory_lock(42)")]
-    [InlineData("SELECT pg_try_advisory_lock(42)")]
-    [InlineData("SELECT pg_advisory_unlock(42)")]
-    [InlineData("DECLARE c CURSOR WITH HOLD FOR SELECT 1")]
-    [InlineData("PREPARE q AS SELECT 1")]
-    [InlineData("EXECUTE q")]
-    [InlineData("CREATE TEMP TABLE t (id int)")]
-    [InlineData("LISTEN {channel}")]
-    [InlineData("EXECUTE {name}")]
-    public void The_scan_finds_every_forbidden_form(string sql) => (Violations(sql).Any() || Listen().IsMatch(sql)).ShouldBeTrue(sql);
-
-    [Theory]
-    [InlineData("SET LOCAL lock_timeout = '5s'")]
-    [InlineData("""UPDATE content."Jobs" SET "State" = 'queued' WHERE "Id" = $1""")]
-    [InlineData("SELECT pg_try_advisory_xact_lock(42)")]
-    [InlineData("SELECT set_config('app.user', $1, true)")]
-    [InlineData("CREATE TEMP TABLE t (id int) ON COMMIT DROP")]
-    [InlineData("""SELECT "Version" FROM config."ConfigVersion" WHERE "Id" = 1 FOR UPDATE""")]
-    [InlineData("The value is invalid. Reset the form.")]
-    [InlineData("Set when the host answered with a redirect.")]
-    [InlineData("Set by the worker after the run; null until then.")]
-    [InlineData("Set when the source moves to another collection.")]
-    public void The_scan_allows_the_transaction_scoped_forms(string sql) => Violations(sql).ShouldBeEmpty(sql);
+    // Found.
+    [InlineData("SET statement_timeout = '5s'", "session SET")]
+    [InlineData("SET SESSION search_path TO content", "session SET")]
+    [InlineData("SET SESSION lock_timeout = '1s'", "session SET")]
+    [InlineData("BEGIN; set hnsw.ef_search = 200", "session SET")]
+    [InlineData("select 1; set search_path = config", "session SET")]
+    [InlineData("\n    SET ROLE kalla_admin", "session SET")]
+    [InlineData("SET TIME ZONE 'UTC'", "session SET")]
+    [InlineData("SET \"app.user\" = 'x'", "session SET")]
+    [InlineData("SELECT set_config('app.user', $1, false)", "session set_config")]
+    [InlineData("RESET ALL", "RESET / DISCARD")]
+    [InlineData("DISCARD ALL", "RESET / DISCARD")]
+    [InlineData("SELECT pg_advisory_lock(42)", "session advisory lock")]
+    [InlineData("SELECT pg_try_advisory_lock(42)", "session advisory lock")]
+    [InlineData("SELECT pg_try_advisory_lock_shared(1, 2)", "session advisory lock")]
+    [InlineData("SELECT pg_advisory_unlock(42)", "session advisory lock")]
+    [InlineData("DECLARE c CURSOR WITH HOLD FOR SELECT 1", "WITH HOLD cursor")]
+    [InlineData("CREATE TEMP TABLE t (id int)", "temp table without ON COMMIT DROP")]
+    [InlineData("PREPARE q (uuid) AS SELECT 1", "SQL PREPARE / DEALLOCATE")]
+    [InlineData("SELECT 1;\n  DEALLOCATE ALL", "SQL PREPARE / DEALLOCATE")]
+    [InlineData("LISTEN rag_jobs", "LISTEN")]
+    [InlineData("LISTEN {channel}", "LISTEN")]
+    // Allowed.
+    [InlineData("SET LOCAL statement_timeout = '5s'", null)]
+    [InlineData("SELECT set_config('app.user', $1, true)", null)]
+    [InlineData("SELECT pg_try_advisory_xact_lock($1)", null)]
+    [InlineData("UPDATE content.\"Jobs\" j\n    SET \"State\" = 'running'", null)]
+    [InlineData("UPDATE content.\"Jobs\" SET \"State\" = 'queued' WHERE \"Id\" = $1", null)]
+    [InlineData("LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$", null)]
+    [InlineData("ALTER ROLE kalla_worker IN DATABASE ragdb SET statement_timeout = '60s'", null)]
+    [InlineData("CREATE TEMP TABLE t (id int) ON COMMIT DROP", null)]
+    [InlineData("SELECT pg_notify('rag_jobs', $1)", null)]
+    [InlineData("SELECT \"Version\" FROM config.\"ConfigVersion\" WHERE \"Id\" = 1 FOR UPDATE", null)]
+    [InlineData("BEGIN\n    EXECUTE format('CREATE INDEX %I ON %I (x)', n, t);\n    EXECUTE 'ANALYZE ' || t;\nEND", null)]
+    [InlineData("PREPARE TRANSACTION 'x'", null)]
+    [InlineData("CREATE TRIGGER t AFTER INSERT ON x FOR EACH ROW EXECUTE FUNCTION config.rag_config_changed('false')", null)]
+    [InlineData("The value is invalid. Reset the form.", null)]
+    [InlineData("Set when the host answered with a redirect.", null)]
+    [InlineData("Set by the worker after the run; null until then.", null)]
+    public void Each_rule_finds_its_form_and_passes_the_transaction_scoped_ones(string sql, string? rule)
+    {
+        if (rule is null)
+        {
+            Findings(sql).ShouldBeEmpty(sql);
+        }
+        else
+        {
+            Findings(sql).ShouldContain(rule, sql);
+        }
+    }
 
     [Fact]
-    public void The_literal_scanner_reads_every_kind_of_csharp_string()
+    public void Literals_are_read_from_code_and_comments_are_skipped()
     {
-        const string source = """"""
-            // "SET in a comment" is ignored
+        const string code = """""
+            // LISTEN in a comment
+            /* SET x = 1 */
             var a = "plain \" SET x = 1";
             var b = @"verbatim ""quoted"" text";
             var c = $"interpolated {x} text";
-            var d = '"';
-            /* "block comment" */
-            var e = """""
-                raw "with" quotes
-                """"";
-            """""";
-        StringLiterals(source).ShouldBe(["plain \\\" SET x = 1", "verbatim \"\"quoted\"\" text", "interpolated {x} text", "\n    raw \"with\" quotes\n    "]);
+            var d = """
+                SELECT "Id"
+                """;
+            var e = '"';
+            var f = '\'';
+            """"";
+
+        StringLiterals(code).ShouldBe(["plain \\\" SET x = 1", "verbatim \"\"quoted\"\" text", "interpolated {x} text", "\n    SELECT \"Id\"\n    "]);
     }
 
-    private static IEnumerable<string> Violations(string sql)
-    {
-        foreach (var (rule, pattern) in Forbidden)
-        {
-            if (pattern.IsMatch(sql))
-            {
-                yield return rule;
-            }
-        }
-
-        if (TempTable().IsMatch(sql) && !OnCommitDrop().IsMatch(sql))
-        {
-            yield return "temp table without ON COMMIT DROP";
-        }
-    }
+    private static List<string> Findings(string sql) => [.. Rules.Where(r => r.Pattern.IsMatch(sql)).Select(r => r.Rule)];
 
     /// <summary>
-    /// The contents of every string literal in C# source: regular, verbatim, interpolated and raw strings; comments and
-    /// character literals are skipped. Escapes are kept as written, which is enough to find SQL keywords.
+    /// The contents of the string literals of a C# file (regular, verbatim, interpolated and raw), skipping comments and
+    /// character literals. Escapes are kept as written; the rules do not depend on them.
     /// </summary>
-    private static List<string> StringLiterals(string source)
+    private static List<string> StringLiterals(string code)
     {
-        var result = new List<string>();
+        var literals = new List<string>();
         var i = 0;
-        while (i < source.Length)
+        while (i < code.Length)
         {
-            var c = source[i];
-            if (c == '/' && At(source, i + 1, '/'))
+            if (code[i] == '/' && At(code, i + 1, '/'))
             {
-                i = source.IndexOf('\n', i) is var end and >= 0 ? end : source.Length;
+                i = code.IndexOf('\n', i) is var end and >= 0 ? end : code.Length;
             }
-            else if (c == '/' && At(source, i + 1, '*'))
+            else if (code[i] == '/' && At(code, i + 1, '*'))
             {
-                i = source.IndexOf("*/", i + 2, StringComparison.Ordinal) is var end and >= 0 ? end + 2 : source.Length;
+                i = code.IndexOf("*/", i + 2, StringComparison.Ordinal) is var end and >= 0 ? end + 2 : code.Length;
             }
-            else if (c == '\'')
+            else if (code[i] == '\'')
             {
-                // A character literal: '"', '\'', 'x'.
-                i += At(source, i + 1, '\\') ? 4 : 3;
-                while (i < source.Length && source[i - 1] != '\'')
+                i++;
+                while (i < code.Length && code[i] != '\'')
                 {
-                    i++;
+                    i += code[i] == '\\' ? 2 : 1;
                 }
+
+                i++;
             }
-            else if (c == '"')
+            else if (code[i] == '"')
             {
                 var start = i;
-                while (start > 0 && source[start - 1] is '$' or '@')
+                while (start > 0 && code[start - 1] is '$' or '@')
                 {
                     start--;
                 }
 
-                var verbatim = source.AsSpan(start, i - start).Contains('@');
+                var verbatim = code.AsSpan(start, i - start).Contains('@');
                 var quotes = 0;
-                while (At(source, i + quotes, '"'))
+                while (At(code, i + quotes, '"'))
                 {
                     quotes++;
                 }
 
                 if (quotes >= 3)
                 {
-                    // Raw string: ends at the same run of quotes.
-                    var close = new string('"', quotes);
-                    var end = source.IndexOf(close, i + quotes, StringComparison.Ordinal);
-                    end = end < 0 ? source.Length : end;
-                    result.Add(source[(i + quotes)..end]);
+                    var delimiter = new string('"', quotes);
+                    var end = code.IndexOf(delimiter, i + quotes, StringComparison.Ordinal);
+                    end = end < 0 ? code.Length : end;
+                    literals.Add(code[(i + quotes)..end]);
                     i = end + quotes;
                 }
                 else if (quotes == 2)
                 {
-                    result.Add("");
+                    literals.Add(string.Empty);
                     i += 2;
                 }
                 else
                 {
-                    var text = new StringBuilder();
+                    var literal = new StringBuilder();
                     i++;
-                    while (i < source.Length)
+                    while (i < code.Length)
                     {
-                        if (verbatim && source[i] == '"' && At(source, i + 1, '"'))
+                        if (verbatim && code[i] == '"' && At(code, i + 1, '"'))
                         {
-                            text.Append("\"\"");
+                            literal.Append("\"\"");
                             i += 2;
                         }
-                        else if (!verbatim && source[i] == '\\' && i + 1 < source.Length)
+                        else if (code[i] == '"' || (!verbatim && code[i] == '\n'))
                         {
-                            text.Append(source, i, 2);
-                            i += 2;
-                        }
-                        else if (source[i] == '"')
-                        {
-                            i++;
                             break;
+                        }
+                        else if (!verbatim && code[i] == '\\' && i + 1 < code.Length)
+                        {
+                            literal.Append(code, i, 2);
+                            i += 2;
                         }
                         else
                         {
-                            text.Append(source[i++]);
+                            literal.Append(code[i++]);
                         }
                     }
 
-                    result.Add(text.ToString());
+                    literals.Add(literal.ToString());
+                    i++;
                 }
             }
             else
@@ -243,7 +234,7 @@ public sealed partial class PoolerSafeSqlTests
             }
         }
 
-        return result;
+        return literals;
     }
 
     private static bool At(string s, int i, char c) => i < s.Length && s[i] == c;
@@ -254,32 +245,32 @@ public sealed partial class PoolerSafeSqlTests
         return line.Length > 120 ? line[..120] + "…" : line;
     }
 
-    // SET at the start of a statement (UPDATE … SET is not), unless SET LOCAL, and only in SQL shape: a parameter followed
-    // by = or TO, or ROLE, TIME ZONE, SESSION AUTHORIZATION. Prose such as "Set when the host …" is not SQL (#79).
-    [GeneratedRegex(@"(?:^|;)\s*SET\s+(?!LOCAL\b)(?:SESSION\s+)?(?:ROLE\b|TIME\s+ZONE\b|SESSION\s+AUTHORIZATION\b|[A-Za-z_""][\w.""]*\s*(?:=|\bTO\b))", RegexOptions.IgnoreCase)]
+    // A SET statement in SQL shape, SET LOCAL apart: at the start of a line or after a semicolon, an unquoted parameter
+    // followed by = or TO, or ROLE, SESSION AUTHORIZATION, TIME ZONE, SCHEMA, NAMES (UPDATE … SET on its own line lists
+    // quoted columns); a quoted parameter only where a statement starts, at the literal's start or after a semicolon.
+    // Prose such as "Set when the host …" is not SQL (#79).
+    [GeneratedRegex("""(?:^\s*|;\s*)SET\s+(?!LOCAL\b)(?:SESSION\s+)?(?:ROLE\b|AUTHORIZATION\b|SESSION\s+AUTHORIZATION\b|TIME\s+ZONE\b|SCHEMA\b|NAMES\b|[A-Za-z_][\w.]*\s*(?:=|\bTO\b))|(?:\A\s*|;\s*)SET\s+(?!LOCAL\b)(?:SESSION\s+)?"[^"]+"\s*(?:=|\bTO\b)""",
+        RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex SessionSet();
 
-    [GeneratedRegex(@"set_config\s*\([^)]*,\s*false\s*\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""set_config\s*\([^)]*,\s*false\s*\)""", RegexOptions.IgnoreCase)]
     private static partial Regex SessionSetConfig();
 
-    [GeneratedRegex(@"(?:^|;)\s*(RESET|DISCARD)\s+[\w{""]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""(?:^\s*|;\s*)(?:RESET|DISCARD)\s+[\w{"]""", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex ResetOrDiscard();
 
-    [GeneratedRegex(@"pg_(try_)?advisory_(un)?lock(_shared|_all)?\s*\(", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""pg_(?:try_)?advisory_(?:un)?lock(?:_shared|_all)?\s*\(""", RegexOptions.IgnoreCase)]
     private static partial Regex SessionAdvisoryLock();
 
-    [GeneratedRegex(@"\bWITH\s+HOLD\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""\bWITH\s+HOLD\b""", RegexOptions.IgnoreCase)]
     private static partial Regex WithHold();
 
-    [GeneratedRegex(@"(?:^|;)\s*(PREPARE|EXECUTE|DEALLOCATE)\s+[\w{""]", RegexOptions.IgnoreCase)]
-    private static partial Regex SqlPrepare();
-
-    [GeneratedRegex(@"\bCREATE\s+(GLOBAL\s+|LOCAL\s+)?(TEMP|TEMPORARY)\s+TABLE\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""\bCREATE\s+(?:(?:LOCAL|GLOBAL)\s+)?TEMP(?:ORARY)?\s+TABLE\b(?![^;]*\bON\s+COMMIT\s+DROP\b)""", RegexOptions.IgnoreCase)]
     private static partial Regex TempTable();
 
-    [GeneratedRegex(@"\bON\s+COMMIT\s+DROP\b", RegexOptions.IgnoreCase)]
-    private static partial Regex OnCommitDrop();
+    [GeneratedRegex("""(?:^\s*|;\s*)(?:PREPARE\s+(?!TRANSACTION\b)|DEALLOCATE\s+)[\w{"]""", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex SqlPrepare();
 
-    [GeneratedRegex(@"(?:^|;)\s*(UN)?LISTEN\s+[\w{""*]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""(?:^\s*|;\s*)(?:UN)?LISTEN\s+[\w{"*]""", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex Listen();
 }
