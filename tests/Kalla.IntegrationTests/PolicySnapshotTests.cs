@@ -59,6 +59,42 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_snapshot_holds_collection_audiences_and_the_clients_oauth_ids_for_mcp()
+    {
+        // B-95 (knowledge design §4.2, identity §8): /mcp finds its client by azp and decides collections by their audiences.
+        var seeded = await SeedAsync();
+        Guid mcpClient;
+        await using (var db = TestPostgres.Context(database.Connection(Admin)))
+        {
+            var client = new Client
+            {
+                Name = "VS Code " + Guid.NewGuid().ToString("N")[..6], Kind = ClientKinds.McpClient, OAuthClientId = "vscode-" + Guid.NewGuid().ToString("N"),
+                ClassificationCeiling = Classification.Public, UpdatedAt = DateTimeOffset.UtcNow,
+            };
+            db.Clients.Add(client);
+            await db.SaveChangesAsync(Ct);
+            mcpClient = client.Id;
+            db.CollectionAudiences.AddRange(
+                new CollectionAudience { CollectionId = seeded.CollectionId, Kind = CollectionAudienceKinds.Client, SubjectId = client.Id },
+                new CollectionAudience { CollectionId = seeded.CollectionId, Kind = CollectionAudienceKinds.Group, GroupValue = "bygg-handläggare" });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using var dataSource = NpgsqlDataSource.Create(database.Connection(Api));
+        var snapshot = await Store(dataSource).LoadAsync(43, Ct);
+
+        snapshot.Clients[mcpClient].OAuthClientId.ShouldStartWith("vscode-");
+        snapshot.Clients[seeded.ClientId].OAuthClientId.ShouldBeNull();
+        snapshot.CollectionAudiences[seeded.CollectionId].ShouldBe(
+            [new AudienceEntry(CollectionAudienceKinds.Client, mcpClient, null), new AudienceEntry(CollectionAudienceKinds.Group, null, "bygg-handläggare")], ignoreOrder: true);
+        snapshot.CollectionAudiences.ShouldNotContainKey(seeded.UnpublishedCollectionId);
+        var who = new RagPrincipal(SubjectKind.EntraUser, "u", null, null, snapshot.Clients[mcpClient], CredentialKind.AccessToken, null,
+            new HashSet<string> { "Mcp.Use" }, MembershipFacts.None, snapshot.Version);
+        new AccessPolicy(AccessPolicy.DefaultKnowledgeClientKinds).Decide(who, ResourceRef.Collection(seeded.CollectionId), RagAction.McpCall, snapshot, true)
+            .Allowed.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task The_snapshot_carries_the_trusted_proxies_parsed()
     {
         await using var own = new RagDatabase(database); // its own: Settings is one row per database

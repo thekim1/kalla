@@ -155,5 +155,28 @@
         "rag-viewer"
       ]
     }
+  ],
+  "clientScopes": [
+    {
+      "name": "Mcp.Use",
+      "description": "MCP as the signed-in user (identity design 8): an optional scope for the MCP client applications the operator creates; its tokens carry the kalla-api audience.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "kalla-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "kalla-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
   ]
 }

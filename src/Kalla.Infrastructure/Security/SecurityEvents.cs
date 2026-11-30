@@ -101,6 +101,15 @@ public static partial class SecurityEvents
         return new System.Net.IPAddress(bytes) + (bytes.Length == 4 ? "/24" : "/64");
     }
 
+    /// <summary>
+    /// 5009 (identity design §8, §10): a delegated token on <c>/mcp</c> from an <c>azp</c> that is not an enabled
+    /// <c>mcp-client</c> in <c>config."Clients"</c>, at most once a minute per client id with the refusals it stands for.
+    /// </summary>
+    [LoggerMessage(5009, LogLevel.Warning,
+        "MCP client refused: {ClientId} is not an enabled mcp-client (subject {SubjectId}) from {SourceAddress}, x{Count}",
+        EventName = "rag.mcp.client_refused")]
+    public static partial void McpClientRefused(ILogger logger, string clientId, string subjectId, string? sourceAddress, int count);
+
     [LoggerMessage(5003, LogLevel.Warning,
         "Gateway answer discarded: residency {Observed} above the ceiling {Ceiling} on {Endpoint} (gateway request {GatewayRequestId})",
         EventName = "rag.residency.refused")]

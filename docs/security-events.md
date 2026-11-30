@@ -45,7 +45,7 @@ feature that is not built yet, so a SIEM rule can be written for it now.
 | 5006 | `rag.auth.throttled` | Warning | api | An address crossed the refused-credential limit per minute | `SourceAddress`, `Endpoint`, `Count` | emitted |
 | 5007 | – | – | – | Reserved (a later Graph member-group lookup) | – | reserved |
 | 5008 | `rag.key.unexpected_use` | Warning | api | A key in its grace period used after its replacement was used: a leak signal | `KeyId`, `KeyPrefix`, `RotatedToKeyId`, `SourceAddress` | not emitted yet |
-| 5009 | `rag.mcp.client_refused` | Warning | api | A delegated token from an `azp` that is not an enabled MCP client | `ClientId`, `SubjectId`, `SourceAddress` | not emitted yet |
+| 5009 | `rag.mcp.client_refused` | Warning | api | A delegated token on `/mcp` from an `azp` that is not an enabled MCP client, once a minute per client id | `ClientId`, `SubjectId`, `SourceAddress`, `Count` | emitted |
 | 5010 | `rag.obo.refused` | Warning | tools | An on-behalf-of exchange failed | `Reason`, `ToolServerId`, `SubjectId`, `ClientId` | not emitted yet |
 | 5011 | `rag.gateway.delegation_missing` | Warning | api, admin, worker | A `2xx` or `304` answer to a call made as an assigned gateway key lacks the `x-fors-on-behalf-of` echo of the key id sent, or echoes another, while `Gateway:RequireDelegationEcho` is on; the call was aborted before use | `Step`, `AssistantId` or `CollectionId`, `GatewayKeyId`, `GatewayRequestId` | emitted |
 | 5012 | `rag.tool.definition_changed` | Warning | api, admin | A tool's definition changed, was removed or added since it was pinned | `ToolServerId`, `ToolId`, `ToolName`, `Kind`, `PinnedHash`, `ObservedHash` | not emitted yet |

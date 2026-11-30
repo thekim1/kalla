@@ -10,7 +10,7 @@ the job.
 
 | File | What it holds | Where it goes |
 |---|---|---|
-| `rag-additions.json` | `"realm": "$(env:FORS_KEYCLOAK_REALM:-fors)"` (`fors` unless `FORS_KEYCLOAK_REALM` says otherwise: `ume` in a Keycloak kept from before the rename); the 7 `rag-*` realm roles; the clients `kalla-admin` (confidential, code + PKCE S256), `open-webui` (confidential, code, callback `/oauth/oidc/login/callback`: Open WebUI v0.12.5, which still serves the legacy `/oauth/oidc/callback` too) and `kalla-api` (audience only, no flow), all with *full scope allowed* off; the role scope mappings of `kalla-admin`, so its `roles` claim carries the `rag-*` roles and no gateway role | The gateway's additions directory (production and test) |
+| `rag-additions.json` | `"realm": "$(env:FORS_KEYCLOAK_REALM:-fors)"` (`fors` unless `FORS_KEYCLOAK_REALM` says otherwise: `ume` in a Keycloak kept from before the rename); the 7 `rag-*` realm roles; the clients `kalla-admin` (confidential, code + PKCE S256), `open-webui` (confidential, code, callback `/oauth/oidc/login/callback`: Open WebUI v0.12.5, which still serves the legacy `/oauth/oidc/callback` too) and `kalla-api` (audience only, no flow), all with *full scope allowed* off; the role scope mappings of `kalla-admin`, so its `roles` claim carries the `rag-*` roles and no gateway role; the client scope `Mcp.Use` (P2, `/mcp`: audience `kalla-api`, in the token's `scope`), which the operator adds as an optional scope to each MCP client application (public, code + PKCE) and registers that client's id in Källa as an `mcp-client` | The gateway's additions directory (production and test) |
 | `rag-additions.local.json` | **Test or dev realms only:** the two sign-in clients again, with the pilot URIs plus the local AppHost redirect URIs, web origins and post-logout URIs (issue #95 part 3) | A test realm's additions directory, next to `rag-additions.json`. **Never in production** |
 | `examples/site-groups.json` | **An example, not an additions file:** the operator's shared groups with role mappings for both products (#468, *One group for both products* below) | Copy, adapt and name it so it sorts after `rag-additions.json` |
 | `standalone/10-rag-realm.json` | **A standalone Källa realm only:** the realm itself, with the realm-wide settings the gateway's base file holds in the shared realm (password policy, brute-force protection, no self-registration, the user profile with `departmentCodes` and `teamCodes`) | In place of the gateway's base file, see *Standalone* |
@@ -144,7 +144,7 @@ the user profile, the client `fors-admin` and two gateway roles). The tests chec
 - A user with `gateway-admin` and two `rag-*` roles gets only the `rag-*` roles plus `departmentCodes` in the
   `kalla-admin` token, only `gateway-admin` in the `fors-admin` token, and no roles in the `open-webui` token.
 - Admins and editors sign in through the admin BFF with the password alone, without OTP.
-- The additions hold only `realm`, `roles`, `clients` and `scopeMappings`, use only `$(env:...)` placeholders, and
+- The additions hold only `realm`, `roles`, `clients`, `scopeMappings` and `clientScopes`, use only `$(env:...)` placeholders, and
   `rag-additions.json` holds no localhost URI.
 
 `StandaloneRealmTests.cs` imports `standalone/10-rag-realm.json` and `rag-additions.json` into an empty Keycloak and

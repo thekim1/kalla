@@ -392,13 +392,42 @@ public sealed partial class RealmAdditionsTests(RealmAdditionsFixture keycloak) 
     }
 
     [Fact]
+    public async Task An_mcp_client_the_operator_creates_gets_kalla_api_tokens_with_mcp_use()
+    {
+        // B-95 (identity design §8, §11.2): the additions' optional client scope Mcp.Use carries the kalla-api audience. The
+        // operator creates each MCP client application (public, code + PKCE) with Mcp.Use among its optional scopes.
+        using var admin = await keycloak.Import.AdminAsync();
+        using (var scopes = JsonDocument.Parse(await admin.GetStringAsync("client-scopes", Ct)))
+        {
+            scopes.RootElement.EnumerateArray().Select(s => s.GetProperty("name").GetString()).ShouldContain("Mcp.Use");
+        }
+
+        var clientId = "mcp-client-" + Guid.NewGuid().ToString("N")[..8];
+        (await admin.PostAsJsonAsync("clients", new
+        {
+            clientId, enabled = true, publicClient = true, standardFlowEnabled = true, redirectUris = new[] { "http://127.0.0.1/*" },
+            attributes = new Dictionary<string, string> { ["pkce.code.challenge.method"] = "S256" }, optionalClientScopes = new[] { "Mcp.Use" },
+        }, Ct)).EnsureSuccessStatusCode();
+        var user = await RealmImport.IdOfAsync(admin, "users?exact=true&username=rag-editor-user");
+        var client = await RealmImport.IdOfAsync(admin, $"clients?clientId={clientId}");
+
+        using var token = JsonDocument.Parse(await admin.GetStringAsync(
+            $"clients/{client}/evaluate-scopes/generate-example-access-token?scope={Uri.EscapeDataString("openid Mcp.Use")}&userId={user}", Ct));
+
+        var aud = token.RootElement.GetProperty("aud");
+        (aud.ValueKind == JsonValueKind.Array ? Strings(aud) : [aud.GetString()!]).ShouldContain("kalla-api");
+        token.RootElement.GetProperty("scope").GetString()!.Split(' ').ShouldContain("Mcp.Use");
+        token.RootElement.GetProperty("azp").GetString().ShouldBe(clientId);
+    }
+
+    [Fact]
     public void The_additions_hold_only_rags_part_of_the_realm()
     {
         // An additions file must not declare userProfile or realm settings (config-cli would replace the gateway's), and its
         // placeholders are config-cli's: a Keycloak-style ${NAME} would be imported as literal text.
         Dictionary<string, string[]> allowed = new()
         {
-            ["rag-additions.json"] = ["realm", "roles", "clients", "scopeMappings"],
+            ["rag-additions.json"] = ["realm", "roles", "clients", "scopeMappings", "clientScopes"],
             ["rag-additions.local.json"] = ["realm", "clients"],
         };
         foreach (var (file, keys) in allowed)

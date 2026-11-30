@@ -29,7 +29,7 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
     /// <summary>The outbox entity types (table names) the snapshot is built from.</summary>
     public static IReadOnlySet<string> EntityTypes { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "Clients", "Assistants", "AssistantVersions", "AssistantAudiences", "Collections", "Sources", "EmbeddingProfiles",
+        "Clients", "Assistants", "AssistantVersions", "AssistantAudiences", "Collections", "CollectionAudiences", "Sources", "EmbeddingProfiles",
         "DataProtectionPolicies", "Departments", "Settings", "GatewayModels", "GatewayKeys",
     };
 
@@ -61,10 +61,13 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
 
         var clients = new Dictionary<Guid, ClientEntry>();
         await ReadAsync(connection, transaction, """
-            SELECT "Id", "Name", "Kind", "ClassificationCeiling", "StoresHistory", "IsEnabled", "IsManagedByDeployment" FROM config."Clients"
+            SELECT "Id", "Name", "Kind", "ClassificationCeiling", "StoresHistory", "IsEnabled", "IsManagedByDeployment", "OAuthClientId" FROM config."Clients"
             """, r =>
         {
-            var entry = new ClientEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6));
+            var entry = new ClientEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6))
+            {
+                OAuthClientId = r.IsDBNull(7) ? null : r.GetString(7),
+            };
             if (Levels.Rank(entry.Ceiling) is null)
             {
                 LogUnparsable(logger, "Clients", entry.Id);
@@ -130,6 +133,17 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
             }
 
             collections[entry.Id] = entry;
+        }, cancellationToken);
+
+        // Which token callers may search a collection directly (P2, knowledge design §4.2).
+        var collectionAudiences = new Dictionary<Guid, List<AudienceEntry>>();
+        await ReadAsync(connection, transaction, """
+            SELECT "CollectionId", "Kind", "SubjectId", "GroupValue" FROM config."CollectionAudiences"
+            """, r =>
+        {
+            var id = r.GetGuid(0);
+            (collectionAudiences.TryGetValue(id, out var list) ? list : collectionAudiences[id] = []).Add(
+                new AudienceEntry(r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.IsDBNull(3) ? null : r.GetString(3)));
         }, cancellationToken);
 
         var sources = new Dictionary<Guid, List<Guid>>();
@@ -207,6 +221,7 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
             sources.ToDictionary(s => s.Key, s => (IReadOnlyList<Guid>)s.Value), profiles, levels, departments, retrieval, chat)
         {
             DemoteRules = demote,
+            CollectionAudiences = collectionAudiences.ToDictionary(a => a.Key, a => (IReadOnlyList<AudienceEntry>)a.Value),
             TrustedProxies = [.. NetworkRanges.ParseValid(trustedProxies)],
             ModelLimits = limits,
             ModelPrices = prices,
