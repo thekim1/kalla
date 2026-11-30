@@ -20,7 +20,8 @@ namespace Kalla.AdminApi;
 /// request. An endpoint calls <see cref="WarmAsync"/> before its write, outside the config version lock (admin design §4.4), so
 /// the checks under the lock read the lists it fetched; a list it did not warm is still asked for under the lock.
 /// </remarks>
-public sealed class GatewayModelCheck(RagDbContext db, GatewayApi gateway, GatewayCeiling serviceCeiling, GatewayFeatures features)
+public sealed partial class GatewayModelCheck(RagDbContext db, GatewayApi gateway, GatewayCeiling serviceCeiling, GatewayFeatures features,
+    ILogger<GatewayModelCheck> logger)
 {
     private readonly Dictionary<(Residency Ceiling, Guid? AsKey), Task<IReadOnlySet<string>>> _listed = [];
 
@@ -127,6 +128,7 @@ public sealed class GatewayModelCheck(RagDbContext db, GatewayApi gateway, Gatew
         catch (Exception ex) when (ex is GatewayUnavailableException or GatewayRefusedException or GatewayResidencyException or GatewayCallRefusedException
                                        or GatewayDelegationEchoException)
         {
+            LogListFailed(ceiling, key.Id, ex);
             throw AdminFaults.Of(AdminErrorCodes.GatewayUnavailable, new Dictionary<string, string> { ["model"] = "", ["ceiling"] = ResidencyCeiling.ToHeader(ceiling) });
         }
 
@@ -204,9 +206,24 @@ public sealed class GatewayModelCheck(RagDbContext db, GatewayApi gateway, Gatew
         catch (Exception ex) when (ex is GatewayUnavailableException or GatewayRefusedException or GatewayResidencyException or GatewayCallRefusedException
                                        or GatewayDelegationEchoException)
         {
+            LogListFailed(ceiling, asKey, ex);
             throw AdminFaults.Of(AdminErrorCodes.GatewayUnavailable, parameters);
         }
     }
+
+    /// <summary>
+    /// Says why a model check answers <c>gateway_unavailable</c> (#1115): the answer folds a time-out, a 5xx, an unexpected 4xx, a
+    /// residency refusal and a missing echo into one code, and the log is the only place that tells them apart. The type, the
+    /// HTTP status and the gateway's error code (<see cref="GatewayModelSync.ErrorText"/>), and for a
+    /// <see cref="GatewayUnavailableException"/> its fixed text (a time-out or an answer) and its inner exception's type.
+    /// </summary>
+    private void LogListFailed(Residency ceiling, Guid? asKey, Exception ex) =>
+        LogModelListFailed(logger, ResidencyCeiling.ToHeader(ceiling), asKey?.ToString() ?? "-", GatewayModelSync.ErrorText(ex),
+            ex is GatewayUnavailableException ? ex.Message : "-", ex.InnerException?.GetType().Name ?? "-");
+
+    [LoggerMessage(LogLevel.Warning,
+        "The model check's GET /v1/models at {Ceiling} as the key {GatewayKeyId} failed: {Error}, {Detail} ({Cause}); the request answers gateway_unavailable")]
+    private static partial void LogModelListFailed(ILogger logger, string ceiling, string gatewayKeyId, string error, string detail, string cause);
 
     /// <summary>The gateway's list at the capped <paramref name="ceiling"/> as <paramref name="asKey"/>, asked once per request.</summary>
     private Task<IReadOnlySet<string>> ListedAsync(Residency ceiling, Guid? asKey, CancellationToken cancellationToken)

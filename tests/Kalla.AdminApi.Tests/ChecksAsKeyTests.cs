@@ -307,6 +307,8 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
         response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable, await response.Content.ReadAsStringAsync(Ct));
         (await Json(response)).GetProperty("code").GetString().ShouldBe(AdminErrorCodes.GatewayUnavailable.Code);
         logs.Entries.ShouldContain(e => e.EventId.Id == 5011);
+        // #1115: the one code says nothing of the cause, so the check logs it.
+        logs.Logged(typeof(GatewayModelCheck).FullName!, $"as the key {Full} failed: {nameof(GatewayDelegationEchoException)}").ShouldBeTrue(logs.Text);
     }
 
     [Theory]

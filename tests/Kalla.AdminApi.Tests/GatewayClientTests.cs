@@ -61,6 +61,7 @@ public sealed class GatewayClientFixture : RagDatabase, IAsyncLifetime
             web.UseSetting("OrgSync:IntervalMinutes", "1440");
             web.UseSetting("Admin:Retention", "false");
             web.UseSetting("Gateway:BaseUrl", "http://fake-gateway/");
+            web.UseSetting("Gateway:ListModelsTimeout", AdminDatabaseFixture.ListModelsTimeout);
             if (key)
             {
                 web.UseSetting("Gateway:Key", AdminKey);
