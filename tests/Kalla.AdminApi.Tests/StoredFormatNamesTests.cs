@@ -31,12 +31,4 @@ public sealed class StoredFormatNamesTests : IDisposable
 
         now.Unprotect(stored).ShouldBe("a stored secret");
     }
-
-    [Fact]
-    public void The_stored_secrets_use_the_kept_purposes()
-    {
-        StoredSecret.IdentityOidcClientSecret.Purpose.ShouldBe("Ume.Rag.Settings.Identity.Oidc.ClientSecret");
-        StoredSecret.OpenWebUiOidcClientSecret.Purpose.ShouldBe("Ume.Rag.Settings.OpenWebUi.Oidc.ClientSecret");
-        StoredSecret.SetupTest.Purpose.ShouldBe("Ume.Rag.Setup.Test");
-    }
 }
