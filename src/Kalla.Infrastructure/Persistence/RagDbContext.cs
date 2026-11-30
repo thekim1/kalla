@@ -86,6 +86,20 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<RetrievalStat> RetrievalStats => Set<RetrievalStat>();
     public DbSet<CollectionDailyUsage> CollectionDailyUsage => Set<CollectionDailyUsage>();
 
+    // Skills and tools, P2 (data-model §2.1, §2.4; tools design §3.3, §4): configured in Config/ToolConfigModel.cs.
+    public DbSet<Skill> Skills => Set<Skill>();
+    public DbSet<SkillVersion> SkillVersions => Set<SkillVersion>();
+    public DbSet<SkillVersionFile> SkillVersionFiles => Set<SkillVersionFile>();
+    public DbSet<SkillVersionLink> SkillVersionLinks => Set<SkillVersionLink>();
+    public DbSet<SkillShare> SkillShares => Set<SkillShare>();
+    public DbSet<ToolServer> ToolServers => Set<ToolServer>();
+    public DbSet<Tool> Tools => Set<Tool>();
+    public DbSet<ToolDefinition> ToolDefinitions => Set<ToolDefinition>();
+    public DbSet<ToolApproval> ToolApprovals => Set<ToolApproval>();
+    public DbSet<ToolDepartmentGrant> ToolDepartmentGrants => Set<ToolDepartmentGrant>();
+    public DbSet<ToolCallEvent> ToolCallEvents => Set<ToolCallEvent>();
+    public DbSet<ToolDefinitionObservation> ToolDefinitionObservations => Set<ToolDefinitionObservation>();
+
     /// <summary>The assistant versions whose <c>CollectionLinks</c> name any of <paramref name="collectionIds"/>; composable.</summary>
     public IQueryable<AssistantVersion> AssistantVersionsLinking(Guid[] collectionIds) => AssistantVersions.FromSql($"""
         SELECT v.*, v.xmin FROM config."AssistantVersions" v
@@ -355,6 +369,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
         IngestionContentModel.Configure(modelBuilder);
         ServingConfigModel.Configure(modelBuilder);
         ServingContentModel.Configure(modelBuilder);
+        ToolConfigModel.Configure(modelBuilder);
         Chat.ChatModel.Configure(modelBuilder);
     }
 

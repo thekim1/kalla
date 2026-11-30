@@ -105,7 +105,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** nothing.
 - **Read:** tools §2.1, §2.3, §4.4, §5, §6.4, §6.5, §11.1.
 
-### [ ] B-86 The skills and tools schema (data-model)
+### [x] B-86 The skills and tools schema (data-model)
 - **Do:** one migration: `config."Skills"`, `SkillVersions` (with `License`, `Metadata`, `ContentHash`, `CreatedBy`,
   `PublishedBy`, `GateRunId`), `SkillVersionFiles`, `SkillVersionLinks`, `SkillShares`, `ToolServers` (with
   `CK_ToolServers_Clearance`), `Tools`, `ToolDefinitions`, `ToolApprovals`, `ToolDepartmentGrants`;

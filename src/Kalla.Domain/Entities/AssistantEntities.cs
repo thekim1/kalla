@@ -151,13 +151,15 @@ public sealed class AssistantTestQuestion
 /// A version of an assistant's settings (<c>config."AssistantVersions"</c>, data-model §2.1): at most one open draft and
 /// one published version per assistant; published and superseded rows are immutable. A draft carries its own stamps and
 /// <c>xmin</c> token, so editing it never touches <see cref="Assistant"/>, and its rows do not bump the config version
-/// (data-model §5). Collections are linked by id with optional topics (a self-contained snapshot, §12.24). Deferred and
-/// left out: <c>Skills</c> (P2 tools) and <c>TestRunId</c> (P2 <c>assistant-tests</c> runs).
+/// (data-model §5). Collections and skills are linked by id (a self-contained snapshot, §12.24).
 /// </summary>
 public sealed class AssistantVersion
 {
     /// <summary>The most collections a version links (data-model §2.1).</summary>
     public const int MaxCollections = 20;
+
+    /// <summary>The most skills a version links (data-model §2.1; tools design §3.4).</summary>
+    public const int MaxSkills = 20;
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid AssistantId { get; set; }
@@ -183,6 +185,12 @@ public sealed class AssistantVersion
     public IReadOnlyList<CollectionLink> CollectionLinks { get; set; } = [];
 
     public IReadOnlyList<Guid> LinkedCollectionIds() => CollectionLink.Ids(CollectionLinks);
+
+    /// <summary>
+    /// The linked skills (≤ <see cref="MaxSkills"/>, <c>jsonb</c>, P2; tools design §5.1 layer 3): always each skill's served
+    /// version, less its excluded tools. No foreign key.
+    /// </summary>
+    public IReadOnlyList<SkillLink> Skills { get; set; } = [];
 
     public Guid? RestoredFromVersionId { get; set; }
 

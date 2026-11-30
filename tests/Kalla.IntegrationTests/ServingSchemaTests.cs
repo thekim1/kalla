@@ -34,7 +34,7 @@ public sealed class ServingSchemaTests(RagDatabaseFixture database)
             """)];
         foreach (var column in new[]
                  {
-                     "Assistants.Mode", "AssistantVersions.Skills", "EvaluationQuestions.SkillVersionId",
+                     "Assistants.Mode", "EvaluationQuestions.SkillVersionId", // AssistantVersions.Skills came with B-86
                  })
         {
             columns.ShouldNotContain(column);

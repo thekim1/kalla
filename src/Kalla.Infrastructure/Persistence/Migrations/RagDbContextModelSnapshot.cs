@@ -674,6 +674,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("RestoredFromVersionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Skills")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -719,6 +725,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_AssistantVersions_Number", "\"Number\" >= 1");
 
                             t.HasCheckConstraint("CK_AssistantVersions_Published", "\"State\" = 'draft' OR (\"GatewayModel\" IS NOT NULL AND \"PublishedAt\" IS NOT NULL AND \"PublishedBy\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AssistantVersions_Skills", "jsonb_array_length(\"Skills\") <= 20");
 
                             t.HasCheckConstraint("CK_AssistantVersions_State", "\"State\" IN ('draft', 'published', 'superseded')");
                         });
@@ -3981,6 +3989,248 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kalla.Domain.Entities.Skill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("OwnerTeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ServedVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.HasIndex("ServedVersionId", "Id");
+
+                    b.ToTable("Skills", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_Skills_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
+
+                            t.HasCheckConstraint("CK_Skills_Slug", "\"Slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillShare", b =>
+                {
+                    b.Property<Guid>("SkillId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SharedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SharedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("SkillId", "DepartmentId");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.ToTable("SkillShares", "config");
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("ContentHash")
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<Guid?>("GateRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Instructions")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("License")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Manifest")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Metadata")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PublishedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("SkillId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("TestQuestions")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("VersionLabel")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("Version");
+
+                    b.Property<int?>("VersionMajor")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("VersionMinor")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("VersionPatch")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SkillId", "VersionLabel")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "SkillId" }, "IX_SkillVersions_Draft")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'draft'");
+
+                    b.ToTable("SkillVersions", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_SkillVersions_ContentHash", "\"ContentHash\" IS NULL OR octet_length(\"ContentHash\") = 32");
+
+                            t.HasCheckConstraint("CK_SkillVersions_Label", "(\"Version\" IS NULL AND \"VersionMajor\" IS NULL AND \"VersionMinor\" IS NULL AND \"VersionPatch\" IS NULL) OR (\"VersionMajor\" >= 0 AND \"VersionMinor\" >= 0 AND \"VersionPatch\" >= 0 AND \"Version\" = \"VersionMajor\" || '.' || \"VersionMinor\" || '.' || \"VersionPatch\")");
+
+                            t.HasCheckConstraint("CK_SkillVersions_Published", "\"State\" = 'draft' OR (\"Version\" IS NOT NULL AND \"ContentHash\" IS NOT NULL AND \"PublishedAt\" IS NOT NULL AND \"PublishedBy\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_SkillVersions_State", "\"State\" IN ('draft', 'published', 'retired')");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillVersionFile", b =>
+                {
+                    b.Property<Guid>("SkillVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Path")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Bytes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<byte[]>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("SkillVersionId", "Path");
+
+                    b.ToTable("SkillVersionFiles", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_SkillVersionFiles_Bytes", "\"Bytes\" >= 0");
+
+                            t.HasCheckConstraint("CK_SkillVersionFiles_Sha256", "octet_length(\"Sha256\") = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillVersionLink", b =>
+                {
+                    b.Property<Guid>("SkillVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ToolId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("SkillVersionId", "ToolId");
+
+                    b.HasIndex("ToolId");
+
+                    b.ToTable("SkillVersionLinks", "config");
+                });
+
             modelBuilder.Entity("Kalla.Domain.Entities.Source", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4100,6 +4350,103 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.ToTable("Teams", "config");
                 });
 
+            modelBuilder.Entity("Kalla.Domain.Entities.Tool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllDepartments")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("CallsPerMinute")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(600);
+
+                    b.Property<int>("CallsPerMinutePerUser")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
+
+                    b.Property<bool>("IsAllowed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid?>("PinnedDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RiskLevel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("RunsWithoutConfirmation")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("ToolServerId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PinnedDefinitionId", "Id");
+
+                    b.HasIndex("ToolServerId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Tools", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_Tools_Pinned", "\"State\" <> 'active' OR \"PinnedDefinitionId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_Tools_RateLimits", "\"CallsPerMinute\" > 0 AND \"CallsPerMinutePerUser\" > 0");
+
+                            t.HasCheckConstraint("CK_Tools_RiskLevel", "\"RiskLevel\" IN ('read', 'write')");
+
+                            t.HasCheckConstraint("CK_Tools_State", "\"State\" IN ('active', 'pending-approval', 'disabled-changed', 'removed')");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolApproval", b =>
+                {
+                    b.Property<Guid>("ToolDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApproverKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Approver")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("ToolDefinitionId", "ApproverKind");
+
+                    b.ToTable("ToolApprovals", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_ToolApprovals_ApproverKind", "\"ApproverKind\" IN ('platform-admin', 'system-owner')");
+                        });
+                });
+
             modelBuilder.Entity("Kalla.Domain.Entities.ToolCall", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4177,6 +4524,359 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_ToolCalls_NoArgumentsCiphertext", "\"ArgumentsCiphertext\" IS NULL");
 
                             t.HasCheckConstraint("CK_ToolCalls_NoResultCiphertext", "\"ResultCiphertext\" IS NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolCallEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ArgumentsBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("ArgumentsHmac")
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("AssistantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("CallIndex")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int?>("ResultBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ResultLevel")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SkillVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SubjectId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ToolId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ToolServerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Truncated")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("ToolId", "Timestamp");
+
+                    b.ToTable("ToolCallEvents", "audit", t =>
+                        {
+                            t.HasCheckConstraint("CK_ToolCallEvents_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
+
+                            t.HasCheckConstraint("CK_ToolCallEvents_Outcome", "\"Outcome\" IN ('ok', 'tool_error', 'invalid_arguments', 'denied', 'rate_limited', 'timeout', 'unavailable', 'auth_failed', 'too_large', 'protocol_error', 'level_refused')");
+
+                            t.HasCheckConstraint("CK_ToolCallEvents_ResultLevel", "\"ResultLevel\" IS NULL OR \"ResultLevel\" IN ('public', 'internal', 'sensitive')");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Annotations")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("DefinitionHash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("InputSchema")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long?>("ObservationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OutputSchema")
+                        .HasColumnType("jsonb");
+
+                    b.Property<bool>("PreRegistered")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PreRegisteredBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("ToolId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ToolId", "DefinitionHash")
+                        .IsUnique();
+
+                    b.ToTable("ToolDefinitions", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_ToolDefinitions_DefinitionHash", "octet_length(\"DefinitionHash\") = 32");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolDefinitionObservation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Definition")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTimeOffset>("ObservedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<byte[]>("ObservedHash")
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid?>("ToolId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ToolName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("ToolServerId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ToolId", "ObservedAt");
+
+                    b.ToTable("ToolDefinitionObservations", "audit", t =>
+                        {
+                            t.HasCheckConstraint("CK_ToolDefinitionObservations_Kind", "\"Kind\" IN ('changed', 'removed', 'added', 'instructions-changed')");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolDepartmentGrant", b =>
+                {
+                    b.Property<Guid>("ToolId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GrantedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("ToolId", "DepartmentId");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.ToTable("ToolDepartmentGrants", "config");
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolServer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthMode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("AuthSettings")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Clearance")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("ContainsThirdPartyText")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Hosting")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<byte[]>("InstructionsHash")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("InstructionsSnapshot")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("LastDiscoveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<short>("MaxConcurrentCalls")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)8);
+
+                    b.Property<int>("MaxResponseBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(262144);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OwnerDepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OwnerTeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProtocolVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Residency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("ResultClassification")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ServerInfo")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.PrimitiveCollection<string[]>("SystemOwnerSubjects")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("TimeoutMs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(10000);
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("ToolServers", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_ToolServers_AuthMode", "\"AuthMode\" IN ('client-credentials')");
+
+                            t.HasCheckConstraint("CK_ToolServers_Clearance", "(\"Clearance\" <> 'sensitive' OR \"Residency\" = 'OnPrem') AND (\"Clearance\" <> 'internal' OR \"Residency\" IN ('OnPrem', 'Eu')) AND (\"Residency\" <> 'External' OR \"Clearance\" = 'public')");
+
+                            t.HasCheckConstraint("CK_ToolServers_Hosting", "\"Hosting\" IN ('hosted')");
+
+                            t.HasCheckConstraint("CK_ToolServers_Limits", "\"TimeoutMs\" BETWEEN 1 AND 30000 AND \"MaxResponseBytes\" > 0 AND \"MaxConcurrentCalls\" > 0");
+
+                            t.HasCheckConstraint("CK_ToolServers_Residency", "\"Residency\" IN ('OnPrem', 'Eu', 'External')");
+
+                            t.HasCheckConstraint("CK_ToolServers_ResultClassification", "\"ResultClassification\" IN ('public', 'internal', 'sensitive')");
+
+                            t.HasCheckConstraint("CK_ToolServers_Slug", "\"Slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'");
+
+                            t.HasCheckConstraint("CK_ToolServers_State", "\"State\" IN ('pending-approval', 'active', 'disabled')");
                         });
                 });
 
@@ -4553,6 +5253,64 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Kalla.Domain.Entities.Skill", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.SkillVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ServedVersionId", "Id")
+                        .HasPrincipalKey("Id", "SkillId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_Skills_SkillVersions_ServedVersionId");
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillShare", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kalla.Domain.Entities.Skill", null)
+                        .WithMany()
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillVersion", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Skill", null)
+                        .WithMany()
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillVersionFile", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.SkillVersion", null)
+                        .WithMany()
+                        .HasForeignKey("SkillVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.SkillVersionLink", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.SkillVersion", null)
+                        .WithMany()
+                        .HasForeignKey("SkillVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Kalla.Domain.Entities.Tool", null)
+                        .WithMany()
+                        .HasForeignKey("ToolId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kalla.Domain.Entities.Source", b =>
                 {
                     b.HasOne("Kalla.Domain.Entities.Collection", null)
@@ -4579,6 +5337,31 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Navigation("Department");
                 });
 
+            modelBuilder.Entity("Kalla.Domain.Entities.Tool", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.ToolServer", null)
+                        .WithMany()
+                        .HasForeignKey("ToolServerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kalla.Domain.Entities.ToolDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("PinnedDefinitionId", "Id")
+                        .HasPrincipalKey("Id", "ToolId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_Tools_ToolDefinitions_PinnedDefinitionId");
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolApproval", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.ToolDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("ToolDefinitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kalla.Domain.Entities.ToolCall", b =>
                 {
                     b.HasOne("Kalla.Domain.Entities.DataKey", null)
@@ -4589,6 +5372,30 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.HasOne("Kalla.Domain.Entities.Message", null)
                         .WithMany()
                         .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolDefinition", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Tool", null)
+                        .WithMany()
+                        .HasForeignKey("ToolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.ToolDepartmentGrant", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kalla.Domain.Entities.Tool", null)
+                        .WithMany()
+                        .HasForeignKey("ToolId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
