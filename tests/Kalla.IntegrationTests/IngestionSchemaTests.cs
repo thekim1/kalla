@@ -27,9 +27,8 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
         // data-model §13, §15 and the "(P2)" rows of §2.1, §2.2.
         foreach (var table in new[]
                  {
-                     "content.CrawlClaims", "content.LeaderLeases", "config.CollectionAudiences",
-                     "config.DepartmentSettings",
-                     // config.SkillShares, SkillVersionFiles and ToolDepartmentGrants came with B-86.
+                     "content.LeaderLeases", "config.CollectionAudiences", "config.DepartmentSettings",
+                     // config.SkillShares, SkillVersionFiles and ToolDepartmentGrants came with B-86, content.CrawlClaims with B-100.
                  })
         {
             var parts = table.Split('.');

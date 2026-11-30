@@ -170,6 +170,36 @@ public sealed class CrawlFrontierEntry
     public bool RemovalCheck { get; set; }
 }
 
+/// <summary>
+/// One source's claim on a URL of the shared crawl frontier (<c>content."CrawlClaims"</c>, connectors design §6.1, §6.2;
+/// data-model §2.2), keyed (<see cref="Classification"/>, <see cref="UrlHash"/>, <see cref="SourceId"/>): the per-source
+/// fields of a frontier entry, so one request can serve every source that claims the URL. The removal check is the
+/// source's, so it is here (§6.2, <i>Removal checks</i>). B-100 adds the table; the worker uses it from A-50.
+/// </summary>
+public sealed class CrawlClaim
+{
+    public required string Classification { get; set; }
+
+    /// <summary>SHA-256 of the canonical URL: the frontier entry's key.</summary>
+    public required byte[] UrlHash { get; set; }
+
+    public Guid SourceId { get; set; }
+
+    /// <summary>The run that last claimed the URL for the source; the claims upsert admits a URL once per run.</summary>
+    public Guid RunId { get; set; }
+
+    public short Depth { get; set; }
+    public bool Leaf { get; set; }
+
+    /// <summary>The source's last complete listing held the URL with a <c>lastmod</c>.</summary>
+    public bool Listed { get; set; }
+
+    /// <summary>This claim is a removal check: the URL left the source's listing (§6.2, <i>Removal checks</i>).</summary>
+    public bool RemovalCheck { get; set; }
+
+    public DateTimeOffset ClaimedAt { get; set; }
+}
+
 /// <summary>Per crawl run limits and report data (<c>content."CrawlRuns"</c>, connectors design §6.1, §5.5).</summary>
 public sealed class CrawlRun
 {

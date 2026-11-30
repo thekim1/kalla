@@ -350,19 +350,18 @@ the Entra registrations) is stream a's A-56.
 
 ## P2 wave 3: stream a's ingestion breadth, the serving side (user, 2026-11-26; #1135)
 
-### [ ] B-100 The shared crawl frontier's schema (for A-50)
-- **Do:** one migration: `content."CrawlFrontier"` keyed (`Classification`, `UrlHash`) with the response facts
-  (`LastFetchedAt`, `LastStatus`, `RedirectTo`, `ETag`, `LastModified`, `ContentHash`, `SitemapLastMod`), `SourceIds`,
-  `Depth`, `RunId`, `Leaf` and `RemovalCheck` moved to the new `content."CrawlClaims"` (PK (`Classification`,
-  `UrlHash`, `SourceId`), `RunId`, `Depth`, `Leaf`, `Listed bool NOT NULL DEFAULT false`, `RemovalCheck bool NOT NULL
-  DEFAULT false`, `ClaimedAt`; IX `RunId`; the removal check is the source's, connectors §6.2 *Removal checks*);
-  `CrawlHosts`' new columns of connectors §6.1 where missing; the worker's grants. Development data is re-crawled (no
-  backward compatibility).
+### [x] B-100 The shared crawl frontier's claims table (for A-50)
+- **Do:** one migration adding `content."CrawlClaims"` (PK (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth`,
+  `Leaf`, `Listed bool NOT NULL DEFAULT false`, `RemovalCheck bool NOT NULL DEFAULT false`, `ClaimedAt`; IX `RunId`;
+  the removal check is the source's, connectors §6.2 *Removal checks*), its entity and EF model, and the worker's
+  grants (the admin reads it, as every `content` table). `CrawlFrontier` is untouched: its re-key to (`Classification`,
+  `UrlHash`) and dropping its per-source columns need the worker's crawl statements rewritten, so they are A-50's
+  (split, #1135). `CrawlHosts` already has every column of connectors §6.1.
 - **Paths:** `src/Kalla.Infrastructure/**` (b's), `src/Kalla.Domain/**`, `deploy/postgres/app-roles.sql`,
-  `deploy/kubernetes/base/app-roles.sql`, `tests/**` (b's).
-- **Done when:** the migration applies on an empty and a seeded database; `DatabaseRoleTests` for the worker's grants
-  on `CrawlClaims`; `CrawlFrontier` has no `RemovalCheck`, `CrawlClaims` has `Listed` and `RemovalCheck`; A-50 builds
-  against it.
+  `deploy/kubernetes/base/app-roles.sql`, `deploy/portainer/compose.portainer.yaml`, `tests/**` (b's).
+- **Done when:** the migration applies on an empty and a seeded database and rolls back; `CrawlClaims` has `Listed`
+  and `RemovalCheck` with their defaults, its key, its depth check and IX `RunId`; `DatabaseRoleTests` for the worker's
+  grants on `CrawlClaims`; A-50 builds against it.
 - **Waits on:** nothing.
 - **Read:** connectors §6.0, §6.1, §6.2 (*Removal checks*); data-model §1.2, §2.2 (`CrawlFrontier`, `CrawlClaims`).
 
