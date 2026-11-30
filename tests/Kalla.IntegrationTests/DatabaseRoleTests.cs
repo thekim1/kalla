@@ -110,11 +110,12 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
 
     private static readonly string[] ApiSourceColumns = ["Id", "CollectionId", "Type", "Classification", "State", "DeletedAt", "ContainsThirdPartyText", "DemoteRules"];
 
-    /// <summary>data-model §1.2: the citation and download columns of a document (knowledge design §3.5).</summary>
+    /// <summary>data-model §1.2: the citation and download columns of a document (knowledge design §3.5), an attachment's parent (§10.3).</summary>
     private static readonly string[] ApiDocumentColumns =
     [
         "Id", "SourceId", "Classification", "IdentityKind", "IdentityHash", "Title", "Url", "MediaType", "DisplayName",
         "SourceModifiedAt", "PageCount", "LiveChunkSetId", "DeletedAt", "Language", "FetchedAt", "CanonicalIdentity", "ContentHash",
+        "ParentDocumentId",
     ];
 
     [Fact]
@@ -129,6 +130,7 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         await Sql.ShouldBeDeniedAsync(api, """SELECT * FROM content."Documents" """);
         await Sql.ShouldBeDeniedAsync(api, """SELECT "ParseCacheKey" FROM content."Documents" """);
         await Sql.ShouldBeDeniedAsync(api, """SELECT "PiiClearedBy" FROM content."Documents" """);
+        await Sql.ShouldBeDeniedAsync(api, """SELECT "AttachmentOrdinal" FROM content."Documents" """);
         await Sql.ShouldBeDeniedAsync(api, """UPDATE content."Documents" SET "Title" = 'x' """);
         // The api never reads pipelines, connector state, uploads or the crawl frontier.
         foreach (var table in new[] { "config.\"Pipelines\"", "config.\"PipelineVersions\"", "content.\"Uploads\"", "content.\"CrawlFrontier\"", "content.\"CrawlClaims\"", "content.\"Runs\"" })

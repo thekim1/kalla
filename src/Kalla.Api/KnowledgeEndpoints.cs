@@ -103,7 +103,8 @@ public static partial class KnowledgeEndpoints
         if (GrantOf(http) is { } token)
         {
             info = await knowledge.GetDocumentAsync(ReadGrant(grants, token, http), documentId, ct);
-            link = grants.Link(documentId, token);
+            // The grant's link only where the original is served (§3.5): never a crawled e-mail's attachment or a macro-enabled file.
+            link = info.ContentServed ? grants.Link(documentId, token) : null;
         }
         else
         {
@@ -112,7 +113,7 @@ public static partial class KnowledgeEndpoints
 
         var c = CitationResponse.From(info.Citation, link);
         return TypedResults.Ok(new DocumentResponse(c.Id, c.Title, c.DisplayName, c.Url, c.DownloadUrl, c.SourceType, c.DocumentType, c.MediaType,
-            c.Modified, c.Checked, c.Language, info.PageCount, info.CollectionSlug));
+            c.Modified, c.Checked, c.Language, info.PageCount, info.CollectionSlug, c.Parent));
     }
 
     private static async Task<IResult> ContentAsync(string id, HttpContext http, KnowledgeCallers callers, KnowledgeService knowledge,
