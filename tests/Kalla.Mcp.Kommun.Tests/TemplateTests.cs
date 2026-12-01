@@ -57,14 +57,15 @@ public sealed class TemplateTests
 
             Assert.Contains("\"Audience\": \"kalla-mcp-probe\"", await File.ReadAllTextAsync(Path.Combine(output, "src", Name, "appsettings.json"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-            // Build and the generated contract tests: tools/list = golden, golden examples, auth, ReadOnly, lint. A run
-            // with no test is a failure of its own (exit code 5), reported with the test platform's diagnostic log.
-            var diagnostics = Path.Combine(work.FullName, "diagnostics");
-            var log = await RunWithDiagnosticsAsync(output, diagnostics, "test", "--solution", $"{Name}.slnx", "--nologo", "--output", "Detailed",
-                "--diagnostic", "--diagnostic-output-directory", diagnostics, "--diagnostic-verbosity", "Information");
-            var total = Regex.Match(log, @"^\s*total: (\d+)\s*$", RegexOptions.Multiline);
+            // Build and the generated contract tests: tools/list = golden, golden examples, auth, ReadOnly, lint. The test
+            // app runs as an executable of its own, as scripts/ci/backend-tests.sh runs this repository's: the runner's SDK
+            // (10.0.401) reported "Zero tests ran" for `dotnet test` on Microsoft.Testing.Platform 2.5.1 where the app run
+            // directly finds them all. A run with no test fails here too, with the SDK and the resolved packages.
+            await RunAsync(output, describe: true, "build", $"{Name}.slnx", "--nologo");
+            var log = await RunAsync(output, describe: true, Path.Combine(output, "tests", $"{Name}.Tests", "bin", "Debug", "net10.0", $"{Name}.Tests.dll"));
+            var total = Regex.Match(log, @"Total: (\d+), Errors: ", RegexOptions.None);
             Assert.True(total.Success && int.Parse(total.Groups[1].Value, CultureInfo.InvariantCulture) > 0,
-                $"The generated server's tests did not run:\n{log}");
+                $"The generated server's tests did not run:\n{log}\n{await DescribeAsync(output)}");
         }
         finally
         {
@@ -111,13 +112,13 @@ public sealed class TemplateTests
         "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
     ];
 
-    private static Task<string> RunAsync(string directory, params string[] arguments) => RunWithDiagnosticsAsync(directory, null, arguments);
+    private static Task<string> RunAsync(string directory, params string[] arguments) => RunAsync(directory, describe: false, arguments);
 
     /// <summary>
-    /// Runs the dotnet CLI with only <see cref="Passed"/> of this process's environment, and fails with its output and, when
-    /// given, the tail of every log in <paramref name="diagnostics"/>. Returns the output.
+    /// Runs the dotnet CLI with only <see cref="Passed"/> of this process's environment and returns its output; fails with
+    /// that output and, when <paramref name="describe"/>, the SDK and packages the generated repository resolved.
     /// </summary>
-    private static async Task<string> RunWithDiagnosticsAsync(string directory, string? diagnostics, params string[] arguments)
+    private static async Task<string> RunAsync(string directory, bool describe, params string[] arguments)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
         {
@@ -160,17 +161,34 @@ public sealed class TemplateTests
         }
 
         await Task.WhenAll(stdout, stderr);
-        if (process.ExitCode != 0 && diagnostics is not null && Directory.Exists(diagnostics))
+        if (process.ExitCode != 0 && describe)
         {
-            foreach (var file in Directory.EnumerateFiles(diagnostics, "*", SearchOption.AllDirectories))
-            {
-                log.Append("--- ").AppendLine(Path.GetFileName(file)).AppendLine(Tail(new StringBuilder(await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)), 6_000));
-            }
+            log.AppendLine(await DescribeAsync(directory));
         }
 
         Assert.True(process.ExitCode == 0, $"dotnet {string.Join(' ', arguments)} exited with {process.ExitCode}"
             + (process.ExitCode == 5 ? " (no test ran)" : string.Empty) + $":\n{Tail(log, 30_000)}");
         return log.ToString();
+    }
+
+    /// <summary>`dotnet --info` and the packages every project of the generated repository resolved, for a failure message.</summary>
+    private static async Task<string> DescribeAsync(string directory)
+    {
+        var text = new StringBuilder();
+        foreach (var arguments in new[] { new[] { "--info" }, new[] { "list", "package", "--include-transitive" } })
+        {
+            text.Append("--- dotnet ").AppendLine(string.Join(' ', arguments));
+            try
+            {
+                text.AppendLine(await RunAsync(directory, arguments));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                text.AppendLine(exception.Message);
+            }
+        }
+
+        return text.ToString();
     }
 
     private static async Task Drain(StreamReader reader, StringBuilder log)
