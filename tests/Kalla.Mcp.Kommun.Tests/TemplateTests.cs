@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Kalla.Mcp.Kommun.Tests;
@@ -55,8 +57,14 @@ public sealed class TemplateTests
 
             Assert.Contains("\"Audience\": \"kalla-mcp-probe\"", await File.ReadAllTextAsync(Path.Combine(output, "src", Name, "appsettings.json"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-            // Build and the generated contract tests: tools/list = golden, golden examples, auth, ReadOnly, lint.
-            await RunAsync(output, "test", "--solution", $"{Name}.slnx", "--nologo");
+            // Build and the generated contract tests: tools/list = golden, golden examples, auth, ReadOnly, lint. A run
+            // with no test is a failure of its own (exit code 5), reported with the test platform's diagnostic log.
+            var diagnostics = Path.Combine(work.FullName, "diagnostics");
+            var log = await RunWithDiagnosticsAsync(output, diagnostics, "test", "--solution", $"{Name}.slnx", "--nologo", "--output", "Detailed",
+                "--diagnostic", "--diagnostic-output-directory", diagnostics, "--diagnostic-verbosity", "Information");
+            var total = Regex.Match(log, @"^\s*total: (\d+)\s*$", RegexOptions.Multiline);
+            Assert.True(total.Success && int.Parse(total.Groups[1].Value, CultureInfo.InvariantCulture) > 0,
+                $"The generated server's tests did not run:\n{log}");
         }
         finally
         {
@@ -90,8 +98,26 @@ public sealed class TemplateTests
         XDocument.Load(path).Descendants("PackageVersion")
             .ToDictionary(e => (string)e.Attribute("Include")!, e => (string)e.Attribute("Version")!, StringComparer.Ordinal);
 
-    /// <summary>Runs the dotnet CLI without this build's MSBuild and test-platform variables, and fails with its output.</summary>
-    private static async Task RunAsync(string directory, params string[] arguments)
+    /// <summary>
+    /// Variables the child dotnet CLI gets from this process: where dotnet, the packages and the temporary directory are,
+    /// and the operating system's own. Nothing else reaches it, so no MSBuild, test-platform, xUnit or CI runner variable
+    /// of the run around this test changes what the generated repository builds or which of its tests run.
+    /// </summary>
+    private static readonly string[] Passed =
+    [
+        "PATH", "HOME", "USER", "LANG", "TMPDIR", "TEMP", "TMP", "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_CLI_HOME",
+        "NUGET_PACKAGES", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR",
+        "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramData",
+        "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+    ];
+
+    private static Task<string> RunAsync(string directory, params string[] arguments) => RunWithDiagnosticsAsync(directory, null, arguments);
+
+    /// <summary>
+    /// Runs the dotnet CLI with only <see cref="Passed"/> of this process's environment, and fails with its output and, when
+    /// given, the tail of every log in <paramref name="diagnostics"/>. Returns the output.
+    /// </summary>
+    private static async Task<string> RunWithDiagnosticsAsync(string directory, string? diagnostics, params string[] arguments)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")
         {
@@ -105,9 +131,7 @@ public sealed class TemplateTests
             start.ArgumentList.Add(argument);
         }
 
-        foreach (var key in start.Environment.Keys.Where(k =>
-                     k.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase) || k.StartsWith("TESTINGPLATFORM_", StringComparison.OrdinalIgnoreCase)
-                     || k.StartsWith("VSTEST_", StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (var key in start.Environment.Keys.Where(k => !Passed.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
         {
             start.Environment.Remove(key);
         }
@@ -136,7 +160,17 @@ public sealed class TemplateTests
         }
 
         await Task.WhenAll(stdout, stderr);
-        Assert.True(process.ExitCode == 0, $"dotnet {string.Join(' ', arguments)} exited with {process.ExitCode}:\n{Tail(log)}");
+        if (process.ExitCode != 0 && diagnostics is not null && Directory.Exists(diagnostics))
+        {
+            foreach (var file in Directory.EnumerateFiles(diagnostics, "*", SearchOption.AllDirectories))
+            {
+                log.Append("--- ").AppendLine(Path.GetFileName(file)).AppendLine(Tail(new StringBuilder(await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)), 6_000));
+            }
+        }
+
+        Assert.True(process.ExitCode == 0, $"dotnet {string.Join(' ', arguments)} exited with {process.ExitCode}"
+            + (process.ExitCode == 5 ? " (no test ran)" : string.Empty) + $":\n{Tail(log, 30_000)}");
+        return log.ToString();
     }
 
     private static async Task Drain(StreamReader reader, StringBuilder log)
@@ -150,10 +184,10 @@ public sealed class TemplateTests
         }
     }
 
-    private static string Tail(StringBuilder log)
+    private static string Tail(StringBuilder log, int length)
     {
         var text = log.ToString();
-        return text.Length <= 20_000 ? text : text[^20_000..];
+        return text.Length <= length ? text : text[^length..];
     }
 
     private static string RepositoryRoot()
