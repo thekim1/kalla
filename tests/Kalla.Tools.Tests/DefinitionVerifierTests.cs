@@ -65,6 +65,33 @@ public sealed class DefinitionVerifierTests
     }
 
     [Fact]
+    public async Task A_client_in_steady_use_whose_server_changes_a_definition_stops_calling_it_within_the_verify_interval()
+    {
+        await using var server = await FakeMcpServer.StartAsync();
+        server.Mode = FakeMcpMode.ChangedDefinition;
+        server.ChangeAfterLists = 1;
+        await using var hub = new HubHarness(new StaticResolver("t"));
+        var entry = Registries.Server(server.Endpoint);
+        var registry = Registries.For(entry);
+
+        // Connected and verified (list 1); calls within the interval list nothing more.
+        await hub.Pool.UseAsync(entry, registry, (_, _) => Task.FromResult(0), retryOnStaleClient: false, TestContext.Current.CancellationToken);
+        hub.Time.Advance(TimeSpan.FromMinutes(4));
+        await hub.Pool.UseAsync(entry, registry, (_, _) => Task.FromResult(0), retryOnStaleClient: false, TestContext.Current.CancellationToken);
+        server.Lists.ShouldBe(1);
+        registry.IsUsable(Registries.FeeToolId, hub.Disabled, hub.Time.GetUtcNow()).ShouldBeTrue();
+
+        // Past Tools:VerifyInterval the same pooled client verifies again before the call, and sees the change.
+        hub.Time.Advance(TimeSpan.FromMinutes(2));
+        await hub.Pool.UseAsync(entry, registry, (_, _) => Task.FromResult(0), retryOnStaleClient: false, TestContext.Current.CancellationToken);
+
+        server.Lists.ShouldBe(2);
+        hub.Pool.Count.ShouldBe(1);
+        registry.IsUsable(Registries.FeeToolId, hub.Disabled, hub.Time.GetUtcNow()).ShouldBeFalse();
+        hub.Events(5012).ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task The_hold_ends_when_a_new_pin_arrives_through_the_outbox()
     {
         await using var server = await FakeMcpServer.StartAsync();

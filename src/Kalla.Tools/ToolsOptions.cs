@@ -46,6 +46,12 @@ public sealed class ToolsOptions : IValidatableObject
     /// <summary>A pooled client unused this long is closed (tools design §4.3).</summary>
     public TimeSpan PooledClientIdleTimeout { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// A pooled client is verified again before its next call once its last verification is older than this (tools design
+    /// §4.3), so a definition changed behind a live connection stops being called within it.
+    /// </summary>
+    public TimeSpan VerifyInterval { get; set; } = TimeSpan.FromMinutes(5);
+
     /// <summary>Set by the host: <c>http</c> server URLs only in Development (tools design §4.2).</summary>
     public bool AllowHttp { get; set; }
 
@@ -61,6 +67,11 @@ public sealed class ToolsOptions : IValidatableObject
                 yield return new ValidationResult($"Tools:HostedNetworks has an entry that is not an address or a CIDR network: '{entry}'.",
                     [nameof(HostedNetworks)]);
             }
+        }
+
+        if (VerifyInterval <= TimeSpan.Zero)
+        {
+            yield return new ValidationResult("Tools:VerifyInterval must be positive.", [nameof(VerifyInterval)]);
         }
 
         if (PooledClientIdleTimeout <= TimeSpan.Zero)

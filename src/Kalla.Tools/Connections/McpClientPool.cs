@@ -160,7 +160,8 @@ public sealed partial class McpClientPool : IAsyncDisposable
                     retired.Add(lru.Value);
                 }
 
-                existing = new Entry(ConnectAsync(server, registry));
+                existing = new Entry();
+                existing.Connection = ConnectAsync(server, registry, existing);
                 _entries[key] = existing;
             }
 
@@ -177,6 +178,7 @@ public sealed partial class McpClientPool : IAsyncDisposable
         try
         {
             var client = await entry.Connection.WaitAsync(cancellationToken);
+            await ReverifyIfDueAsync(entry, client, server, registry, cancellationToken);
             return (entry, client, created);
         }
         catch
@@ -246,7 +248,66 @@ public sealed partial class McpClientPool : IAsyncDisposable
     }
 
     /// <summary>The connection and its verification (§4.2, §4.4); its own deadline, so one caller's cancellation does not fail the rest.</summary>
-    private async Task<McpClient> ConnectAsync(ToolServerEntry server, ToolRegistrySnapshot registry)
+    /// <summary>
+    /// A client in steady use is verified again before its next call once its last verification is older than
+    /// <c>Tools:VerifyInterval</c> (tools design §4.3), so a server that changes a definition without dropping the
+    /// connection is caught within that interval. One verification at a time per client; callers wait for it.
+    /// </summary>
+    private async Task ReverifyIfDueAsync(Entry entry, McpClient client, ToolServerEntry server, ToolRegistrySnapshot registry, CancellationToken cancellationToken)
+    {
+        Task due;
+        lock (_gate)
+        {
+            if (entry.Reverifying is null)
+            {
+                if (_time.GetUtcNow() - entry.VerifiedAt < _options.Value.VerifyInterval)
+                {
+                    return;
+                }
+
+                entry.Reverifying = ReverifyAsync(entry, client, server, registry);
+            }
+
+            due = entry.Reverifying;
+        }
+
+        try
+        {
+            await due.WaitAsync(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            Retire(entry);
+            throw;
+        }
+    }
+
+    private async Task ReverifyAsync(Entry entry, McpClient client, ToolServerEntry server, ToolRegistrySnapshot registry)
+    {
+        await Task.Yield();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await _verifier.VerifyAsync(client, server, registry, timeout.Token);
+            lock (_gate)
+            {
+                entry.VerifiedAt = _time.GetUtcNow();
+            }
+        }
+        catch (Exception e) when (Refusal(e) is { } refusal && !ReferenceEquals(refusal, e))
+        {
+            ExceptionDispatchInfo.Throw(refusal);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                entry.Reverifying = null;
+            }
+        }
+    }
+
+    private async Task<McpClient> ConnectAsync(ToolServerEntry server, ToolRegistrySnapshot registry, Entry entry)
     {
         await Task.Yield();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -290,6 +351,11 @@ public sealed partial class McpClientPool : IAsyncDisposable
                 Capabilities = new(),
             }, _loggers, timeout.Token);
             await _verifier.VerifyAsync(client, server, registry, timeout.Token);
+            lock (_gate)
+            {
+                entry.VerifiedAt = _time.GetUtcNow();
+            }
+
             LogConnected(_logger, server.Id, registry.Version);
             return client;
         }
@@ -334,9 +400,15 @@ public sealed partial class McpClientPool : IAsyncDisposable
     [LoggerMessage(LogLevel.Information, "The pooled client of tool server {ToolServerId} was stale ({Error}); reconnecting once")]
     private static partial void LogReconnect(ILogger logger, Guid toolServerId, string error);
 
-    private sealed class Entry(Task<McpClient> connection)
+    private sealed class Entry
     {
-        public Task<McpClient> Connection { get; } = connection;
+        public Task<McpClient> Connection { get; set; } = null!;
+
+        /// <summary>When the client's tools were last listed and verified.</summary>
+        public DateTimeOffset VerifiedAt { get; set; }
+
+        /// <summary>The verification in progress, if any (<see cref="ReverifyIfDueAsync"/>).</summary>
+        public Task? Reverifying { get; set; }
 
         public int Leases { get; set; }
 

@@ -9,7 +9,7 @@ namespace Kalla.AdminApi.Tests;
 /// <summary>
 /// <c>deploy/keycloak/rag-additions.tools.json</c> (identity design §11.2; tools design §4.6, §8.1; to-verify #186) applied
 /// by keycloak-config-cli as the gateway's <c>realm-import</c> job does, after the base realm and <c>rag-additions.json</c>:
-/// it stops on the file while <c>KALLA_TOOLS_CLIENT_SECRET</c> has no value, and with one it applies with
+/// the job stops, applying nothing, while <c>KALLA_TOOLS_CLIENT_SECRET</c> has no value, and with one it applies with
 /// <c>no-delete</c>, so <c>kalla-tools</c> gets a token for <c>kalla-mcp-kommun</c> with that client as its only audience
 /// and <c>Tools.Invoke</c> in <c>roles</c>.
 /// </summary>
@@ -39,16 +39,15 @@ public sealed partial class ToolRealmAdditionsTests : IAsyncLifetime
     [Fact]
     public async Task The_tools_file_stops_without_its_secret_and_applies_with_it()
     {
-        // A deployment without tools has no KALLA_TOOLS_CLIENT_SECRET: the job stops on this file and adds none of its rows.
+        // A deployment without tools has no KALLA_TOOLS_CLIENT_SECRET: keycloak-config-cli (6.5.1) reads and substitutes every
+        // file before it imports any, so the whole job stops and nothing of this run is applied, not even the base realm.
         var (failedExit, failedOutput) = await _import.RunAsync();
-        await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), "kalla-tools-import.log"), failedOutput, TestContext.Current.CancellationToken);
         failedExit.ShouldNotBe(0, failedOutput);
-        failedOutput.ShouldContain("KALLA_TOOLS_CLIENT_SECRET");
+        failedOutput.ShouldContain("Cannot resolve variable 'env:KALLA_TOOLS_CLIENT_SECRET'");
         using (var admin = await _import.AdminAsync())
         {
-            (await admin.GetStringAsync("clients?clientId=kalla-tools", TestContext.Current.CancellationToken)).ShouldBe("[]");
-            // rag-additions.json, before it in name order, stays applied.
-            (await admin.GetStringAsync("clients?clientId=kalla-admin", TestContext.Current.CancellationToken)).ShouldNotBe("[]");
+            using var realm = await admin.GetAsync("clients?clientId=kalla-tools", TestContext.Current.CancellationToken);
+            realm.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
 
         var values = new Dictionary<string, string> { ["KALLA_TOOLS_CLIENT_SECRET"] = _toolsSecret };

@@ -67,11 +67,11 @@ public sealed class ToolCatalogDatabaseTests(ToolCatalogDatabaseTests.Fixture da
     private async Task<(Guid Server, Guid Tool, Guid Pinned, Guid PreRegistered, Guid Old)> SeedAsync()
     {
         await using var db = TestPostgres.Context(_database.Connection(RagDatabase.Admin));
-        var department = new Department { Id = Guid.CreateVersion7(), Name = "Bygg", CostCenterCode = "1000", IsActive = true, SyncedAt = DateTimeOffset.UtcNow };
+        var department = new Department { Id = Guid.CreateVersion7(), Name = "Bygg", CostCenterCode = Guid.NewGuid().ToString("N")[..8], IsActive = true, SyncedAt = DateTimeOffset.UtcNow };
         db.Departments.Add(department);
         var server = new ToolServer
         {
-            Name = "Kommunens verktyg", Slug = "k" + Guid.NewGuid().ToString("N")[..8], Url = "https://mcp-kommun:8443/mcp", Clearance = Classification.Internal,
+            Name = "Verktyg " + Guid.NewGuid().ToString("N")[..8], Slug = "k" + Guid.NewGuid().ToString("N")[..8], Url = "https://mcp-kommun:8443/mcp", Clearance = Classification.Internal,
             ResultClassification = Classification.Internal, Residency = "OnPrem", OwnerDepartmentId = department.Id, State = ToolServerStates.Active,
             AuthSettings = """{"scope":"kalla-mcp-kommun"}""", InstructionsHash = [1, 2, 3],
         };

@@ -13,6 +13,7 @@ public sealed class ToolsOptionsTests
         options.CertificatePath.ShouldBe("/run/certs/kalla-tools-entra.pfx");
         options.MaxPooledClients.ShouldBe(50);
         options.PooledClientIdleTimeout.ShouldBe(TimeSpan.FromMinutes(10));
+        options.VerifyInterval.ShouldBe(TimeSpan.FromMinutes(5));
         options.HostedNetworks.ShouldBeEmpty();
         options.ParsedHostedNetworks().ShouldBeEmpty();
         Validate(options).ShouldBeEmpty();
