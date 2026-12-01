@@ -2863,8 +2863,8 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   **to admin routes only**. Any other URL is shown as plain text, never as a link or an image; no raw HTML. This
   matches the CSP (§2.3).
 - **The link guard** (user, 2026-12-01). A link in an answer is rendered as a link only when its path, without the
-  query, is one the conversation's tool results gave (`tool_read.routes[]`, kept in the store's memory with the
-  messages), the page context's route, or one of the admin's list pages (`/`, `/assistants`, `/collections`, `/costs`,
+  query and the hash, is one the conversation's tool results gave (`tool_read.routes[]`, kept in the store's memory with the
+  messages), the route of a page context sent with a turn, or one of the admin's list pages (`/`, `/assistants`, `/collections`, `/costs`,
   `/feedback`, `/organisation`). Any other admin path is shown as its label in plain text. A real model once built a
   path from an id and mistyped it; the frame forbids that (§18.5) and the guard makes it harmless.
 - **Activity:** one line with a spinner while `status` events arrive (*Checking knowledge bases…*), then a grey
