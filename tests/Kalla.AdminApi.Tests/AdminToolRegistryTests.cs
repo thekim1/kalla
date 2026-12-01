@@ -50,9 +50,11 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
     /// published <c>public</c> knowledge base with a source whose latest run had remarks, the published <c>public</c> assistant on
     /// it offered to an Open WebUI client with a day of questions and cost; beside it an unpublished knowledge base, an
     /// <c>internal</c> assistant with only a draft whose instructions are longer than a tool returns, and another department's
-    /// assistant.
+    /// assistant. The published knowledge base has a second source without a run; the other department owns a knowledge base
+    /// shared with this one only.
     /// </summary>
-    private sealed record Seed(string Code, Guid Collection, Guid NewCollection, Guid Source, Guid Run, Guid Client, Guid Demo, Guid Draft, Guid Foreign, string LongPrompt);
+    private sealed record Seed(string Code, Guid Collection, Guid NewCollection, Guid Source, Guid Run, Guid Client, Guid Demo, Guid Draft, Guid Foreign, string LongPrompt,
+        Guid Shared, Guid Archive);
 
     private async Task<Seed> SeedAsync()
     {
@@ -88,12 +90,22 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         {
             CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Sidor " + code, Classification = Classification.Public, PipelineId = pipeline.Id, UpdatedAt = now,
         };
+        var archive = new Source
+        {
+            CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Arkiv " + code, Classification = Classification.Public, PipelineId = pipeline.Id, UpdatedAt = now,
+        };
+        var shared = new Collection
+        {
+            Slug = "delad-" + code.ToLowerInvariant(), Name = "Delad " + code, DepartmentId = elsewhere.Id, Classification = Classification.Internal,
+            EmbeddingProfileId = profile.Value, SharedWith = CollectionSharingLevels.Selected, ContactName = "Kontakt " + code, PublishedAt = now, UpdatedAt = now,
+        };
         var client = new Client { Name = "Open WebUI " + code, Kind = ClientKinds.OpenWebUi, ClassificationCeiling = Classification.Public, UpdatedAt = now };
         var demo = new Assistant { Slug = "demo-" + code.ToLowerInvariant(), Name = "Demo-assistent " + code, DepartmentId = department.Id, Classification = Classification.Public, UpdatedAt = now };
         var draftOnly = new Assistant { Slug = "utkast-" + code.ToLowerInvariant(), Name = "Utkast " + code, DepartmentId = department.Id, Classification = Classification.Internal, UpdatedAt = now };
         var foreign = new Assistant { Slug = "annan-" + code.ToLowerInvariant(), Name = "Annans " + code, DepartmentId = elsewhere.Id, Classification = Classification.Internal, UpdatedAt = now };
         var run = new Run { SourceId = source.Id, Classification = Classification.Public, Kind = "sync", Trigger = "manual", State = RunStates.Degraded, StartedAt = now.AddHours(-1) };
-        db.AddRange(department, elsewhere, collection, fresh, pipeline, source, client, demo, draftOnly, foreign, run);
+        db.AddRange(department, elsewhere, collection, fresh, pipeline, source, archive, shared, client, demo, draftOnly, foreign, run);
+        db.CollectionShares.Add(new CollectionShare { CollectionId = shared.Id, DepartmentId = department.Id, SharedBy = "seed", SharedAt = now });
         var yesterday = StockholmTime.DayOf(now).AddDays(-1);
         db.AssistantDailyTotals.Add(new AssistantDailyTotal
         {
@@ -123,7 +135,7 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         demo.PublishedVersionId = published.Id;
         draftOnly.DraftVersionId = draft.Id;
         await db.SaveChangesAsync(Ct);
-        return new Seed(code, collection.Id, fresh.Id, source.Id, run.Id, client.Id, demo.Id, draftOnly.Id, foreign.Id, longPrompt);
+        return new Seed(code, collection.Id, fresh.Id, source.Id, run.Id, client.Id, demo.Id, draftOnly.Id, foreign.Id, longPrompt, shared.Id, archive.Id);
     }
 
     /// <summary>A signed-in user as the OIDC mapping makes one, with a subject of its own so each refusal raises its own 6006.</summary>
@@ -179,7 +191,8 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
             visible.Select(t => t.Name).ShouldBe(ExpectedTools(role == "not-a-rag-role" ? "" : role), $"role '{role}'");
         }
 
-        (await VisibleAsync(User(RagRoles.Viewer))).Select(t => t.Name).ShouldBe(["get_assistant", "get_overview", "list_assistants"]);
+        (await VisibleAsync(User(RagRoles.Viewer))).Select(t => t.Name)
+            .ShouldBe(["get_assistant", "get_collection", "get_overview", "list_assistants", "list_collections", "list_sources"]);
     }
 
     [Fact]
@@ -190,7 +203,8 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
             foreach (var tool in AdminToolRegistry.Tools)
             {
                 var user = User(role, "1000");
-                var arguments = tool.Name == "get_assistant" ? $$"""{ "id": "{{Guid.NewGuid()}}" }""" : "{}";
+                var requiresId = tool.Parameters.TryGetProperty("required", out var required) && required.EnumerateArray().Any(r => r.ValueEquals("id"));
+                var arguments = requiresId ? $$"""{ "id": "{{Guid.NewGuid()}}" }""" : "{}";
                 var outcome = await CallAsync(user, tool.Name, arguments);
                 if (ExpectedTools(role).Contains(tool.Name))
                 {
@@ -232,6 +246,19 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         var list = await CallAsync(user, "list_assistants", $$"""{ "q": "{{seed.Code}}" }""");
         list.Result.Content.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ShouldBe([seed.Demo, seed.Draft], ignoreOrder: true);
         Refusals(user).ShouldBeEmpty();
+
+        // Knowledge bases: another department's own one and its sources are not found; one shared with the caller is read as
+        // the shared summary (Get_collection_gives_a_department_it_is_shared_with_the_shared_summary_only), its sources not.
+        var other = User(RagRoles.DepartmentAdmin, "O" + seed.Code);
+        (await CallAsync(other, "get_collection", $$"""{ "id": "{{seed.Collection}}" }""")).ShouldBe(AdminToolOutcome.NotFound);
+        (await CallAsync(other, "list_sources", $$"""{ "id": "{{seed.Collection}}" }""")).ShouldBe(AdminToolOutcome.NotFound);
+        (await CallAsync(user, "get_collection", $$"""{ "id": "{{Guid.NewGuid()}}" }""")).ShouldBe(AdminToolOutcome.NotFound);
+        (await CallAsync(user, "list_sources", $$"""{ "id": "{{seed.Shared}}" }""")).ShouldBe(AdminToolOutcome.NotFound);
+        (await CallAsync(user, "list_sources", $$"""{ "id": "{{seed.Collection}}" }""")).Succeeded.ShouldBeTrue();
+        (await CallAsync(other, "get_collection", $$"""{ "id": "{{seed.Shared}}" }""")).Succeeded.ShouldBeTrue();
+        var collections = await CallAsync(other, "list_collections", $$"""{ "view": "all", "q": "{{seed.Code}}" }""");
+        collections.Result.Content.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ShouldBe([seed.Shared]);
+        Refusals(other).ShouldBeEmpty();
     }
 
     [Fact]
@@ -276,6 +303,13 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
             ["get_assistant", "{}"],
             ["get_assistant", """{ "id": "argument-marker-3" }"""],
             ["get_assistant", """{ "id": "019a0000-0000-7000-8000-000000001000", "q": "x" }"""],
+            ["list_collections", """{ "view": "everything" }"""],
+            ["list_collections", """{ "view": "mine", "department": "argument-marker-4" }"""],
+            ["list_collections", """{ "page": 0 }"""],
+            ["get_collection", """{ "id": "argument-marker-5" }"""],
+            ["get_collection", """{ "id": "019a0000-0000-7000-8000-000000001000", "limit": 51 }"""],
+            ["list_sources", "{}"],
+            ["list_sources", """{ "id": "019a0000-0000-7000-8000-000000001000", "view": "all" }"""],
             ["get_overview", "[]"],
             ["get_overview", "null"],
         ];
@@ -395,6 +429,147 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         draft.Result.Level.ShouldBe(Classification.Internal);
     }
 
+    [Fact]
+    public async Task List_collections_holds_the_same_objects_and_figures_as_the_list_in_each_view_and_cuts_to_the_limit()
+    {
+        var seed = await SeedAsync();
+        using var client = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.Code);
+        var user = User(RagRoles.Viewer, seed.Code);
+
+        static string Row(JsonElement c) => string.Join(' ', c.GetProperty("id"), c.GetProperty("name"), c.GetProperty("slug"), c.GetProperty("shared"),
+            c.GetProperty("departmentName"), c.GetProperty("classification"), c.GetProperty("sharedWith"), c.GetProperty("contactName"), c.GetProperty("documentCount"),
+            c.GetProperty("topics"), c.GetProperty("latestEvaluation"),
+            c.GetProperty("lastRun").ValueKind == JsonValueKind.Null ? "-" : $"{c.GetProperty("lastRun").GetProperty("id")} {c.GetProperty("lastRun").GetProperty("state")}");
+        foreach (var (view, expected) in new[]
+                 {
+                     ("mine", new[] { seed.NewCollection, seed.Collection }), ("shared", new[] { seed.Shared }), ("all", new[] { seed.Shared, seed.NewCollection, seed.Collection }),
+                 })
+        {
+            var route = await client.GetFromJsonAsync<JsonElement>($"/api/collections?view={view}&q={seed.Code}&pageSize=50", Ct);
+            var outcome = await CallAsync(user, "list_collections", $$"""{ "view": "{{view}}", "q": "{{seed.Code}}", "limit": 50 }""");
+            outcome.Succeeded.ShouldBeTrue(view);
+            var tool = outcome.Result.Content;
+            tool.GetProperty("total").GetInt32().ShouldBe(route.GetProperty("total").GetInt32(), view);
+            tool.GetProperty("view").GetString().ShouldBe(view);
+            tool.GetProperty("items").EnumerateArray().Select(Row).ShouldBe(route.GetProperty("items").EnumerateArray().Select(Row), view);
+            tool.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ShouldBe(expected, view);
+            tool.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("route").GetString()).ShouldBe(expected.Select(id => $"/collections/{id:D}"), view);
+            outcome.Result.Links.Select(l => l.Route).ShouldBe(expected.Select(id => $"/collections/{id:D}"), view);
+        }
+
+        // Without view it lists the caller's own; the published one's latest run links to its page; a shared row has no run.
+        var mine = await CallAsync(user, "list_collections", $$"""{ "q": "{{seed.Code}}" }""");
+        mine.Result.Content.GetProperty("view").GetString().ShouldBe("mine");
+        var published = mine.Result.Content.GetProperty("items").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == seed.Collection);
+        (published.GetProperty("lastRun").GetProperty("id").GetGuid(), published.GetProperty("lastRun").GetProperty("route").GetString())
+            .ShouldBe((seed.Run, $"/runs/{seed.Run:D}"));
+        mine.Result.Level.ShouldBe(Classification.Internal);
+        var shared = (await CallAsync(user, "list_collections", """{ "view": "shared" }""")).Result.Content.GetProperty("items").EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == seed.Shared);
+        (shared.GetProperty("shared").GetBoolean(), shared.GetProperty("lastRun").ValueKind).ShouldBe((true, JsonValueKind.Null));
+
+        // The level is the highest of the rows returned: the last page holds only the public one.
+        var cut = await CallAsync(user, "list_collections", $$"""{ "view": "all", "q": "{{seed.Code}}", "limit": 1, "page": 3 }""");
+        cut.Result.Content.GetProperty("total").GetInt32().ShouldBe(3);
+        cut.Result.Content.GetProperty("page").GetInt32().ShouldBe(3);
+        cut.Result.Content.GetProperty("items").EnumerateArray().ShouldHaveSingleItem().GetProperty("id").GetGuid().ShouldBe(seed.Collection);
+        cut.Result.Level.ShouldBe(Classification.Public);
+    }
+
+    [Fact]
+    public async Task Get_collection_holds_the_same_fields_as_the_collection_with_the_assistants_that_link_it()
+    {
+        var seed = await SeedAsync();
+        using var client = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Editor, seed.Code);
+        var route = await client.GetFromJsonAsync<JsonElement>($"/api/collections/{seed.Collection}", Ct);
+        var outcome = await CallAsync(User(RagRoles.Editor, seed.Code), "get_collection", $$"""{ "id": "{{seed.Collection}}" }""");
+        outcome.Succeeded.ShouldBeTrue();
+        var tool = outcome.Result.Content;
+        foreach (var field in new[]
+                 {
+                     "id", "name", "slug", "shared", "departmentId", "ownerTeamId", "classification", "embeddingProfileId", "retrievalSettings", "publishedAt", "sharedWith",
+                     "sharedWithDepartmentIds", "contactName", "contactEmail", "documentCount", "updatedAt", "updatedBy", "gatewayKeyId",
+                 })
+        {
+            tool.GetProperty(field).ToString().ShouldBe(route.GetProperty(field).ToString(), field);
+        }
+
+        tool.GetProperty("route").GetString().ShouldBe($"/collections/{seed.Collection:D}");
+        tool.TryGetProperty("version", out _).ShouldBeFalse();
+        var usedBy = tool.GetProperty("usedBy");
+        usedBy.GetProperty("total").GetInt32().ShouldBe(route.GetProperty("usedBy").GetArrayLength());
+        usedBy.GetProperty("items").EnumerateArray().Select(u => $"{u.GetProperty("id")} {u.GetProperty("name")} {u.GetProperty("published")} {u.GetProperty("draft")}")
+            .ShouldBe(route.GetProperty("usedBy").EnumerateArray().Select(u => $"{u.GetProperty("id")} {u.GetProperty("name")} {u.GetProperty("published")} {u.GetProperty("draft")}"));
+        usedBy.GetProperty("items").EnumerateArray().ShouldHaveSingleItem().GetProperty("route").GetString().ShouldBe($"/assistants/{seed.Demo:D}");
+        outcome.Result.Level.ShouldBe(Classification.Public);
+        outcome.Result.Links.Select(l => l.Route).ShouldBe([$"/collections/{seed.Collection:D}", $"/assistants/{seed.Demo:D}"]);
+    }
+
+    [Fact]
+    public async Task Get_collection_gives_a_department_it_is_shared_with_the_shared_summary_only()
+    {
+        var seed = await SeedAsync();
+        using var client = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+        var route = await client.GetFromJsonAsync<JsonElement>($"/api/collections/{seed.Shared}", Ct);
+        var outcome = await CallAsync(User(RagRoles.DepartmentAdmin, seed.Code), "get_collection", $$"""{ "id": "{{seed.Shared}}" }""");
+        outcome.Succeeded.ShouldBeTrue();
+        var tool = outcome.Result.Content;
+        foreach (var field in new[]
+                 {
+                     "id", "name", "slug", "shared", "departmentId", "departmentName", "classification", "publishedAt", "sharedWith", "contactName", "contactEmail",
+                     "documentCount", "topics", "lastRun", "latestEvaluation",
+                 })
+        {
+            tool.GetProperty(field).ToString().ShouldBe(route.GetProperty(field).ToString(), field);
+        }
+
+        tool.GetProperty("shared").GetBoolean().ShouldBeTrue();
+        tool.GetProperty("contactName").GetString().ShouldBe($"Kontakt {seed.Code}");
+        // Nothing the owner sees beyond the summary: neither the route nor the tool holds the settings, the share list, the key or the users.
+        foreach (var field in new[] { "retrievalSettings", "sharedWithDepartmentIds", "embeddingProfileId", "gatewayKeyId", "usedBy", "ownerTeamId", "updatedBy" })
+        {
+            route.TryGetProperty(field, out _).ShouldBeFalse(field);
+            tool.TryGetProperty(field, out _).ShouldBeFalse(field);
+        }
+
+        outcome.Result.Level.ShouldBe(Classification.Internal);
+        outcome.Result.Links.Select(l => l.Route).ShouldBe([$"/collections/{seed.Shared:D}"]);
+
+        // The owning department reads the same knowledge base in full.
+        var owner = (await CallAsync(User(RagRoles.DepartmentAdmin, "O" + seed.Code), "get_collection", $$"""{ "id": "{{seed.Shared}}" }""")).Result.Content;
+        owner.GetProperty("shared").GetBoolean().ShouldBeFalse();
+        owner.TryGetProperty("retrievalSettings", out _).ShouldBeTrue();
+        owner.GetProperty("sharedWithDepartmentIds").GetArrayLength().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task List_sources_holds_the_same_objects_and_figures_as_the_sources_and_cuts_to_the_limit()
+    {
+        var seed = await SeedAsync();
+        using var client = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.Code);
+        var route = await client.GetFromJsonAsync<JsonElement>($"/api/collections/{seed.Collection}/sources", Ct);
+        var user = User(RagRoles.Viewer, seed.Code);
+        var outcome = await CallAsync(user, "list_sources", $$"""{ "id": "{{seed.Collection}}" }""");
+        outcome.Succeeded.ShouldBeTrue();
+        var tool = outcome.Result.Content;
+
+        static string Row(JsonElement s) => string.Join(' ', s.GetProperty("id"), s.GetProperty("name"), s.GetProperty("type"), s.GetProperty("classification"),
+            s.GetProperty("state"), s.GetProperty("documents"),
+            s.GetProperty("lastRun").ValueKind == JsonValueKind.Null ? "-" : $"{s.GetProperty("lastRun").GetProperty("id")} {s.GetProperty("lastRun").GetProperty("state")}");
+        tool.GetProperty("total").GetInt32().ShouldBe(route.GetArrayLength());
+        tool.GetProperty("items").EnumerateArray().Select(Row).ShouldBe(route.EnumerateArray().Select(Row));
+        tool.GetProperty("items").EnumerateArray().Select(s => s.GetProperty("route").GetString()).ShouldBe([$"/sources/{seed.Archive:D}", $"/sources/{seed.Source:D}"]);
+        var synced = tool.GetProperty("items").EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == seed.Source).GetProperty("lastRun");
+        (synced.GetProperty("id").GetGuid(), synced.GetProperty("route").GetString(), synced.GetProperty("state").GetString())
+            .ShouldBe((seed.Run, $"/runs/{seed.Run:D}", RunStates.Degraded));
+        outcome.Result.Level.ShouldBe(Classification.Public);
+        outcome.Result.Links.Select(l => l.Name).ShouldBe([$"Arkiv {seed.Code}", $"Sidor {seed.Code}"]);
+
+        var cut = (await CallAsync(user, "list_sources", $$"""{ "id": "{{seed.Collection}}", "limit": 1 }""")).Result.Content;
+        cut.GetProperty("total").GetInt32().ShouldBe(2);
+        cut.GetProperty("items").EnumerateArray().ShouldHaveSingleItem().GetProperty("id").GetGuid().ShouldBe(seed.Archive);
+    }
+
     private static JsonElement.ArrayEnumerator Items(JsonElement content, string list) => content.GetProperty(list).GetProperty("items").EnumerateArray();
 }
 
@@ -419,9 +594,9 @@ public sealed class AdminToolDefinitionTests
     private static Task<AdminToolResult> Marked(AdminToolCall call, CancellationToken ct) => throw new InvalidOperationException("Never called.");
 
     [Fact]
-    public void The_registry_holds_the_first_three_tools_on_their_marked_methods()
+    public void The_registry_holds_its_tools_on_their_marked_methods()
     {
-        AdminToolRegistry.Tools.Select(t => t.Name).ShouldBe(["get_overview", "list_assistants", "get_assistant"]);
+        AdminToolRegistry.Tools.Select(t => t.Name).ShouldBe(["get_overview", "list_assistants", "get_assistant", "list_collections", "get_collection", "list_sources"]);
         foreach (var tool in AdminToolRegistry.Tools)
         {
             tool.Method.GetCustomAttributes(typeof(AdminToolAttribute), inherit: false).ShouldHaveSingleItem(tool.Name);
