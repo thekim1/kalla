@@ -43,7 +43,7 @@ public static class AdminToolErrors
     /// <summary>A name the caller may not call, or no tool of that name; 6006 was raised and nothing ran.</summary>
     public const string Denied = "denied";
 
-    /// <summary>The arguments don't match the tool's schema; nothing ran.</summary>
+    /// <summary>The arguments don't match the tool's schema (nothing ran), or the route's query refuses them as its 400.</summary>
     public const string InvalidArguments = "invalid_arguments";
 
     /// <summary>The object doesn't exist or is outside the caller's departments, as its route's 404.</summary>
@@ -173,6 +173,9 @@ public sealed class AdminToolCall(HttpContext http, AdminContext admin, JsonElem
     /// <summary>A required <c>format: uuid</c> argument.</summary>
     public Guid Id(string name) => Guid.Parse(Arguments.GetProperty(name).GetString()!, CultureInfo.InvariantCulture);
 
+    /// <summary>An optional <c>format: date</c> argument (RFC 3339 <c>full-date</c>, <c>yyyy-MM-dd</c>).</summary>
+    public DateOnly? Date(string name) => Text(name) is { } date ? DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+
     /// <summary><paramref name="value"/> as the routes write it (the admin API's JSON options).</summary>
     public JsonElement Content<T>(T value) => JsonSerializer.SerializeToElement(value, json);
 }
@@ -210,7 +213,8 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AccessDeni
     /// <summary>
     /// Runs the tool <paramref name="name"/> for <paramref name="http"/>'s user: <see cref="AdminToolOutcome.Denied"/> (and 6006)
     /// when it is not among the user's visible tools, <see cref="AdminToolOutcome.InvalidArguments"/> when
-    /// <paramref name="arguments"/> fail its schema (missing arguments count as <c>{}</c>), <see cref="AdminToolOutcome.NotFound"/>
+    /// <paramref name="arguments"/> fail its schema (missing arguments count as <c>{}</c>) or the route's query refuses them with
+    /// its 400, <see cref="AdminToolOutcome.NotFound"/>
     /// when the object is outside the user's scope, else the tool's result. The handler's <see cref="AdminContext"/> and services
     /// come from <paramref name="services"/> (a scope of the caller's request), else from the request's own.
     /// </summary>
@@ -239,6 +243,12 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AccessDeni
         catch (ApiFaultException e) when (e.Status == StatusCodes.Status404NotFound)
         {
             return AdminToolOutcome.NotFound;
+        }
+        catch (ApiFaultException e) when (e.Status == StatusCodes.Status400BadRequest)
+        {
+            // What the schema cannot say and the route's query refuses with its 400: a period that ends before it starts or is
+            // too long, an unknown keyset cursor.
+            return AdminToolOutcome.InvalidArguments;
         }
     }
 

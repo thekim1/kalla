@@ -91,6 +91,48 @@ public sealed partial class AdminToolRegistry
             }
             """,
             ListSourcesAsync),
+        AdminTool.Of("list_runs",
+            "The runs of one of the user's sources, newest first: kind, trigger, state, the counts of documents added, updated, unchanged, deleted and failed, cost, start and end, and the live progress of a running run. At most `limit` runs; `next` is the `after` value of the next page, null at the end.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The source's id." },
+                "after": { "type": "string", "format": "uuid", "description": "The `next` value of the previous page: the runs after that run." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            ListRunsAsync),
+        AdminTool.Of("get_run",
+            "One run of the user's sources by id: its state and counts, its source and knowledge base, whether it can be continued, and its crawl report (traversal and completeness, removal checks, failures by reason, politeness, rendering) as JSON text, cut at 8,000 characters.",
+            """
+            {
+              "type": "object",
+              "properties": { "id": { "type": "string", "format": "uuid", "description": "The run's id." } },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            GetRunAsync),
+        AdminTool.Of("get_content_gaps",
+            "An assistant's content-gap report for a period: its questions, how many ended not found or were answered from general knowledge, and per nearest document (the first search hit, or no hit) those two counts, most first. At most `limit` documents with their total. The period is `from` to `to`, inclusive dates in Europe/Stockholm, the last 30 days by default and at most 400 days.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The assistant's id." },
+                "from": { "type": "string", "format": "date", "description": "The first day, as yyyy-MM-dd (when left out, the period is the 30 days up to `to`)." },
+                "to": { "type": "string", "format": "date", "description": "The last day, as yyyy-MM-dd (today when left out)." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            GetContentGapsAsync),
     ];
 
     [AdminTool(AdminPolicies.Read, "GetOverview")]
