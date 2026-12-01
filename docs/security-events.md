@@ -50,8 +50,8 @@ feature that is not built yet, so a SIEM rule can be written for it now.
 | 5011 | `rag.gateway.delegation_missing` | Warning | api, admin, worker | A `2xx` or `304` answer to a call made as an assigned gateway key lacks the `x-fors-on-behalf-of` echo of the key id sent, or echoes another, while `Gateway:RequireDelegationEcho` is on; the call was aborted before use | `Step`, `AssistantId` or `CollectionId`, `GatewayKeyId`, `GatewayRequestId` | emitted |
 | 5012 | `rag.tool.definition_changed` | Warning | api, admin | A tool's definition changed, was removed or added since it was pinned, or the server's instructions changed (`Kind` `changed`, `removed`, `added`, `instructions-changed`); once per tool and observed hash, by the process whose connection saw it | `ToolServerId`, `ToolId`, `ToolName`, `Kind`, `PinnedHash`, `ObservedHash` | emitted |
 | 5013 | `rag.tool.upstream_refused` | Warning | api, admin | A tool server refused our credential, or the hub could not get a token for it (`Reason` `unauthorized`, `forbidden`, `token_failed`, `credential_unavailable`, `tls`); once a minute per server and reason | `ToolServerId`, `Reason`, `Status`, `Count` | emitted |
-| 5014 | `rag.content.tag_neutralised` | Information | api, admin | Reserved tags neutralised in untrusted text | `SourceKind`, `ResourceId`, `Count` | not emitted yet |
-| 5015 | `rag.tool.result_refused` | Warning | api, admin | A tool result refused (`too_large`, `level_refused`, `protocol_error`) | `ToolServerId`, `ToolId`, `Reason`, `ResultBytes`, `ResultLevel`, `EffectiveLevel` | not emitted yet |
+| 5014 | `rag.content.tag_neutralised` | Information | api, admin | Reserved tags neutralised in untrusted text (`SourceKind` `source`, `tool_result`, `tool_description`, `skill_description`); once a minute per kind and resource, `Count` the tags neutralised in that minute. The tool hub emits `tool_result` with the tool's id | `SourceKind`, `ResourceId`, `Count` | emitted (`tool_result`) |
+| 5015 | `rag.tool.result_refused` | Warning | api, admin | A tool result refused: `too_large` (the response passed the server's `MaxResponseBytes` and was aborted), `level_refused` (the server's result level is above the run's effective level; no request sent), `protocol_error` (malformed JSON-RPC or unexpected content); every refusal | `ToolServerId`, `ToolId`, `Reason`, `ResultBytes`, `ResultLevel`, `EffectiveLevel` | emitted |
 | 5101 | `rag.egress.blocked` | Warning | worker | A fetch to a blocked or private address was refused; at most once a minute per (source, reason) | `Reason` (`private_address`, `embedded_address`, `scheme`, `port`, `userinfo`, `blocked_host`, `redirect_downgrade`), `AddressClass` (`loopback`, `rfc1918`, `link_local`, `cgnat`, `ula`, `multicast`, `reserved`), `Purpose`, `SourceId`, `RunId`, `Classification`, `HostHash` (HMAC of the host under `Security:CrawlKeyPepper`), `Host` (`public` sources only), `Count` | emitted |
 | 5102 | `rag.malware.detected` | Warning | worker | ClamAV found malware in a fetched or uploaded file; the file is quarantined | `Signature`, `Sha256`, `Origin` (`upload`/`crawl`), `SourceId`, `RunId`, `DocumentId` (if any), `Classification` | emitted |
 | 5103 | `rag.pii.flagged` | Warning | worker | A document became flagged for personal data | `DocumentId`, `ChunkSetId`, `Classification`, `Types`, `Counts` (numbers only), `SourceId`, `RunId`, `Reflag` | emitted |
@@ -86,9 +86,13 @@ feature that is not built yet, so a SIEM rule can be written for it now.
   `wrong_tenant`, `guest_refused`, `session_expired`, `unknown_test`. `open-webui`: `passed`, `client_refused` (the
   token endpoint answered `invalid_client` or 401), or, passed without confirming the client, `client_unverified`,
   `token_endpoint_unreachable`, `tls`, `redirected`, `insecure_endpoint`.
-- **5002:** the access-policy reasons (identity design §4.3), `conversation_not_owned`, and, once tools are built, the tool reasons
-  (`tool_not_allowed`, `tool_grant_missing`, `tool_clearance`, `tool_unapproved`, `tool_drifted`, `tool_write_disabled`,
-  `client_tool_policy`, `skill_audience`).
+- **5002:** the access-policy reasons (identity design §4.3), `conversation_not_owned`, and the tool hub's reasons for a
+  refused call (`Action` `tool.call`, `ResourceType` `tool`, `ResourceId` the tool's id): `tool_not_allowed` (not in the
+  run's tools: not linked, its skill not active, or not usable), `tool_grant_missing` (no grant for the assistant's
+  department), `tool_clearance` (the server's clearance or result level below the run's level), `tool_unapproved`
+  (the pinned definition lacks its approvals), `tool_drifted` (a definition other than the pinned one, or the tool held
+  back after unexpected drift), `tool_write_disabled` (a `write` tool, refused in P2), `client_tool_policy` (the client's
+  `ToolPolicy` is `none`); and, from the skill saves, `skill_audience`.
 
 Gateway counterparts: our 5001 with `wrong_tenant`/`guest_refused` is the gateway's 2008 (admin) or 3003 (Data API);
 6001–6007 follow the gateway's 2001–2006.

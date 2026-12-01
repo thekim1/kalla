@@ -93,6 +93,9 @@ public sealed class FakeMcpServer : IAsyncDisposable
     /// <summary>With <see cref="FakeMcpMode.Slow"/>: how long a call waits.</summary>
     public TimeSpan SlowDelay { get; set; } = TimeSpan.FromSeconds(35);
 
+    /// <summary>When set, the text <c>calculate_fee</c> answers with instead of its fee (marker and injection tests).</summary>
+    public string? CallResultText { get; set; }
+
     /// <summary>With <see cref="FakeMcpMode.Redirect"/>: where requests are sent.</summary>
     public Uri RedirectTo { get; set; } = new("http://127.0.0.1:9/mcp");
 
@@ -213,7 +216,7 @@ public sealed class FakeMcpServer : IAsyncDisposable
             ListFeeTypes => new CallToolResult { Content = [new TextContentBlock { Text = "bygglov, startbesked" }] },
             CalculateFee => new CallToolResult
             {
-                Content = [new TextContentBlock { Text = "Avgift: 9 800 kr" }],
+                Content = [new TextContentBlock { Text = CallResultText ?? "Avgift: 9 800 kr" }],
                 StructuredContent = JsonSerializer.SerializeToElement(new { fee = 9800, currency = "SEK", sample_data = true }),
             },
             _ => new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = $"Okänt verktyg: {name}" }] },
