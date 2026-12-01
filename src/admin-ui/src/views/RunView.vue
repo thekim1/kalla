@@ -18,6 +18,8 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import { useKeysetList } from '@/composables/useKeysetList'
 import { usePoll } from '@/composables/usePoll'
+import { usePageObjectName } from '@/composables/useAssistantContext'
+import { usePageWide } from '@/composables/usePageWide'
 import { reportDifferences } from '@/platform/politeness'
 import { useLoadable } from '@/stores/loadable'
 import { formatDateTime, formatNumber, quietZero } from '@/utils/format'
@@ -47,6 +49,9 @@ const columns: Column[] = [
   { key: 'reason', label: RUN_PAGE.reason },
 ]
 const summary = computed(() => run.data.value?.run)
+/** The five counts in a row from 768 px of room (the viewport less a docked admin assistant panel), two by two below. */
+const countsInRow = usePageWide(768)
+usePageObjectName('run', () => props.id, () => (summary.value ? `${RUN_PAGE.title} ${formatDateTime(summary.value.startedAt)}` : null))
 // The breadcrumb (admin design §5.12): the knowledge bases, then the run's source by name once it has loaded.
 const sourceName = ref<string | null>(null)
 const crumbs = computed(() => [
@@ -136,7 +141,7 @@ onMounted(load)
         <p v-if="summary.progress?.seedsFailed" class="mt-2 text-warn">{{ RUN_PROGRESS.seedsFailed(summary.progress.seedsFailed, summary.progress.seeds ?? 0) }}</p>
         <p class="mt-2 text-small text-fg-2">{{ RUN_PROGRESS.refreshing }}</p>
       </UiCard>
-      <div class="mb-6 grid grid-cols-5 gap-3 max-md:grid-cols-2" data-test="counts">
+      <div class="mb-6 grid gap-3" :class="countsInRow ? 'grid-cols-5' : 'grid-cols-2'" data-test="counts">
         <MetricTile :label="RUN_PAGE.added" :value="formatNumber(summary.added)" />
         <MetricTile :label="RUN_PAGE.updated" :value="formatNumber(summary.updated)" />
         <MetricTile :label="RUN_PAGE.unchanged" :value="formatNumber(summary.unchanged)" />
