@@ -11,7 +11,7 @@
     plans/roadmap.md                      releases, the test chatbot (T0–T6), the pilot (0–8), waves, later themes, P3,
                                           waiting on people
     plans/work/stream-a.md, stream-b.md   the open queue items: [x] or [ ], Waits on, Read
-    plans/work/main.md                    M-4
+    plans/work/main.md                    M-4, M-23 to M-25
     plans/archive/work/to-v*.md           the finished items of each release
     CHANGELOG.md, changes/                release dates; merged work that is not released yet
     plans/decisions.md, postponed-decisions.md   what a name or a code (G1, U1, W2 …) means
@@ -268,10 +268,8 @@ details.shipped>summary{cursor:pointer;padding:8px 0;font-size:.9rem;color:var(-
 .mstrip svg{width:12px;height:12px}
 .node.st-held{border-style:dashed}
 .layer .via{display:block;height:12px}
-.node.w4{border-left:4px solid var(--accent)}
 .gkey{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px;font-size:.84rem;color:var(--muted)}
 .gkey i{display:inline-block;width:26px;border-top:1.5px solid var(--g-blocked);vertical-align:middle;margin-right:6px}
-.gkey i.w{width:0;height:13px;border-top:0;border-left:4px solid var(--accent)}
 
 /* people */
 .people{margin-top:22px;columns:2 380px;column-gap:40px}
@@ -456,9 +454,9 @@ dialog::backdrop{background:rgba(10,20,18,.5)}
 
   <section id="order" aria-labelledby="h-order">
     <h2 id="h-order">The order of work</h2>
-    <p>What blocks what among the items of wave 3 and wave 4, read from each item's <em>Waits on</em> line. The first column can start now; every other item sits one step to the right of the last open item it waits on. Merged items are named above each graph and no longer drawn.</p>
+    <p>What blocks what among the items of waves 3 to 6, read from each item's <em>Waits on</em> line. The first column can start now; every other item sits one step to the right of the last open item it waits on. Merged items are named above each graph and no longer drawn.</p>
     <div class="legend" id="legend2" aria-label="Stages"></div>
-    <div class="gkey"><span><i></i>an arrow runs from an item to the one that waits on it</span><span><i class="w"></i>wave 4, the admin assistant</span></div>
+    <div class="gkey"><span><i></i>an arrow runs from an item to the one that waits on it</span></div>
     <div id="graphs"></div>
   </section>
 
@@ -491,15 +489,20 @@ dialog::backdrop{background:rgba(10,20,18,.5)}
 /* ============================== DATA: edit here ============================== */
 const DATA = {
  "meta": {
-  "generated": "2026-12-01",
-  "commit": "ae4c4b56",
+  "generated": "2026-12-02",
+  "commit": "be0adb70",
   "branch": "origin/main",
   "repo": "https://github.com/thekim1/kalla",
   "extra": [
    {
-    "pr": 1192,
-    "what": "B-95 shown as in progress (the pull request is open)",
-    "ref": "GitHub, open pull requests on 2026-12-01"
+    "pr": 1223,
+    "what": "B-90 shown as in progress (the pull request is open)",
+    "ref": "GitHub, open pull requests on 2026-12-02"
+   },
+   {
+    "pr": 1228,
+    "what": "B-97 shown as in progress (the pull request is open)",
+    "ref": "GitHub, open pull requests on 2026-12-02"
    }
   ],
   "sources": [
@@ -531,7 +534,8 @@ const DATA = {
   {"id": "admin", "name": "Admin UI", "sub": "pages, layout, topics, deletes"},
   {"id": "gateway", "name": "Fors integration and cost", "sub": "keys, budgets, cost attribution"},
   {"id": "tools", "name": "Tools and MCP", "sub": "skills, the tool hub, the agent loop, /mcp"},
-  {"id": "assistant", "name": "Admin assistant", "sub": "a read-only chat assistant in the admin UI"},
+  {"id": "assistant", "name": "Admin assistant", "sub": "a chat assistant in the admin UI: reads, then writes the user confirms"},
+  {"id": "handbook", "name": "Handbook", "sub": "the admin UI's documentation: Help, the website, search_handbook"},
   {"id": "deploy", "name": "Deployment and operations", "sub": "Compose, Portainer, Kubernetes, CI, upgrades"},
   {"id": "live", "name": "Go-live checks", "sub": "the live block's queue items"}
  ],
@@ -559,7 +563,9 @@ const DATA = {
   {"id": "w2", "name": "Wave 2", "title": "Assistants, the rest", "picked": "2026-11-22", "v": "0.12.0"},
   {"id": "w3t", "name": "Wave 3", "title": "Tools and MCP", "picked": "2026-11-26", "by": "Stream b builds it; the deployment side (A-56) is stream a's."},
   {"id": "w3i", "name": "Wave 3", "title": "Ingestion breadth", "picked": "2026-11-26", "by": "Stream a builds it; the schema and the admin side (B-100 to B-104) are stream b's."},
-  {"id": "w4", "name": "Wave 4", "title": "The admin assistant, phase 1", "picked": "2026-12-01", "by": "Decided, queued and picked on 2026-12-01; not started. Wave 3's open items come first by the queue rule."}
+  {"id": "w4", "name": "Wave 4", "title": "The admin assistant, phase 1", "picked": "2026-12-01", "by": "Stream b built the assistant (B-108 to B-111), stream a its Settings section and docs (A-57, A-58); all merged, not released."},
+  {"id": "w5", "name": "Wave 5", "title": "Writes through the admin assistant", "picked": "2026-12-02", "by": "Stream b builds the protocol, the tools and the card (B-113 to B-115); A-59 is stream a's; M-23 (real models) is the main session's. Shipped off."},
+  {"id": "w6", "name": "Wave 6", "title": "The handbook", "picked": "2026-12-02", "by": "Stream a writes the handbook (A-60 to A-62); stream b builds the knowledge base, the tool and Help (B-116 to B-118); M-24 and M-25 are the main session's."}
  ],
  "releases": [
   {"v": "0.1.0", "date": "2026-10-31", "text": "P0 foundation: repo, AppHost, schema, Postgres image with pgBackRest, Keycloak, FakeGateway, parser contract, CI; deploys from a digest-pinned bundle, restore drilled locally (archive/p0/)", "name": "P0 foundation"},
@@ -789,7 +795,7 @@ const DATA = {
  },
  "calls": [
   {"what": "W1: the relation to chat.umea.se", "who": ["user", "po"], "blocks": "Go-live", "critical": true},
-  {"what": "The DPIA (G1), with Open WebUI's chat copy (W2) inside it", "who": ["user", "dpo"], "blocks": "Go-live; pilot step 6; the test group's use before T5 is an open question; the admin assistant's Eu ceiling", "critical": true},
+  {"what": "The DPIA (G1), with Open WebUI's chat copy (W2) inside it", "who": ["user", "dpo"], "blocks": "Go-live; pilot step 6; the test group's use before T5 is an open question; the admin assistant's Eu ceiling, and its writes in a real deployment (off until the user has asked the data protection officer)", "critical": true},
   {"what": "U1: the crawler about page's URL, owner and contact", "who": ["web", "user"], "blocks": "Pilot step 2 (the umea.se crawl in full)", "critical": true},
   {"what": "DoIT's files for the test chatbot", "who": ["doit"], "blocks": "T3, and with it T4 to T6", "critical": true},
   {"what": "The gold set and its reviewers", "who": ["doit", "user"], "blocks": "Pilot step 3 (the gate's measurements)", "critical": true},
@@ -806,7 +812,7 @@ const DATA = {
   {"what": "Product calls: #333 finding 1, the architecture plan's items 1, 2, 4 to 7, the W3 grant step, a Git/Markdown connector", "who": ["user"], "blocks": "Nothing in P1b"},
   {"what": "Paths under one host name (example.se/rag): not built", "who": ["user"], "blocks": "Nothing; only if an organisation gets exactly one name"},
   {"what": "Fewer hand steps after an install, proposed to the gateway (thekim1/fors#108, #109)", "who": ["user", "fors"], "blocks": "Nothing"},
-  {"what": "Picking the next wave and the order of the later themes", "who": ["user"], "blocks": "The wave after wave 4"},
+  {"what": "Picking the next wave and the order of the later themes", "who": ["user"], "blocks": "The wave after wave 6"},
   {"what": "Releasing the renderer's asset cache (A-55) after a measurement", "who": ["user"], "blocks": "A-55"},
   {"what": "Gateway release 2 (member groups from claims)", "who": ["fors"], "blocks": "A second department or a group audience"},
   {"what": "A tenant and its admin", "who": ["tenant"], "blocks": "Entra ID; SharePoint"},
@@ -817,7 +823,10 @@ const DATA = {
   "Wave 2's status line in the roadmap (2026-11-26) still says its items are unreleased; the Done table and the changelog put them in v0.12.0 (2026-11-28). The page follows the release.",
   "The roadmap's Meanwhile section still calls wave 1 \"the code work\", and its test-chatbot paragraph says the VM is on v0.5.0 \"today\"; both are older than the releases listed above them. The page shows the tables' statuses.",
   "The archive file to-v0.8.0.md dates v0.8.0 to 2026-11-18; the changelog, the roadmap and the tag say 2026-11-19, which the page uses.",
-  "The queues hold no Taken line on an open item. \"In progress\" is shown only for B-95, because its pull request #1192 is open on GitHub; anything else being worked on without a pull request shows as queued.",
+  "The queues hold no Taken line on an open item. \"In progress\" is shown only for B-90 and B-97, because their pull requests #1223 and #1228 are open on GitHub; anything else being worked on without a pull request shows as queued.",
+  "B-95 is still unticked in stream-b.md, but its pull request #1192 is merged and changes/b-B-95-platform-mcp-server.md notes it; the page shows it as merged.",
+  "B-109 waits on B-90 and B-92 in the queue and is merged while both are open: it was built on the shared tool-calling parts of #1203 (#1211), as its Waits on line allows. The roadmap has no status line for wave 4; the page follows the queues' ticks.",
+  "The roadmap's Waiting on people table still lists #511, splitting the worker into libraries, as stream b's call; A-44 did it (merged). The page leaves that row out.",
   "The ids A-36, A-37, A-38, B-47 and B-48 were each used for two different items (one archived up to v0.5.0, one in v0.9.0). The page lists the v0.9.0 ones by id and the older ones under their feature.",
   "The live checks of B-42 to B-46, A-34 and A-35 are described in the queue against \"the interim gateway on v0.10.1 (not deployed yet)\", while the roadmap marks T0 done and lists these checks under T6. The page shows them as waiting on the user's team.",
   "Releases before v0.9.0 are shown as the features the roadmap's Done table names, not as their 100 or so archived queue items; review-fix lists are left out."
@@ -854,14 +863,14 @@ const DATA = {
   {"id": "B-87", "t": "Skills in the admin API: draft, validate, publish, serve, roll back, share", "area": "tools", "stream": "b", "wave": "w3t", "s": "Skills in the admin API", "done": true, "pr": [1188], "waits": ["B-86"], "waitsText": "B-86.", "design": "tools §3; tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions \"Skills\"", "src": "plans/work/stream-b.md"},
   {"id": "B-88", "t": "Skills on assistants and in the RAG path", "area": "tools", "stream": "b", "wave": "w3t", "s": "Skills on assistants, RAG path", "done": true, "pr": [1196], "waits": ["B-87"], "waitsText": "B-87.", "design": "tools §3.9, §5.1 layer 3; tools §3.5, §3.8 (Trust), §3.9; chat §6.3, §7.3; admin V4, V12; data-model §2.1 (AssistantVersions)", "src": "plans/work/stream-b.md"},
   {"id": "B-89", "t": "The tool hub, part 1: MCP client, credentials, verify on connect", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool hub 1: MCP client, credentials", "done": true, "pr": [1195], "waits": ["B-84", "B-85", "B-86"], "waitsText": "B-84 (the SDK version), B-85, B-86.", "design": "Kalla.Tools, tools §4.1–§4.4, §4.6; tools §2.1–§2.3, §4.1–§4.4, §4.6, §11.2; identity §11.1, §11.2, §12.2; repo-and-deployment §1, §3; to-verify #87, #186", "src": "plans/work/stream-b.md"},
-  {"id": "B-90", "t": "The tool hub, part 2: execution, results, limits, audit", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool hub 2: execution, limits, audit", "waits": ["B-89"], "waitsText": "B-89.", "design": "tools §4.7–§4.11, §9; tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10", "src": "plans/work/stream-b.md"},
+  {"id": "B-90", "t": "The tool hub, part 2: execution, results, limits, audit", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool hub 2: execution, limits, audit", "waits": ["B-89"], "waitsText": "B-89.", "design": "tools §4.7–§4.11, §9; tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10", "src": "plans/work/stream-b.md", "openPr": 1223, "note": "Pull request #1223 is open (GitHub, 2026-12-02); the queue itself carries no Taken line."},
   {"id": "B-91", "t": "Tool servers in the admin API: register, discover, approve, grant, drift", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool servers in the admin API", "waits": ["B-89", "B-105"], "waitsText": "B-89, B-105.", "design": "tools §4.4, §4.5; tools §4.4, §4.5, §5.3–§5.5, §9.2; admin §3, §4.5, V5, V6, V13, V14, V19, V22", "src": "plans/work/stream-b.md"},
   {"id": "B-92", "t": "The agent loop, part 1: steps, built-ins, limits", "area": "tools", "stream": "b", "wave": "w3t", "s": "Agent loop 1: steps, built-ins, limits", "waits": ["B-85", "B-105"], "waitsText": "B-85, B-105.", "design": "tools §6.1–§6.6, §6.8–§6.10; tools §6.1–§6.6, §6.8–§6.10, §11.1, §11.2; chat §4.1, §6.3, §7.2, §8, §9", "src": "plans/work/stream-b.md"},
   {"id": "B-93", "t": "kalla-mcp-kommun with the mock fee calculator", "area": "tools", "stream": "b", "wave": "w3t", "s": "kalla-mcp-kommun, mock fee calculator", "done": true, "pr": [1164], "waits": ["B-84"], "waitsText": "B-84 (the SDK version); B-89 for the realm rows (the contract tests can start against a local key).", "design": "tools §8.1, §8.5; tools §8.1, §8.3–§8.5; identity §7.1, §11.1; repo-and-deployment §1, §3; postponed O2", "src": "plans/work/stream-b.md"},
   {"id": "B-94", "t": "The agent loop, part 2: server tools and skills in a turn", "area": "tools", "stream": "b", "wave": "w3t", "s": "Agent loop 2: server tools and skills", "waits": ["B-90", "B-91", "B-92"], "waitsText": "B-90, B-91, B-92.", "design": "tools §3.8, §3.9, §6.3, §6.7, §6.11; tools §3.8, §3.9, §6, §11.2, §11.3; chat §9, §12; admin §4.9; to-verify #52", "src": "plans/work/stream-b.md"},
-  {"id": "B-95", "t": "The platform MCP server /mcp with search_knowledge", "area": "tools", "stream": "b", "wave": "w3t", "s": "Platform MCP server /mcp", "waits": ["B-84"], "waitsText": "B-84.", "design": "tools §7; tools §7; knowledge §14; identity §7, §8, §11.1, §11.2; repo-and-deployment §3; to-verify #187, #54", "src": "plans/work/stream-b.md", "openPr": 1192, "note": "Pull request #1192 is open (GitHub, 2026-12-01); the queue itself carries no Taken line."},
+  {"id": "B-95", "t": "The platform MCP server /mcp with search_knowledge", "area": "tools", "stream": "b", "wave": "w3t", "s": "Platform MCP server /mcp", "waits": ["B-84"], "waitsText": "B-84.", "design": "tools §7; tools §7; knowledge §14; identity §7, §8, §11.1, §11.2; repo-and-deployment §3; to-verify #187, #54", "src": "plans/work/stream-b.md; changes/b-B-95-platform-mcp-server.md", "done": true, "pr": [1192], "note": "Merged with #1192 and noted in changes/; the queue's heading is still unticked."},
   {"id": "B-96", "t": "The skill gate", "area": "tools", "stream": "b", "wave": "w3t", "s": "The skill gate", "waits": ["B-87", "B-94"], "waitsText": "B-87, B-94.", "design": "tools §3.7; tools §3.7; processing §13.4; admin §7.2, V18", "src": "plans/work/stream-b.md"},
-  {"id": "B-97", "t": "The admin UI: Skills, and skills on the assistant page", "area": "tools", "stream": "b", "wave": "w3t", "s": "Admin UI: Skills", "waits": ["B-87", "B-88"], "waitsText": "B-87, B-88 (B-96 for the report, B-92 for the limits; the page ships without them and gains them).", "design": "tools §3.5–§3.7; admin §5.3, §5.5.4, §5.12; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md", "note": "The page ships without B-96's report and B-92's limits and gains them later (its Waits on line)."},
+  {"id": "B-97", "t": "The admin UI: Skills, and skills on the assistant page", "area": "tools", "stream": "b", "wave": "w3t", "s": "Admin UI: Skills", "waits": ["B-87", "B-88"], "waitsText": "B-87, B-88 (B-96 for the report, B-92 for the limits; the page ships without them and gains them).", "design": "tools §3.5–§3.7; admin §5.3, §5.5.4, §5.12; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md", "openPr": 1228, "note": "The page ships without B-96's report and B-92's limits and gains them later (its Waits on line). Pull request #1228 is open (GitHub, 2026-12-02)."},
   {"id": "B-98", "t": "The admin UI: tool servers, approvals, grants, drift, and Home's attention items", "area": "tools", "stream": "b", "wave": "w3t", "s": "Admin UI: tool servers, approvals", "waits": ["B-91", "B-105"], "waitsText": "B-91, B-105.", "design": "tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12", "src": "plans/work/stream-b.md"},
   {"id": "B-99", "t": "The MCP server template kalla-mcp-server", "area": "tools", "stream": "b", "wave": "w3t", "s": "MCP server template", "done": true, "pr": [1197], "waits": ["B-93"], "waitsText": "B-93.", "design": "tools §8.1; tools §8.1, §8.2, §8.4; repo-and-deployment §1", "src": "plans/work/stream-b.md"},
   {"id": "B-100", "t": "The shared crawl frontier's claims table", "area": "ingestion", "stream": "b", "wave": "w3i", "s": "Crawl claims table", "done": true, "waitsText": "nothing.", "design": "for A-50; connectors §6.0, §6.1, §6.2 (Removal checks); data-model §1.2, §2.2 (CrawlFrontier, CrawlClaims)", "src": "plans/work/stream-b.md"},
@@ -877,16 +886,30 @@ const DATA = {
   {"id": "B-L2", "t": "Gold set in, thresholds out", "area": "live", "stream": "b", "waits": ["A-L4"], "waitsText": "the gold set (user + DoIT); A-L4.", "people": ["user", "doit"], "design": "processing §13.4; knowledge §7", "src": "plans/work/stream-b.md"},
   {"id": "B-L3", "t": "Freshness and index checks on the pilot collection", "area": "live", "stream": "b", "waits": ["B-L2"], "waitsText": "B-L2.", "design": "knowledge §6.4, §6.5", "src": "plans/work/stream-b.md"},
   {"id": "B-L5", "t": "Feedback import live", "area": "live", "stream": "b", "waitsText": "the shared Keycloak with the feedback service account.", "people": ["user"], "design": "chat §13.3, §14.2", "src": "plans/work/stream-b.md"},
-  {"id": "B-105", "t": "Direct tool links on assistants", "area": "tools", "stream": "b", "wave": "w3t", "s": "Direct tool links on assistants", "waits": ["B-85", "B-86"], "waitsText": "B-85, B-86.", "design": "tools §5.1, §5.4; data-model AssistantVersions; tools §5.1, §5.2, §5.4, §6.1; data-model §2.1 (AssistantVersions, Mode); admin §4.5 (draft), V12–V14", "src": "plans/work/stream-b.md"},
-  {"id": "B-106", "t": "The trifecta's free-text rule fails closed", "area": "tools", "stream": "b", "wave": "w3t", "s": "Trifecta free-text rule fails closed", "waitsText": "nothing.", "design": "tools §5.4; tools §5.4, §11.1", "src": "plans/work/stream-b.md"},
-  {"id": "B-107", "t": "Kalla.Mcp.Hosting and Kalla.Mcp.Testing out of kalla-mcp-kommun", "area": "tools", "stream": "b", "wave": "w3t", "s": "Kalla.Mcp.Hosting and .Testing", "waitsText": "nothing (B-93 and B-99 are in).", "design": "tools §8.1; tools §8.1, §5.4; postponed O2", "src": "plans/work/stream-b.md"},
-  {"id": "B-108", "t": "The admin tool registry, its policy and the first three tools", "area": "assistant", "stream": "b", "wave": "w4", "s": "Admin tool registry, first three tools", "waitsText": "nothing (B-84 is done).", "design": "admin §18.3, §18.4; admin §3.1, §3.2, §3.4, §18.1, §18.3, §18.4, §18.10; Decisions \"Admin assistant\"", "src": "plans/work/stream-b.md"},
-  {"id": "B-109", "t": "The admin assistant's loop, routes, settings and conversation row", "area": "assistant", "stream": "b", "wave": "w4", "s": "Assistant loop, routes, settings", "waits": ["B-108", "B-92", "B-90"], "waitsText": "B-108; B-92 (tool calling in GatewayChatClient, ToolCallStreamParser, the scripted tool modes) and B-90 (ResultNormaliser, the neutraliser), with the seams of #1203. If #1203's seams were not built there, cutting them is this item's first commit, in a pull request of its own.", "design": "admin §18.2, §18.5–§18.8; admin §2.3, §4.2, §4.6 (V30, V32), §18.2, §18.5–§18.8, §18.10; tools §4.8, §6.4–§6.6, §6.10, §17; data-model §1.2, §2.1, §8; chat §8.1; cost-attribution §4.1; Decisions \"Admin assistant\", \"Tools and MCP\", \"Deployment values across releases\"; to-verify #190, #191", "src": "plans/work/stream-b.md"},
-  {"id": "B-110", "t": "The other nine admin tools", "area": "assistant", "stream": "b", "wave": "w4", "s": "The other nine admin tools", "waits": ["B-108"], "waitsText": "B-108.", "design": "admin §18.4; admin §3.2, §8.6, §8.7, §18.3, §18.4, §18.10", "src": "plans/work/stream-b.md"},
-  {"id": "B-111", "t": "The assistant panel in the admin UI", "area": "assistant", "stream": "b", "wave": "w4", "s": "Assistant panel in the admin UI", "waits": ["B-109"], "waitsText": "B-109.", "design": "admin §18.9; admin §2.3, §5.2, §5.12, §10.1, §18.2, §18.9, §18.10; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md"},
-  {"id": "A-57", "t": "The Settings page's Admin assistant section", "area": "assistant", "stream": "a", "wave": "w4", "s": "Settings: Admin assistant section", "waits": ["B-109"], "waitsText": "B-109 (the settings route).", "design": "admin §18.9, §5.10; admin §4.6 (V30, V32), §5.10, §5.12, §18.6, §18.9; Decisions \"Admin assistant\", \"Model pickers show what the key may use\", \"Admin UI in English\"", "src": "plans/work/stream-a.md"},
-  {"id": "A-58", "t": "The admin assistant in the docs", "area": "assistant", "stream": "a", "wave": "w4", "s": "Admin assistant in the docs", "waits": ["B-111", "A-57"], "waitsText": "B-111, A-57.", "design": "admin §18; Decisions \"Admin assistant\"; to-verify #190, #191", "src": "plans/work/stream-a.md"},
+  {"id": "B-105", "t": "Direct tool links on assistants", "area": "tools", "stream": "b", "wave": "w3t", "s": "Direct tool links on assistants", "waits": ["B-85", "B-86"], "waitsText": "B-85, B-86.", "design": "tools §5.1, §5.4; data-model AssistantVersions; tools §5.1, §5.2, §5.4, §6.1; data-model §2.1 (AssistantVersions, Mode); admin §4.5 (draft), V12–V14", "done": true, "pr": [1215], "src": "plans/work/stream-b.md"},
+  {"id": "B-106", "t": "The trifecta's free-text rule fails closed", "area": "tools", "stream": "b", "wave": "w3t", "s": "Trifecta free-text rule fails closed", "waitsText": "nothing.", "design": "tools §5.4; tools §5.4, §11.1", "done": true, "pr": [1225], "src": "plans/work/stream-b.md"},
+  {"id": "B-107", "t": "Kalla.Mcp.Hosting and Kalla.Mcp.Testing out of kalla-mcp-kommun", "area": "tools", "stream": "b", "wave": "w3t", "s": "Kalla.Mcp.Hosting and .Testing", "waitsText": "nothing (B-93 and B-99 are in).", "design": "tools §8.1; tools §8.1, §5.4; postponed O2", "done": true, "pr": [1213, 1214], "src": "plans/work/stream-b.md"},
+  {"id": "B-108", "t": "The admin tool registry, its policy and the first three tools", "area": "assistant", "stream": "b", "wave": "w4", "s": "Admin tool registry, first three tools", "waitsText": "nothing (B-84 is done).", "design": "admin §18.3, §18.4; admin §3.1, §3.2, §3.4, §18.1, §18.3, §18.4, §18.10; Decisions \"Admin assistant\"", "done": true, "pr": [1208], "src": "plans/work/stream-b.md"},
+  {"id": "B-109", "t": "The admin assistant's loop, routes, settings and conversation row", "area": "assistant", "stream": "b", "wave": "w4", "s": "Assistant loop, routes, settings", "waits": ["B-108", "B-92", "B-90"], "waitsText": "B-108; B-92 (tool calling in GatewayChatClient, ToolCallStreamParser, the scripted tool modes) and B-90 (ResultNormaliser, the neutraliser), with the seams of #1203. If #1203's seams were not built there, cutting them is this item's first commit, in a pull request of its own.", "design": "admin §18.2, §18.5–§18.8; admin §2.3, §4.2, §4.6 (V30, V32), §18.2, §18.5–§18.8, §18.10; tools §4.8, §6.4–§6.6, §6.10, §17; data-model §1.2, §2.1, §8; chat §8.1; cost-attribution §4.1; Decisions \"Admin assistant\", \"Tools and MCP\", \"Deployment values across releases\"; to-verify #190, #191", "done": true, "pr": [1221], "src": "plans/work/stream-b.md"},
+  {"id": "B-110", "t": "The other nine admin tools", "area": "assistant", "stream": "b", "wave": "w4", "s": "The other nine admin tools", "waits": ["B-108"], "waitsText": "B-108.", "design": "admin §18.4; admin §3.2, §8.6, §8.7, §18.3, §18.4, §18.10", "done": true, "pr": [1222, 1227, 1229], "src": "plans/work/stream-b.md"},
+  {"id": "B-111", "t": "The assistant panel in the admin UI", "area": "assistant", "stream": "b", "wave": "w4", "s": "Assistant panel in the admin UI", "waits": ["B-109"], "waitsText": "B-109.", "design": "admin §18.9; admin §2.3, §5.2, §5.12, §10.1, §18.2, §18.9, §18.10; Decisions \"Admin UI in English\"", "done": true, "pr": [1217], "src": "plans/work/stream-b.md"},
+  {"id": "A-57", "t": "The Settings page's Admin assistant section", "area": "assistant", "stream": "a", "wave": "w4", "s": "Settings: Admin assistant section", "waits": ["B-109"], "waitsText": "B-109 (the settings route).", "design": "admin §18.9, §5.10; admin §4.6 (V30, V32), §5.10, §5.12, §18.6, §18.9; Decisions \"Admin assistant\", \"Model pickers show what the key may use\", \"Admin UI in English\"", "done": true, "pr": [1230], "src": "plans/work/stream-a.md"},
+  {"id": "A-58", "t": "The admin assistant in the docs", "area": "assistant", "stream": "a", "wave": "w4", "s": "Admin assistant in the docs", "waits": ["B-111", "A-57"], "waitsText": "B-111, A-57.", "design": "admin §18; Decisions \"Admin assistant\"; to-verify #190, #191", "done": true, "pr": [1240], "src": "plans/work/stream-a.md"},
+  {"id": "B-112", "t": "The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)", "area": "admin", "stream": "b", "done": true, "pr": [1224], "waitsText": "nothing.", "design": "admin §5.2; admin §5.2, §5.12; fors #129; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md"},
+  {"id": "B-113", "t": "The confirmation protocol", "area": "assistant", "stream": "b", "wave": "w5", "s": "Confirmation protocol", "waitsText": "nothing.", "design": "admin §18.11, §18.14; admin §18.1 to §18.8, §18.11, §18.14, §18.15; tools §5.5, §17; data-model §2.1, §2.4, §8; Decisions \"Admin assistant\"", "src": "plans/work/stream-b.md"},
+  {"id": "B-114", "t": "The first five write tools", "area": "assistant", "stream": "b", "wave": "w5", "s": "The first five write tools", "waits": ["B-113"], "waitsText": "B-113.", "design": "admin §18.12; admin §18.3, §18.11, §18.12, §18.15; admin §4.3, §4.4, §4.5", "src": "plans/work/stream-b.md"},
+  {"id": "B-115", "t": "The proposal card in the panel", "area": "assistant", "stream": "b", "wave": "w5", "s": "Proposal card in the panel", "waits": ["B-113"], "waitsText": "B-113 (the contract); B-114 for the real tools' cards.", "design": "admin §18.13; admin §5.12, §10.1, §18.9, §18.11, §18.13, §18.15; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md", "note": "Built beside B-114 (the roadmap: \"B-114 (the tools) and B-115 (the card) side by side\"); the real tools' cards need B-114."},
+  {"id": "A-59", "t": "The Writes switch, the audit log's origin and the docs", "area": "assistant", "stream": "a", "wave": "w5", "s": "Writes switch, audit origin, docs", "waits": ["B-113"], "waitsText": "B-113 (the setting and the column).", "design": "admin §18.13, §18.14; admin §5.10, §9.1, §18.11, §18.13, §18.14; Decisions \"Admin assistant\"", "src": "plans/work/stream-a.md"},
+  {"id": "A-60", "t": "The handbook's layout, generator and checks", "area": "handbook", "stream": "a", "wave": "w6", "s": "Handbook layout, generator, checks", "waitsText": "nothing.", "design": "admin §19.2; Decisions \"Handbook\", \"Admin UI in English\"", "src": "plans/work/stream-a.md"},
+  {"id": "A-61", "t": "Page skeletons, and the assistants area written", "area": "handbook", "stream": "a", "wave": "w6", "s": "Page skeletons, assistants area", "waits": ["A-60"], "waitsText": "A-60.", "design": "admin §19.2; admin §19.2, §5 (the pages), §10.1", "src": "plans/work/stream-a.md"},
+  {"id": "A-62", "t": "The other areas' pages", "area": "handbook", "stream": "a", "wave": "w6", "s": "The other areas' pages", "waits": ["A-61"], "waitsText": "A-61.", "design": "admin §19.2 and the area's sections of admin §5", "src": "plans/work/stream-a.md"},
+  {"id": "B-116", "t": "The built-in knowledge base and the bundle sync", "area": "handbook", "stream": "b", "wave": "w6", "s": "Built-in knowledge base, sync", "waits": ["A-60"], "waitsText": "A-60 (the bundle and its manifest).", "design": "admin §19.1; admin §19.1, §19.5, §5.5.7; data-model §2.1; Decisions \"Handbook\"", "src": "plans/work/stream-b.md"},
+  {"id": "B-117", "t": "search_handbook, the admin assistant's thirteenth read tool", "area": "handbook", "stream": "b", "wave": "w6", "s": "search_handbook", "waits": ["B-116", "A-61"], "waitsText": "B-116, A-61 (text worth finding). Not released switched on before A-62.", "design": "admin §19.3; admin §18.3 to §18.5, §18.9, §19.3, §19.5; tools §17", "src": "plans/work/stream-b.md", "note": "Not released switched on before A-62 (its Waits on line)."},
+  {"id": "B-118", "t": "Help in the admin UI", "area": "handbook", "stream": "b", "wave": "w6", "s": "Help in the admin UI", "waits": ["A-60", "B-116"], "waitsText": "A-60; the search box on B-116.", "design": "admin §19.4; admin §5.12, §10.1, §19.4; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md", "note": "B-116 is drawn as a dependency because Help's search box needs it; the queue does not say whether Help can ship without the search box."},
   {"id": "M-4", "t": "The live block: run it in the roadmap's order with the streams and the user", "area": "live", "stream": "main", "people": ["user"], "waitsText": "Every step of the roadmap's two tables; done when the go-live gate is met, G1 is finished and the pilot is live.", "src": "plans/work/main.md"},
+  {"id": "M-23", "t": "The admin assistant's writes against a real model", "area": "assistant", "stream": "main", "wave": "w5", "s": "Writes against a real model", "waits": ["B-114", "B-115"], "waitsText": "B-114, B-115.", "design": "to-verify #192", "src": "plans/work/main.md", "note": "Only after this is the Writes switch described to anyone as ready."},
+  {"id": "M-24", "t": "The handbook's evaluation set", "area": "handbook", "stream": "main", "wave": "w6", "s": "Handbook evaluation set", "waits": ["A-62", "B-116"], "waitsText": "A-62, B-116.", "design": "to-verify #193; admin §19.2", "src": "plans/work/main.md"},
+  {"id": "M-25", "t": "search_handbook against real models", "area": "handbook", "stream": "main", "wave": "w6", "s": "search_handbook on real models", "waits": ["B-117", "A-61"], "waitsText": "B-117, A-61.", "design": "to-verify #194", "src": "plans/work/main.md"},
   {"id": "A-36", "t": "A deleted source's and knowledge base's documents leave the index", "area": "admin", "stream": "a", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "pr": [878]},
   {"id": "A-37", "t": "Purge documents removed from a source that still exists", "area": "ingestion", "stream": "a", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "#878, found in #884; #891"},
   {"id": "A-38", "t": "Evaluation questions whose expected documents are gone", "area": "quality", "stream": "a", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "#878, found in #884; #892"},
@@ -976,11 +999,15 @@ const DATA = {
   {"t": "Backup items in Home's Needs attention", "area": "admin", "done": true, "ref": "#1134", "src": "changes/b-1134-backup-attention.md"},
   {"t": "CI runner host: old Docker leftovers are removed", "area": "deploy", "done": true, "ref": "#1140", "src": "changes/a-1140-runner-cleanup.md"},
   {"t": "Model checks say why the gateway was unavailable", "area": "gateway", "done": true, "ref": "#1115", "src": "changes/b-flaky-1115-781.md"},
+  {"t": "Shared tool-calling parts for the agent loops: tool steps in GatewayChatClient, ToolCallStreamParser, ResultNormaliser, the FakeGateway's tool modes", "area": "tools", "done": true, "ref": "#1203", "pr": [1211], "src": "changes/main-session-shared-tool-calling.md"},
+  {"t": "The admin assistant's Assistant button at the right end of the top bar", "area": "assistant", "done": true, "pr": [1232], "src": "changes/main-session-assistant-button-right.md"},
+  {"t": "The admin assistant tuned against real models: its frame and tool descriptions", "area": "assistant", "done": true, "pr": [1235], "src": "changes/main-session-assistant-real-model.md"},
+  {"t": "The admin assistant's panel: four fixes from use, docked from 1,536 px", "area": "assistant", "done": true, "pr": [1238], "src": "changes/main-session-assistant-panel-fixes.md"},
+  {"t": "The admin assistant links only the admin routes its results gave", "area": "assistant", "done": true, "pr": [1239], "src": "changes/main-session-assistant-link-guard.md"},
   {"t": "Parse-profile proposals", "area": "ingestion", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "note": "A theme that needs no input; the user picks the order."},
   {"t": "Renderer: the replay check and path rules", "area": "ingestion", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "Held until measured (user, 2026-11-29: with the burst a cold first page costs little).", "people": ["user"], "held": true},
   {"t": "A public chat widget", "area": "chat", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "note": "A theme that needs no input; the user picks the order."},
   {"t": "Flake-hunt, scale and fuzz workflows", "area": "deploy", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "note": "A theme that needs no input; the user picks the order."},
-  {"t": "Writes through the admin assistant (the proposal's phases 2 and 3)", "area": "assistant", "later": "Not decided", "src": "plans/roadmap.md, Wave 4", "note": "Not decided; nothing about writes is to be built."},
   {"t": "A second department or a group audience: member groups from claims, owner-team edit scoping", "area": "chat", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "The gateway team (gateway release 2); W3's grant step. One Open WebUI per department until W3 and E1 are solved.", "people": ["fors"]},
   {"t": "Cost attribution stage 2's live done-when", "area": "gateway", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "The gateway team; step 0 of the pilot.", "people": ["fors"]},
   {"t": "Entra ID with Källa's own registrations, OBO and the E1 spike", "area": "deploy", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "A tenant and its admin.", "people": ["tenant"]},
@@ -1056,18 +1083,19 @@ const issue = n => `<a href="${D.meta.repo}/issues/${n}">#${n}</a>`;
 /* ------------------------------ Now ------------------------------ */
 (function renderNow() {
   const rel = D.releases, last = rel[rel.length - 1], first = rel[0];
-  const w3 = waveItems(["w3t", "w3i"]), w4 = waveItems(["w4"]);
-  const c3 = countBy(w3), c4 = countBy(w4);
-  const done3 = (c3.released || 0) + (c3.merged || 0), done4 = (c4.released || 0) + (c4.merged || 0);
+  const w3 = waveItems(["w3t", "w3i"]), w4 = waveItems(["w4"]), w56 = waveItems(["w5", "w6"]);
+  const c3 = countBy(w3), c4 = countBy(w4), c56 = countBy(w56);
+  const done3 = (c3.released || 0) + (c3.merged || 0), done4 = (c4.released || 0) + (c4.merged || 0), done56 = (c56.released || 0) + (c56.merged || 0);
+  const ready56 = w56.filter(it => it.stage === "ready").map(it => it.id);
   const steps = [...D.steps.test.rows, ...D.steps.pilot.rows], sc = {};
   steps.forEach(s => { sc[s.state] = (sc[s.state] || 0) + 1; });
   const nextOpen = D.steps.test.rows.find(s => s.state === "open") || D.steps.pilot.rows.find(s => s.state === "open");
-  $("#lead").textContent = `${rel.length} releases are out, the last one v${last.v}. P2 code is being built in waves beside the live work: wave 3 is under way and wave 4 is queued behind it. Everything left before go-live waits on an input from a person, not on code.`;
+  $("#lead").textContent = `${rel.length} releases are out, the last one v${last.v}. P2 code is being built in waves beside the live work: wave 3 is under way, wave 4 (the admin assistant) is merged in ${done4 === w4.length ? "full" : "part"}, and waves 5 and 6 (the assistant's writes, the handbook) are queued. Everything left before go-live waits on an input from a person, not on code.`;
   $("#stamp").innerHTML = `Generated ${esc(D.meta.generated)} from <code>${esc(D.meta.branch)}</code> at commit <code>${esc(D.meta.commit)}</code> (see <a href="#about">How to read this page</a>).`;
   $("#facts").innerHTML = `
     <div class="fact"><dt>Last release</dt><dd><div class="fig num">v${esc(last.v)}</div><p>${esc(last.date)}: ${esc(last.name)}. The ${rel.length}th release since v${esc(first.v)} on ${esc(first.date)}.</p></dd></div>
     <div class="fact"><dt>Wave 3: tools and MCP, ingestion breadth</dt><dd><div class="fig num">${done3} <small>of ${w3.length} items merged</small></div>${miniBar(w3)}<p>${plural(c3.progress || 0, "is", "are")} in progress, ${c3.ready || 0} can start now, ${c3.blocked || 0} wait on another item. Stream b builds the tools, stream a the ingestion.</p></dd></div>
-    <div class="fact"><dt>Wave 4: the admin assistant</dt><dd><div class="fig num">${done4} <small>of ${w4.length} items merged</small></div>${miniBar(w4)}<p>Decided and queued on ${esc(waveDef.w4.picked)}, not started. ${c4.ready || 0} can start; the others wait on it, or on wave 3's agent loop and tool hub (B-92, B-90).</p></dd></div>
+    <div class="fact"><dt>Waves 5 and 6: the assistant's writes, the handbook</dt><dd><div class="fig num">${done56} <small>of ${w56.length} items merged</small></div>${miniBar(w56)}<p>Picked on ${esc(waveDef.w5.picked)}, after wave 4's ${w4.length} items (${done4} merged). ${ready56.length ? esc(ready56.join(" and ")) + " can start now" : "None can start yet"}; the others wait on ${ready56.length === 1 ? "it" : "them"} in order.</p></dd></div>
     <div class="fact"><dt>Go-live</dt><dd><div class="fig num">${sc.done || 0} <small>of ${steps.length} live steps done</small></div><p>${sc.partial || 0} deployed and waiting for its read-backs, ${sc.open || 0} open, ${sc.postponed || 0} postponed on purpose. Next: ${esc(nextOpen.id)}, which waits on ${esc(names(nextOpen.people))}.</p></dd></div>`;
 })();
 
@@ -1077,12 +1105,13 @@ const issue = n => `<a href="${D.meta.repo}/issues/${n}">#${n}</a>`;
   const trunk = rel.slice(0, forkAt + 1);
   const pips = rows => `<span class="pips" aria-hidden="true">${rows.map(r => stepSvg(r.state)).join("")}</span>`;
   const stepWords = rows => { const c = {}; rows.forEach(r => { c[r.state] = (c[r.state] || 0) + 1; }); return ["done", "partial", "open", "postponed"].filter(k => c[k]).map(k => c[k] + " " + { done: "done", partial: "deployed", open: "open", postponed: "postponed" }[k]).join(", "); };
-  const waveBlk = (ids, href) => {
+  /* A block for one wave, or for several under the given name and title. */
+  const waveBlk = (ids, href, name, title) => {
     const list = waveItems(ids), w = waveDef[ids[0]], c = countBy(list), all = list.length;
     const shipped = c.released === all;
-    const title = ids.length > 1 ? "Tools and MCP, ingestion breadth" : w.title;
+    name = name || w.name; title = title || w.title;
     const sub = shipped ? `${svg("released")}v${esc(w.v)}, ${all} items` : `${(c.merged || 0) + (c.released || 0)} of ${all} merged`;
-    return `<li><a class="blk${shipped ? " shipped" : ""}" href="${href}"><b>${esc(w.name)}</b><span>${esc(title)}</span><span class="num">${sub}</span>${shipped ? "" : miniBar(list)}</a></li>`;
+    return `<li><a class="blk${shipped ? " shipped" : ""}" href="${href}"><b>${esc(name)}</b><span>${esc(title)}</span><span class="num">${sub}</span>${shipped ? "" : miniBar(list)}</a></li>`;
   };
   const uxCount = items.filter(it => it.v === "0.11.0" && it.id).length;
   $("#river").innerHTML = `
@@ -1101,10 +1130,10 @@ const issue = n => `<a href="${D.meta.repo}/issues/${n}">#${n}</a>`;
           ${waveBlk(["w1"], "#progress")}
           <li><a class="blk shipped" href="#progress"><b>Admin UI rework</b><span>The UX pass, the support chatbot's reports</span><span class="num">${svg("released")}v0.11.0, ${uxCount} items</span></a></li>
           ${waveBlk(["w2"], "#progress")}
-          ${waveBlk(["w3t", "w3i"], "#order")}
+          ${waveBlk(["w3t", "w3i"], "#order", "Wave 3", "Tools and MCP, ingestion breadth")}
           ${waveBlk(["w4"], "#order")}
-          <li><a class="blk future" href="#later"><b>Later waves</b><span>The user picks the order</span></a></li>
-          <li><a class="blk future" href="#later"><b>P3</b><span>Scale and refine</span></a></li>
+          ${waveBlk(["w5", "w6"], "#order", "Waves 5 and 6", "The assistant's writes, the handbook")}
+          <li><a class="blk future" href="#later"><b>Later waves, P3</b><span>The user picks the order; then scale and refine</span></a></li>
         </ol></div>
     </div>`;
   const drawFork = () => {
@@ -1203,7 +1232,7 @@ function rightText(it) {
     case "released": return "v" + it.v;
     case "merged": return "on main" + (it.pr ? ", #" + it.pr.join(", #") : "");
     case "progress": return it.openPr ? "pull request #" + it.openPr : "taken " + it.taken;
-    case "ready": return it.wave === "w4" ? "after wave 3's open items" : "nothing in the way";
+    case "ready": return "nothing in the way";
     case "blocked": return "after " + openDeps(it).join(", ");
     case "person": return names(it.people);
     case "held": return "until measured";
@@ -1252,10 +1281,14 @@ $("#f-reset").addEventListener("click", () => { F.stages.clear(); F.stream = F.a
 
 /* ------------------------------ Order of work ------------------------------ */
 const GRAPHS = [
-  { id: "g-tools", title: "Tools and MCP, then the admin assistant", waves: ["w3t", "w4"], extra: [],
-    text: "Stream b builds these; A-56, A-57 and A-58 are stream a's. The admin assistant's loop (B-109) reuses the agent loop (B-92) and the tool hub (B-90), which is why wave 4 follows them." },
+  { id: "g-tools", title: "Tools and MCP, and the admin assistant", waves: ["w3t", "w4"], extra: [],
+    text: "Stream b builds these; A-56, A-57 and A-58 are stream a's. Wave 4, the admin assistant (B-108 to B-111, A-57, A-58), is merged: its loop took the parts it shares with the agent loop from #1203 before B-90 and B-92." },
   { id: "g-ing", title: "Ingestion breadth", waves: ["w3i"], extra: ["A-55"],
-    text: "Stream a builds these on the worker split (A-44, merged); stream b adds the schema and the admin side (B-100 to B-104)." }
+    text: "Stream a builds these on the worker split (A-44, merged); stream b adds the schema and the admin side (B-100 to B-104)." },
+  { id: "g-writes", title: "Wave 5: writes through the admin assistant", waves: ["w5"], extra: [],
+    text: "B-113, the protocol, first; then the tools (B-114) and the card (B-115) side by side, and stream a's switch, audit origin and docs (A-59). The main session runs the tools against a real model (M-23) before the switch is offered to anyone." },
+  { id: "g-handbook", title: "Wave 6: the handbook", waves: ["w6"], extra: [],
+    text: "Stream a writes the handbook (A-60 to A-62); stream b makes it a built-in knowledge base, a read tool and Help (B-116 to B-118). M-24 and M-25 are the main session's." }
 ];
 function layoutGraph(g) {
   const every = items.filter(it => g.waves.includes(it.wave) || g.extra.includes(it.id)), merged = every.filter(it => it.done);
@@ -1287,12 +1320,12 @@ function renderGraphs() {
     const { cols, set, merged, edges } = layoutGraph(g); g.set = set; g.edges = edges;
     const all = [...merged, ...cols.flat().filter(x => !x.via).map(x => x.it)];
     return `<div class="graph-block"><h3>${esc(g.title)}</h3><p>${esc(g.text)} <span class="num">${esc(stageWords(all))}.</span></p>
-      <p class="mstrip"><span>Merged already:</span>${merged.map(it => `<button type="button" data-item="${esc(it.key)}" data-tip="${esc(it.s)}" aria-label="${esc(it.id + ", " + it.s + ", merged")}">${svg("merged")}${esc(it.id)}</button>`).join("")}</p>
+      ${merged.length ? `<p class="mstrip"><span>Merged already:</span>${merged.map(it => `<button type="button" data-item="${esc(it.key)}" data-tip="${esc(it.s)}" aria-label="${esc(it.id + ", " + it.s + ", merged")}">${svg("merged")}${esc(it.id)}</button>`).join("")}</p>` : ""}
       <div class="graph" id="${g.id}"><svg class="edges" aria-hidden="true"><defs><marker id="${g.id}-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs></svg>
       <div class="layers">${cols.map((c, i) => `<div class="layer" role="group" aria-label="${i ? "Step " + (i + 1) : "Can start now"}"><h4>${i ? "Step " + (i + 1) : "Can start now"}</h4>${c.map(x => {
         if (x.via) return `<span class="via" data-via="${esc(x.key)}"></span>`;
         const it = x.it, deps = (it.waits || []).filter(d => set.has(d));
-        return `<button type="button" class="node st-${it.stage}${it.wave === "w4" ? " w4" : ""}" data-item="${esc(it.key)}" data-node="${esc(it.key)}" aria-label="${esc(it.id + ", " + it.s + ". " + stageDef[it.stage].name + (deps.length ? ". Waits on " + deps.join(", ") : "") + ".")}">
+        return `<button type="button" class="node st-${it.stage}" data-item="${esc(it.key)}" data-node="${esc(it.key)}" aria-label="${esc(it.id + ", " + it.s + ". " + stageDef[it.stage].name + (deps.length ? ". Waits on " + deps.join(", ") : "") + ".")}">
           <span class="nh">${svg(it.stage)}${esc(it.id)}<em>${esc(it.stage === "progress" ? "in progress" : it.stage === "held" ? "held" : "")}</em></span><span class="nt">${esc(it.s)}</span>${deps.length ? `<span class="na">after ${esc(deps.join(", "))}</span>` : ""}</button>`;
       }).join("")}</div>`).join("")}</div></div></div>`;
   }).join("");
@@ -1357,7 +1390,7 @@ renderGraphs();
   const l = items.filter(it => it.later);
   const col = (title, sub, list) => `<div><h3>${esc(title)}</h3><p class="sub">${esc(sub)}</p><ul>${list.map(it => `<li><button type="button" class="row" data-item="${esc(it.key)}">${stageBadge(it.stage)}<span class="rt">${esc(it.t)}</span>${it.waitsText ? `<span class="rr">Waits on: ${esc(it.waitsText)}</span>` : ""}</button></li>`).join("")}</ul></div>`;
   $("#later-list").innerHTML =
-    col("Later P2 waves", "Themes that need no input, plus what is held or not decided. Most of the tools and ingestion themes are already in wave 3.", l.filter(it => it.later !== "P3" && it.later !== "P2, waits on people")) +
+    col("Later P2 waves", "Themes that need no input, plus what is held. Most of the tools and ingestion themes are already in wave 3.", l.filter(it => it.later !== "P3" && it.later !== "P2, waits on people")) +
     col("P2 themes that wait on people", "Each with its input.", l.filter(it => it.later === "P2, waits on people")) +
     col("P3: scale and refine", "Driven by measurements.", l.filter(it => it.later === "P3"));
 })();
