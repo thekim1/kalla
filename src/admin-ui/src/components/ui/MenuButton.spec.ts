@@ -253,6 +253,8 @@ describe('MenuButton (APG menu button)', () => {
     const group = sheet.querySelector('[role=group]')!
     expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('Pick')
     expect([...group.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    // Every item sits in a list that is still a list (axe: listitem): the group role is on the wrapper.
+    expect([...group.querySelectorAll('li')].map((li) => [li.parentElement?.tagName, li.parentElement?.getAttribute('role')])).toEqual([['UL', null], ['UL', null]])
     ;(sheet.querySelector('[data-test=menu-close]') as HTMLButtonElement).click()
     await flushPromises()
     expect(document.body.querySelector('dialog')).toBeNull()
