@@ -143,7 +143,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-86.
 - **Read:** tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions "Skills".
 
-### [ ] B-105 Direct tool links on assistants (tools §5.1, §5.4; data-model `AssistantVersions`)
+### [x] B-105 Direct tool links on assistants (tools §5.1, §5.4; data-model `AssistantVersions`)
 - **Do:** one migration: `AssistantVersions.Tools jsonb NOT NULL DEFAULT '[]'` (`[{ toolId }]`, ≤ 20) and the view
   `PublishedAssistantVersions` with it; the entity and the snapshot in kalla-api; `ToolPolicy` layers 2 and 3 with the
   direct link (§5.1: a direct link passes layer 3; layer 1 still applies); `LethalTrifecta`'s composition with the
@@ -515,7 +515,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Waits on:** nothing (B-84 is done).
 - **Read:** admin §3.1, §3.2, §3.4, §18.1, §18.3, §18.4, §18.10; Decisions "Admin assistant".
 
-### [ ] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
+### [x] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
 - **Do:** `Settings.AdminAssistant` (`model`, `ceiling`, `gatewayKeyId`, `limits`) as a `jsonb` group with `GET/PUT
   /api/settings/admin-assistant`, V32 for the model (tool support, servable at the ceiling, listed for the key) and
   V30 for the limits; on only when model and ceiling are both set. `GET /api/admin-assistant/capabilities` and `POST
@@ -572,7 +572,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 
 ## Admin UI aligned with Fors (user, 2026-12-01; admin §5.2)
 
-### [ ] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)
+### [x] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)
 - **Do:** follow Fors's user menu (fors `a4e35f0`, #129; admin §5.2: "Källa follows when Fors has it"). The user card
   at the bottom of the side menu becomes a menu button whose menu holds the theme switch (Light, Dark, Lumen; today
   above the card), *Your access* (a dialog with the session's roles, departments with their source and teams, the same

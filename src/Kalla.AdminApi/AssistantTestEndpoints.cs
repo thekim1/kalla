@@ -354,6 +354,7 @@ public sealed partial class AdminTestPanel(
                 version.NotFound, version.PublishedAt)
             {
                 Skills = [.. version.Skills.Where(l => usableSkills.Contains(l.SkillId)).Select(l => new AssistantSkillLink(l.SkillId, l.ExcludedToolIds))],
+                ToolIds = Domain.Entities.ToolLink.Ids(version.Tools),
             },
         };
         var collections = current.Collections.ToDictionary();

@@ -95,12 +95,19 @@ export const SHELL = {
   needAttention: ' need attention',
   theme: 'Theme',
   signOut: 'Sign out',
+  /** The user menu from the side menu's user card (B-112, as Fors #129): its name, and what the card adds for a screen reader. */
+  accountMenu: 'Your account',
+  accountMenuHint: ', account menu',
+  /** Under the name on the user card, for a user without a Källa role. */
+  noRole: 'No role',
+  /** The user menu's Your access dialog: the same facts as Home's. */
+  accessDescription: 'What your sign-in gives you in Källa.',
   search: 'Search pages and settings',
   searchShortcut: 'Ctrl K',
   development: 'Development',
   production: 'Production',
   menu: 'Menu',
-  menuDescription: 'All pages, theme and your account.',
+  menuDescription: 'All pages and your account.',
   closeMenu: 'Close the menu',
   session: 'Session',
   sessionLeft: (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min left` : `${minutes} min left`),

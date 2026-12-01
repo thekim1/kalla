@@ -148,7 +148,7 @@ app.MapPost("/v1/chat/completions", async (HttpContext ctx, IOptionsSnapshot<Fak
     var promptTokens = FakeContent.Tokens(FakeContent.AllText(body["messages"]));
     if (toolStep is FakeToolStep.Calls calls)
     {
-        return await ToolCallsAsync(ctx, body, model, call, calls.Items, promptTokens, Math.Clamp(o.CachedInputTokens, 0, promptTokens), latency);
+        return await ToolCallsAsync(ctx, body, model, call, calls.Items, promptTokens, Math.Clamp(o.CachedInputTokens, 0, promptTokens), latency, calls.Preface);
     }
 
     var finishReason = model.Name == "fake-stream-length" ? "length" : "stop";
@@ -410,13 +410,14 @@ static async Task<List<float[]>> UpstreamEmbeddingsAsync(HttpClient client, stri
         .Select(e => e.GetProperty("embedding").EnumerateArray().Select(x => x.GetSingle()).ToArray())];
 }
 
-// A step of calls (tools design §11.2): streamed as the role chunk, the calls' deltas (FakeToolCalls.Deltas), the finish
+// A step of calls (tools design §11.2): streamed as the role chunk, the preface's words when the script gives the step text
+// before its calls, the calls' deltas (FakeToolCalls.Deltas), the finish
 // reason tool_calls, the usage chunk when asked for, the cost comment and [DONE], as a text answer's stream ends; or one JSON
 // answer with the assistant message's tool_calls. Usage and cost as a text answer's.
 static async Task<IResult> ToolCallsAsync(HttpContext ctx, JsonObject body, FakeModel model, FakeCall call, IReadOnlyList<FakeToolCall> calls, int promptTokens,
-    int cachedTokens, FakeLatency latency)
+    int cachedTokens, FakeLatency latency, string? preface = null)
 {
-    var completionTokens = FakeToolCalls.Tokens(calls);
+    var completionTokens = FakeToolCalls.Tokens(calls) + (preface is { Length: > 0 } ? FakeContent.Tokens(preface) : 0);
     var cost = FakeCatalog.Cost(model, promptTokens, cachedTokens, completionTokens);
     ctx.RequestServices.GetRequiredService<FakeUsage>().Record(ctx, call, model, promptTokens, completionTokens, cost);
     var id = "chatcmpl-" + Guid.NewGuid().ToString("N")[..12];
@@ -429,7 +430,7 @@ static async Task<IResult> ToolCallsAsync(HttpContext ctx, JsonObject body, Fake
         return Results.Json(new
         {
             id, @object = "chat.completion", created, model = model.Name,
-            choices = new[] { new { index = 0, message = FakeToolCalls.Message(calls), finish_reason = "tool_calls" } },
+            choices = new[] { new { index = 0, message = FakeToolCalls.Message(calls, preface), finish_reason = "tool_calls" } },
             usage,
         });
     }
@@ -442,6 +443,11 @@ static async Task<IResult> ToolCallsAsync(HttpContext ctx, JsonObject body, Fake
     await StartSse(ctx);
     await Sse(ctx, Chunk(new { role = "assistant", content = (string?)null }, null));
     await latency.FirstTokenAsync(promptTokens, ctx.RequestAborted);
+    foreach (var word in preface is { Length: > 0 } ? FakeContent.StreamWords(preface) : [])
+    {
+        await Sse(ctx, Chunk(new { content = word }, null));
+    }
+
     foreach (var delta in FakeToolCalls.Deltas(calls))
     {
         await Sse(ctx, Chunk(delta, null));

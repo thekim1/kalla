@@ -119,6 +119,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   tool_result_level: 'A tool server returns data above the assistant’s level.',
   too_many_skills: 'An assistant can use at most 20 skills.',
   skill_not_shared: 'A skill belongs to another department and is not shared with this one.',
+  too_many_tools: 'An assistant can link at most 20 tools directly.',
+  tool_not_granted:
+    'A linked tool is not active or not available to the assistant’s department. Remove it, or ask a platform admin for a grant.',
   skill_bodies_too_long:
     'The skills’ instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000). Remove a skill or shorten one.',
   lethal_trifecta: 'The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.',
@@ -129,6 +132,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   skill_version_not_servable: 'Version {version} cannot be served.',
   skill_version_served: 'Version {version} is served. Serve another version before retiring it.',
   skill_shared_in_use: 'Assistants of the departments you remove use the skill. Remove the skill from them first.',
+  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
+  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
+  conversation_required: 'This chat can no longer go on. Start a new chat.',
 }
 
 /**

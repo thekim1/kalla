@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { api } from '@/api'
-import { ADMIN_ASSISTANT, APP, ROLE_LABEL, SHELL, THEME_LABEL } from '@/utils/labels'
-import type { Role } from '@/api/types'
+import { ADMIN_ASSISTANT, APP, SHELL } from '@/utils/labels'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { isNavItemActive, navGroups, mobileTabs, type NavItem } from '@/router/nav'
@@ -15,12 +14,11 @@ import { useAssistantContext } from '@/composables/useAssistantContext'
 import { useMedia } from '@/composables/useMedia'
 import { usePageWide } from '@/composables/usePageWide'
 import BrandMark from './BrandMark.vue'
-import SegmentedControl from '@/components/ui/SegmentedControl.vue'
 import ToastRegion from '@/components/ui/ToastRegion.vue'
 import CommandPalette from './CommandPalette.vue'
 import MobileMenu from './MobileMenu.vue'
 import SessionExpiryDialog from './SessionExpiryDialog.vue'
-import { initials } from '@/utils/format'
+import UserMenu from './UserMenu.vue'
 
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -71,12 +69,6 @@ function badgeCount(item: NavItem): number {
 }
 const updateAvailable = false
 
-const themes = [
-  { value: 'light' as const, label: THEME_LABEL.light },
-  { value: 'dark' as const, label: THEME_LABEL.dark },
-  { value: 'lumen' as const, label: THEME_LABEL.lumen },
-]
-
 const now = ref(Date.now())
 const clock = setInterval(() => (now.value = Date.now()), 30_000)
 onBeforeUnmount(() => clearInterval(clock))
@@ -86,9 +78,6 @@ const sessionLeft = computed(() => {
   const mins = Math.max(0, Math.floor((at - now.value) / 60_000))
   return SHELL.sessionLeft(mins)
 })
-
-/** The first rag-* role in Swedish, under the user's name. */
-const roleLabel = computed(() => auth.roles.map((r) => ROLE_LABEL[r as Role]).find(Boolean) ?? '')
 
 const isActive = (item: NavItem) => isNavItemActive(item, route.name)
 /** On phones, Menu is highlighted when the open page is not one of the bottom tabs. */
@@ -172,36 +161,8 @@ async function signOut(): Promise<void> {
         </section>
       </nav>
 
-      <div class="flex flex-col gap-3">
-        <div class="hidden lg:block">
-          <SegmentedControl
-            :model-value="ui.theme"
-            :options="themes"
-            :label="SHELL.theme"
-            mode="radio"
-            full
-            @update:model-value="ui.setTheme($event)"
-          />
-        </div>
-        <div class="flex items-center gap-2.5 rounded-[12px] bg-surface p-2 shadow-1 max-lg:flex-col max-lg:px-1">
-          <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-caption font-semibold text-accent-ink" aria-hidden="true">
-            {{ initials(auth.user?.name ?? auth.user?.email ?? '?') }}
-          </span>
-          <span class="hidden min-w-0 flex-1 leading-4 lg:block">
-            <span class="block truncate text-[13px] font-medium text-fg" lang="sv">{{ auth.user?.name ?? auth.user?.email }}</span>
-            <span class="block truncate text-caption text-fg-3">{{ roleLabel }}</span>
-          </span>
-          <button
-            type="button"
-            class="flex size-8 shrink-0 items-center justify-center rounded-[8px] text-fg-2 hover:bg-hover hover:text-fg"
-            :aria-disabled="signingOut"
-            @click="signOut"
-          >
-            <AppIcon name="logout" />
-            <span class="sr-only">{{ SHELL.signOut }}</span>
-          </button>
-        </div>
-      </div>
+      <!-- The user card opens the user menu: the theme, Your access and Sign out (B-112, as Fors #129). -->
+      <UserMenu :signing-out="signingOut" @sign-out="signOut" />
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
@@ -306,7 +267,6 @@ async function signOut(): Promise<void> {
     :groups="groups"
     :badge-count="badgeCount"
     :update-available="updateAvailable"
-    :themes="themes"
     :session-left="sessionLeft"
     :signing-out="signingOut"
     @search="paletteOpen = true"
