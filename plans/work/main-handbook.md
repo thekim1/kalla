@@ -141,6 +141,12 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   adds more. Open the second after the first is merged. If it is open already: merge `main` into it, and when `main`
   is the same tree as the base branch it was built on (`git diff <base tip> origin/main` prints nothing),
   `git merge -s ours origin/main` gives the right result. The push starts the checks again.
+- **The user's word can be asked for with the question tool** (2026-12-02): a question that names the pull requests
+  ("Approve #1243 and #1244") and is answered counts as the direct word for those; pull requests opened afterwards
+  need a new one. Say in the question what each is and that it is green.
+- **Run the full accessibility spec locally before approving a pull request that changes the shell or a shared
+  component** (2026-12-02): `e2e.yml` does not run on pull requests, and a full run on a fresh volume found a fault
+  that had been on `main` for a day (#1244). Don't edit the tree a browser run is reading from while it runs.
 - **`scripts/check-ownership.py <branch>` reads the changed paths from standard input** (`verify.yml` pipes
   `git diff --name-only` into it): run bare it waits for ever, or reports "0 changed paths" on an empty input.
 
@@ -272,6 +278,10 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   before its backend is built; nothing is stubbed in the repository. Say in the report which runs were scripted.
 - **Sign-in in a script:** click `locator('a,button').filter({ hasText: 'Sign in' }).last()` and wait for the
   Keycloak URL together with the click.
+- **A copy of the development data carries its unfinished runs** (2026-12-02): a worker started on it resumes every
+  run left in `running` and crawls the real sites. Before the worker runs on a copy: cancel those runs (`POST
+  /api/runs/{id}/cancel`) and pause the crawl sources (`POST /api/sources/{id}/pause` with the source's `version`
+  and a `reason`; without `version` it answers 400), and make the script stop when one of those calls is refused.
 - **A `cd` into another worktree can move the session there for good:** use absolute paths and `git -C <path>`.
 - **`rm` with a shell variable in the path is stopped by a safety check:** use literal paths, or `git rm`.
 - **The Edit tool refuses a file outside the working directory that was not read first.** A commit made in the same
