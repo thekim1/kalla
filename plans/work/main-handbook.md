@@ -123,6 +123,15 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **A force push is stopped here, on the session's own branch too** (2026-11-23, after a rebase onto a release):
   bring a pushed branch up to date with `gh pr update-branch <n>` (a plain merge; the squash-merge makes it the same),
   and rebase only what is not pushed yet.
+- **Merge `main` into a branch and run its tests before approving it, when `main` has moved since its checks ran**
+  (2026-12-01): a green pull request whose tests assumed the registry's three tools would have turned `main` red
+  after another batch landed. A push dismisses the approval, so update first, then approve, then merge at once.
+- **Run a class the way CI does before calling it green**: `Kalla.AdminApi.Tests` shares a database per shard
+  (`scripts/ci/backend-tests.sh`), so a class that passes alone can read another class's rows. A test that signs in
+  as a platform admin sees every department's data.
+- **A stack of dependent branches is cheapest to land bottom-up with one fresh branch per item** (`git checkout -b
+  <new> origin/main`, `git cherry-pick <the item's own commit>`), not by merging `main` into a branch that carries
+  old copies of its bases (eleven conflicts for A-57; none after the cherry-pick).
 - **A stream-b item that adds a table goes on a `main-session/` branch** (#1018, #1022, #1023): its grants in
   `deploy/postgres/app-roles.sql` make the required `deploy-checks` ask for a regenerated
   `deploy/portainer/compose.portainer.yaml` (`sh deploy/portainer/build-stack.sh current`, then `--check`) in the
@@ -238,6 +247,13 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   `tests/e2e/node_modules/playwright` with `ignoreHTTPSErrors: true`, reads `Parameters:dev-user-password` from the
   AppHost user secrets itself (never on a command line) and writes screenshots. It found a usability gap that 400
   unit tests didn't. The Playwright MCP browser rejects the dev certificate.
+- **Docker Desktop may not be running** (2026-12-01): `docker` then says it "could not be found in this WSL 2
+  distro". Start it from WSL (`cmd.exe /c start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"`) and wait
+  for `docker info`. An agent that reports "the database tests have not run" may only have met this.
+- **Nine sign-ins in a row trip the admin API's rate limit:** a script that signs in per viewport then gets 429s
+  (a page without its title, an empty list). Sign in once and resize, or wait a minute between runs.
+- **A route that does not exist yet can be answered by the script** (`page.route(...).fulfill`) to look at a panel
+  before its backend is built; nothing is stubbed in the repository. Say in the report which runs were scripted.
 - **Sign-in in a script:** click `locator('a,button').filter({ hasText: 'Sign in' }).last()` and wait for the
   Keycloak URL together with the click.
 - **A `cd` into another worktree can move the session there for good:** use absolute paths and `git -C <path>`.

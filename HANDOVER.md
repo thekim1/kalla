@@ -4,7 +4,7 @@ State of the Källa work for the next session, rewritten each session (earlier o
 release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`). **On `main` since:** P2 wave 3 in progress
 (stream b's tools B-84 to B-89, B-93, B-99, B-100, B-103; stream a's worker split A-44), the MCP simplification's
 design text (#1193, #1194) and, from 2026-12-01, the **admin assistant** as P2 wave 4 (#1204: Decisions "Admin
-assistant", admin §18, tools §17, B-108 to B-111, A-57, A-58). Three machines have worked on it: `~/research/rag`
+assistant", admin §18, tools §17), **built the same day: B-108 to B-111 on `main`, A-57 in review, A-58 open**. Three machines have worked on it: `~/research/rag`
 (the user's), `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s (stream b, stream a, the releases,
 and a coordinating session that writes proposals). Several sessions post as `ume-nichlas` at the same hour: look
 before you write. *Start here* says what does not travel between machines. Branch `main`, remote `origin` =
@@ -69,24 +69,24 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Open when this was written** (2026-12-01, evening), in order:
+**Open when this was written** (2026-12-01, late evening), in order:
 
-1. **#1205, the visual roadmap** (`plans/roadmap.html`): waits on the user's approval. Its worktree is
-   `~/research/rag-roadmap` (branch `main-session/visual-roadmap`); remove the worktree and the branch once it is
-   merged. The page is a picture of the roadmap and the queues at one commit, with its data in one JSON object at
-   the top of its script: when items land, it goes stale until someone edits that object (nothing generates it).
-2. **#1204 may still show as open on GitHub.** Its squash commit `ae4c4b56` is on `main` (GitHub answered the merge
-   calls with 502s on 2026-12-01 and the pull request's state lagged). If it still says open, check `git log
-   origin/main` for `(#1204)` and say so on the pull request; don't merge it a second time.
-3. **#1203 (stream b), no answer yet:** B-90 and B-92 are asked to keep tool calling in `GatewayChatClient`,
-   `ToolCallStreamParser`, the limit decision and `ResultNormaliser` usable by a second loop (tools §17). B-109, the
-   admin assistant's loop, waits on both. If they were built without the seams, B-109's first commit cuts them. Look
-   at B-90's and B-92's pull requests when they open and check the four points there.
-4. **Wave 4 is picked** (user, 2026-12-01): B-108 and B-110 (the registry and the twelve read tools) wait on nothing
-   and can be taken when a wave 3 item waits; B-109 (the loop, the routes, the settings, the conversation table)
-   waits on B-90 and B-92 and goes on a `main-session/` branch because it adds a table; B-111 is the panel; A-57
-   (the Settings section) and A-58 (the docs) are stream a's. Stream b is on `thekim1`'s machine: if the user wants
-   this machine to build an item, announce it on an issue first.
+1. **The admin assistant is on `main`** (the user had this machine build wave 4, #1207): #1208 (B-108), #1211 (the
+   shared tool-calling parts of tools §17, #1203), #1222 and #1227 (B-110, the first six tools), #1221 (B-109, the
+   loop, the routes, the settings, the conversation table) and #1217 (B-111, the panel), each approved as `Crotalus`
+   on the user's word and merged. **Open, checks running when this was written:** #1229 (B-110, the last three
+   tools; ticks B-110) and #1230 (A-57, the Settings section; ticks A-57). The user's word of 2026-12-01
+   ("approve / merge these in order") named both before they were opened; if the permission check stops the
+   approval, give the user the line. **A-58 (the docs) is not started.**
+2. **#1205, the visual roadmap** (`plans/roadmap.html`): waits on the user's approval. Its worktree is
+   `~/research/rag-roadmap`; remove it and the branch once merged. Its data goes stale as items land (wave 4 is now
+   done but for A-58).
+3. **#1204 still shows as open** although its squash commit `ae4c4b56` is on `main` (said on the pull request). Don't
+   merge it a second time; it can be closed.
+4. **Stream b builds on the shared parts**: #1223 (`thekim1`'s B-90) uses `Kalla.Tools.Results.ResultNormaliser`
+   from #1211. Open and not reviewed here: #1223, and whatever `thekim1` opened later. New issues from this
+   session: #1226 (a timing comparison in `WritePathTests` that flakes). Asked of stream b and not queued: a
+   platform-admin route that lists every gateway key (A-57's key picker makes one request per department, #1230).
 5. **Not decided, don't design or queue:** writes through the admin assistant (the proposal's phases 2 and 3,
    `plans/proposals/admin-assistant/`) and the audit origin column. Decisions "Tools and MCP" is unchanged.
 6. **Review while they are open:** #1192 (B-95, the platform MCP server `/mcp`, `thekim1`'s; its follow-ups are
@@ -160,7 +160,52 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   content (#884), so a test that queues a command for a deleted source can lose its lease (#897).
 - **The demo seed's slug in a test:** `openwebui.spec.ts` leaves out the assistant named `demo-assistent` (#882).
 
-## What the session of 2026-12-01 did
+## What the session of 2026-12-01 (evening) did
+
+On `~/research/rag`, as the main session, building stream b's wave 4 at the user's request.
+
+- **Announced first** (#1207), and asked the user about B-109 when B-90 and B-92 were found unbuilt: of four
+  alternatives the user took *the shared parts only*, then B-109 (said on #1203).
+- **One implementor per item, each in its own worktree**, every report checked by reading the diff and re-running
+  its test classes; the agents would not commit, so the main session committed. What each was shown by:
+  - **B-108** (#1208): `AdminToolDefinitionTests` 4, `AdminToolRegistryTests` 8, and the moved routes' classes.
+  - **Shared parts** (#1211): the chat client's byte pin, the parser, the fake's modes, the normaliser; `ChatApiTests`
+    185 unchanged.
+  - **B-110**, three branches: the registry tests grow to 19 with the twelve tools; a `rag-editor` gets
+    `get_object_costs` and neither `get_cost_report` nor `explain_access`.
+  - **B-109**: `AdminAssistantTests` 17 (the loop, off and on, the conversation, injection, telemetry, the
+    hold-back); the stack file's `--check` is current. The main session added tools §6.7's hold-back to the loop:
+    as first built, a normal answer arrived as one block.
+  - **B-111** (#1217): Vitest 743; the accessibility case passed locally.
+- **Shown end to end in a browser** on the FakeGateway stack with the demo seed, from the local-only branch
+  `main-session/assistant-demo-local` (B-109 + B-110 + B-111 merged; never push it): switched on with `PUT
+  /api/settings/admin-assistant` (`fors/chat-eu`, `Eu`), both of the user's questions answered through the loop and
+  `get_overview` with links, with the keyboard, at 1,440, 390 and 320 px in the three themes. Screenshots:
+  `~/research/assistant-panel-shots/` (`final/`, `final-sync/`, `settings/`).
+- **What the browser found that the tests had not:** the assistant's Build tab clipped under the docked panel
+  (layouts now follow the page's room, `usePageWide`); Escape in the drawer left focus on `<body>`; department codes
+  in the Scope sentence; the top bar wrapping at 1,280 px; a 600 px panel at 1,280 px squeezing stream a's crawl
+  settings form (the docked width is now limited by the window).
+- **What CI found that the local runs had not** (each fixed before its merge): B-109's loop tests signed in as a
+  platform admin and, in CI's shard, read another class's `sensitive` object from the shared database, so the
+  conversation tightened and the turn ended (they now run in a department of their own with a foreign `sensitive`
+  assistant seeded as a guard); two of them assumed the registry held three tools and failed once B-110's first
+  batch was on `main` (caught by merging `main` in and running the shard **before** approving); B-105 landed first
+  and took the error-code contract with it (both sides' codes kept, `error-codes.json` regenerated with
+  `AdminContractTests`, not `PermissionMatrixTests`); the `admin-ui` job was red everywhere on two new dev-only npm
+  advisories (#1216: #1219 and `thekim1`'s #1220).
+- **Known and left:** the FakeGateway answers both questions from `get_overview` with a canned summary (a keyword
+  rule, not a model); pages built on `md:` breakpoints get a narrower column than they were designed for while the
+  panel is docked (the side menu as a rail, or container queries, is a design decision); a turn with an assigned
+  gateway key, the 48,000-character cap, a closed connection's cancellation and the gateway's
+  `context_length_exceeded` and `budget_exceeded` mappings are in the code but have no test; the one-turn lock is in
+  memory (one `kalla-admin` instance); the new metrics are not in `docs/runbook.md` (A-58); the accessibility spec
+  has not been run over the new Settings page; design points to settle are listed under *Design deviations* in
+  each pull request (§18.4's *Mirrors* for `get_assistant`, V30's code, the docked width, `status.step` as a
+  string).
+- **Lessons** went into the handbook (*Browser checks and this harness*).
+
+## What the session of 2026-12-01 (day) did
 
 On `~/research/rag`, as the main session.
 
@@ -285,10 +330,14 @@ Earlier sessions: `git log -- HANDOVER.md` (session 60's reviews and decisions a
   #48. In Fors: #143 (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
 - **Dependabot works:** grouped pull requests; `.github/dependabot.yml`'s header lists where a pin is repeated.
   Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
-- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone, with one worktree,
-  `~/research/rag-roadmap` (#1205; remove it when that is merged). The local branches `main-session/admin-assistant`
-  and `main-session/mcp-plan-update` are merged and can go. Another project's Vite server held port 5174 on 2026-11-23 (handbook, *Environment
-  notes*).
+- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone, with the worktrees
+  `~/research/rag-roadmap` (#1205), `rag-B-110c` (#1229) and `rag-A-57` (#1230), and those of merged branches that
+  can go with their local branches: `rag-B-108`, `rag-shared-tc`, `rag-B-109`, `rag-B-110a`, `rag-B-110b`,
+  `rag-B-111`, `rag-1216`, `rag-assistant-demo` (the local-only demo branch, never pushed). **A FakeGateway stack
+  with the assistant switched on was left running from `rag-B-111`** for the user to try (volume
+  `kalla-assistant-demo`, admin UI `https://localhost:5174`): stop it with `aspire stop --apphost
+  src/Kalla.AppHost/Kalla.AppHost.csproj` from that worktree before removing the worktree, then `docker volume rm
+  kalla-assistant-demo`. Docker Desktop was not running at the start of the session and was started from WSL.
   Docker works without sudo; there is no sudo.
   - **The development stack is under the new names** (session 53; the old `ume-rag` data removed in session 54):
     secrets in `kalla-apphost-dev`, data in
