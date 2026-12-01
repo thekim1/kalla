@@ -1,8 +1,12 @@
 # 07. The assistant knows the platform: the handbook as a knowledge base in Källa itself
 
-> **Status:** proposal, **not adopted** (written 2026-12-02 at the user's request). Nothing here binds and nothing of
-> it is built. It adds a thirteenth read tool to admin §18.4 and a new kind of content to the product, so it takes the
-> user's answers to §10 before anything is queued.
+> **Status:** **adopted 2026-12-02** (user; five answers to §10, the proposed option each time: the thirteenth read
+> tool with the handbook first; bundled in the release; the pages and the generated reference before the search is
+> switched on; nobody else uses the knowledge base at first; counts only of missed searches). This file no longer
+> binds and is kept as the record of why. What binds: Decisions "Handbook", `admin/design.md` §19 and §18.4,
+> `platform/data-model.md` §2.1. Queued as A-60 to A-62, B-116 to B-118, M-24 and M-25. **Where the design left this
+> text:** no *Local additions* source and no website crawl in this build (both later); results carry `policy`, not
+> `source`; how the row says "no department" is B-116's to settle; step 0 was run (admin §19.2 has what it showed).
 
 **The request:** the admin assistant should know the platform itself, its documentation and every admin page and
 feature, so that staff can use it as a knowledge base ("How do I share a knowledge base with another department?",

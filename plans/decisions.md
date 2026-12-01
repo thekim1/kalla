@@ -1258,10 +1258,28 @@ budget of its own, within the agent limits of "Tools and MCP". Transcripts are n
 memory, and the server keeps one row per conversation with its ceiling and no content. A read through the assistant
 leaves the trace its route leaves (6006 on a refusal, 6007 where the route raises it), with no row per tool call. The
 panel is docked on the right, stays open across pages and gets the current page as context. Detail:
-`admin/design.md` §18 (writes: §18.11 to §18.15); `tools/design.md` §5.5, §17; `platform/data-model.md` §2.1, §2.4.
+`admin/design.md` §18 (writes: §18.11 to §18.15; the thirteenth read tool, `search_handbook`: §19.3, Decisions
+"Handbook"); `tools/design.md` §5.5, §17; `platform/data-model.md` §2.1, §2.4.
 
 *From:* proposal `proposals/admin-assistant/`; decided by user, 2026-12-01; writes (the proposal's file 06) by user,
 2026-12-02.
+
+### Handbook
+
+The platform's documentation for the people who use the admin UI is a **handbook** in the repository: Markdown, one
+file per admin page plus generated reference (error codes, validation rules, settings, roles, the glossary), later
+tasks, concepts and troubleshooting. It ships inside the release, and each deployment ingests it through its own
+pipeline into a built-in, platform-owned, `public` knowledge base (bundled, not a crawl of the website: the text
+must match the running version and work with no route out). Nobody but the platform reads that knowledge base at
+first: it cannot be shared, published or linked to an assistant. The admin assistant gets a thirteenth read tool,
+`search_handbook`, at `Read` (the one tool whose policy is not its route's, since it is fixed to one public
+knowledge base), and the admin UI gets Help pages that render the same files, with a *Help* link on every page.
+Order: the handbook's layout, generator, checks and pages first, then the knowledge base and the tool; the search is
+not switched on in a release before every page file and the generated reference exist. Of a search only counts are
+kept (found, missed), never the question. The handbook is English first; Swedish synonyms in each file let a Swedish
+question find it. Detail: `admin/design.md` §19, §18.4; `platform/data-model.md` §2.1.
+
+*From:* proposal `proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`; decided by user, 2026-12-02.
 
 ## Skills, tools and MCP (P2)
 

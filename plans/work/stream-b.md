@@ -630,6 +630,49 @@ log, a trace, a metric or browser storage. Show the card in a real browser befor
 - **Waits on:** B-113 (the contract); B-114 for the real tools' cards.
 - **Read:** admin §5.12, §10.1, §18.9, §18.11, §18.13, §18.15; Decisions "Admin UI in English".
 
+## P2 wave 6: the handbook's knowledge base, its tool and Help (user, 2026-12-02; Decisions "Handbook")
+
+Stream a writes the handbook (A-60 to A-62; admin §19.2). These three make it searchable and readable in the admin.
+`search_handbook` is the thirteenth read tool and the only one whose policy is not its route's; nothing of a query
+or a result goes into a log, a trace, a metric or a table.
+
+### [ ] B-116 The built-in knowledge base and the bundle sync (admin §19.1)
+- **Do:** the handbook's `Collections` row (fixed id, `Kind = handbook`, `public`, no department's scope: settle how
+  against the scope queries and say it in the pull request for data-model §2.1) and its system-managed `upload`
+  source; the sync in `kalla-admin` on start (manifest diff, an upload batch for changed files, removal of files no
+  longer listed); front matter to topics and chunk metadata (`kind`, `policy`, `route`); read-only in the API and
+  the UI (no edit, pause, delete, share, publish or link); `Settings.AdminAssistant.Handbook`.
+- **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Infrastructure/**`, `src/Kalla.Worker/**` only for the front
+  matter mapping (stream a's: ask on an issue first, or a `main-session/` branch), `src/admin-ui/**`, `tests/**`.
+- **Done when:** admin §19.5's sync tests pass (a first start ingests the manifest, a second enqueues nothing, a
+  changed file is replaced, a removed one goes; every refusal); shown on a FakeGateway stack: the knowledge base is
+  listed read-only for a platform admin and for nobody else.
+- **Waits on:** A-60 (the bundle and its manifest).
+- **Read:** admin §19.1, §19.5, §5.5.7; data-model §2.1; Decisions "Handbook".
+
+### [ ] B-117 `search_handbook` (admin §19.3)
+- **Do:** the tool in the registry on `AdminRetrieval`, fixed to the handbook, at `Read`, with the policy test's one
+  named exception; the result cut (`title`, `page`, `section`, `route`, `text`, `policy`, `version`); the cost
+  counted against the turn; listed only with the setting on, an embedding profile and live content; the frame's
+  rule and the page context's handbook page; `rag.admin.assistant.handbook_searches{outcome}` and
+  `config."HandbookSearchDays"` (grants: a `main-session/` branch, as B-113).
+- **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Infrastructure/**`, `deploy/postgres/app-roles.sql` and the
+  regenerated stack file (a `main-session/` branch), `tests/**`.
+- **Done when:** admin §19.5's tool tests pass; on a FakeGateway stack a scripted turn calls the tool and the answer
+  links a `/help/…` route that the link guard lets through.
+- **Waits on:** B-116, A-61 (text worth finding). **Not released switched on before A-62.**
+- **Read:** admin §18.3 to §18.5, §18.9, §19.3, §19.5; tools §17.
+
+### [ ] B-118 Help in the admin UI (admin §19.4)
+- **Do:** `/help` and `/help/:page` from the bundle (the panel's Markdown subset with headings, code blocks and the
+  bundle's images), a table of contents, the search box, the version in the footer; the *Help* link in every page
+  header's ⋯ menu by route name; labels and messages.
+- **Paths:** `src/admin-ui/**` (not `src/platform/**`), `src/Kalla.AdminApi/**` (serving the bundle), `tests/**`.
+- **Done when:** Vitest for the renderer and the link per route; the accessibility spec over `/help` and one page in
+  the three themes at 1,440, 390 and 320 px; shown in a real browser with the keyboard.
+- **Waits on:** A-60; the search box on B-116.
+- **Read:** admin §5.12, §10.1, §19.4; Decisions "Admin UI in English".
+
 ## Admin UI aligned with Fors (user, 2026-12-01; admin §5.2)
 
 ### [x] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)

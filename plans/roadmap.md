@@ -191,6 +191,14 @@ and sync a source, cancel a run, save an assistant's draft. B-113 (the protocol)
 to anyone the main session runs the tools against a real model (M-23, to-verify #192), and in a real deployment it
 stays off until the user has asked the data protection officer.
 
+**Wave 6: the handbook** (user, 2026-12-02; Decisions "Handbook"). The documentation for the people who use the
+admin UI, written once and read three ways: Help pages in the admin, the website, and the admin assistant's
+thirteenth read tool `search_handbook` over a built-in knowledge base that each deployment ingests from its own
+release (admin §19). Handbook first: A-60 (layout, generator, checks), A-61 (page skeletons and the first area),
+A-62 (the other pages); then B-116 (the knowledge base and the sync), B-117 (the tool), B-118 (Help). The search is
+switched on in no release before every page file and the generated reference exist. M-24 (the evaluation set,
+to-verify #193) and M-25 (real models, #194) are the main session's.
+
 **The design answers of 2026-11-29** (user, twelve questions on #1135, each in the design it names): `kalla-tools`
 signs in to Keycloak with a client secret and `/mcp` is built on Keycloak now (tools §4.6, §8.1; identity §8, §11);
 M1 is split by provider (`postponed-decisions.md`); `kalla-mcp-kommun` and the template live in this repository
