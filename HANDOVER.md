@@ -71,18 +71,16 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
 
 **Open when this was written** (2026-12-01, late evening), in order:
 
-1. **The admin assistant is on `main`** (the user had this machine build wave 4, #1207): #1208 (B-108), #1211 (the
-   shared tool-calling parts of tools §17, #1203), #1222 and #1227 (B-110, the first six tools), #1221 (B-109, the
-   loop, the routes, the settings, the conversation table) and #1217 (B-111, the panel), each approved as `Crotalus`
-   on the user's word and merged. **Open, checks running when this was written:** #1229 (B-110, the last three
-   tools; ticks B-110) and #1230 (A-57, the Settings section; ticks A-57). The user's word of 2026-12-01
-   ("approve / merge these in order") named both before they were opened; if the permission check stops the
-   approval, give the user the line. **A-58 (the docs) is not started.**
+1. **The admin assistant is on `main`, complete but for its docs** (the user had this machine build wave 4,
+   #1207, closed): #1208 (B-108), #1211 (the shared tool-calling parts of tools §17; #1203, closed), #1221 (B-109),
+   #1222, #1227 and #1229 (B-110, the twelve tools), #1217 (B-111, the panel) and #1230 (A-57, the Settings
+   section), each approved as `Crotalus` on the user's word and merged. Checked on a FakeGateway stack started from
+   `main` at `17f33538`: the twelve tools in `capabilities`, both of the user's questions answered through the loop
+   with links, the panel at 1,440 and 320 px. **Open: A-58 (the docs)**, stream a's, not started.
 2. **#1205, the visual roadmap** (`plans/roadmap.html`): waits on the user's approval. Its worktree is
    `~/research/rag-roadmap`; remove it and the branch once merged. Its data goes stale as items land (wave 4 is now
    done but for A-58).
-3. **#1204 still shows as open** although its squash commit `ae4c4b56` is on `main` (said on the pull request). Don't
-   merge it a second time; it can be closed.
+3. **#1204 is closed** (its commit was on `main`; the state never caught up).
 4. **Stream b builds on the shared parts**: #1223 (`thekim1`'s B-90) uses `Kalla.Tools.Results.ResultNormaliser`
    from #1211. Open and not reviewed here: #1223, and whatever `thekim1` opened later. New issues from this
    session: #1226 (a timing comparison in `WritePathTests` that flakes). Asked of stream b and not queued: a
@@ -330,14 +328,13 @@ Earlier sessions: `git log -- HANDOVER.md` (session 60's reviews and decisions a
   #48. In Fors: #143 (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
 - **Dependabot works:** grouped pull requests; `.github/dependabot.yml`'s header lists where a pin is repeated.
   Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
-- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone, with the worktrees
-  `~/research/rag-roadmap` (#1205), `rag-B-110c` (#1229) and `rag-A-57` (#1230), and those of merged branches that
-  can go with their local branches: `rag-B-108`, `rag-shared-tc`, `rag-B-109`, `rag-B-110a`, `rag-B-110b`,
-  `rag-B-111`, `rag-1216`, `rag-assistant-demo` (the local-only demo branch, never pushed). **A FakeGateway stack
-  with the assistant switched on was left running from `rag-B-111`** for the user to try (volume
-  `kalla-assistant-demo`, admin UI `https://localhost:5174`): stop it with `aspire stop --apphost
-  src/Kalla.AppHost/Kalla.AppHost.csproj` from that worktree before removing the worktree, then `docker volume rm
-  kalla-assistant-demo`. Docker Desktop was not running at the start of the session and was started from WSL.
+- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone on `main`, with one
+  worktree, `~/research/rag-roadmap` (#1205; remove it when that is merged). The wave 4 worktrees and their local
+  branches are removed. **A FakeGateway stack with the assistant switched on was left running from the main clone**
+  for the user to try (volume `kalla-assistant-demo`, admin UI `https://localhost:5174`, user
+  `rag-platform-admin`): stop it with `aspire stop --apphost src/Kalla.AppHost/Kalla.AppHost.csproj`, then `docker
+  volume rm kalla-assistant-demo`. Docker Desktop was not running at the start of the session and was started from
+  WSL.
   Docker works without sudo; there is no sudo.
   - **The development stack is under the new names** (session 53; the old `ume-rag` data removed in session 54):
     secrets in `kalla-apphost-dev`, data in
