@@ -75,15 +75,21 @@ public static partial class Citations
     /// <summary>
     /// The label (knowledge §10.4): title, the heading path's last part, pages, then the dates in brackets: <c>modified</c>, and
     /// for a crawled page <c>checked</c> with the word in the turn's <paramref name="language"/> ("(2026-03-02, kontrollerad
-    /// 2026-11-18)"). Dates are UTC days.
+    /// 2026-11-18)"). Dates are UTC days. An e-mail's attachment is titled with its e-mail (§10.3): "Bilaga <i>name</i> i
+    /// <i>subject</i>", "Attachment <i>name</i> in <i>subject</i>" in an English turn.
     /// </summary>
     public static string Label(PromptSource source, string language = LanguageGuess.Swedish)
     {
         ArgumentNullException.ThrowIfNull(source);
         var first = source.Chunks[0];
-        var parts = new List<string> { source.Citation.Title };
+        var title = source.Citation.Title;
+        var parts = new List<string>
+        {
+            source.Citation.Parent is not { } parent ? title
+                : language == LanguageGuess.English ? $"Attachment {title} in {parent.Title}" : $"Bilaga {title} i {parent.Title}",
+        };
         var tail = first.HeadingPath.Split('›', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
-        if (tail is not null && !string.Equals(tail, source.Citation.Title, StringComparison.Ordinal))
+        if (tail is not null && !string.Equals(tail, title, StringComparison.Ordinal))
         {
             parts[0] += " – " + tail;
         }

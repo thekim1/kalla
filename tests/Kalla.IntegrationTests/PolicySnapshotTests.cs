@@ -6,6 +6,7 @@ using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Access;
 using Kalla.Domain.Entities;
+using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Access;
 using Kalla.Infrastructure.Config;
 using Kalla.TestKit;
@@ -151,6 +152,56 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
         store.Current.Version.ShouldBe(12);
         store.Current.Clients.ShouldNotBeSameAs(first.Clients);
     }
+
+    [Fact]
+    public async Task Serving_or_rolling_back_a_skill_reaches_the_next_turn_after_the_outbox_without_a_republish()
+    {
+        // B-88 (tools design §3.5, §3.9): the assistant's published version names the skill, never a skill version; the snapshot
+        // the api reloads from the outbox carries the served version, so its body is what the next turn includes.
+        var seeded = await SeedAsync();
+        var admin = database.Connection(Admin);
+        var skillId = Guid.CreateVersion7();
+        var first = Guid.CreateVersion7();
+        var second = Guid.CreateVersion7();
+        var links = $$"""[{"skillId":"{{skillId}}","excludedToolIds":[]}]""";
+        await Sql.ExecuteAsync(admin, $"""
+            INSERT INTO config."Skills" ("Id", "Slug", "Name", "Classification", "UpdatedAt") VALUES ('{skillId}', 'bygglov-{skillId:N}', 'Bygglov', 'public', now());
+            INSERT INTO config."SkillVersions" ("Id", "SkillId", "Description", "Instructions", "Metadata", "Manifest", "TestQuestions", "State", "Version",
+                "VersionMajor", "VersionMinor", "VersionPatch", "ContentHash", "CreatedAt", "UpdatedAt", "PublishedAt", "PublishedBy")
+            VALUES ('{first}', '{skillId}', 'Bygglov', 'Version ett.', '{"{}"}', '{"{}"}', '{"{}"}', 'published', '1.0.0', 1, 0, 0, sha256('v1'), now(), now(), now(), 'editor'),
+                   ('{second}', '{skillId}', 'Bygglov', 'Version två.', '{"{}"}', '{"{}"}', '{"{}"}', 'published', '2.0.0', 2, 0, 0, sha256('v2'), now(), now(), now(), 'editor');
+            UPDATE config."Skills" SET "ServedVersionId" = '{first}' WHERE "Id" = '{skillId}';
+            UPDATE config."AssistantVersions" SET "Skills" = '{links}'
+                WHERE "Id" = (SELECT "PublishedVersionId" FROM config."Assistants" WHERE "Id" = '{seeded.AssistantId}');
+            """);
+        await using var dataSource = NpgsqlDataSource.Create(database.Connection(Api));
+        var store = Store(dataSource);
+        var version = await ConfigVersionAsync();
+        await store.ApplyAsync(new ConfigChange(-1, version, FullReload: true, new HashSet<string>(), true), Ct);
+        string Body() => AssistantSkills.Served(store.Current.Assistants[seeded.AssistantId].Published, store.Current.ToolCatalog).ShouldHaveSingleItem().Body;
+        Body().ShouldBe("Version ett.");
+        store.Current.Assistants[seeded.AssistantId].Published!.Skills.Select(l => l.SkillId).ShouldBe([skillId]);
+        var publishedVersion = await Sql.ScalarAsync<Guid>(admin, $"""SELECT "PublishedVersionId" FROM config."Assistants" WHERE "Id" = '{seeded.AssistantId}'""");
+
+        // Serve 2.0.0 and then roll back to 1.0.0: each is one outbox change of Skills alone, applied as the config monitor does.
+        foreach (var (served, body) in new[] { (second, "Version två."), (first, "Version ett.") })
+        {
+            await Sql.ExecuteAsync(admin, $"""UPDATE config."Skills" SET "ServedVersionId" = '{served}' WHERE "Id" = '{skillId}'""");
+            var next = await ConfigVersionAsync();
+            // The outbox rows of this skill and this assistant (other tests may write config meanwhile).
+            var types = (await Sql.ListAsync(admin, $"""
+                SELECT DISTINCT "EntityType" FROM config."ConfigOutbox" WHERE "Version" > {version} AND "Version" <= {next}
+                    AND "EntityId" IN ('{skillId}', '{first}', '{second}', '{seeded.AssistantId}', '{publishedVersion}')
+                """)).ToHashSet(StringComparer.Ordinal);
+            types.ShouldBe(["Skills"]); // no assistant row changed: no republish
+            await store.ApplyAsync(new ConfigChange(version, next, false, types, false), Ct);
+            store.Current.Version.ShouldBe(next);
+            Body().ShouldBe(body);
+            version = next;
+        }
+    }
+
+    private Task<long> ConfigVersionAsync() => Sql.ScalarAsync<long>(database.Connection(Admin), """SELECT "Version" FROM config."ConfigVersion" WHERE "Id" = 1""");
 
     private sealed record Seeded(Guid ClientId, Guid AssistantId, Guid CollectionId, Guid UnpublishedCollectionId, Guid SourceId, Guid ProfileId);
 

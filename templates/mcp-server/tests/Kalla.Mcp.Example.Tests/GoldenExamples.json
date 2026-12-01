@@ -1,0 +1,28 @@
+[
+  {
+    "tool": "get_opening_hours",
+    "arguments": { "place": "kontaktcenter" },
+    "structured": {
+      "place": "kontaktcenter",
+      "name": "Kontaktcenter",
+      "hours": [
+        { "days": "måndag–torsdag", "opens": "08:00", "closes": "17:00" },
+        { "days": "fredag", "opens": "08:00", "closes": "16:00" }
+      ],
+      "valid_from": "2026-01-01",
+      "source": { "title": "Öppettider (exempel)", "url": "https://www.umea.se/kontakt" },
+      "sample_data": true
+    }
+  },
+  {
+    "tool": "get_opening_hours",
+    "arguments": { "place": "stadsbiblioteket" },
+    "structured": { "place": "stadsbiblioteket", "sample_data": true }
+  },
+  {
+    "tool": "get_opening_hours",
+    "arguments": { "place": "rådhuset" },
+    "isError": true,
+    "text": "Ogiltiga argument: uppgifterna stämmer inte med verktygets schema."
+  }
+]

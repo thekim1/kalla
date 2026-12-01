@@ -354,13 +354,17 @@ public sealed class QuarantinedFile
     public DateTimeOffset PurgeAfter { get; set; }
 }
 
-/// <summary>Document identity kinds of P1 (connectors design §3.4; <c>sharepoint</c> is P2).</summary>
+/// <summary>
+/// Document identity kinds (connectors design §3.4; <c>sharepoint</c> is P2). <see cref="Attachment"/>: an e-mail's
+/// attachment, a child document of the e-mail (connectors design §10).
+/// </summary>
 public static class IdentityKinds
 {
     public const string Url = "url";
     public const string Upload = "upload";
+    public const string Attachment = "attachment";
 
-    public static IReadOnlyList<string> All { get; } = [Url, Upload];
+    public static IReadOnlyList<string> All { get; } = [Url, Upload, Attachment];
 }
 
 /// <summary><c>Documents.FetchMode</c> (data-model §2.2, connectors design §8.1): how the current content was fetched.</summary>
@@ -383,8 +387,23 @@ public sealed class Document
 
     public required string IdentityKind { get; set; }
 
-    /// <summary>The final canonical URL (or the site profile's verified identity rule), or <c>upload:&lt;slot&gt;</c>.</summary>
+    /// <summary>
+    /// The final canonical URL (or the site profile's verified identity rule), <c>upload:&lt;slot&gt;</c>, or for an
+    /// attachment <c>&lt;the parent's canonical identity&gt;#att/&lt;ordinal&gt;</c>.
+    /// </summary>
     public required string CanonicalIdentity { get; set; }
+
+    /// <summary>
+    /// The e-mail an attachment was attached to (connectors design §10); purging the e-mail purges it (cascade). Set,
+    /// with <see cref="AttachmentOrdinal"/> and a <see cref="Depth"/> of 1 or 2, only for <see cref="IdentityKinds.Attachment"/>.
+    /// </summary>
+    public Guid? ParentDocumentId { get; set; }
+
+    /// <summary>The attachment's place in its e-mail (the parser's <c>index</c>).</summary>
+    public short? AttachmentOrdinal { get; set; }
+
+    /// <summary>0 for an uploaded or crawled document, the parent's + 1 for an attachment (at most 2).</summary>
+    public short Depth { get; set; }
 
     /// <summary>SHA-256 of <see cref="CanonicalIdentity"/>.</summary>
     public required byte[] IdentityHash { get; set; }

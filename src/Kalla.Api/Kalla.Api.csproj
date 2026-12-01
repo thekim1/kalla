@@ -20,5 +20,6 @@
     <ProjectReference Include="..\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
     <ProjectReference Include="..\Kalla.ServiceDefaults\Kalla.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Kalla.Answering\Kalla.Answering.csproj" />
+    <ProjectReference Include="..\Kalla.Tools\Kalla.Tools.csproj" />
   </ItemGroup>
 </Project>

@@ -4,6 +4,7 @@ using Kalla.Domain;
 using Kalla.Domain.Access;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Services;
+using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Config;
 
 namespace Kalla.Infrastructure.Access;
@@ -31,6 +32,10 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
     {
         "Clients", "Assistants", "AssistantVersions", "AssistantAudiences", "Collections", "CollectionAudiences", "Sources", "EmbeddingProfiles",
         "DataProtectionPolicies", "Departments", "Settings", "GatewayModels", "GatewayKeys",
+        "ToolServers", "Tools", "ToolDefinitions", "ToolApprovals", "ToolDepartmentGrants",
+        // The skills part of the tool catalogue (tools design §3.5, §3.9): a serve or rollback moves Skills.ServedVersionId,
+        // and every linking assistant's next turn includes the newly served body without a republish.
+        "Skills", "SkillVersions", "SkillVersionLinks", "SkillVersionFiles",
     };
 
     private PolicySnapshot _current = PolicySnapshot.Empty;
@@ -89,10 +94,14 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
 
         var published = new Dictionary<Guid, PublishedVersionEntry>();
         await ReadAsync(connection, transaction, """
-            SELECT "AssistantId", "Id", "Number", "GatewayModel", "CollectionLinks"::text, "SystemPrompt", "QuerySteps"::text, "NotFound"::text, "PublishedAt"
+            SELECT "AssistantId", "Id", "Number", "GatewayModel", "CollectionLinks"::text, "SystemPrompt", "QuerySteps"::text, "NotFound"::text, "PublishedAt",
+                   "Skills"::text
             FROM config."PublishedAssistantVersions"
             """, r => published[r.GetGuid(0)] = new PublishedVersionEntry(r.GetGuid(1), r.GetInt32(2), r.GetString(3), CollectionLink.ParseList(r.GetString(4)),
-                r.GetString(5), r.GetString(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)),
+                r.GetString(5), r.GetString(6), r.GetString(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8))
+            {
+                Skills = [.. SkillLink.ParseList(r.GetString(9)).Select(l => new AssistantSkillLink(l.SkillId, l.ExcludedToolIds))],
+            },
             cancellationToken);
 
         var assistants = new Dictionary<Guid, AssistantEntry>();
@@ -216,6 +225,11 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
         await ReadAsync(connection, transaction, """SELECT "Retrieval"::text, "Chat"::text, "TrustedProxies" FROM config."Settings" """,
             r => (retrieval, chat, trustedProxies) = (r.GetString(0), r.GetString(1), r.GetFieldValue<string[]>(2)), cancellationToken);
 
+        // The tool hub's servers, tools and definitions (tools design §4.1) and the served skills (§3.5, §3.9).
+        var tools = await ToolCatalogReader.ReadAsync(connection, transaction, logger, cancellationToken);
+        var skills = await SkillsAsync(connection, transaction, cancellationToken);
+        var catalog = tools with { Skills = skills.Skills, SkillVersions = skills.SkillVersions };
+
         await transaction.CommitAsync(cancellationToken);
         return new PolicySnapshot(version, clients, assistants, collections,
             sources.ToDictionary(s => s.Key, s => (IReadOnlyList<Guid>)s.Value), profiles, levels, departments, retrieval, chat)
@@ -226,10 +240,49 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
             ModelLimits = limits,
             ModelPrices = prices,
             GatewayKeys = keys,
+            ToolCatalog = catalog,
         };
     }
 
-    private static async Task ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Action<NpgsqlDataReader> row,
+    /// <summary>
+    /// The skills part of the tool catalogue (tools design §3.5, §3.9): every skill with its served pointer, and only the served
+    /// versions, each with its label, body, tool links and whether it has files. Tool servers, tools and definitions come from
+    /// <see cref="ToolCatalogReader"/>.
+    /// </summary>
+    private async Task<ToolCatalog> SkillsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        var skills = new Dictionary<Guid, SkillEntry>();
+        await ReadAsync(connection, transaction, """
+            SELECT "Id", "Slug", "Classification", "ServedVersionId" FROM config."Skills"
+            """, r =>
+        {
+            var entry = new SkillEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetGuid(3));
+            if (Levels.Rank(entry.Classification) is null)
+            {
+                LogUnparsable(logger, "Skills", entry.Id);
+                return;
+            }
+
+            skills[entry.Id] = entry;
+        }, cancellationToken);
+
+        var links = new Dictionary<Guid, List<Guid>>();
+        await ReadAsync(connection, transaction, """
+            SELECT l."SkillVersionId", l."ToolId" FROM config."SkillVersionLinks" l JOIN config."Skills" s ON s."ServedVersionId" = l."SkillVersionId"
+            """, r => (links.TryGetValue(r.GetGuid(0), out var list) ? list : links[r.GetGuid(0)] = []).Add(r.GetGuid(1)), cancellationToken);
+
+        var versions = new Dictionary<Guid, SkillVersionEntry>();
+        await ReadAsync(connection, transaction, """
+            SELECT v."Id", v."SkillId", v."Version", v."Instructions",
+                   EXISTS (SELECT 1 FROM config."SkillVersionFiles" f WHERE f."SkillVersionId" = v."Id")
+            FROM config."SkillVersions" v JOIN config."Skills" s ON s."ServedVersionId" = v."Id" AND s."Id" = v."SkillId"
+            """, r => versions[r.GetGuid(0)] = new SkillVersionEntry(r.GetGuid(0), r.GetGuid(1), links.TryGetValue(r.GetGuid(0), out var tools) ? tools : [],
+                r.GetBoolean(4), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3)), cancellationToken);
+
+        return ToolCatalog.Empty with { Skills = skills, SkillVersions = versions };
+    }
+
+    internal static async Task ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Action<NpgsqlDataReader> row,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(sql, connection, transaction);

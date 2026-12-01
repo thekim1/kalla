@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The template package Kalla.Templates (tools design §8.1): `dotnet new install Kalla.Templates` (or this folder's
+    mcp-server/ directly), then `dotnet new kalla-mcp-server -n Kalla.Mcp.<Name>`. Content only: nothing here is compiled,
+    and the template's own projects build only once generated (TemplateTests in tests/Kalla.Mcp.Kommun.Tests).
+  -->
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <PackageId>Kalla.Templates</PackageId>
+    <Title>Källa templates</Title>
+    <Description>dotnet new templates for Källa: kalla-mcp-server, a hosted MCP server for Källa's tool hub.</Description>
+    <PackageTags>dotnet-new;templates;mcp;kalla</PackageTags>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- .template.config, .github, .gitignore and .editorconfig are part of the template. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <!-- No lib/ folder: a template package has no assembly. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="mcp-server/**/*" Exclude="mcp-server/**/bin/**;mcp-server/**/obj/**;mcp-server/**/TestResults/**" />
+    <Compile Remove="**/*" />
+  </ItemGroup>
+</Project>

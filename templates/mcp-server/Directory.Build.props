@@ -1,0 +1,34 @@
+<Project>
+  <!--
+    The server's repository root: nothing above it is read. Warnings are errors and the recommended analyzers run, as in
+    Källa itself.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Local placeholder; the release sets -p:Version=X.Y.Z from its tag (serverInfo.version, tools design §8.4). -->
+    <Version>0.0.0-local</Version>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- Missing XML docs: comments where they help. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- ConfigureAwait: ASP.NET Core has no synchronization context. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+    <!-- Public types in an app: public for WebApplicationFactory tests. -->
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+    <!-- Validate public arguments: nullable reference types already do. -->
+    <NoWarn>$(NoWarn);CA1062</NoWarn>
+    <!-- Catching general exceptions: deliberate at the tool-call boundary (no stack trace reaches a caller). -->
+    <NoWarn>$(NoWarn);CA1031</NoWarn>
+    <!-- Array properties and URLs as strings: immutable record DTOs and JSON contracts. -->
+    <NoWarn>$(NoWarn);CA1819;CA1056;CA1054</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
@@ -279,6 +280,20 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
         parameters.GetProperty("modelResidencies").GetString().ShouldBe("OnPrem");
         parameters.GetProperty("keyResidencies").GetString().ShouldBe("Eu");
         problem.GetProperty("affected").EnumerateArray().Select(a => a.GetString()).ShouldBe(["bge-m3"]);
+    }
+
+    [Fact]
+    public async Task The_class_hosts_wait_the_test_list_time_out_for_the_model_checks()
+    {
+        // #1115: V39's check answered gateway_unavailable once, on a runner 94 % busy, when its GET /v1/models outlasted the 5 s
+        // production limit. The hosts here wait AdminDatabaseFixture.ListModelsTimeout (#1157); this keeps a fixture change from
+        // dropping it unnoticed, for the shared host and a test's own.
+        var expected = TimeSpan.Parse(AdminDatabaseFixture.ListModelsTimeout, System.Globalization.CultureInfo.InvariantCulture);
+        expected.ShouldBeGreaterThan(new GatewayOptions().ListModelsTimeout);
+        (await SharedAsync()).Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.ListModelsTimeout.ShouldBe(expected);
+        await using var gateway = Gateway();
+        await using var own = await AdminAsync(database, gateway);
+        own.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.ListModelsTimeout.ShouldBe(expected);
     }
 
     [Fact]

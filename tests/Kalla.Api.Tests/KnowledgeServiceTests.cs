@@ -85,6 +85,27 @@ public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
     public FixtureDocument Upload { get; private set; } = null!;
     public FixtureDocument Hidden { get; private set; } = null!;
 
+    /// <summary>
+    /// E-mails with attachments as child documents (B-103; knowledge §10.3), in <see cref="MailCollection"/>, which only
+    /// <see cref="MailSnapshot"/> holds (the other tests' snapshot does not see them): an uploaded e-mail with a PDF and an
+    /// attached e-mail that has a DOCX of its own (depth 2), a crawled e-mail with a PDF, and an uploaded macro-enabled DOCM.
+    /// </summary>
+    public Guid MailCollection { get; } = Guid.CreateVersion7();
+    public Guid MailSource { get; } = Guid.CreateVersion7();
+    public Guid MailSlot { get; } = Guid.CreateVersion7();
+    public Guid MacroSlot { get; } = Guid.CreateVersion7();
+    public FixtureDocument UploadedMail { get; private set; } = null!;
+    public FixtureDocument UploadedMailPdf { get; private set; } = null!;
+    public FixtureDocument ForwardedMail { get; private set; } = null!;
+    public FixtureDocument ForwardedMailDocx { get; private set; } = null!;
+    public FixtureDocument CrawledMail { get; private set; } = null!;
+    public FixtureDocument CrawledMailPdf { get; private set; } = null!;
+    public FixtureDocument MacroUpload { get; private set; } = null!;
+    public const string CrawledMailUrl = "https://www.umea.se/diarium/svar-plank.eml";
+    public static readonly byte[] AttachmentHash = Convert.FromHexString("cd" + new string('0', 62));
+    public static readonly byte[] AttachmentBytes = "%PDF-1.7 ritning"u8.ToArray();
+    public static readonly byte[] MacroHash = Convert.FromHexString("ef" + new string('0', 62));
+
     async ValueTask IAsyncLifetime.InitializeAsync()
     {
         await InitializeAsync();
@@ -125,6 +146,7 @@ public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
                 Title = "Tomtkarta", MediaType = "application/pdf",
             }, [new FixtureChunk("Tomtkartan visar fastighetsgränser och servitut.")]);
         }
+        await AddMailAsync(writer);
         Hidden = await writer.AddDocumentAsync(new FixtureDocumentSpec
         {
             CollectionId = UnpublishedCollection, EmbeddingProfileId = ProfileId, SourceId = UnpublishedSource, Title = "Utkast",
@@ -147,6 +169,72 @@ public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
             new FixtureChunk("Höjden räknas från den lägsta sidan. Fråga oss vid tvekan.") { HeadingPath = PlankPath + " › Höjd", Ordinal = 3, TokenCount = 100, OverlapChars = 37 },
             new FixtureChunk("Murar och stödmurar beskrivs på en egen sida.") { HeadingPath = "Mur", Ordinal = 4, TokenCount = 100 },
         ]);
+    }
+
+    private async Task AddMailAsync(ContentFixtureWriter writer)
+    {
+        FixtureDocumentSpec Mail() => new() { CollectionId = MailCollection, EmbeddingProfileId = ProfileId, SourceId = MailSource };
+        var uploaded = "upload:" + MailSlot;
+        UploadedMail = await writer.AddDocumentAsync(Mail() with
+        {
+            IdentityKind = IdentityKinds.Upload, CanonicalIdentity = uploaded, Title = "Ansökan om bygglov för altan", DisplayName = "Inkorg/ansokan.eml",
+            MediaType = "message/rfc822",
+        }, [new FixtureChunk("Hej, här kommer vår ansökan om bygglov för altanen.")]);
+        UploadedMailPdf = await writer.AddDocumentAsync(Mail() with
+        {
+            IdentityKind = IdentityKinds.Attachment, CanonicalIdentity = uploaded + "#att/0", Parent = new FixtureParent(UploadedMail.Id, 0),
+            Title = "Ritning", DisplayName = "ritning-altan.pdf", MediaType = "application/pdf", FetchedAt = UploadedAt,
+        }, [new FixtureChunk("Ritningen visar altanens mått: fyra gånger sex meter, höjd 1,4 meter.")]);
+        ForwardedMail = await writer.AddDocumentAsync(Mail() with
+        {
+            IdentityKind = IdentityKinds.Attachment, CanonicalIdentity = uploaded + "#att/1", Parent = new FixtureParent(UploadedMail.Id, 1),
+            Title = "Vidarebefordrat: grannens medgivande", DisplayName = "medgivande.eml", MediaType = "message/rfc822",
+        }, [new FixtureChunk("Grannen har gett sitt medgivande till altanen.")]);
+        ForwardedMailDocx = await writer.AddDocumentAsync(Mail() with
+        {
+            IdentityKind = IdentityKinds.Attachment, CanonicalIdentity = uploaded + "#att/1#att/0", Parent = new FixtureParent(ForwardedMail.Id, 0, 2),
+            Title = "Medgivande", DisplayName = "medgivande.docx", MediaType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        }, [new FixtureChunk("Undertecknad granne medger att altanen byggs nära tomtgränsen.")]);
+        CrawledMail = await writer.AddDocumentAsync(Mail() with
+        {
+            Url = CrawledMailUrl, Title = "Svar om plank", MediaType = "message/rfc822", FetchedAt = AltanChecked,
+        }, [new FixtureChunk("Svar: ett plank högre än 110 centimeter kräver bygglov.")]);
+        CrawledMailPdf = await writer.AddDocumentAsync(Mail() with
+        {
+            IdentityKind = IdentityKinds.Attachment, CanonicalIdentity = CrawledMailUrl + "#att/0", Parent = new FixtureParent(CrawledMail.Id, 0),
+            Title = "Planktaxa", DisplayName = "planktaxa.pdf", MediaType = "application/pdf", FetchedAt = AltanChecked,
+        }, [new FixtureChunk("Taxan för bygglov för plank gäller från januari.")]);
+        MacroUpload = await writer.AddDocumentAsync(Mail() with
+        {
+            IdentityKind = IdentityKinds.Upload, CanonicalIdentity = "upload:" + MacroSlot, Title = "Beräkning", DisplayName = "berakning.docm",
+            MediaType = "application/vnd.ms-word.document.macroEnabled.12", FetchedAt = UploadedAt,
+        }, [new FixtureChunk("Beräkningen av bygglovsavgiften för altanen.")]);
+
+        // Every original is stored, so a 404 below is the rule and not a missing blob.
+        var blobs = new FileSystemBlobStore(Options.Create(new BlobStoreOptions { Root = BlobRoot }), TimeProvider.System);
+        foreach (var (document, hash, bytes, key) in new[]
+        {
+            (UploadedMailPdf, AttachmentHash, AttachmentBytes, $"raw/public/{Convert.ToHexStringLower(AttachmentHash)}"),
+            (CrawledMailPdf, AttachmentHash, AttachmentBytes, $"raw/public/{Convert.ToHexStringLower(AttachmentHash)}"),
+            (MacroUpload, MacroHash, "PK macro"u8.ToArray(), $"uploads/{MailSource:D}/{MacroSlot:D}/{Convert.ToHexStringLower(MacroHash)}"),
+        })
+        {
+            await writer.ExecuteAsync($"""UPDATE content."Documents" SET "ContentHash" = '\x{Convert.ToHexString(hash)}' WHERE "Id" = '{document.Id}'""");
+            await blobs.PutAsync(new BlobKey(key), new MemoryStream(bytes), null, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>The snapshot with <see cref="MailCollection"/> (public, published) over <see cref="MailSource"/>.</summary>
+    public PolicySnapshot MailSnapshot()
+    {
+        var snapshot = Snapshot();
+        var collections = new Dictionary<Guid, CollectionEntry>(snapshot.Collections)
+        {
+            [MailCollection] = new(MailCollection, "c-" + MailCollection.ToString("N"), "Post", Guid.Empty, Classification.Public, ProfileId, "{}",
+                DateTimeOffset.UnixEpoch, false),
+        };
+        var sources = new Dictionary<Guid, IReadOnlyList<Guid>>(snapshot.SourcesByCollection) { [MailCollection] = [MailSource] };
+        return snapshot with { Collections = collections, SourcesByCollection = sources };
     }
 
     private async Task<string> AddKeyAsync(Guid clientId, string name, string kind, string ceiling)

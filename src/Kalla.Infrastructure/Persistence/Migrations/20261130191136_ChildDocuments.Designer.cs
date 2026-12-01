@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(RagDbContext))]
-    [Migration("20261130191651_CollectionAudiences")]
-    partial class CollectionAudiences
+    [Migration("20261130191136_ChildDocuments")]
+    partial class ChildDocuments
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1236,38 +1236,6 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Kalla.Domain.Entities.CollectionAudience", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("CollectionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("GroupValue")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<Guid?>("SubjectId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CollectionId");
-
-                    b.ToTable("CollectionAudiences", "config", t =>
-                        {
-                            t.HasCheckConstraint("CK_CollectionAudiences_Kind", "\"Kind\" IN ('client', 'department', 'group')");
-
-                            t.HasCheckConstraint("CK_CollectionAudiences_Subject", "(\"SubjectId\" IS NULL) <> (\"GroupValue\" IS NULL) AND (\"Kind\" = 'group') = (\"GroupValue\" IS NOT NULL)");
-                        });
-                });
-
             modelBuilder.Entity("Kalla.Domain.Entities.CollectionDailyUsage", b =>
                 {
                     b.Property<DateOnly>("Day")
@@ -1980,6 +1948,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<short?>("AttachmentOrdinal")
+                        .HasColumnType("smallint");
+
                     b.Property<string>("CanonicalHint")
                         .HasColumnType("text");
 
@@ -2008,6 +1979,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<short>("Depth")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0);
 
                     b.Property<string>("Description")
                         .HasColumnType("text");
@@ -2071,6 +2047,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<int?>("PageCount")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ParentDocumentId")
+                        .HasColumnType("uuid");
+
                     b.Property<byte[]>("ParseCacheKey")
                         .HasColumnType("bytea");
 
@@ -2121,6 +2100,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ParentDocumentId")
+                        .HasFilter("\"ParentDocumentId\" IS NOT NULL");
+
                     b.HasIndex("PurgeAfter")
                         .HasFilter("\"DeletedAt\" IS NOT NULL");
 
@@ -2132,11 +2114,13 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Documents", "content", t =>
                         {
+                            t.HasCheckConstraint("CK_Documents_Attachment", "(\"IdentityKind\" = 'attachment' AND \"ParentDocumentId\" IS NOT NULL AND \"AttachmentOrdinal\" IS NOT NULL\n  AND \"AttachmentOrdinal\" >= 0 AND \"Depth\" BETWEEN 1 AND 2)\nOR (\"IdentityKind\" <> 'attachment' AND \"ParentDocumentId\" IS NULL AND \"AttachmentOrdinal\" IS NULL AND \"Depth\" = 0)");
+
                             t.HasCheckConstraint("CK_Documents_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
 
                             t.HasCheckConstraint("CK_Documents_FetchMode", "\"FetchMode\" IN ('http', 'browser')");
 
-                            t.HasCheckConstraint("CK_Documents_IdentityKind", "\"IdentityKind\" IN ('url', 'upload')");
+                            t.HasCheckConstraint("CK_Documents_IdentityKind", "\"IdentityKind\" IN ('url', 'upload', 'attachment')");
                         });
                 });
 
@@ -5193,15 +5177,6 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Kalla.Domain.Entities.CollectionAudience", b =>
-                {
-                    b.HasOne("Kalla.Domain.Entities.Collection", null)
-                        .WithMany()
-                        .HasForeignKey("CollectionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Kalla.Domain.Entities.CollectionShare", b =>
                 {
                     b.HasOne("Kalla.Domain.Entities.Collection", null)
@@ -5223,6 +5198,14 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("TitleDataKeyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.Document", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Document", null)
+                        .WithMany()
+                        .HasForeignKey("ParentDocumentId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Kalla.Domain.Entities.EvaluationQuestion", b =>

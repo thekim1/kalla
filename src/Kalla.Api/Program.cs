@@ -89,6 +89,10 @@ if (chat)
     builder.AddGatewayClient(Kalla.Answering.Chat.GatewayChatClient.HttpClientName);
     builder.Services.AddSingleton<Kalla.Answering.Chat.GatewayChatClient>();
     builder.Services.AddSingleton<Kalla.Answering.Chat.ChatService>();
+    // The in-process tool hub (tools design §2.1, §4): connections, the tool identity's credential and its readiness check,
+    // over the registry of the policy snapshot. The chat role only; the worker never runs it.
+    Kalla.Tools.ToolsServiceCollectionExtensions.AddKallaToolHub(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
+    builder.Services.AddSingleton<Kalla.Tools.IToolRegistrySource, Kalla.Tools.PolicySnapshotToolRegistrySource>();
     builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName);
     builder.Services.AddSingleton<ChatRateLimiter>();
     builder.Services.AddOptions<OpenWebUiOptions>().BindConfiguration(OpenWebUiOptions.SectionName);

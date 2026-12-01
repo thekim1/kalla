@@ -124,6 +124,25 @@ public static partial class SecurityEvents
         EventName = "rag.gateway.delegation_missing")]
     public static partial void DelegationMissing(ILogger logger, string? step, Guid? assistantId, Guid? collectionId, Guid gatewayKeyId, string? gatewayRequestId);
 
+    /// <summary>
+    /// 5012 (tools design §4.4, §9.3): a tool server listed a definition that is neither the pinned one nor an approved
+    /// pre-registration, dropped a pinned tool, added one, or changed its instructions; once per (tool, observed hash).
+    /// Hashes are hex; never a description or schema.
+    /// </summary>
+    [LoggerMessage(5012, LogLevel.Warning,
+        "Tool definition {Kind}: {ToolName} ({ToolId}) on tool server {ToolServerId}, pinned {PinnedHash}, observed {ObservedHash}",
+        EventName = "rag.tool.definition_changed")]
+    public static partial void ToolDefinitionChanged(ILogger logger, Guid toolServerId, Guid? toolId, string? toolName, string kind, string? pinnedHash,
+        string? observedHash);
+
+    /// <summary>
+    /// 5013 (tools design §4.6, §9.3): a tool server refused our credential, or the token could not be obtained; once a minute
+    /// per (server, reason) with the count. Never the token or the credential.
+    /// </summary>
+    [LoggerMessage(5013, LogLevel.Warning, "Tool server {ToolServerId} refused: {Reason} (status {Status}), x{Count}",
+        EventName = "rag.tool.upstream_refused")]
+    public static partial void ToolUpstreamRefused(ILogger logger, Guid toolServerId, string reason, int? status, int count);
+
     [LoggerMessage(5004, LogLevel.Warning,
         "Security-relevant decisions refused: config not confirmed since {LastConfirmedAt} (cached version {CachedVersion}) on {Service}, x{Count}",
         EventName = "rag.config.stale_refused")]

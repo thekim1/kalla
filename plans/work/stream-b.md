@@ -140,7 +140,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-86.
 - **Read:** tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions "Skills".
 
-### [ ] B-88 Skills on assistants and in the RAG path (tools §3.9, §5.1 layer 3)
+### [x] B-88 Skills on assistants and in the RAG path (tools §3.9, §5.1 layer 3) (#1196)
 - **Do:** the draft's skill links (`AssistantVersions.Skills`, `excludedToolIds`), validated on save and publish (V4,
   V12; V5, V6, V13, V14, V19 once tools exist, B-91); the mode derivation of §11.1 (no skills, skills without tools,
   every tool excluded → the RAG path; a served version with a tool → the agent loop, B-94); for assistants on the RAG
@@ -155,7 +155,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-87.
 - **Read:** tools §3.5, §3.8 (*Trust*), §3.9; chat §6.3, §7.3; admin V4, V12; data-model §2.1 (`AssistantVersions`).
 
-### [ ] B-89 The tool hub, part 1: MCP client, credentials, verify on connect (`Kalla.Tools`, tools §4.1–§4.4, §4.6)
+### [x] B-89 The tool hub, part 1: MCP client, credentials, verify on connect (`Kalla.Tools`, tools §4.1–§4.4, §4.6) (#1195)
 - **Do:** the library `Kalla.Tools` (referenced by `Kalla.Api` and `Kalla.AdminApi`, never the worker):
   `ToolRegistrySnapshot` per config version; `McpClientPool` (Streamable HTTP only, the options of §4.2, one client per
   server and config version, recreated on transport close or a session 404, idle close, `Tools:MaxPooledClients`);
@@ -336,7 +336,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-91.
 - **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
 
-### [ ] B-99 The MCP server template `kalla-mcp-server` (tools §8.1)
+### [x] B-99 The MCP server template `kalla-mcp-server` (tools §8.1) (#1197)
 - **Do:** `templates/mcp-server/` (`dotnet new kalla-mcp-server`, packaged as `Kalla.Templates`), minimal: §8.1's
   layout and conventions, the contract tests and golden-file check, and one sample tool; §8.1's tree is what it
   produces for a team's own repository. A test in `tests/Kalla.Mcp.Kommun.Tests` runs `dotnet new kalla-mcp-server`
@@ -396,7 +396,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** A-52 (the result contract, `contracts/jobs/v1/preview.publish-plan.result.schema.json`).
 - **Read:** admin §4.7, §5.12, §6.6; engine §12.2; Decisions "Admin UI in English".
 
-### [ ] B-103 Child documents and macro-enabled files: the schema and the serving side (for A-48, A-49)
+### [x] B-103 Child documents and macro-enabled files: the schema and the serving side (for A-48, A-49) (#1187)
 - **Do:** one migration on `content."Documents"` (data-model §2.2): `IdentityKind` `attachment`; `ParentDocumentId
   uuid NULL` (FK → `Documents` **ON DELETE CASCADE**), `AttachmentOrdinal smallint NULL`, `Depth smallint NOT NULL
   DEFAULT 0`, the check that the three are set together and only for `attachment`, IX (`ParentDocumentId`) `WHERE
