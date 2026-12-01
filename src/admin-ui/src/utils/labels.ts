@@ -1,4 +1,4 @@
-import type { DepartmentSource, Level, Role, SharingLevel, SourceType } from '@/api/types'
+import type { AdminAssistantEntityType, DepartmentSource, Level, Role, SharingLevel, SourceType } from '@/api/types'
 import { formatDecimal, formatNumber } from './format'
 
 /**
@@ -3130,4 +3130,72 @@ export const DELETE = {
   assistantConsequence:
     'This cannot be undone. Its name is free for a new assistant at once, and an app that has chats or settings for that name keeps them for the new one. Its conversations and statistics stay for their own time.',
   assistantDeleted: (name: string) => `The assistant ${name} has been deleted.`,
+} as const
+
+/**
+ * The admin assistant's panel (admin design §18.9): the top-bar button, the panel's header, the page context, the starter
+ * prompts, the composer and an answer's activity and caption. Its error sentences are in messages.ts.
+ */
+export const ADMIN_ASSISTANT = {
+  button: 'Assistant',
+  title: 'Assistant',
+  /** The panel's accessible name, docked and as a drawer. */
+  region: 'Admin assistant',
+  paletteDescription: 'Ask about your knowledge bases, assistants, runs and costs.',
+  paletteKeywords: ['ask', 'chat', 'question', 'help'],
+  scope: 'Scope',
+  /**
+   * *Acting as Anna Andersson (editor, DoIT).* `roles` and `departments` as they read in the sentence; past three
+   * departments, the rest are counted (a platform administrator may have many).
+   */
+  scopeText: (name: string, roles: string[], departments: string[]) => {
+    const named = departments.length > 3 ? [...departments.slice(0, 3), `${formatNumber(departments.length - 3)} more`] : departments
+    const scope = [...roles, ...named].join(', ')
+    return `Acting as ${name}${scope ? ` (${scope})` : ''}. Can read what you can read. Cannot change anything.`
+  },
+  newChat: 'New chat',
+  close: 'Close the assistant',
+  resize: 'Resize the assistant panel',
+  transcript: 'Conversation',
+  tightened: 'On-prem only for the rest of this chat (sensitive content)',
+  empty: 'Ask about your knowledge bases, assistants, runs and costs.',
+  startersLabel: 'Suggested questions',
+  starters: {
+    attention: 'What needs attention today?',
+    reviewInstructions: 'Review these instructions for clarity',
+    failsToAnswer: 'What does this assistant fail to answer?',
+    failedDocuments: 'Why did the last sync have failed documents?',
+    pausedSources: 'Which sources are paused or failing?',
+    costs: 'Show our department’s costs this month',
+    explainAccess: 'Why can’t this person use the assistant?',
+  },
+  /** The page-context chip: what the next question is sent with. */
+  contextPage: (title: string) => `Context: ${title}`,
+  contextObject: (name: string, type: string) => `Context: ${name} (${type})`,
+  /** The object's name is not loaded (yet). */
+  contextUnnamed: (type: string) => `Context: this ${type}`,
+  contextThisPage: 'Context: this page',
+  contextTypes: { assistant: 'assistant', collection: 'knowledge base', source: 'source', run: 'run' } as Record<AdminAssistantEntityType, string>,
+  removeContext: 'Remove the context',
+  input: 'Ask the assistant',
+  placeholder: 'Ask a question',
+  inputHint: 'Enter sends the question; Shift and Enter start a new line.',
+  charactersLeft: (n: string) => `${n} characters left`,
+  send: 'Send',
+  stop: 'Stop',
+  yourQuestion: 'Your question',
+  answer: 'Answer',
+  /** The activity line before the first status arrives. */
+  working: 'Working on it…',
+  checked: (n: number) => (n === 1 ? 'Checked 1 item' : `Checked ${formatNumber(n)} items`),
+  stopped: 'Stopped before the answer was finished.',
+  askAgain: 'Ask again',
+  answerReady: 'The answer is ready.',
+  /** Where an answer ran (§18.9: *EU* or *On-prem*); an unknown one is shown as written. */
+  residency: { Eu: 'EU', OnPrem: 'On-prem' } as Record<string, string>,
+  /**
+   * The caption's first line, as the test panel's (`ASSISTANT.gateway`) with the tokens in place of the time; the cost
+   * goes on a second line in the test panel's words (`ASSISTANT.testCost`).
+   */
+  caption: (model: string, residency: string, tokens: string) => `${model} · ${residency} · ${tokens} tokens`,
 } as const

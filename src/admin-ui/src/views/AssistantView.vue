@@ -6,6 +6,8 @@ import { useDirty } from '@/composables/useDirty'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { useMedia } from '@/composables/useMedia'
 import { useTabQuery } from '@/composables/useTabQuery'
+import { usePageObjectName } from '@/composables/useAssistantContext'
+import { usePageWide } from '@/composables/usePageWide'
 import { ApiError } from '@/api/client'
 import type {
   CostQuery,
@@ -67,6 +69,7 @@ const auth = useAuthStore()
 const ui = useUiStore()
 const router = useRouter()
 const assistant = useLoadable<Assistant | null>(null)
+usePageObjectName('assistant', () => props.id, () => assistant.data.value?.name)
 /** The tab is kept in `?tab=`, so a reload or a link opens it. */
 const TABS: [Tab, ...Tab[]] = ['build', 'quality', 'versions', 'access', 'usage']
 // The seven tabs' old values open the tab their content moved to (bookmarks keep working).
@@ -118,8 +121,11 @@ const audience = ref<string[]>([])
 const testedLevel = computed(() => levelOf(querySteps.value))
 // The test panel's state (§4.9): the page's, so the panel keeps its answer when it moves (beside, folded, the phone's sheet).
 const tester = useAssistantTest(() => props.id, testedLevel)
-/** The panel's place (§5.5.4 *Build*): beside the draft from 1,280 px, folded under it below, a full-height sheet on a phone. */
-const wide = useMedia('(min-width: 1280px)')
+/**
+ * The panel's place (§5.5.4 *Build*): beside the draft from 1,280 px of room (the viewport less a docked admin assistant
+ * panel), folded under it below, a full-height sheet on a phone.
+ */
+const wide = usePageWide(1280)
 // The phone is below Tailwind's md (768 px), as for the save bar's Try the draft and the shell's bottom menu.
 const phone = useMedia('(max-width: 767px)')
 const trying = ref(false)
@@ -625,11 +631,11 @@ watch(() => props.id, () => {
       <InlineError v-if="error" :message="problemMessage(error)" class="mb-4" />
       <UiTabs id="assistant" :model-value="tab" :tabs="tabs" :label="ASSISTANT.tabsLabel" class="mb-6" @update:model-value="switchTab($event as Tab)" />
 
-      <!-- Build (§5.5.4): the draft form and, beside it from 1,280 px, the test panel, sticky; below that the panel folds under
+      <!-- Build (§5.5.4): the draft form and, beside it from 1,280 px of room, the test panel, sticky; below that the panel folds under
            the form as Try the draft, and on a phone Try the draft in the save bar opens it as a full-height sheet. -->
       <div
         v-if="tab === 'build'" id="assistant-panel-build" role="tabpanel" aria-labelledby="assistant-tab-build"
-        class="grid gap-6 xl:grid-cols-[minmax(0,680px)_minmax(0,1fr)] xl:items-start"
+        class="grid gap-6" :class="{ 'grid-cols-[minmax(0,680px)_minmax(0,1fr)] items-start': wide }"
       >
         <div class="grid min-w-0 max-w-[680px] gap-5" data-test="draft-form">
           <p class="text-fg-2" data-test="draft-lead">{{ draftLead }}</p>

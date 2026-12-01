@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { api } from '@/api'
-import { APP, SHELL } from '@/utils/labels'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ADMIN_ASSISTANT, APP, SHELL } from '@/utils/labels'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { isNavItemActive, navGroups, mobileTabs, type NavItem } from '@/router/nav'
+import { DOCKED_QUERY, useAdminAssistantStore } from '@/stores/assistant'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import ModalDialog from '@/components/ui/ModalDialog.vue'
+import AssistantPanel from '@/components/assistant/AssistantPanel.vue'
+import { useAssistantContext } from '@/composables/useAssistantContext'
+import { useMedia } from '@/composables/useMedia'
+import { usePageWide } from '@/composables/usePageWide'
 import BrandMark from './BrandMark.vue'
 import ToastRegion from '@/components/ui/ToastRegion.vue'
 import CommandPalette from './CommandPalette.vue'
@@ -19,6 +25,37 @@ const ui = useUiStore()
 const route = useRoute()
 const paletteOpen = ref(false)
 const menuOpen = ref(false)
+
+// The admin assistant (admin design §18.9): the button only while it is on; docked beside <main> from 1,280 px, a drawer
+// below. The page context follows the route here, so removing it lasts until the route reaches another object even
+// while the panel is closed.
+const assistant = useAdminAssistantStore()
+const wide = useMedia(DOCKED_QUERY)
+const { context: assistantContext } = useAssistantContext()
+watch(assistantContext, (c) => assistant.setPageContext(c), { immediate: true })
+// A drawer does not open by itself on a page load (decided before the first render); docked, the panel comes back as left.
+if (assistant.open && !wide.value) assistant.setOpen(false, false)
+// A link in the drawer leads to a page the drawer would cover: it closes. Docked, the panel stays open.
+watch(() => route.fullPath, () => {
+  if (assistant.open && !wide.value) assistant.setOpen(false)
+})
+// The drawer returns focus to its opener as every drawer does. When it has none left (it opened when the window narrowed
+// with the docked panel open), focus goes to the top bar's button rather than nowhere.
+watch(() => assistant.open, (open) => {
+  if (open || wide.value) return
+  void nextTick(() => {
+    if (!document.activeElement || document.activeElement === document.body) document.getElementById('assistant-button')?.focus()
+  })
+})
+/**
+ * The session time is the first thing the top bar drops when the docked panel leaves it too little room (below 1,024 px
+ * of room the bar beside the side menu cannot hold search, the button, the badge and the time on one line).
+ */
+const roomForSession = usePageWide(1024)
+const sessionFits = computed(() => !(assistant.enabled && assistant.open && wide.value) || roomForSession.value)
+function toggleAssistant(): void {
+  assistant.setOpen(!assistant.open)
+}
 
 const visible = (item: NavItem) => auth.canOpen(item)
 const groups = computed(() =>
@@ -56,6 +93,8 @@ function onKey(event: KeyboardEvent): void {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  // Whether the assistant is on, read once per sign-in; a failure leaves the button out.
+  if (auth.hasAccess) void assistant.loadCapabilities()
   // Home reads the overview itself; elsewhere the badge is read once, for a user with a Källa role. A failure leaves no badge.
   if (ui.attention === null && route.name !== 'overview' && auth.hasAccess) {
     api.overview().then((o) => (ui.attention = o.attention.length)).catch(() => undefined)
@@ -134,20 +173,34 @@ async function signOut(): Promise<void> {
         </div>
         <button
           type="button"
-          class="ml-auto flex h-ctl items-center gap-2 rounded-control bg-surface px-3 text-small text-fg-3 shadow-1 hover:text-fg max-md:size-10 max-md:justify-center max-md:px-0 md:ml-0 md:w-80"
+          class="ml-auto flex h-ctl min-w-0 items-center gap-2 rounded-control bg-surface px-3 text-small text-fg-3 shadow-1 hover:text-fg max-md:size-10 max-md:shrink-0 max-md:justify-center max-md:px-0 md:ml-0 md:w-80"
           @click="paletteOpen = true"
         >
           <AppIcon name="search" />
-          <span class="hidden flex-1 text-left md:inline">{{ SHELL.search }}</span>
-          <kbd class="hidden rounded-chip px-1.5 text-caption md:inline" aria-hidden="true">{{ SHELL.searchShortcut }}</kbd>
+          <!-- One line: squeezed beside the docked assistant, the label truncates rather than wraps. -->
+          <span class="hidden min-w-0 flex-1 truncate text-left md:block">{{ SHELL.search }}</span>
+          <kbd class="hidden shrink-0 rounded-chip px-1.5 text-caption md:inline" aria-hidden="true">{{ SHELL.searchShortcut }}</kbd>
           <span class="sr-only md:hidden">{{ SHELL.search }}</span>
         </button>
-        <div class="ml-auto hidden items-center gap-3 md:flex">
+        <button
+          v-if="assistant.enabled"
+          id="assistant-button"
+          type="button"
+          class="flex h-ctl shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 text-small text-fg-2 hover:bg-hover hover:text-fg aria-expanded:bg-surface aria-expanded:text-fg aria-expanded:shadow-1 max-md:size-10 max-md:justify-center max-md:px-0"
+          :aria-expanded="assistant.open ? 'true' : 'false'"
+          :aria-controls="assistant.open && wide ? 'assistant-panel' : undefined"
+          data-test="assistant-button"
+          @click="toggleAssistant"
+        >
+          <AppIcon name="chat" />
+          <span class="max-md:sr-only">{{ ADMIN_ASSISTANT.button }}</span>
+        </button>
+        <div class="ml-auto hidden shrink-0 items-center gap-3 whitespace-nowrap md:flex">
           <span
             class="inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[13px] px-2.5 text-caption font-medium"
             :class="auth.isDevelopment ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'"
           ><span class="size-1.5 rounded-full" :class="auth.isDevelopment ? 'bg-warn' : 'bg-ok'" aria-hidden="true"></span>{{ auth.isDevelopment ? SHELL.development : SHELL.production }}</span>
-          <span v-if="sessionLeft" class="tabular whitespace-nowrap text-small text-fg-3">{{ sessionLeft }}</span>
+          <span v-if="sessionLeft && sessionFits" class="tabular whitespace-nowrap text-small text-fg-3">{{ sessionLeft }}</span>
         </div>
       </header>
 
@@ -155,7 +208,29 @@ async function signOut(): Promise<void> {
         <slot />
       </main>
     </div>
+
+    <!-- The assistant docked: the right-hand counterpart of the side menu; <main> gets narrower. -->
+    <aside
+      v-if="assistant.enabled && assistant.open && wide"
+      id="assistant-panel"
+      :aria-label="ADMIN_ASSISTANT.region"
+      class="sticky top-0 h-screen shrink-0 border-l border-border bg-sidebar [backdrop-filter:var(--blur)]"
+      :style="{ width: `${assistant.dockedWidth}px` }"
+    >
+      <AssistantPanel docked />
+    </aside>
   </div>
+
+  <ModalDialog
+    v-if="assistant.enabled && !wide"
+    v-slot="{ titleId }"
+    :open="assistant.open"
+    class="material-overlay inset-y-0 right-0 flex h-dvh w-full flex-col text-fg sm:max-w-drawer"
+    data-test="assistant-drawer"
+    @update:open="assistant.setOpen($event)"
+  >
+    <AssistantPanel :title-id="titleId" />
+  </ModalDialog>
 
   <nav
     :aria-label="SHELL.quickAccess"
