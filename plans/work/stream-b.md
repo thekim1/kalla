@@ -336,7 +336,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-91.
 - **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
 
-### [ ] B-99 The MCP server template `kalla-mcp-server` (tools §8.1)
+### [x] B-99 The MCP server template `kalla-mcp-server` (tools §8.1) (#1197)
 - **Do:** `templates/mcp-server/` (`dotnet new kalla-mcp-server`, packaged as `Kalla.Templates`), minimal: §8.1's
   layout and conventions, the contract tests and golden-file check, and one sample tool; §8.1's tree is what it
   produces for a team's own repository. A test in `tests/Kalla.Mcp.Kommun.Tests` runs `dotnet new kalla-mcp-server`
