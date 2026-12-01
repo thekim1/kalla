@@ -1994,3 +1994,75 @@ export interface KeyUsage {
   granularity: CostGranularity
   rows: KeyUsageRow[]
 }
+
+// ---------- Admin assistant (admin design §18.2) ----------
+/** `GET /api/admin-assistant/capabilities`: off is `{ enabled: false }` and nothing else. */
+export interface AdminAssistantCapabilities {
+  enabled: boolean
+  model?: string
+  /** The configured ceiling, `Eu` or `OnPrem`. */
+  ceiling?: string
+  /** The caller's visible tools, by name. */
+  tools?: string[]
+}
+
+export type AdminAssistantEntityType = 'assistant' | 'collection' | 'source' | 'run'
+
+/** What the page the user is on is about: ids only, never the object's content. */
+export interface AdminAssistantPageContext {
+  route: string
+  entityType?: AdminAssistantEntityType
+  entityId?: string
+}
+
+/** A turn's text: user and assistant messages only, never tool calls or results. */
+export interface AdminAssistantChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+/** `POST /api/admin-assistant/chat`: without `conversationId`, exactly one message. */
+export interface AdminAssistantChatRequest {
+  conversationId?: string
+  messages: AdminAssistantChatMessage[]
+  pageContext?: AdminAssistantPageContext
+}
+
+export interface AdminAssistantStatusEvent {
+  step: string
+  description: string
+  done: boolean
+}
+
+/** An object a tool read; `route` is an admin UI path. */
+export interface AdminAssistantLink {
+  name: string
+  route: string
+}
+
+export interface AdminAssistantToolReadEvent {
+  callId: string
+  tool: string
+  summary: string
+  links: AdminAssistantLink[]
+}
+
+export interface AdminAssistantDoneEvent {
+  conversationId: string
+  turnId: string
+  outcome: string
+  model: string
+  /** Where the answer ran, `Eu` or `OnPrem`. */
+  residency: string
+  /** The conversation's ceiling after the turn: `OnPrem` once it has been tightened (§18.7). */
+  ceiling: string
+  inputTokens: number
+  outputTokens: number
+  costUsd: number | null
+  costEstimated: boolean
+}
+
+export interface AdminAssistantErrorEvent {
+  code: string
+  message: string
+}

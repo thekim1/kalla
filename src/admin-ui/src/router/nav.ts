@@ -208,7 +208,7 @@ export function searchEntries(groups: NavGroup[]): SearchEntry[] {
 }
 
 /** Every word of the query must appear; label matches rank first. */
-export function filterEntries(entries: SearchEntry[], query: string): SearchEntry[] {
+export function filterEntries<T extends SearchEntry>(entries: T[], query: string): T[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return entries.filter((e) => !e.parent)
   const matches = entries.filter((e) => words.every((w) => e.text.includes(w)))

@@ -554,7 +554,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Waits on:** B-108.
 - **Read:** admin §3.2, §8.6, §8.7, §18.3, §18.4, §18.10.
 
-### [ ] B-111 The assistant panel in the admin UI (admin §18.9)
+### [x] B-111 The assistant panel in the admin UI (admin §18.9)
 - **Do:** `api/stream.ts` (`postStream`), `stores/assistant.ts`, `composables/useAssistantContext.ts`,
   `components/assistant/AssistantPanel.vue`, `AssistantMessage.vue` and `AssistantStarterPrompts.vue`; the top-bar
   button in `AppShell.vue` (present only when `capabilities` says `enabled`) and the entry in search; docked at

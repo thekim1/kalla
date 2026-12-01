@@ -199,6 +199,57 @@ test('the filter rows pass axe with a filter set and the period picker open on a
   await scan(page, 'the filter row of /map with a chip set')
 })
 
+// The admin assistant (admin design §18.9, B-111). Its two routes come with B-109, which is not merged yet: until it is,
+// this test answers GET /api/admin-assistant/capabilities (on) and POST /api/admin-assistant/chat (one scripted answer
+// with a status, a tool read with a link, deltas with a table and a link, and done) itself with page.route. With B-109
+// in, drop the two routes and let the FakeGateway's scripted tool mode answer.
+const assistantAnswer = [
+  ['status', { step: 'admin-assistant-1', description: 'Checking assistants…', done: false }],
+  ['tool_read', { callId: 'call-1', tool: 'list_assistants', summary: 'Listed the assistants', links: [{ name: 'Support', route: '/assistants/00000000-0000-0000-0000-000000000001' }] }],
+  ['delta', { text: 'Two need attention:\n\n| Assistant | Questions |\n|---|--:|\n' }],
+  ['delta', { text: '| Support | 12 |\n| Bygglov | 3 |\n\nOpen [Support](/assistants/00000000-0000-0000-0000-000000000001) to see why.' }],
+  ['done', { conversationId: '00000000-0000-0000-0000-0000000000c1', turnId: '00000000-0000-0000-0000-0000000000t1', outcome: 'answered', model: 'fors/chat-eu', residency: 'Eu', ceiling: 'Eu', inputTokens: 1200, outputTokens: 80, costUsd: 0.0021, costEstimated: true }],
+].map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
+
+test('the assistant panel passes axe open, docked at 1,440 px and as a drawer at 390 and 320 px, in the three themes (admin design §18.9)', async ({ page }) => {
+  const csp = watchCsp(page)
+  await login(page, 'rag-department-admin')
+  await page.route('**/api/admin-assistant/capabilities', route => route.fulfill({ json: { enabled: true, model: 'fors/chat-eu', ceiling: 'Eu', tools: ['get_overview', 'list_assistants'] } }))
+  await page.route('**/api/admin-assistant/chat', route => route.fulfill({ status: 200, contentType: 'text/event-stream', body: assistantAnswer }))
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1440, 390, 320]) {
+      const docked = width >= 1280
+      await page.setViewportSize({ width, height: 900 })
+      await ready(page, '/assistants')
+      await page.getByRole('button', { name: 'Assistant', exact: true }).click()
+      const panel = docked ? page.getByRole('complementary', { name: 'Admin assistant' }) : page.getByRole('dialog', { name: 'Admin assistant' })
+      const input = panel.getByRole('textbox', { name: 'Ask the assistant' })
+      await expect(input).toBeFocused()
+      await scan(page, `the assistant panel, empty, ${theme} at ${width}px`)
+
+      await input.fill('What needs attention today?')
+      await input.press('Enter')
+      await expect(panel.getByRole('table')).toBeVisible()
+      await expect(panel.getByRole('link', { name: 'Support' })).toHaveAttribute('href', '/assistants/00000000-0000-0000-0000-000000000001')
+      await expect(panel.getByText(/fors\/chat-eu · EU · .* tokens/)).toBeVisible()
+      await panel.getByText('Checked 1 item').click()
+      await scan(page, `the assistant panel with an answer, ${theme} at ${width}px`)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+      expect.soft(overflow, `${theme} at ${width}px: no sideways scrolling with the panel open`).toBe(false)
+
+      // Docked, Escape moves focus to the page and the panel stays; as a drawer, Escape closes it.
+      await page.keyboard.press('Escape')
+      if (docked) {
+        await expect(page.locator('#main')).toBeFocused()
+        await panel.getByRole('button', { name: 'Close the assistant' }).click()
+      }
+      await expect(panel).toBeHidden()
+    }
+  }
+  expect(csp, 'Content-Security-Policy violations').toEqual([])
+})
+
 test('all pages reflow at 320px and at 200 percent text size', async ({ page }) => {
   await login(page, 'rag-platform-admin')
   const pages = await allPages(page)
