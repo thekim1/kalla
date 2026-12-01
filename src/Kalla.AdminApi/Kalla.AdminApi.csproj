@@ -21,9 +21,13 @@
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAdminUi)' == 'true'">
     <Content Include="..\admin-ui\dist\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The handbook's bundle (admin design §19.1): handbook/ in the image, with manifest.json, written before the publish
+         by scripts/handbook/generate.py (the bundle option) into obj/handbook. -->
+    <Content Include="obj\handbook\**\*" Link="handbook\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="RequireAdminUiAssets" BeforeTargets="Publish" Condition="'$(PublishAdminUi)' == 'true'">
     <Error Condition="!Exists('..\admin-ui\dist\index.html')" Text="Build src\admin-ui before publishing with PublishAdminUi=true." />
+    <Error Condition="!Exists('obj\handbook\manifest.json')" Text="Write the handbook's bundle before publishing with PublishAdminUi=true: python3 -I scripts/handbook/generate.py --bundle src/Kalla.AdminApi/obj/handbook --version X.Y.Z" />
   </Target>
   <ItemGroup>
     <ProjectReference Include="..\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />
