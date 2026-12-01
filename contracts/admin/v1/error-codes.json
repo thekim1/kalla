@@ -630,6 +630,16 @@
       "code": "tool_not_granted",
       "status": 409,
       "message": "A linked tool is not active or not available to the assistant\u0027s department."
+    },
+    {
+      "code": "limit_above_default",
+      "status": 403,
+      "message": "Only a platform admin can raise {field} above the default."
+    },
+    {
+      "code": "limit_above_cap",
+      "status": 409,
+      "message": "{field} is above the platform\u0027s hard cap."
     }
   ]
 }

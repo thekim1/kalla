@@ -888,6 +888,70 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
     }
 
     [Fact]
+    public async Task Agent_limits_go_on_the_draft_within_the_defaults_and_above_them_only_by_a_platform_admin()
+    {
+        // B-92 (tools design §6.5; admin design §4.5 PUT /api/assistants/{id}/limits, V14; audit assistant.limits).
+        var seed = await SeedAsync();
+        var factory = host.Factory;
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
+        using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+        using var created = await admin.PostAsJsonAsync("/api/assistants", new
+        {
+            name = "Gränser " + seed.Code, departmentId = seed.Department, classification = "internal", description = "D", contactName = "K", contactEmail = "k@umea.se",
+        }, Ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
+        var id = (await Json(created)).GetProperty("id").GetGuid();
+        var path = $"/api/assistants/{id}";
+        async Task<string?> DraftVersion() => (await admin.GetFromJsonAsync<JsonElement>($"{path}/draft", Ct)).GetProperty("version").GetString();
+
+        using (var lowered = await editor.PutAsJsonAsync($"{path}/limits", new { maxToolCalls = 4, maxSeconds = 30, maxCostUsd = 0.02m, version = await DraftVersion() }, Ct))
+        {
+            lowered.StatusCode.ShouldBe(HttpStatusCode.OK, await lowered.Content.ReadAsStringAsync(Ct));
+            var agent = (await Json(lowered)).GetProperty("querySteps").GetProperty("agent");
+            (agent.GetProperty("maxToolCalls").GetInt32(), agent.GetProperty("maxSeconds").GetInt32(), agent.GetProperty("maxCostUsd").GetDecimal(),
+                agent.GetProperty("maxParallelCalls").GetInt32()).ShouldBe((4, 30, 0.02m, 4));
+        }
+
+        using (var raised = await editor.PutAsJsonAsync($"{path}/limits", new { maxToolCalls = 12, maxSeconds = 60, maxCostUsd = 0.05m, version = await DraftVersion() }, Ct))
+        {
+            raised.StatusCode.ShouldBe(HttpStatusCode.Forbidden, await raised.Content.ReadAsStringAsync(Ct));
+            (await Json(raised)).GetProperty("code").GetString().ShouldBe("limit_above_default");
+        }
+
+        using (var capped = await platform.PutAsJsonAsync($"{path}/limits", new { maxToolCalls = 21, maxSeconds = 60, maxCostUsd = 0.05m, version = await DraftVersion() }, Ct))
+        {
+            capped.StatusCode.ShouldBe(HttpStatusCode.Conflict, await capped.Content.ReadAsStringAsync(Ct));
+            (await Json(capped)).GetProperty("code").GetString().ShouldBe("limit_above_cap");
+        }
+
+        using (var zero = await platform.PutAsJsonAsync($"{path}/limits", new { maxToolCalls = 0, maxSeconds = 60, maxCostUsd = 0.05m, version = await DraftVersion() }, Ct))
+        {
+            zero.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await zero.Content.ReadAsStringAsync(Ct));
+        }
+
+        using (var platformRaised = await platform.PutAsJsonAsync($"{path}/limits", new { maxToolCalls = 20, maxSeconds = 120, maxCostUsd = 0.25m, version = await DraftVersion() }, Ct))
+        {
+            platformRaised.StatusCode.ShouldBe(HttpStatusCode.OK, await platformRaised.Content.ReadAsStringAsync(Ct));
+        }
+
+        // A draft save sends its query steps without (or with another) agent member: the limits stay as the limits route wrote them.
+        using (var saved = await editor.PutAsJsonAsync($"{path}/draft", new
+               {
+                   systemPrompt = "Var kortfattad.", querySteps = new { retrieval = new { topK = 5 }, agent = new { maxToolCalls = 1 } }, version = await DraftVersion(),
+               }, Ct))
+        {
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));
+            var steps = (await Json(saved)).GetProperty("querySteps");
+            steps.GetProperty("retrieval").GetProperty("topK").GetInt32().ShouldBe(5);
+            steps.GetProperty("agent").GetProperty("maxToolCalls").GetInt32().ShouldBe(20);
+        }
+
+        await using var db = TestPostgres.Context(database.Connection(null));
+        (await db.AuditLog.AsNoTracking().Where(a => a.EntityType == "assistant" && a.EntityId == id.ToString() && a.Action == "limits").CountAsync(Ct)).ShouldBe(2);
+    }
+
+    [Fact]
     public async Task A_deleted_assistant_answers_404_leaves_the_list_and_its_knowledge_base_frees_its_name_and_keeps_its_statistics()
     {
         // B-51 (#878; Decisions "Deleting knowledge bases, sources and assistants").

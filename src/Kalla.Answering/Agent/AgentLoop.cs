@@ -1,0 +1,338 @@
+using System.Globalization;
+using System.Text.Json;
+using Kalla.Answering.Chat;
+using Kalla.Domain;
+using Kalla.Domain.Access;
+using Kalla.Domain.Tools;
+using Kalla.Infrastructure.Gateway;
+
+namespace Kalla.Answering.Agent;
+
+/// <summary>
+/// One agent run's inputs in plain values (tools design §6.1 step 11, §17): the model and the ceiling, the run id
+/// (<c>x-fors-run-id</c>) and the conversation (<c>x-fors-session</c>), the first prompt (system, history, the question with
+/// the prefetched sources), the tools offered (built-ins and, from B-94, server tools), the limits, the context <c>C</c> and
+/// the final step's output limit (chat design §6.3; null: left out), the price of a deployment by name (null: unknown) and
+/// the clock since the turn was received. The acting key is <see cref="GatewayCallScope"/>'s.
+/// </summary>
+public sealed record AgentLoopRequest(
+    string Model, Residency Ceiling, Guid RunId, IReadOnlyList<ToolStepMessage> Messages, IReadOnlyList<IAgentTool> Tools, AgentLimits Limits,
+    int ContextTokens, int? FinalMaxTokens, Func<string, ModelPricesEntry?> Price, Func<TimeSpan> Elapsed)
+{
+    public Guid? SessionId { get; init; }
+
+    public double? Temperature { get; init; }
+
+    /// <summary><c>Agent:StepTimeEstimate</c> (§6.5).</summary>
+    public TimeSpan StepTimeEstimate { get; init; } = AgentLimits.DefaultStepTimeEstimate;
+
+    /// <summary>What an unknown price costs a step (§6.5: <c>AgentHardCaps.maxCostUsd</c>), so no further tool step is allowed.</summary>
+    public decimal HardCapUsd { get; init; } = AgentLimits.HardCaps.MaxCostUsd;
+
+    /// <summary>Each step's usage record as the step ends or breaks off (chat design §8.3).</summary>
+    public Action<GatewayCallUsage>? Usage { get; init; }
+}
+
+/// <summary>How one call of a step ended (tools design §4.11, §6.10), as the loop decided it.</summary>
+public static class AgentCallOutcomes
+{
+    public const string Ok = "ok";
+    public const string InvalidArguments = "invalid_arguments";
+    public const string Denied = "denied";
+    public const string Unavailable = "unavailable";
+    public const string Repeated = "repeated";
+    public const string LimitReached = "limit_reached";
+}
+
+/// <summary>One call the model made: the step, its id, name and arguments, the outcome and what the model got back.</summary>
+public sealed record AgentCallRecord(int Step, string Id, string Name, string Arguments, string Outcome, string Result);
+
+/// <summary>
+/// The end of a run: the final answer's text (empty: the final step wrote nothing, §6.10), the steps made, the calls counted
+/// against the limit, the tokens of every step together, the estimated spend, whether a limit forced the final step, whether a
+/// price was unknown, and every call.
+/// </summary>
+public sealed record AgentLoopResult(string Text, string FinishReason, int Steps, int ToolCalls, long PromptTokens, long CompletionTokens, decimal SpentUsd, bool LimitHit,
+    bool CostUnknown, IReadOnlyList<AgentCallRecord> Calls);
+
+/// <summary>
+/// The agent loop (tools design §6.1 step 11, §6.4–§6.6, §6.9, §6.10), shared by every caller that runs tools through the
+/// gateway: before each step the limit decision (<see cref="AgentLimits.AllowsToolStep"/> with <see cref="CostEstimate"/>),
+/// then a streamed tool step through <see cref="GatewayChatClient.OpenToolStepAsync"/> (status, residency and the key echo
+/// checked before a byte is read), read with <see cref="ToolCallStreamParser"/>. A step that ends with calls runs them (up to
+/// <c>maxParallelCalls</c> at once, results in the model's order, every call answered) and goes on; a step with text only
+/// is the answer. When a limit is reached the last step is made once with <c>tool_choice: "none"</c> and the system note; any
+/// calls it still asks for are ignored. Every step is buffered: nothing of a step is shown before the run has its answer
+/// (the hold-back and status events of §6.7 are B-94's).
+/// </summary>
+public sealed class AgentLoop(GatewayChatClient gateway)
+{
+    /// <summary><c>R</c> of an intermediate step (§6.9).</summary>
+    public const int StepMaxTokens = 1_024;
+
+    /// <summary>A tool result's characters at most (§4.8 <c>Tools:MaxResultChars</c>).</summary>
+    public const int MaxResultChars = 16_000;
+
+    /// <summary>All tool results of a run, in characters, at most (§6.9).</summary>
+    public const int MaxRunResultChars = 48_000;
+
+    /// <summary>The <c>x-fors-step</c> of step <paramref name="n"/> (§6.4).</summary>
+    public static string StepName(int n) => "agent-" + n.ToString(CultureInfo.InvariantCulture);
+
+    public async Task<AgentLoopResult> RunAsync(AgentLoopRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var messages = request.Messages.ToList();
+        var questionIndex = messages.FindLastIndex(m => m.Role == "user");
+        var tools = request.Tools.ToDictionary(t => t.Definition.Name, StringComparer.Ordinal);
+        var definitions = request.Tools.Select(t => t.Definition).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
+        var keys = new List<string>();
+        var records = new List<AgentCallRecord>();
+        var calls = 0;
+        var spent = 0m;
+        var costUnknown = false;
+        var limitHit = false;
+        long promptTokens = 0, completionTokens = 0;
+        var price = request.Price(request.Model);
+        for (var step = 1; ; step++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var final = definitions.Count == 0;
+            if (!final)
+            {
+                questionIndex = Fit(messages, questionIndex, request.ContextTokens - StepMaxTokens);
+                var chars = Characters(messages);
+                var next = CostEstimate.Next(chars, StepMaxTokens, price);
+                var reserve = CostEstimate.Next(chars, request.FinalMaxTokens ?? StepMaxTokens, price);
+                if (!request.Limits.AllowsToolStep(calls, request.Elapsed(), request.StepTimeEstimate, spent, next, reserve, request.HardCapUsd))
+                {
+                    final = true;
+                    limitHit = true;
+                    costUnknown |= next is null;
+                    messages.Add(ToolStepMessage.System(AgentLimits.FinalStepNote));
+                }
+            }
+
+            if (final)
+            {
+                questionIndex = Fit(messages, questionIndex, request.ContextTokens - (request.FinalMaxTokens ?? StepMaxTokens));
+            }
+
+            var read = await StepAsync(request, messages, definitions, step, final, ct);
+            promptTokens += read.Tokens.InputTokens;
+            completionTokens += read.Tokens.OutputTokens;
+            var answered = request.Price(read.Model);
+            var cost = CostEstimate.Calculate(read.Tokens.InputTokens, read.Tokens.CachedInputTokens, read.Tokens.OutputTokens, answered);
+            costUnknown |= cost is null;
+            spent += cost ?? request.HardCapUsd;
+            price = answered;
+            var parsed = read.Parser.Calls;
+            if (final || parsed.Count == 0)
+            {
+                // A final step that still asks for tools: its calls are ignored, its text delivered (§6.10).
+                return new AgentLoopResult(read.Parser.Text, read.Parser.FinishReason is null or "tool_calls" ? "stop" : read.Parser.FinishReason, step, calls,
+                    promptTokens, completionTokens, spent, limitHit, costUnknown, records);
+            }
+
+            messages.Add(ToolStepMessage.Assistant(read.Parser.Text, [.. parsed.Select(c => new ToolCallRequest(c.Id, c.Name, c.Arguments))]));
+            var results = await CallsAsync(request, tools, parsed, step, keys, records, request.Limits.MaxToolCalls - calls, ct);
+            calls += results.Counted;
+            messages.AddRange(results.Messages);
+            CapRun(messages, questionIndex);
+        }
+    }
+
+    private sealed record StepRead(ToolCallStreamParser Parser, GatewayTokens Tokens, string Model);
+
+    private async Task<StepRead> StepAsync(AgentLoopRequest request, List<ToolStepMessage> messages, IReadOnlyList<GatewayTool> tools, int step, bool final,
+        CancellationToken ct)
+    {
+        var name = StepName(step);
+        var call = new ToolStepRequest(request.Model, request.Ceiling, [.. messages], tools, final ? ToolChoice.None : ToolChoice.Auto, name, request.RunId)
+        {
+            SessionId = request.SessionId,
+            MaxTokens = final ? request.FinalMaxTokens : StepMaxTokens,
+            Temperature = request.Temperature,
+        };
+        using var response = await gateway.OpenToolStepAsync(call, ct);
+        var model = GatewayChatClient.AnsweringModel(response) ?? request.Model;
+        var parser = new ToolCallStreamParser();
+        var recorded = false;
+        try
+        {
+            await foreach (var item in gateway.ReadToolStepAsync(response, ct))
+            {
+                parser.Add(item);
+            }
+
+            var tokens = parser.Usage ?? new GatewayTokens(Characters(messages) / CostEstimate.CharactersPerToken, 0, 0);
+            request.Usage?.Invoke(new GatewayCallUsage(name, model, tokens, parser.CostUsd));
+            recorded = true;
+            return new StepRead(parser, tokens, model);
+        }
+        finally
+        {
+            if (!recorded)
+            {
+                // Broken off: the prompt estimate as input, no output (chat design §8.3).
+                request.Usage?.Invoke(new GatewayCallUsage(name, model, new GatewayTokens(Characters(messages) / CostEstimate.CharactersPerToken, 0, 0), null));
+            }
+        }
+    }
+
+    private sealed record StepCalls(IReadOnlyList<ToolStepMessage> Messages, int Counted);
+
+    /// <summary>
+    /// The calls of one step (§6.6, §6.10): beyond the remaining budget the limit text, uncounted; otherwise counted, and a
+    /// malformed call, a tool not offered or the third identical call answered without running; the rest run up to
+    /// <c>maxParallelCalls</c> at once. Each result is cut to 16,000 characters. Results in the model's call order.
+    /// </summary>
+    private static async Task<StepCalls> CallsAsync(AgentLoopRequest request, Dictionary<string, IAgentTool> tools, IReadOnlyList<ParsedToolCall> parsed,
+        int step, List<string> keys, List<AgentCallRecord> records, int remaining, CancellationToken ct)
+    {
+        var answers = new (string Outcome, Task<Func<string>>? Run, string? Text)[parsed.Count];
+        var counted = 0;
+        using var gate = new SemaphoreSlim(Math.Max(1, request.Limits.MaxParallelCalls));
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            var call = parsed[i];
+            if (counted >= remaining)
+            {
+                answers[i] = (AgentCallOutcomes.LimitReached, null, AgentToolTexts.LimitReached);
+                continue;
+            }
+
+            counted++;
+            var key = RepeatedToolCalls.Key(call.Name, call.Arguments);
+            var repeated = RepeatedToolCalls.IsRepeat(keys, key);
+            keys.Add(key);
+            if (call.Problem is { } problem)
+            {
+                answers[i] = (AgentCallOutcomes.InvalidArguments, null, problem switch
+                {
+                    ToolCallProblem.TooLarge => AgentToolTexts.TooLarge,
+                    ToolCallProblem.MissingName => AgentToolTexts.MissingName,
+                    _ => AgentToolTexts.InvalidJson,
+                });
+            }
+            else if (!tools.TryGetValue(call.Name, out var tool))
+            {
+                answers[i] = (AgentCallOutcomes.Denied, null, AgentToolTexts.Denied);
+            }
+            else if (repeated)
+            {
+                answers[i] = (AgentCallOutcomes.Repeated, null, AgentToolTexts.Repeated);
+            }
+            else
+            {
+                answers[i] = (AgentCallOutcomes.Ok, RunAsync(tool, call.Arguments, gate, ct), null);
+            }
+        }
+
+        var messages = new List<ToolStepMessage>(parsed.Count);
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            var (outcome, run, text) = answers[i];
+            if (run is not null)
+            {
+                try
+                {
+                    text = (await run)();
+                }
+                catch (AgentToolArgumentException invalid)
+                {
+                    (outcome, text) = (AgentCallOutcomes.InvalidArguments, invalid.Message);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    (outcome, text) = (AgentCallOutcomes.Unavailable, AgentToolTexts.Unavailable);
+                }
+            }
+
+            text = Cut(text!, MaxResultChars);
+            records.Add(new AgentCallRecord(step, parsed[i].Id, parsed[i].Name, parsed[i].Arguments, outcome, text));
+            messages.Add(ToolStepMessage.Tool(parsed[i].Id, text));
+        }
+
+        return new StepCalls(messages, counted);
+    }
+
+    private static async Task<Func<string>> RunAsync(IAgentTool tool, string arguments, SemaphoreSlim gate, CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            using var json = JsonDocument.Parse(arguments);
+            return await tool.RunAsync(json.RootElement.Clone(), ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>A result cut at a line boundary to <paramref name="max"/> characters with the marker of §4.8.</summary>
+    public static string Cut(string text, int max)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length <= max)
+        {
+            return text;
+        }
+
+        var room = Math.Max(0, max - AgentToolTexts.Cut.Length - 1);
+        var cut = text[..room];
+        var line = cut.LastIndexOf('\n');
+        return (line > room / 2 ? cut[..line] : cut) + "\n" + AgentToolTexts.Cut;
+    }
+
+    /// <summary>
+    /// The token budget (§6.9): while the prompt is over <paramref name="budget"/> estimated tokens, the oldest tool result is
+    /// replaced by the placeholder, then the oldest history message goes (never the system message with the skills, nor the
+    /// question with its sources). Returns the question's index after it.
+    /// </summary>
+    internal static int Fit(List<ToolStepMessage> messages, int questionIndex, int budget)
+    {
+        while (Tokens(messages) > budget)
+        {
+            var oldest = messages.FindIndex(m => m.ToolCallId is not null && m.Text != AgentToolTexts.Omitted);
+            if (oldest >= 0)
+            {
+                messages[oldest] = ToolStepMessage.Tool(messages[oldest].ToolCallId!, AgentToolTexts.Omitted);
+                continue;
+            }
+
+            if (questionIndex > 1)
+            {
+                messages.RemoveAt(1);
+                questionIndex--;
+                continue;
+            }
+
+            return questionIndex;
+        }
+
+        return questionIndex;
+    }
+
+    /// <summary>All tool results of the run at most 48,000 characters (§6.9): the oldest are replaced by the placeholder first.</summary>
+    private static void CapRun(List<ToolStepMessage> messages, int questionIndex)
+    {
+        while (messages.Skip(questionIndex + 1).Where(m => m.ToolCallId is not null).Sum(m => m.Text!.Length) > MaxRunResultChars)
+        {
+            var oldest = messages.FindIndex(m => m.ToolCallId is not null && m.Text != AgentToolTexts.Omitted);
+            if (oldest < 0)
+            {
+                return;
+            }
+
+            messages[oldest] = ToolStepMessage.Tool(messages[oldest].ToolCallId!, AgentToolTexts.Omitted);
+        }
+    }
+
+    private static long Characters(IEnumerable<ToolStepMessage> messages) =>
+        messages.Sum(m => (long)(m.Text?.Length ?? 0) + m.ToolCalls.Sum(c => c.Name.Length + c.Arguments.Length));
+
+    private static int Tokens(IEnumerable<ToolStepMessage> messages) =>
+        messages.Sum(m => PromptBuilder.Tokens((m.Text ?? "") + string.Concat(m.ToolCalls.Select(c => c.Name + c.Arguments))));
+}

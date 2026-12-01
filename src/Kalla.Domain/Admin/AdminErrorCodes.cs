@@ -422,6 +422,15 @@ public static class AdminErrorCodes
     /// <summary>V14: an assistant that uses tools on a model without a synced price (<c>{model}</c>).</summary>
     public static AdminErrorCode PriceUnknown { get; } = new("price_unknown", 409, "The model {model} has no known price, so the cost of tool calls cannot be limited.");
 
+    /// <summary>
+    /// V14: agent limits above <c>Settings.Tools.AgentDefaults</c> set by someone who is not a platform admin (tools design §6.5);
+    /// <c>{field}</c> names the first such limit.
+    /// </summary>
+    public static AdminErrorCode LimitAboveDefault { get; } = new("limit_above_default", 403, "Only a platform admin can raise {field} above the default.");
+
+    /// <summary>V14: agent limits above <c>Settings.Tools.AgentHardCaps</c> (tools design §6.5); <c>{field}</c> names the first such limit.</summary>
+    public static AdminErrorCode LimitAboveCap { get; } = new("limit_above_cap", 409, "{field} is above the platform's hard cap.");
+
     /// <summary>V18: a skill version label must be greater than every existing one (<c>{latest}</c>).</summary>
     public static AdminErrorCode VersionNotIncreasing { get; } = new("version_not_increasing", 409, "The version must be greater than every existing version ({latest}).");
 
@@ -454,5 +463,5 @@ public static class AdminErrorCodes
             SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable,
             SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
             SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
-            SkillSharedInUse, TooManyTools, ToolNotGranted];
+            SkillSharedInUse, TooManyTools, ToolNotGranted, LimitAboveDefault, LimitAboveCap];
 }

@@ -560,6 +560,41 @@ public static class AssistantEndpoints
             })
             .RequireAuthorization(AdminPolicies.Manage).WithName("DeleteAssistant").WithSummary("Delete an assistant from any state; its name is free at once");
 
+        assistants.MapPut("/{id:guid}/limits", async (Guid id, AgentLimitsRequest request, AdminContext admin, CancellationToken ct) =>
+            {
+                var (assistant, draft) = await admin.WriteAsync(async attempt =>
+                {
+                    var assistant = await LoadAsync(admin, id, attempt);
+                    var draft = assistant.DraftVersionId is { } d ? await admin.Db.AssistantVersions.SingleAsync(v => v.Id == d, attempt) : throw AdminFaults.Of(AdminErrorCodes.NoDraft);
+                    admin.ExpectVersion(draft, request.Version);
+                    // Tools design §6.5, V14: an assistant may lower the defaults; above them only a platform admin, never above the hard caps.
+                    var limits = request.Limits;
+                    switch (Kalla.Domain.Tools.AgentLimits.Check(limits, Kalla.Domain.Tools.AgentLimits.Defaults, Kalla.Domain.Tools.AgentLimits.HardCaps, admin.IsPlatformAdmin))
+                    {
+                        case Kalla.Domain.Tools.AgentLimits.Invalid:
+                            throw AdminFaults.Field(FirstBelowFloor(limits), AdminErrorCodes.InvalidValue);
+                        case Kalla.Domain.Tools.AgentLimits.AboveCap:
+                            throw AdminFaults.Of(AdminErrorCodes.LimitAboveCap,
+                                new Dictionary<string, string> { ["field"] = limits.FirstAbove(Kalla.Domain.Tools.AgentLimits.HardCaps)! });
+                        case Kalla.Domain.Tools.AgentLimits.AboveDefault:
+                            throw AdminFaults.Of(AdminErrorCodes.LimitAboveDefault,
+                                new Dictionary<string, string> { ["field"] = limits.FirstAbove(Kalla.Domain.Tools.AgentLimits.Defaults)! });
+                    }
+
+                    var before = Kalla.Domain.Tools.AgentLimits.FromQuerySteps(draft.QuerySteps);
+                    draft.QuerySteps = limits.WriteTo(draft.QuerySteps);
+                    draft.UpdatedAt = admin.Now;
+                    draft.UpdatedBy = admin.Actor;
+                    return new AdminChange<(Assistant, AssistantVersion)>((assistant, draft), "limits", AuditEntityTypes.Assistant, assistant.Id, before, limits)
+                    {
+                        DepartmentId = assistant.DepartmentId, Classification = assistant.Classification,
+                    };
+                }, ct);
+                return DraftDto.Of(draft, await WarningsAsync(admin, assistant, draft, ct));
+            })
+            .RequireAuthorization(AdminPolicies.Edit).WithName("SetAssistantLimits")
+            .WithSummary("The draft's agent limits (QuerySteps.agent): up to the defaults, above them a platform admin up to the hard caps (V14)");
+
         assistants.MapPut("/{id:guid}/retention", async (Guid id, RetentionRequest request, AdminContext admin, CancellationToken ct) =>
             {
                 var saved = await admin.WriteAsync(async attempt =>
@@ -596,6 +631,10 @@ public static class AssistantEndpoints
 
         return api;
     }
+
+    /// <summary>The first limit below its floor (one call, one second, $0, one parallel call), for <c>invalid_value</c>'s field.</summary>
+    private static string FirstBelowFloor(Kalla.Domain.Tools.AgentLimits limits) =>
+        limits.MaxToolCalls < 1 ? "maxToolCalls" : limits.MaxSeconds < 1 ? "maxSeconds" : limits.MaxCostUsd < 0 ? "maxCostUsd" : "maxParallelCalls";
 
     /// <summary>
     /// The diff of two versions, with the names of the knowledge bases they link that the caller may see: their own
@@ -1340,6 +1379,30 @@ public sealed record AssistantUpdateRequest : AssistantFields
     public bool ConfirmGeneralKnowledge { get; init; }
 }
 
+/// <summary>
+/// <c>PUT /api/assistants/{id}/limits</c> (admin design §4.5; tools design §6.5): the draft's agent limits and its <c>version</c>.
+/// <c>maxParallelCalls</c> absent keeps the default's 4.
+/// </summary>
+public sealed record AgentLimitsRequest : AdminRequest
+{
+    [Required]
+    public int? MaxToolCalls { get; init; }
+
+    [Required]
+    public int? MaxSeconds { get; init; }
+
+    [Required]
+    public decimal? MaxCostUsd { get; init; }
+
+    public int? MaxParallelCalls { get; init; }
+
+    [Required]
+    public string? Version { get; init; }
+
+    public Kalla.Domain.Tools.AgentLimits Limits => new(MaxToolCalls ?? 0, MaxSeconds ?? 0, MaxCostUsd ?? -1m,
+        MaxParallelCalls ?? Kalla.Domain.Tools.AgentLimits.Defaults.MaxParallelCalls);
+}
+
 public sealed record DraftRequest : AdminRequest
 {
     [StringLength(200)]
@@ -1379,7 +1442,8 @@ public sealed record DraftRequest : AdminRequest
         ArgumentNullException.ThrowIfNull(draft);
         draft.GatewayModel = string.IsNullOrWhiteSpace(GatewayModel) ? null : GatewayModel.Trim();
         draft.SystemPrompt = SystemPrompt;
-        draft.QuerySteps = QuerySteps is { ValueKind: JsonValueKind.Object } steps ? steps.GetRawText() : "{}";
+        // QuerySteps.agent is written only by PUT /api/assistants/{id}/limits (tools design §6.5): a draft save keeps the draft's.
+        draft.QuerySteps = Kalla.Domain.Tools.AgentLimits.KeepMember(QuerySteps is { ValueKind: JsonValueKind.Object } steps ? steps.GetRawText() : "{}", draft.QuerySteps);
         draft.NotFound = NotFound is { ValueKind: JsonValueKind.Object } notFound ? notFound.GetRawText() : "{}";
         // One link per collection (the first wins); topics trimmed and de-duplicated in order. Their format is V11's, a warning here.
         draft.CollectionLinks = [.. CollectionLinks.Where(l => l is not null).DistinctBy(l => l.CollectionId).Select(l => new CollectionLink(l.CollectionId,

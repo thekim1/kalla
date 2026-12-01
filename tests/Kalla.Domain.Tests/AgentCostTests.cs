@@ -55,15 +55,15 @@ public sealed class AgentCostTests
     [Theory]
     [InlineData(8, 60, "0.05", 4, false, null)]
     [InlineData(3, 30, "0.01", 1, false, null)]
-    [InlineData(9, 60, "0.05", 4, false, "agent_limits_platform_admin")]
+    [InlineData(9, 60, "0.05", 4, false, "limit_above_default")]
     [InlineData(9, 60, "0.05", 4, true, null)]
     [InlineData(20, 120, "0.25", 4, true, null)]
-    [InlineData(21, 60, "0.05", 4, true, "agent_limits_above_cap")]
-    [InlineData(8, 121, "0.05", 4, true, "agent_limits_above_cap")]
-    [InlineData(8, 60, "0.26", 4, true, "agent_limits_above_cap")]
-    [InlineData(8, 60, "0.05", 5, true, "agent_limits_above_cap")]
-    [InlineData(0, 60, "0.05", 4, true, "agent_limits_invalid")]
-    [InlineData(8, 60, "-0.01", 4, true, "agent_limits_invalid")]
+    [InlineData(21, 60, "0.05", 4, true, "limit_above_cap")]
+    [InlineData(8, 121, "0.05", 4, true, "limit_above_cap")]
+    [InlineData(8, 60, "0.26", 4, true, "limit_above_cap")]
+    [InlineData(8, 60, "0.05", 5, true, "limit_above_cap")]
+    [InlineData(0, 60, "0.05", 4, true, "invalid_value")]
+    [InlineData(8, 60, "-0.01", 4, true, "invalid_value")]
     public void Assistants_lower_platform_admins_raise_to_the_cap(int calls, int seconds, string cost, int parallel, bool admin, string? error) =>
         AgentLimits.Check(new AgentLimits(calls, seconds, decimal.Parse(cost, System.Globalization.CultureInfo.InvariantCulture), parallel),
             AgentLimits.Defaults, AgentLimits.HardCaps, admin).ShouldBe(error);
@@ -88,5 +88,38 @@ public sealed class AgentCostTests
         static decimal? D(string? v) => v is null ? null : decimal.Parse(v, System.Globalization.CultureInfo.InvariantCulture);
         AgentLimits.Defaults.AllowsToolStep(calls, TimeSpan.FromMilliseconds(elapsedMs), AgentLimits.DefaultStepTimeEstimate, D(spent)!.Value, D(next), D(reserve),
             AgentLimits.HardCaps.MaxCostUsd).ShouldBe(allowed);
+    }
+
+    [Fact]
+    public void Limits_are_read_from_and_written_to_query_steps_agent()
+    {
+        AgentLimits.FromQuerySteps(null).ShouldBeNull();
+        AgentLimits.FromQuerySteps("""{"retrieval":{"topK":5}}""").ShouldBeNull();
+        AgentLimits.FromQuerySteps("not json").ShouldBeNull();
+        AgentLimits.FromQuerySteps("""{"agent":{"maxToolCalls":3,"maxSeconds":30,"maxCostUsd":0.02,"maxParallelCalls":2}}""").ShouldBe(new AgentLimits(3, 30, 0.02m, 2));
+        // A missing or mistyped value takes the default's.
+        AgentLimits.FromQuerySteps("""{"agent":{"maxToolCalls":"3","maxCostUsd":0.01}}""").ShouldBe(AgentLimits.Defaults with { MaxCostUsd = 0.01m });
+
+        var written = new AgentLimits(4, 20, 0.03m, 4).WriteTo("""{"retrieval":{"topK":5}}""");
+        AgentLimits.FromQuerySteps(written).ShouldBe(new AgentLimits(4, 20, 0.03m, 4));
+        written.ShouldContain("\"topK\":5");
+    }
+
+    [Fact]
+    public void A_draft_save_keeps_the_stored_agent_member()
+    {
+        var stored = """{"agent":{"maxToolCalls":3,"maxSeconds":30,"maxCostUsd":0.02,"maxParallelCalls":2}}""";
+
+        AgentLimits.FromQuerySteps(AgentLimits.KeepMember("""{"retrieval":{"topK":5},"agent":{"maxToolCalls":20}}""", stored)).ShouldBe(new AgentLimits(3, 30, 0.02m, 2));
+        AgentLimits.FromQuerySteps(AgentLimits.KeepMember("""{"agent":{"maxToolCalls":20}}""", "{}")).ShouldBeNull();
+        AgentLimits.KeepMember("""{"retrieval":{"topK":5}}""", "{}").ShouldBe("""{"retrieval":{"topK":5}}""");
+    }
+
+    [Fact]
+    public void The_first_limit_above_another_is_named()
+    {
+        AgentLimits.Defaults.FirstAbove(AgentLimits.HardCaps).ShouldBeNull();
+        (AgentLimits.Defaults with { MaxSeconds = 61 }).FirstAbove(AgentLimits.Defaults).ShouldBe("maxSeconds");
+        (AgentLimits.Defaults with { MaxCostUsd = 0.3m }).FirstAbove(AgentLimits.HardCaps).ShouldBe("maxCostUsd");
     }
 }

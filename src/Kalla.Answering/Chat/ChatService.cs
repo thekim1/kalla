@@ -31,6 +31,8 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
 
     private SnapshotChat? _resolved;
 
+    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters);
+
     private readonly Counter<long>? _condense = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.chat.condense", description: "Condense calls and skips by kind and outcome");
 
@@ -148,8 +150,24 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
             noLinkLeft = live.All(l => TopicNarrowing.Narrow(l, askedTopics) is null);
         }
 
+        // Tools design §1 row 21, §6.1: an assistant that uses tools answers through the agent loop; the steps up to the prompt are
+        // the RAG path's (the prefetch, step 9), and a weak prefetch does not end the turn: the model may search again.
+        var agent = AssistantSkills.Mode(assistant.Published, snapshot.ToolCatalog) == AssistantMode.Agent
+            ? new Agent.AgentTurn(who, AgentLimits.Effective(AgentLimits.FromQuerySteps(assistant.Published.QuerySteps), AgentLimits.Defaults, AgentLimits.HardCaps),
+                settings.ContextTokens ?? snapshot.ModelLimits.GetValueOrDefault(assistant.Published.GatewayModel)?.ContextWindow ?? Agent.AgentTurn.DefaultContextTokens,
+                LiveCollections(assistant, snapshot), snapshot)
+            : null;
+
         ChatPlan Plan(string? fixedText, ChatOutcome outcome, BuiltPrompt? prompt, RetrievalResult? retrieval, bool degraded)
         {
+            if (agent is not null && fixedText is null && prompt is not null)
+            {
+                // §6.2: the agent frame replaces the RAG frame; history, the question and the prefetched sources stay as built.
+                var system = Agent.AgentPrompt.System(assistant.Name, assistant.Published.SystemPrompt, language, settings.AlwaysSwedish,
+                    FixedTexts.NotFound(assistant.Published.NotFound, platform.NotFound, language), skills);
+                prompt = prompt with { Messages = [new ChatMessageIn("system", system), .. prompt.Messages.Skip(1)] };
+            }
+
             // §3.2: the client's max_tokens lowers the turn's limit, never raises it; with no known limit it is the limit.
             var (maxTokens, source) = limits.MaxTokens(prompt?.EstimatedTokens ?? 0);
             var fullMaxTokens = limits.Output;
@@ -169,6 +187,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
                 FullMaxTokens = fullMaxTokens,
                 Usage = usage,
                 Timings = timings,
+                Agent = fixedText is null ? agent : null,
             };
         }
 
@@ -210,6 +229,12 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
             }
 
             // A failed rewrite must not turn into "not found": then the answer comes from what was found (§6.2, §5.1).
+            if (agent is not null && retrieval.Coverage.Status == CoverageStatus.Low && !(condenseFailed && retrieval.Results.Count > 0))
+            {
+                // The agent loop with no prefetched sources (the weak hits are not sent, as §6.2); the model searches or says so.
+                return Plan(null, ChatOutcome.Answered, PromptBuilder.Build(PromptKind.Sources, context, [], retrieval.Sections, false), retrieval, false);
+            }
+
             if (retrieval.Coverage.Status == CoverageStatus.Low && !(condenseFailed && retrieval.Results.Count > 0))
             {
                 if (!GeneralKnowledgeLevels.AnswersWithoutSources(settings.GeneralKnowledge))
@@ -498,6 +523,12 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
 
         var model = plan.Assistant.Published!.GatewayModel;
         using var acting = GatewayCallScope.Begin(Acting(plan.Assistant));
+        if (plan.Agent is not null)
+        {
+            // Tools design §6.1 steps 11–12: the loop's steps, then its final text as the answer (stream or JSON alike).
+            return await _agent.OpenAsync(plan, this, ct);
+        }
+
         plan.Timings.AnswerOpening();
         if (stream)
         {
@@ -649,6 +680,21 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
         /// <summary>The published version's settings (<see cref="AssistantChatSettings.Parse"/>), for an assistant of this snapshot.</summary>
         public AssistantChatSettings Settings(AssistantEntry assistant) =>
             _settings.GetOrAdd(assistant.Id, static (_, a) => AssistantChatSettings.Parse(a.Published?.QuerySteps), assistant);
+    }
+
+    /// <summary>The assistant's live knowledge bases by slug (<c>search_knowledge</c>'s <c>collections</c>, tools design §6.3).</summary>
+    private static Dictionary<string, Guid> LiveCollections(AssistantEntry assistant, PolicySnapshot snapshot)
+    {
+        var slugs = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        foreach (var link in assistant.Published?.CollectionLinks ?? [])
+        {
+            if (snapshot.Collections.TryGetValue(link.CollectionId, out var collection) && collection.IsLive)
+            {
+                slugs.TryAdd(collection.Slug, collection.Id);
+            }
+        }
+
+        return slugs;
     }
 
     private static int Rank(string level) => level switch { Classification.Public => 0, Classification.Internal => 1, _ => 2 };
