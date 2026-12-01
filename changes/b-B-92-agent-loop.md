@@ -1,4 +1,4 @@
-- **The agent loop, part 1** (B-92; tools design §6.1–§6.6, §6.8–§6.10): an assistant that uses tools now answers through
+- **The agent loop, part 1** (B-92, #1255; tools design §6.1–§6.6, §6.8–§6.10): an assistant that uses tools now answers through
   `AgentAnswerStrategy` instead of the RAG path. The prefetch's sources go into the first prompt under
   the agent frame, the loop offers the built-ins `search_knowledge` (run-wide source numbers) and `current_date`, runs
   calls in parallel up to `maxParallelCalls`, stops at the call, clock and cost limits with a final `tool_choice: none`

@@ -262,7 +262,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-89, B-105.
 - **Read:** tools §4.4, §4.5, §5.3–§5.5, §9.2; admin §3, §4.5, V5, V6, V13, V14, V19, V22.
 
-### [x] B-92 The agent loop, part 1: steps, built-ins, limits (tools §6.1–§6.6, §6.8–§6.10)
+### [x] B-92 The agent loop, part 1: steps, built-ins, limits (tools §6.1–§6.6, §6.8–§6.10) (#1255)
 - **Do:** `AgentAnswerStrategy` beside the RAG strategy in `Kalla.Answering`: the prefetch (step 9), the prompt and
   frame of §6.2, the loop with `tools = ToolPolicy.Visible(...)` and `tool_choice` (`none` on the final step), the
   built-ins `search_knowledge` (run-wide numbers, §6.8) and `current_date`, `ToolCallStreamParser`, the limits and the
