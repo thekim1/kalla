@@ -243,6 +243,22 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 
 ### Browser checks and this harness
 
+- **Tuning a model-facing text needs the wire, not the events** (2026-12-01): the assistant's stream shows which
+  tools ran, never their arguments or results. A small recording proxy in the scratchpad between `kalla-admin` and the
+  gateway (`Gateway__BaseUrl=http://127.0.0.1:<port>` in the environment of `aspire start`; it forwards and writes each
+  chat request and response to a scratchpad file) showed what every fix came from. Nothing of it goes in the repo or
+  a log. Check every link of an answer against the `route` values of that turn's tool results by script: one wrong
+  character in an id is not seen by eye.
+- **A stack on a copy of the development data starts the worker's scheduled syncs**, which crawl the real sites:
+  stop the worker first (`aspire resource worker stop --apphost …`). A restart of the stack renames the Postgres
+  container: read its name again before `docker exec`.
+- **The browser tests' stack needs `ClamAv__Mode=off` here** when the signatures in `kalla-clamav-db` are older
+  than 7 days: the pilot journey then waits five minutes at *the first fetch finishes* and fails, and the
+  accessibility project, which depends on it, never starts. Don't `pkill -f playwright` from a command that also names
+  it: it ends the command's own shell (exit 144).
+- **`e2e`'s specs script some answers themselves** (`page.route` in `accessibility.spec.ts`): a change to a stream
+  contract or to the panel's breakpoints has to change them too, and no pull-request check says so.
+
 - **Drive a new page in a real browser before the pull request:** a Node script under the scratchpad that requires
   `tests/e2e/node_modules/playwright` with `ignoreHTTPSErrors: true`, reads `Parameters:dev-user-password` from the
   AppHost user secrets itself (never on a command line) and writes screenshots. It found a usability gap that 400
