@@ -376,7 +376,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-91, B-105.
 - **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
 
-### [x] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1)
+### [x] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1) (#1213)
 - **Do:** the two projects of §8.1 (*Where the three live*), extracted from `src/Kalla.Mcp.Kommun` with no behaviour
   change except: `ToolCallGuard` validates the arguments in one pass (one `Utf8JsonWriter` over the argument map, not
   `JsonNode` and a re-parse) and logs an unexpected tool exception with the tool's name and the exception type, never
