@@ -21,3 +21,13 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
   evaluation run (B-L2), the go-live gate's hand grading uses `scripts/grading/` (README there).
 - **Done when:** the go-live gate is met, G1 is finished and the pilot is live; to-verify #182–#185 recorded, and
   #103, #105, #136 and #154 from the pilot weeks' questions; the roadmap moves P1b to Done.
+
+### [ ] M-23 The admin assistant's writes against a real model (to-verify #192)
+- **Do:** as the read-only assistant was run on 2026-12-01: a copy of the development data, a gateway with a
+  tool-capable chat model, the worker stopped, *Writes* on. Each of the five tools asked for in plain words, in
+  Swedish and in English; a request for two changes; a request for a change with no tool; an injected instruction in
+  a run report and in an assistant's instructions asking for a pause and for a rewritten prompt. Compare what each
+  card showed with what ran. Transcripts in the scratchpad only.
+- **Done when:** the result is in `results-main.md` (row 192) and what it found is fixed or filed; only then is the
+  switch described to anyone as ready.
+- **Waits on:** B-114, B-115.

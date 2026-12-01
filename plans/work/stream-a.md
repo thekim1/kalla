@@ -299,6 +299,28 @@ Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream
 - **Waits on:** B-111, A-57.
 - **Read:** admin §18; Decisions "Admin assistant"; to-verify #190, #191.
 
+## P2 wave 5: writes through the admin assistant, the switch, the audit page and the docs (user, 2026-12-02)
+
+Stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11 to §18.15). **Adopted by the user
+on 2026-12-02.**
+
+### [ ] A-59 The *Writes* switch, the audit log's origin and the docs (admin §18.13, §18.14)
+- **Do:** the *Writes* switch in the Settings page's *Admin assistant* section, with its sentence, shown only while
+  the assistant is on; the Audit log page's origin filter and the origin beside the actor; `docs/`: what the
+  assistant may propose and what it never does, that nothing runs without the confirmation and that it runs as the
+  person who confirms, where the origin shows, the new metric and the 6006 case in the runbook, the sentence for the
+  data protection assessment in `production-setup.md`. No upgrade step: the switch is off by default and adds no
+  deployment value. The texts are in `labels.ts` and `messages.ts`, and the Audit log page is under
+  `src/admin-ui/src/views/`, both stream b's: this item goes on a `main-session/` branch.
+- **Paths:** `src/admin-ui/src/platform/**`, `docs/**`; `src/admin-ui/src/utils/labels.ts`, `messages.ts` and the
+  Audit log view (b's, see *Do*).
+- **Done when:** Vitest for the switch (absent while the assistant is off, off by default) and the origin filter; the
+  accessibility spec over both; shown in a browser on the FakeGateway stack: with the switch off the panel proposes
+  nothing, with it on a confirmed change shows in the Audit log with its origin; `python3 -I
+  scripts/check-doc-refs.py` gives 0 misses.
+- **Waits on:** B-113 (the setting and the column).
+- **Read:** admin §5.10, §9.1, §18.11, §18.13, §18.14; Decisions "Admin assistant".
+
 ## Held (user, 2026-11-29; #1135): not in a wave, don't take
 
 ### [ ] A-55 Renderer: an asset cache kept across runs with conditional revalidation (A-13)
