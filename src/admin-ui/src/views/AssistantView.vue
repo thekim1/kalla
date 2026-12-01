@@ -10,7 +10,7 @@ import { ApiError } from '@/api/client'
 import type {
   CostQuery,
   Assistant, AssistantCopyResult, AssistantDraft, AssistantVersion, AssistantVersionSummary, ClientSummary, CollectionLink, CollectionSummary, DataProtectionPolicy,
-  GatewayModel, GeneralKnowledge, VersionDiff,
+  GatewayModel, GeneralKnowledge, SkillLink, VersionDiff,
 } from '@/api/types'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
@@ -35,6 +35,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import ExplainAccess from '@/components/assistants/ExplainAccess.vue'
 import KnowledgeLinks from '@/components/assistants/KnowledgeLinks.vue'
+import SkillLinks from '@/components/assistants/SkillLinks.vue'
 import AssistantCopyDrawer from '@/components/assistants/AssistantCopyDrawer.vue'
 import AssistantEditDrawer from '@/components/assistants/AssistantEditDrawer.vue'
 import PublishDraftDialog from '@/components/assistants/PublishDraftDialog.vue'
@@ -51,7 +52,7 @@ import CostCard from '@/components/costs/CostCard.vue'
 import KeyBudgetStatus from '@/components/gateway/KeyBudgetStatus.vue'
 import KeyUnavailableBadge from '@/components/gateway/KeyUnavailableBadge.vue'
 import { actorText, formatDateTime, formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_TESTS, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TESTS, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
@@ -83,6 +84,8 @@ const model = ref('')
 const prompt = ref('')
 // The knowledge links with their topics (admin design §5.5.4): own and shared knowledge bases.
 const links = ref<CollectionLink[]>([])
+// The linked skills in link order with their excluded tools (admin design §5.5.4; tools design §5.1 layer 3, B-88).
+const skillLinks = ref<SkillLink[]>([])
 // The versioned query steps and not-found texts are kept as loaded and sent back whole; the form edits only answer.generalKnowledge.
 const querySteps = ref<Record<string, unknown>>({})
 const notFound = ref<Record<string, unknown>>({})
@@ -250,7 +253,7 @@ const warnings = computed(() =>
   (draft.value?.warnings ?? []).map((w) => formatMessage(ERROR_MESSAGES[w.code] ?? w.code, w.params ?? undefined) + (w.affected.length ? ` (${w.affected.join(', ')})` : '')),
 )
 
-type Settings = Pick<AssistantVersion, 'gatewayModel' | 'systemPrompt' | 'collectionLinks' | 'querySteps' | 'notFound'>
+type Settings = Pick<AssistantVersion, 'gatewayModel' | 'systemPrompt' | 'collectionLinks' | 'querySteps' | 'notFound' | 'skills'>
 
 function levelOf(steps: Record<string, unknown> | undefined): GeneralKnowledge {
   const value = (steps?.answer as Record<string, unknown> | undefined)?.generalKnowledge
@@ -265,6 +268,7 @@ function fill(d: AssistantDraft | null, base: Settings | null = null): void {
   model.value = s?.gatewayModel ?? ''
   prompt.value = s?.systemPrompt ?? ''
   links.value = (s?.collectionLinks ?? []).map((l) => ({ collectionId: l.collectionId, tags: [...l.tags] }))
+  skillLinks.value = (s?.skills ?? []).map((l) => ({ skillId: l.skillId, excludedToolIds: [...l.excludedToolIds] }))
   querySteps.value = { ...(s?.querySteps ?? {}) }
   notFound.value = { ...(s?.notFound ?? {}) }
   generalKnowledge.value = levelOf(s?.querySteps)
@@ -333,7 +337,7 @@ function stepsToSave(): Record<string, unknown> {
 // One save bar per form (admin design §5.12 rule 7, B-77): the draft, Audience and Storage each count their unsaved
 // changes against what was loaded or saved, and leaving with any asks first.
 const draftDirty = useDirty(() => ({
-  model: model.value, prompt: prompt.value, links: links.value, notFound: notFound.value, generalKnowledge: generalKnowledge.value, advanced: advanced.value,
+  model: model.value, prompt: prompt.value, links: links.value, skills: skillLinks.value, notFound: notFound.value, generalKnowledge: generalKnowledge.value, advanced: advanced.value,
 }))
 const audienceDirty = useDirty(() => ({ audience: [...audience.value].sort() }))
 const storageDirty = useDirty(() => ({ historyMode: historyMode.value, retentionDays: retentionDays.value.trim() }))
@@ -403,7 +407,7 @@ async function run(kind: typeof busy.value, action: () => Promise<void>): Promis
 const saveDraft = () => run('save', async () => {
   if (!checkAdvanced()) return
   fill(await api.assistants.saveDraft(props.id, {
-    gatewayModel: model.value || null, systemPrompt: prompt.value, collectionLinks: links.value, querySteps: stepsToSave(), notFound: notFound.value,
+    gatewayModel: model.value || null, systemPrompt: prompt.value, collectionLinks: links.value, skills: skillLinks.value, querySteps: stepsToSave(), notFound: notFound.value,
     version: draft.value?.version ?? null,
   }))
   assistant.data.value = await api.assistants.get(props.id)
@@ -598,6 +602,8 @@ watch(() => props.id, () => {
           v-if="assistant.data.value.generalKnowledge && assistant.data.value.generalKnowledge !== 'off'" :label="ASSISTANT.generalKnowledgeBadge"
           data-test="general-knowledge-badge"
         />
+        <!-- A derived label, never a setting (§5.5.4 Badges): the published version links a skill whose served version has tools. -->
+        <UiBadge v-if="assistant.data.value.usesTools" tone="accent" :label="ASSISTANT_SKILLS.usesTools" data-test="uses-tools" />
         <UiButton v-for="c in portals" :key="c.id" :href="c.portalUrl!" target="_blank" rel="noopener noreferrer" icon="open_in_new" data-test="portal">
           {{ ASSISTANT.openIn(c.name) }} <span class="sr-only">{{ COMMON.opensInNewTab }}</span>
         </UiButton>
@@ -638,6 +644,7 @@ watch(() => props.id, () => {
           </UiCard>
           <TextAreaField id="assistant-prompt" v-model="prompt" :label="ASSISTANT.prompt" :hint="ASSISTANT.promptHint" :rows="8" />
           <KnowledgeLinks v-model="links" :collections="collections" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" />
+          <SkillLinks v-model="skillLinks" :disabled="!canEdit" />
           <!-- One scale of four (§5.5.4, UX pass UX3 C): the chosen level's line of help under it, tied to the group. -->
           <fieldset class="grid gap-2" data-test="general-knowledge" aria-describedby="assistant-general-knowledge-help">
             <legend class="mb-1 font-medium">{{ ASSISTANT.generalKnowledge }}</legend>

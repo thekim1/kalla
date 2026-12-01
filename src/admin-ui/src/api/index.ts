@@ -115,6 +115,16 @@ import type {
   TopicRulePreview,
   PathRuleJson,
   SyncStarted,
+  Skill,
+  SkillCreate,
+  SkillDraft,
+  SkillDraftRequest,
+  SkillLink,
+  SkillShare,
+  SkillSummary,
+  SkillValidation,
+  SkillVersion,
+  SkillVersionSummary,
 } from './types'
 import { encodeFileName } from '@/utils/uploads'
 
@@ -253,6 +263,8 @@ export const api = {
     draft: (id: string) => http.get<AssistantDraft>(`/api/assistants/${id}/draft`),
     saveDraft: (id: string, body: {
       gatewayModel: string | null; systemPrompt: string; collectionLinks: CollectionLink[]; querySteps: Record<string, unknown>; notFound: Record<string, unknown>
+      /** Absent: the draft's skill links stay as they are (B-88). */
+      skills?: SkillLink[]
       version: string | null
     }) =>
       http.put<AssistantDraft>(`/api/assistants/${id}/draft`, body),
@@ -279,6 +291,25 @@ export const api = {
     /** Keep on Home's unused-assistant item: not raised again for 90 days (§5.5.1, B-68). */
     keep: (id: string, version: string) => http.post<Assistant>(`/api/assistants/${id}/keep`, { version }),
     retention: (id: string, body: { historyMode: string; retentionDays: number; version: string }) => http.put<Assistant>(`/api/assistants/${id}/retention`, body),
+  },
+  /** Skills (tools design §3.5, §3.6; B-87): the draft, validate, publish, serve, roll back, retire and the share list. */
+  skills: {
+    list: (query: { q?: string; page?: number; pageSize?: number } = {}) => http.get<Page<SkillSummary>>('/api/skills', query),
+    get: (id: string) => http.get<Skill>(`/api/skills/${id}`),
+    create: (body: SkillCreate) => http.post<Skill>('/api/skills', body),
+    update: (id: string, body: { name: string; ownerTeamId: string | null; version: string }) => http.put<Skill>(`/api/skills/${id}`, body),
+    draft: (id: string) => http.get<SkillDraft>(`/api/skills/${id}/draft`),
+    saveDraft: (id: string, body: SkillDraftRequest) => http.put<SkillDraft>(`/api/skills/${id}/draft`, body),
+    validate: (id: string) => http.post<SkillValidation>(`/api/skills/${id}/draft/validate`),
+    publish: (id: string, body: { versionLabel: string; version: string }) => http.post<SkillVersion>(`/api/skills/${id}/draft/publish`, body),
+    versions: (id: string) => http.get<SkillVersionSummary[]>(`/api/skills/${id}/versions`),
+    version: (id: string, label: string) => http.get<SkillVersion>(`/api/skills/${id}/versions/${encodeURIComponent(label)}`),
+    serve: (id: string, body: { versionLabel: string; version: string }) => http.post<Skill>(`/api/skills/${id}/serve`, body),
+    rollback: (id: string, body: { versionLabel: string; version: string }) => http.post<Skill>(`/api/skills/${id}/rollback`, body),
+    retire: (id: string, label: string, version: string) =>
+      http.post<Skill>(`/api/skills/${id}/versions/${encodeURIComponent(label)}/retire`, { version }),
+    shares: (id: string) => http.get<SkillShare[]>(`/api/skills/${id}/shares`),
+    setShares: (id: string, body: { departmentIds: string[]; version: string }) => http.put<SkillShare[]>(`/api/skills/${id}/shares`, body),
   },
   dataProtection: {
     get: (level: string) => http.get<DataProtectionPolicy>(`/api/data-protection/${level}`),

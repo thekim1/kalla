@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getJson, login, ready, scan, watchCsp } from '../helpers'
+import { getJson, login, post, ready, scan, watchCsp } from '../helpers'
 
 const themes = ['light', 'dark', 'lumen'] as const
 const themeStorageKey = 'ume-theme'
 
 /** Every page of src/admin-ui/src/router (and platform/routes.ts), plus the 404 page. Keep in sync with the router. */
-const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/feedback', '/audit', '/organisation',
+const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/feedback', '/audit', '/organisation',
   '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection',
   '/plattform/settings/site-profiles', '/plattform/gateway-models', '/forbidden', '/no-such-page']
 
@@ -29,6 +29,9 @@ async function allPages(page: Page): Promise<string[]> {
   const assistant = await first('/api/assistants')
   if (assistant) pages.push(`/assistants/${assistant.id}`)
   expect(pages.slice(listPages.length), 'detail pages to scan: knowledge base and its Quality, source, run, assistant (the pilot journey makes them)').toHaveLength(5)
+  // A skill's tabs when one exists (the skills test below makes one).
+  const skill = await first('/api/skills')
+  if (skill) pages.push(`/skills/${skill.id}`, `/skills/${skill.id}?tab=versions`, `/skills/${skill.id}?tab=sharing`)
   return pages
 }
 
@@ -246,4 +249,64 @@ test('forced colours and reduced motion keep a visible focus indicator', async (
     return getComputedStyle(element).outlineStyle
   })
   expect(outline).not.toBe('none')
+})
+
+/** A department skill of the signed-in department admin's first department, made once (B-97). */
+async function aSkill(page: Page): Promise<{ id: string }> {
+  const existing = ((await getJson(page, '/api/skills')).items ?? []).find((s: { departmentId: string | null; shared: boolean }) => s.departmentId && !s.shared)
+  if (existing) return existing
+  const department = (await getJson(page, '/api/organisation/departments'))[0]
+  const response = await post(page, '/api/skills', {
+    name: 'Tillgänglighetstest', slug: `a11y-${Date.now()}`, departmentId: department.id, classification: 'internal',
+    description: 'Svarar på frågor om bygglov. Används i tillgänglighetstestet.',
+  })
+  expect(response.status(), await response.text()).toBe(201)
+  return response.json()
+}
+
+test('the skill pages pass axe in the three themes and at three widths, and work with the keyboard (B-97)', async ({ page }) => {
+  await login(page, 'rag-department-admin')
+  const skill = await aSkill(page)
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const tab of ['', '?tab=versions', '?tab=sharing']) {
+        await ready(page, `/skills/${skill.id}${tab}`)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await scan(page, `skill ${theme} ${width}px ${tab || 'draft'}`)
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+        expect.soft(overflow, `${width}px: skill ${tab || 'draft'}`).toBe(false)
+      }
+    }
+  }
+  // The keyboard: the tabs by arrow keys, an added test question and file reached by Tab, the save bar, Discard.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await ready(page, `/skills/${skill.id}`)
+  const draftTab = page.getByRole('tab', { name: 'Draft' })
+  await draftTab.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Versions' })).toBeFocused()
+  await expect(page.getByRole('tab', { name: 'Versions' })).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowLeft')
+  await expect(draftTab).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: 'Add test question' }).focus()
+  await page.keyboard.press('Enter')
+  const question = page.getByRole('textbox', { name: /^Question \d+: Question$/ }).last()
+  await question.focus()
+  await page.keyboard.type('Behöver jag bygglov för en altan?')
+  await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeVisible()
+  await scan(page, 'skill draft with unsaved changes')
+  await page.getByRole('button', { name: 'Discard' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await scan(page, 'skill discard dialog')
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+  await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0)
+  // The skills list and Create skill's drawer.
+  await ready(page, '/skills')
+  await page.getByRole('main').getByRole('button', { name: 'Create skill' }).click()
+  await expect(page.getByRole('dialog', { name: 'Create skill' })).toBeVisible()
+  await scan(page, 'create skill drawer')
+  await page.keyboard.press('Escape')
 })

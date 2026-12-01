@@ -1205,6 +1205,8 @@ export interface Assistant {
   updatedAt: IsoDateTime
   updatedBy: string | null
   version: string
+  /** Derived, never set (admin design §5.5.4): a linked skill's served version carries a tool the assistant does not exclude. */
+  usesTools?: boolean
 }
 
 /** `GET /api/assistants/{id}/versions`, newest first. */
@@ -1232,6 +1234,10 @@ export interface VersionDiff {
   collectionsAdded: { collectionId: string; name: string | null; tags: string[] }[]
   collectionsRemoved: { collectionId: string; name: string | null; tags: string[] }[]
   topicsChanged: { collectionId: string; name: string | null; from: string[]; to: string[] }[]
+  /** Skills linked or unlinked, and changed tool exclusions (B-88); a skill the caller may not see has no name. */
+  skillsAdded?: { skillId: string; name: string | null; excludedToolIds: string[] }[]
+  skillsRemoved?: { skillId: string; name: string | null; excludedToolIds: string[] }[]
+  excludedToolsChanged?: { skillId: string; name: string | null; from: string[]; to: string[] }[]
   instructions: TextDiff
   notFoundSv: TextDiff
   notFoundEn: TextDiff
@@ -1407,6 +1413,8 @@ export interface AssistantVersion {
   querySteps: Record<string, unknown>
   notFound: Record<string, unknown>
   collectionLinks: CollectionLink[]
+  /** The linked skills in link order with their excluded tools (tools design §5.1 layer 3). */
+  skills?: SkillLink[]
   restoredFrom: number | null
   createdAt: IsoDateTime
   createdBy: string | null
@@ -1421,9 +1429,160 @@ export interface AssistantDraft {
   querySteps: Record<string, unknown>
   notFound: Record<string, unknown>
   collectionLinks: CollectionLink[]
+  /** The linked skills in link order (B-88); always each skill's served version. */
+  skills?: SkillLink[]
   warnings: RuleWarning[]
   updatedAt: IsoDateTime
   version: string
+}
+
+// ---------- Skills (tools design §3; admin design §4.5 "Skills and tool servers") ----------
+
+/** A skill an assistant version links, with the tools of its served version the assistant does not use. */
+export interface SkillLink {
+  skillId: string
+  excludedToolIds: string[]
+}
+
+/** `GET /api/skills` items: the caller's departments' skills, those shared with them, and platform skills. */
+export interface SkillSummary {
+  id: string
+  slug: string
+  name: string
+  /** Null: a platform skill, usable by every department. */
+  departmentId: string | null
+  classification: Level
+  servedVersion: string | null
+  hasDraft: boolean
+  /** Seen through a share: read only. */
+  shared: boolean
+  updatedAt: IsoDateTime
+}
+
+export interface SkillVersionSummary {
+  label: string
+  state: 'published' | 'retired' | string
+  served: boolean
+  classification: Level | null
+  publishedAt: IsoDateTime | null
+  publishedBy: string | null
+  gateRunId: string | null
+}
+
+export interface SkillShare {
+  departmentId: string
+  departmentName: string
+  sharedBy: string
+  sharedAt: IsoDateTime
+}
+
+/** `GET /api/skills/{id}`. */
+export interface Skill {
+  id: string
+  slug: string
+  name: string
+  departmentId: string | null
+  ownerTeamId: string | null
+  classification: Level
+  servedVersion: string | null
+  /** The owner's draft; null when there is none (or the caller sees the skill through a share). */
+  draft: { updatedAt: IsoDateTime; updatedBy: string | null; version: string } | null
+  versions: SkillVersionSummary[]
+  sharedWith: SkillShare[]
+  shared: boolean
+  canEdit: boolean
+  updatedAt: IsoDateTime
+  updatedBy: string | null
+  version: string
+}
+
+export interface SkillFile {
+  path: string
+  mediaType?: string
+  content: string
+  bytes?: number
+}
+
+/** A rule problem as the API writes it (`code`, `params`, `affected`). */
+export type SkillProblem = RuleWarning
+
+/** One test question of `evals/evals.json` (tools design §3.2); other members are kept as they are. */
+export interface SkillEval {
+  id: number
+  prompt: string
+  expected_output?: string
+  assertions?: string[]
+  kalla?: { expect_skill?: boolean; expected_tools?: string[]; expected_documents?: unknown[]; [member: string]: unknown }
+  [member: string]: unknown
+}
+
+export interface SkillEvals {
+  skill_name?: string
+  evals: SkillEval[]
+  [member: string]: unknown
+}
+
+/** `GET /api/skills/{id}/draft`: the draft, or with `version` null the latest version the next edit starts from. */
+export interface SkillDraft {
+  version: string | null
+  description: string
+  instructions: string
+  license: string | null
+  classification: Level
+  manifest: Record<string, unknown>
+  testQuestions: SkillEvals
+  files: SkillFile[]
+  toolIds: string[]
+  tokens: number
+  nextLabel: string
+  warnings: SkillProblem[]
+  updatedAt: IsoDateTime | null
+}
+
+export interface SkillDraftRequest {
+  version: string | null
+  description: string
+  instructions: string
+  license: string | null
+  classification: Level
+  files: { path: string; content: string }[]
+  toolIds: string[]
+  testQuestions: SkillEvals
+  manifest: Record<string, unknown>
+}
+
+/** `GET /api/skills/{id}/versions/{label}`. */
+export interface SkillVersion {
+  label: string
+  state: string
+  description: string
+  instructions: string
+  license: string | null
+  classification: Level | null
+  manifest: Record<string, unknown>
+  testQuestions: SkillEvals
+  files: SkillFile[]
+  toolIds: string[]
+  contentHash: string | null
+  tokens: number
+  publishedAt: IsoDateTime | null
+  publishedBy: string | null
+  gateRunId: string | null
+}
+
+export interface SkillValidation {
+  valid: boolean
+  problems: SkillProblem[]
+  advice: SkillProblem[]
+  tokens: number
+}
+
+export interface SkillCreate {
+  name: string
+  slug?: string | null
+  departmentId: string | null
+  classification: Level
+  description?: string | null
 }
 
 export interface ClientSummary {
