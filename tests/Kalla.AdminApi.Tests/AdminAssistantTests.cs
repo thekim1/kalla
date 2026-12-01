@@ -185,11 +185,14 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         await PrepareAsync(EuModel, "Eu");
         using var client = await OwnUserAsync();
 
-        var turn = await ChatAsync(client, Question($"fake-tools:steps-2 {code}"));
+        // The two tools by name, so the test does not depend on which tools the registry holds (it grows with B-110).
+        var answer = fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(2);
+        Script($"two-{code}", $$$"""[[{"name":"get_overview","arguments":{}}],[{"name":"list_assistants","arguments":{}}],"{{{answer}}}"]""");
+        var turn = await ChatAsync(client, Question($"fake-tools:two-{code}"));
 
         turn.Status.ShouldBe(HttpStatusCode.OK, turn.Body);
         TestContext.Current.TestOutputHelper?.WriteLine(turn.Body);
-        var calls = CallsOf(code);
+        var calls = CallsOf($"two-{code}");
         calls.Count.ShouldBe(3);
         var done = turn.Done.Data;
         var conversation = done.GetProperty("conversationId").GetGuid();
@@ -253,12 +256,22 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         turn.Done.Data.GetProperty("outcome").GetString().ShouldBe("limited");
         turn.Answer.ShouldBe(fakegateway::Kalla.FakeGateway.FakeChatScripts.FinalAnswer(8));
 
-        // steps-N alternates get_overview and list_assistants with {}: the third get_overview (step 5) is not run.
-        var tools = last.Where(m => m.GetProperty("role").GetString() == "tool").Select(m => m.GetProperty("content").GetString()!).ToList();
-        tools.Count.ShouldBe(8);
-        tools[4].ShouldContain(AdminAgentLoop.RepeatedCallText);
-        tools[2].ShouldNotContain(AdminAgentLoop.RepeatedCallText);
-        turn.Events.Count(e => e.Name == "tool_read").ShouldBe(4); // steps 1-4 ran; 5-8 repeat an earlier call
+        // Every call was answered, whichever tools the fake cycled through (the registry grows with B-110).
+        last.Count(m => m.GetProperty("role").GetString() == "tool").ShouldBe(8);
+
+        // The same call three times (the fake's repeat mode): the first two run, the third gets the fixed text and is not run.
+        var again = Code();
+        var repeated = await ChatAsync(client, Question($"fake-tools:repeat {again}"));
+        repeated.Status.ShouldBe(HttpStatusCode.OK, repeated.Body);
+        var steps = CallsOf(again);
+        steps.Count.ShouldBe(4); // three tool steps, then the answer
+        var tools = Messages(steps[3]).Where(m => m.GetProperty("role").GetString() == "tool").Select(m => m.GetProperty("content").GetString()!).ToList();
+        tools.Count.ShouldBe(3);
+        tools[0].ShouldNotContain(AdminAgentLoop.RepeatedCallText);
+        tools[1].ShouldNotContain(AdminAgentLoop.RepeatedCallText);
+        tools[2].ShouldContain(AdminAgentLoop.RepeatedCallText);
+        repeated.Events.Count(e => e.Name == "tool_read").ShouldBe(2);
+        repeated.Done.Data.GetProperty("outcome").GetString().ShouldBe("answered");
     }
 
     [Fact]
@@ -427,7 +440,9 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         var on = await client.GetFromJsonAsync<JsonElement>("/api/admin-assistant/capabilities", Ct);
         (on.GetProperty("enabled").GetBoolean(), on.GetProperty("model").GetString(), on.GetProperty("ceiling").GetString()).ShouldBe((true, EuModel, "Eu"));
         string[] tools = [.. on.GetProperty("tools").EnumerateArray().Select(t => t.GetString()!)];
-        tools.ShouldBe(["get_assistant", "get_overview", "list_assistants"]);
+        // A viewer's visible tools: every Read tool of the registry, by name (the registry grows with B-110).
+        tools.ShouldBe([.. AdminToolRegistry.Tools.Where(t => t.Policy == AdminPolicies.Read).Select(t => t.Name).Order(StringComparer.Ordinal)]);
+        tools.ShouldContain("get_overview");
     }
 
     [Fact]
