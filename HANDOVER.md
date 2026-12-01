@@ -78,7 +78,13 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
    be opened when its base is merged (merge `main` in first, then open; one at a time, the runners):
    `main-session/B-109-admin-assistant-loop` (on #1211 and #1208; adds a table, the stack file regenerated),
    then `b/B-110-collection-tools` → `b/B-110-run-tools` → `b/B-110-cost-access-tools` (each on the one before, the
-   first on #1208; the last ticks B-110). Each branch's tests were re-run by the main session; the done-when
+   first on #1208; the last ticks B-110), and `main-session/A-57-admin-assistant-settings` (the Settings section,
+   on B-109 and B-111; Vitest 761, shown in the browser: the button appears after model and ceiling are saved and
+   goes when they are cleared; its accessibility path is in the spec's page list, not run). **#1217's red `admin-ui`
+   is the audit**, not the panel: two new dev-only advisories (#1216); #1219 holds the dated cross-spawn exception,
+   the glob overrides are stream b's announced pull request. #1215 (`thekim1`'s B-105) shares the migration
+   snapshot and the error-code contract with B-109: whichever lands second regenerates them (said on #1215). Each
+   branch's tests were re-run by the main session; the done-when
    evidence for each is in *What the session of 2026-12-01 (evening) did*.
 2. **#1205, the visual roadmap** (`plans/roadmap.html`): waits on the user's approval. Its worktree is
    `~/research/rag-roadmap`; remove it and the branch once merged. Its data goes stale as items land.
@@ -182,7 +188,7 @@ On `~/research/rag`, as the main session, building stream b's wave 4 at the user
   `main-session/assistant-demo-local` (B-109 + B-110 + B-111 merged; never push it): switched on with `PUT
   /api/settings/admin-assistant` (`fors/chat-eu`, `Eu`), both of the user's questions answered through the loop and
   `get_overview` with links, with the keyboard, at 1,440, 390 and 320 px in the three themes. Screenshots:
-  `~/research/assistant-panel-shots/` (`final/`, `final-sync/`).
+  `~/research/assistant-panel-shots/` (`final/`, `final-sync/`, `settings/`).
 - **What the browser found that the tests had not:** the assistant's Build tab clipped under the docked panel
   (layouts now follow the page's room, `usePageWide`); Escape in the drawer left focus on `<body>`; department codes
   in the Scope sentence; the top bar wrapping at 1,280 px; a 600 px panel at 1,280 px squeezing stream a's crawl
@@ -324,7 +330,7 @@ Earlier sessions: `git log -- HANDOVER.md` (session 60's reviews and decisions a
   Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
 - **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone, with the worktrees
   `~/research/rag-roadmap` (#1205), `rag-B-108`, `rag-shared-tc`, `rag-B-109`, `rag-B-110a`, `rag-B-110b`,
-  `rag-B-110c`, `rag-B-111` (one per branch above; remove each when its pull request is merged) and
+  `rag-B-110c`, `rag-B-111`, `rag-A-57`, `rag-1216` (one per branch above; remove each when its pull request is merged) and
   `rag-assistant-demo` (the local demo branch). **A FakeGateway stack with the assistant switched on was left
   running from `rag-assistant-demo`** for the user to try (volume `kalla-assistant-demo`, admin UI
   `https://localhost:5174`): stop it with `aspire stop --apphost src/Kalla.AppHost/Kalla.AppHost.csproj` from that
