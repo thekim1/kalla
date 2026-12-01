@@ -476,6 +476,11 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         var degraded = Items(tool, "attention").ShouldHaveSingleItem();
         degraded.GetProperty("kind").GetString().ShouldBe(AttentionKinds.RunDegraded);
         degraded.GetProperty("route").GetString().ShouldBe($"/runs/{seed.Run:D}");
+        // The routes of a result, for the panel's link guard: route and objectRoute at any depth, each once; text is never read.
+        AdminToolRegistry.Routes(tool).ShouldContain($"/runs/{seed.Run:D}");
+        AdminToolRegistry.Routes(tool).ShouldContain($"/collections/{seed.NewCollection:D}");
+        AdminToolRegistry.Routes(JsonSerializer.SerializeToElement(new { route = "/a", items = new object[] { new { objectRoute = "/b", route = "/a" }, new { route = "https://x.example/" } },
+            report = "{\"route\":\"/c\"}", name = "/d" })).ShouldBe(["/a", "/b"]);
         // For the model: what the kind is about, and the source's own page beside the run's (a route is copied, never built).
         degraded.GetProperty("meaning").GetString()!.ShouldContain("finished with remarks");
         degraded.GetProperty("objectRoute").GetString().ShouldBe($"/sources/{degraded.GetProperty("id").GetGuid():D}");

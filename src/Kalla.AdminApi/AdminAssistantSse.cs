@@ -15,8 +15,13 @@ public abstract record AdminAssistantEvent([property: JsonIgnore] string Name);
 /// <summary><c>status</c>: one activity line, updated in place; <see cref="Description"/> is a fixed English sentence, never model output.</summary>
 public sealed record AdminAssistantStatus(string Step, string Description, bool Done) : AdminAssistantEvent("status");
 
-/// <summary><c>tool_read</c>: a tool that read something, a fixed summary, and the objects it read as admin routes.</summary>
-public sealed record AdminAssistantToolRead(string CallId, string Tool, string Summary, IReadOnlyList<AdminToolLink> Links) : AdminAssistantEvent("tool_read");
+/// <summary>
+/// <c>tool_read</c>: a tool that read something, a fixed summary, the objects it read as admin routes (<see cref="Links"/>, for
+/// the disclosure), and every admin route its result gave the model (<see cref="Routes"/>): the panel renders a link in the
+/// answer only when its path is one of these, so a route the model built or mistyped is never a link (admin design §18.9).
+/// </summary>
+public sealed record AdminAssistantToolRead(string CallId, string Tool, string Summary, IReadOnlyList<AdminToolLink> Links, IReadOnlyList<string> Routes)
+    : AdminAssistantEvent("tool_read");
 
 /// <summary><c>delta</c>: text appended to the answer.</summary>
 public sealed record AdminAssistantDelta(string Text) : AdminAssistantEvent("delta");

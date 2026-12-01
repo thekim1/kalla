@@ -11,7 +11,8 @@
       "callId",
       "tool",
       "summary",
-      "links"
+      "links",
+      "routes"
     ],
     "delta": [
       "text"

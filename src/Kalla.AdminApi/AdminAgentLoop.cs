@@ -308,7 +308,8 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
             messages.Add(ToolStepMessage.Tool(call.Call.Id, normalised.Text));
             if (call.Outcome is { } outcome && call.Fixed is null && outcome.Error is null or AdminToolErrors.NotFound && running.Contains(call))
             {
-                await emit(new AdminAssistantToolRead(call.Call.Id, registered, AdminAssistantToolTexts.Summary(registered, outcome.Succeeded), outcome.Result.Links));
+                await emit(new AdminAssistantToolRead(call.Call.Id, registered, AdminAssistantToolTexts.Summary(registered, outcome.Succeeded), outcome.Result.Links,
+                    AdminToolRegistry.Routes(outcome.Result.Content)));
             }
 
             if (running.Contains(call))
