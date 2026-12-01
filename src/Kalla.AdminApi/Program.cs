@@ -84,6 +84,9 @@ builder.Services.AddOpenApi(o => o.AddCodedValueSchemas());
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ConfigLockMetrics>();
 builder.Services.AddScoped<AdminContext>();
+// The admin assistant's tools (admin design §18.3), in the caller's request scope as the routes they mirror.
+builder.Services.AddScoped<AdminToolPolicy>();
+builder.Services.AddScoped<AdminToolRegistry>();
 builder.Services.AddOptions<OrgSyncOptions>().BindConfiguration(OrgSyncOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
 // The organisation and gateway keys from the gateway's context, and the models from /v1/models, on the gateway client
 // below with the admin's credential key (admin design §4.10).

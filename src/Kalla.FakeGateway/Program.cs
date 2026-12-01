@@ -20,7 +20,8 @@ using Kalla.FakeGateway;
 // (gateway-changes §5.4, GatewayRequestHandler at v0.10.0): x-fors-cost-usd (eight decimals) on every complete JSON answer,
 // and with x-fors-stream-cost: 1 (exactly "1") the comment ": fors-cost-usd=<usd>" (six decimals) just before data: [DONE]
 // (after the last event of a stream without one), both at the catalogue's prices (FakeCatalog.Cost).
-// FakeGateway:CachedInputTokens scripts the cached prompt tokens of chat answers. NOT for production.
+// FakeGateway:CachedInputTokens scripts the cached prompt tokens of chat answers. A chat call that offers tools gets the
+// scripted tool modes or the demo answer (tools design §11.2; FakeChatScripts.ToolStep). NOT for production.
 if (await WebDefaults.ExitIfHealthProbeAsync(args))
 {
     return;
@@ -137,10 +138,19 @@ app.MapPost("/v1/chat/completions", async (HttpContext ctx, IOptionsSnapshot<Fak
     }
 
     var question = FakeContent.LastUserText(body["messages"]);
-    // The worker's evaluation steps and the reranker get scripted JSON answers (#129, B-12); every other call the echo.
-    var answer = scripts.Answer(ctx.Request.Headers[FakeChatScripts.StepHeader].ToString(), question)
+    // A call that offers tools gets its scripted or demo step (tools design §11.2, FakeChatScripts.ToolStep): calls are
+    // answered below as tool_calls, a text step as any answer. The worker's evaluation steps and the reranker get scripted
+    // JSON answers (#129, B-12); every other call the echo.
+    var toolStep = scripts.ToolStep(ctx.Request.Headers[FakeChatScripts.StepHeader].ToString(), body);
+    var answer = (toolStep as FakeToolStep.Text)?.Answer
+                 ?? scripts.Answer(ctx.Request.Headers[FakeChatScripts.StepHeader].ToString(), question)
                  ?? latency.Pad(FakeContent.Answer(question, FakeContent.AllText(body["messages"])));
     var promptTokens = FakeContent.Tokens(FakeContent.AllText(body["messages"]));
+    if (toolStep is FakeToolStep.Calls calls)
+    {
+        return await ToolCallsAsync(ctx, body, model, call, calls.Items, promptTokens, Math.Clamp(o.CachedInputTokens, 0, promptTokens), latency);
+    }
+
     var finishReason = model.Name == "fake-stream-length" ? "length" : "stop";
     // B-31 (chat design §6.3, §8.1): the max_tokens it got is echoed (`none` when left out), and an answer longer than it is
     // cut there with finish_reason length, as a provider does.
@@ -398,6 +408,58 @@ static async Task<List<float[]>> UpstreamEmbeddingsAsync(HttpClient client, stri
     return [.. json.RootElement.GetProperty("data").EnumerateArray()
         .OrderBy(e => e.GetProperty("index").GetInt32())
         .Select(e => e.GetProperty("embedding").EnumerateArray().Select(x => x.GetSingle()).ToArray())];
+}
+
+// A step of calls (tools design §11.2): streamed as the role chunk, the calls' deltas (FakeToolCalls.Deltas), the finish
+// reason tool_calls, the usage chunk when asked for, the cost comment and [DONE], as a text answer's stream ends; or one JSON
+// answer with the assistant message's tool_calls. Usage and cost as a text answer's.
+static async Task<IResult> ToolCallsAsync(HttpContext ctx, JsonObject body, FakeModel model, FakeCall call, IReadOnlyList<FakeToolCall> calls, int promptTokens,
+    int cachedTokens, FakeLatency latency)
+{
+    var completionTokens = FakeToolCalls.Tokens(calls);
+    var cost = FakeCatalog.Cost(model, promptTokens, cachedTokens, completionTokens);
+    ctx.RequestServices.GetRequiredService<FakeUsage>().Record(ctx, call, model, promptTokens, completionTokens, cost);
+    var id = "chatcmpl-" + Guid.NewGuid().ToString("N")[..12];
+    var created = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    var usage = new { prompt_tokens = promptTokens, completion_tokens = completionTokens, total_tokens = promptTokens + completionTokens, prompt_tokens_details = new { cached_tokens = cachedTokens } };
+    if (body["stream"]?.GetValue<bool>() != true)
+    {
+        await latency.WholeAnswerAsync(calls.Count, promptTokens, ctx.RequestAborted);
+        SetCost(ctx, model, cost);
+        return Results.Json(new
+        {
+            id, @object = "chat.completion", created, model = model.Name,
+            choices = new[] { new { index = 0, message = FakeToolCalls.Message(calls), finish_reason = "tool_calls" } },
+            usage,
+        });
+    }
+
+    var includeUsage = body["stream_options"]?["include_usage"]?.GetValue<bool>() == true;
+    object Chunk(object delta, string? finish) => includeUsage
+        ? new { id, @object = "chat.completion.chunk", created, model = model.Name, choices = new[] { new { index = 0, delta, finish_reason = finish } }, usage = (object?)null }
+        : new { id, @object = "chat.completion.chunk", created, model = model.Name, choices = new[] { new { index = 0, delta, finish_reason = finish } } };
+
+    await StartSse(ctx);
+    await Sse(ctx, Chunk(new { role = "assistant", content = (string?)null }, null));
+    await latency.FirstTokenAsync(promptTokens, ctx.RequestAborted);
+    foreach (var delta in FakeToolCalls.Deltas(calls))
+    {
+        await Sse(ctx, Chunk(delta, null));
+    }
+
+    await Sse(ctx, Chunk(new { }, "tool_calls"));
+    if (includeUsage)
+    {
+        await Sse(ctx, new { id, @object = "chat.completion.chunk", created, model = model.Name, choices = Array.Empty<object>(), usage });
+    }
+
+    if (ctx.Request.Headers[FakeContent.StreamCostHeader] == "1" && model.Name != FakeCatalog.NoCostModel)
+    {
+        await ctx.Response.WriteAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $": fors-cost-usd={decimal.Round(cost, 6):0.000000}\n\n"));
+    }
+
+    await ctx.Response.WriteAsync("data: [DONE]\n\n");
+    return Results.Empty;
 }
 
 // x-fors-cost-usd on a complete JSON answer, as the gateway writes it (eight decimals); never for fake-no-cost.

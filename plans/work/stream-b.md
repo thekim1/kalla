@@ -376,7 +376,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-91, B-105.
 - **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
 
-### [ ] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1)
+### [x] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1) (#1213)
 - **Do:** the two projects of §8.1 (*Where the three live*), extracted from `src/Kalla.Mcp.Kommun` with no behaviour
   change except: `ToolCallGuard` validates the arguments in one pass (one `Utf8JsonWriter` over the argument map, not
   `JsonNode` and a re-parse) and logs an unexpected tool exception with the tool's name and the exception type, never
@@ -499,7 +499,7 @@ about writes through the assistant is to be built (not decided). Texts go in `la
 model-facing frame and tool descriptions are English. Show the panel in a real browser on the FakeGateway stack with
 the demo seed before the pull request. The Settings section and the docs are stream a's (A-57, A-58).
 
-### [ ] B-108 The admin tool registry, its policy and the first three tools (admin §18.3, §18.4)
+### [x] B-108 The admin tool registry, its policy and the first three tools (admin §18.3, §18.4)
 - **Do:** `AdminToolAttribute`, `AdminToolRegistry`, `AdminToolResult` and `AdminToolPolicy` in `Kalla.AdminApi`: one
   function for listing and calling over `PermissionMatrix`; a closed JSON Schema per tool, arguments validated with
   B-84's validator (`invalid_arguments`); `denied` with 6006 through `AccessDeniedThrottle` for a refused or unknown
