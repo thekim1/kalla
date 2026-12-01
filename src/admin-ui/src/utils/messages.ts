@@ -145,6 +145,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   admin_assistant_off: ASSISTANT_REFUSALS.admin_assistant_off,
   turn_in_progress: ASSISTANT_REFUSALS.turn_in_progress,
   conversation_required: ASSISTANT_REFUSALS.conversation_required,
+  admin_assistant_writes_off: 'The assistant cannot make changes now. A platform administrator turns them on under Settings.',
+  action_gone: 'This proposal can no longer be applied. Ask the assistant again.',
 }
 
 /**

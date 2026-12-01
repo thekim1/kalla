@@ -47,6 +47,9 @@ public sealed partial class FakeChatScripts
     /// <summary>The built-in <c>invalid-arguments</c> mode's arguments: not valid JSON.</summary>
     public const string InvalidArguments = """{"broken": """;
 
+    /// <summary>The text of the built-in <c>propose</c> mode's step after its write call (the loop's final step).</summary>
+    public const string ProposedAnswer = "I have proposed the change on a card. It is made only when you apply it.";
+
     /// <summary>
     /// The fake's step for a chat request, or null when it offers no <c>tools</c> (then the other scripts and the echo answer
     /// apply as before).
@@ -68,7 +71,7 @@ public sealed partial class FakeChatScripts
         if (marker.Success)
         {
             var name = marker.Groups[1].Value;
-            script = Configured(name) ?? BuiltIn(name, tools);
+            script = Configured(name) ?? BuiltIn(name, tools, turn.Question);
             if (script is null)
             {
                 return new FakeToolStep.Text($"FakeGateway has no tool script named '{name}'.");
@@ -118,9 +121,13 @@ public sealed partial class FakeChatScripts
     /// <c>parallel-N</c> (N 1–8): one step of N calls cycling the same way, then text;
     /// <c>repeat</c>: the same call in three steps, then text; <c>always</c>: the same call in every step;
     /// <c>invalid-arguments</c>: one call with <see cref="InvalidArguments"/>, then text;
-    /// <c>unknown-tool</c>: one call of <see cref="UnknownToolName"/>, then text. Null for any other name.
+    /// <c>unknown-tool</c>: one call of <see cref="UnknownToolName"/>, then text;
+    /// <c>propose</c> (admin design §18.11): one call of a write tool, then <see cref="ProposedAnswer"/>: the offered tool whose name
+    /// is a word of the question, else the first offered one whose name does not start with a read verb (<c>get_</c>, <c>list_</c>,
+    /// <c>explain_</c>, <c>search_</c>), with <c>{"id": …}</c> the first UUID of the question (<c>{}</c> without one), e.g.
+    /// <c>fake-tools:propose pause_source 0190…</c>. Null for any other name.
     /// </summary>
-    private static List<JsonNode?>? BuiltIn(string name, IReadOnlyList<OfferedTool> tools)
+    private static List<JsonNode?>? BuiltIn(string name, IReadOnlyList<OfferedTool> tools, string question)
     {
         var plain = tools.Where(t => !t.RequiresArguments).ToList();
         if (plain.Count == 0)
@@ -142,8 +149,19 @@ public sealed partial class FakeChatScripts
             "always" => [Step(Call(first))],
             "invalid-arguments" => [Step(Call(first, InvalidArguments)), null],
             "unknown-tool" => [Step(Call(UnknownToolName)), null],
+            "propose" => [Step(Call(ProposedTool(tools, question), Uuid().Match(question) is { Success: true } id ? new JsonObject { ["id"] = id.Value }.ToJsonString() : "{}")),
+                ProposedAnswer],
             _ => null,
         };
+    }
+
+    /// <summary>The <c>propose</c> mode's tool: one named in the question, else the first offered tool that does not read.</summary>
+    private static string ProposedTool(IReadOnlyList<OfferedTool> tools, string question)
+    {
+        var words = WordPattern().Matches(question).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+        return tools.FirstOrDefault(t => words.Contains(t.Name))?.Name
+               ?? tools.FirstOrDefault(t => !ReadVerb().IsMatch(t.Name))?.Name
+               ?? UnknownToolName;
     }
 
     private List<JsonNode?>? Configured(string name)
@@ -255,6 +273,15 @@ public sealed partial class FakeChatScripts
 
     [GeneratedRegex(@"-\d+$")]
     private static partial Regex StepNumber();
+
+    [GeneratedRegex(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")]
+    private static partial Regex Uuid();
+
+    [GeneratedRegex(@"[a-z][a-z_]*")]
+    private static partial Regex WordPattern();
+
+    [GeneratedRegex(@"^(get|list|explain|search)_")]
+    private static partial Regex ReadVerb();
 
     [GeneratedRegex(@"^(steps|parallel)-(\d{1,2})$")]
     private static partial Regex CountSuffix();
