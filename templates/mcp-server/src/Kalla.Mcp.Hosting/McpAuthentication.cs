@@ -2,9 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
-namespace Kalla.Mcp.Example;
+namespace Kalla.Mcp.Hosting;
 
 /// <summary>
 /// <c>Mcp:*</c> (tools design §8.1): the token this server accepts. <c>Authority</c> is the deployment's identity
@@ -17,9 +19,12 @@ public sealed class McpAuthOptions : IValidatableObject
 
     public string Authority { get; set; } = "";
 
-    /// <summary>The server's own client (Keycloak) or app registration (Entra), the only <c>aud</c> accepted.</summary>
+    /// <summary>
+    /// The server's own client (Keycloak, <c>kalla-mcp-&lt;name&gt;</c>) or app registration (Entra,
+    /// <c>api://kalla-mcp-&lt;name&gt;</c>), the only <c>aud</c> accepted. Set in the server's appsettings.json.
+    /// </summary>
     [Required]
-    public string Audience { get; set; } = "kalla-mcp-example";
+    public string Audience { get; set; } = "";
 
     /// <summary>The role in <c>roles</c> that every call needs; only the platform's tool identity <c>kalla-tools</c> holds it.</summary>
     [Required]
