@@ -100,6 +100,23 @@ describe('the assistant panel (admin design §18.9)', () => {
     expect(wrapper.get('[data-test=assistant-log]').text()).toBe(ADMIN_ASSISTANT.answerReady)
   })
 
+  it('links a route in the answer that a tool result gave before the text, and no other admin path', async () => {
+    const { wrapper } = await panelAt('/', ['rag-editor'])
+    let emit!: (e: StreamEvent) => void
+    vi.spyOn(api.adminAssistant, 'chat').mockImplementation((_body, onEvent) => {
+      emit = onEvent
+      return new Promise<void>(() => undefined)
+    })
+    await wrapper.get('[data-test=assistant-input]').setValue('Which runs failed?')
+    await wrapper.get('form').trigger('submit')
+    emit({ event: 'tool_read', data: { callId: '1', tool: 'list_runs', summary: 'Read the runs', links: [], routes: ['/runs/r1'] } })
+    emit({ event: 'delta', data: { text: 'See [the run](/runs/r1?tab=log) and [another](/runs/r2).' } })
+    await flushPromises()
+    const text = wrapper.get('[data-test=assistant-text]')
+    expect(text.findAll('a').map((a) => a.attributes('href'))).toEqual(['/runs/r1?tab=log'])
+    expect(text.text()).toContain('and another.')
+  })
+
   it('stops a streaming answer with Stop', async () => {
     const { wrapper, store } = await panelAt('/', ['rag-editor'])
     vi.spyOn(api.adminAssistant, 'chat').mockImplementation((_b, _e, signal) =>

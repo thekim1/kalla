@@ -4,7 +4,8 @@ import type { Router } from 'vue-router'
  * The strict Markdown subset of the assistant's answers (admin design §18.9): bold, italic, inline code, lists, tables and
  * links, parsed into a small tree that the panel renders as VNodes, never as HTML. Everything else stays text: raw HTML,
  * images, headings (their text, bold) and fenced code (as preformatted text). A link becomes a link only when
- * `adminRoute` accepts its target; the renderer decides that, so this file only parses.
+ * `adminRoute` accepts its target and `linkGiven` finds its path among those the conversation was given; the renderer
+ * decides that, so the parser only parses.
  */
 
 export type Inline =
@@ -288,4 +289,22 @@ export function adminRoute(router: Router, target: string): string | null {
   } catch {
     return null
   }
+}
+
+/** The admin's list pages, which an answer may link to without a tool having given them (admin design §18.9). */
+export const LIST_PAGES: readonly string[] = ['/', '/assistants', '/collections', '/costs', '/feedback', '/organisation']
+
+/** A route's path: without its query and its hash, as written otherwise. */
+export function linkPath(route: string): string {
+  return route.replace(/[?#].*$/s, '')
+}
+
+/**
+ * The link guard (admin design §18.9): whether an admin route in an answer may be a link, because its path (without the
+ * query and the hash, compared exactly) is one the conversation was given (`given`: the tool results' routes and the page
+ * contexts sent) or one of the list pages. A path the model built or mistyped is not.
+ */
+export function linkGiven(target: string, given: ReadonlySet<string>): boolean {
+  const path = linkPath(target)
+  return given.has(path) || LIST_PAGES.includes(path)
 }

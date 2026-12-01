@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
     >
       <AssistantStarterPrompts v-if="!store.messages.length" :entity-type="store.activeContext?.entityType" :touch="touch" @ask="ask" />
       <div v-else class="grid gap-6">
-        <AssistantMessage v-for="m in store.messages" :key="m.id" :message="m" :touch="touch" @ask-again="ask" />
+        <AssistantMessage v-for="m in store.messages" :key="m.id" :message="m" :routes="store.routes" :touch="touch" @ask-again="ask" />
       </div>
     </div>
     <div role="log" aria-live="polite" class="sr-only" data-test="assistant-log"><p v-for="(a, i) in announcements" :key="i">{{ a }}</p></div>
