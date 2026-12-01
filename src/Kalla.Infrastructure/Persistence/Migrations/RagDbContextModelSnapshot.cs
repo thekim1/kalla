@@ -730,6 +730,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("TestRunId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Tools")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -767,6 +773,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_AssistantVersions_Skills", "jsonb_array_length(\"Skills\") <= 20");
 
                             t.HasCheckConstraint("CK_AssistantVersions_State", "\"State\" IN ('draft', 'published', 'superseded')");
+
+                            t.HasCheckConstraint("CK_AssistantVersions_Tools", "jsonb_array_length(\"Tools\") <= 20");
                         });
                 });
 

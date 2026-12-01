@@ -35,9 +35,9 @@ public enum SkillInclusion { Static, Progressive }
 
 /// <summary>
 /// One entry of the model's tools list (tools design §2.3). A server tool carries its tool, pinned definition and the skill
-/// version that brought it, with the pinned description and input schema; a built-in carries <see cref="BuiltIn"/>, and
-/// its parameters and description are <c>BuiltInTools</c>' (Kalla.Answering, §2.1): here <see cref="Parameters"/> is
-/// <c>default</c> and <see cref="Description"/> empty.
+/// version that brought it (none for a tool linked directly), with the pinned description and input schema; a built-in
+/// carries <see cref="BuiltIn"/>, and its parameters and description are <c>BuiltInTools</c>' (Kalla.Answering, §2.1): here
+/// <see cref="Parameters"/> is <c>default</c> and <see cref="Description"/> empty.
 /// </summary>
 public sealed record ToolBinding(
     string ModelName, Guid? ToolId, Guid? DefinitionId, Guid? SkillId, Guid? SkillVersionId, BuiltInTool? BuiltIn, JsonElement Parameters, string Description);
@@ -65,10 +65,11 @@ public static class ToolPolicy
     /// same between calls. Built-ins pass by construction: <c>search_knowledge</c> and <c>current_date</c> always,
     /// <c>load_skill</c> for a progressive assistant with a served skill, <c>read_skill_file</c> when an active skill version
     /// has files. A server tool is listed only when every layer passes: (4) the client's <c>ToolPolicy</c> is <c>read</c>;
-    /// (3) a skill linked in the assistant's published version brings it and that link does not exclude it; (2) that
-    /// skill's served version is active in the run and links it; (1) the tool is usable (§4.1, §5.5), granted to the run's
-    /// department, and its server's clearance and result level fit the effective level (§5.3). A name two server tools
-    /// would share, or one equal to a built-in's, is dropped (fail closed).
+    /// (3) and (2) the assistant's published version links it directly, or a skill linked there brings it, that link does not
+    /// exclude it and the skill's served version is active in the run and links it; (1) the tool is usable (§4.1, §5.5),
+    /// granted to the run's department, and its server's clearance and result level fit the effective level (§5.3). A tool
+    /// both linked directly and brought by a skill is listed once, as the direct link (no skill on its binding). A name two
+    /// server tools would share, or one equal to a built-in's, is dropped (fail closed).
     /// </summary>
     public static IReadOnlyList<ToolBinding> Visible(RunPolicyState run, PolicySnapshot config)
     {
@@ -105,6 +106,17 @@ public static class ToolPolicy
         if (ClientAllowsTools(run, config) && Levels.Rank(run.EffectiveLevel) is not null)
         {
             var seen = new HashSet<Guid>();
+
+            // A direct link passes layers 2 and 3 (§5.1, user 2026-11-30), first, so a tool linked directly and by a skill is
+            // listed once, as the direct link: it stays listed whether or not the skill is active.
+            foreach (var toolId in published?.ToolIds ?? [])
+            {
+                if (seen.Add(toolId) && ServerTool(run, catalog, toolId, null, null) is { } binding)
+                {
+                    servers.Add(binding);
+                }
+            }
+
             foreach (var (link, skill, version) in active)
             {
                 foreach (var toolId in version.ToolIds)
@@ -152,7 +164,7 @@ public static class ToolPolicy
     private static bool ClientAllowsTools(RunPolicyState run, PolicySnapshot config) =>
         config.Clients.TryGetValue(run.Who.Client.Id, out var client) && client.IsEnabled && client.ToolPolicy == ClientToolPolicies.Read;
 
-    private static ToolBinding? ServerTool(RunPolicyState run, ToolCatalog catalog, Guid toolId, Guid skillId, Guid skillVersionId)
+    private static ToolBinding? ServerTool(RunPolicyState run, ToolCatalog catalog, Guid toolId, Guid? skillId, Guid? skillVersionId)
     {
         if (!catalog.Tools.TryGetValue(toolId, out var tool) || !IsUsable(tool, catalog, run.DisabledToolIds))
         {
