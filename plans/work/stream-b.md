@@ -237,7 +237,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-89.
 - **Read:** tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10.
 
-### [ ] B-91 Tool servers in the admin API: register, discover, approve, grant, drift (tools §4.4, §4.5)
+### [x] B-91 Tool servers in the admin API: register, discover, approve, grant, drift (tools §4.4, §4.5)
 - **Do:** admin §4.5's `/api/tool-servers` (register with URL, slug, auth settings, clearance, result level, residency,
   `ContainsThirdPartyText`, owner team, system owners; update; connection test; discover through the admin's
   in-process client, every tool `pending-approval` with a `ToolDefinitions` row and the instructions' snapshot),

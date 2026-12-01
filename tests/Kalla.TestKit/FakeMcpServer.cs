@@ -106,6 +106,9 @@ public sealed class FakeMcpServer : IAsyncDisposable
     /// <summary>The tools as the server lists them in <see cref="FakeMcpMode.Normal"/>.</summary>
     public static IReadOnlyList<Tool> NormalTools { get; } = [Fee(false), FeeTypes()];
 
+    /// <summary>The tools as the server lists them in <see cref="FakeMcpMode.ChangedDefinition"/> once changed (a golden pre-registration).</summary>
+    public static IReadOnlyList<Tool> ChangedTools { get; } = [Fee(true), FeeTypes()];
+
     /// <summary>A listed tool as JSON (what the hub hashes, tools design §4.4).</summary>
     public static JsonElement Json(Tool tool) => JsonSerializer.SerializeToElement(tool, McpJsonUtilities.DefaultOptions);
 

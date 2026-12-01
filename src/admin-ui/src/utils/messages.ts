@@ -145,6 +145,14 @@ export const ERROR_MESSAGES: Record<string, string> = {
   admin_assistant_off: ASSISTANT_REFUSALS.admin_assistant_off,
   turn_in_progress: ASSISTANT_REFUSALS.turn_in_progress,
   conversation_required: ASSISTANT_REFUSALS.conversation_required,
+  toolserver_rule: 'The tool server breaks a platform rule: {rule}.',
+  same_approver: 'The two approvals must come from two different people. Ask someone else to give the other one.',
+  not_system_owner: 'Only a listed system owner of the tool server can do this.',
+  write_tool_refused: 'Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed.',
+  tool_not_approved: 'The tool has no approved definition yet. It needs both approvals first.',
+  tool_change_breaks_assistants: 'Assistants that use the tool would break with this change. See the list.',
+  tool_grant_in_use: 'Assistants or skills of the department use the tool. Remove the tool from them first.',
+  toolserver_unreachable: 'The tool server could not be reached ({reason}). Check its address and that it is running.',
 }
 
 /**
