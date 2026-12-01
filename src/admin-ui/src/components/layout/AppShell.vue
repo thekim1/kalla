@@ -182,6 +182,14 @@ async function signOut(): Promise<void> {
           <kbd class="hidden shrink-0 rounded-chip px-1.5 text-caption md:inline" aria-hidden="true">{{ SHELL.searchShortcut }}</kbd>
           <span class="sr-only md:hidden">{{ SHELL.search }}</span>
         </button>
+        <div class="ml-auto hidden shrink-0 items-center gap-3 whitespace-nowrap md:flex">
+          <span
+            class="inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[13px] px-2.5 text-caption font-medium"
+            :class="auth.isDevelopment ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'"
+          ><span class="size-1.5 rounded-full" :class="auth.isDevelopment ? 'bg-warn' : 'bg-ok'" aria-hidden="true"></span>{{ auth.isDevelopment ? SHELL.development : SHELL.production }}</span>
+          <span v-if="sessionLeft && sessionFits" class="tabular whitespace-nowrap text-small text-fg-3">{{ sessionLeft }}</span>
+        </div>
+        <!-- Last in the bar, at its right end: directly above where the panel opens (admin design §18.9). -->
         <button
           v-if="assistant.enabled"
           id="assistant-button"
@@ -195,13 +203,6 @@ async function signOut(): Promise<void> {
           <AppIcon name="chat" />
           <span class="max-md:sr-only">{{ ADMIN_ASSISTANT.button }}</span>
         </button>
-        <div class="ml-auto hidden shrink-0 items-center gap-3 whitespace-nowrap md:flex">
-          <span
-            class="inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[13px] px-2.5 text-caption font-medium"
-            :class="auth.isDevelopment ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok'"
-          ><span class="size-1.5 rounded-full" :class="auth.isDevelopment ? 'bg-warn' : 'bg-ok'" aria-hidden="true"></span>{{ auth.isDevelopment ? SHELL.development : SHELL.production }}</span>
-          <span v-if="sessionLeft && sessionFits" class="tabular whitespace-nowrap text-small text-fg-3">{{ sessionLeft }}</span>
-        </div>
       </header>
 
       <main id="main" tabindex="-1" class="mx-auto w-full max-w-content px-4 pb-[calc(96px+env(safe-area-inset-bottom))] pt-6 outline-none md:px-10 md:pb-16 md:pt-9">
