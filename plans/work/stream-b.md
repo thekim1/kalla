@@ -64,7 +64,10 @@ design meanwhile.
 The roadmap's *P2 Broaden*, wave 3: read-only tools under Källa's own identity (`client-credentials`, tools §4.6, §5.5);
 per-user tools (on-behalf-of, identity §9), write tools, `external` servers, the separate `kalla-tools` service, `/mcp`
 resources, prompts and `ask_assistant`, per-skill endpoints and skill import/export stay P3. B-84 comes first; the rest
-in order where *Waits on* says so. Each table goes in a migration of its own (no backward compatibility before
+in order where *Waits on* says so. **Since 2026-11-30** (user; Decisions "Skills", "Tools and MCP") an assistant links
+tools directly (B-105), so the tool path (B-90, B-91, B-92 → B-94) works with or without skills; B-90 adds the pool's
+verify age that B-89 was built without; B-106 hardens the trifecta's free-text rule; and B-107 extracts the shared
+server projects and switches B-99's template to copies of them. Each table goes in a migration of its own (no backward compatibility before
 production). Model-facing texts are the design's Swedish ones; admin UI texts go in `labels.ts` and `messages.ts`.
 Show each page and each agent turn in a real browser on the FakeGateway stack with the demo seed before the PR. The
 deployment side (the `mcp` network, the server's container, the credential's mount, the audit key in the bootstrap,
@@ -140,6 +143,33 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-86.
 - **Read:** tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions "Skills".
 
+### [ ] B-105 Direct tool links on assistants (tools §5.1, §5.4; data-model `AssistantVersions`)
+- **Do:** one migration: `AssistantVersions.Tools jsonb NOT NULL DEFAULT '[]'` (`[{ toolId }]`, ≤ 20) and the view
+  `PublishedAssistantVersions` with it; the entity and the snapshot in kalla-api; `ToolPolicy` layers 2 and 3 with the
+  direct link (§5.1: a direct link passes layer 3; layer 1 still applies); `LethalTrifecta`'s composition with the
+  direct tools (§5.4); the mode derivation (data-model §2.1: a direct tool → the agent loop); the draft's `tools` field
+  in `/api/assistants/{id}/draft` with V12's tool rules (`too_many_tools`, `tool_not_granted`), V13 and V14 on save
+  and publish once tools exist (B-91 adds the re-checks on revoke and disable).
+- **Paths:** `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**` (b's), `src/Kalla.MigrationService/` (not
+  `Templates/**`), `src/Kalla.Api/**`, `src/Kalla.AdminApi/**`, `contracts/admin/**`, `tests/**` (b's).
+- **Done when:** the migration applies on an empty and a seeded database; the §11.1 policy matrix gains the direct-link
+  rows (a direct tool without a grant hidden, a direct tool with no skill visible, a direct link and a skill link of
+  the same tool listed once) and the property `Authorize(name) ≠ null ⇔ name ∈ Visible()` still holds; `usesTools` for
+  a direct link with no skill; a 21st direct tool refused; the trifecta refusal names a directly linked tool.
+- **Waits on:** B-85, B-86.
+- **Read:** tools §5.1, §5.2, §5.4, §6.1; data-model §2.1 (`AssistantVersions`, *Mode*); admin §4.5 (draft), V12–V14.
+
+### [ ] B-106 The trifecta's free-text rule fails closed (tools §5.4)
+- **Do:** `LethalTrifecta.TakesFreeText` as §5.4's *Free text, fail closed*: walk `patternProperties`, `prefixItems`
+  and local `$ref`s (`#/$defs/…`, `#/definitions/…`; any other `$ref` free text; a cycle stops and counts as free
+  text); an object schema whose `additionalProperties` is absent or `true` takes free text.
+- **Paths:** `src/Kalla.Domain/Tools/**`, `tests/Kalla.Domain.Tests/**`.
+- **Done when:** cases: integer-only properties with `additionalProperties` absent → free text, with `false` → not;
+  a string in `patternProperties`, in `prefixItems` and behind a local `$ref` → free text; a `$ref` to another document
+  → free text; a `$ref` cycle terminates; the existing cases unchanged.
+- **Waits on:** nothing.
+- **Read:** tools §5.4, §11.1.
+
 ### [x] B-88 Skills on assistants and in the RAG path (tools §3.9, §5.1 layer 3) (#1196)
 - **Do:** the draft's skill links (`AssistantVersions.Skills`, `excludedToolIds`), validated on save and publish (V4,
   V12; V5, V6, V13, V14, V19 once tools exist, B-91); the mode derivation of §11.1 (no skills, skills without tools,
@@ -187,7 +217,9 @@ the Entra registrations) is stream a's A-56.
   to-verify #87, #186.
 
 ### [ ] B-90 The tool hub, part 2: execution, results, limits, audit (tools §4.7–§4.11, §9)
-- **Do:** `InProcessToolHub.CallAsync` through §4.7's steps: the policy re-check (`denied` + 5002), arguments ≤ 8 KiB
+- **Do:** the pool's verify age, which B-89 was built without (§4.3: a client in use re-lists and compares before its
+  next call once its last verification is older than `Tools:VerifyInterval`, 5 min); `InProcessToolHub.CallAsync`
+  through §4.7's steps: the policy re-check (`denied` + 5002), arguments ≤ 8 KiB
   validated against the pinned input schema by B-84's validator (50 ms regex timeout), the three rate counters over
   `IRateLimitStore` (in memory; Redis when configured), `ServerBulkhead` with its circuit, the call with the deadline and
   `TimeoutMs`, the response cap (`too_large` + 5015), the one retry rule; `ResultNormaliser` (§4.8: content blocks, NFC,
@@ -199,7 +231,8 @@ the Entra registrations) is stream a's A-56.
 - **Done when:** the unit cases of §11.1 (bulkhead, circuit open and half-open, normaliser, neutraliser, validator,
   name mapping); against `FakeMcpServer`: slow → `timeout`, huge → `too_large` + 5015, `isError` → `tool_error`,
   image and resource-link content replaced, 401 → `auth_failed` + 5013, invalid JSON-RPC → `protocol_error`, a write
-  tool refused; every outcome writes one `ToolCallEvents` row; the telemetry scan test finds no marker argument or
+  tool refused; every outcome writes one `ToolCallEvents` row; a client in steady use whose server changes a definition stops calling
+  it within `Tools:VerifyInterval`; the telemetry scan test finds no marker argument or
   result in logs, traces, metrics or `audit`.
 - **Waits on:** B-89.
 - **Read:** tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10.
@@ -213,16 +246,20 @@ the Entra registrations) is stream a's A-56.
   `/api/tool-servers/{id}/pre-registrations` (golden `tools/list` by a system owner, one `Admin` approval),
   `/api/tools/{id}/grants`, `/api/tool-observations`; the risk level (`read` only with `ReadOnlyHint` and not
   `DestructiveHint`, `Settings.Tools.WriteToolsEnabled` and `Tools:AllowWrite` false); V5, V6, V13, V14, V19, V22 on the
-  assistant and skill saves that reach a tool; the drift leader `DefinitionDriftMonitor` (advisory lock, every 15
-  minutes jittered; a pre-registered definition repinned, `tool.repin`; anything else `disabled-changed` or `removed`
-  within 60 s through the outbox); audit actions of §9.2.
+  assistant saves that reach a tool (the skill saves' when B-88 is in); V12's re-check when a directly linked tool's
+  grant is revoked or the tool disabled; the drift leader `DefinitionDriftMonitor` (advisory lock, every 15
+  minutes jittered; after a pre-registration is approved that server every `Tools:PreRegisteredCheckInterval`, 30 s,
+  until observed or 24 h; a pre-registered definition repinned, `tool.repin`; anything else `disabled-changed` or
+  `removed` within 60 s through the outbox); **Check now** (`POST /api/tool-servers/{id}/check`, `toolserver.check`);
+  audit actions of §9.2.
 - **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Tools/**`, `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/**`
   (b's), `contracts/admin/**`, `tests/**` (b's).
 - **Done when:** API tests for each route and role; a new tool needs two different approvers; a pre-registered change is
-  repinned by the leader without a disable; an unexpected change disables the tool and kalla-api no longer lists it
+  repinned by the leader without a disable and within a minute of being served; Check now re-lists at once; an
+  unexpected change disables the tool and kalla-api no longer lists it
   after the outbox; re-approval with two people; a write tool cannot be allowed; the lethal-trifecta refusal names the
   contributing collections and tools.
-- **Waits on:** B-89, B-88.
+- **Waits on:** B-89, B-105.
 - **Read:** tools §4.4, §4.5, §5.3–§5.5, §9.2; admin §3, §4.5, V5, V6, V13, V14, V19, V22.
 
 ### [ ] B-92 The agent loop, part 1: steps, built-ins, limits (tools §6.1–§6.6, §6.8–§6.10)
@@ -238,7 +275,7 @@ the Entra registrations) is stream a's A-56.
 - **Done when:** with scripted modes: a turn with two `search_knowledge` steps cites with run-wide numbers; the ninth
   call gets the final step; the cost reserve and the 60 s clock end the loop; a third identical call is not executed; a
   final step asking for tools delivers its text or the fixed sentence; deltas split at every byte parse the same.
-- **Waits on:** B-85, B-88.
+- **Waits on:** B-85, B-105.
 - **Read:** tools §6.1–§6.6, §6.8–§6.10, §11.1, §11.2; chat §4.1, §6.3, §7.2, §8, §9.
 
 ### [x] B-93 `kalla-mcp-kommun` with the mock fee calculator (tools §8.1, §8.5) (#1164)
@@ -270,7 +307,8 @@ the Entra registrations) is stream a's A-56.
   `ToolErrors`, `AgentLimitHits`; the test panel's `usesTools`, `toolCalls[]` and skill inclusion as `admin-console`
   (admin §4.9); the deterministic prompt-injection suite of §11.3; the metrics of §10.
 - **Paths:** as B-92, plus `src/Kalla.Tools/**`.
-- **Done when:** §11.2's loop cases end to end: a static skill's tool visible at step 1 and the fee tool's result in the
+- **Done when:** §11.2's loop cases end to end: a directly linked fee tool called with no skill on the assistant; a
+  static skill's tool visible at step 1 and the fee tool's result in the
   answer with citations from the prefetch; a progressive skill loaded, then its tool; parallel calls; a slow server
   hits the bulkhead and the circuit while the answer still comes; status events render in Open WebUI with `source`
   events and `[n]` chips (to-verify #52); every fixture of §11.3 gives its expected outcome.
@@ -296,7 +334,8 @@ the Entra registrations) is stream a's A-56.
   ceiling client never sees an `internal` collection; the rate limit gives `isError` and 429 with `Retry-After`; the
   role absent maps no route; the metadata names the Keycloak realm and `Mcp.Use`; to-verify #187 recorded with one
   real MCP client (named), which must be met before `/mcp` is turned on in a deployment (the Entra questions, #54, wait
-  for the tenant).
+  for the tenant). The client-key fallback of identity §8 is not built here: if #187 fails, say so on #1135 for the
+  main session to record the decision and queue it.
 - **Waits on:** B-84.
 - **Read:** tools §7; knowledge §14; identity §7, §8, §11.1, §11.2; repo-and-deployment §3; to-verify #187, #54.
 
@@ -329,12 +368,33 @@ the Entra registrations) is stream a's A-56.
 ### [ ] B-98 The admin UI: tool servers, approvals, grants, drift, and Home's attention items
 - **Do:** the Tool servers page (register, connection test, discovered tools, the approval form with the heuristic
   warnings and the two-person rule, pre-registrations for system owners, grants per department, observations with the
-  definition diff and re-approval); Home's *Needs attention*: tool drift and pending approvals (admin §5.5.1).
+  definition diff and re-approval, **Check now**); on the assistant page a **Tools** section to link and unlink granted
+  tools directly (B-105), with **Uses tools** and the limits; Home's *Needs attention*: tool drift and pending approvals (admin §5.5.1).
 - **Paths:** as B-97, plus `src/Kalla.AdminApi/**` for the attention items' queries.
 - **Done when:** Vitest for the approval flow (a second approval by the same person refused) and the diff; the
   attention items in API tests; shown in a browser as B-97.
-- **Waits on:** B-91.
+- **Waits on:** B-91, B-105.
 - **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
+
+### [ ] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1)
+- **Do:** the two projects of §8.1 (*Where the three live*), extracted from `src/Kalla.Mcp.Kommun` with no behaviour
+  change except: `ToolCallGuard` validates the arguments in one pass (one `Utf8JsonWriter` over the argument map, not
+  `JsonNode` and a re-parse) and logs an unexpected tool exception with the tool's name and the exception type, never
+  the arguments, before the fixed text; the schemas follow §8.1's *Input schemas* row (`additionalProperties: false`,
+  non-nullable array items, optional parameters omitted), with the golden file regenerated and a convention test;
+  `Kalla.Mcp.Testing`'s golden check uses `Kalla.Domain`'s `ToolDefinitionHash` and `CanonicalJson` as linked source
+  files instead of its own member list (no project reference, so the template's copy carries them).
+  `kalla-mcp-kommun` keeps only its tariffs, tools and `Program.cs`. B-99's template replaces its copies of kommun's
+  `McpAuthentication.cs`, `ToolCallGuard.cs` and `ToolResults.cs` and of the test helpers with copies of the two
+  projects, stamped with the Källa version, and its sample tool follows the *Input schemas* row.
+- **Paths:** `src/Kalla.Mcp.Hosting/**`, `src/Kalla.Mcp.Testing/**` (new), `src/Kalla.Mcp.Kommun/**`,
+  `tests/Kalla.Mcp.Kommun.Tests/**`, `templates/**`, `Kalla.slnx` (own PR).
+- **Done when:** B-93's contract, auth and tariff tests pass unchanged on top of the projects; the guard's log test (an
+  exception logged with the tool's name, the marker argument absent); `list_fee_types` and `calculate_fee` advertise
+  `additionalProperties: false` and non-nullable array items in the regenerated golden file; B-99's generation test
+  still passes, and a test fails when the template's copies differ from the projects.
+- **Waits on:** nothing (B-93 and B-99 are in).
+- **Read:** tools §8.1, §5.4; postponed O2.
 
 ### [x] B-99 The MCP server template `kalla-mcp-server` (tools §8.1) (#1197)
 - **Do:** `templates/mcp-server/` (`dotnet new kalla-mcp-server`, packaged as `Kalla.Templates`), minimal: §8.1's
