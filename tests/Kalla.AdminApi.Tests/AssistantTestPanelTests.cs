@@ -174,6 +174,71 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_panel_includes_the_drafts_usable_skills_at_their_served_versions_and_shows_them()
+    {
+        // B-88 (tools design §3.9, admin design §4.9): the draft's skills of its own department reach the prompt as
+        // <skill_content> after the instructions, in link order; another department's unshared skill does not.
+        var code = "K" + Random.Shared.Next(100_000, 999_999);
+        await using var writer = new ContentFixtureWriter(database.Connection(RagDatabase.Worker), database.Connection(RagDatabase.Admin));
+        var profile = await writer.AddEmbeddingProfileAsync(8, Ct);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var department = new Department { Id = Guid.CreateVersion7(), Name = "Panel " + code, CostCenterCode = code, SyncedAt = DateTimeOffset.UtcNow };
+        var other = new Department { Id = Guid.CreateVersion7(), Name = "Annan " + code, CostCenterCode = "O" + code, SyncedAt = DateTimeOffset.UtcNow };
+        var collection = new Collection
+        {
+            Slug = "panel-" + code.ToLowerInvariant(), Name = "Kompost " + code, DepartmentId = department.Id, Classification = Classification.Internal,
+            EmbeddingProfileId = profile, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var assistant = new Assistant
+        {
+            Slug = "panel-" + code.ToLowerInvariant(), Name = "Kompostguiden " + code, DepartmentId = department.Id, Classification = Classification.Internal,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var pipeline = new Pipeline { Name = "panel-" + code, TemplateId = "url-list", UpdatedAt = DateTimeOffset.UtcNow };
+        var source = new Source
+        {
+            CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Sidor", Classification = Classification.Internal, PipelineId = pipeline.Id,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.AddRange(department, other, collection, assistant, pipeline, source);
+        await db.SaveChangesAsync(Ct);
+        var word = "tp" + code.ToLowerInvariant() + "kompost";
+        await writer.AddDocumentAsync(new FixtureDocumentSpec
+        {
+            CollectionId = collection.Id, EmbeddingProfileId = profile, SourceId = source.Id, Classification = Classification.Internal, Title = "Kompostering",
+            Url = $"https://www.umea.se/{code}/kompost",
+        }, [new FixtureChunk($"Så komposterar du {word} hemma i Umeå.") { HeadingPath = "Avfall › Kompost" }], Ct);
+        var slug = "klarsprak-" + code.ToLowerInvariant();
+        var own = await AssistantSkillLinkTests.SkillAsync(db, slug, department.Id, "# Klarspråk\nSkriv korta meningar.");
+        var foreign = await AssistantSkillLinkTests.SkillAsync(db, "annan-" + code.ToLowerInvariant(), other.Id, "Annan förvaltnings kunskap.");
+        var draft = new AssistantVersion
+        {
+            AssistantId = assistant.Id, Number = 1, GatewayModel = "fors/chat-eu", SystemPrompt = "Svara kort.", CollectionLinks = [CollectionLink.Whole(collection.Id)],
+            Skills = [new SkillLink(foreign, []), new SkillLink(own, [])], CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Add(draft);
+        await db.SaveChangesAsync(Ct);
+        await db.Assistants.Where(a => a.Id == assistant.Id).ExecuteUpdateAsync(u => u.SetProperty(a => a.DraftVersionId, draft.Id), Ct);
+
+        await using var gateway = AdminGateway.Create();
+        await using var factory = Admin(gateway);
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
+        _chatCalls.Clear();
+        using var response = await editor.PostAsJsonAsync($"/api/assistants/{assistant.Id}/test", new { question = $"Hur gör jag med {word}?" }, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var included = result.GetProperty("skills").EnumerateArray().ShouldHaveSingleItem();
+        (included.GetProperty("id").GetGuid(), included.GetProperty("name").GetString(), included.GetProperty("version").GetString(),
+            included.GetProperty("estimatedTokens").GetInt32()).ShouldBe((own, slug, "1.0.0", 11));
+        result.GetProperty("usesTools").GetBoolean().ShouldBeFalse();
+        var system = _chatCalls.Where(c => c.Body.Length > 0).Select(c => JsonDocument.Parse(c.Body).RootElement)
+            .Last(b => b.GetProperty("stream").ValueKind is JsonValueKind.False).GetProperty("messages")[0].GetProperty("content").GetString()!;
+        system.ShouldContain($"Svara kort.\n\n<skill_content name=\"{slug}\">\n# Klarspråk\nSkriv korta meningar.\n</skill_content>\n\nAnvändarens språk:");
+        system.ShouldNotContain("Annan förvaltnings kunskap.");
+    }
+
+    [Fact]
     public async Task A_weak_question_to_a_fallback_draft_shows_the_caveat_line_and_an_asked_level_only_tightens_it()
     {
         // P1b item 40 (admin design §5.5.4): the panel runs the draft's general-knowledge level. Embeddings as the FakeGateway
