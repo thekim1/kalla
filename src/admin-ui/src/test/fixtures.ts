@@ -1,5 +1,5 @@
 import type {
-  AssistantSummary, BffUser, Collection, CollectionSummary, CollectionUser, Department, OidcWizardValues, OpenWebUiSignIn, OpenWebUiTest, OpenWebUiWizardValues, SetupOpenWebUiState, SetupState, SetupTest, SignInSettings,
+  AdminAssistantConfirmationEvent, AssistantSummary, BffUser, Collection, CollectionSummary, CollectionUser, Department, OidcWizardValues, OpenWebUiSignIn, OpenWebUiTest, OpenWebUiWizardValues, SetupOpenWebUiState, SetupState, SetupTest, SignInSettings,
 } from '@/api/types'
 
 /** A signed-in user of `/bff/user`; override what the test cares about. */
@@ -152,6 +152,20 @@ export function setupState(overrides: Partial<SetupState> = {}, now: number = Da
     gateway: null,
     latestTest: null,
     openWebUi: openWebUiState(),
+    ...overrides,
+  }
+}
+
+/** A `confirmation_required` event of the admin assistant (admin design §18.11): pausing a source, expiring in five minutes. */
+export function confirmationEvent(overrides: Partial<AdminAssistantConfirmationEvent> = {}, now: number = Date.now()): AdminAssistantConfirmationEvent {
+  return {
+    actionId: '00000000-0000-0000-0000-0000000000a1',
+    tool: 'pause_source',
+    title: 'Pause this source?',
+    target: { name: 'www.umea.se', route: '/sources/00000000-0000-0000-0000-000000000005' },
+    changes: [{ label: 'State', before: 'Active', after: 'Paused' }],
+    warnings: [],
+    expiresAt: new Date(now + 5 * 60_000).toISOString(),
     ...overrides,
   }
 }

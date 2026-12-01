@@ -304,6 +304,151 @@ test('the assistant panel passes axe open, docked at 1,600 px and as a drawer at
   expect(csp, 'Content-Security-Policy violations').toEqual([])
 })
 
+// The admin assistant's proposal card (admin design §18.13, B-115). Until the server has write tools (B-114) no real turn
+// proposes anything, so this test answers the capabilities (writes on), the chat (one scripted turn per question, each
+// ending in confirmation_required) and the confirmation route (one scripted answer per action) itself with page.route.
+// The turns leave one card in each state in the transcript: replaced, rejected, changed by someone else, refused (writes
+// off, 403, a validation refusal), gone, expired and applied; the first card, while it waits, carries a long text diff
+// and a warning. With B-114 in, the chat can be the FakeGateway's `fake-tools:propose <tool> <id>` instead.
+const sse = (events: [string, unknown][]) => events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
+const proposalDone = { conversationId: '00000000-0000-0000-0000-0000000000c2', turnId: '00000000-0000-0000-0000-0000000000t2', outcome: 'proposed', model: 'fors/chat-eu', residency: 'Eu', ceiling: 'Eu', inputTokens: 900, outputTokens: 40, costUsd: 0.0012, costEstimated: true }
+const supportRoute = '/assistants/00000000-0000-0000-0000-000000000001'
+const sourceRoute = '/sources/00000000-0000-0000-0000-000000000005'
+const instructionsBefore = Array.from({ length: 30 }, (_, i) => `Rule ${i + 1}: answer in plain Swedish and name the page you used.`)
+const instructionsAfter = instructionsBefore.map((line, i) => (i === 3 ? 'Rule 4: answer in two sentences at most, then offer the page.' : i === 21 ? 'Rule 22: never guess an opening hour.' : line))
+interface CardStep {
+  question: string
+  title: string
+  route: string
+  changes: { label: string; before: string | null; after: string | null }[]
+  warnings?: string[]
+  /** Seconds until it expires; negative: expired on arrival. */
+  expiresIn?: number
+  /** The click, and the confirmation route's answer to it. */
+  decide?: { decision: 'apply' | 'reject'; status: number; json?: unknown }
+  /** The card's state at the end. */
+  state: string
+}
+const pauseChange = [{ label: 'State', before: 'Active', after: 'Paused' }]
+const cardSteps: CardStep[] = [
+  {
+    question: 'Tighten the instructions of Support', title: 'Save these changes to the draft?', route: supportRoute,
+    changes: [{ label: 'Instructions', before: instructionsBefore.join('\n'), after: instructionsAfter.join('\n') }, { label: 'Model', before: 'fors/chat-eu', after: 'fors/chat' }],
+    warnings: ['Check this change on its page before you apply it.'], state: 'replaced',
+  },
+  { question: 'Pause www.umea.se instead', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'reject', status: 204 }, state: 'rejected' },
+  { question: 'Pause it after all', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'apply', status: 409, json: { status: 409, code: 'concurrent_change' } }, state: 'changed' },
+  { question: 'Pause it again', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'apply', status: 409, json: { status: 409, code: 'admin_assistant_writes_off' } }, state: 'refused' },
+  { question: 'Cancel the running sync', title: 'Cancel this run?', route: sourceRoute, changes: [{ label: 'State', before: 'Running', after: 'Cancelled' }], decide: { decision: 'apply', status: 403 }, state: 'refused' },
+  { question: 'Pause the uploads', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'apply', status: 422, json: { status: 422, code: 'source_not_pausable' } }, state: 'refused' },
+  { question: 'Resume www.umea.se', title: 'Resume this source?', route: sourceRoute, changes: [{ label: 'State', before: 'Paused', after: 'Active' }], decide: { decision: 'apply', status: 404, json: { status: 404, code: 'action_gone' } }, state: 'gone' },
+  { question: 'Sync it now', title: 'Sync this source now?', route: sourceRoute, changes: [{ label: 'Next run', before: null, after: 'Now' }], expiresIn: -1, state: 'expired' },
+  {
+    question: 'Pause www.umea.se', title: 'Pause this source?', route: sourceRoute, changes: pauseChange,
+    decide: { decision: 'apply', status: 200, json: { target: { id: '00000000-0000-0000-0000-000000000005', name: 'www.umea.se', route: sourceRoute }, route: sourceRoute, summary: 'The source is paused.' } },
+    state: 'applied',
+  },
+]
+const actionId = (round: number, step: number) => `00000000-0000-0000-0000-${String(round).padStart(6, '0')}${String(step).padStart(6, '0')}`
+
+test('the proposal card passes axe in each state, docked at 1,600 px and as a drawer at 1,440, 390 and 320 px, in the three themes (admin design §18.13)', async ({ page }) => {
+  const csp = watchCsp(page)
+  await login(page, 'rag-department-admin')
+  await page.route('**/api/admin-assistant/capabilities', route => route.fulfill({ json: { enabled: true, model: 'fors/chat-eu', ceiling: 'Eu', writes: true, tools: ['get_overview', 'pause_source', 'resume_source', 'sync_source', 'cancel_run', 'save_assistant_draft'] } }))
+  let round = 0
+  let turn = 0
+  await page.route('**/api/admin-assistant/chat', route => {
+    const index = turn++
+    const step = cardSteps[index]!
+    const card = {
+      actionId: actionId(round, index), tool: 'pause_source', title: step.title, target: { name: step.route === supportRoute ? 'Support' : 'www.umea.se', route: step.route },
+      changes: step.changes, warnings: step.warnings ?? [], expiresAt: new Date(Date.now() + (step.expiresIn ?? 300) * 1000).toISOString(),
+    }
+    return route.fulfill({
+      status: 200, contentType: 'text/event-stream',
+      body: sse([
+        ['status', { step: 'admin-assistant-1', description: 'Preparing a proposal…', done: false }],
+        ['confirmation_required', card],
+        ['delta', { text: 'I have proposed the change. It runs only when you apply it.' }],
+        ['done', proposalDone],
+      ]),
+    })
+  })
+  await page.route('**/api/admin-assistant/actions/*', route => {
+    const request = route.request()
+    const decide = cardSteps.find((_, i) => request.url().endsWith(`/${actionId(round, i)}`))?.decide
+    // The browser sends the action's id and the decision only, with the antiforgery header of every POST.
+    expect.soft(request.postDataJSON(), 'the confirmation body').toEqual({ decision: decide?.decision })
+    expect.soft(request.headers()['x-xsrf-token'], 'the confirmation XSRF header').toBeTruthy()
+    if (!decide) return route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ status: 404, code: 'action_gone' }) })
+    if (decide.status === 204) return route.fulfill({ status: 204 })
+    return decide.json
+      ? route.fulfill({ status: decide.status, contentType: decide.status < 300 ? 'application/json' : 'application/problem+json', body: JSON.stringify(decide.json) })
+      : route.fulfill({ status: decide.status })
+  })
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1600, 1440, 390, 320]) {
+      round++
+      turn = 0
+      const docked = width >= 1536
+      const where = `${theme} at ${width}px`
+      await page.setViewportSize({ width, height: 900 })
+      await ready(page, '/assistants')
+      await page.getByRole('button', { name: 'Assistant', exact: true }).click()
+      const panel = docked ? page.getByRole('complementary', { name: 'Admin assistant' }) : page.getByRole('dialog', { name: 'Admin assistant' })
+      const input = panel.getByRole('textbox', { name: 'Ask the assistant' })
+      const cards = panel.locator('[data-test=proposal-card]')
+
+      for (const [index, step] of cardSteps.entries()) {
+        await input.fill(step.question)
+        await input.press('Enter')
+        await expect(cards).toHaveCount(index + 1)
+        await expect(panel.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+        const card = cards.nth(index)
+        // A card never takes focus: it stays in the input.
+        await expect(input, `${where}: focus stays in the input when card ${index + 1} appears`).toBeFocused()
+        if (index === 0) {
+          await expect(card).toHaveAttribute('data-state', 'waiting')
+          await expect(panel.getByRole('group', { name: step.title })).toBeVisible()
+          await expect(card.getByRole('table')).toBeVisible()
+          await expect(card.getByText('Expires in 5 minutes')).toBeVisible()
+          await expect(panel.getByRole('log')).toContainText(`The assistant proposes a change: ${step.title}`)
+          // Enter in the input never applies: with the input empty it does nothing at all.
+          await input.press('Enter')
+          await expect(card).toHaveAttribute('data-state', 'waiting')
+          await scan(page, `the proposal card, waiting, with a folded diff and a warning, ${where}`)
+          await card.getByRole('button', { name: /^Show all \d+ lines$/ }).click()
+          await scan(page, `the proposal card, waiting, with the diff unfolded, ${where}`)
+          continue
+        }
+        if (step.decide) {
+          await card.getByRole('button', { name: step.decide.decision === 'apply' ? 'Apply' : 'Reject', exact: true }).click()
+          // The buttons are gone; focus is on the card's state line rather than lost.
+          await expect(card.getByRole('status')).toBeFocused()
+        }
+        await expect(card, `${where}: card ${index + 1}`).toHaveAttribute('data-state', step.state)
+        if (index === 1) await expect(cards.first(), `${where}: a newer proposal replaces the waiting one`).toHaveAttribute('data-state', 'replaced')
+      }
+
+      // No card in any of these states can be applied; each says what happened instead.
+      await expect(cards.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0)
+      await expect(cards.nth(2).getByRole('button', { name: 'Preview again' })).toBeVisible()
+      await expect(cards.nth(7).getByRole('button', { name: 'Ask again' })).toBeVisible()
+      await expect(cards.nth(8).locator('[data-test=proposal-result]')).toHaveAttribute('href', sourceRoute)
+      await scan(page, `the proposal cards in every state, ${where}`)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+      expect.soft(overflow, `${where}: no sideways scrolling with the cards`).toBe(false)
+
+      // Closed again, so the next width's page load does not find the docked panel open.
+      await input.focus()
+      await page.keyboard.press('Escape')
+      await expect(panel).toBeHidden()
+    }
+  }
+  expect(csp, 'Content-Security-Policy violations').toEqual([])
+})
+
 test('all pages reflow at 320px and at 200 percent text size', async ({ page }) => {
   await login(page, 'rag-platform-admin')
   const pages = await allPages(page)

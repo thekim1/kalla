@@ -18,7 +18,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import { useKeysetList } from '@/composables/useKeysetList'
 import { usePoll } from '@/composables/usePoll'
-import { usePageObjectName } from '@/composables/useAssistantContext'
+import { usePageObjectName, usePageObjectReload } from '@/composables/useAssistantContext'
 import { usePageWide } from '@/composables/usePageWide'
 import { reportDifferences } from '@/platform/politeness'
 import { useLoadable } from '@/stores/loadable'
@@ -52,6 +52,7 @@ const summary = computed(() => run.data.value?.run)
 /** The five counts in a row from 768 px of room (the viewport less a docked admin assistant panel), two by two below. */
 const countsInRow = usePageWide(768)
 usePageObjectName('run', () => props.id, () => (summary.value ? `${RUN_PAGE.title} ${formatDateTime(summary.value.startedAt)}` : null))
+usePageObjectReload(() => props.id, load)
 // The breadcrumb (admin design §5.12): the knowledge bases, then the run's source by name once it has loaded.
 const sourceName = ref<string | null>(null)
 const crumbs = computed(() => [
