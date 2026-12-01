@@ -63,6 +63,9 @@ public sealed record ChatPlan(Guid MessageId, string Model, DateTimeOffset Creat
     /// </summary>
     public string? Query { get; init; }
 
+    /// <summary>The skills the prompt includes, at their served versions in link order (tools design §3.9); empty: none.</summary>
+    public IReadOnlyList<Kalla.Domain.Tools.IncludedSkill> Skills { get; init; } = [];
+
     /// <summary>
     /// With <c>kalla.topics</c> (§3.8): the asked topics that at least one link searched, in the request's order (the retrieval's
     /// when it ran, else the published links' narrowing); null without.

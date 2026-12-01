@@ -691,7 +691,7 @@ public static class SkillEndpoints
 public static class SkillRules
 {
     /// <summary>V12: the skill bodies of an assistant without tools, in estimated tokens (tools design §3.9).</summary>
-    public const int MaxRagSkillTokens = 6_000;
+    public const int MaxRagSkillTokens = AssistantSkills.MaxRagTokens;
 
     /// <summary>
     /// The draft's problems: the format rules again (the draft may predate a rule), V19 (each linked tool exists, is not removed,
@@ -797,6 +797,89 @@ public static class SkillRules
         }
 
         return broken;
+    }
+
+    /// <summary>
+    /// The skills of <paramref name="skillIds"/> that an assistant of <paramref name="departmentId"/> may link (V12, tools design
+    /// §3.6): its department's own, those shared with it, and platform skills.
+    /// </summary>
+    public static async Task<HashSet<Guid>> UsableAsync(Kalla.Infrastructure.Persistence.RagDbContext db, Guid departmentId, IReadOnlyList<Guid> skillIds,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(skillIds);
+        if (skillIds.Count == 0)
+        {
+            return [];
+        }
+
+        var shared = db.SkillShares.Where(s => s.DepartmentId == departmentId).Select(s => s.SkillId);
+        return (await db.Skills.AsNoTracking()
+            .Where(s => skillIds.Contains(s.Id) && (s.DepartmentId == null || s.DepartmentId == departmentId || shared.Contains(s.Id)))
+            .Select(s => s.Id).ToListAsync(ct)).ToHashSet();
+    }
+
+    /// <summary>
+    /// An assistant version's skill links on draft save (warnings) and on publish and restore (refusals): V34's skill part (each
+    /// linked skill exists and, when <paramref name="publishing"/>, a skill the assistant may use has a served version: always the
+    /// served version is included, tools design §3.5), then <see cref="AssistantProblemsAsync"/> with each served version (V4, V12,
+    /// and the tool rules B-87 checks). None without links.
+    /// </summary>
+    public static async Task<IReadOnlyList<RuleProblem>> LinkProblemsAsync(AdminContext admin, Assistant assistant, AssistantVersion version, bool publishing,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        ArgumentNullException.ThrowIfNull(assistant);
+        ArgumentNullException.ThrowIfNull(version);
+        if (version.Skills.Count == 0)
+        {
+            return [];
+        }
+
+        var problems = new List<RuleProblem>();
+        var ids = version.Skills.Select(l => l.SkillId).Distinct().ToList();
+        var skills = await admin.Db.Skills.AsNoTracking().Where(s => ids.Contains(s.Id)).Select(s => new { s.Id, s.Name, s.ServedVersionId }).ToListAsync(ct);
+        var missing = ids.Where(id => skills.All(s => s.Id != id)).ToList();
+        if (missing.Count > 0)
+        {
+            problems.Add(new(AdminErrorCodes.VersionLinkMissing, new Dictionary<string, string> { ["link"] = "skill" }, [.. missing.Select(m => m.ToString())]));
+        }
+
+        if (publishing)
+        {
+            // Named only when the assistant's department may use the skill; another department's unshared skill is skill_not_shared.
+            var usable = await UsableAsync(admin.Db, assistant.DepartmentId, ids, ct);
+            var unserved = skills.Where(s => s.ServedVersionId is null && usable.Contains(s.Id)).Select(s => s.Name).ToList();
+            if (unserved.Count > 0)
+            {
+                problems.Add(new(AdminErrorCodes.VersionLinkMissing, new Dictionary<string, string> { ["link"] = "skill" }, unserved));
+            }
+        }
+
+        problems.AddRange(await AssistantProblemsAsync(admin, assistant, version, new Dictionary<Guid, SkillVersion>(), ct));
+        return problems;
+    }
+
+    /// <summary>
+    /// Whether an assistant with <paramref name="links"/> uses tools (admin design §4.5 <c>usesTools</c>, derived, never written;
+    /// <see cref="AssistantSkills.UsesTools"/>): a linked skill's served version links a tool the link does not exclude.
+    /// </summary>
+    public static async Task<bool> UsesToolsAsync(AdminContext admin, IReadOnlyList<SkillLink> links, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        ArgumentNullException.ThrowIfNull(links);
+        if (links.Count == 0)
+        {
+            return false;
+        }
+
+        var ids = links.Select(l => l.SkillId).Distinct().ToList();
+        var served = await admin.Db.Skills.AsNoTracking().Where(s => ids.Contains(s.Id) && s.ServedVersionId != null)
+            .ToDictionaryAsync(s => s.Id, s => s.ServedVersionId!.Value, ct);
+        var versionIds = served.Values.ToList();
+        var tools = (await admin.Db.SkillVersionLinks.AsNoTracking().Where(l => versionIds.Contains(l.SkillVersionId)).ToListAsync(ct))
+            .ToLookup(l => l.SkillVersionId, l => l.ToolId);
+        return links.Any(l => served.TryGetValue(l.SkillId, out var v) && tools[v].Any(t => !l.ExcludedToolIds.Contains(t)));
     }
 
     /// <summary>

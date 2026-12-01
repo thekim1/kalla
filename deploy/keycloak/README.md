@@ -11,6 +11,7 @@ the job.
 | File | What it holds | Where it goes |
 |---|---|---|
 | `rag-additions.json` | `"realm": "$(env:FORS_KEYCLOAK_REALM:-fors)"` (`fors` unless `FORS_KEYCLOAK_REALM` says otherwise: `ume` in a Keycloak kept from before the rename); the 7 `rag-*` realm roles; the clients `kalla-admin` (confidential, code + PKCE S256), `open-webui` (confidential, code, callback `/oauth/oidc/login/callback`: Open WebUI v0.12.5, which still serves the legacy `/oauth/oidc/callback` too) and `kalla-api` (audience only, no flow), all with *full scope allowed* off; the role scope mappings of `kalla-admin`, so its `roles` claim carries the `rag-*` roles and no gateway role | The gateway's additions directory (production and test) |
+| `rag-additions.tools.json` | **Only when the deployment runs hosted MCP servers** (P2, tools design §4.6, §8.1): the tool hub's identity `kalla-tools` (confidential, service account only, *full scope allowed* off, secret `$(env:KALLA_TOOLS_CLIENT_SECRET)`, default client scopes `basic` and `service_account`), per hosted server the client `kalla-mcp-<name>` (audience only) with its client role `Tools.Invoke` given to `service-account-kalla-tools`, and the optional client scope `kalla-mcp-<name>` (audience and client-role mappers, the role's scope mapping). A file of its own because keycloak-config-cli stops on a placeholder without a value (the whole run, every file), and a deployment without tools has no such secret | The gateway's additions directory, next to `rag-additions.json`, once `KALLA_TOOLS_CLIENT_SECRET` is in the env file (the same value as Källa's deployment variable) |
 | `rag-additions.local.json` | **Test or dev realms only:** the two sign-in clients again, with the pilot URIs plus the local AppHost redirect URIs, web origins and post-logout URIs (issue #95 part 3) | A test realm's additions directory, next to `rag-additions.json`. **Never in production** |
 | `examples/site-groups.json` | **An example, not an additions file:** the operator's shared groups with role mappings for both products (#468, *One group for both products* below) | Copy, adapt and name it so it sorts after `rag-additions.json` |
 | `standalone/10-rag-realm.json` | **A standalone Källa realm only:** the realm itself, with the realm-wide settings the gateway's base file holds in the shared realm (password policy, brute-force protection, no self-registration, the user profile with `departmentCodes` and `teamCodes`) | In place of the gateway's base file, see *Standalone* |
@@ -25,7 +26,8 @@ and MFA returns with brokered Entra ID/AD.
 For the gateway operator, on the gateway host:
 
 1. Copy `rag-additions.json` from a tagged Källa release into the additions directory
-   (`deploy/keycloak/additions/`, or the directory `FORS_KEYCLOAK_ADDITIONS_DIR` names). Copy no other file from here.
+   (`deploy/keycloak/additions/`, or the directory `FORS_KEYCLOAK_ADDITIONS_DIR` names), and `rag-additions.tools.json`
+   only when the deployment runs hosted MCP servers. Copy no other file from here.
 2. Put the values of its placeholders in the env file that `FORS_KEYCLOAK_IMPORT_ENV` names. Keep it with the
    gateway's secrets, readable only by the operator:
 
@@ -38,7 +40,8 @@ For the gateway operator, on the gateway host:
 
    The secrets must equal the ones Källa's deployment uses (`deploy/.env` and its secret files). Never commit them.
 3. Run `docker compose -f deploy/keycloak/compose.yaml --env-file deploy/keycloak/.env up -d --wait`. Only the import
-   job runs again. A placeholder without a value fails the import at this file; the files before it stay applied.
+   job runs again. A placeholder without a value fails the whole import: keycloak-config-cli (6.5.1) reads and
+   substitutes every file before it applies any, so nothing of that run is applied, the other files included.
 
 Placeholders are keycloak-config-cli's `$(env:NAME)`, with `$(env:NAME:-default)` for a default. Keycloak's own
 `${NAME}` would be imported as literal text, so the files use none.
@@ -146,6 +149,11 @@ the user profile, the client `fors-admin` and two gateway roles). The tests chec
 - Admins and editors sign in through the admin BFF with the password alone, without OTP.
 - The additions hold only `realm`, `roles`, `clients` and `scopeMappings`, use only `$(env:...)` placeholders, and
   `rag-additions.json` holds no localhost URI.
+
+`ToolRealmAdditionsTests.cs` imports `rag-additions.tools.json` after `rag-additions.json`: without
+`KALLA_TOOLS_CLIENT_SECRET` the job stops before it applies anything (no file of the run); with it, a client-credentials token of
+`kalla-tools` asked for with `scope=kalla-mcp-kommun` has `kalla-mcp-kommun` as its only `aud`, `Tools.Invoke` in
+`roles`, `client_id` and no `sid`, one asked for without the scope has neither, and a second import deletes nothing.
 
 `StandaloneRealmTests.cs` imports `standalone/10-rag-realm.json` and `rag-additions.json` into an empty Keycloak and
 checks the password policy, brute-force protection, the user profile, the `kalla-admin` token and a clean second

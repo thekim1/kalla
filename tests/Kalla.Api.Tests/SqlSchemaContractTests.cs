@@ -6,7 +6,7 @@ namespace Kalla.Api.Tests;
 
 /// <summary>
 /// The schema contract of kalla-api's raw SQL (B-34, #510; the worker's is A-28): every SQL constant and inline SQL literal of
-/// kalla-api and the libraries it runs (<c>Kalla.Api</c>, <c>Answering</c>, <c>Retrieval</c>, <c>Infrastructure</c>), and
+/// kalla-api and the libraries it runs (<c>Kalla.Api</c>, <c>Answering</c>, <c>Retrieval</c>, <c>Infrastructure</c>, <c>Tools</c>), and
 /// the retrieval statements K and V built for each filter combination, must prepare against the migrated database, and the
 /// result columns of each that returns rows must equal <c>sql-shapes.json</c> next to this file (<see cref="SqlContract"/>).
 /// A changed shape fails here: check the statement's reader, then regenerate the file with <c>KALLA_UPDATE_CONTRACTS=1</c>.
@@ -22,6 +22,7 @@ public sealed class SqlSchemaContractTests(SqlContractDatabase database) : IClas
         typeof(Kalla.Answering.KnowledgeService).Assembly,
         typeof(RetrievalStatements).Assembly,
         typeof(Kalla.Infrastructure.Persistence.RagDbContext).Assembly,
+        typeof(Kalla.Tools.ToolsOptions).Assembly,
     ];
 
     /// <summary>Parameter types Postgres cannot infer from the statement alone (the code binds them typed), by 1-based position.</summary>

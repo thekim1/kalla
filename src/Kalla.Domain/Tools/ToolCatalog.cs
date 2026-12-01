@@ -32,11 +32,28 @@ public sealed record ToolAnnotationsEntry(bool? ReadOnlyHint = null, bool? Destr
 public sealed record ToolApprovalEntry(string ApproverKind, string Approver);
 
 /// <summary>
-/// A registered MCP server (<c>ToolServers</c>, data-model §2.1) as the policy needs it: slug (the model-name prefix),
-/// state, clearance, result level, residency and <c>ContainsThirdPartyText</c> (tools design §5.3, §5.4).
+/// A registered MCP server (<c>ToolServers</c>, data-model §2.1) as the policy and the hub need it: slug (the model-name
+/// prefix), state, clearance, result level, residency and <c>ContainsThirdPartyText</c> (tools design §5.3, §5.4); the
+/// URL, hosting, auth mode and the scope from <c>AuthSettings</c> (§4.2, §4.6), the call limits (§4.7) and the hash of the
+/// instructions at the last discovery (§4.4).
 /// </summary>
 public sealed record ToolServerEntry(
-    Guid Id, string Slug, string Name, string State, string Clearance, string ResultClassification, Residency Residency, bool ContainsThirdPartyText = true);
+    Guid Id, string Slug, string Name, string State, string Clearance, string ResultClassification, Residency Residency, bool ContainsThirdPartyText = true)
+{
+    public string Url { get; init; } = "";
+    public string Hosting { get; init; } = ToolServerHostings.Hosted;
+    public string AuthMode { get; init; } = ToolServerAuthModes.ClientCredentials;
+
+    /// <summary><c>AuthSettings.scope</c>: the scope the token is asked for (Keycloak: the client scope <c>kalla-mcp-&lt;name&gt;</c>).</summary>
+    public string? AuthScope { get; init; }
+
+    public int TimeoutMs { get; init; } = ToolServer.DefaultTimeoutMs;
+    public int MaxResponseBytes { get; init; } = ToolServer.DefaultMaxResponseBytes;
+    public int MaxConcurrentCalls { get; init; } = ToolServer.DefaultMaxConcurrentCalls;
+
+    /// <summary>SHA-256 of the instructions at the last discovery; null before one.</summary>
+    public byte[]? InstructionsHash { get; init; }
+}
 
 /// <summary>
 /// A tool (<c>Tools</c>): its server, MCP name, approved title, state, risk level, <c>IsAllowed</c>, the department grants
@@ -54,6 +71,9 @@ public sealed record ToolDefinitionEntry(
     Guid Id, Guid ToolId, string Description, JsonElement InputSchema, ToolAnnotationsEntry Annotations, bool PreRegistered,
     IReadOnlyList<ToolApprovalEntry> Approvals)
 {
+    /// <summary><c>DefinitionHash</c> (tools design §4.4); empty when unknown, which matches nothing.</summary>
+    public byte[] Hash { get; init; } = [];
+
     /// <summary>
     /// Approved by the rule of tools design §4.5: a pre-registered definition needs a <c>platform-admin</c> approval; any
     /// other needs both kinds, by two different people.
@@ -82,8 +102,12 @@ public sealed record ToolDefinitionEntry(
 /// <summary>A skill (<c>Skills</c>): slug, level and the served version (null: none served).</summary>
 public sealed record SkillEntry(Guid Id, string Slug, string Classification, Guid? ServedVersionId);
 
-/// <summary>A skill version (<c>SkillVersions</c>): its linked tools (<c>SkillVersionLinks</c>) and whether it has files.</summary>
-public sealed record SkillVersionEntry(Guid Id, Guid SkillId, IReadOnlyList<Guid> ToolIds, bool HasFiles = false);
+/// <summary>
+/// A skill version (<c>SkillVersions</c>): its linked tools (<c>SkillVersionLinks</c>), whether it has files, its label and
+/// its body (the <c>SKILL.md</c> text after the frontmatter, tools design §3.1), which the RAG path and a static agent include
+/// as <c>&lt;skill_content&gt;</c> (§3.9).
+/// </summary>
+public sealed record SkillVersionEntry(Guid Id, Guid SkillId, IReadOnlyList<Guid> ToolIds, bool HasFiles = false, string? Label = null, string Instructions = "");
 
 /// <summary>A link of an assistant's published version to a skill (<c>AssistantVersions.Skills</c>, tools design §5.1 layer 3).</summary>
 public sealed record AssistantSkillLink(Guid SkillId, IReadOnlyList<Guid> ExcludedToolIds)
