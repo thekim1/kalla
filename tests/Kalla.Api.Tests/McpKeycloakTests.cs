@@ -129,7 +129,11 @@ public sealed partial class McpKeycloakTests(McpKeycloakFixture keycloak, Knowle
             Endpoint = new Uri(TestClients.BaseAddress, "mcp"), TransportMode = HttpTransportMode.StreamableHttp, Name = "kalla", EnableStandaloneGetStream = false,
             OwnsSession = true,
         }, http, LoggerFactory.Create(_ => { }), ownsHttpClient: true);
-        await using var client = await McpClient.CreateAsync(transport, new McpClientOptions { ClientInfo = new() { Name = "test", Version = "0" } },
+        await using var client = await McpClient.CreateAsync(transport, new McpClientOptions
+        {
+            ClientInfo = new() { Name = "test", Version = "0" },
+            DiscoverProbeTimeout = TimeSpan.FromSeconds(60), InitializationTimeout = TimeSpan.FromSeconds(120), // a cold host on a busy runner
+        },
             LoggerFactory.Create(_ => { }), Ct);
 
         (await client.ListToolsAsync(cancellationToken: Ct)).Select(t => t.Name).ShouldBe(["list_collections", "search_knowledge"]);

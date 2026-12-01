@@ -123,6 +123,8 @@ public sealed class McpServerTests(KnowledgeFixture db) : IClassFixture<Knowledg
         var client = await McpClient.CreateAsync(transport, new McpClientOptions
         {
             ClientInfo = new() { Name = "test", Version = "0.0.0" }, ProtocolVersion = protocolVersion,
+            // A fresh host on a busy runner can take longer than the SDK's 5 s discover probe (the client then cancels: 499).
+            DiscoverProbeTimeout = TimeSpan.FromSeconds(60), InitializationTimeout = TimeSpan.FromSeconds(120),
         }, LoggerFactory.Create(_ => { }), Ct);
         return (client, recorder);
     }
