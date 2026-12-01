@@ -23,18 +23,7 @@ public static class AssistantEndpoints
         ArgumentNullException.ThrowIfNull(api);
         var assistants = api.MapGroup("/assistants").WithTags("Assistants");
 
-        assistants.MapGet("", async ([AsParameters] PageQuery page, AdminContext admin, CancellationToken ct) =>
-            {
-                var query = Scoped(admin);
-                if (!string.IsNullOrWhiteSpace(page.Q))
-                {
-                    var q = Like.Contains(page.Q.Trim());
-                    query = query.Where(a => EF.Functions.ILike(a.Name, q, Like.EscapeCharacter) || EF.Functions.ILike(a.Slug, q, Like.EscapeCharacter));
-                }
-
-                var total = await query.CountAsync(ct);
-                return new PageDto<AssistantSummary>(await SummariesAsync(admin, query.OrderBy(a => a.Name).Skip(page.Skip).Take(page.Take), ct), total);
-            })
+        assistants.MapGet("", ([AsParameters] PageQuery page, AdminContext admin, CancellationToken ct) => ListAsync(admin, page, ct))
             .RequireAuthorization(AdminPolicies.Read).WithName("ListAssistants").WithSummary("Assistants of the caller's departments");
 
         assistants.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
@@ -673,6 +662,23 @@ public static class AssistantEndpoints
     }
 
     /// <summary>
+    /// A page of the assistants in the caller's departments by name, <c>q</c> matching the name or the slug: the query of
+    /// <c>GET /api/assistants</c> and of the admin assistant's <c>list_assistants</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<PageDto<AssistantSummary>> ListAsync(AdminContext admin, PageQuery page, CancellationToken ct)
+    {
+        var query = Scoped(admin);
+        if (!string.IsNullOrWhiteSpace(page.Q))
+        {
+            var q = Like.Contains(page.Q.Trim());
+            query = query.Where(a => EF.Functions.ILike(a.Name, q, Like.EscapeCharacter) || EF.Functions.ILike(a.Slug, q, Like.EscapeCharacter));
+        }
+
+        var total = await query.CountAsync(ct);
+        return new PageDto<AssistantSummary>(await SummariesAsync(admin, query.OrderBy(a => a.Name).Skip(page.Skip).Take(page.Take), ct), total);
+    }
+
+    /// <summary>
     /// The list rows of <paramref name="query"/> (admin design §5.5.4), in grouped queries for the page: the knowledge bases and
     /// model of the published version, else the draft; the published version's number, date and general knowledge; and the
     /// questions (<c>AssistantDailyTotals.Messages</c>) of the last 7 Europe/Stockholm days, today included.
@@ -685,14 +691,7 @@ public static class AssistantEndpoints
         var versions = await admin.Db.AssistantVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id))
             .Select(v => new { v.Id, v.Number, v.GatewayModel, v.QuerySteps, v.CollectionLinks, v.PublishedAt })
             .ToDictionaryAsync(v => v.Id, ct);
-        var collectionIds = versions.Values.SelectMany(v => v.CollectionLinks).Select(l => l.CollectionId).Distinct().ToList();
-        // Named only when the caller may see them (their departments' or shared with them); another department's unshared one
-        // shows its id.
-        var departments = admin.Departments().Select(d => d.Id);
-        var shared = CollectionSharing.SharedWith(admin.Db, departments).Select(c => c.Id);
-        var collections = await admin.Db.Collections.AsNoTracking().Where(c => collectionIds.Contains(c.Id) && c.DeletedAt == null)
-            .Select(c => new { c.Id, Name = departments.Contains(c.DepartmentId) || shared.Contains(c.Id) ? c.Name : null })
-            .ToDictionaryAsync(c => c.Id, c => c.Name ?? c.Id.ToString(), ct);
+        var collections = await CollectionNamesAsync(admin, [.. versions.Values.SelectMany(v => v.CollectionLinks).Select(l => l.CollectionId).Distinct()], ct);
         var ids = rows.Select(r => r.Id).ToList();
         var today = StockholmTime.DayOf(admin.Now);
         var firstDay = today.AddDays(-6);
@@ -711,6 +710,19 @@ public static class AssistantEndpoints
                     shown?.GatewayModel, published?.Number, published?.PublishedAt, questions.GetValueOrDefault(a.Id));
             }),
         ];
+    }
+
+    /// <summary>
+    /// The names of the linked knowledge bases among <paramref name="ids"/> that are not deleted: named only when the caller may
+    /// see them (their departments' or shared with them); another department's unshared one shows its id.
+    /// </summary>
+    internal static async Task<Dictionary<Guid, string>> CollectionNamesAsync(AdminContext admin, List<Guid> ids, CancellationToken ct)
+    {
+        var departments = admin.Departments().Select(d => d.Id);
+        var shared = CollectionSharing.SharedWith(admin.Db, departments).Select(c => c.Id);
+        return await admin.Db.Collections.AsNoTracking().Where(c => ids.Contains(c.Id) && c.DeletedAt == null)
+            .Select(c => new { c.Id, Name = departments.Contains(c.DepartmentId) || shared.Contains(c.Id) ? c.Name : null })
+            .ToDictionaryAsync(c => c.Id, c => c.Name ?? c.Id.ToString(), ct);
     }
 
     private static IQueryable<Assistant> Scoped(AdminContext admin)
