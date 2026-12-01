@@ -67,103 +67,188 @@ public static class LethalTrifecta
     }
 
     /// <summary>
-    /// Whether an input schema declares a string argument that is free text or a URL: a property (at any depth, through
-    /// <c>properties</c>, <c>items</c>, <c>additionalProperties</c>, <c>anyOf</c>, <c>oneOf</c>, <c>allOf</c>) whose type
-    /// allows a string, or that names no type, and has no <c>enum</c> or <c>const</c> and no <c>format</c> of
-    /// <c>date</c>, <c>date-time</c>, <c>time</c> or <c>uuid</c>. A schema that is not an object takes free text (fail closed).
+    /// Whether an input schema takes free text (tools design §5.4, *Free text, fail closed*): whether any argument value it
+    /// admits may be a string that is not closed (no <c>enum</c> or <c>const</c>, no <c>format</c> of <c>date</c>,
+    /// <c>date-time</c>, <c>time</c> or <c>uuid</c>). The walk covers <c>properties</c>, <c>patternProperties</c>,
+    /// <c>items</c>, <c>prefixItems</c>, <c>additionalProperties</c>, <c>anyOf</c>, <c>oneOf</c>, <c>allOf</c> and local
+    /// <c>$ref</c>s (<c>#/$defs/…</c>, <c>#/definitions/…</c>). A schema that names no type, an object schema whose
+    /// <c>additionalProperties</c> is absent or <c>true</c>, an array schema without <c>items</c>, any other <c>$ref</c>, a
+    /// <c>$ref</c> cycle and a schema that is not an object or boolean take free text (fail closed).
     /// </summary>
     public static bool TakesFreeText(JsonElement inputSchema)
     {
         return inputSchema.ValueKind switch
         {
-            JsonValueKind.Object => Children(inputSchema).Any(FreeText),
+            JsonValueKind.Object => new FreeTextWalk(inputSchema).FreeText(inputSchema),
             JsonValueKind.False => false,
             _ => true,
         };
     }
 
-    private static readonly string[] Closed = ["date", "date-time", "time", "uuid"];
-
-    private static bool FreeText(JsonElement schema)
+    /// <summary>One walk of <see cref="TakesFreeText"/> over a root schema, which its local <c>$ref</c>s point into.</summary>
+    private sealed class FreeTextWalk(JsonElement root)
     {
-        switch (schema.ValueKind)
+        /// <summary>The sub-schemas one walk visits at most; a schema beyond it is not resolved and takes free text.</summary>
+        private const int MaxVisits = 10_000;
+
+        private static readonly string[] Closed = ["date", "date-time", "time", "uuid"];
+        private static readonly string[] LocalRefs = ["#/$defs/", "#/definitions/"];
+
+        /// <summary>The <c>$ref</c>s being resolved on the current path; meeting one again is a cycle.</summary>
+        private readonly HashSet<string> _resolving = new(StringComparer.Ordinal);
+        private int _visits;
+
+        public bool FreeText(JsonElement schema)
         {
-            case JsonValueKind.True:
+            if (++_visits > MaxVisits)
+            {
                 return true;
-            case JsonValueKind.Object:
-                break;
-            default:
+            }
+
+            switch (schema.ValueKind)
+            {
+                case JsonValueKind.False:
+                    return false;
+                case JsonValueKind.Object:
+                    break;
+                default:
+                    return true;
+            }
+
+            var hasRef = schema.TryGetProperty("$ref", out var reference);
+            if (hasRef && RefFreeText(reference))
+            {
+                return true;
+            }
+
+            if (Children(schema).Any(FreeText))
+            {
+                return true;
+            }
+
+            if (schema.TryGetProperty("enum", out _) || schema.TryGetProperty("const", out _))
+            {
                 return false;
+            }
+
+            if (!schema.TryGetProperty("type", out var type))
+            {
+                var combined = schema.TryGetProperty("anyOf", out _) || schema.TryGetProperty("oneOf", out _) || schema.TryGetProperty("allOf", out _);
+                return !combined && !hasRef;
+            }
+
+            if (Allows(type, "object") && (!schema.TryGetProperty("additionalProperties", out var additional) || additional.ValueKind == JsonValueKind.True))
+            {
+                return true;
+            }
+
+            if (Allows(type, "array") && !schema.TryGetProperty("items", out _))
+            {
+                return true;
+            }
+
+            if (!Allows(type, "string"))
+            {
+                return false;
+            }
+
+            return !(schema.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.String &&
+                     Closed.Any(f => format.ValueEquals(f)));
         }
 
-        if (Children(schema).Any(FreeText))
+        /// <summary>A <c>$ref</c>: a local one takes free text when its target does; any other, or a cycle, does.</summary>
+        private bool RefFreeText(JsonElement reference)
         {
+            if (reference.ValueKind != JsonValueKind.String || reference.GetString() is not { } pointer ||
+                !LocalRefs.Any(p => pointer.StartsWith(p, StringComparison.Ordinal)) || !Resolve(pointer, out var target) ||
+                !_resolving.Add(pointer))
+            {
+                return true;
+            }
+
+            try
+            {
+                return FreeText(target);
+            }
+            finally
+            {
+                _resolving.Remove(pointer);
+            }
+        }
+
+        /// <summary>The element a <c>#/…</c> JSON pointer names in the root schema.</summary>
+        private bool Resolve(string pointer, out JsonElement target)
+        {
+            target = root;
+            foreach (var token in pointer[2..].Split('/'))
+            {
+                var name = token.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+                if (target.ValueKind == JsonValueKind.Object && target.TryGetProperty(name, out var member))
+                {
+                    target = member;
+                }
+                else if (target.ValueKind == JsonValueKind.Array && int.TryParse(name, System.Globalization.NumberStyles.None,
+                             System.Globalization.CultureInfo.InvariantCulture, out var index) && index < target.GetArrayLength())
+                {
+                    target = target[index];
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
-        if (schema.TryGetProperty("enum", out _) || schema.TryGetProperty("const", out _))
+        /// <summary>Whether a <c>type</c> value allows the given type; one that is neither a string nor an array allows any.</summary>
+        private static bool Allows(JsonElement type, string name) => type.ValueKind switch
         {
-            return false;
-        }
+            JsonValueKind.String => type.ValueEquals(name),
+            JsonValueKind.Array => type.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.ValueEquals(name)),
+            _ => true,
+        };
 
-        var hasType = schema.TryGetProperty("type", out var type);
-        var combined = schema.TryGetProperty("anyOf", out _) || schema.TryGetProperty("oneOf", out _) || schema.TryGetProperty("allOf", out _);
-        var allowsString = hasType
-            ? type.ValueKind switch
+        /// <summary>
+        /// The sub-schemas of argument values: properties, pattern properties, items, prefix items, additional properties
+        /// and the combinators' branches.
+        /// </summary>
+        private static IEnumerable<JsonElement> Children(JsonElement schema)
+        {
+            foreach (var map in new[] { "properties", "patternProperties" })
             {
-                JsonValueKind.String => type.ValueEquals("string"),
-                JsonValueKind.Array => type.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.ValueEquals("string")),
-                _ => true,
-            }
-            : !combined && !schema.TryGetProperty("properties", out _) && !schema.TryGetProperty("items", out _);
-        if (!allowsString)
-        {
-            return false;
-        }
-
-        return !(schema.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.String &&
-                 Closed.Any(f => format.ValueEquals(f)));
-    }
-
-    /// <summary>The sub-schemas of argument values: properties, items, additional properties and the combinators' branches.</summary>
-    private static IEnumerable<JsonElement> Children(JsonElement schema)
-    {
-        if (schema.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var property in properties.EnumerateObject())
-            {
-                yield return property.Value;
-            }
-        }
-
-        if (schema.TryGetProperty("items", out var items))
-        {
-            if (items.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in items.EnumerateArray())
+                if (schema.TryGetProperty(map, out var members) && members.ValueKind == JsonValueKind.Object)
                 {
-                    yield return item;
+                    foreach (var member in members.EnumerateObject())
+                    {
+                        yield return member.Value;
+                    }
                 }
             }
-            else
-            {
-                yield return items;
-            }
-        }
 
-        if (schema.TryGetProperty("additionalProperties", out var additional) && additional.ValueKind == JsonValueKind.Object)
-        {
-            yield return additional;
-        }
-
-        foreach (var combinator in new[] { "anyOf", "oneOf", "allOf" })
-        {
-            if (schema.TryGetProperty(combinator, out var branches) && branches.ValueKind == JsonValueKind.Array)
+            foreach (var keyword in new[] { "items", "prefixItems", "anyOf", "oneOf", "allOf" })
             {
-                foreach (var branch in branches.EnumerateArray())
+                if (!schema.TryGetProperty(keyword, out var value))
                 {
-                    yield return branch;
+                    continue;
                 }
+
+                if (value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in value.EnumerateArray())
+                    {
+                        yield return item;
+                    }
+                }
+                else if (keyword == "items")
+                {
+                    yield return value;
+                }
+            }
+
+            if (schema.TryGetProperty("additionalProperties", out var additional) && additional.ValueKind == JsonValueKind.Object)
+            {
+                yield return additional;
             }
         }
     }
