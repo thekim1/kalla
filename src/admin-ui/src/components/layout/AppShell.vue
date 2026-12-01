@@ -26,7 +26,7 @@ const route = useRoute()
 const paletteOpen = ref(false)
 const menuOpen = ref(false)
 
-// The admin assistant (admin design §18.9): the button only while it is on; docked beside <main> from 1,280 px, a drawer
+// The admin assistant (admin design §18.9): the button only while it is on; docked beside <main> from 1,536 px, a drawer
 // below. The page context follows the route here, so removing it lasts until the route reaches another object even
 // while the panel is closed.
 const assistant = useAdminAssistantStore()
@@ -55,6 +55,14 @@ const roomForSession = usePageWide(1024)
 const sessionFits = computed(() => !(assistant.enabled && assistant.open && wide.value) || roomForSession.value)
 function toggleAssistant(): void {
   assistant.setOpen(!assistant.open)
+}
+/**
+ * The second skip link: opens the panel (or, open, goes back to it) with focus in its input. Focus passes the top bar's
+ * button first, so the drawer, which returns focus to its opener, returns it there rather than to the hidden link.
+ */
+function skipToAssistant(): void {
+  document.getElementById('assistant-button')?.focus()
+  assistant.setOpen(true)
 }
 
 const visible = (item: NavItem) => auth.canOpen(item)
@@ -118,6 +126,13 @@ async function signOut(): Promise<void> {
     href="#main"
     class="material-overlay fixed left-4 top-2 z-toast -translate-y-24 rounded-control px-4 py-2 text-small font-medium text-fg focus:translate-y-0"
   >{{ SHELL.skipToMain }}</a>
+  <button
+    v-if="assistant.enabled"
+    type="button"
+    class="material-overlay fixed left-4 top-2 z-toast -translate-y-24 rounded-control px-4 py-2 text-small font-medium text-fg focus:translate-y-0"
+    data-test="assistant-skip"
+    @click="skipToAssistant"
+  >{{ ADMIN_ASSISTANT.skipLink }}</button>
 
   <div class="flex min-h-screen">
     <aside

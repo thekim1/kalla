@@ -2846,19 +2846,24 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   2026-12-01; first built beside search), present only when `capabilities` says `enabled`. The search (Ctrl K) lists
   *Assistant* too. There is no shortcut of its own: Ctrl J, the proposal's, opens the browser's downloads in Chrome
   and Firefox.
-- **Desktop (≥ 1,280 px):** docked on the right beside `<main>`, 440 px, resizable 360–600 px, the width and the open
-  state kept in `localStorage`. Navigating keeps it open and the conversation intact.
-- **Below 1,280 px:** a drawer (`UiDrawer`) over the page, full width below 640 px; touch targets 44 × 44 px; no
+- **Desktop (≥ 1,536 px):** docked on the right beside `<main>`, 440 px, resizable 360–600 px, the width and the open
+  state kept in `localStorage`. Navigating keeps it open and the conversation intact. (User, 2026-12-01: pages built on
+  `md:` breakpoints were squeezed beside a docked panel at 1,280–1,535 px.)
+- **Below 1,536 px:** a drawer (`UiDrawer`) over the page, full width below 640 px; touch targets 44 × 44 px; no
   sideways scrolling down to 320 px. No floating bubble, which would cover the save bar and the phone's bottom bar.
-- **Header:** *Assistant*, a *Scope* chip, *New chat*, *Close*. *Scope* opens a popover: *Acting as Anna Andersson
-  (editor, DoIT). Can read what you can read. Cannot change anything.*
+- **Header:** *Assistant*, a *Scope* chip, *New chat*, *Close*. *Scope* is a disclosure (`aria-expanded`,
+  `aria-controls`) that shows a grey line under the header, pushing the transcript down rather than covering it:
+  *Acting as Anna Andersson (editor, DoIT). Can read what you can read. Cannot change anything.* A second click or
+  Escape hides it.
 - **Page context:** a grey chip above the input, *Context: Support (assistant) ×*, from the router
   (`useAssistantContext`). The user sees what is sent and can remove it.
 - **Empty state:** at most four starter prompts, picked by the route and by `auth.can(...)`, each answerable with
   §18.4's tools: *What needs attention today?*; on an assistant, *Review these instructions for clarity* and *What
   does this assistant fail to answer?*; on a knowledge base, *Why did the last sync have failed documents?* and
-  *Which sources are paused or failing?*; with `Manage`, *Show our department's costs this month* and *Why can't this
-  person use the assistant?*.
+  *Which sources are paused or failing?*; with `Manage`, on an assistant *Who can use this assistant, and why might
+  someone be refused?* (its audiences answer it; the model then offers the access check for a given user id), elsewhere
+  *Show our department's costs this month*. No starter asks about a person: no tool finds a person by name, and the
+  access check needs the person's Open WebUI user id or Entra object id.
 - **The answer** streams as text in a strict Markdown subset: bold, italic, inline code, lists, tables, and links
   **to admin routes only**. Any other URL is shown as plain text, never as a link or an image; no raw HTML. This
   matches the CSP (§2.3).
@@ -2876,8 +2881,11 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   session ends. Neither `sessionStorage` nor `localStorage` holds a message.
 - **Accessibility (§10.1):** `role="complementary"` docked, `role="dialog" aria-modal="true"` as a drawer, both
   labelled *Admin assistant*; the transcript is `role="log" aria-live="polite"` and announces a finished answer once,
-  as the test panel; Escape closes the drawer, or moves focus to `<main>` when docked; opening moves focus to the
-  input. Colour only for what needs attention: the caption and the activity line are grey.
+  as the test panel; Escape first hides an open *Scope* line, then closes the panel, docked or as a drawer, with
+  focus back on the top bar's *Assistant* button (not while an IME composition is active); the conversation and the
+  text typed in the input stay in the store's memory and are there on reopening. Opening moves focus to the input. A
+  second skip link, *Open assistant*, follows *Skip to main content* while the assistant is on: it opens the panel
+  with focus in the input. Colour only for what needs attention: the caption and the activity line are grey.
 - **Settings** gets a section *Admin assistant* in the *Platform* group (§5.10): the model (models with tool support
   that the key may use, Decisions "Model pickers show what the key may use"), the ceiling as two radio buttons with
   neither chosen at first, the gateway key (optional), the three limits. Beside the ceiling: *The assistant sends

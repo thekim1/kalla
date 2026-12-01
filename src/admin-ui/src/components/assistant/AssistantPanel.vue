@@ -12,11 +12,12 @@ import AssistantMessage from './AssistantMessage.vue'
 import AssistantStarterPrompts from './AssistantStarterPrompts.vue'
 
 /**
- * The admin assistant's panel (admin design §18.9): the header (*Assistant*, *Scope*, *New chat*, *Close*), the tightened
- * line, the transcript (the starter prompts while it is empty) and the composer pinned at the bottom with the page
- * context above it. Docked (≥ 1,280 px) it is the shell's right-hand rail, resizable from its left edge, and Escape moves
- * focus to the page; as a drawer (ModalDialog, `titleId` names it) Escape closes it and its targets are 44 px. The
- * conversation and the draft are the store's, so the panel can move between the two without losing either. A finished
+ * The admin assistant's panel (admin design §18.9): the header (*Assistant*, *Scope*, *New chat*, *Close*), the Scope
+ * line *Scope* discloses, the tightened line, the transcript (the starter prompts while it is empty) and the composer
+ * pinned at the bottom with the page context above it. Docked (≥ 1,536 px) it is the shell's right-hand rail, resizable
+ * from its left edge; as a drawer (ModalDialog, `titleId` names it) its targets are 44 px. Escape hides an open Scope
+ * line first, then closes the panel either way, and focus goes back to the top bar's button. The conversation and the
+ * draft are the store's, so closing and reopening the panel, or its moving between the two, loses neither. A finished
  * answer is announced once in a polite log, as the test panel does; the transcript itself is not a live region.
  */
 const props = withDefaults(defineProps<{ docked?: boolean; titleId?: string }>(), { docked: false, titleId: undefined })
@@ -32,8 +33,6 @@ const input = ref<HTMLTextAreaElement | null>(null)
 
 // ---------- Scope ----------
 const scopeOpen = ref(false)
-const scopeButton = ref<HTMLButtonElement | null>(null)
-const scopePopover = ref<HTMLElement | null>(null)
 /** The user's departments by name once read (on the first opening), by code until then or when the read fails. */
 const scopeText = computed(() => ADMIN_ASSISTANT.scopeText(
   auth.user?.name ?? auth.user?.email ?? '',
@@ -41,28 +40,10 @@ const scopeText = computed(() => ADMIN_ASSISTANT.scopeText(
   auth.departmentCodes.map((code) => store.departmentNames?.[code] ?? code),
 ))
 
+/** A disclosure: the sentence shows as a line under the header, pushing the transcript down; a second click hides it. */
 function toggleScope(): void {
   scopeOpen.value = !scopeOpen.value
   if (scopeOpen.value) void store.loadDepartmentNames()
-}
-
-function closeScope(returnFocus: boolean): void {
-  if (!scopeOpen.value) return
-  scopeOpen.value = false
-  if (returnFocus) scopeButton.value?.focus()
-}
-
-function onScopeKey(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !scopeOpen.value) return
-  // The popover closes first; the drawer (or, docked, the move to the page) waits for the next Escape.
-  event.preventDefault()
-  event.stopPropagation()
-  closeScope(true)
-}
-
-function onDocumentPointer(event: Event): void {
-  const target = event.target as Node
-  if (scopeOpen.value && !scopeButton.value?.contains(target) && !scopePopover.value?.contains(target)) closeScope(false)
 }
 
 // ---------- Header actions ----------
@@ -152,9 +133,21 @@ function onSeparatorKey(event: KeyboardEvent): void {
 }
 
 // ---------- Focus ----------
-/** Docked, Escape takes focus back to the page (the drawer closes on Escape through its dialog). */
+/**
+ * Escape hides an open Scope line and nothing else; the panel waits for the next one. Docked, Escape then closes the
+ * panel (the drawer closes on Escape through its dialog). Escape that ends an IME composition does neither.
+ */
 function onRootKey(event: KeyboardEvent): void {
-  if (props.docked && event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) document.getElementById('main')?.focus()
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+  if (scopeOpen.value) {
+    // Cancelling the keydown also keeps the drawer's dialog from closing on it.
+    event.preventDefault()
+    event.stopPropagation()
+    scopeOpen.value = false
+  } else if (props.docked) {
+    event.preventDefault()
+    close()
+  }
 }
 
 /**
@@ -173,7 +166,6 @@ watch(() => store.focusPending, (pending) => {
 
 onMounted(() => {
   root.value?.addEventListener('keydown', onRootKey)
-  document.addEventListener('pointerdown', onDocumentPointer, true)
   grow()
   const el = scroller.value
   if (el) el.scrollTop = el.scrollHeight
@@ -181,7 +173,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   root.value?.removeEventListener('keydown', onRootKey)
-  document.removeEventListener('pointerdown', onDocumentPointer, true)
   // Moving between docked and the drawer while open: the other one takes focus back into its input.
   if (store.open && root.value?.contains(document.activeElement)) store.focusPending = true
 })
@@ -212,10 +203,9 @@ onBeforeUnmount(() => {
       <span class="h-full w-0.5 group-hover:bg-border-strong group-focus-visible:bg-focus" aria-hidden="true" />
     </div>
 
-    <header class="relative flex h-topbar shrink-0 items-center gap-2 border-b border-border pl-5 pr-3">
+    <header class="flex h-topbar shrink-0 items-center gap-2 border-b border-border pl-5 pr-3">
       <h2 :id="titleId" :aria-label="titleId ? ADMIN_ASSISTANT.region : undefined" class="min-w-0 flex-1 truncate text-heading">{{ ADMIN_ASSISTANT.title }}</h2>
       <button
-        ref="scopeButton"
         type="button"
         class="inline-flex shrink-0 items-center gap-1 rounded-chip bg-surface px-2 text-caption text-fg-2 shadow-inset-strong hover:bg-surface-2 hover:text-fg"
         :class="touch ? 'h-11' : 'h-7'"
@@ -223,17 +213,9 @@ onBeforeUnmount(() => {
         aria-controls="assistant-scope"
         data-test="assistant-scope"
         @click="toggleScope"
-        @keydown="onScopeKey"
       >
         <AppIcon name="shield_lock" :size="14" />{{ ADMIN_ASSISTANT.scope }}
       </button>
-      <p
-        v-show="scopeOpen"
-        id="assistant-scope"
-        ref="scopePopover"
-        class="material-overlay absolute right-3 top-full z-drawer mt-1 w-80 max-w-[calc(100%-24px)] rounded-card p-4 text-small text-fg"
-        data-test="assistant-scope-text"
-      >{{ scopeText }}</p>
       <UiButton
         variant="quiet"
         icon="add"
@@ -253,6 +235,8 @@ onBeforeUnmount(() => {
         <AppIcon name="close" />
       </button>
     </header>
+
+    <p v-show="scopeOpen" id="assistant-scope" class="shrink-0 border-b border-border px-5 py-2 text-small text-fg-3" data-test="assistant-scope-text">{{ scopeText }}</p>
 
     <p v-if="store.tightened" class="flex shrink-0 items-center gap-2 border-b border-border px-5 py-2 text-small text-fg-3" data-test="assistant-tightened">
       <AppIcon name="shield_lock" :size="16" />{{ ADMIN_ASSISTANT.tightened }}

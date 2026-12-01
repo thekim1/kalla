@@ -5,13 +5,14 @@ import { ADMIN_ASSISTANT } from '@/utils/labels'
 /**
  * At most four starter prompts (admin design §18.9), each answerable with §18.4's tools: the page's own two first on an
  * assistant's or a knowledge base's page, then *What needs attention today?*, then with `Manage` the one that fits the
- * page (why someone cannot use the assistant on an assistant's page, the costs elsewhere; both on any other page).
+ * page: who can use the assistant on an assistant's page (its audiences answer that; the access check itself needs a
+ * user id, which only the user can give), the costs elsewhere.
  */
 export function starterPrompts(entityType: AdminAssistantEntityType | undefined, canManage: boolean): string[] {
   const s = ADMIN_ASSISTANT.starters
-  if (entityType === 'assistant') return [s.reviewInstructions, s.failsToAnswer, s.attention, ...(canManage ? [s.explainAccess] : [])]
+  if (entityType === 'assistant') return [s.reviewInstructions, s.failsToAnswer, s.attention, ...(canManage ? [s.whoCanUse] : [])]
   if (entityType === 'collection') return [s.failedDocuments, s.pausedSources, s.attention, ...(canManage ? [s.costs] : [])]
-  return [s.attention, ...(canManage ? [s.costs, s.explainAccess] : [])]
+  return [s.attention, ...(canManage ? [s.costs] : [])]
 }
 </script>
 

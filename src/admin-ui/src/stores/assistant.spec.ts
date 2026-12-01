@@ -224,15 +224,15 @@ describe('the admin assistant store (admin design §18.2, §18.9)', () => {
     expect(sessionStorage.length).toBe(0)
   })
 
-  it('docks no wider than leaves the page its room at 1,280 px with the default panel, keeping the stored width', () => {
-    expect(SIDE_MENU_WIDTH + PAGE_MIN_WIDTH + PANEL_WIDTH.initial).toBe(1280)
-    expect([1000, 1280, 1360, 1440, 1920].map(dockedMaxWidth)).toEqual([360, 440, 520, 600, 600])
-    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true, writable: true })
+  it('docks no wider than leaves the page its room at 1,536 px with the default panel, keeping the stored width', () => {
+    expect(SIDE_MENU_WIDTH + PAGE_MIN_WIDTH + PANEL_WIDTH.initial).toBe(1536)
+    expect([1000, 1536, 1616, 1696, 1920].map(dockedMaxWidth)).toEqual([360, 440, 520, 600, 600])
+    Object.defineProperty(window, 'innerWidth', { value: 1536, configurable: true, writable: true })
     localStorage.setItem(ASSISTANT_PANEL_STORAGE_KEY, JSON.stringify({ open: true, width: 600 }))
     const store = useAdminAssistantStore()
     expect(store.width).toBe(600)
     expect(store.dockedWidth).toBe(440)
-    Object.defineProperty(window, 'innerWidth', { value: 1400, configurable: true, writable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 1656, configurable: true, writable: true })
     window.dispatchEvent(new Event('resize'))
     expect(store.dockedWidth).toBe(560)
     Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true, writable: true })

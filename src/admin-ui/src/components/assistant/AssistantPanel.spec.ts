@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
@@ -39,10 +40,11 @@ const s = ADMIN_ASSISTANT.starters
 describe('the assistant panel (admin design §18.9)', () => {
   it('offers the starter prompts of the page and the user\'s policies, at most four', async () => {
     expect(starters((await panelAt('/assistants/a1', ['rag-editor'])).wrapper)).toEqual([s.reviewInstructions, s.failsToAnswer, s.attention])
-    expect(starters((await panelAt('/assistants/a1', ['rag-department-admin'])).wrapper)).toEqual([s.reviewInstructions, s.failsToAnswer, s.attention, s.explainAccess])
+    expect(starters((await panelAt('/assistants/a1', ['rag-department-admin'])).wrapper)).toEqual([s.reviewInstructions, s.failsToAnswer, s.attention, s.whoCanUse])
     expect(starters((await panelAt('/collections/k1', ['rag-viewer'])).wrapper)).toEqual([s.failedDocuments, s.pausedSources, s.attention])
     expect(starters((await panelAt('/collections/k1', ['rag-platform-admin'])).wrapper)).toEqual([s.failedDocuments, s.pausedSources, s.attention, s.costs])
-    expect(starters((await panelAt('/costs', ['rag-department-admin'])).wrapper)).toEqual([s.attention, s.costs, s.explainAccess])
+    expect(starters((await panelAt('/costs', ['rag-department-admin'])).wrapper)).toEqual([s.attention, s.costs])
+    expect(starters((await panelAt('/', ['rag-platform-admin'])).wrapper)).toEqual([s.attention, s.costs])
     expect(starters((await panelAt('/', ['rag-viewer'])).wrapper)).toEqual([s.attention])
   })
 
@@ -150,19 +152,58 @@ describe('the assistant panel (admin design §18.9)', () => {
     expect(wrapper.find('[data-test=assistant-tightened]').exists()).toBe(false)
   })
 
-  it('opens the scope as a popover that Escape closes, naming the departments once it has read them', async () => {
+  it('discloses the scope as a line under the header that a second click hides, naming the departments once read', async () => {
     const departments = vi.spyOn(api.organisation, 'departments').mockResolvedValue([{ id: 'd1', name: 'Bygg och miljö', costCenterCode: '1000' }] as never)
     const { wrapper } = await panelAt('/', ['rag-editor'])
     expect(departments).not.toHaveBeenCalled()
     const scope = wrapper.get('[data-test=assistant-scope]')
+    const line = wrapper.get('[data-test=assistant-scope-text]')
+    expect(scope.attributes()).toMatchObject({ 'aria-expanded': 'false', 'aria-controls': line.attributes('id') })
+    expect(line.isVisible()).toBe(false)
     await scope.trigger('click')
     expect(scope.attributes('aria-expanded')).toBe('true')
+    expect(line.isVisible()).toBe(true)
+    // A line in the panel's flow between the header and the transcript, not an overlay above the transcript.
+    expect(line.element.previousElementSibling?.tagName).toBe('HEADER')
+    expect(wrapper.get('header').element.contains(line.element)).toBe(false)
     await flushPromises()
-    expect(wrapper.get('[data-test=assistant-scope-text]').text()).toBe('Acting as Anna Andersson (editor, Bygg och miljö). Can read what you can read. Cannot change anything.')
-    await scope.trigger('keydown', { key: 'Escape' })
+    expect(line.text()).toBe('Acting as Anna Andersson (editor, Bygg och miljö). Can read what you can read. Cannot change anything.')
+    await scope.trigger('click')
     expect(scope.attributes('aria-expanded')).toBe('false')
+    expect(line.isVisible()).toBe(false)
     await scope.trigger('click')
     expect(departments).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides an open Scope line on Escape and nothing else, as a drawer and docked', async () => {
+    for (const docked of [false, true]) {
+      const { wrapper, store } = await panelAt('/', ['rag-editor'], { docked })
+      store.setOpen(true)
+      const scope = wrapper.get('[data-test=assistant-scope]')
+      await scope.trigger('click')
+      const input = wrapper.get('[data-test=assistant-input]')
+      ;(input.element as HTMLElement).focus()
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      input.element.dispatchEvent(escape)
+      await flushPromises()
+      expect(scope.attributes('aria-expanded'), String(docked)).toBe('false')
+      // Cancelled, so the drawer's dialog does not close on it either.
+      expect(escape.defaultPrevented, String(docked)).toBe(true)
+      expect(store.open, String(docked)).toBe(true)
+      expect(document.activeElement, String(docked)).toBe(input.element)
+      wrapper.unmount()
+    }
+  })
+
+  it('leaves Escape that ends an IME composition alone', async () => {
+    const { wrapper, store } = await panelAt('/', ['rag-editor'], { docked: true })
+    store.setOpen(true)
+    await wrapper.get('[data-test=assistant-scope]').trigger('click')
+    await wrapper.get('[data-test=assistant-input]').trigger('keydown', { key: 'Escape', isComposing: true })
+    expect(wrapper.get('[data-test=assistant-scope]').attributes('aria-expanded')).toBe('true')
+    await wrapper.get('[data-test=assistant-scope]').trigger('click')
+    await wrapper.get('[data-test=assistant-input]').trigger('keydown', { key: 'Escape', keyCode: 229 })
+    expect(store.open).toBe(true)
   })
 
   it('keeps the department codes when their names cannot be read, and counts past three', async () => {
@@ -175,12 +216,8 @@ describe('the assistant panel (admin design §18.9)', () => {
       .toBe('Acting as A (platform administrator, 1, 2, 3, 2 more). Can read what you can read. Cannot change anything.')
   })
 
-  it('docked, resizes with the arrow keys within 360 to 600 px, and Escape moves focus to the page', async () => {
-    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true, writable: true })
-    const main = document.createElement('main')
-    main.id = 'main'
-    main.tabIndex = -1
-    document.body.append(main)
+  it('docked, resizes with the arrow keys within 360 to 600 px', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1920, configurable: true, writable: true })
     const { wrapper, store } = await panelAt('/', ['rag-editor'], { docked: true })
     const handle = wrapper.get('[role=separator]')
     expect(handle.attributes()).toMatchObject({ 'aria-valuenow': '440', 'aria-valuemin': String(PANEL_WIDTH.min), 'aria-valuemax': String(PANEL_WIDTH.max), 'aria-label': ADMIN_ASSISTANT.resize })
@@ -191,14 +228,11 @@ describe('the assistant panel (admin design §18.9)', () => {
     expect(store.width).toBe(PANEL_WIDTH.max)
     await handle.trigger('keydown', { key: 'Home' })
     expect(handle.attributes('aria-valuenow')).toBe(String(PANEL_WIDTH.min))
-    ;(wrapper.get('[data-test=assistant-input]').element as HTMLElement).focus()
-    await wrapper.get('[data-test=assistant-input]').trigger('keydown', { key: 'Escape' })
-    expect(document.activeElement).toBe(main)
     Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true, writable: true })
   })
 
   it('docked, stops at the width the window allows and says so in aria-valuemax', async () => {
-    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true, writable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 1536, configurable: true, writable: true })
     const { wrapper, store } = await panelAt('/', ['rag-editor'], { docked: true })
     const handle = wrapper.get('[role=separator]')
     expect(handle.attributes('aria-valuemax')).toBe('440')
@@ -211,7 +245,19 @@ describe('the assistant panel (admin design §18.9)', () => {
 })
 
 describe('the assistant in the shell (admin design §18.9)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    window.localStorage.clear()
+  })
+
+  /** A window `width` px wide as media queries see it; the default is where the panel docks. */
+  function wideWindow(width = 1536): void {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity), addEventListener: () => undefined, removeEventListener: () => undefined }))
+  }
+
+  /** A fresh sign-in each time, so the capabilities are read again. */
   async function shell(enabled: boolean | 'fails') {
+    setActivePinia(createPinia())
     signedInAs('rag-editor')
     vi.spyOn(api, 'overview').mockRejectedValue(new ApiError(500, 'GET', null))
     const capabilities = vi.spyOn(api.adminAssistant, 'capabilities')
@@ -233,7 +279,20 @@ describe('the assistant in the shell (admin design §18.9)', () => {
     }
   })
 
-  it('opens the drawer below 1,280 px from the top bar, named Admin assistant, with focus in the input', async () => {
+  it('opens a drawer at 1,440 px and docks from 1,536 px', async () => {
+    for (const [width, docked] of [[1440, false], [1536, true]] as const) {
+      wideWindow(width)
+      const wrapper = await shell(true)
+      await wrapper.get('[data-test=assistant-button]').trigger('click')
+      await flushPromises()
+      expect(document.querySelector('dialog[data-test=assistant-drawer]') !== null, String(width)).toBe(!docked)
+      expect(document.querySelector('aside#assistant-panel') !== null, String(width)).toBe(docked)
+      wrapper.unmount()
+      window.localStorage.clear()
+    }
+  })
+
+  it('opens the drawer below 1,536 px from the top bar, named Admin assistant, with focus in the input', async () => {
     const wrapper = await shell(true)
     const button = wrapper.get('[data-test=assistant-button]')
     expect(button.attributes('aria-expanded')).toBe('false')
@@ -261,6 +320,65 @@ describe('the assistant in the shell (admin design §18.9)', () => {
       expect(document.querySelector('dialog[data-test=assistant-drawer]'), close).toBeNull()
       expect(document.activeElement, close).toBe(button)
     }
+  })
+
+  it('docked, closes on Escape with focus back on the Assistant button, keeping the conversation and the draft', async () => {
+    wideWindow()
+    const wrapper = await shell(true)
+    const store = useAdminAssistantStore()
+    const button = wrapper.get('[data-test=assistant-button]').element as HTMLButtonElement
+    button.click()
+    await flushPromises()
+    const input = () => document.querySelector<HTMLTextAreaElement>('#assistant-panel [data-test=assistant-input]')
+    expect(document.activeElement).toBe(input())
+    store.messages.push({ id: 1, role: 'user', text: 'Earlier question' })
+    input()!.value = 'Half a question'
+    input()!.dispatchEvent(new Event('input'))
+    input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(store.open).toBe(false)
+    expect(document.getElementById('assistant-panel')).toBeNull()
+    expect(document.activeElement).toBe(button)
+    button.click()
+    await flushPromises()
+    expect(input()!.value).toBe('Half a question')
+    expect(document.querySelector('#assistant-panel [data-test=assistant-question]')?.textContent).toContain('Earlier question')
+    expect(document.activeElement).toBe(input())
+  })
+
+  it('offers the skip link Open assistant only while the assistant is on, right after Skip to main content', async () => {
+    for (const state of [false, 'fails'] as const) {
+      const wrapper = await shell(state)
+      expect(wrapper.find('[data-test=assistant-skip]').exists()).toBe(false)
+      wrapper.unmount()
+    }
+    const wrapper = await shell(true)
+    const skip = wrapper.get('[data-test=assistant-skip]')
+    expect(skip.text()).toBe(ADMIN_ASSISTANT.skipLink)
+    expect(skip.element.previousElementSibling?.getAttribute('href')).toBe('#main')
+  })
+
+  it('opens the panel from the skip link with focus in the input, docked and as a drawer that returns focus to the button', async () => {
+    wideWindow()
+    let wrapper = await shell(true)
+    ;(wrapper.get('[data-test=assistant-skip]').element as HTMLElement).focus()
+    await wrapper.get('[data-test=assistant-skip]').trigger('click')
+    await flushPromises()
+    expect(useAdminAssistantStore().open).toBe(true)
+    expect(document.activeElement).toBe(document.querySelector('#assistant-panel [data-test=assistant-input]'))
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+
+    wrapper = await shell(true)
+    const skip = wrapper.get('[data-test=assistant-skip]').element as HTMLElement
+    skip.focus()
+    skip.click()
+    await flushPromises()
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-test=assistant-drawer]')!
+    expect(document.activeElement?.id).toBe('assistant-input')
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-test=assistant-button]').element)
   })
 
   it('lists the assistant in search only while it is on', async () => {
