@@ -130,6 +130,12 @@ public sealed record PolicySnapshot(
     /// </summary>
     public ImmutableArray<IPNetwork> TrustedProxies { get; init; } = [];
 
+    /// <summary>
+    /// <c>CollectionAudiences</c> by collection id (knowledge design §4.2): which token callers may search a collection
+    /// directly. A collection without rows is reached only by <c>internal</c> clients, download grants and assistants.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<AudienceEntry>> CollectionAudiences { get; init; } = new Dictionary<Guid, IReadOnlyList<AudienceEntry>>();
+
     /// <summary>The known limits of the mirror's models by name; a model without any is absent (chat design §6.3).</summary>
     public IReadOnlyDictionary<string, ModelLimitsEntry> ModelLimits { get; init; } = new Dictionary<string, ModelLimitsEntry>(StringComparer.Ordinal);
 

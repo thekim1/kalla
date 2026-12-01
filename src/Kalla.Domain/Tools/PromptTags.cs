@@ -16,10 +16,23 @@ public static partial class PromptTags
     public const char ZeroWidthSpace = '​';
 
     /// <summary>The text with every reserved tag neutralised; nothing else is changed.</summary>
-    public static string Neutralise(string text)
+    public static string Neutralise(string text) => Neutralise(text, out _);
+
+    /// <summary>
+    /// As <see cref="Neutralise(string)"/>, with the number of tags neutralised in <paramref name="count"/> (event 5014's
+    /// <c>Count</c>; tools design §9.3). A neutralised tag is not matched again, so a second pass counts 0.
+    /// </summary>
+    public static string Neutralise(string text, out int count)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return ReservedTag().Replace(text, m => "<" + ZeroWidthSpace + m.Value[1..]);
+        var found = 0;
+        var result = ReservedTag().Replace(text, m =>
+        {
+            found++;
+            return "<" + ZeroWidthSpace + m.Value[1..];
+        });
+        count = found;
+        return result;
     }
 
     [GeneratedRegex(@"<\s*/?\s*(?:sources?|skill_content|skill_file|skill_resources|skill_tools|available_skills|tool_result)\b",

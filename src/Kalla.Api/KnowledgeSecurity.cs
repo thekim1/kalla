@@ -219,6 +219,22 @@ public sealed partial class KnowledgeSecurity
     }
 
     /// <summary>
+    /// 5009: a delegated token on <c>/mcp</c> whose <c>azp</c> is not an enabled <c>mcp-client</c> (identity design §8), at
+    /// most once a minute per client id with the count since the last one.
+    /// </summary>
+    public void McpClientRefused(HttpContext http, string clientId, string subjectId)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(clientId);
+        if (!Due(string.Join('|', "mcp-client", clientId), out var count))
+        {
+            return;
+        }
+
+        SecurityEvents.McpClientRefused(_events, SecurityEvents.Printable(clientId), SecurityEvents.Printable(subjectId), AddressOf(http), count);
+    }
+
+    /// <summary>
     /// 5002 with reason <c>conversation_not_owned</c> (chat design §11.1, identity design; #284): a conversation id refused
     /// for this subject, on a chat turn, the conversation detail or a delete. The resource id is the conversation's id when
     /// the presented value names one, never content; throttled like every denial, per action.

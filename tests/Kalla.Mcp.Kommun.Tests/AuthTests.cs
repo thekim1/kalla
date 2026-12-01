@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Kalla.Mcp.Hosting;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Kalla.Mcp.Kommun.Tests;

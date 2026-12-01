@@ -1,7 +1,7 @@
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 
-namespace Kalla.Mcp.Kommun.Tools;
+namespace Kalla.Mcp.Hosting;
 
 /// <summary>Tool results as the template's conventions (tools design §8.1, *Output* and *Errors*).</summary>
 public static class ToolResults
