@@ -237,6 +237,18 @@ public sealed class FakeToolScriptsTests(FakeGateway fake) : IClassFixture<FakeG
     }
 
     [Fact]
+    public async Task A_scripted_step_can_write_text_before_its_calls()
+    {
+        using var host = fake.WithWebHostBuilder(web => web.UseSetting($"{FakeChatScripts.SectionName}:preface",
+            """[{"text":"Let me look.","calls":[{"name":"get_overview","arguments":{}}]},"Done."]"""));
+
+        var step = (await StepAsync(host, [User("fake-tools:preface")])).Parsed;
+        step.Text.ShouldBe("Let me look.");
+        step.Calls.ShouldHaveSingleItem().Name.ShouldBe("get_overview");
+        step.FinishReason.ShouldBe("tool_calls");
+    }
+
+    [Fact]
     public async Task Without_a_script_the_demo_picks_a_tool_by_keywords_and_then_summarises_with_links()
     {
         (await StepAsync(fake, [User("What needs my attention today?")])).Parsed.Calls.ShouldHaveSingleItem().Name.ShouldBe("get_overview");
@@ -244,16 +256,18 @@ public sealed class FakeToolScriptsTests(FakeGateway fake) : IClassFixture<FakeG
         (await StepAsync(fake, [User("Which assistants do we have?")])).Parsed.Calls.ShouldHaveSingleItem().Name.ShouldBe("list_assistants");
         (await StepAsync(fake, [User("Visa våra assistenter")], Tools("get_overview", "list_sources", "list_assistants"))).Parsed.Calls.Single().Name.ShouldBe("list_assistants");
         (await StepAsync(fake, [User("Which sources failed?")], Tools("get_overview", "list_sources"))).Parsed.Calls.Single().Name.ShouldBe("list_sources");
+        // A sync, run or failure question without a matching tool name reads Home, which lists the failing sources and runs.
+        (await StepAsync(fake, [User("Why did the last sync fail?")], Tools("list_assistants", "get_overview", "get_assistant"))).Parsed.Calls.Single().Name.ShouldBe("get_overview");
         (await StepAsync(fake, [User("Hej")], Tools("get_assistant", "list_sources"))).Parsed.Calls.Single().Name.ShouldBe("list_sources"); // the first without arguments
         (await StepAsync(fake, [User("Hej")], Tools("get_assistant"))).Parsed.Text.ShouldContain("No tool was used.");
 
         var messages = new JsonArray(User("What needs attention?"));
         var step = await StepAsync(fake, messages);
         Answer(messages, step.Parsed,
-            """<tool_result tool="get_overview" trust="untrusted">{"items":[{"route":"/assistants/1"},{"route":"/sources/7"},{"route":"/assistants/1"},{"route":"/runs/3"},{"route":"/runs/4"}]}</tool_result>""");
+            """<tool_result tool="get_overview" trust="untrusted">{"items":[{"route":"/assistants/1"},{"id":"7","name":"Intra[net]","route":"/sources/7"},{"route":"/assistants/1"},{"route":"/runs/3"},{"route":"/runs/4"}]}</tool_result>""");
         var summary = (await StepAsync(fake, messages)).Parsed.Text;
         summary.ShouldStartWith("**Summary** (FakeGateway demo answer)");
         summary.ShouldContain("- Looked at: `get_overview`.");
-        summary.ShouldEndWith("- [/assistants/1](/assistants/1)\n- [/sources/7](/sources/7)\n- [/runs/3](/runs/3)");
+        summary.ShouldEndWith("- [/assistants/1](/assistants/1)\n- [Intranet](/sources/7)\n- [/runs/3](/runs/3)");
     }
 }

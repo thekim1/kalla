@@ -24,31 +24,40 @@ public static class ExplainAccessEndpoints
         ArgumentNullException.ThrowIfNull(api);
 
         api.MapPost("/access/explain", async (ExplainAccessRequest request, AdminContext admin, PolicySnapshotStore snapshots, IAccessPolicy policy,
-                CancellationToken ct) =>
-            {
-                var version = await admin.Db.ConfigVersion.AsNoTracking().Select(v => v.Version).SingleAsync(ct);
-                var snapshot = await snapshots.LoadAsync(version, ct);
-                if (!snapshot.Assistants.TryGetValue(request.AssistantId, out var assistant) ||
-                    (!admin.IsPlatformAdmin && !await admin.Departments().AnyAsync(d => d.Id == assistant.DepartmentId, ct)))
-                {
-                    throw AdminFaults.Of(AdminErrorCodes.NotFound);
-                }
-
-                if (!snapshot.Clients.TryGetValue(request.ClientId, out var client))
-                {
-                    // The data plane refuses an unknown client before the policy runs (KnowledgeCallers); say so the same way.
-                    return new AccessExplanation(false, "1", DenyReasons.ClientUnknown, 403, null, null, snapshot.Version);
-                }
-
-                var who = await PrincipalAsync(admin, request.Subject!, client, snapshot.Version, ct);
-                var decision = policy.Decide(who, ResourceRef.Assistant(assistant.Id), request.Action, snapshot, confirmed: true);
-                return new AccessExplanation(decision.Allowed, decision.Step, decision.Reason, decision.HttpStatus, decision.EffectiveLevel,
-                    decision.MaxResidency is { } residency ? ResidencyCeiling.ToHeader(residency) : null, decision.ConfigVersion);
-            })
+                CancellationToken ct) => (await ExplainAsync(admin, snapshots, policy, request, ct)).Explanation)
             .RequireAuthorization(AdminPolicies.Manage).WithTags("Access").WithName("ExplainAccess")
             .WithSummary("Why a client and subject may or may not use an assistant (the first failing policy step)");
 
         return api;
+    }
+
+    /// <summary>
+    /// The explanation for <paramref name="request"/> with the assistant and, when the snapshot knows it, the client it is about;
+    /// 404 for an assistant outside the caller's departments (a platform admin's: any). It only reads: the snapshot is loaded at
+    /// the current version and the policy steps are pure. The query of <c>POST /api/access/explain</c> and of the admin
+    /// assistant's <c>explain_access</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<(AssistantEntry Assistant, ClientEntry? Client, AccessExplanation Explanation)> ExplainAsync(AdminContext admin,
+        PolicySnapshotStore snapshots, IAccessPolicy policy, ExplainAccessRequest request, CancellationToken ct)
+    {
+        var version = await admin.Db.ConfigVersion.AsNoTracking().Select(v => v.Version).SingleAsync(ct);
+        var snapshot = await snapshots.LoadAsync(version, ct);
+        if (!snapshot.Assistants.TryGetValue(request.AssistantId, out var assistant) ||
+            (!admin.IsPlatformAdmin && !await admin.Departments().AnyAsync(d => d.Id == assistant.DepartmentId, ct)))
+        {
+            throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        }
+
+        if (!snapshot.Clients.TryGetValue(request.ClientId, out var client))
+        {
+            // The data plane refuses an unknown client before the policy runs (KnowledgeCallers); say so the same way.
+            return (assistant, null, new AccessExplanation(false, "1", DenyReasons.ClientUnknown, 403, null, null, snapshot.Version));
+        }
+
+        var who = await PrincipalAsync(admin, request.Subject!, client, snapshot.Version, ct);
+        var decision = policy.Decide(who, ResourceRef.Assistant(assistant.Id), request.Action, snapshot, confirmed: true);
+        return (assistant, client, new AccessExplanation(decision.Allowed, decision.Step, decision.Reason, decision.HttpStatus, decision.EffectiveLevel,
+            decision.MaxResidency is { } residency ? ResidencyCeiling.ToHeader(residency) : null, decision.ConfigVersion));
     }
 
     /// <summary>

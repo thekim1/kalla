@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { COMMON, PALETTE } from '@/utils/labels'
+import { ADMIN_ASSISTANT, COMMON, NAV_GROUP, PALETTE } from '@/utils/labels'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { focusSection } from '@/router'
 import { filterEntries, navGroups, searchEntries, type SearchEntry } from '@/router/nav'
+import { useAdminAssistantStore } from '@/stores/assistant'
 import { useAuthStore } from '@/stores/auth'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import ModalDialog from '@/components/ui/ModalDialog.vue'
@@ -15,9 +16,29 @@ const auth = useAuthStore()
 const query = ref('')
 const active = ref(0)
 
-const entries = computed(() =>
-  searchEntries(navGroups.map((g) => ({ ...g, items: g.items.filter((i) => auth.canOpen(i)) }))),
-)
+const assistant = useAdminAssistantStore()
+
+/** An entry that does something other than opening a page: the assistant's panel (admin design §18.9). */
+type PaletteEntry = SearchEntry & { open?: () => void }
+
+const assistantEntry: PaletteEntry = {
+  id: 'admin-assistant',
+  label: ADMIN_ASSISTANT.button,
+  group: NAV_GROUP.home,
+  icon: 'chat',
+  description: ADMIN_ASSISTANT.paletteDescription,
+  to: {},
+  text: [ADMIN_ASSISTANT.button, ADMIN_ASSISTANT.paletteDescription, ...ADMIN_ASSISTANT.paletteKeywords].join(' ').toLowerCase(),
+  open: () => assistant.setOpen(true),
+}
+
+/** The menu's pages and sections; while the assistant is on, its entry right after Home. */
+const entries = computed<PaletteEntry[]>(() => {
+  const pages: PaletteEntry[] = searchEntries(navGroups.map((g) => ({ ...g, items: g.items.filter((i) => auth.canOpen(i)) })))
+  if (!assistant.enabled) return pages
+  const afterHome = pages.findIndex((e) => e.group !== NAV_GROUP.home)
+  return afterHome < 0 ? [...pages, assistantEntry] : [...pages.slice(0, afterHome), assistantEntry, ...pages.slice(afterHome)]
+})
 const results = computed(() => filterEntries(entries.value, query.value))
 /** Without a query the list is the menu, so show its section headings. */
 const grouped = computed(() => !query.value.trim())
@@ -58,9 +79,13 @@ function move(step: number): void {
   void nextTick(() => document.getElementById(optionId(active.value))?.scrollIntoView({ block: 'nearest' }))
 }
 
-async function go(entry: SearchEntry | undefined): Promise<void> {
+async function go(entry: PaletteEntry | undefined): Promise<void> {
   if (!entry) return
   emit('update:open', false)
+  if (entry.open) {
+    entry.open()
+    return
+  }
   const failure = await router.push(entry.to)
   // Already there: jump to the section again instead of doing nothing.
   const hash = typeof entry.to === 'object' && 'hash' in entry.to ? entry.to.hash : undefined

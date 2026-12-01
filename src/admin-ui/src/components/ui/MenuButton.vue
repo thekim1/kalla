@@ -256,9 +256,10 @@ const itemClass = (item: MenuItem) => (item.danger ? 'text-danger' : 'text-fg')
     <UiDialog v-if="phone" :open="open" :title="label" @update:open="close(true)">
       <div class="grid gap-3" data-test="menu-sheet">
         <template v-for="(section, si) in phoneSections" :key="si">
-          <div v-if="section.group" class="grid gap-1">
+          <!-- The group is the wrapper, not the list: a list with another role leaves its items outside any list (axe: listitem). -->
+          <div v-if="section.group" role="group" :aria-labelledby="sectionId(si)" class="grid gap-1">
             <span :id="sectionId(si)" class="px-3 text-caption font-medium uppercase tracking-wide text-fg-3">{{ section.group }}</span>
-            <ul role="group" :aria-labelledby="sectionId(si)" class="grid gap-1">
+            <ul class="grid gap-1">
               <li v-for="item in section.items" :key="item.key">
                 <button
                   type="button"

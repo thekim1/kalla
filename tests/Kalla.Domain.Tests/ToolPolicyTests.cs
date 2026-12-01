@@ -40,6 +40,9 @@ public sealed class ToolPolicyTests
         public bool ToolLinkedInSkill { get; init; } = true;
         public bool Excluded { get; init; }
         public bool HasFiles { get; init; }
+
+        /// <summary>The assistant's published version links the tool directly (<c>AssistantVersions.Tools</c>, B-105).</summary>
+        public bool DirectLinked { get; init; }
     }
 
     private sealed record Built(RunPolicyState Run, PolicySnapshot Config, Guid ToolId, Guid DefinitionId, Guid SkillVersionId);
@@ -88,6 +91,7 @@ public sealed class ToolPolicyTests
         var published = new PublishedVersionEntry(Guid.NewGuid(), 1, "fors/chat", [])
         {
             Skills = s.SkillLinked ? [new AssistantSkillLink(skillId, s.Excluded ? [toolId] : [])] : [],
+            ToolIds = s.DirectLinked ? [toolId] : [],
         };
         var assistant = new AssistantEntry(Guid.NewGuid(), "a", "A", Classification.Internal, HistoryModes.None, AssistantStates.Active, Department, null, published,
             [new AudienceEntry(AssistantAudienceKinds.Client, client.Id, null)]);
@@ -108,8 +112,8 @@ public sealed class ToolPolicyTests
     private static bool Expected(Scenario s)
     {
         var client = (s.ClientToolPolicy ?? ClientToolPolicies.DefaultFor(s.ClientKind)) == "read" && s.ClientEnabled;
-        var assistant = s.SkillLinked && s.SkillServed && !s.Excluded;
-        var skill = s.SkillActive && s.ToolLinkedInSkill;
+        // Layers 2 and 3: a direct link passes both; a skill's tool needs the link (3) and the active served version (2).
+        var linked = s.DirectLinked || (s.SkillLinked && s.SkillServed && !s.Excluded && s.SkillActive && s.ToolLinkedInSkill);
         var approved = s.Approvals is "two" or "pre-registered";
         var residency = s.Clearance switch
         {
@@ -121,7 +125,7 @@ public sealed class ToolPolicyTests
         var server = s.ServerState == "active" && residency && s.ToolState == "active" && !s.DisabledInMemory && s.IsAllowed && s.RiskLevel == "read" &&
                      s.Annotations.ReadOnlyHint == true && s.Annotations.DestructiveHint != true && s.Pinned && approved &&
                      s.Grant is "department" or "all" && Rank(s.EffectiveLevel) <= Rank(s.Clearance) && Rank(s.ResultLevel) <= Rank(s.EffectiveLevel);
-        return client && assistant && skill && server;
+        return client && linked && server;
     }
 
     public static TheoryData<string, Scenario, bool> Layers() => new()
@@ -142,6 +146,18 @@ public sealed class ToolPolicyTests
         { "2: progressive and loaded", new Scenario { Inclusion = SkillInclusion.Progressive }, true },
         { "2: progressive, not loaded yet", new Scenario { Inclusion = SkillInclusion.Progressive, SkillActive = false }, false },
         { "2: the served version does not link the tool", new Scenario { ToolLinkedInSkill = false }, false },
+        // Layers 2 and 3: a direct link (B-105, tools §5.1, user 2026-11-30).
+        { "2: a direct link with no skill", new Scenario { DirectLinked = true, SkillLinked = false }, true },
+        { "2: a direct link, the skill neither included nor loaded", new Scenario { DirectLinked = true, SkillActive = false }, true },
+        { "2: a direct link, progressive, nothing loaded", new Scenario { DirectLinked = true, Inclusion = SkillInclusion.Progressive, SkillActive = false }, true },
+        { "3: a direct link the skill's link excludes", new Scenario { DirectLinked = true, Excluded = true }, true },
+        { "4: a direct link, a client with tool policy none", new Scenario { DirectLinked = true, SkillLinked = false, ClientToolPolicy = ClientToolPolicies.None }, false },
+        { "1: a direct tool without a grant", new Scenario { DirectLinked = true, SkillLinked = false, Grant = "none" }, false },
+        { "1: a direct tool granted to another department", new Scenario { DirectLinked = true, SkillLinked = false, Grant = "other" }, false },
+        { "1: a direct tool granted to all departments", new Scenario { DirectLinked = true, SkillLinked = false, Grant = "all" }, true },
+        { "1: a direct tool pending approval", new Scenario { DirectLinked = true, SkillLinked = false, ToolState = ToolStates.PendingApproval }, false },
+        { "1: a direct tool disabled in memory", new Scenario { DirectLinked = true, SkillLinked = false, DisabledInMemory = true }, false },
+        { "1: a direct tool above the run's level", new Scenario { DirectLinked = true, SkillLinked = false, EffectiveLevel = Classification.Sensitive }, false },
         // Layer 1: server.
         { "1: the server is disabled", new Scenario { ServerState = ToolServerStates.Disabled }, false },
         { "1: the server is pending approval", new Scenario { ServerState = ToolServerStates.PendingApproval }, false },
@@ -200,22 +216,24 @@ public sealed class ToolPolicyTests
         foreach (var drift in new[] { ToolStates.Active, ToolStates.DisabledChanged, "memory" })
         foreach (var inclusion in new[] { SkillInclusion.Static, SkillInclusion.Progressive })
         foreach (var active in new[] { true, false })
+        foreach (var link in new[] { "skill", "direct", "both" })
         {
             var scenario = new Scenario
             {
                 ClientKind = kind, EffectiveLevel = level, Clearance = clearance, ResultLevel = result, Grant = grant, Approvals = approvals,
                 ToolState = drift == "memory" ? ToolStates.Active : drift, DisabledInMemory = drift == "memory", Inclusion = inclusion, SkillActive = active,
-                Residency = Residency.OnPrem,
+                Residency = Residency.OnPrem, SkillLinked = link != "direct", DirectLinked = link != "skill",
             };
             var built = Build(scenario);
             var visible = ToolPolicy.Visible(built.Run, built.Config);
             visible.Any(b => b.ModelName == ToolName).ShouldBe(Expected(scenario), scenario.ToString());
-            visible.Any(b => b.BuiltIn == BuiltInTool.LoadSkill).ShouldBe(inclusion == SkillInclusion.Progressive, scenario.ToString());
+            visible.Any(b => b.BuiltIn == BuiltInTool.LoadSkill).ShouldBe(inclusion == SkillInclusion.Progressive && link != "direct", scenario.ToString());
+            visible.Count(b => b.ToolId == built.ToolId).ShouldBeLessThanOrEqualTo(1, scenario.ToString());
             AssertProperty(built);
             count++;
         }
 
-        count.ShouldBe(8 * 3 * 3 * 3 * 4 * 4 * 3 * 2 * 2);
+        count.ShouldBe(8 * 3 * 3 * 3 * 4 * 4 * 3 * 2 * 2 * 3);
     }
 
     [Fact]
@@ -229,6 +247,25 @@ public sealed class ToolPolicyTests
         binding.BuiltIn.ShouldBeNull();
         binding.Description.ShouldBe("Beräknar en avgift.");
         binding.Parameters.GetProperty("type").GetString().ShouldBe("object");
+    }
+
+    [Fact]
+    public void A_direct_link_carries_no_skill_and_a_tool_linked_both_ways_is_listed_once_as_the_direct_link()
+    {
+        var direct = Build(new Scenario { DirectLinked = true, SkillLinked = false });
+        var binding = ToolPolicy.Authorize(direct.Run, direct.Config, ToolName).ShouldNotBeNull();
+        (binding.ToolId, binding.DefinitionId, binding.SkillId, binding.SkillVersionId).ShouldBe((direct.ToolId, direct.DefinitionId, null, null));
+        ToolPolicy.Visible(direct.Run, direct.Config).ShouldNotContain(b => b.BuiltIn == BuiltInTool.LoadSkill || b.BuiltIn == BuiltInTool.ReadSkillFile);
+
+        // Linked directly and by an active skill: one entry, the direct link's; the skill's activity does not change it.
+        foreach (var active in new[] { true, false })
+        {
+            var both = Build(new Scenario { DirectLinked = true, SkillActive = active });
+            var listed = ToolPolicy.Visible(both.Run, both.Config).Where(b => b.ToolId == both.ToolId).ShouldHaveSingleItem();
+            listed.ModelName.ShouldBe(ToolName);
+            listed.SkillVersionId.ShouldBeNull();
+            AssertProperty(both);
+        }
     }
 
     [Fact]

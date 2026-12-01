@@ -16,7 +16,7 @@ public sealed class TelemetryScanTests
     private const string ArgumentMarker = "MARKER-ARG-7f3c91";
     private const string ResultMarker = "MARKER-RES-9b2e44";
 
-    [Fact(Timeout = 60_000)]
+    [Fact]
     public async Task No_marker_argument_or_result_appears_in_logs_traces_metrics_or_the_audit()
     {
         var spans = new ConcurrentQueue<string>();

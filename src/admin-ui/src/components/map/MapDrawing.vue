@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { MapRow } from '@/api/types'
+import { usePageWide } from '@/composables/usePageWide'
 import { MAP } from '@/utils/labels'
 import { STAGES, connected, drawingOf, feeds, type MapNode } from '@/utils/mapDrawing'
 
@@ -10,6 +11,8 @@ import { STAGES, connected, drawingOf, feeds, type MapNode } from '@/utils/mapDr
 // phone, where the columns stack, the lines are left out. Pointing at or focusing an item highlights what it feeds and
 // what feeds it; a channel, which has no page here, is a button that holds the highlight (#1083).
 const props = defineProps<{ departmentName: string; rows: MapRow[] }>()
+/** Four columns with their lines from 768 px of room (the viewport less a docked admin assistant panel); stacked below. */
+const columns = usePageWide(768)
 
 const id = useId()
 const drawing = computed(() => drawingOf(props.rows))
@@ -79,7 +82,7 @@ watch(drawing, () => void nextTick(measure))
   <section class="material rounded-card p-5" :aria-labelledby="`${id}-h`" data-test="map-drawing">
     <h2 :id="`${id}-h`" class="mb-4 text-heading">{{ MAP.drawing.title }} <span lang="sv">{{ departmentName }}</span></h2>
     <div ref="area" class="relative">
-      <svg class="pointer-events-none absolute inset-0 size-full overflow-visible max-md:hidden" aria-hidden="true" data-test="map-lines">
+      <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" :class="{ hidden: !columns }" aria-hidden="true" data-test="map-lines">
         <defs>
           <marker :id="`${id}-arrow`" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" class="fill-border-strong">
             <path d="M0,0 L8,4 L0,8 z" />
@@ -94,7 +97,7 @@ watch(drawing, () => void nextTick(measure))
           :data-test="l.draft ? 'map-line-draft' : 'map-line'"
         />
       </svg>
-      <div class="relative grid gap-6 md:grid-cols-4 md:gap-x-12">
+      <div class="relative grid gap-6" :class="{ 'grid-cols-4 gap-x-12': columns }">
         <!-- Plain columns, not regions: with every department shown, labelled sections would repeat the same names (#1083). -->
         <div v-for="stage in STAGES" :key="stage" class="min-w-0" :data-test="`map-column-${stage}`">
           <h3 :id="`${id}-${stage}`" class="mb-2 text-caption font-medium uppercase tracking-wide text-fg-3">{{ MAP.drawing.columns[stage] }}</h3>

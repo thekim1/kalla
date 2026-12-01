@@ -106,6 +106,12 @@ public sealed class PlatformSettings
     /// <summary>Chat defaults (<c>jsonb</c>, chat design §5, §9.4, §10.1).</summary>
     public string Chat { get; set; } = "{}";
 
+    /// <summary>
+    /// <c>Settings.AdminAssistant</c> (<c>jsonb</c>, admin design §18.6): <c>model</c>, <c>ceiling</c>, <c>gatewayKeyId</c>,
+    /// <c>limits</c>. Empty means the assistant is off.
+    /// </summary>
+    public string AdminAssistant { get; set; } = "{}";
+
     public DateTimeOffset UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
 

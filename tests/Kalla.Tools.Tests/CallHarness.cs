@@ -110,7 +110,13 @@ internal sealed class CallHarness : IAsyncDisposable
                 Hub.Time.GetUtcNow() + TimeSpan.FromMinutes(1)));
     }
 
-    public Task<ToolCallOutcome> CallAsync(ToolCallRequest request) => Sut.CallAsync(request, TestContext.Current.CancellationToken);
+    /// <summary>One call, bounded at 60 s so a call that never ends fails the test instead of hanging it.</summary>
+    public async Task<ToolCallOutcome> CallAsync(ToolCallRequest request)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        return await Sut.CallAsync(request, timeout.Token);
+    }
 
     /// <summary>Runs the audit writer until every queued row is written, and returns the rows.</summary>
     public async Task<IReadOnlyList<ToolCallEvent>> AuditedAsync()

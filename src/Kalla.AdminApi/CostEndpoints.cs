@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
+using Kalla.Domain.Entities;
 
 namespace Kalla.AdminApi;
 
@@ -44,91 +45,121 @@ public static class CostEndpoints
         ArgumentNullException.ThrowIfNull(api);
 
         api.MapGet("/assistants/{id:guid}/costs", async (Guid id, DateOnly? from, DateOnly? to, string? granularity, AdminContext admin, CancellationToken ct) =>
-            {
-                var period = CostPeriod.Of(from, to, granularity, Today(admin));
-                var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
-                _ = await admin.Db.Assistants.IgnoreQueryFilters().AsNoTracking().Where(a => a.Id == id && departments.Contains(a.DepartmentId)).Select(a => (Guid?)a.Id)
-                    .SingleOrDefaultAsync(ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-                var rows = await AssistantUsageAsync(admin, period, departments, [id], ct);
-                var outcomes = await AssistantOutcomesAsync(admin, period, departments, id, ct);
-                var clients = await ClientNamesAsync(admin, rows.Select(r => r.ClientId).Concat(outcomes.Select(o => (Guid?)o.ClientId)), ct);
-                return AssistantCosts.Of(
-                    ObjectCosts.Of(period, [.. rows.OrderBy(r => r.Period).ThenBy(r => r.Step, StringComparer.Ordinal).ThenBy(r => r.ClientId)
-                        .Select(r => CostRow.Of(r, r.ClientId, r.ClientId is { } c ? clients.GetValueOrDefault(c) : null))]),
-                    [.. outcomes.OrderBy(o => o.Period).ThenBy(o => o.Outcome, StringComparer.Ordinal).ThenBy(o => o.ClientId)
-                        .Select(o => OutcomeCostRow.Of(o, clients.GetValueOrDefault(o.ClientId)))]);
-            })
+                (await AssistantCostsAsync(admin, id, from, to, granularity, ct)).Costs)
             .RequireAuthorization(AdminPolicies.Read).WithTags("Costs").WithName("GetAssistantCosts")
             .WithSummary("An assistant's cost per period, step and client, and its turns and their cost per outcome: the gateway's cost and the estimate apart, with totals");
 
         api.MapGet("/collections/{id:guid}/costs", async (Guid id, DateOnly? from, DateOnly? to, string? granularity, AdminContext admin, CancellationToken ct) =>
-            {
-                var period = CostPeriod.Of(from, to, granularity, Today(admin));
-                var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
-                // The owning department only: a department the knowledge base is shared with sees no cost (§3.2, §8.6).
-                _ = await CollectionEndpoints.Scoped(admin).AsNoTracking().Where(c => c.Id == id).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(ct)
-                    ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-                var rows = await CollectionUsageAsync(admin, period, departments, [id], ct);
-                return ObjectCosts.Of(period, [.. rows.OrderBy(r => r.Period).ThenBy(r => r.Step, StringComparer.Ordinal).Select(r => CostRow.Of(r, null, null))]);
-            })
+                (await CollectionCostsAsync(admin, id, from, to, granularity, ct)).Costs)
             .RequireAuthorization(AdminPolicies.Read).WithTags("Costs").WithName("GetCollectionCosts")
             .WithSummary("A knowledge base's cost per period and step (its own department only), the gateway's cost and the estimate apart");
 
         api.MapGet("/costs", async (DateOnly? from, DateOnly? to, string? granularity, Guid? departmentId, string? kind, string? format, AdminContext admin,
                 CancellationToken ct) =>
             {
-                var period = CostPeriod.Of(from, to, granularity, Today(admin));
-                if (kind is not (null or AssistantKind or CollectionKind))
-                {
-                    throw AdminFaults.Field("kind", AdminErrorCodes.InvalidValue);
-                }
-
-                var scope = await admin.Departments().AsNoTracking().Select(d => new { d.Id, d.Name }).ToListAsync(ct);
-                if (departmentId is { } only && scope.All(d => d.Id != only))
-                {
-                    throw AdminFaults.Of(AdminErrorCodes.NotFound);
-                }
-
-                Guid[] departments = [.. scope.Select(d => d.Id).Where(d => departmentId is null || d == departmentId)];
-                var departmentNames = scope.ToDictionary(d => d.Id, d => d.Name);
-                var rows = new List<DepartmentCostRow>();
-                if (kind is null or AssistantKind)
-                {
-                    var usage = await AssistantUsageAsync(admin, period, departments, null, ct);
-                    Guid[] ids = [.. usage.Select(u => u.ObjectId).Distinct()];
-                    var names = await admin.Db.Assistants.AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.Name }).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
-                    var clients = await ClientNamesAsync(admin, usage.Select(u => u.ClientId), ct);
-                    rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, AssistantKind, departmentNames.GetValueOrDefault(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
-                        u.ClientId is { } c ? clients.GetValueOrDefault(c) : null)));
-                }
-
-                if (kind is null or CollectionKind)
-                {
-                    var usage = await CollectionUsageAsync(admin, period, departments, null, ct);
-                    Guid[] ids = [.. usage.Select(u => u.ObjectId).Distinct()];
-                    // A deleted knowledge base (DeletedAt set) shows as deleted, as one whose row is gone.
-                    var names = await admin.Db.Collections.AsNoTracking().Where(c => ids.Contains(c.Id) && c.DeletedAt == null).Select(c => new { c.Id, c.Name })
-                        .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
-                    rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, CollectionKind, departmentNames.GetValueOrDefault(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
-                        null)));
-                }
-
-                List<DepartmentCostRow> ordered = [.. rows.OrderBy(r => r.Period).ThenBy(r => r.DepartmentName, StringComparer.Ordinal).ThenBy(r => r.Kind, StringComparer.Ordinal)
-                    .ThenBy(r => r.ObjectName ?? r.ObjectId.ToString(), StringComparer.Ordinal).ThenBy(r => r.ObjectId).ThenBy(r => r.Step, StringComparer.Ordinal)
-                    .ThenBy(r => r.ClientName, StringComparer.Ordinal)];
+                var report = await ReportAsync(admin, from, to, granularity, departmentId, kind, ct);
                 if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
                 {
-                    var csv = Csv.Of(CsvHeaders, ordered.Select(r => CsvRow(r, period.Granularity)), ';');
+                    var csv = Csv.Of(CsvHeaders, report.Rows.Select(r => CsvRow(r, report.Granularity)), ';');
                     return Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv)], "text/csv; charset=utf-8",
-                        $"costs-{period.From:yyyy-MM-dd}-{period.To:yyyy-MM-dd}.csv");
+                        $"costs-{report.From:yyyy-MM-dd}-{report.To:yyyy-MM-dd}.csv");
                 }
 
-                return Results.Ok(new CostReport(period.From, period.To, period.Granularity, ordered, CostTotals.Of(ordered.Select(r => r.Sums))));
+                return Results.Ok(report);
             })
             .RequireAuthorization(AdminPolicies.Manage).WithTags("Costs").WithName("GetCosts")
             .WithSummary("The cost per period, department, assistant or knowledge base and step of the caller's departments (format=csv: one row each)");
 
         return api;
+    }
+
+    /// <summary>
+    /// The assistant <paramref name="id"/> of the caller's departments, a deleted one too (404 otherwise), and its cost for the
+    /// period within the caller's departments. The query of <c>GET /api/assistants/{id}/costs</c> and of the admin assistant's
+    /// <c>get_object_costs</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<(Assistant Assistant, AssistantCosts Costs)> AssistantCostsAsync(AdminContext admin, Guid id, DateOnly? from, DateOnly? to,
+        string? granularity, CancellationToken ct)
+    {
+        var period = CostPeriod.Of(from, to, granularity, Today(admin));
+        var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
+        var assistant = await admin.Db.Assistants.IgnoreQueryFilters().AsNoTracking().Where(a => a.Id == id && departments.Contains(a.DepartmentId))
+            .SingleOrDefaultAsync(ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        var rows = await AssistantUsageAsync(admin, period, departments, [id], ct);
+        var outcomes = await AssistantOutcomesAsync(admin, period, departments, id, ct);
+        var clients = await ClientNamesAsync(admin, rows.Select(r => r.ClientId).Concat(outcomes.Select(o => (Guid?)o.ClientId)), ct);
+        return (assistant, AssistantCosts.Of(
+            ObjectCosts.Of(period, [.. rows.OrderBy(r => r.Period).ThenBy(r => r.Step, StringComparer.Ordinal).ThenBy(r => r.ClientId)
+                .Select(r => CostRow.Of(r, r.ClientId, r.ClientId is { } c ? clients.GetValueOrDefault(c) : null))]),
+            [.. outcomes.OrderBy(o => o.Period).ThenBy(o => o.Outcome, StringComparer.Ordinal).ThenBy(o => o.ClientId)
+                .Select(o => OutcomeCostRow.Of(o, clients.GetValueOrDefault(o.ClientId)))]));
+    }
+
+    /// <summary>
+    /// The knowledge base <paramref name="id"/> of the caller's departments (404 otherwise, also for a department it is shared
+    /// with: it sees no cost, §3.2, §8.6) and its cost for the period. The query of <c>GET /api/collections/{id}/costs</c> and of
+    /// the admin assistant's <c>get_object_costs</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<(Collection Collection, ObjectCosts Costs)> CollectionCostsAsync(AdminContext admin, Guid id, DateOnly? from, DateOnly? to,
+        string? granularity, CancellationToken ct)
+    {
+        var period = CostPeriod.Of(from, to, granularity, Today(admin));
+        var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
+        // The owning department only: a department the knowledge base is shared with sees no cost (§3.2, §8.6).
+        var collection = await CollectionEndpoints.Scoped(admin).AsNoTracking().Where(c => c.Id == id).SingleOrDefaultAsync(ct)
+            ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        var rows = await CollectionUsageAsync(admin, period, departments, [id], ct);
+        return (collection, ObjectCosts.Of(period, [.. rows.OrderBy(r => r.Period).ThenBy(r => r.Step, StringComparer.Ordinal).Select(r => CostRow.Of(r, null, null))]));
+    }
+
+    /// <summary>
+    /// The cost report of the caller's departments (or the one <paramref name="departmentId"/> among them, 404 otherwise) for the
+    /// period, assistants and knowledge bases or the one <paramref name="kind"/>. The query of <c>GET /api/costs</c> and of the
+    /// admin assistant's <c>get_cost_report</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<CostReport> ReportAsync(AdminContext admin, DateOnly? from, DateOnly? to, string? granularity, Guid? departmentId, string? kind,
+        CancellationToken ct)
+    {
+        var period = CostPeriod.Of(from, to, granularity, Today(admin));
+        if (kind is not (null or AssistantKind or CollectionKind))
+        {
+            throw AdminFaults.Field("kind", AdminErrorCodes.InvalidValue);
+        }
+
+        var scope = await admin.Departments().AsNoTracking().Select(d => new { d.Id, d.Name }).ToListAsync(ct);
+        if (departmentId is { } only && scope.All(d => d.Id != only))
+        {
+            throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        }
+
+        Guid[] departments = [.. scope.Select(d => d.Id).Where(d => departmentId is null || d == departmentId)];
+        var departmentNames = scope.ToDictionary(d => d.Id, d => d.Name);
+        var rows = new List<DepartmentCostRow>();
+        if (kind is null or AssistantKind)
+        {
+            var usage = await AssistantUsageAsync(admin, period, departments, null, ct);
+            Guid[] ids = [.. usage.Select(u => u.ObjectId).Distinct()];
+            var names = await admin.Db.Assistants.AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.Name }).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+            var clients = await ClientNamesAsync(admin, usage.Select(u => u.ClientId), ct);
+            rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, AssistantKind, departmentNames.GetValueOrDefault(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
+                u.ClientId is { } c ? clients.GetValueOrDefault(c) : null)));
+        }
+
+        if (kind is null or CollectionKind)
+        {
+            var usage = await CollectionUsageAsync(admin, period, departments, null, ct);
+            Guid[] ids = [.. usage.Select(u => u.ObjectId).Distinct()];
+            // A deleted knowledge base (DeletedAt set) shows as deleted, as one whose row is gone.
+            var names = await admin.Db.Collections.AsNoTracking().Where(c => ids.Contains(c.Id) && c.DeletedAt == null).Select(c => new { c.Id, c.Name })
+                .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+            rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, CollectionKind, departmentNames.GetValueOrDefault(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
+                null)));
+        }
+
+        List<DepartmentCostRow> ordered = [.. rows.OrderBy(r => r.Period).ThenBy(r => r.DepartmentName, StringComparer.Ordinal).ThenBy(r => r.Kind, StringComparer.Ordinal)
+            .ThenBy(r => r.ObjectName ?? r.ObjectId.ToString(), StringComparer.Ordinal).ThenBy(r => r.ObjectId).ThenBy(r => r.Step, StringComparer.Ordinal)
+            .ThenBy(r => r.ClientName, StringComparer.Ordinal)];
+        return new CostReport(period.From, period.To, period.Granularity, ordered, CostTotals.Of(ordered.Select(r => r.Sums)));
     }
 
     /// <summary>Today as a Europe/Stockholm day, the usage tables' <c>Day</c>.</summary>

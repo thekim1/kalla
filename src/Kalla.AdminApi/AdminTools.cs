@@ -14,13 +14,13 @@ public sealed partial class AdminToolRegistry
 {
     // Before Tools, which reads it: static initializers run in the order of the file.
     private static readonly string LimitSchema = string.Create(CultureInfo.InvariantCulture,
-        $$"""{ "type": "integer", "minimum": 1, "maximum": {{MaxLimit}}, "description": "The most rows of each list ({{DefaultLimit}} when left out, {{MaxLimit}} at most)." }""");
+        $$"""{ "type": "integer", "minimum": 1, "maximum": {{MaxLimit}}, "description": "The most rows of each list ({{DefaultLimit}} when left out, {{MaxLimit}} at most). Leave it out unless the first rows were not enough." }""");
 
     /// <summary>Every tool, by name.</summary>
     public static IReadOnlyList<AdminTool> Tools { get; } =
     [
         AdminTool.Of("get_overview",
-            "Home of the admin for the user: what needs attention in the user's departments, the setup checklists of knowledge bases not done yet, the published assistants' questions, feedback and cost over the last 7 days, and the runs of the last 24 hours, the job queue and the syncs. Each list holds at most `limit` items and its total.",
+            "Home of the admin for the user: what needs attention in the user's departments, the setup checklists of knowledge bases not done yet, the published assistants' questions, feedback and cost over the last 7 days, and the runs of the last 24 hours, the job queue and the syncs. Each attention item names its object, says in `meaning` what its `kind` is about, gives the page where it is dealt with (`route`) and the object's own page when that is another one (`objectRoute`), and carries the figures in `details` (a source item also its knowledge base and the run to read with get_run). Each list holds at most `limit` items and its total. Start here for what is wrong or needs doing.",
             $$"""{ "type": "object", "properties": { "limit": {{LimitSchema}} }, "additionalProperties": false }""",
             GetOverviewAsync),
         AdminTool.Of("list_assistants",
@@ -48,6 +48,156 @@ public sealed partial class AdminToolRegistry
             }
             """,
             GetAssistantAsync),
+        AdminTool.Of("list_collections",
+            "The knowledge bases by name: the user's departments' (`view` mine, the default), those other departments share with them (shared) or both (all). Each row has its level, owning department, sharing, contact, live document count and topics; the user's own rows also the latest run and the latest evaluation's recall, a shared row neither. `q` matches the name or the slug; `page` and `limit` page through the list. Use it to find a knowledge base's id by its name.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "view": { "type": "string", "enum": ["mine", "shared", "all"], "description": "Whose knowledge bases: mine (the default), shared or all." },
+                "q": { "type": "string", "maxLength": 200, "description": "Part of the knowledge base's name or slug." },
+                "page": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "The page, from 1." },
+                "limit": {{LimitSchema}}
+              },
+              "additionalProperties": false
+            }
+            """,
+            ListCollectionsAsync),
+        AdminTool.Of("get_collection",
+            "One knowledge base by id. For the user's own: its fields, retrieval settings, sharing, live document count and the assistants that link it (at most `limit`, with their total). For one another department shares with the user: the shared summary only (name, owning department, level, contact, document count, topics).",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The knowledge base's id." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            GetCollectionAsync),
+        AdminTool.Of("list_sources",
+            "The sources of one of the user's own knowledge bases by name: type, level, state (active or paused), live document count and the latest run with its state and id. At most `limit` sources with their total. A knowledge base only shared with the user shows no sources. Sources cannot be searched by name: to find one, call this for each knowledge base of list_collections in the same step. A source is failing when its latest run failed; why is in get_run of that run.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The knowledge base's id." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            ListSourcesAsync),
+        AdminTool.Of("list_runs",
+            "The runs of one of the user's sources, newest first: kind, trigger, state, the counts of documents added, updated, unchanged, deleted and failed, cost, start and end, and the live progress of a running run. At most `limit` runs; `next` is the `after` value of the next page, null at the end.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The source's id." },
+                "after": { "type": "string", "format": "uuid", "description": "The `next` value of the previous page: the runs after that run." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            ListRunsAsync),
+        AdminTool.Of("get_run",
+            "One run of the user's sources by id: its state and counts, its source and knowledge base, whether it can be continued, and its crawl report (traversal and completeness, removal checks, failures by reason, politeness, rendering) as JSON text, cut at 8,000 characters. Why a run failed or finished with remarks is in the report: `verdict` names the failure, `completeness.reasons` and the failures by reason say what went wrong. The run's id comes from list_sources (`lastRun`), list_runs or get_overview.",
+            """
+            {
+              "type": "object",
+              "properties": { "id": { "type": "string", "format": "uuid", "description": "The run's id." } },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            GetRunAsync),
+        AdminTool.Of("get_content_gaps",
+            "An assistant's content-gap report for a period: its questions, how many ended not found or were answered from general knowledge, and per nearest document (the first search hit, or no hit) those two counts, most first. At most `limit` documents with their total. The period is `from` to `to`, inclusive dates in Europe/Stockholm, the last 30 days by default and at most 400 days.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The assistant's id." },
+                "from": { "type": "string", "format": "date", "description": "The first day, as yyyy-MM-dd (when left out, the period is the 30 days up to `to`)." },
+                "to": { "type": "string", "format": "date", "description": "The last day, as yyyy-MM-dd (today when left out)." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            GetContentGapsAsync),
+        AdminTool.Of("get_object_costs",
+            "One assistant's or one knowledge base's cost for a period (`kind` picks which): per period, step and (for an assistant) client, the calls, tokens and the gateway's cost apart from the estimate, with the totals; for an assistant also its turns and their cost per outcome. A knowledge base's cost is shown to its own department only. At most `limit` rows of each list with their totals. The period is `from` to `to`, inclusive dates in Europe/Stockholm, the last 30 days by day by default; at most 400 days by day or 36 months by month.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "enum": ["assistant", "collection"], "description": "An assistant's cost or a knowledge base's." },
+                "id": { "type": "string", "format": "uuid", "description": "The assistant's or knowledge base's id." },
+                "from": { "type": "string", "format": "date", "description": "The first day, as yyyy-MM-dd (when left out, the period is the 30 days up to `to`)." },
+                "to": { "type": "string", "format": "date", "description": "The last day, as yyyy-MM-dd (today when left out)." },
+                "granularity": { "type": "string", "enum": ["day", "month"], "description": "Rows per day (the default) or per calendar month." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["kind", "id"],
+              "additionalProperties": false
+            }
+            """,
+            GetObjectCostsAsync),
+        AdminTool.Of("get_cost_report",
+            "The cost report of the user's departments for a period: per period, department, assistant or knowledge base, step and client, the calls, tokens and the gateway's cost apart from the estimate, with the totals. `departmentId` narrows it to one of the user's departments and `kind` to assistants or knowledge bases. At most `limit` rows with their total; the totals cover every row. The period is as for get_object_costs.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "from": { "type": "string", "format": "date", "description": "The first day, as yyyy-MM-dd (when left out, the period is the 30 days up to `to`)." },
+                "to": { "type": "string", "format": "date", "description": "The last day, as yyyy-MM-dd (today when left out)." },
+                "granularity": { "type": "string", "enum": ["day", "month"], "description": "Rows per day (the default) or per calendar month." },
+                "departmentId": { "type": "string", "format": "uuid", "description": "One of the user's departments; all of them when left out." },
+                "kind": { "type": "string", "enum": ["assistant", "collection"], "description": "Only assistants or only knowledge bases; both when left out." },
+                "limit": {{LimitSchema}}
+              },
+              "additionalProperties": false
+            }
+            """,
+            GetCostReportAsync),
+        AdminTool.Of("explain_access",
+            "Why an assistant is or is not available to a client and a subject: the first policy step that fails with its stable deny code, the HTTP status the platform would answer, and when allowed the effective level and residency ceiling. The subject is an application key (`key`, id = the key's id), an Open WebUI user (`owui-user`, id = its sub) or an Entra user (`entra-user`, id = its oid, with the departments, groups and token scopes to assume). `action` is what to explain, a chat turn by default. `clientId` is one of the assistant's clients (get_assistant, `audiences`). The subject's id is an identifier, never a person's name or e-mail address: when the user names a person without an id, do not call this tool with a guess (an unknown id is answered as any signed-in user would be), ask for the Open WebUI user id or the Entra object id with the user's departments and groups.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "clientId": { "type": "string", "format": "uuid", "description": "The client's id." },
+                "assistantId": { "type": "string", "format": "uuid", "description": "The assistant's id." },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["key", "owui-user", "entra-user"], "description": "Who asks." },
+                    "id": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The key's id, the Open WebUI sub or the Entra oid." },
+                    "departments": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 200, "description": "An Entra user's departments, by id." },
+                    "groups": { "type": "array", "items": { "type": "string" }, "maxItems": 200, "description": "An Entra user's groups." },
+                    "permissions": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "An Entra user's token scopes; the delegated ones when left out." }
+                  },
+                  "required": ["kind", "id"],
+                  "additionalProperties": false
+                },
+                "action": {
+                  "type": "string", "enum": ["ListModels", "Chat", "Search", "ReadDocument", "McpCall", "ToolCall", "Feedback"],
+                  "description": "What to explain; Chat when left out."
+                }
+              },
+              "required": ["clientId", "assistantId", "subject"],
+              "additionalProperties": false
+            }
+            """,
+            ExplainAccessAsync),
     ];
 
     [AdminTool(AdminPolicies.Read, "GetOverview")]
@@ -120,6 +270,33 @@ public sealed partial class AdminToolRegistry
     }
 
     /// <summary>
+    /// What an attention kind is about, for the model (the page's own sentence is in the admin UI's labels): without it a real
+    /// model read <c>source_failing</c>'s <c>failed: 3</c> as three failed documents. An unknown kind gets a neutral sentence.
+    /// </summary>
+    internal static string AttentionMeaning(string kind) => kind switch
+    {
+        AttentionKinds.DeletionWaiting => "A run waits for a decision on the deletions it proposes (details.proposed documents); decide on the run's page.",
+        AttentionKinds.EvaluationWorse => "The knowledge base's retrieval evaluation is details.points points worse than the run before it (recall details.recall, before details.before).",
+        AttentionKinds.RecallBelowMedian => "The knowledge base's nightly recall (details.recall) is details.points points below its 28-day median (details.median).",
+        AttentionKinds.PersonalDataPublic => "details.documents documents of this public knowledge base are flagged as holding personal data and wait for a review.",
+        AttentionKinds.RunDegraded => "The source's latest run (details.runId) finished with remarks; get_run says which.",
+        AttentionKinds.SourceFailing => "The source's last details.failed runs in a row all failed (runs, not documents); details.runId is the latest and get_run says why.",
+        AttentionKinds.SourceIncomplete => "The website source's last details.runs crawls did not reach the whole site, so nothing is removed until a complete one.",
+        AttentionKinds.FeedbackImportFailing => "The feedback import from this client failed details.failed times in a row.",
+        AttentionKinds.SyncFailing => "The organisation sync or the model sync from the gateway fails (details.failures times in a row).",
+        AttentionKinds.GatewayKey => "The object's gateway key (details.keyName) cannot be used for what the object does (details.reason, details.model).",
+        AttentionKinds.PlatformModel => "A platform setting names a model (details.model) that can no longer be served within the platform's residency ceiling.",
+        AttentionKinds.TemplateUnsupported => "A pipeline's published template version has a stage version that no running worker supports.",
+        AttentionKinds.AssistantTestsWorse => "The assistant's test run has fewer questions answered as expected (details.asExpected of details.questions) than the version before (details.before).",
+        AttentionKinds.AnswersBelowMedian => "The assistant's nightly answer quality (details.metric, now details.value) is details.points points below its 28-day median.",
+        AttentionKinds.DocumentDownvoted => "A document (details.documentTitle) was cited in details.downvotes downvoted answers in the last details.days days.",
+        AttentionKinds.AssistantUnused => "The published assistant has had no message for details.days days (last used details.lastUsed).",
+        AttentionKinds.BackupStatusStale or AttentionKinds.BackupStanza or AttentionKinds.BackupWalBehind or AttentionKinds.BackupOld =>
+            "The database backups need an operator's attention; the kind says what (the status cannot be read or is stale, the stanza, the WAL archive is behind, the last backup is old).",
+        _ => "An item of Home's Needs attention list.",
+    };
+
+    /// <summary>
     /// Where an attention item is dealt with in the admin UI, as <c>attentionLink</c> in
     /// <c>src/admin-ui/src/components/overview/attention.ts</c>; null where no page is (a worker update, the backups).
     /// </summary>
@@ -155,14 +332,29 @@ public sealed record OverviewContent(
     bool HasCollections, bool NeedsEmbeddingProfile, AdminToolRows<OverviewAttention> Attention, AdminToolRows<OverviewSetup> Setup, AdminToolRows<OverviewLive> Live,
     OverviewHealthContent Health, IReadOnlyList<SecretExpiry> SecretExpiry, IReadOnlyList<DeploymentNotice> DeploymentNotices);
 
-/// <summary>A <i>Needs attention</i> item: its object (<see cref="Id"/>, <see cref="Name"/>, <see cref="Route"/>, <see cref="ObjectType"/>) and the item's fields.</summary>
-public sealed record OverviewAttention(Guid? Id, string Name, string? Route, string Kind, string ObjectType, Guid? DepartmentId, DateTimeOffset? Since,
+/// <summary>
+/// A <i>Needs attention</i> item: its object (<see cref="Id"/>, <see cref="Name"/>, <see cref="Route"/>, <see cref="ObjectType"/>), the
+/// item's fields, <see cref="Meaning"/>, what its kind is about in a sentence (the page says it with a label of its own), and
+/// <see cref="ObjectRoute"/>, the object's own page where <see cref="Route"/> is another one (a failing source's is its run): a real
+/// model that had only the id built the path itself and mistyped the id.
+/// </summary>
+public sealed record OverviewAttention(Guid? Id, string Name, string? Route, string? ObjectRoute, string Kind, string Meaning, string ObjectType, Guid? DepartmentId,
+    DateTimeOffset? Since,
     IReadOnlyDictionary<string, string> Details)
 {
     public static OverviewAttention Of(AttentionItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new(item.ObjectId, item.ObjectName, AdminToolRegistry.AttentionRoute(item), item.Kind, item.ObjectType, item.DepartmentId, item.Since, item.Details);
+        var route = AdminToolRegistry.AttentionRoute(item);
+        var own = item.ObjectId is not { } id ? null : item.ObjectType switch
+        {
+            AttentionObjects.Assistant => AdminRoutes.Assistant(id),
+            AttentionObjects.Collection => AdminRoutes.Collection(id),
+            AttentionObjects.Source => AdminRoutes.Source(id),
+            _ => null,
+        };
+        return new(item.ObjectId, item.ObjectName, route, string.Equals(own, route, StringComparison.Ordinal) ? null : own, item.Kind,
+            AdminToolRegistry.AttentionMeaning(item.Kind), item.ObjectType, item.DepartmentId, item.Since, item.Details);
     }
 }
 

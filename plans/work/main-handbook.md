@@ -123,6 +123,15 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **A force push is stopped here, on the session's own branch too** (2026-11-23, after a rebase onto a release):
   bring a pushed branch up to date with `gh pr update-branch <n>` (a plain merge; the squash-merge makes it the same),
   and rebase only what is not pushed yet.
+- **Merge `main` into a branch and run its tests before approving it, when `main` has moved since its checks ran**
+  (2026-12-01): a green pull request whose tests assumed the registry's three tools would have turned `main` red
+  after another batch landed. A push dismisses the approval, so update first, then approve, then merge at once.
+- **Run a class the way CI does before calling it green**: `Kalla.AdminApi.Tests` shares a database per shard
+  (`scripts/ci/backend-tests.sh`), so a class that passes alone can read another class's rows. A test that signs in
+  as a platform admin sees every department's data.
+- **A stack of dependent branches is cheapest to land bottom-up with one fresh branch per item** (`git checkout -b
+  <new> origin/main`, `git cherry-pick <the item's own commit>`), not by merging `main` into a branch that carries
+  old copies of its bases (eleven conflicts for A-57; none after the cherry-pick).
 - **A stream-b item that adds a table goes on a `main-session/` branch** (#1018, #1022, #1023): its grants in
   `deploy/postgres/app-roles.sql` make the required `deploy-checks` ask for a regenerated
   `deploy/portainer/compose.portainer.yaml` (`sh deploy/portainer/build-stack.sh current`, then `--check`) in the
@@ -132,6 +141,12 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   adds more. Open the second after the first is merged. If it is open already: merge `main` into it, and when `main`
   is the same tree as the base branch it was built on (`git diff <base tip> origin/main` prints nothing),
   `git merge -s ours origin/main` gives the right result. The push starts the checks again.
+- **The user's word can be asked for with the question tool** (2026-12-02): a question that names the pull requests
+  ("Approve #1243 and #1244") and is answered counts as the direct word for those; pull requests opened afterwards
+  need a new one. Say in the question what each is and that it is green.
+- **Run the full accessibility spec locally before approving a pull request that changes the shell or a shared
+  component** (2026-12-02): `e2e.yml` does not run on pull requests, and a full run on a fresh volume found a fault
+  that had been on `main` for a day (#1244). Don't edit the tree a browser run is reading from while it runs.
 - **`scripts/check-ownership.py <branch>` reads the changed paths from standard input** (`verify.yml` pipes
   `git diff --name-only` into it): run bare it waits for ever, or reports "0 changed paths" on an empty input.
 
@@ -234,12 +249,39 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 
 ### Browser checks and this harness
 
+- **Tuning a model-facing text needs the wire, not the events** (2026-12-01): the assistant's stream shows which
+  tools ran, never their arguments or results. A small recording proxy in the scratchpad between `kalla-admin` and the
+  gateway (`Gateway__BaseUrl=http://127.0.0.1:<port>` in the environment of `aspire start`; it forwards and writes each
+  chat request and response to a scratchpad file) showed what every fix came from. Nothing of it goes in the repo or
+  a log. Check every link of an answer against the `route` values of that turn's tool results by script: one wrong
+  character in an id is not seen by eye.
+- **A stack on a copy of the development data starts the worker's scheduled syncs**, which crawl the real sites:
+  stop the worker first (`aspire resource worker stop --apphost …`). A restart of the stack renames the Postgres
+  container: read its name again before `docker exec`.
+- **The browser tests' stack needs `ClamAv__Mode=off` here** when the signatures in `kalla-clamav-db` are older
+  than 7 days: the pilot journey then waits five minutes at *the first fetch finishes* and fails, and the
+  accessibility project, which depends on it, never starts. Don't `pkill -f playwright` from a command that also names
+  it: it ends the command's own shell (exit 144).
+- **`e2e`'s specs script some answers themselves** (`page.route` in `accessibility.spec.ts`): a change to a stream
+  contract or to the panel's breakpoints has to change them too, and no pull-request check says so.
+
 - **Drive a new page in a real browser before the pull request:** a Node script under the scratchpad that requires
   `tests/e2e/node_modules/playwright` with `ignoreHTTPSErrors: true`, reads `Parameters:dev-user-password` from the
   AppHost user secrets itself (never on a command line) and writes screenshots. It found a usability gap that 400
   unit tests didn't. The Playwright MCP browser rejects the dev certificate.
+- **Docker Desktop may not be running** (2026-12-01): `docker` then says it "could not be found in this WSL 2
+  distro". Start it from WSL (`cmd.exe /c start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"`) and wait
+  for `docker info`. An agent that reports "the database tests have not run" may only have met this.
+- **Nine sign-ins in a row trip the admin API's rate limit:** a script that signs in per viewport then gets 429s
+  (a page without its title, an empty list). Sign in once and resize, or wait a minute between runs.
+- **A route that does not exist yet can be answered by the script** (`page.route(...).fulfill`) to look at a panel
+  before its backend is built; nothing is stubbed in the repository. Say in the report which runs were scripted.
 - **Sign-in in a script:** click `locator('a,button').filter({ hasText: 'Sign in' }).last()` and wait for the
   Keycloak URL together with the click.
+- **A copy of the development data carries its unfinished runs** (2026-12-02): a worker started on it resumes every
+  run left in `running` and crawls the real sites. Before the worker runs on a copy: cancel those runs (`POST
+  /api/runs/{id}/cancel`) and pause the crawl sources (`POST /api/sources/{id}/pause` with the source's `version`
+  and a `reason`; without `version` it answers 400), and make the script stop when one of those calls is refused.
 - **A `cd` into another worktree can move the session there for good:** use absolute paths and `git -C <path>`.
 - **`rm` with a shell variable in the path is stopped by a safety check:** use literal paths, or `git rm`.
 - **The Edit tool refuses a file outside the working directory that was not read first.** A commit made in the same

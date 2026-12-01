@@ -1,4 +1,4 @@
-import type { DepartmentSource, Level, Role, SharingLevel, SourceType } from '@/api/types'
+import type { AdminAssistantEntityType, DepartmentSource, Level, Role, SharingLevel, SourceType } from '@/api/types'
 import { formatDecimal, formatNumber } from './format'
 
 /**
@@ -95,12 +95,19 @@ export const SHELL = {
   needAttention: ' need attention',
   theme: 'Theme',
   signOut: 'Sign out',
+  /** The user menu from the side menu's user card (B-112, as Fors #129): its name, and what the card adds for a screen reader. */
+  accountMenu: 'Your account',
+  accountMenuHint: ', account menu',
+  /** Under the name on the user card, for a user without a Källa role. */
+  noRole: 'No role',
+  /** The user menu's Your access dialog: the same facts as Home's. */
+  accessDescription: 'What your sign-in gives you in Källa.',
   search: 'Search pages and settings',
   searchShortcut: 'Ctrl K',
   development: 'Development',
   production: 'Production',
   menu: 'Menu',
-  menuDescription: 'All pages, theme and your account.',
+  menuDescription: 'All pages and your account.',
   closeMenu: 'Close the menu',
   session: 'Session',
   sessionLeft: (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min left` : `${minutes} min left`),
@@ -1379,6 +1386,7 @@ export const PLATFORM = {
     pii: 'Personal data',
     worker: 'Processing',
     identity: 'Role groups',
+    'admin-assistant': 'Admin assistant',
   },
   columns: {
     name: 'Name',
@@ -2923,6 +2931,7 @@ export const SETTINGS_PAGE = {
     evaluation: 'The models and limits of test questions and their grading.',
     network: 'The ports and addresses the crawler may reach.',
     identity: 'Which sign-in groups give which role. A change applies at each user’s next sign-in.',
+    'admin-assistant': 'The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads and changes nothing.',
   } as Record<string, string>,
 } as const
 
@@ -3123,4 +3132,121 @@ export const DELETE = {
   assistantConsequence:
     'This cannot be undone. Its name is free for a new assistant at once, and an app that has chats or settings for that name keeps them for the new one. Its conversations and statistics stay for their own time.',
   assistantDeleted: (name: string) => `The assistant ${name} has been deleted.`,
+} as const
+
+/**
+ * The admin assistant's panel (admin design §18.9): the top-bar button, the panel's header, the page context, the starter
+ * prompts, the composer and an answer's activity and caption. Its error sentences are in messages.ts.
+ */
+export const ADMIN_ASSISTANT = {
+  button: 'Assistant',
+  /** The shell's second skip link: opens the panel and puts focus in its input. */
+  skipLink: 'Open assistant',
+  title: 'Assistant',
+  /** The panel's accessible name, docked and as a drawer. */
+  region: 'Admin assistant',
+  paletteDescription: 'Ask about your knowledge bases, assistants, runs and costs.',
+  paletteKeywords: ['ask', 'chat', 'question', 'help'],
+  scope: 'Scope',
+  /**
+   * *Acting as Anna Andersson (editor, DoIT).* `roles` and `departments` as they read in the sentence; past three
+   * departments, the rest are counted (a platform administrator may have many).
+   */
+  scopeText: (name: string, roles: string[], departments: string[]) => {
+    const named = departments.length > 3 ? [...departments.slice(0, 3), `${formatNumber(departments.length - 3)} more`] : departments
+    const scope = [...roles, ...named].join(', ')
+    return `Acting as ${name}${scope ? ` (${scope})` : ''}. Can read what you can read. Cannot change anything.`
+  },
+  newChat: 'New chat',
+  close: 'Close the assistant',
+  resize: 'Resize the assistant panel',
+  transcript: 'Conversation',
+  tightened: 'On-prem only for the rest of this chat (sensitive content)',
+  empty: 'Ask about your knowledge bases, assistants, runs and costs.',
+  startersLabel: 'Suggested questions',
+  starters: {
+    attention: 'What needs attention today?',
+    reviewInstructions: 'Review these instructions for clarity',
+    failsToAnswer: 'What does this assistant fail to answer?',
+    failedDocuments: 'Why did the last sync have failed documents?',
+    pausedSources: 'Which sources are paused or failing?',
+    costs: 'Show our department’s costs this month',
+    whoCanUse: 'Who can use this assistant, and why might someone be refused?',
+  },
+  /** The page-context chip: what the next question is sent with. */
+  contextPage: (title: string) => `Context: ${title}`,
+  contextObject: (name: string, type: string) => `Context: ${name} (${type})`,
+  /** The object's name is not loaded (yet). */
+  contextUnnamed: (type: string) => `Context: this ${type}`,
+  contextThisPage: 'Context: this page',
+  contextTypes: { assistant: 'assistant', collection: 'knowledge base', source: 'source', run: 'run' } as Record<AdminAssistantEntityType, string>,
+  removeContext: 'Remove the context',
+  input: 'Ask the assistant',
+  placeholder: 'Ask a question',
+  inputHint: 'Enter sends the question; Shift and Enter start a new line.',
+  charactersLeft: (n: string) => `${n} characters left`,
+  send: 'Send',
+  stop: 'Stop',
+  yourQuestion: 'Your question',
+  answer: 'Answer',
+  /** The activity line before the first status arrives. */
+  working: 'Working on it…',
+  checked: (n: number) => (n === 1 ? 'Checked 1 item' : `Checked ${formatNumber(n)} items`),
+  stopped: 'Stopped before the answer was finished.',
+  askAgain: 'Ask again',
+  answerReady: 'The answer is ready.',
+  /** Where an answer ran (§18.9: *EU* or *On-prem*); an unknown one is shown as written. */
+  residency: { Eu: 'EU', OnPrem: 'On-prem' } as Record<string, string>,
+  /**
+   * The caption's first line, as the test panel's (`ASSISTANT.gateway`) with the tokens in place of the time; the cost
+   * goes on a second line in the test panel's words (`ASSISTANT.testCost`).
+   */
+  caption: (model: string, residency: string, tokens: string) => `${model} · ${residency} · ${tokens} tokens`,
+} as const
+
+/**
+ * The Settings page's *Admin assistant* section (admin design §18.6, §18.9): the model, the ceiling, the gateway key and the
+ * limits per question. The off line and the sentence beside the ceiling are §18.9's, word for word. The ceilings' names are
+ * `ADMIN_ASSISTANT.residency`.
+ */
+export const ADMIN_ASSISTANT_SETTINGS = {
+  off: 'The assistant is off until a model and a ceiling are chosen.',
+  modelGroup: 'Model and ceiling',
+  modelGroupHint: 'Both are needed to switch the assistant on.',
+  model: 'Model',
+  modelHint: 'Models that can use tools. One the gateway key may not use cannot be chosen.',
+  /** A model of the mirror without a residency within the chosen ceiling. */
+  notAtCeiling: (ceiling: string) => `Not offered at ${ceiling}`,
+  ceiling: 'Ceiling',
+  ceilingNote: 'The assistant sends names, crawled text and usage figures to this model. Choose EU only when your data protection assessment covers it.',
+  ceilingHelp: {
+    Eu: 'Models in data centres in the EU.',
+    OnPrem: 'Models on the municipality’s own servers. Needs an on-prem model that can use tools.',
+  } as Record<string, string>,
+  switchOff: 'Switch off',
+  switchOffHint: 'Clears the model and the ceiling. Save to switch the assistant off.',
+  keyGroup: 'AI gateway key',
+  keyGroupHint: 'Without a key the calls run as the admin service’s own key. A key of its own gives the assistant a budget and a rate limit in the AI gateway.',
+  key: 'Key',
+  keyNone: 'None (the admin service’s own key)',
+  /** A key in the picker, with the department it is assigned to. */
+  keyOption: (name: string, department: string) => `${name} (${department})`,
+  noKeys: 'No department has an AI gateway key for this platform yet.',
+  limitsGroup: 'Limits per question',
+  limitsGroupHint: 'When one is reached, the assistant answers with what it has found so far.',
+  maxToolCalls: 'Tool calls',
+  maxToolCallsUnit: 'calls',
+  maxToolCallsHint: 'Default 8, at most 20.',
+  maxSeconds: 'Time until the answer starts',
+  maxSecondsUnit: 'seconds',
+  maxSecondsHint: 'Default 60, at most 120.',
+  maxCostUsd: 'Estimated model cost',
+  maxCostUsdUnit: 'USD',
+  maxCostUsdHint: 'Default 0.05, at most 0.25.',
+  /** A limit outside its range (V30), as the server checks it. */
+  wholeNumber: (max: number) => `Enter a whole number from 1 to ${max}.`,
+  costRange: 'Enter an amount from 0 to 0.25.',
+  /** The save bar's consequence (admin §5.12 rule 7). */
+  switchesOn: 'The Assistant button appears in the top bar',
+  switchesOff: 'The assistant switches off for everyone',
 } as const
