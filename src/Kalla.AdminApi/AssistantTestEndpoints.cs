@@ -10,6 +10,7 @@ using Kalla.Domain;
 using Kalla.Domain.Access;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Retrieval;
+using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Access;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Persistence;
@@ -107,7 +108,9 @@ public sealed partial class AdminTestPanel(
         // hold another department's link (a copy, or a share withdrawn since); the panel, the test runs and the nightly answer
         // run must not search it.
         var linkable = await CollectionSharing.LinkableAsync(db, assistant.DepartmentId, version.LinkedCollectionIds(), ct);
-        var (view, client, notPublished) = View(current, assistant, version, linkable, audience, request.History.Count > 0);
+        // The same for skills (V12): only those the department may use reach the panel's prompt, at their served versions.
+        var usableSkills = await SkillRules.UsableAsync(db, assistant.DepartmentId, [.. version.Skills.Select(l => l.SkillId)], ct);
+        var (view, client, notPublished) = View(current, assistant, version, linkable, usableSkills, audience, request.History.Count > 0);
         var who = new RagPrincipal(SubjectKind.EntraUser, actor, null, null, client, CredentialKind.AccessToken, null,
             new HashSet<string>(StringComparer.Ordinal), new MembershipFacts(new HashSet<Guid>(), new HashSet<string>(StringComparer.Ordinal), true), view.Version);
 
@@ -175,7 +178,12 @@ public sealed partial class AdminTestPanel(
                 new TestGateway(version.GatewayModel, ResidencyCeiling.ToHeader(plan.Ceiling), latencyMs, answer?.PromptTokens, answer?.CompletionTokens,
                     plan.Fixed is null ? plan.MaxTokens : null, plan.Fixed is null ? plan.MaxTokensSource : null, answer?.FinishReason,
                     records.Sum(r => r.CostUsd + r.EstimatedCostUsd), records.Any(r => r.Estimated)),
-                Stopwatch.GetElapsedTime(started).TotalMilliseconds, GeneralKnowledgeLevels.ToValue(plan.Settings.GeneralKnowledge));
+                Stopwatch.GetElapsedTime(started).TotalMilliseconds, GeneralKnowledgeLevels.ToValue(plan.Settings.GeneralKnowledge))
+            {
+                // Tools design §3.9, admin design §4.9: the skills the prompt included and whether the version uses tools.
+                Skills = [.. plan.Skills.Select(k => new TestSkill(k.SkillId, k.Name, k.Version, k.EstimatedTokens))],
+                UsesTools = AssistantSkills.UsesTools(view.Assistants[id].Published, view.ToolCatalog),
+            };
         }
         catch (ChatException ex) when (ex.Unavailable)
         {
@@ -331,7 +339,7 @@ public sealed partial class AdminTestPanel(
     /// links in <paramref name="linkable"/> are kept (V11's own and shared collections of the assistant's department).
     /// </summary>
     private static (PolicySnapshot View, ClientEntry Client, HashSet<Guid> NotPublished) View(PolicySnapshot current, Domain.Entities.Assistant assistant,
-        Domain.Entities.AssistantVersion version, HashSet<Guid> linkable, IReadOnlyList<Guid?> audience, bool withHistory)
+        Domain.Entities.AssistantVersion version, HashSet<Guid> linkable, HashSet<Guid> usableSkills, IReadOnlyList<Guid?> audience, bool withHistory)
     {
         var links = version.CollectionLinks.Where(l => linkable.Contains(l.CollectionId)).ToList();
         var entry = current.Assistants.TryGetValue(assistant.Id, out var known)
@@ -343,7 +351,10 @@ public sealed partial class AdminTestPanel(
             State = Domain.Entities.AssistantStates.Active,
             GatewayKeyId = assistant.GatewayKeyId, // the key as saved now, as the test runs (B-42)
             Published = new PublishedVersionEntry(version.Id, version.Number, version.GatewayModel!, links, version.SystemPrompt, version.QuerySteps,
-                version.NotFound, version.PublishedAt),
+                version.NotFound, version.PublishedAt)
+            {
+                Skills = [.. version.Skills.Where(l => usableSkills.Contains(l.SkillId)).Select(l => new AssistantSkillLink(l.SkillId, l.ExcludedToolIds))],
+            },
         };
         var collections = current.Collections.ToDictionary();
         var notPublished = new HashSet<Guid>();
@@ -476,4 +487,14 @@ public sealed record TestGateway(string Model, string Residency, double? Latency
 /// <summary>The panel's answer (admin design §4.9); <see cref="GeneralKnowledge"/> is the level the turn ran at (the stricter of the asked and the version's).</summary>
 public sealed record AssistantTestResult(
     AssistantTestTarget Target, int VersionNumber, TestRetrieval Retrieval, TestCondense Condense, TestAnswer Answer, TestGateway Gateway, double DurationMs,
-    string GeneralKnowledge);
+    string GeneralKnowledge)
+{
+    /// <summary>The skills the prompt included in link order, at their served versions (tools design §3.9); empty: none.</summary>
+    public IReadOnlyList<TestSkill> Skills { get; init; } = [];
+
+    /// <summary>Whether the tested version uses tools (admin design §4.5, §4.9); the agent loop runs it from B-94.</summary>
+    public bool UsesTools { get; init; }
+}
+
+/// <summary>A skill the panel's prompt included: the skill, its name, the served version's label and the body's estimated tokens.</summary>
+public sealed record TestSkill(Guid Id, string Name, string? Version, int EstimatedTokens);

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
+using Kalla.Domain.Tools;
 
 namespace Kalla.AdminApi;
 
@@ -137,10 +138,14 @@ public static class AssistantEndpoints
                     var existing = await admin.Db.Collections.AsNoTracking().Where(c => CollectionLink.Ids(sourceLinks).Contains(c.Id) && c.DeletedAt == null)
                         .Select(c => c.Id).ToListAsync(attempt);
                     var links = sourceLinks.Where(l => linkable.Contains(l.CollectionId) || !existing.Contains(l.CollectionId)).ToList();
+                    // The same for skills (V12): only those the target department may use (its own, shared with it, platform skills).
+                    var sourceSkills = from?.Skills ?? [];
+                    var usable = await SkillRules.UsableAsync(admin.Db, request.DepartmentId, [.. sourceSkills.Select(l => l.SkillId)], attempt);
+                    var skills = sourceSkills.Where(l => usable.Contains(l.SkillId)).ToList();
                     var draft = new AssistantVersion
                     {
                         AssistantId = copy.Id, Number = 1, GatewayModel = from?.GatewayModel, SystemPrompt = from?.SystemPrompt ?? "", QuerySteps = from?.QuerySteps ?? "{}",
-                        NotFound = from?.NotFound ?? "{}", CollectionLinks = links,
+                        NotFound = from?.NotFound ?? "{}", CollectionLinks = links, Skills = skills,
                         CreatedBy = admin.Actor, CreatedAt = admin.Now, UpdatedAt = admin.Now, UpdatedBy = admin.Actor,
                     };
                     admin.Db.AssistantVersions.Add(draft);
@@ -166,7 +171,8 @@ public static class AssistantEndpoints
                     copy.DraftVersionId = draft.Id;
                     var origin = from is null ? $"{source.Slug}" : $"{source.Slug} version {from.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
                     var left = new CopyLeftOut(sourceLinks.Count - links.Count,
-                        questions.Count(q => q.ExpectedDocumentId is { } document && holders.Any(h => h.Id == document) && !reachable.Contains(document)));
+                        questions.Count(q => q.ExpectedDocumentId is { } document && holders.Any(h => h.Id == document) && !reachable.Contains(document)),
+                        sourceSkills.Count - skills.Count);
                     return new AdminChange<(Assistant, AssistantVersion, CopyLeftOut)>((copy, draft, left), "copy", AuditEntityTypes.Assistant, copy.Id, null,
                         new { assistant = AssistantAudit.Of(copy), testQuestions = questions.Count, linksLeftOut = left.Links, expectedDocumentsCleared = left.ExpectedDocuments })
                     {
@@ -264,6 +270,7 @@ public static class AssistantEndpoints
                         {
                             AssistantId = id, Number = next + 1, GatewayModel = published?.GatewayModel, SystemPrompt = published?.SystemPrompt ?? "",
                             QuerySteps = published?.QuerySteps ?? "{}", NotFound = published?.NotFound ?? "{}", CollectionLinks = published?.CollectionLinks ?? [],
+                            Skills = published?.Skills ?? [],
                             CreatedBy = admin.Actor, CreatedAt = admin.Now,
                         };
                         admin.Db.AssistantVersions.Add(draft);
@@ -458,7 +465,8 @@ public static class AssistantEndpoints
                     var restored = new AssistantVersion
                     {
                         AssistantId = id, Number = next, State = AssistantVersionStates.Published, GatewayModel = source.GatewayModel, SystemPrompt = source.SystemPrompt,
-                        QuerySteps = source.QuerySteps, NotFound = source.NotFound, CollectionLinks = source.CollectionLinks, RestoredFromVersionId = source.Id,
+                        QuerySteps = source.QuerySteps, NotFound = source.NotFound, CollectionLinks = source.CollectionLinks, Skills = source.Skills,
+                        RestoredFromVersionId = source.Id,
                         CreatedAt = admin.Now, CreatedBy = admin.Actor, UpdatedAt = admin.Now, UpdatedBy = admin.Actor, PublishedAt = admin.Now, PublishedBy = admin.Actor,
                     };
 
@@ -602,7 +610,13 @@ public static class AssistantEndpoints
         var names = await admin.Db.Collections.IgnoreQueryFilters().AsNoTracking()
             .Where(c => ids.Contains(c.Id) && (departments.Contains(c.DepartmentId) || shared.Contains(c.Id)))
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
-        return AssistantVersionDiff.Of(from, to, toDraft, names);
+        // A skill named only when the caller's departments may use it (V12) or it is a platform skill; else by its id.
+        var skillIds = from.Skills.Concat(to.Skills).Select(l => l.SkillId).Distinct().ToList();
+        var sharedSkills = admin.Db.SkillShares.Where(s => departments.Contains(s.DepartmentId)).Select(s => s.SkillId);
+        var skillNames = await admin.Db.Skills.AsNoTracking()
+            .Where(s => skillIds.Contains(s.Id) && (s.DepartmentId == null || departments.Contains(s.DepartmentId.Value) || sharedSkills.Contains(s.Id)))
+            .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return AssistantVersionDiff.Of(from, to, toDraft, names, skillNames);
     }
 
     /// <summary>
@@ -822,7 +836,7 @@ public static class AssistantEndpoints
     internal static async Task<AssistantDto> DetailAsync(AdminContext admin, Assistant a, CancellationToken ct)
     {
         var versions = await admin.Db.AssistantVersions.AsNoTracking().Where(v => v.Id == a.PublishedVersionId || v.Id == a.DraftVersionId)
-            .Select(v => new { v.Id, v.Number, v.UpdatedAt, v.Version, v.QuerySteps }).ToListAsync(ct);
+            .Select(v => new { v.Id, v.Number, v.UpdatedAt, v.Version, v.QuerySteps, v.Skills }).ToListAsync(ct);
         var published = versions.SingleOrDefault(v => v.Id == a.PublishedVersionId);
         var draft = versions.SingleOrDefault(v => v.Id == a.DraftVersionId);
         var audiences = await admin.Db.AssistantAudiences.AsNoTracking().Where(x => x.AssistantId == a.Id && x.Kind == AssistantAudienceKinds.Client)
@@ -831,7 +845,8 @@ public static class AssistantEndpoints
             a.RetentionDays, a.State, published?.Number,
             draft is null ? null : new DraftInfo(draft.Number, draft.UpdatedAt, published is not null && draft.Number < published.Number, draft.Version.ToString(CultureInfo.InvariantCulture)),
             audiences, a.UpdatedAt, a.UpdatedBy, a.Version.ToString(CultureInfo.InvariantCulture), published is null ? null : GeneralKnowledgeOf(published.QuerySteps),
-            await RerankersAsync(admin, ct), await AnswerCeilingAsync(admin, ct), a.GatewayKeyId);
+            await RerankersAsync(admin, ct), await AnswerCeilingAsync(admin, ct), a.GatewayKeyId,
+            published is not null && await SkillRules.UsesToolsAsync(admin, published.Skills, ct)); // derived, never written (admin design §4.5)
     }
 
     /// <summary>The platform answer ceiling <c>Settings.Chat.MaxAnswerTokens</c> (chat §6.3), null when unset: the Draft tab shows it when lower.</summary>
@@ -969,6 +984,9 @@ public static class AssistantRules
             problems.Add(new(AdminErrorCodes.AssistantBelowCollection,
                 new Dictionary<string, string> { ["collection"] = above[0].Name, ["level"] = above[0].Classification }, [.. above.Select(c => c.Name)]));
         }
+
+        // V4, V12 and V34's skill part, with the tool rules each served version brings (tools design §3.5, §3.9; B-87's SkillRules).
+        problems.AddRange(await SkillRules.LinkProblemsAsync(admin, assistant, version, publishing, ct));
 
         problems.AddRange(await AudienceRulesAsync(admin, assistant, audience, ct));
         var model = await admin.Db.GatewayModels.AsNoTracking().SingleOrDefaultAsync(m => m.Name == version.GatewayModel, ct);
@@ -1166,17 +1184,18 @@ public sealed record DraftInfo(int Number, DateTimeOffset UpdatedAt, bool BaseCh
 public sealed record AssistantDto(
     Guid Id, string Slug, string Name, string? Description, string? ContactName, string? ContactEmail, Guid DepartmentId, Guid? OwnerTeamId, string Classification,
     string HistoryMode, int RetentionDays, string State, int? PublishedVersion, DraftInfo? Draft, IReadOnlyList<Guid> AudienceClientIds, DateTimeOffset UpdatedAt,
-    string? UpdatedBy, string Version, string? GeneralKnowledge, IReadOnlyList<string> Rerankers, int? MaxAnswerTokens = null, Guid? GatewayKeyId = null);
+    string? UpdatedBy, string Version, string? GeneralKnowledge, IReadOnlyList<string> Rerankers, int? MaxAnswerTokens = null, Guid? GatewayKeyId = null,
+    bool UsesTools = false);
 
 public sealed record DraftDto(int Number, string? GatewayModel, string SystemPrompt, JsonElement QuerySteps, JsonElement NotFound, IReadOnlyList<CollectionLink> CollectionLinks,
-    IReadOnlyList<object> Warnings, DateTimeOffset UpdatedAt, string Version)
+    IReadOnlyList<SkillLink> Skills, IReadOnlyList<object> Warnings, DateTimeOffset UpdatedAt, string Version)
 {
     public static DraftDto Of(AssistantVersion v, IReadOnlyList<RuleProblem> warnings)
     {
         ArgumentNullException.ThrowIfNull(v);
         using var steps = JsonDocument.Parse(v.QuerySteps);
         using var notFound = JsonDocument.Parse(v.NotFound);
-        return new(v.Number, v.GatewayModel, v.SystemPrompt, steps.RootElement.Clone(), notFound.RootElement.Clone(), v.CollectionLinks,
+        return new(v.Number, v.GatewayModel, v.SystemPrompt, steps.RootElement.Clone(), notFound.RootElement.Clone(), v.CollectionLinks, v.Skills,
             [.. warnings.Select(w => (object)new { code = w.Code.Code, @params = w.Params, affected = w.Affected })], v.UpdatedAt, v.Version.ToString(CultureInfo.InvariantCulture));
     }
 }
@@ -1190,9 +1209,10 @@ public sealed record AssistantAudit(
 }
 
 public sealed record DraftAudit(
-    Guid Id, int Number, string State, string? GatewayModel, string SystemPrompt, string QuerySteps, string NotFound, IReadOnlyList<CollectionLink> CollectionLinks)
+    Guid Id, int Number, string State, string? GatewayModel, string SystemPrompt, string QuerySteps, string NotFound, IReadOnlyList<CollectionLink> CollectionLinks,
+    IReadOnlyList<SkillLink> Skills)
 {
-    public static DraftAudit Of(AssistantVersion v) => new(v.Id, v.Number, v.State, v.GatewayModel, v.SystemPrompt, v.QuerySteps, v.NotFound, v.CollectionLinks);
+    public static DraftAudit Of(AssistantVersion v) => new(v.Id, v.Number, v.State, v.GatewayModel, v.SystemPrompt, v.QuerySteps, v.NotFound, v.CollectionLinks, v.Skills);
 }
 
 public record AssistantFields : AdminRequest, IValidatableObject
@@ -1276,8 +1296,11 @@ public sealed record AssistantCopyDto(AssistantDto Assistant, IReadOnlyList<obje
         new(assistant, [.. warnings.Select(w => (object)new { code = w.Code.Code, @params = w.Params, affected = w.Affected })], leftOut);
 }
 
-/// <summary>What a copy into another department left out; counts only, no names of another department's objects.</summary>
-public sealed record CopyLeftOut(int Links, int ExpectedDocuments);
+/// <summary>
+/// What a copy into another department left out; counts only, no names of another department's objects: knowledge bases,
+/// expected documents, and skills the target department may not use (V12).
+/// </summary>
+public sealed record CopyLeftOut(int Links, int ExpectedDocuments, int Skills = 0);
 
 public sealed record AssistantUpdateRequest : AssistantFields
 {
@@ -1306,6 +1329,13 @@ public sealed record DraftRequest : AdminRequest
     [MaxLength(AssistantVersion.MaxCollections)]
     public IReadOnlyList<CollectionLinkRequest> CollectionLinks { get; init; } = [];
 
+    /// <summary>
+    /// The linked skills in link order with their excluded tools (<c>[{ skillId, excludedToolIds[] }]</c>, tools design §5.1 layer
+    /// 3; V4, V12 as warnings); always each skill's served version. Absent (null): the draft's links stay as they are.
+    /// </summary>
+    [MaxLength(AssistantVersion.MaxSkills)]
+    public IReadOnlyList<SkillLinkRequest>? Skills { get; init; }
+
     /// <summary>The draft's <c>version</c>; required once a draft exists (none for the first edit after a publish).</summary>
     public string? Version { get; init; }
 
@@ -1319,7 +1349,23 @@ public sealed record DraftRequest : AdminRequest
         // One link per collection (the first wins); topics trimmed and de-duplicated in order. Their format is V11's, a warning here.
         draft.CollectionLinks = [.. CollectionLinks.Where(l => l is not null).DistinctBy(l => l.CollectionId).Select(l => new CollectionLink(l.CollectionId,
             [.. (l.Tags ?? []).Where(t => t is not null).Select(t => t.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal)]))];
+        // One link per skill (the first wins), its excluded tools de-duplicated in order.
+        if (Skills is not null)
+        {
+            draft.Skills = [.. Skills.Where(l => l is not null).DistinctBy(l => l.SkillId)
+                .Select(l => new SkillLink(l.SkillId, [.. (l.ExcludedToolIds ?? []).Distinct()]))];
+        }
     }
+}
+
+/// <summary>One skill link of a draft: the skill and the tools of its served version the assistant does not use.</summary>
+public sealed record SkillLinkRequest : AdminRequest
+{
+    [Required]
+    public Guid SkillId { get; init; }
+
+    [MaxLength(SkillPackage.MaxToolLinks)]
+    public IReadOnlyList<Guid>? ExcludedToolIds { get; init; }
 }
 
 /// <summary>One collection link of a draft.</summary>
@@ -1378,15 +1424,15 @@ public sealed record VersionSummary(int Number, string State, DateTimeOffset Cre
 
 /// <summary>One version's settings (the draft's fields, admin design §4.5) with its state and history.</summary>
 public sealed record VersionDto(
-    int Number, string State, string? GatewayModel, string SystemPrompt, JsonElement QuerySteps, JsonElement NotFound, IReadOnlyList<CollectionLink> CollectionLinks, int? RestoredFrom,
-    DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? PublishedAt, string? PublishedBy)
+    int Number, string State, string? GatewayModel, string SystemPrompt, JsonElement QuerySteps, JsonElement NotFound, IReadOnlyList<CollectionLink> CollectionLinks,
+    IReadOnlyList<SkillLink> Skills, int? RestoredFrom, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? PublishedAt, string? PublishedBy)
 {
     public static VersionDto Of(AssistantVersion v, int? restoredFrom)
     {
         ArgumentNullException.ThrowIfNull(v);
         using var steps = JsonDocument.Parse(v.QuerySteps);
         using var notFound = JsonDocument.Parse(v.NotFound);
-        return new(v.Number, v.State, v.GatewayModel, v.SystemPrompt, steps.RootElement.Clone(), notFound.RootElement.Clone(), v.CollectionLinks, restoredFrom, v.CreatedAt,
+        return new(v.Number, v.State, v.GatewayModel, v.SystemPrompt, steps.RootElement.Clone(), notFound.RootElement.Clone(), v.CollectionLinks, v.Skills, restoredFrom, v.CreatedAt,
             v.CreatedBy, v.PublishedAt, v.PublishedBy);
     }
 }
