@@ -1606,6 +1606,8 @@ export interface GatewayModel {
    * gateway could not be asked (every model stays choosable).
    */
   available?: boolean | null
+  /** Whether the gateway lists the model with tool support (`fors.features`): the admin assistant's picker offers only these. */
+  supportsTools?: boolean
   /** The model's limits in tokens (Decisions "Answer length from the model"); null when unknown, a platform admin enters them. */
   contextWindow?: number | null
   maxOutputTokens?: number | null
@@ -2065,4 +2067,34 @@ export interface AdminAssistantDoneEvent {
 export interface AdminAssistantErrorEvent {
   code: string
   message: string
+}
+
+/** The admin assistant's ceilings (admin design §18.6): never `External`, and no default. */
+export type AdminAssistantCeiling = 'Eu' | 'OnPrem'
+
+/** Per user message, within the hard caps of admin design §18.5 (V30). */
+export interface AdminAssistantLimits {
+  maxToolCalls: number
+  maxSeconds: number
+  maxCostUsd: number
+}
+
+/** `GET /api/settings/admin-assistant` (admin design §18.6): on when `model` and `ceiling` are both set. */
+export interface AdminAssistantSettings {
+  model?: string | null
+  ceiling?: AdminAssistantCeiling | null
+  /** Empty: the calls run as kalla-admin's credential key. */
+  gatewayKeyId?: string | null
+  limits: AdminAssistantLimits
+  enabled: boolean
+  version: string
+}
+
+/** `PUT /api/settings/admin-assistant`: an empty model or ceiling unsets it, which switches the assistant off. */
+export interface AdminAssistantSettingsRequest {
+  model: string
+  ceiling: AdminAssistantCeiling | ''
+  gatewayKeyId: string | null
+  limits: AdminAssistantLimits
+  version: string
 }

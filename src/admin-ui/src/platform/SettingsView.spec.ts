@@ -223,5 +223,6 @@ describe('Settings page (admin design §5.10)', () => {
     const entries = searchEntries(navGroups)
     expect(filterEntries(entries, 'website fetching').map((e) => e.to)).toContainEqual({ name: 'platform-settings', params: { section: 'crawl' } })
     expect(filterEntries(entries, 'data protection').map((e) => e.to)).toContainEqual({ name: 'platform-settings', params: { section: 'data-protection' } })
+    expect(filterEntries(entries, 'admin assistant').map((e) => e.to)).toContainEqual({ name: 'platform-settings', params: { section: 'admin-assistant' } })
   })
 })

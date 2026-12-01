@@ -1386,6 +1386,7 @@ export const PLATFORM = {
     pii: 'Personal data',
     worker: 'Processing',
     identity: 'Role groups',
+    'admin-assistant': 'Admin assistant',
   },
   columns: {
     name: 'Name',
@@ -2930,6 +2931,7 @@ export const SETTINGS_PAGE = {
     evaluation: 'The models and limits of test questions and their grading.',
     network: 'The ports and addresses the crawler may reach.',
     identity: 'Which sign-in groups give which role. A change applies at each user’s next sign-in.',
+    'admin-assistant': 'The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads and changes nothing.',
   } as Record<string, string>,
 } as const
 
@@ -3198,4 +3200,51 @@ export const ADMIN_ASSISTANT = {
    * goes on a second line in the test panel's words (`ASSISTANT.testCost`).
    */
   caption: (model: string, residency: string, tokens: string) => `${model} · ${residency} · ${tokens} tokens`,
+} as const
+
+/**
+ * The Settings page's *Admin assistant* section (admin design §18.6, §18.9): the model, the ceiling, the gateway key and the
+ * limits per question. The off line and the sentence beside the ceiling are §18.9's, word for word. The ceilings' names are
+ * `ADMIN_ASSISTANT.residency`.
+ */
+export const ADMIN_ASSISTANT_SETTINGS = {
+  off: 'The assistant is off until a model and a ceiling are chosen.',
+  modelGroup: 'Model and ceiling',
+  modelGroupHint: 'Both are needed to switch the assistant on.',
+  model: 'Model',
+  modelHint: 'Models that can use tools. One the gateway key may not use cannot be chosen.',
+  /** A model of the mirror without a residency within the chosen ceiling. */
+  notAtCeiling: (ceiling: string) => `Not offered at ${ceiling}`,
+  ceiling: 'Ceiling',
+  ceilingNote: 'The assistant sends names, crawled text and usage figures to this model. Choose EU only when your data protection assessment covers it.',
+  ceilingHelp: {
+    Eu: 'Models in data centres in the EU.',
+    OnPrem: 'Models on the municipality’s own servers. Needs an on-prem model that can use tools.',
+  } as Record<string, string>,
+  switchOff: 'Switch off',
+  switchOffHint: 'Clears the model and the ceiling. Save to switch the assistant off.',
+  keyGroup: 'AI gateway key',
+  keyGroupHint: 'Without a key the calls run as the admin service’s own key. A key of its own gives the assistant a budget and a rate limit in the AI gateway.',
+  key: 'Key',
+  keyNone: 'None (the admin service’s own key)',
+  /** A key in the picker, with the department it is assigned to. */
+  keyOption: (name: string, department: string) => `${name} (${department})`,
+  noKeys: 'No department has an AI gateway key for this platform yet.',
+  limitsGroup: 'Limits per question',
+  limitsGroupHint: 'When one is reached, the assistant answers with what it has found so far.',
+  maxToolCalls: 'Tool calls',
+  maxToolCallsUnit: 'calls',
+  maxToolCallsHint: 'Default 8, at most 20.',
+  maxSeconds: 'Time until the answer starts',
+  maxSecondsUnit: 'seconds',
+  maxSecondsHint: 'Default 60, at most 120.',
+  maxCostUsd: 'Estimated model cost',
+  maxCostUsdUnit: 'USD',
+  maxCostUsdHint: 'Default 0.05, at most 0.25.',
+  /** A limit outside its range (V30), as the server checks it. */
+  wholeNumber: (max: number) => `Enter a whole number from 1 to ${max}.`,
+  costRange: 'Enter an amount from 0 to 0.25.',
+  /** The save bar's consequence (admin §5.12 rule 7). */
+  switchesOn: 'The Assistant button appears in the top bar',
+  switchesOff: 'The assistant switches off for everyone',
 } as const
