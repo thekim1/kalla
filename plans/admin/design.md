@@ -2668,42 +2668,49 @@ Under `/api/admin-assistant`, policy `Read`, behind the antiforgery check as eve
   browser sends ids, never the object's content.
 - The assistant text in `messages[]` comes from the browser and is the user's own: a user who edits it changes what
   the model is told for themselves only. No right depends on it.
+- An item of `messages[]` is `{ role, content }` with `role` `user` or `assistant`. `pageContext.route` is the path
+  without the query.
 
 **Events:**
 
 | Event | Payload | Shown as |
 |---|---|---|
-| `status` | `{ step, description, done }` | one activity line, updated in place |
-| `tool_read` | `{ callId, tool, summary, links[], routes[] }` | a disclosure with links to the objects read; `links[]` are admin routes. `routes[]` is every admin route the result gave the model (its `route` and `objectRoute` values, at most 500), for the link guard of §18.9 |
+| `status` | `{ step, description, done }`; `step` is a string: the step's header value (`admin-assistant-{n}`), or the call id for a tool call's line | one activity line, updated in place |
+| `tool_read` | `{ callId, tool, summary, links[], routes[] }` | a disclosure with links to the objects read. Sent only for a call that ran a query (outcome `ok` or `not_found`): a denied, invalid, repeated or over-limit call sends none; `links[]` are admin routes. `routes[]` is every admin route the result gave the model (its `route` and `objectRoute` values, at most 500), for the link guard of §18.9 |
 | `delta` | `{ text }` | appended to the answer |
-| `done` | `{ conversationId, turnId, outcome, model, residency, ceiling, inputTokens, outputTokens, costUsd, costEstimated }` | the end of the message and its caption |
+| `done` | `{ conversationId, turnId, outcome, model, residency, ceiling, inputTokens, outputTokens, costUsd, costEstimated }` | the end of the message and its caption. `outcome` is `answered`, `limited` (a limit ended the lookups and the final step answered) or `cancelled`; `costUsd` is null when the model has no price |
 | `error` | `{ code, message }` | an inline error |
 
 Error codes: `residency_not_met` (§18.7), `gateway_unavailable`, `budget_exceeded` (the key's budget, as chat), and
-`limit_reached` when even the final step cannot run. A closed connection cancels the turn.
+`limit_reached` when the final step writes nothing or the gateway answers `context_length_exceeded`. A closed
+connection cancels the turn. The stream's event and error codes are a contract file of their own,
+`contracts/admin/v1/admin-assistant-stream.json`; `error-codes.json` holds the HTTP codes (`admin_assistant_off`,
+`conversation_required`, `turn_in_progress`).
 
 **Rate:** 15 turns a minute per user (a constant, as the test panel's 20; rate policy `admin-assistant`), and one turn
-at a time per conversation (a second one is 409 `turn_in_progress`). Metric `rag.admin.assistant.turns{outcome}`.
+at a time per conversation (a second one is 409 `turn_in_progress`). The lock is in the process's memory, so it
+holds within one `kalla-admin` instance (B-113 moves it to the conversation's row, §18.11). Metric `rag.admin.assistant.turns{outcome}`.
 
 ### 18.3 The registry and its policy
 
 ```csharp
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class AdminToolAttribute(string policy) : Attribute
+public sealed class AdminToolAttribute(string policy, params string[] mirrors) : Attribute
 {
-    public string Policy { get; } = policy;      // an AdminPolicies name
+    public string Policy { get; } = policy;                  // an AdminPolicies name
+    public IReadOnlyList<string> Mirrors { get; } = mirrors; // the endpoint names of the routes the tool mirrors
 }
 
 public sealed record AdminToolResult(
     JsonElement Content,                         // what the model sees, before normalisation
-    Classification Level,                        // the highest level among the objects returned (§18.7)
+    string Level,                                // a Classification value: the highest among the objects returned (§18.7)
     IReadOnlyList<AdminToolLink> Links);         // { name, route } for the panel
 ```
 
 - **A tool** is a method in `AdminToolRegistry` with a name, an English description, a closed JSON Schema for its
   arguments (`additionalProperties: false`) and `[AdminTool]`. Arguments are validated against the schema before the
-  handler runs (B-84's validator); invalid arguments give the model the fixed result `invalid_arguments`.
-- **One function for listing and calling** (as tools §5.2 for the chat path): `AdminToolPolicy.Visible(user)` returns
+  handler runs (`Kalla.Pipelines.Json.SchemaValidator`, the library B-84 chose); invalid arguments give the model the fixed result `invalid_arguments`.
+- **One function for listing and calling** (as tools §5.2 for the chat path): `AdminToolPolicy.VisibleAsync(user)` returns
   the tools whose policy the user holds, by `IAuthorizationService` over `PermissionMatrix`, as the REST routes do.
   The loop sends exactly that list as `tools`, sorted by name ordinally. When the model calls a tool, the same
   function decides again before the handler runs.
@@ -2713,8 +2720,9 @@ public sealed record AdminToolResult(
   an id outside the caller's scope is `not_found`, as the route answers 404.
 - **Each tool has the policy of the route it mirrors, and calls that route's query.** The query of each mirrored
   route is a method that the route and the tool both call; where it is inside the route's lambda today, it moves out
-  in the pull request that adds the tool, with the route's tests unchanged. A test lists every tool with its route and
-  fails when the two policies differ, when a registered method has no `[AdminTool]`, and when a tool's name is not in
+  in the pull request that adds the tool, with the route's tests unchanged. A test reads the policy of every mirrored
+  route from the endpoint's own metadata, by the names in `mirrors`, and fails when a tool's policy differs from one
+  of them, when a registered method has no `[AdminTool]`, and when a tool's name is not in
   §18.4.
 
 ### 18.4 The tools
@@ -2723,17 +2731,20 @@ public sealed record AdminToolResult(
 |---|---|---|---|
 | `get_overview` | `GET /api/overview` | `Read` | Home: the *Needs attention* items in the caller's scope, the setup checklists not done, the live figures |
 | `list_assistants` | `GET /api/assistants` | `Read` | the assistants of the caller's departments, by name; `q` |
-| `get_assistant` | `GET /api/assistants/{id}` | `Read` | one assistant: its fields, versions with the instructions, links, audiences |
+| `get_assistant` | `GET /api/assistants/{id}`, `…/draft`, `…/versions/{n}`, `GET /api/clients` | `Read` | one assistant: its fields, versions with the instructions, links, audiences |
 | `list_collections` | `GET /api/collections` | `Read` | knowledge bases: `view` = `mine`, `shared` or `all`; `q` |
 | `get_collection` | `GET /api/collections/{id}` | `Read` | one knowledge base; for a department it is shared with, the shared summary only (§3.2) |
 | `list_sources` | `GET /api/collections/{id}/sources` | `Read` | a knowledge base's sources with their live document count and latest run |
-| `list_runs` | `GET /api/sources/{id}/runs` | `Read` | a source's runs, newest first |
-| `get_run` | `GET /api/runs/{id}` | `Read` | one run with its report |
+| `list_runs` | `GET /api/sources/{id}/runs`, `GET /api/sources/{id}`, `GET /api/collections/{id}` | `Read` | a source's runs, newest first |
+| `get_run` | `GET /api/runs/{id}`, `GET /api/sources/{id}`, `GET /api/collections/{id}` | `Read` | one run with its report |
 | `get_content_gaps` | `GET /api/assistants/{id}/gaps` | `Read` | an assistant's content-gap report for a period (§8.7) |
 | `get_object_costs` | `GET /api/assistants/{id}/costs`, `GET /api/collections/{id}/costs` | `Read` | one assistant's or one knowledge base's cost for a period (§8.6); `kind` picks the route |
 | `get_cost_report` | `GET /api/costs` | `Manage` | the cost report of the caller's departments (§8.6) |
 | `explain_access` | `POST /api/access/explain` | `Manage` | why an assistant is or isn't available to a client and a user or groups |
 
+- **A tool that mirrors several routes** reads what each returns and is under the policy of all of them (all `Read`
+  here): `get_assistant` adds the published version and the draft with their instructions and the audience clients'
+  names; the run tools add the names and routes of the run's source and knowledge base.
 - **Arguments** are the route's own: ids as the route takes them (a name is found with a list tool's `q` first),
   `from` and `to` for a period, `limit` (20 by default, 50 at most) and the route's paging value.
 - **Results** are the route's response cut to what a model needs: at most `limit` rows with the total, long text
@@ -2777,8 +2788,12 @@ normaliser. It has no prefetch, no skills, no citations and no stored conversati
 
   `Settings.AdminAssistant.Limits`; at most four calls in parallel in a step; a third identical call is not run; an
   unknown price fails closed; when a limit is reached the final step runs once with `tool_choice: none` (tools §6.5,
-  §6.6, §6.10). The token budget for history is the model's context less the frame, the tools and the answer: the
-  oldest messages are dropped first.
+  §6.6, §6.10). The token budget for history is the model's context less the frame, the tools, the answer and the
+  48,000 characters a turn's results may take: the oldest messages are dropped first. A model without a price makes
+  every turn `limited`: the loop goes straight to the final step, with no lookup.
+- **A step.** Every step asks for at most `min(2000, the model's limit)` output tokens, since a step that could have
+  called a tool can turn out to be the answer. Text of a step that then calls a tool is held back from the browser
+  and kept in the messages to the model; text already shown past 200 characters stays (tools §6.7).
 - **Injected text.** Tool results carry text an outsider can write: crawled titles, URLs, run errors, instructions
   another editor wrote. Every result goes through `ResultNormaliser` (tools §4.8): NFC, control characters removed,
   16,000 characters at most, reserved tags neutralised (event 5014, `SourceKind` `tool_result`), wrapped as
@@ -2799,10 +2814,13 @@ normaliser. It has no prefetch, no skills, no citations and no stored conversati
 | `model` | a `GatewayModels` name, or empty | a `chat` row with `SupportsTools`, servable at the chosen ceiling and listed by the gateway for the key (V32) |
 | `ceiling` | `Eu`, `OnPrem`, or empty | **no default**; never `External` |
 | `gatewayKeyId` | an assigned gateway key, or empty | empty: `kalla-admin`'s credential key. Set: the calls run as that key, so Fors holds a budget and a rate limit for the assistant alone. The key reaches the model at the ceiling, as V39 asks of an assistant's key |
-| `limits` | `{ maxToolCalls, maxSeconds, maxCostUsd }` | within §18.5's hard caps (V30) |
+| `limits` | `{ maxToolCalls, maxSeconds, maxCostUsd }` | within §18.5's hard caps (V30; a value outside is `invalid_value` on its field, as in every settings section) |
 
 - **The assistant is on when `model` and `ceiling` are both set.** Otherwise the top-bar button is absent,
   `capabilities` says `enabled: false` and `chat` answers 409. No deployment variable is involved.
+- **What V32 checks here.** With `ceiling` empty it checks the model at `Eu`. It does not ask for a synced price
+  (§18.5 says what a missing one does). With `gatewayKeyId` set it does not check the key's department: the
+  assistant belongs to none. `settings_model_residency` points at the model field.
 - **Why the ceiling has no default.** Read tools send staff names, crawled text and usage figures to a model. Until
   the DPIA (G1) names the assistant, that is a choice a platform admin makes knowingly: the Settings section says so
   beside the field (§18.9). With `OnPrem` the assistant needs an on-prem model with tool support, which no deployment
@@ -2818,7 +2836,8 @@ normaliser. It has no prefetch, no skills, no citations and no stored conversati
 `ExpiresAt`. No content.
 
 - **Created** by the first turn, bound to the caller's sign-in session (the id the audit log carries) and subject,
-  with the configured ceiling and the session's expiry. A turn for a conversation of another session or subject is 404.
+  with the configured ceiling and, as `ExpiresAt`, the session's absolute limit (`Admin:MaxSessionHours`), so an
+  extended session keeps its conversations. A turn for a conversation of another session or subject is 404.
 - **Tightening.** Every `AdminToolResult` and the page context carry a level: the highest `Classification` among the
   objects they hold (a result without classified objects is `internal`). When that level is `sensitive`, the
   conversation's `Ceiling` is set to `OnPrem` **before the next model call**, so the result itself is only ever sent
@@ -2836,8 +2855,11 @@ normaliser. It has no prefetch, no skills, no citations and no stored conversati
 - **No row per tool call.** A read through the assistant leaves what the same read through its route leaves: 6006 on
   a refusal (§18.3), 6007 from a tool whose route raises it. `audit."ToolCallEvents"` is the tool hub's (tools §9.1)
   and takes no row here.
-- **Metrics and traces:** `rag.admin.assistant.turns{outcome}`, `rag.admin.assistant.tool_calls{tool, outcome}`,
-  `rag.admin.assistant.step.duration`, the two of §18.6, and one span per turn with a child per step and tool call.
+- **Metrics and traces:** `rag.admin.assistant.turns{outcome}` (`answered`, `limited`, `cancelled`, or the error
+  code of §18.2), `rag.admin.assistant.tool_calls{tool, outcome}` (`ok`, `not_found`, `invalid_arguments`, `denied`,
+  `unavailable`, `limit`, `repeated`), `rag.admin.assistant.step.duration{kind}` (`tool`, `final`), the two of §18.6
+  (`tokens{kind}` is `input` or `output`), and one span per turn with a child per step and tool call. A 6006 from a
+  refused tool has `Method` `TOOL` and `Path` `admin-assistant/tools/<tool>`.
   Never in a log, a trace or a metric: a message, an argument, a result. The telemetry scan test covers it (§18.10).
 
 ### 18.9 The panel
@@ -2849,16 +2871,24 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   *Assistant* too. There is no shortcut of its own: Ctrl J, the proposal's, opens the browser's downloads in Chrome
   and Firefox.
 - **Desktop (≥ 1,536 px):** docked on the right beside `<main>`, 440 px, resizable 360–600 px, the width and the open
-  state kept in `localStorage`. Navigating keeps it open and the conversation intact. (User, 2026-12-01: pages built on
+  state kept in `localStorage`. The widest it may be also follows the window: the page column never gets less than
+  it has at 1,536 px with the default panel (848 px), so 600 px is reached from 1,696 px; the stored width is kept.
+  While it is docked, layouts follow the page's room and not the viewport (`usePageWide`: the assistant's Build tab,
+  a knowledge base's tiles, a run's counts, the Map drawing, the Audit log's *More filters*, the top bar's session
+  time). Navigating keeps it open and the conversation intact. (User, 2026-12-01: pages built on
   `md:` breakpoints were squeezed beside a docked panel at 1,280–1,535 px.)
-- **Below 1,536 px:** a drawer (`UiDrawer`) over the page, full width below 640 px; touch targets 44 × 44 px; no
+- **Below 1,536 px:** a drawer over the page (built on `ModalDialog` with `UiDrawer`'s classes and focus handling, since `UiDrawer`'s
+  header holds only a title and Close), full width below 640 px; it closes when a link in it is followed, and a
+  stored open state does not reopen it on a page load; touch targets 44 × 44 px (the top-bar button is 40 px on
+  phones, as search beside it); no
   sideways scrolling down to 320 px. No floating bubble, which would cover the save bar and the phone's bottom bar.
 - **Header:** *Assistant*, a *Scope* chip, *New chat*, *Close*. *Scope* is a disclosure (`aria-expanded`,
   `aria-controls`) that shows a grey line under the header, pushing the transcript down rather than covering it:
   *Acting as Anna Andersson (editor, DoIT). Can read what you can read. Cannot change anything.* A second click or
   Escape hides it.
 - **Page context:** a grey chip above the input, *Context: Support (assistant) ×*, from the router
-  (`useAssistantContext`). The user sees what is sent and can remove it.
+  (`useAssistantContext`). The user sees what is sent and can remove it. The name comes from the detail view, which
+  publishes the name it already loaded (`usePageObjectName`, one line per view): no extra request.
 - **Empty state:** at most four starter prompts, picked by the route and by `auth.can(...)`, each answerable with
   §18.4's tools: *What needs attention today?*; on an assistant, *Review these instructions for clarity* and *What
   does this assistant fail to answer?*; on a knowledge base, *Why did the last sync have failed documents?* and
@@ -2868,7 +2898,8 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   access check needs the person's Open WebUI user id or Entra object id.
 - **The answer** streams as text in a strict Markdown subset: bold, italic, inline code, lists, tables, and links
   **to admin routes only**. Any other URL is shown as plain text, never as a link or an image; no raw HTML. This
-  matches the CSP (§2.3).
+  matches the CSP (§2.3). Markdown outside the subset is text: a heading is a bold paragraph, fenced code a `<pre>`,
+  an image or an outside link *label (url)*; a half-received table row is held back while streaming.
 - **The link guard** (user, 2026-12-01). A link in an answer is rendered as a link only when its path, without the
   query and the hash, is one the conversation's tool results gave (`tool_read.routes[]`, kept in the store's memory with the
   messages), the route of a page context sent with a turn, or one of the admin's list pages (`/`, `/assistants`, `/collections`, `/costs`,
@@ -2876,13 +2907,15 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   path from an id and mistyped it; the frame forbids that (§18.5) and the guard makes it harmless.
 - **Activity:** one line with a spinner while `status` events arrive (*Checking knowledge bases…*), then a grey
   disclosure (*Checked 2 items ▸*) that lists the tools run with links to what they read.
-- **Caption** under each answer, in the test panel's tone: model, residency (*EU* or *On-prem*), tokens and cost.
+- **Caption** under each answer, in the test panel's tone, on two lines: model and residency (*EU* or *On-prem*),
+  then tokens and cost. After an error and after *Stop* the message offers *Ask again*. The conversation area is a
+  focusable region, so the keyboard can scroll it.
 - **Tightened:** once the conversation is `OnPrem` only, a grey line under the header says *On-prem only for the rest
-  of this chat (sensitive content)*.
+  of this chat (sensitive content)*. It shows when `done.ceiling` is `OnPrem` and the configured ceiling is not.
 - **Nothing is stored:** messages live in the Pinia store's memory and are gone on a reload, at sign-out and when the
   session ends. Neither `sessionStorage` nor `localStorage` holds a message.
 - **Accessibility (§10.1):** `role="complementary"` docked, `role="dialog" aria-modal="true"` as a drawer, both
-  labelled *Admin assistant*; the transcript is `role="log" aria-live="polite"` and announces a finished answer once,
+  labelled *Admin assistant* (docked by `aria-label`; in the drawer the visible heading *Assistant* names it); the transcript is `role="log" aria-live="polite"` and announces a finished answer once,
   as the test panel; Escape first hides an open *Scope* line, then closes the panel, docked or as a drawer, with
   focus back on the top bar's *Assistant* button (not while an IME composition is active); the conversation and the
   text typed in the input stay in the store's memory and are there on reopening. Opening moves focus to the input. A
@@ -2893,7 +2926,12 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   neither chosen at first, the gateway key (optional), the three limits. Beside the ceiling: *The assistant sends
   names, crawled text and usage figures to this model. Choose EU only when your data protection assessment covers
   it.* Above the form while either of the two is unset: *The assistant is off until a model and a ceiling are
-  chosen.*
+  chosen.* The model picker greys a model that cannot be served within the chosen ceiling, and the server's V32 has
+  the last word on save. The key picker asks for each department's keys in turn (no route lists every key), so a key
+  of an inactive department cannot be chosen. The limits are number fields with their unit after them. The ceiling
+  cards read *EU* and *On-prem*, not the glossary's *Own servers*.
+- **Error sentences.** The stream's are in `ADMIN_ASSISTANT_MESSAGES` and `ADMIN_ASSISTANT_FAILURES`
+  (`messages.ts`); `ERROR_MESSAGES` holds the HTTP codes and must equal the contract's.
 
 | Path (`src/admin-ui/src/`) | Holds |
 |---|---|
@@ -2905,10 +2943,11 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
 
 ### 18.10 Tests
 
-- **Policy table** (`Kalla.AdminApi.Tests`): every role and no role × every tool. `Visible` holds exactly the tools of
+- **Policy table** (`Kalla.AdminApi.Tests`): every role and no role × every tool. `VisibleAsync` holds exactly the tools of
   the role's policies; a call outside it is `denied` with 6006; every tool has `[AdminTool]`, the policy of its route
   and a row in §18.4; an id of another department is `not_found`.
-- **Same answer as the page:** for each tool, on the demo seed, the tool's content and its route's response hold the
+- **Same answer as the page:** for each tool, on data shaped like the demo seed in a department of the test's own (the
+  shared test databases already hold other classes' rows), the tool's content and its route's response hold the
   same objects and figures.
 - **The loop** on FakeGateway's scripted tool modes (tools §11.2): two tool steps then an answer; the ninth call gets
   the final step; the cost reserve and the clock end the loop; a third identical call is not run; invalid arguments
@@ -2923,8 +2962,8 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   trace or metric.
 - **UI** (Vitest): the stream helper (split events, abort, 401), the store, the context composable, the panel's
   states (off, empty, streaming, error, tightened), the Markdown subset (an external URL and an image render as
-  text); the accessibility spec with the panel open, docked and as a drawer, in the three themes at 1,440, 390 and
-  320 px.
+  text); the accessibility spec with the panel open, docked at 1,600 px and as a drawer at 1,440, 390 and
+  320 px, in the three themes.
 
 ### 18.11 Writes: the model proposes, the user's click executes
 
