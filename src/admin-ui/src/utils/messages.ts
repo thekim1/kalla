@@ -449,16 +449,18 @@ export const DOCUMENT_FEEDBACK_MESSAGES = {
 /**
  * The admin assistant's errors (admin design §18.2, §18.7), shown inline in the panel's transcript: the stream's `error`
  * codes and the chat route's refusals by code, then the failures that have no code. Kept apart from ERROR_MESSAGES, which
- * holds exactly the codes of contracts/admin/v1/error-codes.json.
+ * holds exactly the codes of contracts/admin/v1/error-codes.json; the three refusals that are in both take their sentence
+ * from there.
  */
 export const ADMIN_ASSISTANT_MESSAGES: Record<string, string> = {
   residency_not_met: 'This chat touched sensitive content, which needs an on-prem model. None is available.',
   gateway_unavailable: 'The AI gateway could not be reached. Ask again in a moment.',
   budget_exceeded: 'The assistant’s budget in the AI gateway is used up for now. Try again later, or ask the platform team.',
   limit_reached: 'The question needed more work than one answer may use. Ask something narrower.',
-  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
-  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
-  conversation_required: 'This chat can no longer go on. Start a new chat.',
+  // The chat route's refusals are HTTP codes of the contract: one sentence each, written in ERROR_MESSAGES.
+  admin_assistant_off: ERROR_MESSAGES.admin_assistant_off,
+  turn_in_progress: ERROR_MESSAGES.turn_in_progress,
+  conversation_required: ERROR_MESSAGES.conversation_required,
 }
 
 /** The assistant's failures that have no code. */
