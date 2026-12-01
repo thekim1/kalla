@@ -257,15 +257,15 @@ const assistantAnswer = [
   ['done', { conversationId: '00000000-0000-0000-0000-0000000000c1', turnId: '00000000-0000-0000-0000-0000000000t1', outcome: 'answered', model: 'fors/chat-eu', residency: 'Eu', ceiling: 'Eu', inputTokens: 1200, outputTokens: 80, costUsd: 0.0021, costEstimated: true }],
 ].map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
 
-test('the assistant panel passes axe open, docked at 1,440 px and as a drawer at 390 and 320 px, in the three themes (admin design §18.9)', async ({ page }) => {
+test('the assistant panel passes axe open, docked at 1,600 px and as a drawer at 1,440, 390 and 320 px, in the three themes (admin design §18.9)', async ({ page }) => {
   const csp = watchCsp(page)
   await login(page, 'rag-department-admin')
   await page.route('**/api/admin-assistant/capabilities', route => route.fulfill({ json: { enabled: true, model: 'fors/chat-eu', ceiling: 'Eu', tools: ['get_overview', 'list_assistants'] } }))
   await page.route('**/api/admin-assistant/chat', route => route.fulfill({ status: 200, contentType: 'text/event-stream', body: assistantAnswer }))
   for (const theme of themes) {
     await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
-    for (const width of [1440, 390, 320]) {
-      const docked = width >= 1280
+    for (const width of [1600, 1440, 390, 320]) {
+      const docked = width >= 1536
       await page.setViewportSize({ width, height: 900 })
       await ready(page, '/assistants')
       await page.getByRole('button', { name: 'Assistant', exact: true }).click()
@@ -284,13 +284,19 @@ test('the assistant panel passes axe open, docked at 1,440 px and as a drawer at
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
       expect.soft(overflow, `${theme} at ${width}px: no sideways scrolling with the panel open`).toBe(false)
 
-      // Docked, Escape moves focus to the page and the panel stays; as a drawer, Escape closes it.
+      // Scope is a disclosure: its line shows under the header, and Escape hides the line only.
+      const scope = panel.getByRole('button', { name: 'Scope' })
+      await scope.click()
+      await expect(scope).toHaveAttribute('aria-expanded', 'true')
+      await scan(page, `the assistant panel with the Scope line, ${theme} at ${width}px`)
       await page.keyboard.press('Escape')
-      if (docked) {
-        await expect(page.locator('#main')).toBeFocused()
-        await panel.getByRole('button', { name: 'Close the assistant' }).click()
-      }
+      await expect(scope).toHaveAttribute('aria-expanded', 'false')
+      await expect(panel).toBeVisible()
+
+      // Escape closes the panel, docked or as a drawer, and focus is back on the top bar's button.
+      await page.keyboard.press('Escape')
       await expect(panel).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Assistant', exact: true })).toBeFocused()
     }
   }
   expect(csp, 'Content-Security-Policy violations').toEqual([])
