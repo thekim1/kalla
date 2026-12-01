@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { api } from '@/api'
 import type { Department, Overview, Role, SyncHealth } from '@/api/types'
 import SetupChecklist from '@/components/collections/SetupChecklist.vue'
+import AccessDetails from '@/components/layout/AccessDetails.vue'
 import DeploymentNotices from '@/components/overview/DeploymentNotices.vue'
 import NeedsAttention from '@/components/overview/NeedsAttention.vue'
 import SecretExpiryNotices from '@/components/overview/SecretExpiryNotices.vue'
@@ -17,7 +18,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useLoadable } from '@/stores/loadable'
 import { useUiStore } from '@/stores/ui'
 import { formatNumber, formatRelative, formatUsdCost, partOfDay, quietZero } from '@/utils/format'
-import { DEPARTMENT_SOURCE_LABEL, OVERVIEW, ROLE_LABEL, SETUP, type Tone } from '@/utils/labels'
+import { OVERVIEW, ROLE_LABEL, SETUP, type Tone } from '@/utils/labels'
 import { readStoredIds, writeStoredIds } from '@/utils/storedIds'
 
 // Home (admin design §5.5.1, "P1's Home"), top to bottom: for a platform admin, a reminder per client secret stored by the setup
@@ -215,31 +216,6 @@ function showHidden(): void {
 
   <!-- Your access (§5.5.1 item 1): the roles and departments the sign-in gave, and where each came from. -->
   <UiDrawer v-model:open="accessOpen" :title="OVERVIEW.access" data-test="access-drawer">
-    <dl class="grid gap-5">
-      <div>
-        <dt class="text-small font-medium text-fg-2">{{ OVERVIEW.roles }}</dt>
-        <dd class="mt-2">
-          <ul v-if="roles.length" class="flex flex-wrap gap-2" data-test="roles">
-            <li v-for="role in roles" :key="role"><UiBadge tone="accent" :label="ROLE_LABEL[role]" /></li>
-          </ul>
-          <p v-else class="text-fg-2">{{ OVERVIEW.noRoles }}</p>
-        </dd>
-      </div>
-      <div>
-        <dt class="text-small font-medium text-fg-2">{{ OVERVIEW.departments }}</dt>
-        <dd class="mt-2">
-          <p v-if="auth.isPlatformAdmin" class="mb-2 text-small text-fg-3">{{ OVERVIEW.allDepartments }}</p>
-          <ul v-if="departments.length" class="flex flex-col gap-1.5" data-test="departments">
-            <li v-for="d in departments" :key="d.code" class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span v-if="d.name" class="font-medium" lang="sv">{{ d.name }} <span class="tabular text-small font-normal text-fg-3">{{ d.code }}</span></span>
-              <span v-else-if="d.name === null" class="font-medium">{{ OVERVIEW.unknownDepartment(d.code) }}</span>
-              <span v-else class="tabular font-medium">{{ d.code }}</span>
-              <UiBadge :tone="d.source === 'group' ? 'ok' : 'neutral'" :label="DEPARTMENT_SOURCE_LABEL[d.source]" />
-            </li>
-          </ul>
-          <p v-else class="text-fg-2">{{ OVERVIEW.noDepartments }}</p>
-        </dd>
-      </div>
-    </dl>
+    <AccessDetails :synced="synced" />
   </UiDrawer>
 </template>

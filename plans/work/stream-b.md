@@ -572,7 +572,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 
 ## Admin UI aligned with Fors (user, 2026-12-01; admin §5.2)
 
-### [ ] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)
+### [x] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)
 - **Do:** follow Fors's user menu (fors `a4e35f0`, #129; admin §5.2: "Källa follows when Fors has it"). The user card
   at the bottom of the side menu becomes a menu button whose menu holds the theme switch (Light, Dark, Lumen; today
   above the card), *Your access* (a dialog with the session's roles, departments with their source and teams, the same
