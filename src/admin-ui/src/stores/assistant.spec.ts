@@ -172,23 +172,42 @@ describe('the admin assistant store (admin design §18.2, §18.9)', () => {
     expect(requests.map((r) => r.pageContext?.entityId)).toEqual([undefined, undefined, 'k1'])
   })
 
+  it('keeps the routes the conversation was given across turns, without query and hash, until New chat', async () => {
+    const store = await enabledStore()
+    const read = (routes?: unknown): StreamEvent => ({ event: 'tool_read', data: { callId: '1', tool: 'get_assistant', summary: 'Read', links: [], ...(routes === undefined ? {} : { routes }) } })
+    scripted([read(['/assistants/a1?tab=access', '/runs/r1#log']), delta('x'), done('c1')], [read(), read(null), read(['/sources/s1', 7]), done('c1')])
+    store.setPageContext({ route: '/collections/k1', entityType: 'collection', entityId: 'k1' })
+    await store.send('First')
+    expect([...store.routes]).toEqual(['/collections/k1', '/assistants/a1', '/runs/r1'])
+    store.dismissContext()
+    await expect(store.send('Second')).resolves.toBeUndefined()
+    expect([...store.routes]).toEqual(['/collections/k1', '/assistants/a1', '/runs/r1', '/sources/s1'])
+    expect((store.messages[3] as AnswerMessage).tools.map((t) => t.routes)).toEqual([[], [], ['/sources/s1']])
+    store.newChat()
+    expect(store.routes.size).toBe(0)
+  })
+
   it('forgets the conversation at sign-out and on a 401', async () => {
     const store = await enabledStore()
-    scripted([delta('a'), done('c1')], new ApiError(401, 'POST', null))
+    scripted([{ event: 'tool_read', data: { callId: '1', tool: 't', summary: 's', links: [], routes: ['/runs/r1'] } }, delta('a'), done('c1')], new ApiError(401, 'POST', null))
     await store.send('a')
+    expect(store.routes.size).toBe(1)
     store.draft = 'unsent'
     const auth = signedInAs('rag-editor')
     auth.status = 'unauthenticated'
     expect(store.messages).toEqual([])
     expect(store.conversationId).toBeNull()
     expect(store.draft).toBe('')
+    expect(store.routes.size).toBe(0)
     expect(store.enabled).toBe(false)
 
     auth.status = 'authenticated'
     await store.loadCapabilities()
+    store.routes.add('/runs/r1')
     await store.send('b')
     expect(store.messages).toEqual([])
     expect(store.conversationId).toBeNull()
+    expect(store.routes.size).toBe(0)
   })
 
   it('keeps only the open state and the width in localStorage, and nothing in sessionStorage', async () => {

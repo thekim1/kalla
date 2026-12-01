@@ -247,7 +247,15 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
         string[] names = [.. turn.Events.Select(e => e.Name)];
         names.ShouldBe(["status", "status", "tool_read", "status", "status", "status", "tool_read", "status", "status", "delta", "done"]);
         var read = turn.Events.First(e => e.Name == "tool_read").Data;
-        Members(read).ShouldBe(["callId", "tool", "summary", "links"]);
+        Members(read).ShouldBe(["callId", "tool", "summary", "links", "routes"]);
+        // Every route the result gave the model, for the panel's link guard: the links' own are among them.
+        string[] routes = [.. read.GetProperty("routes").EnumerateArray().Select(r => r.GetString()!)];
+        routes.ShouldAllBe(r => r.StartsWith('/'));
+        routes.ShouldBe(routes.Distinct());
+        foreach (var link in read.GetProperty("links").EnumerateArray())
+        {
+            routes.ShouldContain(link.GetProperty("route").GetString()!);
+        }
         read.GetProperty("tool").GetString().ShouldBe("get_overview");
         Members(turn.Events[0].Data).ShouldBe(["step", "description", "done"]);
         Members(done).ShouldBe(["conversationId", "turnId", "outcome", "model", "residency", "ceiling", "inputTokens", "outputTokens", "costUsd", "costEstimated"]);
@@ -1009,8 +1017,8 @@ public sealed class AdminAssistantContractTests
         var turn = new Guid("019b0000-0000-7000-8000-000000000002");
         AdminAssistantSse.Format(new AdminAssistantStatus("call_1_0_0", "Checking what needs attention…", false))
             .ShouldBe("event: status\ndata: {\"step\":\"call_1_0_0\",\"description\":\"Checking what needs attention…\",\"done\":false}\n\n");
-        AdminAssistantSse.Format(new AdminAssistantToolRead("call_1_0_0", "get_overview", "Home: what needs attention", [new AdminToolLink("Support", "/assistants/1")]))
-            .ShouldBe("event: tool_read\ndata: {\"callId\":\"call_1_0_0\",\"tool\":\"get_overview\",\"summary\":\"Home: what needs attention\",\"links\":[{\"name\":\"Support\",\"route\":\"/assistants/1\"}]}\n\n");
+        AdminAssistantSse.Format(new AdminAssistantToolRead("call_1_0_0", "get_overview", "Home: what needs attention", [new AdminToolLink("Support", "/assistants/1")], ["/assistants/1", "/runs/2"]))
+            .ShouldBe("event: tool_read\ndata: {\"callId\":\"call_1_0_0\",\"tool\":\"get_overview\",\"summary\":\"Home: what needs attention\",\"links\":[{\"name\":\"Support\",\"route\":\"/assistants/1\"}],\"routes\":[\"/assistants/1\",\"/runs/2\"]}\n\n");
         AdminAssistantSse.Format(new AdminAssistantDelta("Två <b>\"rader\"\nhär"))
             .ShouldBe("event: delta\ndata: {\"text\":\"Två <b>\\\"rader\\\"\\nhär\"}\n\n");
         AdminAssistantSse.Format(new AdminAssistantDone(conversation, turn, "answered", "fors/chat-eu", "Eu", "OnPrem", 120, 30, null, true))

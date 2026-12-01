@@ -2047,6 +2047,8 @@ export interface AdminAssistantToolReadEvent {
   tool: string
   summary: string
   links: AdminAssistantLink[]
+  /** Every admin route the result gave the model (§18.2), for the answer's link guard (§18.9). */
+  routes: string[]
 }
 
 export interface AdminAssistantDoneEvent {

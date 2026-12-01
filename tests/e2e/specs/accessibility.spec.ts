@@ -251,9 +251,9 @@ test('the filter rows pass axe with a filter set and the period picker open on a
 // in, drop the two routes and let the FakeGateway's scripted tool mode answer.
 const assistantAnswer = [
   ['status', { step: 'admin-assistant-1', description: 'Checking assistants…', done: false }],
-  ['tool_read', { callId: 'call-1', tool: 'list_assistants', summary: 'Listed the assistants', links: [{ name: 'Support', route: '/assistants/00000000-0000-0000-0000-000000000001' }] }],
+  ['tool_read', { callId: 'call-1', tool: 'list_assistants', summary: 'Listed the assistants', links: [{ name: 'Support', route: '/assistants/00000000-0000-0000-0000-000000000001' }], routes: ['/assistants/00000000-0000-0000-0000-000000000001'] }],
   ['delta', { text: 'Two need attention:\n\n| Assistant | Questions |\n|---|--:|\n' }],
-  ['delta', { text: '| Support | 12 |\n| Bygglov | 3 |\n\nOpen [Support](/assistants/00000000-0000-0000-0000-000000000001) to see why.' }],
+  ['delta', { text: '| Support | 12 |\n| Bygglov | 3 |\n\nOpen [Support](/assistants/00000000-0000-0000-0000-000000000001) to see why, not [Bygglov](/assistants/00000000-0000-0000-0000-00000000000f).' }],
   ['done', { conversationId: '00000000-0000-0000-0000-0000000000c1', turnId: '00000000-0000-0000-0000-0000000000t1', outcome: 'answered', model: 'fors/chat-eu', residency: 'Eu', ceiling: 'Eu', inputTokens: 1200, outputTokens: 80, costUsd: 0.0021, costEstimated: true }],
 ].map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
 
@@ -278,6 +278,8 @@ test('the assistant panel passes axe open, docked at 1,600 px and as a drawer at
       await input.press('Enter')
       await expect(panel.getByRole('table')).toBeVisible()
       await expect(panel.getByRole('link', { name: 'Support' })).toHaveAttribute('href', '/assistants/00000000-0000-0000-0000-000000000001')
+      // The link guard: a path no tool result gave is its label in text.
+      await expect(panel.getByRole('link', { name: 'Bygglov' })).toHaveCount(0)
       await expect(panel.getByText(/fors\/chat-eu · EU · .* tokens/)).toBeVisible()
       await panel.getByText('Checked 1 item').click()
       await scan(page, `the assistant panel with an answer, ${theme} at ${width}px`)

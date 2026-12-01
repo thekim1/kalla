@@ -13,6 +13,7 @@ import type {
   AdminAssistantStatusEvent,
   AdminAssistantToolReadEvent,
 } from '@/api/types'
+import { linkPath } from '@/components/assistant/markdown'
 import { ADMIN_ASSISTANT_FAILURES, ADMIN_ASSISTANT_MESSAGES } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
 import { useAuthStore } from './auth'
@@ -104,9 +105,9 @@ const isAbort = (error: unknown) => error instanceof DOMException && error.name 
 
 /**
  * The admin assistant's panel (admin design §18.9): whether the assistant is on, the panel's open state and width, and
- * the conversation. The messages, the conversation's id and the page context live in memory only; they are gone on a
- * reload, at sign-out and on a 401. Each request holds the text of the finished turns and the new question
- * (§18.2): exactly one message until the server has named the conversation in `done`, at most 40 after.
+ * the conversation. The messages, the conversation's id, the routes it was given and the page context live in memory
+ * only; they are gone on a reload, at sign-out and on a 401. Each request holds the text of the finished turns and the
+ * new question (§18.2): exactly one message until the server has named the conversation in `done`, at most 40 after.
  */
 export const useAdminAssistantStore = defineStore('adminAssistant', () => {
   const auth = useAuthStore()
@@ -122,6 +123,11 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
   const dockedWidth = computed(() => Math.min(width.value, maxWidth.value))
   const messages = ref<PanelMessage[]>([])
   const conversationId = ref<string | null>(null)
+  /**
+   * The paths the conversation was given, without query and hash, for the answer's link guard (§18.9): every route of
+   * its tool results (`tool_read.routes`) and the route of each page context sent.
+   */
+  const routes = ref(new Set<string>())
   /** The conversation went on-prem only (§18.7) while the configured ceiling is not. */
   const tightened = ref(false)
   /** The question being written, so it survives the panel moving between docked and the drawer. */
@@ -227,7 +233,9 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
       }
       case 'tool_read': {
         const read = data as AdminAssistantToolReadEvent
-        answer.tools.push({ ...read, links: Array.isArray(read.links) ? read.links : [] })
+        const given = Array.isArray(read.routes) ? read.routes.filter((r): r is string => typeof r === 'string') : []
+        for (const route of given) routes.value.add(linkPath(route))
+        answer.tools.push({ ...read, links: Array.isArray(read.links) ? read.links : [], routes: given })
         break
       }
       case 'delta': {
@@ -267,6 +275,7 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
       { id: nextId++, role: 'assistant', question, text: '', activity: null, tools: [], done: null, error: null, stopped: false, streaming: true },
     )
     const answer = messages.value[messages.value.length - 1] as AnswerMessage
+    if (context) routes.value.add(linkPath(context.route))
     const mine = new AbortController()
     controller = mine
     try {
@@ -296,6 +305,7 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
   function newChat(): void {
     stop()
     messages.value = []
+    routes.value = new Set()
     conversationId.value = null
     tightened.value = false
     dismissedContext.value = null
@@ -326,6 +336,7 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
     dockedWidth,
     messages,
     conversationId,
+    routes,
     tightened,
     draft,
     pageContext,

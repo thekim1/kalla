@@ -310,6 +310,50 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AccessDeni
     /// <summary>The highest of <paramref name="levels"/>; <c>internal</c> when there is none.</summary>
     public static string Highest(IEnumerable<string> levels) => levels.DefaultIfEmpty(Classification.Internal).MaxBy(Levels.Rank)!;
 
+    /// <summary>The most routes of one result that go to the panel.</summary>
+    public const int MaxRoutes = 500;
+
+    /// <summary>
+    /// Every admin route <paramref name="content"/> gives the model: the string values of its <c>route</c> and
+    /// <c>objectRoute</c> members at any depth that start with <c>/</c>, each once, in order, at most <see cref="MaxRoutes"/>.
+    /// They are the admin UI's paths the tools wrote (<see cref="AdminRoutes"/>), never text from the data.
+    /// </summary>
+    public static IReadOnlyList<string> Routes(JsonElement content)
+    {
+        List<string> routes = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        Walk(content);
+        return routes;
+
+        void Walk(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in element.EnumerateArray())
+                {
+                    Walk(item);
+                }
+            }
+            else if (element.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var member in element.EnumerateObject())
+                {
+                    if (member.Value.ValueKind == JsonValueKind.String && (member.NameEquals("route") || member.NameEquals("objectRoute")))
+                    {
+                        if (member.Value.GetString() is { Length: > 0 } route && route[0] == '/' && routes.Count < MaxRoutes && seen.Add(route))
+                        {
+                            routes.Add(route);
+                        }
+                    }
+                    else
+                    {
+                        Walk(member.Value);
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>One link per route, in order.</summary>
     internal static List<AdminToolLink> Links(IEnumerable<AdminToolRef> objects) =>
         [.. objects.Where(o => o.Route is not null).DistinctBy(o => o.Route, StringComparer.Ordinal).Select(o => new AdminToolLink(o.Name, o.Route!))];

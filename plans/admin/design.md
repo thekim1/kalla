@@ -2672,7 +2672,7 @@ Under `/api/admin-assistant`, policy `Read`, behind the antiforgery check as eve
 | Event | Payload | Shown as |
 |---|---|---|
 | `status` | `{ step, description, done }` | one activity line, updated in place |
-| `tool_read` | `{ callId, tool, summary, links[] }` | a disclosure with links to the objects read; `links[]` are admin routes |
+| `tool_read` | `{ callId, tool, summary, links[], routes[] }` | a disclosure with links to the objects read; `links[]` are admin routes. `routes[]` is every admin route the result gave the model (its `route` and `objectRoute` values, at most 500), for the link guard of §18.9 |
 | `delta` | `{ text }` | appended to the answer |
 | `done` | `{ conversationId, turnId, outcome, model, residency, ceiling, inputTokens, outputTokens, costUsd, costEstimated }` | the end of the message and its caption |
 | `error` | `{ code, message }` | an inline error |
@@ -2867,6 +2867,11 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
 - **The answer** streams as text in a strict Markdown subset: bold, italic, inline code, lists, tables, and links
   **to admin routes only**. Any other URL is shown as plain text, never as a link or an image; no raw HTML. This
   matches the CSP (§2.3).
+- **The link guard** (user, 2026-12-01). A link in an answer is rendered as a link only when its path, without the
+  query and the hash, is one the conversation's tool results gave (`tool_read.routes[]`, kept in the store's memory with the
+  messages), the route of a page context sent with a turn, or one of the admin's list pages (`/`, `/assistants`, `/collections`, `/costs`,
+  `/feedback`, `/organisation`). Any other admin path is shown as its label in plain text. A real model once built a
+  path from an id and mistyped it; the frame forbids that (§18.5) and the guard makes it harmless.
 - **Activity:** one line with a spinner while `status` events arrive (*Checking knowledge bases…*), then a grey
   disclosure (*Checked 2 items ▸*) that lists the tools run with links to what they read.
 - **Caption** under each answer, in the test panel's tone: model, residency (*EU* or *On-prem*), tokens and cost.

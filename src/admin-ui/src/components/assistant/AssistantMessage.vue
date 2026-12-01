@@ -7,15 +7,16 @@ import UiButton from '@/components/ui/UiButton.vue'
 import type { PanelMessage } from '@/stores/assistant'
 import { formatDecimal, formatNumber } from '@/utils/format'
 import { ADMIN_ASSISTANT, ASSISTANT } from '@/utils/labels'
-import { adminRoute, parseMarkdown, type Block, type Inline } from './markdown'
+import { adminRoute, linkGiven, parseMarkdown, type Block, type Inline } from './markdown'
 
 /**
  * One message of the assistant's transcript (admin design §18.9). A question is a compact block on the right; an answer
  * is plain text on the left in the strict Markdown subset, rendered as VNodes (never as HTML), with its activity line
  * while it streams, then the tools it ran with links to what they read, and the caption in the test panel's tone. A
- * link is a link only to an admin route; any other target is shown as text.
+ * link is a link only to an admin route the conversation was given (the link guard, `routes`); any other admin path is
+ * shown as its label, any other target as its label and target in text.
  */
-const props = withDefaults(defineProps<{ message: PanelMessage; touch?: boolean }>(), { touch: false })
+const props = withDefaults(defineProps<{ message: PanelMessage; routes: ReadonlySet<string>; touch?: boolean }>(), { touch: false })
 const emit = defineEmits<{ (e: 'ask-again', question: string): void }>()
 const router = useRouter()
 
@@ -24,10 +25,14 @@ const blocks = computed(() => (answer.value ? parseMarkdown(answer.value.text, a
 
 const LINK = 'underline underline-offset-2'
 
-/** An admin route as a RouterLink; any other target, and every image, as its label and target in text. */
+/**
+ * An admin route the conversation was given as a RouterLink; another admin route as its label alone (an invented path is
+ * noise); any other target, and every image, as its label and target in text. Reading `routes` here re-renders the
+ * answer when a tool result adds a route.
+ */
 function link(label: string, href: string, image: boolean): VNodeChild {
   const to = image ? null : adminRoute(router, href)
-  if (to) return h(RouterLink, { to, class: LINK }, () => label || href)
+  if (to) return linkGiven(href, props.routes) ? h(RouterLink, { to, class: LINK }, () => label || href) : label || href
   return label && label !== href ? `${label} (${href})` : href
 }
 
