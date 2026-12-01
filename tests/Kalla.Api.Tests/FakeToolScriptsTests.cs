@@ -244,6 +244,8 @@ public sealed class FakeToolScriptsTests(FakeGateway fake) : IClassFixture<FakeG
         (await StepAsync(fake, [User("Which assistants do we have?")])).Parsed.Calls.ShouldHaveSingleItem().Name.ShouldBe("list_assistants");
         (await StepAsync(fake, [User("Visa våra assistenter")], Tools("get_overview", "list_sources", "list_assistants"))).Parsed.Calls.Single().Name.ShouldBe("list_assistants");
         (await StepAsync(fake, [User("Which sources failed?")], Tools("get_overview", "list_sources"))).Parsed.Calls.Single().Name.ShouldBe("list_sources");
+        // A sync, run or failure question without a matching tool name reads Home, which lists the failing sources and runs.
+        (await StepAsync(fake, [User("Why did the last sync fail?")], Tools("list_assistants", "get_overview", "get_assistant"))).Parsed.Calls.Single().Name.ShouldBe("get_overview");
         (await StepAsync(fake, [User("Hej")], Tools("get_assistant", "list_sources"))).Parsed.Calls.Single().Name.ShouldBe("list_sources"); // the first without arguments
         (await StepAsync(fake, [User("Hej")], Tools("get_assistant"))).Parsed.Text.ShouldContain("No tool was used.");
 

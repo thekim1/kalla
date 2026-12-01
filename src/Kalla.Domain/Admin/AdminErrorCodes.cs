@@ -432,6 +432,16 @@ public static class AdminErrorCodes
     public static AdminErrorCode SkillSharedInUse { get; } = new("skill_shared_in_use", 409,
         "Assistants of the departments you remove use the skill. Remove the skill from them first.");
 
+    /// <summary>The admin assistant is off: <c>Settings.AdminAssistant</c> has no model or no ceiling (admin design §18.6).</summary>
+    public static AdminErrorCode AdminAssistantOff { get; } = new("admin_assistant_off", 409, "The admin assistant is off. A platform admin turns it on by choosing its model and ceiling.");
+
+    /// <summary>A turn of the conversation is still running: one turn at a time per conversation (admin design §18.2).</summary>
+    public static AdminErrorCode TurnInProgress { get; } = new("turn_in_progress", 409, "The previous question in this conversation is still being answered.");
+
+    /// <summary>A request with earlier messages and no <c>conversationId</c> (admin design §18.2): a new conversation starts with one message.</summary>
+    public static AdminErrorCode ConversationRequired { get; } = new("conversation_required", 400,
+        "Earlier messages need the conversation they belong to. A new conversation starts with one message.");
+
     public static IReadOnlyList<AdminErrorCode> All { get; } =
         [InvalidValue, PlatformRule, NotFound, ConcurrentChange, AlreadyExists, InUse, ConfigBusy, SyncOff, SyncFailed, ModelResidency, ModelNotListed,
             GatewayUnavailable, GatewayKeyMissing, PolicyRule, NotInScope, NoEmbeddingProfile, CollectionInUse, CollectionLevelConflict, AssistantBelowCollection,
@@ -445,5 +455,5 @@ public static class AdminErrorCodes
             SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable,
             SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
             SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
-            SkillSharedInUse];
+            SkillSharedInUse, AdminAssistantOff, TurnInProgress, ConversationRequired];
 }

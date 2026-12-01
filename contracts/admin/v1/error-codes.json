@@ -620,6 +620,21 @@
       "code": "skill_shared_in_use",
       "status": 409,
       "message": "Assistants of the departments you remove use the skill. Remove the skill from them first."
+    },
+    {
+      "code": "admin_assistant_off",
+      "status": 409,
+      "message": "The admin assistant is off. A platform admin turns it on by choosing its model and ceiling."
+    },
+    {
+      "code": "turn_in_progress",
+      "status": 409,
+      "message": "The previous question in this conversation is still being answered."
+    },
+    {
+      "code": "conversation_required",
+      "status": 400,
+      "message": "Earlier messages need the conversation they belong to. A new conversation starts with one message."
     }
   ]
 }

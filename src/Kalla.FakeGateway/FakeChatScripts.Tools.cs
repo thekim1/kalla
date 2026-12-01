@@ -161,7 +161,8 @@ public sealed partial class FakeChatScripts
     /// names the tools used and links up to three <c>"route":"/…"</c> paths found in the results. Before that, one call with
     /// <c>{}</c> of a tool that requires no arguments, picked from the last user message: a question about attention, today or
     /// an overview (English or Swedish) → <c>get_overview</c>; about assistants → <c>list_assistants</c>; else a tool whose name
-    /// (its verb left out) shares a word stem with the question; else the first such tool. With none, the summary.
+    /// (its verb left out) shares a word stem with the question; else, for a question about a sync, a run, a failure or an
+    /// error, <c>get_overview</c> (Home lists the failing sources and runs); else the first such tool. With none, the summary.
     /// </summary>
     private static FakeToolStep DemoStep(IReadOnlyList<OfferedTool> tools, Turn turn)
     {
@@ -176,6 +177,7 @@ public sealed partial class FakeChatScripts
         var pick = (OverviewWords().IsMatch(question) ? Offered("get_overview") : null)
                    ?? (question.Contains("assist", StringComparison.Ordinal) ? Offered("list_assistants") : null)
                    ?? plain.FirstOrDefault(t => NameStems(t.Name).Any(s => question.Contains(s, StringComparison.Ordinal)))?.Name
+                   ?? (SyncWords().IsMatch(question) ? Offered("get_overview") : null)
                    ?? plain.FirstOrDefault()?.Name;
         return pick is null ? new FakeToolStep.Text(DemoSummary(turn)) : new FakeToolStep.Calls([new FakeToolCall(turn.CallId(0), pick, "{}")]);
     }
@@ -248,6 +250,9 @@ public sealed partial class FakeChatScripts
 
     [GeneratedRegex(@"attention|today|overview|what's new|behöver|idag|i dag|översikt|uppmärksamhet")]
     private static partial Regex OverviewWords();
+
+    [GeneratedRegex(@"\bsync|\brun\b|\bruns\b|fail|error|synk|körning|misslyck|fel\b")]
+    private static partial Regex SyncWords();
 
     [GeneratedRegex(@"""route""\s*:\s*""(/[^""\s]*)""")]
     private static partial Regex RouteField();

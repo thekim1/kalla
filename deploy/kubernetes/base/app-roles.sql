@@ -40,6 +40,8 @@ GRANT SELECT ON config."KeyLastUse" TO kalla_admin;
 GRANT SELECT, INSERT, UPDATE ON config."KeyLastUse" TO kalla_api;
 -- Admin BFF sessions: only the admin reads and writes them (data-model §2.1).
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."AdminSessions" TO kalla_admin;
+-- The admin assistant's conversations (admin design §18.7; data-model §1.2): no content, only kalla-admin.
+GRANT SELECT, INSERT, UPDATE, DELETE ON config."AdminAssistantConversations" TO kalla_admin;
 -- Setup mode (identity design §19): the setup sessions and test sign-ins, only kalla-admin; they hold the candidate values.
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."SetupSessions", config."SetupTests" TO kalla_admin;
 -- Ingestion config (data-model §1.2): the admin manages it; the worker reads all of it; the api reads what retrieval
