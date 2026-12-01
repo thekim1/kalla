@@ -4,7 +4,8 @@ State of the Källa work for the next session, rewritten each session (earlier o
 release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`). **On `main` since:** P2 wave 3 in progress
 (stream b's tools B-84 to B-89, B-93, B-99, B-100, B-103; stream a's worker split A-44), the MCP simplification's
 design text (#1193, #1194) and, from 2026-12-01, the **admin assistant** as P2 wave 4 (#1204: Decisions "Admin
-assistant", admin §18, tools §17), **built the same day: B-108 to B-111 on `main`, A-57 in review, A-58 open**. Three machines have worked on it: `~/research/rag`
+assistant", admin §18, tools §17), **built and merged the same day** (B-108 to B-111, A-57; A-58, the docs, is
+open). Three machines have worked on it: `~/research/rag`
 (the user's), `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s (stream b, stream a, the releases,
 and a coordinating session that writes proposals). Several sessions post as `ume-nichlas` at the same hour: look
 before you write. *Start here* says what does not travel between machines. Branch `main`, remote `origin` =
