@@ -73,6 +73,15 @@ public static class GatewayHeaders
     /// <summary>Request header: the run the call is made for, opaque to the gateway (chat: the message id; cost-attribution §4.1).</summary>
     public const string RunId = "x-fors-run-id";
 
+    /// <summary>
+    /// Request header: the conversation the call belongs to, which keeps it on one target for prompt-cache reuse (the gateway's
+    /// <c>GatewayHeaders.Session</c>; tools design §6.4: the conversation id).
+    /// </summary>
+    public const string Session = "x-fors-session";
+
+    /// <summary>Response header: the model deployment that answered (the gateway's <c>GatewayHeaders.Model</c>).</summary>
+    public const string Model = "x-fors-model";
+
     /// <summary>Response header: what the gateway's personal-data check did (<c>detected</c>, <c>redacted</c>, <c>blocked</c>).</summary>
     public const string Pii = "x-fors-pii";
 
