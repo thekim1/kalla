@@ -55,6 +55,8 @@ assistant's tools are a plain in-process registry ([`02`](02-backend-mcp-archite
 | [`03-admin-mcp-tool-catalog.md`](03-admin-mcp-tool-catalog.md) | The tools: phase 1's eleven, later reads, later writes, and what stays in the UI only |
 | [`04-assistant-ui-design.md`](04-assistant-ui-design.md) | The panel in `admin-ui`: placement, page context, streaming, proposal cards (later), accessibility |
 | [`05-implementation-roadmap.md`](05-implementation-roadmap.md) | Prerequisites, the steps per phase, ownership, tests, threat model |
+| [`06-writes-as-the-signed-in-user.md`](06-writes-as-the-signed-in-user.md) | **Proposal, not adopted (2026-12-02):** writes through the assistant as the signed-in user, written against what is built: the confirmation protocol, the first five write tools, the proposal card, the audit origin, queue items, and what the user decides |
+| [`07-the-handbook-as-a-knowledge-base.md`](07-the-handbook-as-a-knowledge-base.md) | **Proposal, not adopted (2026-12-02):** the assistant as a knowledge base about the platform: a handbook shipped with the release and ingested by Källa itself, a thirteenth read tool, Help in the admin UI, and how the handbook is written, generated and checked |
 
 The file names keep "mcp" from the first draft; the content no longer proposes MCP for the admin.
 
