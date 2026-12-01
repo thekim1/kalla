@@ -1,9 +1,11 @@
 # 06. Writes through the admin assistant, acting as the signed-in user
 
-> **Status:** proposal, **not adopted** (written 2026-12-02 at the user's request). Nothing here binds and nothing of
-> it is built. Decisions "Admin assistant" still says that writes are not decided, and Decisions "Tools and MCP" still
-> places write tools with confirmation in P3. Adopting it takes the user's answers to §9; the main session then moves
-> §3 to §7 into `admin/design.md` §18 and `tools/design.md` §5.5, changes the two decisions, and queues §8's items.
+> **Status:** **adopted 2026-12-02** (user; four answers to §9, the proposed option each time: now for P2 and shipped
+> off; §4's five tools; one platform switch; the data protection question asked together with the one about `Eu`).
+> This file no longer binds and is kept as the record of why. What binds: Decisions "Admin assistant" and "Tools and
+> MCP", `admin/design.md` §18.11 to §18.15, `tools/design.md` §5.5 and §17, `platform/data-model.md` §2.1 and §2.4.
+> Queued as B-113 to B-115, A-59 and M-23. **Where the design left this text:** a confirmation that fails ownership
+> raises 6006 with its own path, not a new security event (§6); the main session's real-model pass is M-23.
 
 It replaces the write parts of [`02`](02-backend-mcp-architecture.md) §6, [`03`](03-admin-mcp-tool-catalog.md) §4,
 [`04`](04-assistant-ui-design.md) §4 and [`05`](05-implementation-roadmap.md) §3 with one text written against what
