@@ -31,6 +31,9 @@ public sealed class ToolArgumentValidator
 
     private const int MaxCached = 2_000;
 
+    /// <summary>The longest validation message the model sees.</summary>
+    private const int MaxMessageChars = 1_000;
+
     private static readonly JsonSchemaOptions Options = new() { OutputFormat = OutputFormat.List, RegexMatchTimeout = RegexTimeout };
 
     private readonly ConcurrentDictionary<Guid, JsonValidator?> _validators = new();
@@ -85,7 +88,16 @@ public sealed class ToolArgumentValidator
             message.Append(' ').Append(string.IsNullOrEmpty(at) ? "/" : at).Append(": ").Append(error.ErrorMessage).Append('.');
         }
 
-        return new ArgumentVerdict(ResultNormaliser.Cut(ResultNormaliser.Clean(message.ToString()), 1_000).Text, "schema");
+        for (var i = 0; i < message.Length; i++)
+        {
+            if (char.IsControl(message[i]))
+            {
+                message[i] = ' ';
+            }
+        }
+
+        var text = message.ToString();
+        return new ArgumentVerdict(text.Length <= MaxMessageChars ? text : text[..MaxMessageChars] + "…", "schema");
     }
 
     private static JsonValidator? Compile(JsonElement schema)

@@ -54,6 +54,12 @@ public sealed class AccessPolicy(IReadOnlySet<string> knowledgeOpenToClientKinds
             return AccessDecision.Deny("1a", DenyReasons.ClientNotAllowed, 403, v);
         }
 
+        // 1a: /mcp is open to mcp-client rows only (tools design §7.3, identity §8).
+        if (action == RagAction.McpCall && client.Kind != ClientKinds.McpClient)
+        {
+            return AccessDecision.Deny("1a", DenyReasons.ClientNotAllowed, 403, v);
+        }
+
         // 2: the credential kind is one the client kind uses.
         if (!CredentialAllowed(client.Kind, who.Credential))
         {
@@ -112,26 +118,34 @@ public sealed class AccessPolicy(IReadOnlySet<string> knowledgeOpenToClientKinds
             return denied;
         }
 
-        // 10, 11: audience. Application subjects match only client rows; department and group rows need known membership.
+        return Audience(who, client, assistant.Audiences, assistant.Classification, v);
+    }
+
+    /// <summary>
+    /// Steps 10 and 11: any audience row matches. Application subjects match only client rows; department and group rows
+    /// need known membership.
+    /// </summary>
+    private static AccessDecision Audience(RagPrincipal who, ClientEntry client, IReadOnlyList<AudienceEntry> audiences, string level, long v)
+    {
         var needsMembership = false;
-        foreach (var audience in assistant.Audiences)
+        foreach (var audience in audiences)
         {
             switch (audience.Kind)
             {
                 case AssistantAudienceKinds.Client when audience.SubjectId == client.Id:
-                    return Allowed(assistant.Classification, v);
-                case "department" when who.Kind != SubjectKind.Application && audience.SubjectId is { } department:
+                    return Allowed(level, v);
+                case CollectionAudienceKinds.Department when who.Kind != SubjectKind.Application && audience.SubjectId is { } department:
                     if (who.Membership.Known && who.Membership.Departments.Contains(department))
                     {
-                        return Allowed(assistant.Classification, v);
+                        return Allowed(level, v);
                     }
 
                     needsMembership |= !who.Membership.Known;
                     break;
-                case "group" when who.Kind != SubjectKind.Application && audience.GroupValue is { } group:
+                case CollectionAudienceKinds.Group when who.Kind != SubjectKind.Application && audience.GroupValue is { } group:
                     if (who.Membership.Known && who.Membership.Groups.Contains(group))
                     {
-                        return Allowed(assistant.Classification, v);
+                        return Allowed(level, v);
                     }
 
                     needsMembership |= !who.Membership.Known;
@@ -145,9 +159,10 @@ public sealed class AccessPolicy(IReadOnlySet<string> knowledgeOpenToClientKinds
     }
 
     /// <summary>
-    /// A collection directly (knowledge routes, download grants). P1: the collection must exist and not be deleted; its
-    /// audience is the client itself only for <c>internal</c> clients and grants (an assistant's collections are reached
-    /// through the assistant's decision); other client kinds wait for <c>CollectionAudiences</c> (P2).
+    /// A collection directly (knowledge routes, <c>/mcp</c>, download grants): the collection must exist and not be
+    /// deleted; <c>internal</c> clients and grants pass the audience step (an assistant's collections are reached through
+    /// the assistant's decision); every other client needs a <c>CollectionAudiences</c> row for the client, the user's
+    /// department or a group (P2, knowledge design §4.2).
     /// </summary>
     private static AccessDecision DecideCollection(RagPrincipal who, ClientEntry client, Guid id, PolicySnapshot config)
     {
@@ -169,7 +184,7 @@ public sealed class AccessPolicy(IReadOnlySet<string> knowledgeOpenToClientKinds
 
         return client.Kind == ClientKinds.Internal || who.Credential == CredentialKind.DownloadGrant
             ? Allowed(collection.Classification, v)
-            : AccessDecision.Deny("10", DenyReasons.AudienceMismatch, 404, v);
+            : Audience(who, client, config.CollectionAudiences.GetValueOrDefault(id, []), collection.Classification, v);
     }
 
     /// <summary>Steps 7 (ceiling), 8 (anonymous) and 9 (data handling); null when all pass.</summary>

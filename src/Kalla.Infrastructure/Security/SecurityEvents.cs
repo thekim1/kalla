@@ -101,6 +101,15 @@ public static partial class SecurityEvents
         return new System.Net.IPAddress(bytes) + (bytes.Length == 4 ? "/24" : "/64");
     }
 
+    /// <summary>
+    /// 5009 (identity design §8, §10): a delegated token on <c>/mcp</c> from an <c>azp</c> that is not an enabled
+    /// <c>mcp-client</c> in <c>config."Clients"</c>, at most once a minute per client id with the refusals it stands for.
+    /// </summary>
+    [LoggerMessage(5009, LogLevel.Warning,
+        "MCP client refused: {ClientId} is not an enabled mcp-client (subject {SubjectId}) from {SourceAddress}, x{Count}",
+        EventName = "rag.mcp.client_refused")]
+    public static partial void McpClientRefused(ILogger logger, string clientId, string subjectId, string? sourceAddress, int count);
+
     [LoggerMessage(5003, LogLevel.Warning,
         "Gateway answer discarded: residency {Observed} above the ceiling {Ceiling} on {Endpoint} (gateway request {GatewayRequestId})",
         EventName = "rag.residency.refused")]
@@ -135,13 +144,12 @@ public static partial class SecurityEvents
     public static partial void ToolUpstreamRefused(ILogger logger, Guid toolServerId, string reason, int? status, int count);
 
     /// <summary>
-    /// 5014 (tools design §3.8, §9.3): reserved tags neutralised in untrusted text (<c>SourceKind</c> <c>source</c>,
-    /// <c>tool_result</c>, <c>tool_description</c>, <c>skill_description</c>); once a minute per (kind, resource) with the
-    /// count of tags. Never the text.
+    /// 5014 (tools design §3.8, §9.3; admin design §18.5): reserved tags were neutralised in untrusted text before a model read it
+    /// (<c>SourceKind</c> such as <c>tool_result</c>; <c>ResourceId</c> the caller's id of what carried it). Never the text.
     /// </summary>
     [LoggerMessage(5014, LogLevel.Information, "Reserved tags neutralised in {SourceKind} {ResourceId}, x{Count}",
         EventName = "rag.content.tag_neutralised")]
-    public static partial void ContentTagNeutralised(ILogger logger, string sourceKind, string resourceId, int count);
+    public static partial void TagNeutralised(ILogger logger, string sourceKind, string resourceId, int count);
 
     /// <summary>
     /// 5015 (tools design §4.7, §4.11, §9.3): a tool result refused (<c>too_large</c>, <c>level_refused</c>,

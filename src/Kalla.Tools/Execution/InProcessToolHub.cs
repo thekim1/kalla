@@ -235,7 +235,7 @@ public sealed partial class InProcessToolHub(
 
         call.ResultBytes = scope.Bytes;
         metrics.McpRequest("tools/call", "ok");
-        var normalised = ResultNormaliser.Normalise(result, ToolModelNames.For(server.Slug, tool.Name) ?? tool.Name, server, options.Value.MaxResultChars);
+        var normalised = CallResultNormaliser.Normalise(result, ToolModelNames.For(server.Slug, tool.Name) ?? tool.Name, server, options.Value.MaxResultChars);
         events.Neutralised(tool.Id, normalised.NeutralisedTags);
         if (normalised.DroppedBlocks > 0)
         {

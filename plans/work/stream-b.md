@@ -376,7 +376,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-91, B-105.
 - **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
 
-### [ ] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1)
+### [x] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1) (#1213)
 - **Do:** the two projects of §8.1 (*Where the three live*), extracted from `src/Kalla.Mcp.Kommun` with no behaviour
   change except: `ToolCallGuard` validates the arguments in one pass (one `Utf8JsonWriter` over the argument map, not
   `JsonNode` and a re-parse) and logs an unexpected tool exception with the tool's name and the exception type, never
@@ -499,7 +499,7 @@ about writes through the assistant is to be built (not decided). Texts go in `la
 model-facing frame and tool descriptions are English. Show the panel in a real browser on the FakeGateway stack with
 the demo seed before the pull request. The Settings section and the docs are stream a's (A-57, A-58).
 
-### [ ] B-108 The admin tool registry, its policy and the first three tools (admin §18.3, §18.4)
+### [x] B-108 The admin tool registry, its policy and the first three tools (admin §18.3, §18.4)
 - **Do:** `AdminToolAttribute`, `AdminToolRegistry`, `AdminToolResult` and `AdminToolPolicy` in `Kalla.AdminApi`: one
   function for listing and calling over `PermissionMatrix`; a closed JSON Schema per tool, arguments validated with
   B-84's validator (`invalid_arguments`); `denied` with 6006 through `AccessDeniedThrottle` for a refused or unknown
@@ -569,6 +569,26 @@ the demo seed before the pull request. The Settings section and the docs are str
   assistant's page answered with links, at the three widths, with the keyboard.
 - **Waits on:** B-109.
 - **Read:** admin §2.3, §5.2, §5.12, §10.1, §18.2, §18.9, §18.10; Decisions "Admin UI in English".
+
+## Admin UI aligned with Fors (user, 2026-12-01; admin §5.2)
+
+### [ ] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)
+- **Do:** follow Fors's user menu (fors `a4e35f0`, #129; admin §5.2: "Källa follows when Fors has it"). The user card
+  at the bottom of the side menu becomes a menu button whose menu holds the theme switch (Light, Dark, Lumen; today
+  above the card), *Your access* (a dialog with the session's roles, departments with their source and teams, the same
+  facts as Home's *Your access*) and *Sign out*; on phones the card in `MobileMenu.vue` opens the same menu as a bottom
+  sheet with a Close button. Adapt Fors's `UserMenu.vue`, `AccessDialog.vue` and the `MenuButton.vue` additions (a slot
+  for the button's content, `align="start"`, grouped `menuitemradio` items with `aria-checked`; Fors ported
+  `MenuButton` from Källa, so take its changes back), and the icons the menu needs in the font subsets. The theme's
+  storage key and the three themes stay. Text in `labels.ts`/`messages.ts` only.
+- **Paths:** `src/admin-ui/**` (not `src/platform/**`), `src/admin-ui/src/utils/labels.ts`, `messages.ts`,
+  `tests/e2e/**` (b's), `tests/**` (b's).
+- **Done when:** Vitest for `UserMenu` and the extended `MenuButton` (keyboard: open, arrows, Escape returns focus;
+  theme radio state; Sign out; the sheet on phones); the accessibility spec opens the menu and the access dialog in the
+  three themes at 1,440, 390 and 320 px; the theme switch reachable between 768 and 1,024 px.
+- **Waits on:** nothing.
+- **Read:** admin §5.2, §5.12; fors #129 (`src/admin-ui/src/components/layout/UserMenu.vue`, `AccessDialog.vue`,
+  `components/ui/MenuButton.vue` at `a4e35f0`); Decisions "Admin UI in English".
 
 ## Live (the live block, see the roadmap)
 

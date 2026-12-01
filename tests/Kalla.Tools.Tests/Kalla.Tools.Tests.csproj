@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kalla.Tools\Kalla.Tools.csproj" />
     <ProjectReference Include="..\Kalla.TestKit\Kalla.TestKit.csproj" />
-    <!-- ToolsInvokeHandler: the hosted server's own rule, applied to the realm's tokens (to-verify #186). -->
-    <ProjectReference Include="..\..\src\Kalla.Mcp.Kommun\Kalla.Mcp.Kommun.csproj" />
+    <!-- ToolsInvokeHandler: the hosted servers' own rule (Kalla.Mcp.Hosting), applied to the realm's tokens (to-verify #186). -->
+    <ProjectReference Include="..\..\src\Kalla.Mcp.Hosting\Kalla.Mcp.Hosting.csproj" />
   </ItemGroup>
 </Project>

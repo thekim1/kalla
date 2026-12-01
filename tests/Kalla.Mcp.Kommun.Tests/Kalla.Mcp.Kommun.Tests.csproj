@@ -6,8 +6,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kalla.Mcp.Kommun\Kalla.Mcp.Kommun.csproj" />
-    <!-- CanonicalJson (RFC 8785), the canonical form tools design §4.4 hashes definitions in. -->
-    <ProjectReference Include="..\..\src\Kalla.Domain\Kalla.Domain.csproj" />
+    <!-- The contract, auth, golden-file and convention helpers (tools design §8.1, *Where the three live*). -->
+    <ProjectReference Include="..\..\src\Kalla.Mcp.Testing\Kalla.Mcp.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\src\Kalla.Mcp.Kommun\Contracts\tools.golden.json" Link="Contracts\tools.golden.json" CopyToOutputDirectory="PreserveNewest" />

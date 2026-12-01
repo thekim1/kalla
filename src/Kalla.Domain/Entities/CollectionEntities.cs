@@ -290,6 +290,34 @@ public static class CollectionSharingLevels
     public static IReadOnlyList<string> All { get; } = [Department, Selected, Municipality];
 }
 
+/// <summary>The kinds of a <see cref="CollectionAudience"/> (data-model §2.1).</summary>
+public static class CollectionAudienceKinds
+{
+    public const string Client = "client";
+    public const string Department = "department";
+    public const string Group = "group";
+
+    public static IReadOnlyList<string> All { get; } = [Client, Department, Group];
+}
+
+/// <summary>
+/// Which token callers may search a collection over HTTP or MCP (<c>config."CollectionAudiences"</c>, P2; data-model
+/// §2.1, knowledge design §4.2): a client, a department or a group claim value. Chat reaches a collection through its
+/// assistant instead, and <c>internal</c> clients and download grants need no row.
+/// </summary>
+public sealed class CollectionAudience
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CollectionId { get; set; }
+    public string Kind { get; set; } = CollectionAudienceKinds.Client;
+
+    /// <summary>The client or department id; null for a group.</summary>
+    public Guid? SubjectId { get; set; }
+
+    /// <summary>The group claim value; set for a group only (identity design §2.2).</summary>
+    public string? GroupValue { get; set; }
+}
+
 /// <summary>
 /// A department a collection is shared with when its level is <see cref="CollectionSharingLevels.Selected"/>
 /// (<c>config."CollectionShares"</c>, data-model §2.1); rows are kept but unused at the other levels.

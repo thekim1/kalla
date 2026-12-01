@@ -51,7 +51,7 @@ public sealed class ToolSecurityEvents(ILoggerFactory loggers, TimeProvider time
             return;
         }
 
-        SecurityEvents.ContentTagNeutralised(_security, "tool_result", toolId.ToString("D"), count);
+        SecurityEvents.TagNeutralised(_security, "tool_result", toolId.ToString("D"), count);
     }
 
     /// <summary>5015 for a refused result (<c>too_large</c>, <c>level_refused</c>, <c>protocol_error</c>).</summary>

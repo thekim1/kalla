@@ -10,6 +10,7 @@ using Kalla.Domain.Tools;
 using Kalla.Tools.Audit;
 using Kalla.Tools.Execution;
 using Kalla.Tools.RateLimits;
+using Kalla.Tools.Results;
 
 namespace Kalla.Tools.Tests;
 
@@ -118,16 +119,16 @@ public sealed class ServerBulkheadTests
     }
 }
 
-/// <summary><see cref="ResultNormaliser"/> (tools design §4.8, §11.1) and the tag neutraliser on results.</summary>
-public sealed class ResultNormaliserTests
+/// <summary><see cref="CallResultNormaliser"/> (tools design §4.8, §11.1): the content-block mapping on top of the shared text steps.</summary>
+public sealed class CallResultNormaliserTests
 {
     private static readonly ToolServerEntry Municipal =
         new(Guid.NewGuid(), "kommun", "Kommunen", ToolServerStates.Active, Classification.Internal, Classification.Public, Residency.OnPrem, ContainsThirdPartyText: false);
 
-    private static NormalisedResult Normalise(CallToolResult result, int maxChars = 16_000) =>
-        ResultNormaliser.Normalise(result, "kommun_calculate_fee", Municipal, maxChars);
+    private static CallResult Normalise(CallToolResult result, int maxChars = 16_000) =>
+        CallResultNormaliser.Normalise(result, "kommun_calculate_fee", Municipal, maxChars);
 
-    private static string Body(NormalisedResult result) => result.ModelText.Split('\n', 2)[1][..^"\n</tool_result>".Length];
+    private static string Body(CallResult result) => result.ModelText.Split('\n', 2)[1][..^"\n</tool_result>".Length];
 
     [Fact]
     public void Text_blocks_are_joined_by_blank_lines_and_wrapped_as_municipal_data()
@@ -148,7 +149,7 @@ public sealed class ResultNormaliserTests
     public void Third_party_text_is_labelled_untrusted()
     {
         var server = Municipal with { ContainsThirdPartyText = true };
-        ResultNormaliser.Normalise(new CallToolResult { Content = [new TextContentBlock { Text = "a" }] }, "x_y", server, 100).ModelText
+        CallResultNormaliser.Normalise(new CallToolResult { Content = [new TextContentBlock { Text = "a" }] }, "x_y", server, 100).ModelText
             .ShouldContain("trust=\"untrusted\"");
     }
 
@@ -193,12 +194,6 @@ public sealed class ResultNormaliserTests
     }
 
     [Fact]
-    public void Text_is_NFC_without_controls_but_keeps_tabs_and_newlines()
-    {
-        ResultNormaliser.Clean("Å\u0000b\u0007\tc\r\nd\u0085e\u009Ff").ShouldBe("Åb\tc\ndef");
-    }
-
-    [Fact]
     public void Reserved_tags_are_neutralised_and_counted()
     {
         var result = Normalise(new CallToolResult
@@ -220,8 +215,8 @@ public sealed class ResultNormaliserTests
         var body = Body(result);
         result.Truncated.ShouldBeTrue();
         body.Length.ShouldBeLessThanOrEqualTo(1_000);
-        body.ShouldEndWith("\n" + ResultNormaliser.CutMarker);
-        body[..^(ResultNormaliser.CutMarker.Length + 1)].Split('\n').ShouldAllBe(l => l.Length == 8);
+        body.ShouldEndWith("\n" + ToolResultTexts.SwedishTruncationMarker);
+        body[..^(ToolResultTexts.SwedishTruncationMarker.Length + 1)].Split('\n').ShouldAllBe(l => l.Length == 8);
     }
 
     [Fact]
@@ -229,16 +224,8 @@ public sealed class ResultNormaliserTests
     {
         var result = Normalise(new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = new string('e', 5_000) }] });
 
-        Body(result).Length.ShouldBeLessThanOrEqualTo(ResultNormaliser.MaxErrorChars);
+        Body(result).Length.ShouldBeLessThanOrEqualTo(CallResultNormaliser.MaxErrorChars);
         result.Truncated.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void A_cut_never_splits_a_surrogate_pair()
-    {
-        var (text, cut) = ResultNormaliser.Cut(string.Concat(Enumerable.Repeat("😀", 100)), 51);
-        cut.ShouldBeTrue();
-        char.IsHighSurrogate(text[text.IndexOf('\n', StringComparison.Ordinal) - 1]).ShouldBeFalse();
     }
 }
 
