@@ -123,6 +123,15 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **A force push is stopped here, on the session's own branch too** (2026-11-23, after a rebase onto a release):
   bring a pushed branch up to date with `gh pr update-branch <n>` (a plain merge; the squash-merge makes it the same),
   and rebase only what is not pushed yet.
+- **Merge `main` into a branch and run its tests before approving it, when `main` has moved since its checks ran**
+  (2026-12-01): a green pull request whose tests assumed the registry's three tools would have turned `main` red
+  after another batch landed. A push dismisses the approval, so update first, then approve, then merge at once.
+- **Run a class the way CI does before calling it green**: `Kalla.AdminApi.Tests` shares a database per shard
+  (`scripts/ci/backend-tests.sh`), so a class that passes alone can read another class's rows. A test that signs in
+  as a platform admin sees every department's data.
+- **A stack of dependent branches is cheapest to land bottom-up with one fresh branch per item** (`git checkout -b
+  <new> origin/main`, `git cherry-pick <the item's own commit>`), not by merging `main` into a branch that carries
+  old copies of its bases (eleven conflicts for A-57; none after the cherry-pick).
 - **A stream-b item that adds a table goes on a `main-session/` branch** (#1018, #1022, #1023): its grants in
   `deploy/postgres/app-roles.sql` make the required `deploy-checks` ask for a regenerated
   `deploy/portainer/compose.portainer.yaml` (`sh deploy/portainer/build-stack.sh current`, then `--check`) in the
