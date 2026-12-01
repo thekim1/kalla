@@ -48,6 +48,49 @@ public sealed partial class AdminToolRegistry
             }
             """,
             GetAssistantAsync),
+        AdminTool.Of("list_collections",
+            "The knowledge bases by name: the user's departments' (`view` mine, the default), those other departments share with them (shared) or both (all). Each row has its level, owning department, sharing, contact, live document count and topics; the user's own rows also the latest run and the latest evaluation's recall, a shared row neither. `q` matches the name or the slug; `page` and `limit` page through the list. Use it to find a knowledge base's id by its name.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "view": { "type": "string", "enum": ["mine", "shared", "all"], "description": "Whose knowledge bases: mine (the default), shared or all." },
+                "q": { "type": "string", "maxLength": 200, "description": "Part of the knowledge base's name or slug." },
+                "page": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "The page, from 1." },
+                "limit": {{LimitSchema}}
+              },
+              "additionalProperties": false
+            }
+            """,
+            ListCollectionsAsync),
+        AdminTool.Of("get_collection",
+            "One knowledge base by id. For the user's own: its fields, retrieval settings, sharing, live document count and the assistants that link it (at most `limit`, with their total). For one another department shares with the user: the shared summary only (name, owning department, level, contact, document count, topics).",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The knowledge base's id." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            GetCollectionAsync),
+        AdminTool.Of("list_sources",
+            "The sources of one of the user's own knowledge bases by name: type, level, state, live document count and the latest run. At most `limit` sources with their total. A knowledge base only shared with the user shows no sources.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "format": "uuid", "description": "The knowledge base's id." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            }
+            """,
+            ListSourcesAsync),
     ];
 
     [AdminTool(AdminPolicies.Read, "GetOverview")]
