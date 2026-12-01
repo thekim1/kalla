@@ -287,7 +287,7 @@ Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream
 - **Read:** admin §4.6 (V30, V32), §5.10, §5.12, §18.6, §18.9; Decisions "Admin assistant", "Model pickers show what
   the key may use", "Admin UI in English".
 
-### [ ] A-58 The admin assistant in the docs
+### [x] A-58 The admin assistant in the docs
 - **Do:** `docs/`: what the assistant is and is not (reads as the signed-in user, changes nothing, keeps no
   transcript); switching it on (the model, the ceiling and what each choice sends where, the DPIA condition, the
   optional assigned key and its budget in Fors); what a tightened chat is and why it can be refused before on-prem
