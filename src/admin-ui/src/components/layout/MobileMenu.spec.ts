@@ -16,7 +16,7 @@ describe('The phone Menu sheet (admin design §5.2)', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: {} }, { path: '/collections', name: 'collections', component: {} }] })
     await router.push('/')
     const wrapper = mount(MobileMenu, {
-      props: { open: true, groups, badgeCount: () => 0, updateAvailable: false, themes: [], sessionLeft: null, signingOut: false },
+      props: { open: true, groups, badgeCount: () => 0, updateAvailable: false, sessionLeft: null, signingOut: false },
       global: { plugins: [router] },
     })
     expect(wrapper.get('#menu-home').classes()).toContain('sr-only')

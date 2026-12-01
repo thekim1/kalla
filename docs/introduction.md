@@ -23,7 +23,8 @@ crawl, the gold set and the test host is ahead. The [changelog](../CHANGELOG.md)
   sources have no answer, it says so and gives the assistant's contact links. The optional `kalla` member adds the
   outcome, related documents, follow-up questions and an escalation hand-off.
 - **Administration.** An admin UI for knowledge bases, sources, assistants, apps and keys, costs and settings, with a
-  setup wizard for sign-in. Departments own their knowledge bases and assistants.
+  setup wizard for sign-in. Departments own their knowledge bases and assistants. An optional chat assistant in the
+  admin UI answers questions about the platform as the signed-in user; it reads and changes nothing.
 
 ## How it runs
 

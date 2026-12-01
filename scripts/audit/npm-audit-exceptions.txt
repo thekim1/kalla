@@ -3,4 +3,6 @@
 # than 7 days). A production dependency's exception goes in npm-production-exceptions.txt, and only for a package the
 # built bundle doesn't contain.
 # One line per exception: <GHSA id> <last day, YYYY-MM-DD> <reason>. After its last day it no longer applies.
-# None today (#61 fixed by #71).
+# #1216: cross-spawn 7.0.6 is dev-only (eslint). The fixed 7.1.1 and 7.1.2 came out 2026-11-28 and 2026-11-29, younger than
+# src/admin-ui/.npmrc's min-release-age=7 until 2026-12-06. Stream b bumps the lock before the last day.
+GHSA-ghv9-86vm-4v8m 2026-12-08 #1216 cross-spawn 7.0.6, dev-only (eslint); the fix is younger than min-release-age=7 until 2026-12-06

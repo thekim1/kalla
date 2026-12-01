@@ -9,7 +9,7 @@ import type { FieldSpec } from './schema'
  */
 
 /** The sections of `config."Settings"`. */
-export const SETTINGS_SECTIONS = ['network', 'retention', 'deletion-guard', 'crawl', 'evaluation', 'retrieval', 'chat', 'pii', 'worker', 'identity'] as const
+export const SETTINGS_SECTIONS = ['network', 'retention', 'deletion-guard', 'crawl', 'evaluation', 'retrieval', 'chat', 'pii', 'worker', 'identity', 'admin-assistant'] as const
 export type SettingsSectionName = (typeof SETTINGS_SECTIONS)[number]
 
 /**
@@ -105,6 +105,8 @@ export const SETTINGS_PAGE_SECTIONS: readonly SettingsPageSection[] = [
   { id: 'network', kind: 'settings', group: 'platform', label: S.network },
   // Decisions "Role groups as a setting" (M-17 C10): which sign-in groups grant which role, applied at the next sign-in.
   { id: 'identity', kind: 'settings', group: 'platform', label: S.identity },
+  // Admin design §18.6, §18.9: the admin assistant's model, ceiling, key and limits; off until a model and a ceiling are saved.
+  { id: 'admin-assistant', kind: 'settings', group: 'platform', label: S['admin-assistant'] },
 ]
 
 /** The section list, grouped, in order. */

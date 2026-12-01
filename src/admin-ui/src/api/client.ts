@@ -114,13 +114,46 @@ export interface RequestOptions {
   ownSession?: boolean
 }
 
+/**
+ * The headers of an unsafe request (admin design §2.3): `X-Requested-With` and the XSRF token, the cookie fetched once
+ * when it is missing.
+ */
+export async function unsafeHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'X-Requested-With': 'XMLHttpRequest' }
+  const token = await getCsrfToken()
+  if (token) headers[XSRF_HEADER] = token
+  return headers
+}
+
+/**
+ * A non-2xx answer as the ApiError its caller reads: the problem body, a 429's Retry-After, and the unauthorized (not for
+ * `ownSession`) and forbidden hooks called on the way.
+ */
+export function rejection(response: Response, method: HttpMethod, path: string, payload: unknown, ownSession = false): ApiError {
+  const problem: ProblemDetails | null =
+    payload && typeof payload === 'object' ? (payload as ProblemDetails) : null
+  // A 429's Retry-After header, in seconds, where retryAfterSeconds (utils/problem.ts) reads it.
+  const retryAfter = response.status === 429 ? Number(response.headers.get('Retry-After')) : NaN
+  if (problem && problem.retryAfter === undefined && Number.isFinite(retryAfter) && retryAfter > 0) problem.retryAfter = retryAfter
+  if (response.status === 401 && !ownSession) hooks.onUnauthorized?.()
+  if (response.status === 403) hooks.onForbidden?.(method, path)
+  return new ApiError(response.status, method, problem)
+}
+
+/** `rejection` for a response whose body has not been read; a body that is not valid JSON leaves the problem empty. */
+export async function rejectionOf(response: Response, method: HttpMethod, path: string): Promise<ApiError> {
+  let payload: unknown
+  try {
+    payload = await parseBody(response, method)
+  } catch {
+    payload = undefined
+  }
+  return rejection(response, method, path, payload)
+}
+
 export async function request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json, application/problem+json' }
-  if (method !== 'GET') {
-    headers['X-Requested-With'] = 'XMLHttpRequest'
-    const token = await getCsrfToken()
-    if (token) headers[XSRF_HEADER] = token
-  }
+  if (method !== 'GET') Object.assign(headers, await unsafeHeaders())
   let body: BodyInit | undefined
   if (options.raw !== undefined) {
     Object.assign(headers, { 'Content-Type': options.raw.type || 'application/octet-stream' }, options.headers)
@@ -146,16 +179,7 @@ export async function request<T>(method: HttpMethod, path: string, options: Requ
 
   const payload = await parseBody(response, method)
 
-  if (!response.ok) {
-    const problem: ProblemDetails | null =
-      payload && typeof payload === 'object' ? (payload as ProblemDetails) : null
-    // A 429's Retry-After header, in seconds, where retryAfterSeconds (utils/problem.ts) reads it.
-    const retryAfter = response.status === 429 ? Number(response.headers.get('Retry-After')) : NaN
-    if (problem && problem.retryAfter === undefined && Number.isFinite(retryAfter) && retryAfter > 0) problem.retryAfter = retryAfter
-    if (response.status === 401 && !options.ownSession) hooks.onUnauthorized?.()
-    if (response.status === 403) hooks.onForbidden?.(method, path)
-    throw new ApiError(response.status, method, problem)
-  }
+  if (!response.ok) throw rejection(response, method, path, payload, options.ownSession)
 
   if (response.headers.get(PROPAGATION_HEADER) === 'delayed') hooks.onChangeDelayed?.()
   return payload as T

@@ -1765,6 +1765,8 @@ export interface GatewayModel {
    * gateway could not be asked (every model stays choosable).
    */
   available?: boolean | null
+  /** Whether the gateway lists the model with tool support (`fors.features`): the admin assistant's picker offers only these. */
+  supportsTools?: boolean
   /** The model's limits in tokens (Decisions "Answer length from the model"); null when unknown, a platform admin enters them. */
   contextWindow?: number | null
   maxOutputTokens?: number | null
@@ -2152,4 +2154,108 @@ export interface KeyUsage {
   to: string
   granularity: CostGranularity
   rows: KeyUsageRow[]
+}
+
+// ---------- Admin assistant (admin design §18.2) ----------
+/** `GET /api/admin-assistant/capabilities`: off is `{ enabled: false }` and nothing else. */
+export interface AdminAssistantCapabilities {
+  enabled: boolean
+  model?: string
+  /** The configured ceiling, `Eu` or `OnPrem`. */
+  ceiling?: string
+  /** The caller's visible tools, by name. */
+  tools?: string[]
+}
+
+export type AdminAssistantEntityType = 'assistant' | 'collection' | 'source' | 'run'
+
+/** What the page the user is on is about: ids only, never the object's content. */
+export interface AdminAssistantPageContext {
+  route: string
+  entityType?: AdminAssistantEntityType
+  entityId?: string
+}
+
+/** A turn's text: user and assistant messages only, never tool calls or results. */
+export interface AdminAssistantChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+/** `POST /api/admin-assistant/chat`: without `conversationId`, exactly one message. */
+export interface AdminAssistantChatRequest {
+  conversationId?: string
+  messages: AdminAssistantChatMessage[]
+  pageContext?: AdminAssistantPageContext
+}
+
+export interface AdminAssistantStatusEvent {
+  step: string
+  description: string
+  done: boolean
+}
+
+/** An object a tool read; `route` is an admin UI path. */
+export interface AdminAssistantLink {
+  name: string
+  route: string
+}
+
+export interface AdminAssistantToolReadEvent {
+  callId: string
+  tool: string
+  summary: string
+  links: AdminAssistantLink[]
+  /** Every admin route the result gave the model (§18.2), for the answer's link guard (§18.9). */
+  routes: string[]
+}
+
+export interface AdminAssistantDoneEvent {
+  conversationId: string
+  turnId: string
+  outcome: string
+  model: string
+  /** Where the answer ran, `Eu` or `OnPrem`. */
+  residency: string
+  /** The conversation's ceiling after the turn: `OnPrem` once it has been tightened (§18.7). */
+  ceiling: string
+  inputTokens: number
+  outputTokens: number
+  costUsd: number | null
+  costEstimated: boolean
+}
+
+export interface AdminAssistantErrorEvent {
+  code: string
+  message: string
+}
+
+/** The admin assistant's ceilings (admin design §18.6): never `External`, and no default. */
+export type AdminAssistantCeiling = 'Eu' | 'OnPrem'
+
+/** Per user message, within the hard caps of admin design §18.5 (V30). */
+export interface AdminAssistantLimits {
+  maxToolCalls: number
+  maxSeconds: number
+  maxCostUsd: number
+}
+
+/** `GET /api/settings/admin-assistant` (admin design §18.6): on when `model` and `ceiling` are both set. */
+export interface AdminAssistantSettings {
+  model?: string | null
+  ceiling?: AdminAssistantCeiling | null
+  /** Empty: the calls run as kalla-admin's credential key. */
+  gatewayKeyId?: string | null
+  limits: AdminAssistantLimits
+  enabled: boolean
+  version: string
+}
+
+/** `PUT /api/settings/admin-assistant`: an empty model or ceiling unsets it, which switches the assistant off. */
+export interface AdminAssistantSettingsRequest {
+  model: string
+  ceiling: AdminAssistantCeiling | ''
+  gatewayKeyId: string | null
+  limits: AdminAssistantLimits
+  version: string
 }

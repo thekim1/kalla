@@ -17,6 +17,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { useDebouncedWatch } from '@/composables/useDebouncedWatch'
 import { useKeysetList } from '@/composables/useKeysetList'
+import { usePageWide } from '@/composables/usePageWide'
 import { IS_DAY, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { SETTINGS_SECTIONS, type SettingsSectionName } from '@/platform/settingsPage'
 import { actorText, formatDateTime } from '@/utils/format'
@@ -40,6 +41,8 @@ const { filters, active, clear } = useQueryFilters({
 const filterRow = ref<HTMLElement | null>(null)
 const range = computed(() => periodRange(filters.period, filters.from, filters.to))
 /** More filters opens itself while one of its filters is set. */
+/** *More filters* in three columns from 1,024 px of room (the viewport less a docked admin assistant panel). */
+const filtersInThree = usePageWide(1024)
 const moreOpen = ref(!!(filters.event || filters.service || filters.entityId))
 const selectedRow = ref<AuditSummary | null>(null)
 const selected = ref<AuditDetail | null>(null)
@@ -173,7 +176,7 @@ onMounted(() => entries.reload())
     </div>
     <details :open="moreOpen" data-test="more-filters" @toggle="moreOpen = ($event.target as HTMLDetailsElement).open">
       <summary class="cursor-pointer font-medium">{{ AUDIT.moreFilters }}</summary>
-      <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="mt-4 grid gap-4 sm:grid-cols-2" :class="{ 'sm:grid-cols-3': filtersInThree }">
         <SelectField id="audit-event" v-model="filters.event" :label="AUDIT.action" :options="eventOptions" />
         <TextField id="audit-service" v-model="filters.service" :label="AUDIT.service" :hint="AUDIT.serviceHint" mono />
         <TextField id="audit-entity-id" v-model="filters.entityId" :label="AUDIT.entityId" mono />

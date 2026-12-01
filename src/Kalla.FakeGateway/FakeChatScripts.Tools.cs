@@ -8,7 +8,8 @@ public abstract record FakeToolStep
 {
     public sealed record Text(string Answer) : FakeToolStep;
 
-    public sealed record Calls(IReadOnlyList<FakeToolCall> Items) : FakeToolStep;
+    /// <summary>Function calls, after <paramref name="Preface"/> when the step writes text before them (null: none).</summary>
+    public sealed record Calls(IReadOnlyList<FakeToolCall> Items, string? Preface = null) : FakeToolStep;
 }
 
 /// <summary>A function call the fake makes: its id, the tool's name and the arguments string, sent as written (valid JSON or not).</summary>
@@ -29,7 +30,8 @@ public sealed record FakeToolCall(string Id, string Name, string Arguments);
 /// </list>
 /// <para>A configured script is one JSON array string, a step per item: a string is a text answer, an array is one step of
 /// calls <c>{"name": "…", "arguments": …}</c> (arguments as a JSON value, or a string sent as it is, so invalid JSON can be
-/// scripted). Example: <c>[[{"name":"get_overview","arguments":{}}],[{"name":"list_assistants","arguments":"{\"q\":"}],"Done."]</c>.</para>
+/// scripted), and an object <c>{"text": "…", "calls": [ … ]}</c> is a step that writes the text and then makes the calls.
+/// Example: <c>[[{"name":"get_overview","arguments":{}}],[{"name":"list_assistants","arguments":"{\"q\":"}],"Done."]</c>.</para>
 /// </summary>
 public sealed partial class FakeChatScripts
 {
@@ -83,6 +85,13 @@ public sealed partial class FakeChatScripts
         }
 
         var step = script.Count == 0 ? null : script[Math.Min(turn.StepsDone, script.Count - 1)];
+        string? preface = null;
+        if (step is JsonObject { } withText && withText["calls"] is JsonArray listed)
+        {
+            preface = withText["text"] is JsonValue t && t.TryGetValue<string>(out var written) ? written : null;
+            step = listed;
+        }
+
         if (step is not JsonArray calls)
         {
             return new FakeToolStep.Text(step is JsonValue v && v.TryGetValue<string>(out var text) ? text : ScriptedAnswer(turn.StepsDone));
@@ -99,7 +108,7 @@ public sealed partial class FakeChatScripts
                 JsonValue a when a.TryGetValue<string>(out var raw) => raw,
                 null => "{}",
                 var a => a.ToJsonString(),
-            }))]);
+            }))], preface);
     }
 
     /// <summary>
@@ -161,7 +170,8 @@ public sealed partial class FakeChatScripts
     /// names the tools used and links up to three <c>"route":"/…"</c> paths found in the results. Before that, one call with
     /// <c>{}</c> of a tool that requires no arguments, picked from the last user message: a question about attention, today or
     /// an overview (English or Swedish) → <c>get_overview</c>; about assistants → <c>list_assistants</c>; else a tool whose name
-    /// (its verb left out) shares a word stem with the question; else the first such tool. With none, the summary.
+    /// (its verb left out) shares a word stem with the question; else, for a question about a sync, a run, a failure or an
+    /// error, <c>get_overview</c> (Home lists the failing sources and runs); else the first such tool. With none, the summary.
     /// </summary>
     private static FakeToolStep DemoStep(IReadOnlyList<OfferedTool> tools, Turn turn)
     {
@@ -176,6 +186,7 @@ public sealed partial class FakeChatScripts
         var pick = (OverviewWords().IsMatch(question) ? Offered("get_overview") : null)
                    ?? (question.Contains("assist", StringComparison.Ordinal) ? Offered("list_assistants") : null)
                    ?? plain.FirstOrDefault(t => NameStems(t.Name).Any(s => question.Contains(s, StringComparison.Ordinal)))?.Name
+                   ?? (SyncWords().IsMatch(question) ? Offered("get_overview") : null)
                    ?? plain.FirstOrDefault()?.Name;
         return pick is null ? new FakeToolStep.Text(DemoSummary(turn)) : new FakeToolStep.Calls([new FakeToolCall(turn.CallId(0), pick, "{}")]);
     }
@@ -191,7 +202,9 @@ public sealed partial class FakeChatScripts
     private static string DemoSummary(Turn turn)
     {
         var used = turn.CalledTools.Distinct(StringComparer.Ordinal).ToList();
-        var routes = turn.ToolResults.SelectMany(r => RouteField().Matches(r).Select(m => m.Groups[1].Value)).Distinct(StringComparer.Ordinal).Take(3).ToList();
+        // A route with the name written just before it ("name":"…","route":"/…") is linked by that name, else by its path.
+        var routes = turn.ToolResults.SelectMany(r => RouteField().Matches(r).Select(m => (Route: m.Groups[2].Value, Name: LinkLabel(m.Groups[1].Value))))
+            .DistinctBy(l => l.Route, StringComparer.Ordinal).Take(3).ToList();
         var lines = new List<string> { "**Summary** (FakeGateway demo answer)", "" };
         lines.Add(used.Count == 0 ? "- No tool was used." : "- Looked at: " + string.Join(", ", used.Select(u => $"`{u}`")) + ".");
         if (turn.ToolResults.Count > 0)
@@ -202,7 +215,7 @@ public sealed partial class FakeChatScripts
         if (routes.Count > 0)
         {
             lines.Add("");
-            lines.AddRange(routes.Select(r => $"- [{r}]({r})"));
+            lines.AddRange(routes.Select(r => $"- [{(r.Name.Length > 0 ? r.Name : r.Route)}]({r.Route})"));
         }
 
         return string.Join('\n', lines);
@@ -249,8 +262,14 @@ public sealed partial class FakeChatScripts
     [GeneratedRegex(@"attention|today|overview|what's new|behöver|idag|i dag|översikt|uppmärksamhet")]
     private static partial Regex OverviewWords();
 
-    [GeneratedRegex(@"""route""\s*:\s*""(/[^""\s]*)""")]
+    [GeneratedRegex(@"\bsync|\brun\b|\bruns\b|fail|error|synk|körning|misslyck|fel\b")]
+    private static partial Regex SyncWords();
+
+    [GeneratedRegex(@"(?:""name""\s*:\s*""([^""\\]{1,80})""\s*,\s*)?""route""\s*:\s*""(/[^""\s]*)""")]
     private static partial Regex RouteField();
+
+    /// <summary>A name as a Markdown link's label: without the characters that would end the label.</summary>
+    private static string LinkLabel(string name) => name.Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal).Trim();
 }
 
 /// <summary>The fake's stream and JSON answer for a step of calls (OpenAI's shape, as the gateway passes it on).</summary>
@@ -278,14 +297,14 @@ public static class FakeToolCalls
         }
     }
 
-    /// <summary>The assistant message of a JSON answer.</summary>
-    public static object Message(IReadOnlyList<FakeToolCall> calls)
+    /// <summary>The assistant message of a JSON answer, with the text the step wrote before its calls (null: none).</summary>
+    public static object Message(IReadOnlyList<FakeToolCall> calls, string? preface = null)
     {
         ArgumentNullException.ThrowIfNull(calls);
         return new
         {
             role = "assistant",
-            content = (string?)null,
+            content = preface,
             tool_calls = calls.Select(c => new { id = c.Id, type = "function", function = new { name = c.Name, arguments = c.Arguments } }),
         };
     }
