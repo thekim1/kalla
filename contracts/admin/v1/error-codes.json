@@ -620,6 +620,16 @@
       "code": "skill_shared_in_use",
       "status": 409,
       "message": "Assistants of the departments you remove use the skill. Remove the skill from them first."
+    },
+    {
+      "code": "too_many_tools",
+      "status": 409,
+      "message": "An assistant can link at most 20 tools directly."
+    },
+    {
+      "code": "tool_not_granted",
+      "status": 409,
+      "message": "A linked tool is not active or not available to the assistant\u0027s department."
     }
   ]
 }

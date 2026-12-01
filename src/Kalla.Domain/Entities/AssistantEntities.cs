@@ -151,7 +151,7 @@ public sealed class AssistantTestQuestion
 /// A version of an assistant's settings (<c>config."AssistantVersions"</c>, data-model §2.1): at most one open draft and
 /// one published version per assistant; published and superseded rows are immutable. A draft carries its own stamps and
 /// <c>xmin</c> token, so editing it never touches <see cref="Assistant"/>, and its rows do not bump the config version
-/// (data-model §5). Collections and skills are linked by id (a self-contained snapshot, §12.24).
+/// (data-model §5). Collections, skills and direct tools are linked by id (a self-contained snapshot, §12.24).
 /// </summary>
 public sealed class AssistantVersion
 {
@@ -160,6 +160,9 @@ public sealed class AssistantVersion
 
     /// <summary>The most skills a version links (data-model §2.1; tools design §3.4).</summary>
     public const int MaxSkills = 20;
+
+    /// <summary>The most tools a version links directly (data-model §2.1; admin design V12).</summary>
+    public const int MaxTools = 20;
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid AssistantId { get; set; }
@@ -191,6 +194,12 @@ public sealed class AssistantVersion
     /// version, less its excluded tools. No foreign key.
     /// </summary>
     public IReadOnlyList<SkillLink> Skills { get; set; } = [];
+
+    /// <summary>
+    /// The tools linked directly, without a skill (≤ <see cref="MaxTools"/>, <c>jsonb</c>, P2; tools design §5.1 layer 2, user
+    /// 2026-11-30), each granted to the assistant's department (V12). No foreign key.
+    /// </summary>
+    public IReadOnlyList<ToolLink> Tools { get; set; } = [];
 
     public Guid? RestoredFromVersionId { get; set; }
 
