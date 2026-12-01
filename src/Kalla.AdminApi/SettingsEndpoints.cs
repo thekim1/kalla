@@ -459,14 +459,14 @@ public sealed record WorkerSettingsRequest : SettingsRequest, IValidatableObject
 /// replaced (<see cref="RoleGroupMap"/>); a role in the token's role claim still counts.
 /// </summary>
 public sealed record IdentitySettings(IReadOnlyList<string> PlatformAdmin, IReadOnlyList<string> DepartmentAdmin, IReadOnlyList<string> PipelineEditor,
-    IReadOnlyList<string> Reviewer, IReadOnlyList<string> Editor, IReadOnlyList<string> Viewer, string Version)
+    IReadOnlyList<string> Reviewer, IReadOnlyList<string> Editor, IReadOnlyList<string> Viewer, string Version, IReadOnlyList<string> SkillEditor)
 {
     public static IdentitySettings Of(PlatformSettings s)
     {
         var map = RoleGroupMap.Parse(s.IdentityRoleGroups);
         IReadOnlyList<string> Of(string role) => map.TryGetValue(role, out var groups) ? groups : [];
         return new(Of(RagRoles.PlatformAdmin), Of(RagRoles.DepartmentAdmin), Of(RagRoles.PipelineEditor), Of(RagRoles.Reviewer), Of(RagRoles.Editor),
-            Of(RagRoles.Viewer), SettingsEndpoints.Version(s));
+            Of(RagRoles.Viewer), SettingsEndpoints.Version(s), Of(RagRoles.SkillEditor));
     }
 }
 
@@ -490,11 +490,15 @@ public sealed record IdentitySettingsRequest : SettingsRequest, IValidatableObje
     [MaxLength(50)]
     public IReadOnlyList<string> Viewer { get; init; } = [];
 
+    /// <summary><c>rag-skill-editor</c> (P2, tools design §3.6).</summary>
+    [MaxLength(50)]
+    public IReadOnlyList<string> SkillEditor { get; init; } = [];
+
     private IEnumerable<(string Field, string Role, IReadOnlyList<string> Groups)> Roles() =>
     [
         (nameof(PlatformAdmin), RagRoles.PlatformAdmin, PlatformAdmin), (nameof(DepartmentAdmin), RagRoles.DepartmentAdmin, DepartmentAdmin),
         (nameof(PipelineEditor), RagRoles.PipelineEditor, PipelineEditor), (nameof(Reviewer), RagRoles.Reviewer, Reviewer),
-        (nameof(Editor), RagRoles.Editor, Editor), (nameof(Viewer), RagRoles.Viewer, Viewer),
+        (nameof(Editor), RagRoles.Editor, Editor), (nameof(Viewer), RagRoles.Viewer, Viewer), (nameof(SkillEditor), RagRoles.SkillEditor, SkillEditor),
     ];
 
     /// <summary>The stored map: each role's trimmed, distinct groups; roles without groups left out.</summary>
