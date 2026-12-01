@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Kalla.Domain;
 using Kalla.Domain.Access;
 using Kalla.Domain.Retrieval;
+using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Access;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Retrieval;
@@ -127,7 +128,10 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
         var platform = resolved.Platform;
         var limits = AnswerLimits.Resolve(settings, snapshot.ModelLimits.GetValueOrDefault(assistant.Published.GatewayModel), platform.MaxAnswerTokens);
         // §7.1: the answer model reads the question's prompt form, line breaks kept; everything before it reads the query form.
-        var context = new PromptContext(assistant.Name, assistant.Published.SystemPrompt, language, chat.PromptQuestion, chat.History, settings, limits, platform.Texts);
+        // Tools design §3.9: the linked skills' served versions at this snapshot, in link order; the RAG path includes every body.
+        var skills = AssistantSkills.Served(assistant.Published, snapshot.ToolCatalog);
+        var context = new PromptContext(assistant.Name, assistant.Published.SystemPrompt, language, chat.PromptQuestion, chat.History, settings, limits, platform.Texts,
+            skills);
         CondenseOutcome? condense = null;
         string? query = null;
 
@@ -159,6 +163,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
                 condense)
             {
                 Query = query,
+                Skills = skills,
                 SearchedTopics = retrieval?.SearchedTopics ?? linkTopics,
                 MaxTokensSource = source,
                 FullMaxTokens = fullMaxTokens,

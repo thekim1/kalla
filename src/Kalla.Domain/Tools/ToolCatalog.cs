@@ -82,8 +82,12 @@ public sealed record ToolDefinitionEntry(
 /// <summary>A skill (<c>Skills</c>): slug, level and the served version (null: none served).</summary>
 public sealed record SkillEntry(Guid Id, string Slug, string Classification, Guid? ServedVersionId);
 
-/// <summary>A skill version (<c>SkillVersions</c>): its linked tools (<c>SkillVersionLinks</c>) and whether it has files.</summary>
-public sealed record SkillVersionEntry(Guid Id, Guid SkillId, IReadOnlyList<Guid> ToolIds, bool HasFiles = false);
+/// <summary>
+/// A skill version (<c>SkillVersions</c>): its linked tools (<c>SkillVersionLinks</c>), whether it has files, its label and
+/// its body (the <c>SKILL.md</c> text after the frontmatter, tools design §3.1), which the RAG path and a static agent include
+/// as <c>&lt;skill_content&gt;</c> (§3.9).
+/// </summary>
+public sealed record SkillVersionEntry(Guid Id, Guid SkillId, IReadOnlyList<Guid> ToolIds, bool HasFiles = false, string? Label = null, string Instructions = "");
 
 /// <summary>A link of an assistant's published version to a skill (<c>AssistantVersions.Skills</c>, tools design §5.1 layer 3).</summary>
 public sealed record AssistantSkillLink(Guid SkillId, IReadOnlyList<Guid> ExcludedToolIds)

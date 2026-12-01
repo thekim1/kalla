@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Kalla.Domain.Retrieval;
+using Kalla.Domain.Tools;
 
 namespace Kalla.Answering.Chat;
 
@@ -30,15 +31,17 @@ public enum PromptKind
 
 /// <summary>
 /// What every prompt of a turn is built from: the assistant, the turn's language, the question and history, the settings, the
-/// turn's token limits (<see cref="AnswerLimits"/>; null resolves the settings without model limits) and the platform's prompt
-/// texts (null: the defaults).
+/// turn's token limits (<see cref="AnswerLimits"/>; null resolves the settings without model limits), the platform's prompt
+/// texts (null: the defaults) and the assistant's linked skills at their served versions in link order (tools design §3.9;
+/// null or empty: none).
 /// </summary>
 public sealed record PromptContext(string AssistantName, string SystemPrompt, string Language, string Question, IReadOnlyList<ChatMessageIn> History,
-    AssistantChatSettings Settings, AnswerLimits? Limits = null, PromptTexts? Texts = null);
+    AssistantChatSettings Settings, AnswerLimits? Limits = null, PromptTexts? Texts = null, IReadOnlyList<IncludedSkill>? Skills = null);
 
 /// <summary>
-/// The prompt (chat design §6.3, §7): the locked Swedish frame, the assistant's prompt and the language line as the system
-/// message; the history window; the final user message with the <c>&lt;sources&gt;</c> block (one number per document in
+/// The prompt (chat design §6.3, §7): the locked Swedish frame, the assistant's prompt, its skills' bodies as
+/// <c>&lt;skill_content&gt;</c> blocks in link order (tools design §3.9, never neutralised) and the language line as the system
+/// message, all of it the mandatory part; the history window; the final user message with the <c>&lt;sources&gt;</c> block (one number per document in
 /// best-rank order, untrusted, tags neutralised) and the question. Tokens are estimated as ⌈characters / 3⌉ + 4 per message.
 /// </summary>
 public static partial class PromptBuilder
@@ -58,7 +61,7 @@ public static partial class PromptBuilder
         bool degraded = false)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var (assistantName, systemPrompt, language, question, history, settings, limits, texts) = context;
+        var (assistantName, systemPrompt, language, question, history, settings, limits, texts, skills) = context;
         texts ??= PromptTexts.Default;
         ArgumentNullException.ThrowIfNull(settings);
         limits ??= AnswerLimits.Resolve(settings, null);
@@ -75,6 +78,7 @@ public static partial class PromptBuilder
         var alwaysSwedish = settings.AlwaysSwedish;
         var system = Frame(assistantName, kind, settings.GeneralKnowledge, alwaysSwedish, degraded, texts) +
             (string.IsNullOrWhiteSpace(systemPrompt) ? "" : "\n\n" + systemPrompt.Trim()) +
+            (skills is { Count: > 0 } ? "\n\n" + AssistantSkills.Blocks(skills) : "") +
             "\n\nAnvändarens språk: " + (language == LanguageGuess.English && !alwaysSwedish ? "engelska." : "svenska.");
         var questionLine = "Fråga: " + question;
         var mandatory = Tokens(system) + Tokens(questionLine);
@@ -226,12 +230,15 @@ public static partial class PromptBuilder
             .Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
     }
 
-    /// <summary>§7.2: <c>&lt;source</c>/<c>&lt;/sources</c> tags get a zero-width space after <c>&lt;</c>; controls removed; blank runs collapsed.</summary>
+    /// <summary>
+    /// §7.2 for untrusted text: the source, skill and tool tags (<see cref="PromptTags"/>, tools design §3.8) get a zero-width space
+    /// after <c>&lt;</c>; controls removed; blank runs collapsed.
+    /// </summary>
     public static string Neutralise(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         var cleaned = new string([.. text.Where(c => !char.IsControl(c) || c is '\n' or '\t')]);
-        cleaned = SourceTag().Replace(cleaned, m => "<​" + m.Value[1..]);
+        cleaned = PromptTags.Neutralise(cleaned);
         return BlankRuns().Replace(cleaned, "\n\n\n");
     }
 
@@ -249,9 +256,6 @@ public static partial class PromptBuilder
 
     /// <summary>Earlier turns' markers (their numbers would collide with this turn's sources).</summary>
     public static string StripMarkers(string text) => Markers().Replace(text ?? "", "").Replace("  ", " ", StringComparison.Ordinal);
-
-    [GeneratedRegex(@"<\s*/?\s*sources?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex SourceTag();
 
     [GeneratedRegex(@"\n{4,}")]
     private static partial Regex BlankRuns();

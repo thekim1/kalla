@@ -140,7 +140,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-86.
 - **Read:** tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions "Skills".
 
-### [ ] B-88 Skills on assistants and in the RAG path (tools §3.9, §5.1 layer 3)
+### [x] B-88 Skills on assistants and in the RAG path (tools §3.9, §5.1 layer 3) (#1196)
 - **Do:** the draft's skill links (`AssistantVersions.Skills`, `excludedToolIds`), validated on save and publish (V4,
   V12; V5, V6, V13, V14, V19 once tools exist, B-91); the mode derivation of §11.1 (no skills, skills without tools,
   every tool excluded → the RAG path; a served version with a tool → the agent loop, B-94); for assistants on the RAG

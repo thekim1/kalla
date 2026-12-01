@@ -27,17 +27,32 @@ public sealed record LinkChange(Guid CollectionId, string? Name, IReadOnlyList<s
 /// <summary>A collection linked on both sides whose topics changed.</summary>
 public sealed record TopicChange(Guid CollectionId, string? Name, IReadOnlyList<string> From, IReadOnlyList<string> To);
 
+/// <summary>A skill link added or removed, with the skill's name when the caller may see it, and its excluded tools.</summary>
+public sealed record SkillLinkChange(Guid SkillId, string? Name, IReadOnlyList<Guid> ExcludedToolIds);
+
+/// <summary>A skill linked on both sides whose excluded tools changed.</summary>
+public sealed record SkillExclusionChange(Guid SkillId, string? Name, IReadOnlyList<Guid> From, IReadOnlyList<Guid> To);
+
 /// <summary>
 /// <c>GET /api/assistants/{id}/versions/{n}/diff?against={m|draft}</c> (admin design §4.5, P2): what changed from version
-/// <see cref="From"/> to <see cref="To"/> (a number, or the draft's when <see cref="ToDraft"/>). Skills come with P2's skills
-/// and have no fields yet.
+/// <see cref="From"/> to <see cref="To"/> (a number, or the draft's when <see cref="ToDraft"/>), the skills included.
 /// </summary>
 public sealed record VersionDiffDto(
     int From, int To, bool ToDraft, IReadOnlyList<SettingChange> Settings, IReadOnlyList<LinkChange> CollectionsAdded,
     IReadOnlyList<LinkChange> CollectionsRemoved, IReadOnlyList<TopicChange> TopicsChanged, TextDiff Instructions, TextDiff NotFoundSv, TextDiff NotFoundEn)
 {
+    /// <summary>Skills linked in <see cref="To"/> only, in its link order.</summary>
+    public IReadOnlyList<SkillLinkChange> SkillsAdded { get; init; } = [];
+
+    /// <summary>Skills linked in <see cref="From"/> only.</summary>
+    public IReadOnlyList<SkillLinkChange> SkillsRemoved { get; init; } = [];
+
+    /// <summary>Skills linked on both sides whose excluded tools changed.</summary>
+    public IReadOnlyList<SkillExclusionChange> ExcludedToolsChanged { get; init; } = [];
+
     /// <summary>Whether anything at all differs.</summary>
     public bool Changed => Settings.Count > 0 || CollectionsAdded.Count > 0 || CollectionsRemoved.Count > 0 || TopicsChanged.Count > 0
+        || SkillsAdded.Count > 0 || SkillsRemoved.Count > 0 || ExcludedToolsChanged.Count > 0
         || Instructions.Changed || NotFoundSv.Changed || NotFoundEn.Changed;
 }
 
@@ -59,7 +74,8 @@ public static class AssistantVersionDiff
 
     private static readonly string[] TextMembers = ["sv", "en"];
 
-    public static VersionDiffDto Of(AssistantVersion from, AssistantVersion to, bool toDraft, IReadOnlyDictionary<Guid, string> collectionNames)
+    public static VersionDiffDto Of(AssistantVersion from, AssistantVersion to, bool toDraft, IReadOnlyDictionary<Guid, string> collectionNames,
+        IReadOnlyDictionary<Guid, string>? skillNames = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -83,8 +99,20 @@ public static class AssistantVersionDiff
         var topics = to.CollectionLinks.Where(l => before.TryGetValue(l.CollectionId, out var old) && !old.Tags.SequenceEqual(l.Tags, StringComparer.Ordinal))
             .Select(l => new TopicChange(l.CollectionId, NameOf(l.CollectionId), before[l.CollectionId].Tags, l.Tags)).ToList();
 
+        // Skills (P2): added, removed, and the excluded tools of a kept link (compared as sets: their order means nothing).
+        var skillsBefore = from.Skills.DistinctBy(l => l.SkillId).ToDictionary(l => l.SkillId);
+        var skillsAfter = to.Skills.DistinctBy(l => l.SkillId).ToDictionary(l => l.SkillId);
+        string? SkillName(Guid id) => skillNames?.GetValueOrDefault(id);
+        var skillsAdded = skillsAfter.Values.Where(l => !skillsBefore.ContainsKey(l.SkillId)).Select(l => new SkillLinkChange(l.SkillId, SkillName(l.SkillId), l.ExcludedToolIds)).ToList();
+        var skillsRemoved = skillsBefore.Values.Where(l => !skillsAfter.ContainsKey(l.SkillId)).Select(l => new SkillLinkChange(l.SkillId, SkillName(l.SkillId), l.ExcludedToolIds)).ToList();
+        var exclusions = skillsAfter.Values.Where(l => skillsBefore.TryGetValue(l.SkillId, out var old) && !old.ExcludedToolIds.ToHashSet().SetEquals(l.ExcludedToolIds))
+            .Select(l => new SkillExclusionChange(l.SkillId, SkillName(l.SkillId), skillsBefore[l.SkillId].ExcludedToolIds, l.ExcludedToolIds)).ToList();
+
         return new VersionDiffDto(from.Number, to.Number, toDraft, settings, added, removed, topics, Text(from.SystemPrompt, to.SystemPrompt),
-            Text(TextOf(notFoundFrom, "sv"), TextOf(notFoundTo, "sv")), Text(TextOf(notFoundFrom, "en"), TextOf(notFoundTo, "en")));
+            Text(TextOf(notFoundFrom, "sv"), TextOf(notFoundTo, "sv")), Text(TextOf(notFoundFrom, "en"), TextOf(notFoundTo, "en")))
+        {
+            SkillsAdded = skillsAdded, SkillsRemoved = skillsRemoved, ExcludedToolsChanged = exclusions,
+        };
     }
 
     /// <summary>The line diff of two texts; line ends are <c>\n</c> or <c>\r\n</c>, and an empty text has no lines.</summary>
