@@ -351,7 +351,7 @@ Svara utifrån plan- och bygglagen …
 
 ### 3.9 Static inclusion (agent ≤ budget, RAG always)
 
-- **Assistants that use tools** (agent loop) whose linked skills' bodies total ≤ `StaticSkillTokens` (4,000, estimated at ÷ 3): every body is
+- **Assistants that use tools** (agent loop: a directly linked tool, or a linked skill with a tool, §5.1) whose linked skills' bodies total ≤ `StaticSkillTokens` (4,000, estimated at ÷ 3): every body is
   appended to the system prompt as `<skill_content name="…">…</skill_content>` in link order; all their permitted tools
   are in `tools` from step 1; no catalogue, no `load_skill`. Above the budget the assistant is progressive: catalogue +
   `load_skill` for **all** its skills (no mixing). The admin shows which mode applies.
@@ -430,7 +430,9 @@ serves every user and our template servers are stateless 2026-07-28 servers, so 
 Recreated on a new config version, on transport failure (`ClientTransportClosedException`), on a session 404 (the SDK
 throws `HttpRequestException` with `StatusCode` 404 for it, not `ClientTransportClosedException`), or when
 `McpClient.Completion` has completed, at most once per call; capped (`Tools:MaxPooledClients` 50) and closed after 10 minutes idle. Each (re)connection re-lists the
-tools and verifies them (§4.4). Per-call connections (for servers that may keep session state, and for OBO) are P3.
+tools and verifies them (§4.4), and so does a client in use whose last verification is older than `Tools:VerifyInterval`
+(**5 min**): before its next call it re-lists and compares, so a busy client never runs a server's new definitions under
+the old approval for longer than that (user, 2026-11-30). Per-call connections (for servers that may keep session state, and for OBO) are P3.
 
 ### 4.4 Discovery, pinned definitions and drift
 
@@ -446,7 +448,7 @@ alters the canonical text still counts as a change (fail closed).
 | Approval | §4.5; then `Tools.PinnedDefinitionId` = that definition, `State = active` once allowed |
 | Pre-registration (planned change) | before deploying a release that changes definitions, the server's owner uploads the new golden `tools/list` (§8.1) in the admin; one platform admin approves it (§4.5); stored as `ToolDefinitions` rows with `PreRegistered = true` |
 | Verify on connect | every (re)connection of a pooled client in any process re-lists and compares with the pinned (and pre-registered) hashes before the first call on it |
-| Drift polling | **one leader** — the admin's `DefinitionDriftMonitor` under `pg_try_advisory_xact_lock`, as its other background services — re-lists every active server every `Tools:DriftCheckInterval` (**15 min**, jittered); `notifications/tools/list_changed` is not relied on |
+| Drift polling | **one leader** — the admin's `DefinitionDriftMonitor` under `pg_try_advisory_xact_lock`, as its other background services — re-lists every active server every `Tools:DriftCheckInterval` (**15 min**, jittered); `notifications/tools/list_changed` is not relied on. **After a pre-registration is approved** the leader re-lists that server every `Tools:PreRegisteredCheckInterval` (**30 s**) until every pre-registered definition is observed or 24 hours pass, so a planned rollout is repinned within a minute; a platform admin or system owner can also ask for one re-list at once (**Check now**, `POST /api/tool-servers/{id}/check`, audited `toolserver.check`) |
 | Observed = pre-registered | the leader moves the pin to the pre-registered definition (`tool.repin`, audited); the processes follow through the outbox. Until then a process that sees it on connect keeps the tool usable at the new definition only after the outbox has delivered the repin |
 | Observed = anything else (**unexpected drift**) | the observing process disables the tool **in memory at once** and inserts an `audit."ToolDefinitionObservations"` row (`ToolServerId`, `ToolId`, `ToolName`, `Kind` = `changed`/`removed`/`added`, `ObservedHash`, `Definition`); event **5012**; the leader sets `Tools.State = disabled-changed` (or `removed`) within 60 s, which reaches every process through the outbox; notification to platform admins and system owners |
 | New tools on a server | `added` observation; nothing becomes callable; shown as "nytt verktyg väntar på granskning" |
@@ -474,7 +476,7 @@ Rows per **definition** (`ToolApprovals` PK (`ToolDefinitionId`, `ApproverKind`)
 new definition; withdrawing one (audited) disables the tool. Department **grants** (`ToolDepartmentGrants`: `ToolId`,
 `DepartmentId`, `GrantedBy`, `GrantedAt`; or `Tools.AllDepartments`) are given by a platform admin on request of a
 department (through the platform team's intake, no request flow in the admin), after approval. Audit (6001):
-`toolserver.create`, `tool.preregister`, `tool.approve`, `tool.approval.withdraw`, `tool.reapprove`, `tool.repin`,
+`toolserver.create`, `toolserver.check`, `tool.preregister`, `tool.approve`, `tool.approval.withdraw`, `tool.reapprove`, `tool.repin`,
 `tool.grant`, `tool.revoke`.
 
 ### 4.6 Credentials
@@ -597,8 +599,8 @@ Messages are fixed texts: no server error body except for `tool_error` (labelled
 | # | Layer | A tool passes when | Empty means |
 |---|---|---|---|
 | 1 | **Server** | usable (§4.1); the run's department has a grant (`ToolDepartmentGrants` for the assistant's department, or `AllDepartments`); clearance ≥ effective level; result level ≤ effective level (§5.3) | no server tool at all |
-| 2 | **Skill** | the tool is linked (`SkillVersionLinks`) in a served skill version that is **included** (static) or **loaded** in this run | only built-ins |
-| 3 | **Assistant** | the skill is linked in the assistant's published version (`AssistantVersions.Skills`) and the tool is not in that link's `excludedToolIds` | – (an assistant with no tool left here runs the RAG path and calls no tools) |
+| 2 | **Skill or direct link** | the tool is linked **directly** on the assistant's published version (`AssistantVersions.Tools`, user 2026-11-30), or it is linked (`SkillVersionLinks`) in a served skill version that is **included** (static) or **loaded** in this run | only built-ins |
+| 3 | **Assistant** | a direct link passes; a skill's tool passes when the skill is linked in the assistant's published version (`AssistantVersions.Skills`) and the tool is not in that link's `excludedToolIds` | – (an assistant with no tool left here runs the RAG path and calls no tools) |
 | 4 | **Client** | `Clients.ToolPolicy` = `read` (P2 values `none` / `read`; P3 adds `confirm`): defaults `open-webui`, `own-client`, `teams`, `widget` → `read`; `integration`, `entra-app`, `mcp-client`, `internal` → `none`, raised by a platform admin | built-ins only |
 
 Built-ins (`search_knowledge`, `load_skill`, `read_skill_file`, `current_date`) pass by construction (they run in process
@@ -644,14 +646,21 @@ rises**. The hub re-checks both rules per call (`level_refused`, 5015) as defenc
 ### 5.4 Lethal trifecta (plan §6 rule 2; hard refusal)
 
 `LethalTrifecta.Evaluate(assistant composition)` runs on assistant publish and restore (a warning on draft save), on a
-serve that affects the assistant, and on tool approval/grant changes; it considers the served version of every linked skill
-and all their tools:
+serve that affects the assistant, and on tool approval/grant changes; it considers the assistant's directly linked tools
+and the served version of every linked skill with all their tools:
 
 | Leg | True when any of |
 |---|---|
 | (a) non-public data | assistant level ≥ `internal`; any linked collection or tool result level ≥ `internal` |
 | (b) third-party text | any linked collection with a source whose `ContainsThirdPartyText` is true; any tool on a server whose `ContainsThirdPartyText` is true; any tool with `OpenWorldHint ≠ false` |
 | (c) exfiltration channel | any `write` tool (none in P2); any tool with `OpenWorldHint ≠ false` that takes a free-text or URL string argument |
+
+**Free text, fail closed.** A schema takes free text when any argument value it admits may be a string that is not
+closed (no `enum` or `const`, no `format` of `date`, `date-time`, `time` or `uuid`). The walk covers `properties`,
+`patternProperties`, `items`, `prefixItems`, `additionalProperties`, `anyOf`, `oneOf`, `allOf` and local `$ref`s
+(`#/$defs/…`, `#/definitions/…`; any other `$ref` counts as free text). An object schema whose `additionalProperties`
+is absent or `true` admits any extra argument and so takes free text; only `false` or a closed sub-schema closes it.
+A schema that is not an object, or one the walk can't resolve, takes free text.
 
 `ContainsThirdPartyText` defaults to **true** on sources and tool servers; a platform admin sets it false at approval
 (tool servers, §4.5) or on a source whose content the municipality authors (e.g. its own website). All three legs true →
@@ -675,7 +684,8 @@ filter (chat §9.4).
 ### 6.1 Steps
 
 Steps 0–8 of chat §4.1 are unchanged (receive, authenticate, parse, rate limit, policy, effective level, language).
-Assistants that use tools (§1 row 21) replace steps 9–14:
+Assistants that use tools (§1 row 21: a directly linked tool, or a linked skill whose served version has a tool not
+excluded; §5.1) replace steps 9–14:
 
 | # | Step | Detail |
 |---|---|---|
@@ -782,8 +792,9 @@ price 0). The cost reconciliation by run id (chat §12.4) later replaces the est
 
 Up to `maxParallelCalls` (default 4) tool calls of one step run concurrently (each through its server's bulkhead); the
 rest wait. Calls beyond the remaining call budget get the tool message "Gränsen för verktygsanrop är nådd." (every
-`tool_call_id` must be answered). `load_skill` calls of a step are applied before other calls of the same step are
-authorised, so a tool of a skill loaded in the same step is `denied` and retried next step. Results are appended in the
+`tool_call_id` must be answered). Every call of a step is authorised against the state the step started with, and the
+step's `load_skill` calls are applied after that, so a tool of a skill loaded in the same step is `denied` and retried
+next step (§3.8: a loaded skill's tools appear from the next call). Results are appended in the
 model's call order.
 
 ### 6.7 Streaming, status events and hold-back
@@ -883,6 +894,9 @@ app.MapMcp("/mcp").RequireAuthorization("McpUse");
 - **Ceiling**: the client's ceiling (`public` default, `internal` if raised, never `sensitive`) caps every collection
   exactly as `IAccessPolicy` does for chat.
 - Errors: denials are MCP tool results with `isError = true` and a fixed text; transport-level 401/403 per identity §8.
+- **Client-key fallback (designed, not built; user 2026-11-30):** should #187 or #54 show that the MCP clients the
+  municipality uses can't complete our OAuth, `/mcp` also accepts a Källa key of an `mcp-client` row (identity §8),
+  capped at `public` and never raised. Until that result, the endpoint takes OAuth only.
 
 ### 7.4 Per-skill endpoints
 
@@ -902,7 +916,18 @@ app.MapMcp("/mcp").RequireAuthorization("McpUse");
 
 ### 8.1 .NET template (answered 3: .NET only)
 
-**Where the two live.** Both are in this repository (repo-and-deployment §1), and they are two things:
+**Where the three live.** All are in this repository (repo-and-deployment §1):
+
+- **The shared projects `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing`** (user, 2026-11-30), extracted from
+  `kalla-mcp-kommun` before the template. `Kalla.Mcp.Hosting`: `AddKallaMcpServer(...)` (stateless Streamable HTTP, the
+  body limit, `/health/live`, `/health/ready`, `/version`), the server's JWT check of the Auth row below,
+  `ToolCallGuard` (argument validation in one pass over the arguments, the 64 KiB cap, unexpected exceptions logged
+  with the tool's name and the exception type, never the arguments, before the fixed Swedish text) and `ToolResults`.
+  `Kalla.Mcp.Testing`: the contract, auth, golden-file and convention test helpers; its golden check compiles
+  `Kalla.Domain`'s `ToolDefinitionHash` and `CanonicalJson` in as linked source files (no reference to `Kalla.Domain`), so the
+  server's check and the hub's agree by construction and a copy outside this repository carries them. The template copies
+  both into a team's repository, stamped with the Källa version it came from; a package feed is decided when a second
+  team's server exists.
 
 - **The server `kalla-mcp-kommun`** is an ordinary project, `src/Kalla.Mcp.Kommun` with
   `tests/Kalla.Mcp.Kommun.Tests`, in `Kalla.slnx` and the AppHost, built and tested by `verify.yml` and released with
@@ -934,6 +959,7 @@ Kalla.Mcp.Kommun/
 | Transport | `MapMcp("/mcp")`, `HttpServerSessionMode.Stateless`, no legacy SSE |
 | Auth | A JWT from the deployment's provider, for this server only, app-only, with the role **`Tools.Invoke`**, which only the platform's tool identity `kalla-tools` holds; everything else 401/403. **Entra:** `aud` = the server's own app registration (`api://kalla-mcp-<name>`), `tid` checked, `idtyp = app`, `Tools.Invoke` an app role assigned to `kalla-tools`. **Keycloak** (dev, CI and production; identity design §11.2): `aud` = the server's own realm client `kalla-mcp-<name>`; app-only when the token has `client_id` and no `sid` (identity design §7.1, step 4); `Tools.Invoke` a client role of `kalla-mcp-<name>`, given only to the service account of `kalla-tools` and written to the `roles` claim; no `tid`. The audience and the role reach a token through the optional client scope `kalla-mcp-<name>`, which the hub requests (§4.6), so a token is good for one server (*to verify*, §15) |
 | Tools | `[McpServerTool(Name = "calculate_fee", Title = "…", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]`; a unit test fails on any tool without `ReadOnly = true` (P2) |
+| Input schemas | every object schema `"additionalProperties": false`; array items not nullable (`string[]`, not `string?[]`); optional parameters omitted rather than `null`; a convention test fails otherwise (§5.4 counts an open object as free text) |
 | Descriptions | Swedish, ≤ 600 characters, what and when, no instructions about other tools, no URLs; parameter descriptions on every property; enums for closed value sets |
 | Output | structured result + the SDK's text mirror; ≤ 64 KiB; no personal data in P2; each result names its data source and validity date |
 | Errors | business errors as `isError` results with a short Swedish text; never stack traces |
@@ -1023,7 +1049,7 @@ Retention: audit's 2 years (data-model §8). Built-in tool calls are not in `aud
 ### 9.2 Admin audit actions (6001 `rag.admin.change`, `audit."AuditLog"`)
 
 `skill.draft.save`, `skill.publish`, `skill.serve`, `skill.rollback`, `skill.retire`, `skill.share`, `skill.gate.rerun`,
-`toolserver.create`, `toolserver.update`, `tool.preregister`, `tool.approve`, `tool.approval.withdraw`,
+`toolserver.create`, `toolserver.update`, `toolserver.check`, `tool.preregister`, `tool.approve`, `tool.approval.withdraw`,
 `tool.reapprove`, `tool.repin`, `tool.grant`, `tool.revoke`, `tool.allow`, `assistant.limits`, `client.tool_policy`;
 P3 `skill.export`, `skill.import`, `skill.import.approve`.
 

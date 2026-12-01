@@ -1234,21 +1234,29 @@ department only, never to a department the knowledge base is shared with, and ne
 
 Skills come in P2; P1 assistants are instructions plus collections. A skill is know-how and tools in the Agent Skills
 format (no scripts), with one served version for every linking assistant, an advisory gate, sharing with named
-departments and a department grant per tool link; the platform team owns platform skills. Detail: `tools/design.md`
-§1, §3.
+departments and a department grant per tool link; the platform team owns platform skills. An assistant also links
+approved tools **directly**, without a skill (`AssistantVersions.Tools`), so tool calling doesn't wait on skills; a skill
+adds know-how and a bundle of tools on top. Detail: `tools/design.md` §1, §3, §5.1.
 
-*From:* log rows 18, 28, 48, 49, 55; decided by user, 2026-10-30.
+*From:* log rows 18, 28, 48, 49, 55; decided by user, 2026-10-30; direct tool links by user, 2026-11-30.
 
 ### Tools and MCP
 
 Tools are read-only first; write tools later always need the user's confirmation. Policy is deny by default, a run's
 level is fixed at its start, and a composition that would combine private data, third-party text and an outbound
 channel is refused. Tool definitions are pinned with drift checks: a pre-registered change is pinned, any other needs
-a two-person re-approval. Agent limits per user message are 8 calls, 60 s, $0.05 (caps 20, 120 s, $0.25). Tool calls
+a two-person re-approval, for every server (no lighter tier for hosted ones). A pooled connection re-verifies the
+definitions at least every 5 minutes, and a pre-registered definition is pinned within a minute of being served, so a
+planned rollout has no 15-minute window. Agent limits per user message are 8 calls, 60 s, $0.05 (caps 20, 120 s, $0.25). Tool calls
 raise security events 5012–5015. The platform serves `/mcp`, calls MCP tools through an in-process hub, and hosts .NET municipal servers (hosted only, the first `kalla-mcp-kommun`); an MCP
-client's ceiling is `public`, raisable to `internal`, never `sensitive`. Detail: `tools/design.md` §1, §5–§8.
+client's ceiling is `public`, raisable to `internal`, never `sensitive`. `/mcp` takes OAuth only; a client-key path,
+capped at `public`, is designed as M1's fallback and built only if the real clients fail our OAuth (#187, #54). Outbound,
+P2 uses `client-credentials` only. Hosted servers share the projects `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` of
+this repository, which the template copies; a package feed is decided when a second team's server exists. Detail:
+`tools/design.md` §1, §4.3, §4.4, §5–§8; `identity/design.md` §8.
 
-*From:* log rows 19, 20, 26, 48, 49, 55; decided by user, 2026-10-30.
+*From:* log rows 19, 20, 26, 48, 49, 55; decided by user, 2026-10-30; drift timing, `/mcp` fallback and the hosting
+projects by user, 2026-11-30.
 
 ### Ask-a-file workspaces
 
