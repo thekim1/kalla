@@ -252,6 +252,10 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **A stack on a copy of the development data starts the worker's scheduled syncs**, which crawl the real sites:
   stop the worker first (`aspire resource worker stop --apphost …`). A restart of the stack renames the Postgres
   container: read its name again before `docker exec`.
+- **The browser tests' stack needs `ClamAv__Mode=off` here** when the signatures in `kalla-clamav-db` are older
+  than 7 days: the pilot journey then waits five minutes at *the first fetch finishes* and fails, and the
+  accessibility project, which depends on it, never starts. Don't `pkill -f playwright` from a command that also names
+  it: it ends the command's own shell (exit 144).
 - **`e2e`'s specs script some answers themselves** (`page.route` in `accessibility.spec.ts`): a change to a stream
   contract or to the panel's breakpoints has to change them too, and no pull-request check says so.
 

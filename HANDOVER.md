@@ -70,7 +70,7 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Next session: land the admin assistant's improvements, then the user's two proposals** (2026-12-02). Six pull
+**Next session: land the admin assistant's improvements, then the user's two proposals** (2026-12-02). Seven pull
 requests are open from the session of 2026-12-01 (night); they wait on the user's approval, in this order:
 
 1. **#1235** the frame and tool descriptions, tuned against real models. **First**: #1239 is built on it.
@@ -85,7 +85,10 @@ requests are open from the session of 2026-12-01 (night); they wait on the user'
    Conflicts trivially with #1238 in `AssistantPanel.vue`, its spec and `accessibility.spec.ts`; the two merged
    cleanly on the local branch `tmp/e2e-combined` (worktree `~/research/rag-e2e`; never push it, remove both).
 5. **#1240** A-58, the docs. **After #1238 and #1239**: the pages describe the panel as those make it.
+   `docs/security-events.md` is stream b's path, so its two rows (what 6006 and 5014 carry for the assistant) are in
+   the handover's own pull request (#1242), not in #1240.
 6. **#1241** two proposals, not adopted (below).
+7. **#1242** this file, the handbook's lessons and the two rows of `docs/security-events.md`.
 
 **Then, the user's to decide** (each as four alternatives with one recommendation):
 
