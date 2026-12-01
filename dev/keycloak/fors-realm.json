@@ -38,7 +38,15 @@
         "name": "Chat.Invoke.All",
         "description": "App permission: chat (identity design §7.2)"
       }
-    ]
+    ],
+    "client": {
+      "kalla-mcp-kommun": [
+        {
+          "name": "Tools.Invoke",
+          "description": "Call this server's tools; given only to service-account-kalla-tools"
+        }
+      ]
+    }
   },
   "defaultDefaultClientScopes": [
     "role_list",
@@ -758,6 +766,43 @@
           }
         }
       ]
+    },
+    {
+      "name": "kalla-mcp-kommun",
+      "description": "Tokens of the tool identity kalla-tools for the hosted MCP server kalla-mcp-kommun only (tools design 4.6, 8.1)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "kalla-mcp-kommun-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "kalla-mcp-kommun",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "kalla-mcp-kommun-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "kalla-mcp-kommun",
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "clients": [
@@ -930,6 +975,40 @@
       "webOrigins": [
         "http://localhost:8080"
       ]
+    },
+    {
+      "clientId": "kalla-tools",
+      "name": "Källa tool hub (client credentials)",
+      "description": "The in-process tool hub's identity (tools design 4.6): service account only, a token per hosted MCP server's client scope.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${KALLA_TOOLS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "service_account"
+      ],
+      "optionalClientScopes": [
+        "kalla-mcp-kommun"
+      ]
+    },
+    {
+      "clientId": "kalla-mcp-kommun",
+      "name": "Hosted MCP server kalla-mcp-kommun (audience only)",
+      "description": "The audience of the tool hub's tokens for this server (tools design 8.1); no flow of its own.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false
     }
   ],
   "components": {
@@ -1175,6 +1254,26 @@
         "Knowledge.Read.All",
         "Chat.Invoke.All"
       ]
+    },
+    {
+      "username": "service-account-kalla-tools",
+      "enabled": true,
+      "serviceAccountClientId": "kalla-tools",
+      "clientRoles": {
+        "kalla-mcp-kommun": [
+          "Tools.Invoke"
+        ]
+      }
     }
-  ]
+  ],
+  "clientScopeMappings": {
+    "kalla-mcp-kommun": [
+      {
+        "clientScope": "kalla-mcp-kommun",
+        "roles": [
+          "Tools.Invoke"
+        ]
+      }
+    ]
+  }
 }

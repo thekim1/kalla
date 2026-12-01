@@ -155,7 +155,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-87.
 - **Read:** tools §3.5, §3.8 (*Trust*), §3.9; chat §6.3, §7.3; admin V4, V12; data-model §2.1 (`AssistantVersions`).
 
-### [ ] B-89 The tool hub, part 1: MCP client, credentials, verify on connect (`Kalla.Tools`, tools §4.1–§4.4, §4.6)
+### [x] B-89 The tool hub, part 1: MCP client, credentials, verify on connect (`Kalla.Tools`, tools §4.1–§4.4, §4.6) (#1195)
 - **Do:** the library `Kalla.Tools` (referenced by `Kalla.Api` and `Kalla.AdminApi`, never the worker):
   `ToolRegistrySnapshot` per config version; `McpClientPool` (Streamable HTTP only, the options of §4.2, one client per
   server and config version, recreated on transport close or a session 404, idle close, `Tools:MaxPooledClients`);

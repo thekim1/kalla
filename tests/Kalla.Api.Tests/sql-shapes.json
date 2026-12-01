@@ -35,6 +35,11 @@
   "Infrastructure.Access.PolicySnapshotStore.SkillsAsync#1": ["Id uuid", "Slug character varying", "Classification character varying", "ServedVersionId uuid"],
   "Infrastructure.Access.PolicySnapshotStore.SkillsAsync#2": ["SkillVersionId uuid", "ToolId uuid"],
   "Infrastructure.Access.PolicySnapshotStore.SkillsAsync#3": ["Id uuid", "SkillId uuid", "Version character varying", "Instructions text", "exists boolean"],
+  "Infrastructure.Access.ToolCatalogReader.ReadAsync#1": ["Id uuid", "Slug character varying", "Name character varying", "State character varying", "Clearance character varying", "ResultClassification character varying", "Residency character varying", "ContainsThirdPartyText boolean", "Url character varying", "Hosting character varying", "AuthMode character varying", "AuthSettings text", "TimeoutMs integer", "MaxResponseBytes integer", "MaxConcurrentCalls smallint", "InstructionsHash bytea"],
+  "Infrastructure.Access.ToolCatalogReader.ReadAsync#2": ["ToolId uuid", "DepartmentId uuid"],
+  "Infrastructure.Access.ToolCatalogReader.ReadAsync#3": ["Id uuid", "ToolServerId uuid", "Name character varying", "Title character varying", "State character varying", "RiskLevel character varying", "IsAllowed boolean", "AllDepartments boolean", "PinnedDefinitionId uuid"],
+  "Infrastructure.Access.ToolCatalogReader.ReadAsync#4": ["ToolDefinitionId uuid", "ApproverKind character varying", "Approver character varying"],
+  "Infrastructure.Access.ToolCatalogReader.ReadAsync#5": ["Id uuid", "ToolId uuid", "DefinitionHash bytea", "Description text", "InputSchema text", "Annotations text", "PreRegistered boolean"],
   "Infrastructure.Blobs.DataProtectionBlobKeyPolicy.ReadSql": ["Classification character varying", "BlobMasterKeyName character varying"],
   "Infrastructure.Config.ConfigVersionMonitor.ChangeAsync#1": ["min bigint"],
   "Infrastructure.Config.ConfigVersionMonitor.ChangeAsync#2": ["EntityType character varying", "bool_or boolean"],
@@ -64,5 +69,7 @@
   "Retrieval.Postgres.RetrievalStatements.KeywordStatistics": ["EmbeddingProfileId uuid", "CollectionId uuid", "Lexeme text", "Ndoc integer", "ChunkCount integer"],
   "Retrieval.Postgres.RetrievalStatements.Texts": ["Id uuid", "Text text"],
   "Retrieval.Postgres.RetrievalStatements.VectorApproximate()": ["Id uuid", "DocumentId uuid", "ChunkSetId uuid", "Ordinal integer", "TextHash bytea", "CollectionId uuid", "Classification character varying", "DocumentType character varying", "SourceModifiedAt timestamp with time zone", "distance double precision", "IdentityKind character varying", "IdentityHash bytea", "SourceId uuid", "Url text"],
-  "Retrieval.Postgres.RetrievalStatements.VectorExact()": ["Id uuid", "DocumentId uuid", "ChunkSetId uuid", "Ordinal integer", "TextHash bytea", "CollectionId uuid", "Classification character varying", "DocumentType character varying", "SourceModifiedAt timestamp with time zone", "distance double precision", "IdentityKind character varying", "IdentityHash bytea", "SourceId uuid", "Url text"]
+  "Retrieval.Postgres.RetrievalStatements.VectorExact()": ["Id uuid", "DocumentId uuid", "ChunkSetId uuid", "Ordinal integer", "TextHash bytea", "CollectionId uuid", "Classification character varying", "DocumentType character varying", "SourceModifiedAt timestamp with time zone", "distance double precision", "IdentityKind character varying", "IdentityHash bytea", "SourceId uuid", "Url text"],
+  "Tools.DatabaseToolRegistrySource.GetAsync#1": ["Version bigint"],
+  "Tools.DatabaseToolRegistrySource.GetAsync#2": ["Version bigint"]
 }

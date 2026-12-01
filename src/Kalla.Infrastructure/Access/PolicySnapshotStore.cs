@@ -32,6 +32,7 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
     {
         "Clients", "Assistants", "AssistantVersions", "AssistantAudiences", "Collections", "Sources", "EmbeddingProfiles",
         "DataProtectionPolicies", "Departments", "Settings", "GatewayModels", "GatewayKeys",
+        "ToolServers", "Tools", "ToolDefinitions", "ToolApprovals", "ToolDepartmentGrants",
         // The skills part of the tool catalogue (tools design §3.5, §3.9): a serve or rollback moves Skills.ServedVersionId,
         // and every linking assistant's next turn includes the newly served body without a republish.
         "Skills", "SkillVersions", "SkillVersionLinks", "SkillVersionFiles",
@@ -210,7 +211,10 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
         await ReadAsync(connection, transaction, """SELECT "Retrieval"::text, "Chat"::text, "TrustedProxies" FROM config."Settings" """,
             r => (retrieval, chat, trustedProxies) = (r.GetString(0), r.GetString(1), r.GetFieldValue<string[]>(2)), cancellationToken);
 
-        var catalog = await SkillsAsync(connection, transaction, cancellationToken);
+        // The tool hub's servers, tools and definitions (tools design §4.1) and the served skills (§3.5, §3.9).
+        var tools = await ToolCatalogReader.ReadAsync(connection, transaction, logger, cancellationToken);
+        var skills = await SkillsAsync(connection, transaction, cancellationToken);
+        var catalog = tools with { Skills = skills.Skills, SkillVersions = skills.SkillVersions };
 
         await transaction.CommitAsync(cancellationToken);
         return new PolicySnapshot(version, clients, assistants, collections,
@@ -227,8 +231,8 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
 
     /// <summary>
     /// The skills part of the tool catalogue (tools design §3.5, §3.9): every skill with its served pointer, and only the served
-    /// versions, each with its label, body, tool links and whether it has files. Tool servers, tools and definitions are the
-    /// tool hub's (B-89, B-91) and stay empty here.
+    /// versions, each with its label, body, tool links and whether it has files. Tool servers, tools and definitions come from
+    /// <see cref="ToolCatalogReader"/>.
     /// </summary>
     private async Task<ToolCatalog> SkillsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
@@ -263,7 +267,7 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
         return ToolCatalog.Empty with { Skills = skills, SkillVersions = versions };
     }
 
-    private static async Task ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Action<NpgsqlDataReader> row,
+    internal static async Task ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Action<NpgsqlDataReader> row,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(sql, connection, transaction);

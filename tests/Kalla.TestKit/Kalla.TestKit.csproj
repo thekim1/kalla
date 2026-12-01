@@ -8,6 +8,8 @@
     <!-- FakeLogs: FakeLogger's collector and records, for every test project that captures logs. -->
     <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <!-- FakeMcpServer (tools design §11.2): the SDK's own server. -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kalla.Infrastructure\Kalla.Infrastructure.csproj" />

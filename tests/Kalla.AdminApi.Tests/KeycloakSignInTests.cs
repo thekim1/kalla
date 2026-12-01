@@ -26,7 +26,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
 {
     /// <summary>
     /// The shared Keycloak's version (the gateway's <c>deploy/keycloak/Dockerfile</c>, identity design §11.2), pinned by
-    /// digest. Same pin as the AppHost's <c>KeycloakTag</c> and <c>KeycloakDigest</c>; update all three together.
+    /// digest. Same pin as the AppHost's <c>KeycloakTag</c> and <c>KeycloakDigest</c> and <c>Kalla.Tools.Tests.DevRealmFixture.Image</c>; update them together.
     /// </summary>
     public const string Image = "quay.io/keycloak/keycloak:26.8.1-1@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b";
 
@@ -45,6 +45,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
             .WithEnvironment("KALLA_DEV_USER_PASSWORD", UserPassword)
             .WithEnvironment("KALLA_API_CLIENT_SECRET", ApiClientSecret)
             .WithEnvironment("KALLA_OWUI_CLIENT_SECRET", OwuiClientSecret)
+            .WithEnvironment("KALLA_TOOLS_CLIENT_SECRET", TestSecrets.RandomHex())
             .WithResourceMapping(new FileInfo(realm), "/opt/keycloak/data/import/")
             .WithPortBinding(Port, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(
