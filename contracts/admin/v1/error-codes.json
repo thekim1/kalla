@@ -530,6 +530,96 @@
       "code": "source_not_pausable",
       "status": 409,
       "message": "An upload source has no schedule to pause."
+    },
+    {
+      "code": "skill_format",
+      "status": 400,
+      "message": "The skill breaks a format rule: {rule}."
+    },
+    {
+      "code": "skill_tests_too_few",
+      "status": 409,
+      "message": "A skill needs at least 5 test questions, one of them a question the skill should not answer, before it is published."
+    },
+    {
+      "code": "tool_grant_missing",
+      "status": 409,
+      "message": "A tool is not available to the department."
+    },
+    {
+      "code": "skill_below_link",
+      "status": 409,
+      "message": "The skill\u0027s level is below what a linked tool returns ({level})."
+    },
+    {
+      "code": "assistant_below_skill",
+      "status": 409,
+      "message": "The assistant\u0027s level is below a linked skill ({level})."
+    },
+    {
+      "code": "tool_clearance",
+      "status": 409,
+      "message": "A tool server may not receive conversations at the assistant\u0027s level."
+    },
+    {
+      "code": "tool_result_level",
+      "status": 409,
+      "message": "A tool server returns data above the assistant\u0027s level."
+    },
+    {
+      "code": "too_many_skills",
+      "status": 409,
+      "message": "An assistant can use at most 20 skills."
+    },
+    {
+      "code": "skill_not_shared",
+      "status": 409,
+      "message": "A skill belongs to another department and is not shared with this one."
+    },
+    {
+      "code": "skill_bodies_too_long",
+      "status": 409,
+      "message": "The skills\u0027 instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000)."
+    },
+    {
+      "code": "lethal_trifecta",
+      "status": 409,
+      "message": "The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool."
+    },
+    {
+      "code": "model_no_tools",
+      "status": 409,
+      "message": "The model {model} cannot use tools."
+    },
+    {
+      "code": "price_unknown",
+      "status": 409,
+      "message": "The model {model} has no known price, so the cost of tool calls cannot be limited."
+    },
+    {
+      "code": "version_not_increasing",
+      "status": 409,
+      "message": "The version must be greater than every existing version ({latest})."
+    },
+    {
+      "code": "serve_breaks_assistants",
+      "status": 409,
+      "message": "Assistants that use the skill would break with this version."
+    },
+    {
+      "code": "skill_version_not_servable",
+      "status": 409,
+      "message": "Version {version} cannot be served."
+    },
+    {
+      "code": "skill_version_served",
+      "status": 409,
+      "message": "Version {version} is served. Serve another version before retiring it."
+    },
+    {
+      "code": "skill_shared_in_use",
+      "status": 409,
+      "message": "Assistants of the departments you remove use the skill. Remove the skill from them first."
     }
   ]
 }

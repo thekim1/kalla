@@ -371,6 +371,67 @@ public static class AdminErrorCodes
     public static AdminErrorCode SetupTestRequired { get; } = new("setup_test_required", 409,
         "Saving needs a passed test sign-in by a platform admin with exactly these values ({reason}).");
 
+    /// <summary>A skill draft breaks a format rule or limit of tools design §3.1/§3.4 (<c>{rule}</c>), or its <c>kalla.json</c> breaks the manifest schema.</summary>
+    public static AdminErrorCode SkillFormat { get; } = new("skill_format", 400, "The skill breaks a format rule: {rule}.");
+
+    /// <summary>Publishing a skill needs at least 5 test questions, one of them negative (tools design §3.4).</summary>
+    public static AdminErrorCode SkillTestsTooFew { get; } = new("skill_tests_too_few", 409,
+        "A skill needs at least 5 test questions, one of them a question the skill should not answer, before it is published.");
+
+    /// <summary>V19: a linked tool is not granted to the skill's department (platform skills: not for all departments), or does not exist; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode ToolGrantMissing { get; } = new("tool_grant_missing", 409, "A tool is not available to the department.");
+
+    /// <summary>V4: the skill's level is below a linked tool's result level <c>{level}</c>; <c>affected</c> lists the tools.</summary>
+    public static AdminErrorCode SkillBelowLink { get; } = new("skill_below_link", 409, "The skill's level is below what a linked tool returns ({level}).");
+
+    /// <summary>V4: an assistant's level is below a linked skill's level <c>{level}</c>; <c>affected</c> lists the skills.</summary>
+    public static AdminErrorCode AssistantBelowSkill { get; } = new("assistant_below_skill", 409, "The assistant's level is below a linked skill ({level}).");
+
+    /// <summary>V5: a reachable tool server's clearance is below the assistant's level or a history-resending client's ceiling; <c>affected</c> lists the servers.</summary>
+    public static AdminErrorCode ToolClearance { get; } = new("tool_clearance", 409, "A tool server may not receive conversations at the assistant's level.");
+
+    /// <summary>V6: a reachable tool server returns data above the assistant's level; <c>affected</c> lists the servers.</summary>
+    public static AdminErrorCode ToolResultLevel { get; } = new("tool_result_level", 409, "A tool server returns data above the assistant's level.");
+
+    /// <summary>V12: more than 20 skills.</summary>
+    public static AdminErrorCode TooManySkills { get; } = new("too_many_skills", 409, "An assistant can use at most 20 skills.");
+
+    /// <summary>V12: a skill of another department that is not shared with the assistant's; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode SkillNotShared { get; } = new("skill_not_shared", 409, "A skill belongs to another department and is not shared with this one.");
+
+    /// <summary>V12: an assistant without tools whose skill bodies are above 6,000 estimated tokens together (<c>{tokens}</c>).</summary>
+    public static AdminErrorCode SkillBodiesTooLong { get; } = new("skill_bodies_too_long", 409,
+        "The skills' instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000).");
+
+    /// <summary>V13: non-public data, third-party text and an outbound channel together; <c>affected</c> lists the knowledge bases and tools.</summary>
+    public static AdminErrorCode LethalTrifecta { get; } = new("lethal_trifecta", 409,
+        "The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.");
+
+    /// <summary>V14: an assistant that uses tools on a model without tool support (<c>{model}</c>).</summary>
+    public static AdminErrorCode ModelNoTools { get; } = new("model_no_tools", 409, "The model {model} cannot use tools.");
+
+    /// <summary>V14: an assistant that uses tools on a model without a synced price (<c>{model}</c>).</summary>
+    public static AdminErrorCode PriceUnknown { get; } = new("price_unknown", 409, "The model {model} has no known price, so the cost of tool calls cannot be limited.");
+
+    /// <summary>V18: a skill version label must be greater than every existing one (<c>{latest}</c>).</summary>
+    public static AdminErrorCode VersionNotIncreasing { get; } = new("version_not_increasing", 409, "The version must be greater than every existing version ({latest}).");
+
+    /// <summary>
+    /// V18: serving (or rolling back to) the version would break assistants that link the skill; <c>affected</c> names them and
+    /// <c>assistants</c> holds each one's problems.
+    /// </summary>
+    public static AdminErrorCode ServeBreaksAssistants { get; } = new("serve_breaks_assistants", 409, "Assistants that use the skill would break with this version.");
+
+    /// <summary>A retired version (or a draft) cannot be served; <c>{version}</c> names it.</summary>
+    public static AdminErrorCode SkillVersionNotServable { get; } = new("skill_version_not_servable", 409, "Version {version} cannot be served.");
+
+    /// <summary>The served version cannot be retired; serve another one first.</summary>
+    public static AdminErrorCode SkillVersionServed { get; } = new("skill_version_served", 409, "Version {version} is served. Serve another version before retiring it.");
+
+    /// <summary>Removing departments from a skill's share list while their assistants link it; <c>affected</c> lists the assistants.</summary>
+    public static AdminErrorCode SkillSharedInUse { get; } = new("skill_shared_in_use", 409,
+        "Assistants of the departments you remove use the skill. Remove the skill from them first.");
+
     public static IReadOnlyList<AdminErrorCode> All { get; } =
         [InvalidValue, PlatformRule, NotFound, ConcurrentChange, AlreadyExists, InUse, ConfigBusy, SyncOff, SyncFailed, ModelResidency, ModelNotListed,
             GatewayUnavailable, GatewayKeyMissing, PolicyRule, NotInScope, NoEmbeddingProfile, CollectionInUse, CollectionLevelConflict, AssistantBelowCollection,
@@ -381,5 +442,8 @@ public static class AdminErrorCodes
             NoDraft, DraftIsOnlyVersion, DraftBaseChanged, AssistantContactMissing, VersionLinkMissing, TooManyCollections, CollectionNotShared, TopicInvalid, CollectionSharedInUse,
             AudienceAboveCeiling, ClientStoresHistory, QueryStepsInvalid, GeneralKnowledgePublicUnconfirmed, LinkHostNotAllowed, EvaluationModelUnset, SearchUnavailable, VersionNotRestorable, RetentionOutsidePolicy, TestAnswerFailed, TestQuestionInvalid, TestQuestionDocumentUnlinked, TestRunRunning, TestRunsWaiting, NoTestQuestions, PipelineParamsInvalid, PublicationNotReady, PublicationStale, VersionNotRollbackable, SettingsModelResidency, CrawlPolitenessInvalid, FileNotRestorable, ProfileInUse, ProfileTestFailed, PromptTextInvalid,
             GatewayKeyInvalid, GatewayKeyResidency, GatewayKeyModel, GatewayKeyModelResidency, GatewayKeyEmbeddingResidency, GatewayKeyRequired, GatewayKeySystemPrompt, PeriodTooLong, TestAssistantUnavailable, TestBudgetExceeded, SignInNotConfigured,
-            SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable];
+            SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable,
+            SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
+            SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
+            SkillSharedInUse];
 }
