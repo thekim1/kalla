@@ -43,6 +43,152 @@ public sealed class GatewayChatClientTests
 
     private const string Answer = """{"choices":[{"message":{"content":"Svar."},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1}}""";
 
+    private static readonly ChatMessageIn[] Pinned = [new("system", "Svara på svenska <källa> & 'citat'."), new("user", "Vad kostar bygglov?")];
+
+    [Fact]
+    public async Task The_answer_calls_send_the_same_bytes_and_headers_as_before_tool_calling()
+    {
+        // Tools design §17: tool calling is a call of its own, so the RAG path's body (escaping and order included) is pinned here.
+        using var gateway = Gateway(HttpStatusCode.OK, "data: [DONE]\n\n", "text/event-stream");
+        using var loggers = LoggerFactory.Create(_ => { });
+        var client = new GatewayChatClient(gateway, Options.Create(new ChatOptions()), loggers.CreateLogger<GatewayChatClient>());
+        var runId = Guid.Parse("0190f6a2-1111-7000-8000-000000000001");
+
+        using (await client.OpenStreamAsync("fors/chat-onprem", Residency.OnPrem, Pinned, 512, 0.2, runId, Ct))
+        {
+        }
+
+        await Should.ThrowAsync<JsonException>(() => client.CompleteAsync("fors/chat-onprem", Residency.Eu, Pinned, null, null, runId, "condense", Ct));
+
+        const string PinnedMessages =
+            """[{"role":"system","content":"Svara p\u00E5 svenska \u003Ck\u00E4lla\u003E \u0026 \u0027citat\u0027."},{"role":"user","content":"Vad kostar bygglov?"}]""";
+        var stream = gateway.Requests[0];
+        stream.Body.ShouldBe(
+            $$$"""{"model":"fors/chat-onprem","messages":{{{PinnedMessages}}},"max_tokens":512,"temperature":0.2,"stream":true,"stream_options":{"include_usage":true}}""");
+        (stream.Header(GatewayHeaders.Step), stream.Header(GatewayHeaders.RunId), stream.Header(GatewayHeaders.MaxResidency), stream.Header(GatewayHeaders.StreamCost))
+            .ShouldBe(("chat-answer", runId.ToString(), "OnPrem", "1"));
+        stream.Header("x-fors-session").ShouldBeNull();
+        var json = gateway.Requests[1];
+        json.Body.ShouldBe($$$"""{"model":"fors/chat-onprem","messages":{{{PinnedMessages}}},"stream":false}""");
+        (json.Header(GatewayHeaders.Step), json.Header(GatewayHeaders.MaxResidency), json.Header(GatewayHeaders.StreamCost)).ShouldBe(("condense", "Eu", null));
+    }
+
+    private static readonly JsonElement OverviewSchema = JsonDocument.Parse("""{"type":"object","properties":{},"additionalProperties":false}""").RootElement;
+
+    [Fact]
+    public async Task A_tool_step_sends_tools_tool_choice_the_tool_messages_and_its_headers()
+    {
+        // Tools design §6.4, §17: function tools, tool_choice, no parallel_tool_calls; x-fors-step whole, run id, session.
+        using var gateway = Gateway(HttpStatusCode.OK, "data: [DONE]\n\n", "text/event-stream");
+        using var loggers = LoggerFactory.Create(_ => { });
+        var client = new GatewayChatClient(gateway, Options.Create(new ChatOptions()), loggers.CreateLogger<GatewayChatClient>());
+        var (runId, session) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        ToolStepMessage[] messages =
+        [
+            ToolStepMessage.System("You help administrators."), ToolStepMessage.User("What needs attention?"),
+            ToolStepMessage.Assistant(null, [new ToolCallRequest("call_1", "get_overview", "{}")]),
+            ToolStepMessage.Tool("call_1", "<tool_result tool=\"get_overview\" trust=\"untrusted\">{}</tool_result>"),
+            ToolStepMessage.Assistant("Let me check.", [new ToolCallRequest("call_2", "list_assistants", """{"q":"x"}""")]),
+            ToolStepMessage.Tool("call_2", "[]"),
+        ];
+        var request = new ToolStepRequest("fors/chat-eu", Residency.Eu, messages, [new GatewayTool("get_overview", "What needs attention.", OverviewSchema)],
+            ToolChoice.Auto, "admin-assistant-3", runId) { SessionId = session, MaxTokens = 1024 };
+
+        using (await client.OpenToolStepAsync(request, Ct))
+        {
+        }
+
+        using (await client.OpenToolStepAsync(request with { ToolChoice = ToolChoice.None, SessionId = null, MaxTokens = null, Temperature = 0.1 }, Ct))
+        {
+        }
+
+        var sent = gateway.Requests[0];
+        sent.Body.ShouldBe(
+            """{"model":"fors/chat-eu","messages":[{"role":"system","content":"You help administrators."},{"role":"user","content":"What needs attention?"},""" +
+            """{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_overview","arguments":"{}"}}]},""" +
+            """{"role":"tool","tool_call_id":"call_1","content":"\u003Ctool_result tool=\u0022get_overview\u0022 trust=\u0022untrusted\u0022\u003E{}\u003C/tool_result\u003E"},""" +
+            """{"role":"assistant","content":"Let me check.","tool_calls":[{"id":"call_2","type":"function","function":{"name":"list_assistants","arguments":"{\u0022q\u0022:\u0022x\u0022}"}}]},""" +
+            """{"role":"tool","tool_call_id":"call_2","content":"[]"}],""" + "\"tools\":" +
+            """[{"type":"function","function":{"name":"get_overview","description":"What needs attention.","parameters":{"type":"object","properties":{},"additionalProperties":false}}}],""" +
+            "\"tool_choice\":\"auto\",\"max_tokens\":1024,\"stream\":true,\"stream_options\":{\"include_usage\":true}}");
+        (sent.Header(GatewayHeaders.Step), sent.Header(GatewayHeaders.RunId), sent.Header(GatewayHeaders.Session), sent.Header(GatewayHeaders.MaxResidency),
+            sent.Header(GatewayHeaders.StreamCost)).ShouldBe(("admin-assistant-3", runId.ToString(), session.ToString(), "Eu", "1"));
+        var final = Sent(gateway, 1);
+        final.GetProperty("tool_choice").GetString().ShouldBe("none");
+        final.GetProperty("temperature").GetDouble().ShouldBe(0.1);
+        final.TryGetProperty("max_tokens", out _).ShouldBeFalse();
+        final.TryGetProperty("parallel_tool_calls", out _).ShouldBeFalse();
+        gateway.Requests[1].Header(GatewayHeaders.Session).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_tool_step_reads_the_call_fragments_beside_text_finish_usage_and_end()
+    {
+        const string Stream = """
+            data: {"choices":[{"index":0,"delta":{"role":"assistant","content":null},"finish_reason":null}],"usage":null}
+
+            data: {"choices":[{"index":0,"delta":{"content":"Checking"},"finish_reason":null}],"usage":null}
+
+            data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"get_overview","arguments":""}}]},"finish_reason":null}],"usage":null}
+
+            data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]},"finish_reason":null}],"usage":null}
+
+            data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":null}
+
+            data: {"choices":[],"usage":{"prompt_tokens":50,"completion_tokens":7,"total_tokens":57}}
+
+            : fors-cost-usd=0.000010
+
+            data: [DONE]
+
+            """;
+        using var gateway = Gateway(HttpStatusCode.OK, Stream, "text/event-stream");
+        using var loggers = LoggerFactory.Create(_ => { });
+        var client = new GatewayChatClient(gateway, Options.Create(new ChatOptions()), loggers.CreateLogger<GatewayChatClient>());
+        var request = new ToolStepRequest("fors/chat-eu", Residency.Eu, [ToolStepMessage.User("Hej?")], [new GatewayTool("get_overview", "Overview.", OverviewSchema)],
+            ToolChoice.Auto, "agent-1", Guid.CreateVersion7());
+
+        using var response = await client.OpenToolStepAsync(request, Ct);
+        var events = new List<GatewayStreamEvent>();
+        await foreach (var item in client.ReadToolStepAsync(response, Ct))
+        {
+            events.Add(item);
+        }
+
+        events.ShouldBe([
+            new GatewayStreamEvent.Delta("Checking"), new GatewayStreamEvent.ToolCallDelta(0, "call_a", "get_overview", ""),
+            new GatewayStreamEvent.ToolCallDelta(0, null, null, "{}"), new GatewayStreamEvent.Finish("tool_calls"),
+            new GatewayStreamEvent.Usage(new GatewayTokens(50, 0, 7)), new GatewayStreamEvent.End(0.00001m)]);
+        GatewayChatClient.AnsweringModel(response).ShouldBeNull();
+
+        // The answer path's reader leaves the fragments out, as it always has.
+        using var again = await client.OpenToolStepAsync(request, Ct);
+        var answerEvents = new List<GatewayStreamEvent>();
+        await foreach (var item in client.ReadAsync(again, Ct))
+        {
+            answerEvents.Add(item);
+        }
+
+        answerEvents.OfType<GatewayStreamEvent.ToolCallDelta>().ShouldBeEmpty();
+        answerEvents.Count.ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task A_tool_step_refusal_is_the_answer_calls_refusal()
+    {
+        using var gateway = Gateway(HttpStatusCode.TooManyRequests, """{"error":{"code":"rate_limited"}}""");
+        using var loggers = LoggerFactory.Create(_ => { });
+        var client = new GatewayChatClient(gateway, Options.Create(new ChatOptions()), loggers.CreateLogger<GatewayChatClient>());
+
+        var refused = await Should.ThrowAsync<ChatException>(() => client.OpenToolStepAsync(
+            new ToolStepRequest("fors/chat-eu", Residency.Eu, [ToolStepMessage.User("Hej?")], [], ToolChoice.Auto, "agent-1", Guid.CreateVersion7()), Ct));
+
+        (refused.Status, refused.Code).ShouldBe((429, "rate_limited"));
+        var body = Sent(gateway, 0);
+        body.TryGetProperty("tools", out _).ShouldBeFalse(); // no tools: neither tools nor tool_choice
+        body.TryGetProperty("tool_choice", out _).ShouldBeFalse();
+    }
+
     [Fact]
     public async Task Temperature_is_left_out_unless_the_assistant_sets_it()
     {

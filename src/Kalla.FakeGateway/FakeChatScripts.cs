@@ -12,7 +12,7 @@ namespace Kalla.FakeGateway;
 /// the usual key, ceiling and target checks. Without a script, built-in answers keep a dev run of <c>generate-set</c>, a
 /// reranking assistant, a long question and follow-up suggestions working (<see cref="DefaultRerank"/>: word overlap;
 /// <see cref="DefaultCondenseLong"/>: the message's first words; <see cref="DefaultFollowUps"/>: questions on the source titles;
-/// <see cref="DefaultEscalation"/>: the ticket's first words in one sentence; all deterministic). No header carries a script, so a caller cannot script the fake. Every other chat call stays the echo answer.
+/// <see cref="DefaultEscalation"/>: the ticket's first words in one sentence; all deterministic). No header or message carries a script, so a caller cannot script the fake; a call that offers <c>tools</c> may name a configured or built-in tool mode (<see cref="ToolStep"/>). Every other chat call stays the echo answer.
 /// </summary>
 public sealed partial class FakeChatScripts(IConfiguration configuration)
 {

@@ -2072,6 +2072,10 @@ configs:
       -- collection; the worker never needs them.
       GRANT SELECT, INSERT, UPDATE, DELETE ON config."CollectionShares" TO kalla_admin;
       GRANT SELECT ON config."CollectionShares" TO kalla_api;
+      -- Collection audiences (P2, data-model §2.1, knowledge design §4.2): which token callers may search a collection over HTTP
+      -- or MCP. The admin manages them; the api reads them into its access snapshot; the worker never needs them.
+      GRANT SELECT, INSERT, UPDATE, DELETE ON config."CollectionAudiences" TO kalla_admin;
+      GRANT SELECT ON config."CollectionAudiences" TO kalla_api;
       -- Assistants and the gateway model mirror (data-model §1.2): the admin manages them; the api reads assistants,
       -- audiences and models, and versions only through the view of published versions, never AssistantVersions itself, so a
       -- draft cannot reach chat. The worker reads the model mirror (the evaluation's residency checks, #130) and, for the
