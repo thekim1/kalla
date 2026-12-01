@@ -132,6 +132,7 @@ archived and deleted ones), column grants only. It reads `GatewayModels` for the
 | `config."AdminSessions"` | S I U D | – | – |
 | `config."AdminAssistantConversations"` (P2) | S I U D | – | – |
 | `config."PendingAdminActions"` (P2) | S I U D | – | – |
+| `config."HandbookSearchDays"` (P2) | S I U D | – | – |
 | `config."ConfigVersion"`, `"ConfigOutbox"` | S, `U` on `ConfigVersion` only for the `FOR UPDATE` lock (§5; writes otherwise only via trigger) | S | S |
 | `config."__EFMigrationsHistory"` | S | – | – |
 | `content` tables | S (incl. test-panel retrieval, knowledge design §4.2), plus **I U on `EvaluationRuns`, `EvaluationResults`** (answer-level runs of kinds `answers` and `assistant-tests` and P2 skill-gate runs, which run in `kalla-admin`) | S on `Documents` (columns `Id`, `SourceId`, `Classification`, `IdentityKind`, `IdentityHash`, `Title`, `Url`, `MediaType`, `DisplayName`, `SourceModifiedAt`, `PageCount`, `LiveChunkSetId`, `DeletedAt`, `Language`, `FetchedAt` (statement D and the citation fields, knowledge design §6.3, §10.1), `CanonicalIdentity`, `ContentHash` (the blob key and `ETag` of `/content`, knowledge design §3.5)), `ChunkSets`, `Chunks`, `KeywordStatistics` | S I U D (all), and `MAINTAIN` on `content."Chunks"` for the HNSW rebuild (knowledge design §6.4) |
@@ -195,7 +196,12 @@ referenced **by id without a FK**.
 | `AdminSessions` | Admin BFF sessions (`PostgresAdminSessionStore`; replaces the gateway's Redis store, simplification pass §14) | `SessionId varchar(64)` (the cookie's random id), `Value bytea` (ticket, Data-Protection-encrypted with purpose `Kalla.AdminApi.Session.v1`, so a writer cannot forge a session), `ExpiresAt timestamptz` (≤ 8 h per sign-in or extension, never past `Admin:MaxSessionHours` 12 h) | PK `SessionId`; IX `ExpiresAt` | – (no content; a read ignores expired rows; sign-out deletes the row) |
 | `AdminAssistantConversations` (P2) | One row per conversation with the admin assistant (admin §18.7): which session it belongs to and the residency ceiling it runs at. **No content**: no message, no tool call, no result | `Id uuid`, `SessionId varchar(64)` (the sign-in session id the audit log carries, not the cookie's), `Actor varchar(200)` (the subject), `Ceiling varchar(10)` (`Eu` or `OnPrem`; set to `OnPrem` when the conversation touches a `sensitive` object and never loosened), `CreatedAt timestamptz`, `ExpiresAt timestamptz` (the session's), `TurnStartedAt timestamptz NULL` (the one-turn lock from B-113, admin §18.11: set when a turn starts, cleared at its end, stale after 120 seconds) | PK `Id`; IX `SessionId`; IX `ExpiresAt`; CHECK `Ceiling IN ('Eu','OnPrem')` | – (no content; a read ignores expired rows and rows of another session or subject; at most 50 per subject, the oldest removed first) |
 | `PendingAdminActions` (P2) | A change the admin assistant proposed and the user has not yet confirmed (admin §18.11): what the confirmation route runs. **No message**: the arguments are configuration values, as typed in a page | `Id uuid`, `ConversationId uuid` (FK `AdminAssistantConversations`, cascade), `SessionId varchar(64)`, `Actor varchar(200)`, `Tool varchar(64)`, `Arguments jsonb` (as validated and previewed), `TargetType varchar(30)`, `TargetId uuid`, `ExpectedVersion varchar(40)`, `Preview jsonb` (what the card showed), `CreatedAt timestamptz`, `ExpiresAt timestamptz` (created + 5 minutes), `ConsumedAt timestamptz NULL`, `Decision varchar(10) NULL` (`apply`, `reject`, `replaced`) | PK `Id`; IX `ConversationId`; UNIQUE (`ConversationId`) WHERE `ConsumedAt IS NULL`; IX `ExpiresAt`; CHECK `Decision IN ('apply','reject','replaced')` | – (consumed in the statement that reads it; a read ignores rows of another session or subject) |
+| `HandbookSearchDays` (P2) | How many handbook searches a day found something and how many missed (admin §19.3). **Counts only**: no query, no page, no user | `Day date`, `Found int`, `Missed int` | PK `Day` | – (upsert adds one) |
 | `ConfigVersion`, `ConfigOutbox` | R7 (§5) | | | |
+
+**The handbook's knowledge base** (P2; admin §19.1) is one `Collections` row with a fixed id, slug `kalla-handbook`,
+`Kind = handbook` and classification `public`, with one system-managed `upload` source. It is in no department's
+scope; B-116 settles how the row says so (a null `DepartmentId` or a platform owner) and writes it here.
 
 The gateway keys a service authenticates with (one credential key per service from the gateway's integration phase 1,
 gateway-changes §5.1; until then the pilot team's own keys per level, weakness review §5) are deployment secrets, not
@@ -695,7 +701,7 @@ CREATE TRIGGER "TR_Keys_ConfigChanged" AFTER INSERT OR UPDATE OR DELETE ON confi
     FOR EACH ROW EXECUTE FUNCTION config.rag_config_changed('true');
 ```
 
-- **Every** config table except `KeyLastUse`, `DataProtectionKeys`, `AdminSessions`, `AdminAssistantConversations`, `PendingAdminActions`, `ConfigVersion`, `ConfigOutbox`
+- **Every** config table except `KeyLastUse`, `DataProtectionKeys`, `AdminSessions`, `AdminAssistantConversations`, `PendingAdminActions`, `HandbookSearchDays`, `ConfigVersion`, `ConfigOutbox`
   and the admin-only `AssistantTestQuestions` and `AssistantTemplates` gets the trigger, so no code path can forget the
   outbox. `AssistantVersions` skips drafts, so editing a draft never bumps the config version: its triggers carry
   `WHEN (NEW."State" <> 'draft')` (insert, update) and `WHEN (OLD."State" <> 'draft')` (delete); publish and restore
@@ -831,6 +837,7 @@ Nightly, batched step functions in the gateway style (ADR 016): `SECURITY DEFINE
 | `config."Sources"`, `config."Collections"` with `DeletedAt` | once no `content."Documents"` row of the source (of the collection's sources) remains and no blob of theirs waits for its purge; the documents are soft-deleted at the delete, so 14 days and the blob purge delay later | `config.rag_retention_config_step` |
 | `config."AdminSessions"` | rows past `ExpiresAt` (sign-out deletes at once) | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `config."AdminAssistantConversations"` (P2) | rows past `ExpiresAt` (sign-out deletes the session's at once) | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
+| `config."HandbookSearchDays"` (P2) | rows older than 2 years | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `config."PendingAdminActions"` (P2) | with its conversation (cascade); consumed rows older than a day; unconsumed rows a day past `ExpiresAt` | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `audit.*` | 2 years (`Settings.AuditRetentionDays`, minimum 90, may be "forever") | `audit.rag_retention_audit_step` |
 | Open WebUI's own database | client data-handling profile (90 days): feedback pruned through its HTTP API; chat copies of other users cannot be pruned at v0.12.5 without `ENABLE_ADMIN_CHAT_ACCESS=true`, so they stay unpruned in the pilot (stated in its data-handling profile) until register item W2 is decided within the DPIA (G1). In the pilot this store is the **primary copy** of every chat and feedback snapshot with content (weakness review §4) | Open WebUI's HTTP API, never SQL against its database |
@@ -1035,4 +1042,3 @@ The checks this document raised, each with its row in [`../to-verify.md`](../to-
 ## 15. Deferred or removed (weakness review)
 
 Moved to [`../archive/design-history/data-model.md`](../archive/design-history/data-model.md) on 2026-11-13 (M-14): history, not binding. A citation of §15 or a section under it resolves there.
-

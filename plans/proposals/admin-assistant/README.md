@@ -11,7 +11,7 @@
 > own (Ctrl J is the browser's downloads); the rate limit is a constant, not a deployment value. **Writes decided
 > 2026-12-02** (user): the assistant proposes and the user confirms, as file 06 describes it, with the audit origin
 > column (AA2, AA8); admin §18.11 to §18.15. The write parts of files 02 to 05 are replaced by 06. This folder is
-> history: the decisions and the designs bind. File 07 is still a proposal.
+> history: the decisions and the designs bind, file 07 included (Decisions "Handbook", admin §19).
 
 Written 2026-12-01 against `main` (`9df59349`, wave 3 in progress) and revised the same day after a review (the
 changes are listed under *What the review changed*).
@@ -56,7 +56,7 @@ assistant's tools are a plain in-process registry ([`02`](02-backend-mcp-archite
 | [`04-assistant-ui-design.md`](04-assistant-ui-design.md) | The panel in `admin-ui`: placement, page context, streaming, proposal cards (later), accessibility |
 | [`05-implementation-roadmap.md`](05-implementation-roadmap.md) | Prerequisites, the steps per phase, ownership, tests, threat model |
 | [`06-writes-as-the-signed-in-user.md`](06-writes-as-the-signed-in-user.md) | **Adopted 2026-12-02** (admin §18.11 to §18.15; its status line says where the design left it): writes through the assistant as the signed-in user, written against what is built: the confirmation protocol, the first five write tools, the proposal card, the audit origin, queue items, and what the user decides |
-| [`07-the-handbook-as-a-knowledge-base.md`](07-the-handbook-as-a-knowledge-base.md) | **Proposal, not adopted (2026-12-02):** the assistant as a knowledge base about the platform: a handbook shipped with the release and ingested by Källa itself, a thirteenth read tool, Help in the admin UI, and how the handbook is written, generated and checked |
+| [`07-the-handbook-as-a-knowledge-base.md`](07-the-handbook-as-a-knowledge-base.md) | **Adopted 2026-12-02** (admin §19; its status line says where the design left it): the assistant as a knowledge base about the platform: a handbook shipped with the release and ingested by Källa itself, a thirteenth read tool, Help in the admin UI, and how the handbook is written, generated and checked |
 
 The file names keep "mcp" from the first draft; the content no longer proposes MCP for the admin.
 

@@ -2749,6 +2749,7 @@ public sealed record AdminToolResult(
 - **A later read** (documents, evaluation, feedback counts, skills, tool servers, the audit log, the test panel) is
   added by naming it here with its route. A tool that mirrors a route raising 6007 raises it too; a tool that spends a
   model call (the test panel, test retrieval) counts that cost against the turn's limit.
+- **The thirteenth read, `search_handbook`** (user, 2026-12-02), is in §19.3 with its route and its policy.
 
 ### 18.5 The turn
 
@@ -3121,3 +3122,138 @@ and `messages.ts`.
   tools asked for in plain words, in Swedish and in English; a request for two changes; a request for a change with
   no tool; an injected instruction in a run report and in an assistant's instructions asking for a pause and for a
   rewritten prompt; what each card showed against what ran.
+
+## 19. The handbook and Help (P2; Decisions "Handbook")
+
+The platform's own documentation as content in the platform: one **handbook** in the repository, shipped inside the
+release, ingested by Källa's own pipeline into a built-in knowledge base, read by people on Help pages in the admin
+UI and by the admin assistant through a thirteenth read tool. Adopted by the user on 2026-12-02; the record of why is
+[`proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`](../proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md).
+
+### 19.1 The knowledge base
+
+- **Built in and platform-owned.** A `Collections` row with a fixed id, name *Källa handbook*, slug `kalla-handbook`,
+  `Kind = handbook`, classification `public` (it is the published documentation; nothing in it is about the
+  deployment). It is in no department's scope: platform admins see it on *Knowledge bases*, read-only. How the row
+  says "no department" (a null `DepartmentId` or a platform owner) is settled in B-116 against the scope queries and
+  recorded in data-model §2.1.
+- **Nobody else uses it at first** (user, 2026-12-02): it cannot be shared, published to an app or linked to an
+  assistant. Only `search_handbook` (§19.3) and Help's search (§19.4) read it.
+- **One source: the bundled handbook** (`upload` type, system-managed; user, 2026-12-02: bundled, not a crawl of the
+  website, which shows `main` and needs a route out). It cannot be edited, paused or deleted. A second source for a
+  municipality's own routines, and a crawl of the published site on test stacks, are later additions and not part of
+  this build.
+- **The sync.** The admin image holds `handbook/` with `manifest.json` (the version, and per file its path and
+  SHA-256). On start `kalla-admin` compares the manifest with what is stored and enqueues an ordinary upload batch
+  for the changed files; a file no longer in the manifest is removed (replace by name, §5.5.7). Unchanged files cost
+  nothing. The worker does the rest as for any upload: parse (Markdown is a native type), clean, chunk on headings,
+  topics from front matter, embed, live. The sync is the upgrade path: no deployment variable and no upgrade step.
+- **Embedding** with the deployment's default embedding profile, at its residency. A deployment without an embedding
+  profile (before the setup wizard's step for it) has no handbook search: the tool is not listed, and the Help pages
+  still work.
+- **Setting.** `Settings.AdminAssistant.Handbook`: `on` (default) or `off`, platform admins. Off: the tool is not
+  listed and Help's search box is absent; the pages stay.
+
+### 19.2 What the handbook holds, and how a file is written
+
+Markdown under `handbook/`, English first (Decisions "Admin UI in English"), one topic per file:
+
+| Part | One file per | Written by |
+|---|---|---|
+| `pages/` (reference) | admin route and tab | a person, from a generated skeleton |
+| `reference/` (generated) | code table: error codes and messages, the V-rules, *Needs attention* kinds, settings with defaults and limits, roles × policies, run states and failure reasons, deny codes, security events, metrics, the glossary from `labels.ts` | `scripts/handbook/generate.py`, from the code |
+| `tasks/`, `concepts/`, `troubleshooting/` | thing to do, idea, symptom | a person; after the first release of the handbook |
+| `operations/` | the existing `docs/` pages | as today |
+
+**Before the search is switched on in a release** the handbook holds every page file and the generated reference
+(user, 2026-12-02; about 45 and 12 files). Tasks, concepts and troubleshooting follow.
+
+**The rules** (each serves the person who skims and the chunk read alone):
+
+1. One topic per file, one question per `##` section of 100 to 350 words. A longer section is two questions.
+2. Every section stands alone: it names its subject in its first sentence and never says "as above" or "this page".
+3. Headings are questions or tasks in the user's words (*Why is Publish greyed out?*, *Share with another
+   department*).
+4. The UI's own words, exactly, in italics; a lint checks each marked label against `labels.ts`.
+5. Steps are numbered, one action each, with the result the user should see; a condition comes before the step it
+   guards.
+6. Tables for reference only; a row is readable alone.
+7. Synonyms once, in an `also:` line of the front matter, with the Swedish words staff use (*kunskapsbas*,
+   *förvaltning*): a Swedish question finds an English section through them.
+8. No fact only in a picture.
+9. A page file ends with *Related*; links are relative Markdown links, resolved to `/help/…` in the admin and to the
+   site's addresses on the website.
+
+**Front matter:** `title`, `kind` (`page`, `task`, `concept`, `reference`, `troubleshooting`, `operations`), `route`
+(a page file's admin route, with its tab), `policy` (the least policy that sees or can do what the file describes),
+`topics`, `also`, `since`, `generated`. The pipeline maps `topics` to the knowledge base's topics and `kind`,
+`policy` and `route` to chunk metadata.
+
+**A page file's fixed sections:** *What it is for* · *Who sees it* · *What is on it* (one `###` per field, button or
+state: what it means, its default, its limits, the validation code it can raise) · *What you can do here* · *When
+something looks wrong* · *Related*.
+
+**Kept true by checks** (`scripts/handbook/check.py` in `verify.yml`'s guard job; `generate.py --check` beside it):
+every router route has a page file and every page file's `route` exists; every marked label exists in `labels.ts`;
+every internal link resolves; a section above 600 words is an error, above 350 a warning; one `#` per file and no
+heading level skipped; no section starts with "above", "below" or "this page"; the manifest and the generated
+reference are current. A `TODO` left in a page file fails the release check, not the pull request. The pull request
+template gets a line *Handbook:* (the files changed, or "no user-visible change").
+
+**Why the rules, measured** (step 0, 2026-12-02: today's 17 `docs/` pages in a throwaway knowledge base, twenty
+product questions through the retrieval test, top 5): operator questions found their section at rank 1 or 2 (11 of
+20); questions about the admin UI found nothing because nothing describes it (*Publish greyed out*, pausing a
+source, *Fallback*); two concept questions missed a short section that answers them (*Information classes*) behind
+long operational ones; a Swedish question matched through the vector half only, once under the not-found threshold.
+That is the baseline rules 1 to 3 and 7 have to beat.
+
+### 19.3 `search_handbook`, the thirteenth read tool
+
+| Tool | Mirrors | Policy | Returns |
+|---|---|---|---|
+| `search_handbook` | the retrieval core of `POST /api/collections/{id}/test-retrieval` (`AdminRetrieval`, §4.9), fixed to the handbook | `Read` | the best sections for a query: `{ title, page, section, route, text, policy, version }`, at most `limit` (5 by default, 10 at most), each text cut at 2,000 characters |
+
+- **The one tool whose policy is not its route's.** The mirrored route is `EditOrEditPipelines` because it searches
+  any knowledge base, unpublished ones too. This tool is fixed to one `public` knowledge base, so `Read` is right.
+  §18.3's policy test carries the exception by name, and no other.
+- **Listed** when the assistant is on, `Settings.AdminAssistant.Handbook` is on and the handbook has live content.
+- **Cost.** One embedding call for the query (and the reranker when the profile has one), counted against the turn's
+  cost limit (§18.4). No chat model call.
+- **Every page for every role.** It is documentation, not data. Each result carries the page's `policy`, so the
+  assistant can say "a department admin does that" instead of describing a button the user cannot see.
+- **Trust.** Results go through `ResultNormaliser` and are wrapped `trust="untrusted"`, like every result (§18.5).
+- **Links.** `route` is `/help/<page>#<section>`, an admin route that the result gave, so the link guard (§18.9)
+  lets it through.
+- **The frame** (§18.5) adds: for how the platform works, what a setting or a word means, or how to do something,
+  search the handbook before answering, and say so when it has nothing; for what is true of this deployment, the
+  other tools; never general knowledge about other products presented as Källa's. With a page context the frame
+  names the handbook page of that route.
+- **What is kept of a search** (user, 2026-12-02: counts only): `rag.admin.assistant.handbook_searches{outcome}`
+  with `found` and `missed` (the best hit under the not-found threshold), and one row per day in
+  `config."HandbookSearchDays"` with the two counts. No query text, no page and no user is stored: §18.8 stands.
+
+### 19.4 Help in the admin UI
+
+- **`/help` and `/help/:page`** render the handbook from the same bundle (static files served by `kalla-admin`;
+  the panel's Markdown subset extended with headings, code blocks and the bundle's images). A table of contents, a
+  search box (the same retrieval, without a model, policy `Read`), the version in the footer.
+- **A *Help* link on every page**, in the page header's ⋯ menu, to that page's handbook page by route name. A route
+  without a page file fails CI (§19.2).
+- Built to §5.12 and §10.1; all text in `labels.ts` and `messages.ts`. The website publishes the same files.
+
+### 19.5 Tests
+
+- **The sync:** a first start ingests every file of the manifest; a second start with the same manifest enqueues
+  nothing; a changed file is replaced and a removed one goes; the source refuses edit, pause and delete, and the
+  knowledge base refuses sharing, publishing and linking.
+- **The tool:** the policy table carries `search_handbook` at `Read` beside its route's policy, as the one named
+  exception; it is not listed without an embedding profile, with the setting off, or while the handbook is empty;
+  its cost counts against the turn; a query and a result are in no log, trace or metric; a search adds one to the
+  day's row and stores nothing else.
+- **Help:** every route's *Help* link opens its page; the accessibility spec over `/help` and a page, in the three
+  themes at 1,440, 390 and 320 px.
+- **The handbook's own evaluation set** (the main session, with the tasks: about 120 questions in Swedish and
+  English with the section that answers each), run with the platform's evaluation; recall@5 is a release check and
+  a number in the release notes (to-verify #193).
+- **With real models** (the main session, to-verify #194): twenty product questions in Swedish and English, with
+  and without page context: what was retrieved, whether the answer follows the handbook, the links, the cost.

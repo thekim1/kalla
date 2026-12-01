@@ -31,3 +31,18 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
 - **Done when:** the result is in `results-main.md` (row 192) and what it found is fixed or filed; only then is the
   switch described to anyone as ready.
 - **Waits on:** B-114, B-115.
+
+### [ ] M-24 The handbook's evaluation set (to-verify #193)
+- **Do:** about 120 questions in Swedish and English, each with the handbook section that answers it, written as the
+  pages land; run with the platform's own evaluation on the built-in knowledge base; recall@5 as a release check.
+  Step 0's twenty questions and their result are the baseline (admin §19.2).
+- **Done when:** the set is in the repository, its run is part of the release checks and the number is in the
+  release notes.
+- **Waits on:** A-62, B-116.
+
+### [ ] M-25 `search_handbook` against real models (to-verify #194)
+- **Do:** twenty product questions in Swedish and English, with and without page context, on a copy of the
+  development data: what was retrieved, whether the answer follows the handbook, the links, the cost. Transcripts in
+  the scratchpad only. **Cancel or finish the copy's running crawls and pause its sources before the worker starts.**
+- **Done when:** the result is in `results-main.md` (row 194) and what it found is fixed or filed.
+- **Waits on:** B-117, A-61.
