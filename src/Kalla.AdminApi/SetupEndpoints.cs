@@ -50,23 +50,27 @@ public static class SetupEndpoints
             .RequireAuthorization(AdminPolicies.Read).WithTags("Collections").WithName("GetCollectionSetup")
             .WithSummary("The collection's setup checklist (Kom igång), computed from state");
 
-        api.MapGet("/overview", async (AdminContext admin, OrganisationSync organisation, GatewayModelSync models, SignInSettings signIn, OpenWebUiSignInSettings openWebUi,
-                IConfiguration configuration, CancellationToken ct) =>
-            {
-                var collections = await CollectionEndpoints.Scoped(admin).AsNoTracking().OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.Id).Take(OverviewCollections)
-                    .Select(c => new CollectionRef(c.Id, c.Name, c.PublishedAt, c.DepartmentId)).ToListAsync(ct);
-                var setups = await ComputeAsync(admin, collections, ct);
-                // The platform's first-run step (Decisions "Deploy configuration"): no knowledge base can be created before it.
-                var needsProfile = admin.IsPlatformAdmin
-                    && !await admin.Db.EmbeddingProfiles.AsNoTracking().AnyAsync(p => p.IsDefault && p.State == EmbeddingProfileStates.Active, ct);
-                return new Overview(collections.Count > 0, [.. setups.Where(s => !s.Done)], needsProfile, await LiveAsync(admin, ct),
-                    await HealthAsync(admin, organisation.Status, models.Status, ct), await SecretExpiryAsync(admin, signIn, openWebUi, ct),
-                    DeploymentNotices(admin, configuration), await AttentionList.ComputeAsync(admin, organisation.Status, models.Status, configuration, ct));
-            })
+        api.MapGet("/overview", (AdminContext admin, OrganisationSync organisation, GatewayModelSync models, SignInSettings signIn, OpenWebUiSignInSettings openWebUi,
+                IConfiguration configuration, CancellationToken ct) => OverviewAsync(admin, organisation, models, signIn, openWebUi, configuration, ct))
             .RequireAuthorization(AdminPolicies.Read).WithTags("Overview").WithName("GetOverview")
             .WithSummary("Home: the caller's published assistants over the last 7 days, the runs, queue and syncs, the setup checklists not done yet, and for a platform admin whether the embedding profile is still to be created, the client secrets that expire soon and the deployment notices");
 
         return api;
+    }
+
+    /// <summary>Home for the signed-in user: the query of <c>GET /api/overview</c> and of the admin assistant's <c>get_overview</c> (admin design §18.3).</summary>
+    internal static async Task<Overview> OverviewAsync(AdminContext admin, OrganisationSync organisation, GatewayModelSync models, SignInSettings signIn,
+        OpenWebUiSignInSettings openWebUi, IConfiguration configuration, CancellationToken ct)
+    {
+        var collections = await CollectionEndpoints.Scoped(admin).AsNoTracking().OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.Id).Take(OverviewCollections)
+            .Select(c => new CollectionRef(c.Id, c.Name, c.PublishedAt, c.DepartmentId)).ToListAsync(ct);
+        var setups = await ComputeAsync(admin, collections, ct);
+        // The platform's first-run step (Decisions "Deploy configuration"): no knowledge base can be created before it.
+        var needsProfile = admin.IsPlatformAdmin
+            && !await admin.Db.EmbeddingProfiles.AsNoTracking().AnyAsync(p => p.IsDefault && p.State == EmbeddingProfileStates.Active, ct);
+        return new Overview(collections.Count > 0, [.. setups.Where(s => !s.Done)], needsProfile, await LiveAsync(admin, ct),
+            await HealthAsync(admin, organisation.Status, models.Status, ct), await SecretExpiryAsync(admin, signIn, openWebUi, ct),
+            DeploymentNotices(admin, configuration), await AttentionList.ComputeAsync(admin, organisation.Status, models.Status, configuration, ct));
     }
 
     private sealed record CollectionRef(Guid Id, string Name, DateTimeOffset? PublishedAt, Guid DepartmentId);
