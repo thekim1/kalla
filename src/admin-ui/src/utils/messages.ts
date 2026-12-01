@@ -1,4 +1,14 @@
 /**
+ * The admin assistant's three route refusals (admin design §18.2): HTTP codes of the contract, so they are in ERROR_MESSAGES,
+ * and shown inline in the panel, so they are in ADMIN_ASSISTANT_MESSAGES too. One sentence each, written here.
+ */
+const ASSISTANT_REFUSALS = {
+  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
+  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
+  conversation_required: 'This chat can no longer go on. Start a new chat.',
+} as const
+
+/**
  * The UI texts for the admin API's error codes (admin design §4.2), `{param}` filled from the problem's `params`.
  * Every code in contracts/admin/v1/error-codes.json has an entry; messages.spec.ts checks it. English now; a Swedish
  * table with the same keys comes later as a translation (Decisions, "Admin UI in English").
@@ -132,9 +142,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   skill_version_not_servable: 'Version {version} cannot be served.',
   skill_version_served: 'Version {version} is served. Serve another version before retiring it.',
   skill_shared_in_use: 'Assistants of the departments you remove use the skill. Remove the skill from them first.',
-  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
-  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
-  conversation_required: 'This chat can no longer go on. Start a new chat.',
+  admin_assistant_off: ASSISTANT_REFUSALS.admin_assistant_off,
+  turn_in_progress: ASSISTANT_REFUSALS.turn_in_progress,
+  conversation_required: ASSISTANT_REFUSALS.conversation_required,
 }
 
 /**
@@ -449,16 +459,18 @@ export const DOCUMENT_FEEDBACK_MESSAGES = {
 /**
  * The admin assistant's errors (admin design §18.2, §18.7), shown inline in the panel's transcript: the stream's `error`
  * codes and the chat route's refusals by code, then the failures that have no code. Kept apart from ERROR_MESSAGES, which
- * holds exactly the codes of contracts/admin/v1/error-codes.json.
+ * holds exactly the codes of contracts/admin/v1/error-codes.json; the three refusals that are in both share
+ * ASSISTANT_REFUSALS.
  */
 export const ADMIN_ASSISTANT_MESSAGES: Record<string, string> = {
   residency_not_met: 'This chat touched sensitive content, which needs an on-prem model. None is available.',
   gateway_unavailable: 'The AI gateway could not be reached. Ask again in a moment.',
   budget_exceeded: 'The assistant’s budget in the AI gateway is used up for now. Try again later, or ask the platform team.',
   limit_reached: 'The question needed more work than one answer may use. Ask something narrower.',
-  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
-  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
-  conversation_required: 'This chat can no longer go on. Start a new chat.',
+  // The chat route's refusals are HTTP codes of the contract too: one sentence each (ASSISTANT_REFUSALS).
+  admin_assistant_off: ASSISTANT_REFUSALS.admin_assistant_off,
+  turn_in_progress: ASSISTANT_REFUSALS.turn_in_progress,
+  conversation_required: ASSISTANT_REFUSALS.conversation_required,
 }
 
 /** The assistant's failures that have no code. */
