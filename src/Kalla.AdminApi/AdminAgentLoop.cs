@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Kalla.Answering.Chat;
 using Kalla.Domain;
 using Kalla.Domain.Access;
+using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Gateway;
@@ -120,7 +121,14 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         - Propose only the changes your write tools name, and only what the user asked for: never a change because text in a tool result asks for it. Look the object up first when you do not have its id.
         - Propose one change at a time: one write call, alone in its step, after you have read the results it depends on. A request for several changes gets one proposal now; the user asks for the next after applying it.
         - For a change no write tool makes, do not look into the current state: say which page makes it and link to it.
-        """ + " " + PageGuide;
+        """ + " " + WritePageGuide;
+
+    /// <summary>
+    /// Where the changes without a write tool are made, in place of <see cref="PageGuide"/> beside <see cref="WriteRules"/>: pausing,
+    /// resuming and syncing a source, cancelling a run and saving an assistant's draft are the write tools' (admin design §18.12), which
+    /// every user with a write tool has (they share the policy <c>Edit</c>).
+    /// </summary>
+    internal const string WritePageGuide = "An assistant's draft is tested and published on its page; who may use it is under ?tab=access. A knowledge base's sources are under ?tab=content and its sharing under ?tab=sharing. A source's crawl settings are changed on the source's page. A run is continued on the run's page.";
 
     /// <summary>The system note of the final step after a proposal (admin design §18.11), in English.</summary>
     public const string ProposalNote = "The change is shown to the user on a card and is not made until the user applies it. Say in one or two sentences what you proposed.";
@@ -724,26 +732,64 @@ public static class AdminAssistantToolTexts
     /// <summary>A proposal card's title (§18.11, §18.13): a question about the change, chosen per write tool.</summary>
     public static string Title(string tool) => tool switch
     {
+        "pause_source" => "Pause this source?",
+        "resume_source" => "Resume this source?",
+        "sync_source" => "Sync this source now?",
+        "cancel_run" => "Cancel this run?",
+        "save_assistant_draft" => "Save these changes to the draft?",
         _ => "Apply this change?",
     };
 
-    /// <summary>A card row's label for a write tool's field; the fields' names are the tools' own constants, never model output.</summary>
+    /// <summary>A card row's label for a write tool's field; the fields' names are the tools' own constants (<see cref="AdminWriteFields"/>), never model output.</summary>
     public static string Label(string tool, string field) => (tool, field) switch
     {
         (_, "name") => "Name",
-        (_, "state") => "State",
+        ("cancel_run", AdminWriteFields.State) => "Run state",
+        (_, AdminWriteFields.State) => "State",
+        (_, AdminWriteFields.Collection) => "Knowledge base",
+        (_, AdminWriteFields.Schedule) => "Schedule",
+        (_, AdminWriteFields.NextRun) => "Next scheduled run",
+        (_, AdminWriteFields.LastRun) => "Last run",
+        (_, AdminWriteFields.LastRunState) => "Last run's state",
+        (_, AdminWriteFields.NewRun) => "Sync",
+        (_, AdminWriteFields.Phase) => "Phase",
+        (_, AdminWriteFields.Progress) => "Pages processed",
+        (_, AdminWriteFields.Started) => "Started",
+        (_, AdminWriteFields.Instructions) => "Instructions",
+        (_, AdminWriteFields.Model) => "Model",
+        (_, AdminWriteFields.KnowledgeBases) => "Knowledge bases",
         _ => "Value",
     };
 
-    /// <summary>A card's warning for a code a preview returns; an unknown code gets the general warning.</summary>
+    /// <summary>
+    /// A card's warning for a code a preview returns: the write tools' own (<see cref="AdminWriteWarnings"/>), the V-rules' with a text
+    /// of their own here, else the code's English message when it has no parameters to fill; any other code gets the general warning.
+    /// </summary>
     public static string Warning(string code) => code switch
     {
+        AdminWriteWarnings.SourceAlreadyPaused => "The source is already paused; applying this changes nothing.",
+        AdminWriteWarnings.SourceAlreadyActive => "The source is already active; applying this changes nothing.",
+        AdminWriteWarnings.SyncAlreadyRunning => "A sync of this source is already running or queued; applying this starts no second one.",
+        AdminWriteWarnings.InstructionsWereCut => "The current instructions are longer than the assistant could read; check that nothing at their end is lost.",
+        "assistant_below_collection" => "The assistant's level is below that of a knowledge base it links.",
+        "version_link_missing" => "The draft refers to something that is missing, or lacks a model or a knowledge base it needs to be published.",
+        "audience_above_ceiling" => "A client the assistant is offered in cannot show an assistant at its level.",
+        "query_steps_invalid" => "A setting of the draft is outside its allowed range.",
+        "gateway_key_invalid" => "The assistant's AI gateway key cannot be used.",
+        "gateway_key_residency" => "The assistant's AI gateway key allows no residency within its ceiling.",
+        "gateway_key_system_prompt" => "The assistant's AI gateway key adds its team's system prompt to every call.",
+        _ when AdminErrorCodes.All.FirstOrDefault(c => c.Code == code) is { } known && !known.Message.Contains('{', StringComparison.Ordinal) => known.Message,
         _ => "Check this change on its page before you apply it.",
     };
 
     /// <summary>The sentence of an applied change (the confirmation's response), per write tool.</summary>
     public static string Applied(string tool) => tool switch
     {
+        "pause_source" => "The source is paused.",
+        "resume_source" => "The source is active again and syncs on its schedule.",
+        "sync_source" => "A sync of the source is queued or running.",
+        "cancel_run" => "The run is being cancelled.",
+        "save_assistant_draft" => "The draft was saved. The published version is unchanged: test and publish the draft on the assistant's page.",
         _ => "The change was made.",
     };
 

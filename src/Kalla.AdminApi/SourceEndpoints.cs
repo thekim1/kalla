@@ -154,10 +154,12 @@ public static class SourceEndpoints
         sources.MapPost("/{id:guid}/retry-failed", (Guid id, AdminContext admin, CancellationToken ct) => SyncAsync(id, SyncKind.RetryFailed, admin, ct))
             .RequireAuthorization(AdminPolicies.Edit).WithName("RetryFailedSource").WithSummary("Fetch again only the documents whose last run item failed");
 
-        sources.MapPost("/{id:guid}/pause", (Guid id, VersionRequest request, AdminContext admin, CancellationToken ct) => SetStateAsync(id, SourceStates.Paused, request, admin, ct))
+        sources.MapPost("/{id:guid}/pause", async (Guid id, VersionRequest request, AdminContext admin, CancellationToken ct) =>
+                await SourceDto.LoadAsync(admin, await SetStateAsync(admin, id, SourceStates.Paused, request.Version, ct), ct))
             .RequireAuthorization(AdminPolicies.Edit).WithName("PauseSource").WithSummary("Stop scheduled runs");
 
-        sources.MapPost("/{id:guid}/resume", (Guid id, VersionRequest request, AdminContext admin, CancellationToken ct) => SetStateAsync(id, SourceStates.Active, request, admin, ct))
+        sources.MapPost("/{id:guid}/resume", async (Guid id, VersionRequest request, AdminContext admin, CancellationToken ct) =>
+                await SourceDto.LoadAsync(admin, await SetStateAsync(admin, id, SourceStates.Active, request.Version, ct), ct))
             .RequireAuthorization(AdminPolicies.Edit).WithName("ResumeSource").WithSummary("Run on schedule again");
 
         return api;
@@ -192,19 +194,21 @@ public static class SourceEndpoints
 
     /// <summary>
     /// Sync now and retry failed (admin design §4.7): <c>sync</c> with <c>trigger</c> <c>manual</c>, priority 10, dedup
-    /// <c>sync:{sourceId}</c>. When a run is already running the job is not enqueued again and the run is answered.
+    /// <c>sync:{sourceId}</c>. When a run is already running the job is not enqueued again and the run is answered. The write of
+    /// <c>POST /api/sources/{id}/sync</c> and <c>/retry-failed</c>, and the change of the admin assistant's <c>sync_source</c>
+    /// (admin design §18.12), whose <paramref name="expectedVersion"/> is the source's version its preview saw: the route has no
+    /// version, so a change to the source since then is <c>concurrent_change</c> only for the tool (null: not checked).
     /// </summary>
-    private static async Task<SyncStarted> SyncAsync(Guid id, SyncKind kind, AdminContext admin, CancellationToken ct) =>
+    internal static async Task<SyncStarted> SyncAsync(Guid id, SyncKind kind, AdminContext admin, CancellationToken ct, string? expectedVersion = null) =>
         await admin.WriteAsync(async attempt =>
         {
-            var source = await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, attempt) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-            if (source.State == SourceStates.Paused)
+            var (source, collection) = await CheckSyncAsync(admin, id, attempt);
+            if (expectedVersion is not null && !string.Equals(expectedVersion, source.Version.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
             {
-                // The worker would end the job at once without a run (source.paused); pausing is deliberate, so no implicit resume.
-                throw AdminFaults.Of(AdminErrorCodes.SourcePaused);
+                throw AdminFaults.Of(AdminErrorCodes.ConcurrentChange,
+                    extensions: new Dictionary<string, object?> { ["version"] = source.Version.ToString(CultureInfo.InvariantCulture) });
             }
 
-            var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
             var action = kind == SyncKind.Sync ? "sync" : "retry-failed";
             if (await QueuedSyncAsync(admin, id, attempt) is { } already)
             {
@@ -228,6 +232,23 @@ public static class SourceEndpoints
                 DepartmentId = collection.DepartmentId, Classification = source.Classification, Jobs = [job],
             };
         }, ct);
+
+    /// <summary>
+    /// The checks of a sync before it writes, which save nothing: the caller's source <paramref name="id"/> (404 outside the
+    /// caller's departments) and its knowledge base; a paused source takes no sync (<c>source_paused</c>). The preview half of
+    /// <see cref="SyncAsync"/>, which runs them again in its transaction.
+    /// </summary>
+    internal static async Task<(Source Source, Collection Collection)> CheckSyncAsync(AdminContext admin, Guid id, CancellationToken ct)
+    {
+        var source = await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        if (source.State == SourceStates.Paused)
+        {
+            // The worker would end the job at once without a run (source.paused); pausing is deliberate, so no implicit resume.
+            throw AdminFaults.Of(AdminErrorCodes.SourcePaused);
+        }
+
+        return (source, await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, ct));
+    }
 
     /// <summary>
     /// The source's run already running, else its <c>sync</c> job already queued or running (dedup <c>sync:{sourceId}</c>),
@@ -264,17 +285,15 @@ public static class SourceEndpoints
         return json.RootElement.TryGetProperty("kind", out var kind) ? kind.GetString() : null;
     }
 
-    private static async Task<SourceDto> SetStateAsync(Guid id, string state, VersionRequest request, AdminContext admin, CancellationToken ct) =>
-        await SourceDto.LoadAsync(admin, await admin.WriteAsync(async attempt =>
+    /// <summary>
+    /// Pause and resume (admin design §4.5): the write of <c>POST /api/sources/{id}/pause</c> and <c>/resume</c> and the change
+    /// of the admin assistant's <c>pause_source</c> and <c>resume_source</c> (§18.12), with the version the caller saw.
+    /// </summary>
+    internal static Task<Source> SetStateAsync(AdminContext admin, Guid id, string state, string? version, CancellationToken ct) =>
+        admin.WriteAsync(async attempt =>
         {
-            var source = await Scoped(admin).SingleOrDefaultAsync(s => s.Id == id, attempt) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-            if (state == SourceStates.Paused && source.Type == Domain.Entities.SourceTypes.Upload)
-            {
-                // An upload source has no schedule; paused, it would take a batch whose sync job the worker then drops.
-                throw AdminFaults.Of(AdminErrorCodes.SourceNotPausable);
-            }
-
-            admin.ExpectVersion(source, request.Version);
+            var source = await CheckStateAsync(admin, id, state, attempt, tracked: true);
+            admin.ExpectVersion(source, version);
             var before = SourceAudit.Of(source);
             source.State = state;
             source.UpdatedAt = admin.Now;
@@ -283,7 +302,25 @@ public static class SourceEndpoints
             {
                 DepartmentId = await DepartmentOfAsync(admin, source, attempt), Classification = source.Classification,
             };
-        }, ct), ct);
+        }, ct);
+
+    /// <summary>
+    /// The checks of a pause or resume before it writes, which save nothing: the caller's source <paramref name="id"/> (404
+    /// outside the caller's departments); an upload source is not paused (<c>source_not_pausable</c>). The preview half of
+    /// <see cref="SetStateAsync"/>, which runs them on the tracked row in its transaction.
+    /// </summary>
+    internal static async Task<Source> CheckStateAsync(AdminContext admin, Guid id, string state, CancellationToken ct, bool tracked = false)
+    {
+        var source = await (tracked ? Scoped(admin) : Scoped(admin).AsNoTracking()).SingleOrDefaultAsync(s => s.Id == id, ct)
+            ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        if (state == SourceStates.Paused && source.Type == Domain.Entities.SourceTypes.Upload)
+        {
+            // An upload source has no schedule; paused, it would take a batch whose sync job the worker then drops.
+            throw AdminFaults.Of(AdminErrorCodes.SourceNotPausable);
+        }
+
+        return source;
+    }
 
     /// <summary>V13's input: <c>ContainsThirdPartyText</c> is writable by platform admins only (tools §5.4).</summary>
     private static void CheckThirdPartyText(AdminContext admin, bool? requested, bool current)
@@ -515,15 +552,24 @@ public sealed record SourceDto(
     {
         ArgumentNullException.ThrowIfNull(admin);
         ArgumentNullException.ThrowIfNull(s);
+        var (inForce, next) = await ScheduleAsync(admin, s, s.State, ct);
+        using var settings = JsonDocument.Parse(s.Settings);
+        return new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, settings.RootElement.Clone(), s.Schedule, inForce, next, s.PipelineId, s.ContainsThirdPartyText,
+            s.State, s.UpdatedAt, s.UpdatedBy, s.Version.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// The worker's rule (A-43): the schedule in force, and when the scheduler enqueues the next run were the source in
+    /// <paramref name="state"/> (none while paused).
+    /// </summary>
+    internal static async Task<(string? InForce, DateTimeOffset? Next)> ScheduleAsync(AdminContext admin, Source s, string state, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        ArgumentNullException.ThrowIfNull(s);
         var platform = await admin.Db.Settings.AsNoTracking().SingleOrDefaultAsync(ct) ?? new PlatformSettings();
-        // The worker's rule (A-43): the schedule in force, and when the scheduler enqueues the next run (none while paused).
         var inForce = SourceSchedules.InForce(s.Type, s.Schedule, SourceSchedules.ReadDefaults(platform.DefaultSchedules));
         var last = await admin.Db.Runs.AsNoTracking().Where(r => r.SourceId == s.Id && r.Trigger == RunTriggers.Schedule).MaxAsync(r => r.ScheduledFor, ct);
-        using var settings = JsonDocument.Parse(s.Settings);
-        return new(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, settings.RootElement.Clone(), s.Schedule, inForce,
-            s.State == SourceStates.Active ? SourceSchedules.Next(inForce, s.Id, platform.ScheduleJitterMinutes, s.CreatedAt, last, admin.Now)?.At : null,
-            s.PipelineId, s.ContainsThirdPartyText,
-            s.State, s.UpdatedAt, s.UpdatedBy, s.Version.ToString(CultureInfo.InvariantCulture));
+        return (inForce, state == SourceStates.Active ? SourceSchedules.Next(inForce, s.Id, platform.ScheduleJitterMinutes, s.CreatedAt, last, admin.Now)?.At : null);
     }
 }
 
