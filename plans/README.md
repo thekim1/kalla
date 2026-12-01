@@ -76,3 +76,5 @@ proposals and reviews. Nothing there binds, except the
 performance pass's capacity model as named in the roadmap.
 
 Plain-language overview for stakeholders: [`../docs/stakeholder-report.html`](../docs/stakeholder-report.html).
+
+The roadmap as a picture (stages, order of work, who is waited on): [`roadmap.html`](roadmap.html), drawn from the roadmap and the queues; open it in a browser.

@@ -1,0 +1,1491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Källa: the visual roadmap. One self-contained file: no network requests, opens from disk.
+
+  The Markdown files remain the source of truth. This page is a picture of them, taken on the date and at the
+  commit that DATA.meta names. It was derived from:
+    plans/roadmap.md                      releases, the test chatbot (T0–T6), the pilot (0–8), waves, later themes, P3,
+                                          waiting on people
+    plans/work/stream-a.md, stream-b.md   the open queue items: [x] or [ ], Waits on, Read
+    plans/work/main.md                    M-4
+    plans/archive/work/to-v*.md           the finished items of each release
+    CHANGELOG.md, changes/                release dates; merged work that is not released yet
+    plans/decisions.md, postponed-decisions.md   what a name or a code (G1, U1, W2 …) means
+
+  To update it, edit the DATA object in the <script> below; no markup changes are needed.
+    - An item is merged:      add "done": true and its "pr" numbers. Items that wait on it turn to "can start" by themselves.
+    - A release is cut:       add it to DATA.releases and set "v" on every item it contains.
+    - Work starts on an item: set "openPr": <number> (or "taken": "<date>").
+    - A new item:             add a line to DATA.items with id, t (title), s (short name for the graph), area, stream,
+                              wave, waits (the ids it waits on), waitsText (the queue's line), people (ids from
+                              DATA.people when it waits on a person), design, src.
+    - A step of the live path lands: change its "state" (done, partial, open, postponed) and "status" in DATA.steps.
+    - An input arrives:       remove its line from DATA.calls.
+    - Always:                 set DATA.meta.generated and DATA.meta.commit, and review DATA.notes.
+  A stage is never stored: the page derives it (see stageOf in the script, and "How to read this page" at the end).
+-->
+<title>Källa roadmap</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f1f4f1; --surface:#fbfcfa; --sunk:#e7ece8; --ink:#15211e; --muted:#4c5b56; --line:#d2dad5; --line-strong:#9fada6;
+  --accent:#0c5a70; --accent-soft:#dbeaed; --on-accent:#ffffff;
+  --st-released:#1f6b4f; --st-merged:#57b08f; --st-progress:#2468c9; --st-ready:#86b3ee; --st-blocked:#6b7682; --st-person:#c9780a; --st-held:#9aa5a8; --st-later:#c3cbce;
+  --on-released:#ffffff; --on-merged:#0e1b17; --on-progress:#ffffff; --on-ready:#0e1b17; --on-blocked:#ffffff; --on-person:#0e1b17; --on-held:#0e1b17; --on-later:#0e1b17;
+  --g-released:#1f6b4f; --g-merged:#2a7d60; --g-progress:#2468c9; --g-ready:#2b6cc4; --g-blocked:#5c6773; --g-person:#a05f06; --g-held:#5c6773; --g-later:#6f7b7e;
+  --display:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua","URW Palladio L",P052,Georgia,serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --nav-h:52px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#141c1b; --surface:#1b2524; --sunk:#10201e; --ink:#e6ece9; --muted:#a3b3ad; --line:#2f3d3a; --line-strong:#566863;
+    --accent:#74c5d9; --accent-soft:#1d3a41; --on-accent:#0c1716;
+    --st-released:#2f8f6b; --st-merged:#7fd0b0; --st-progress:#3d7fe0; --st-ready:#a3c6f5; --st-blocked:#7c8794; --st-person:#e09a35; --st-held:#5d6a69; --st-later:#4a5655;
+    --on-released:#0c1716; --on-merged:#0c1716; --on-progress:#0c1716; --on-ready:#0c1716; --on-blocked:#0c1716; --on-person:#0c1716; --on-held:#ffffff; --on-later:#ffffff;
+    --g-released:#4db68c; --g-merged:#7fd0b0; --g-progress:#6aa2f0; --g-ready:#a3c6f5; --g-blocked:#a2adb9; --g-person:#e09a35; --g-held:#a2adb9; --g-later:#909d9b;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#141c1b; --surface:#1b2524; --sunk:#10201e; --ink:#e6ece9; --muted:#a3b3ad; --line:#2f3d3a; --line-strong:#566863;
+  --accent:#74c5d9; --accent-soft:#1d3a41; --on-accent:#0c1716;
+  --st-released:#2f8f6b; --st-merged:#7fd0b0; --st-progress:#3d7fe0; --st-ready:#a3c6f5; --st-blocked:#7c8794; --st-person:#e09a35; --st-held:#5d6a69; --st-later:#4a5655;
+  --on-released:#0c1716; --on-merged:#0c1716; --on-progress:#0c1716; --on-ready:#0c1716; --on-blocked:#0c1716; --on-person:#0c1716; --on-held:#ffffff; --on-later:#ffffff;
+  --g-released:#4db68c; --g-merged:#7fd0b0; --g-progress:#6aa2f0; --g-ready:#a3c6f5; --g-blocked:#a2adb9; --g-person:#e09a35; --g-held:#a2adb9; --g-later:#909d9b;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--body);overflow-wrap:break-word}
+h1,h2,h3,h4,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:var(--accent);text-underline-offset:2px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-60px;background:var(--accent);color:var(--on-accent);padding:8px 12px;z-index:50;border-radius:4px}
+.skip:focus{top:8px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);height:var(--nav-h)}
+.bar-in{max-width:1240px;margin:0 auto;height:100%;display:flex;align-items:center;gap:14px;padding:0 24px}
+.brand{font:600 1.1rem/1 var(--display);color:var(--ink);text-decoration:none;white-space:nowrap}
+.bar nav{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.bar nav::-webkit-scrollbar{display:none}
+.bar nav ul{display:flex;gap:2px;white-space:nowrap}
+.bar nav a{display:block;padding:6px 10px;border-radius:4px;color:var(--muted);text-decoration:none;font-size:.9rem}
+.bar nav a:hover{color:var(--ink);background:var(--sunk)}
+.bar nav a[aria-current="true"]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent);border-radius:4px 4px 0 0}
+.theme{border:1px solid var(--line-strong);background:transparent;border-radius:4px;padding:5px 10px;font-size:.85rem;white-space:nowrap}
+.theme:hover{background:var(--sunk)}
+
+main{max-width:1240px;margin:0 auto;padding:0 24px 80px}
+section{padding-top:56px;scroll-margin-top:calc(var(--nav-h) + 4px)}
+section>h2{font:600 1.7rem/1.2 var(--display);letter-spacing:-.005em}
+section>h2+p{margin-top:8px;max-width:72ch;color:var(--muted)}
+h3{font:600 1.02rem/1.3 var(--body)}
+.rule{border:0;border-top:1px solid var(--line);margin:0}
+
+/* opening */
+#now{padding-top:44px}
+#now h1{font:600 clamp(2.1rem,5.4vw,3.5rem)/1.05 var(--display);letter-spacing:-.015em}
+#now .lead{margin-top:14px;font-size:1.13rem;max-width:66ch}
+#now .stamp{margin-top:10px;color:var(--muted);font-size:.9rem}
+.facts{margin-top:30px;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line-strong)}
+.fact{padding:16px 20px 4px 0}
+.fact+.fact{padding-left:20px;border-left:1px solid var(--line)}
+.fact dt{font-size:.9rem;color:var(--muted)}
+.fact .fig{font:600 2.1rem/1.15 var(--display);margin-top:4px}
+.fact .fig small{font:400 1rem var(--body);color:var(--muted)}
+.fact p{font-size:.9rem;margin-top:6px}
+.mini{display:flex;gap:2px;height:8px;margin-top:10px}
+.mini i{display:block;border-radius:2px;min-width:3px}
+
+/* the two channels */
+.river{margin-top:26px;display:grid;grid-template-columns:190px 48px minmax(0,1fr);align-items:stretch}
+.trunk{display:flex;align-items:center}
+.forksvg{width:100%;height:100%;display:block;overflow:visible}
+.forksvg path{fill:none;stroke:var(--line-strong);stroke-width:2;vector-effect:non-scaling-stroke}
+.forksvg.v{display:none;height:26px}
+.lanes{display:grid;gap:26px;min-width:0}
+.lane{min-width:0}
+.lane h3{font-size:.95rem;margin-bottom:7px}
+.lane h3 small{font-weight:400;color:var(--muted);font-size:.84rem;margin-left:8px}
+.lane ol{display:flex;gap:18px;min-width:0}
+.lane li{flex:1 1 0;min-width:0;position:relative;display:flex}
+.lane li+li::before{content:"";position:absolute;left:-18px;top:50%;width:18px;border-top:2px solid var(--line-strong)}
+.blk{flex:1;hyphens:auto;display:block;text-align:left;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;padding:9px 11px;min-width:0}
+a.blk:hover{border-color:var(--accent);background:var(--accent-soft)}
+.blk b{display:block;font-size:.93rem;line-height:1.25}
+.blk span{display:block;font-size:.8rem;color:var(--muted);line-height:1.3;margin-top:2px}
+.blk .mini{display:flex;margin-top:7px;height:6px}
+.blk .pips{display:flex}
+.blk.future{border-style:dashed;background:transparent}
+.blk.shipped{border-left:4px solid var(--st-released)}
+.blk span svg{width:12px;height:12px;vertical-align:-1.5px;margin-right:3px}
+.pips{display:flex;flex-wrap:wrap;gap:3px;margin-top:7px}
+.pips svg{width:13px;height:13px}
+.river-note{margin-top:14px;color:var(--muted);font-size:.9rem;max-width:80ch}
+
+/* release timeline */
+.tl-wrap{margin-top:34px}
+.tl{position:relative;height:132px;margin-top:8px}
+.tl .band{position:absolute;bottom:26px;height:84px;background:var(--accent-soft);border-left:2px solid var(--accent)}
+.tl .band span{position:absolute;left:6px;top:3px;font-size:.76rem;color:var(--ink);white-space:nowrap}
+.tl .axis{position:absolute;left:0;right:0;bottom:26px;border-top:1px solid var(--line-strong)}
+.tl .tick{position:absolute;bottom:0;font-size:.76rem;color:var(--muted);transform:translateX(-50%);white-space:nowrap}
+.tl .tick::before{content:"";position:absolute;left:50%;bottom:20px;height:6px;border-left:1px solid var(--line-strong)}
+.tl .tick.first{transform:none}.tl .tick.first::before{left:0}
+.tl .tick.last{transform:translateX(-100%)}.tl .tick.last::before{left:100%}
+.tl button{position:absolute;width:24px;height:24px;margin:-12px;padding:0;border:0;background:transparent;border-radius:50%}
+.tl button::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--st-released);box-shadow:0 0 0 2px var(--bg)}
+.tl button:hover::after,.tl button:focus-visible::after{inset:4px}
+.tl .lab{position:absolute;font-size:.76rem;font-weight:600;white-space:nowrap}
+.rel-list{margin-top:12px;columns:3 260px;column-gap:28px;font-size:.9rem}
+.rel-list li{break-inside:avoid;display:grid;grid-template-columns:4.6em max-content 1fr;gap:10px;padding:3px 0;border-bottom:1px solid var(--line)}
+.rel-list li>*{white-space:nowrap}.rel-list li>span:last-child{white-space:normal}
+.rel-list button{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px;font-weight:600}
+.rel-list button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* go-live */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:22px}
+.steps h3{font:600 1.2rem var(--display)}
+.steps .sub{color:var(--muted);font-size:.9rem;margin-top:4px}
+.steps ol{margin-top:10px;border-top:1px solid var(--line-strong)}
+.step{display:grid;grid-template-columns:26px 2.2em 1fr;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.step svg{width:16px;height:16px;margin-top:3px}
+.step .sid{font-weight:700}
+.step .st-t{font-size:.94rem}
+.step dl{grid-column:3;display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:.84rem;margin-top:4px}
+.step dt{color:var(--muted)}
+.step.done .st-t{color:var(--muted)}
+.q{margin-top:12px;font-size:.9rem;padding:10px 12px;border-left:3px solid var(--st-person);background:var(--sunk)}
+.gate{margin-top:26px;border:1px solid var(--line-strong);border-radius:6px;padding:16px 18px;display:grid;grid-template-columns:auto 1fr 1fr;gap:10px 28px;align-items:start}
+.gate h3{font:600 1.2rem var(--display)}
+.gate li{font-size:.94rem;padding:2px 0 2px 18px;position:relative}
+.gate li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border:1.5px solid var(--g-blocked);border-radius:50%}
+
+/* stage glyph + label */
+.stage{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:.86rem}
+.stage svg{width:15px;height:15px;flex:none}
+.s-released{color:var(--g-released)}.s-merged{color:var(--g-merged)}.s-progress{color:var(--g-progress)}.s-ready{color:var(--g-ready)}
+.s-blocked{color:var(--g-blocked)}.s-person{color:var(--g-person)}.s-held{color:var(--g-held)}.s-later{color:var(--g-later)}
+.stage b{font-weight:500;color:var(--ink)}
+.f-released{background:var(--st-released);color:var(--on-released)}.f-merged{background:var(--st-merged);color:var(--on-merged)}
+.f-progress{background:var(--st-progress);color:var(--on-progress)}.f-ready{background:var(--st-ready);color:var(--on-ready)}
+.f-blocked{background:var(--st-blocked);color:var(--on-blocked)}.f-person{background:var(--st-person);color:var(--on-person)}
+.f-held{background:var(--st-held);color:var(--on-held);background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.28) 4px 5.5px)}
+.f-later{background:var(--st-later);color:var(--on-later)}
+
+/* progress chart */
+.seg-ctl{display:inline-flex;border:1px solid var(--line-strong);border-radius:5px;overflow:hidden}
+.seg-ctl button{border:0;background:transparent;padding:6px 12px;font-size:.9rem}
+.seg-ctl button+button{border-left:1px solid var(--line-strong)}
+.seg-ctl button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.chart-head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:20px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:14px}
+.legend .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:-1px}
+.chart{margin-top:14px;border-top:1px solid var(--line-strong)}
+.crow{display:grid;grid-template-columns:minmax(150px,230px) 1fr 3.2em;gap:14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.crow .cl b{display:block;font-size:.94rem;font-weight:600;line-height:1.25}
+.crow .cl span{display:block;font-size:.8rem;color:var(--muted);line-height:1.3}
+.cbar{display:flex;gap:2px;height:26px;min-width:0}
+.cbar button{border:0;padding:0;border-radius:4px;font-size:.8rem;font-weight:600;min-width:6px;overflow:hidden;line-height:26px;text-align:center}
+.cbar button:hover,.cbar button:focus-visible{filter:brightness(1.08);outline-offset:1px}
+.crow .ct{text-align:right;font-weight:600}
+details.tbl{margin-top:12px}
+details.tbl summary{cursor:pointer;color:var(--accent);font-size:.9rem;width:max-content;max-width:100%}
+.tscroll{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;font-size:.86rem;width:100%}
+th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right}
+thead th{font-weight:600;color:var(--muted)}
+
+/* features */
+.filters{margin-top:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line)}
+.frow{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.frow>.frow{flex:1;min-width:0}
+.frow>*{min-width:0}
+.seg-ctl{flex-wrap:wrap;max-width:100%}
+.frow>span.fl{font-size:.86rem;color:var(--muted);min-width:3.6em}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);background:transparent;border-radius:999px;padding:4px 11px 4px 8px;font-size:.86rem}
+.chip svg{width:14px;height:14px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[aria-pressed="true"] svg{color:var(--bg)}
+.chip .c{color:var(--muted);font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"] .c{color:inherit;opacity:.8}
+select,input[type=search]{background:var(--surface);border:1px solid var(--line-strong);border-radius:5px;padding:6px 9px;min-width:0;max-width:100%}
+input[type=search]{width:15em}
+.linkbtn{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px;font-size:.9rem}
+.linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.count{font-size:.9rem;color:var(--muted)}
+.area{margin-top:26px}
+.area>h3{font:600 1.2rem var(--display);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding-bottom:6px;border-bottom:1px solid var(--line-strong)}
+.area>h3 small{font:400 .86rem var(--body);color:var(--muted)}
+.row{display:grid;grid-template-columns:205px 1fr minmax(90px,auto);gap:4px 14px;align-items:baseline;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:8px 6px 8px 0;border-radius:0}
+.row:hover{background:var(--sunk)}
+.row .rt{min-width:0}
+.row .rid{font-weight:700;margin-right:6px;font-variant-numeric:tabular-nums}
+.row .rr{font-size:.84rem;color:var(--muted);text-align:right}
+details.shipped>summary{cursor:pointer;padding:8px 0;font-size:.9rem;color:var(--accent);width:max-content;max-width:100%}
+.empty{margin-top:22px;padding:18px;border:1px dashed var(--line-strong);border-radius:6px;color:var(--muted)}
+
+/* order of work */
+.graph-block{margin-top:28px}
+.graph-block h3{font:600 1.2rem var(--display)}
+.graph-block>p{color:var(--muted);font-size:.9rem;margin-top:4px;max-width:80ch}
+.graph{position:relative;margin-top:14px}
+.graph svg.edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.edges path{fill:none;stroke:var(--g-blocked);stroke-width:1.5}
+.edges path.hot{stroke:var(--accent);stroke-width:2.5}
+.edges path.dim{opacity:.18}
+.edges marker path{fill:var(--g-blocked);stroke:none}
+.layers{display:flex;gap:34px;position:relative}
+.layer{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:9px;justify-content:center}
+.layer>h4{font:400 .78rem var(--body);color:var(--muted);position:absolute;top:-2px}
+.layers{padding-top:22px}
+.node{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;padding:6px 8px;position:relative;z-index:1}
+.node:hover,.node.hot{border-color:var(--accent);background:var(--accent-soft)}
+.node.dim{opacity:.35}
+.node .nh{display:flex;align-items:center;gap:5px;white-space:nowrap;font-weight:700;font-size:.84rem;font-variant-numeric:tabular-nums}
+.node .nh svg{width:14px;height:14px;flex:none}
+.node .nh em{overflow:hidden;text-overflow:ellipsis;font-style:normal;font-weight:400;color:var(--muted);font-size:.74rem;margin-left:auto;white-space:nowrap}
+.node .nt{display:block;font-size:.8rem;line-height:1.25;margin-top:2px}
+.node .na{display:none;font-size:.76rem;color:var(--muted);margin-top:3px}
+.mstrip{margin-top:10px;font-size:.84rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center}
+.mstrip button{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:transparent;border-radius:999px;padding:1px 8px 1px 5px;font-size:.8rem;font-weight:600;font-variant-numeric:tabular-nums}
+.mstrip button:hover{border-color:var(--accent)}
+.mstrip svg{width:12px;height:12px}
+.node.st-held{border-style:dashed}
+.layer .via{display:block;height:12px}
+.node.w4{border-left:4px solid var(--accent)}
+.gkey{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px;font-size:.84rem;color:var(--muted)}
+.gkey i{display:inline-block;width:26px;border-top:1.5px solid var(--g-blocked);vertical-align:middle;margin-right:6px}
+.gkey i.w{width:0;height:13px;border-top:0;border-left:4px solid var(--accent)}
+
+/* people */
+.people{margin-top:22px;columns:2 380px;column-gap:40px}
+.person{break-inside:avoid;padding:14px 0;border-top:1px solid var(--line-strong)}
+.person h3{display:flex;align-items:baseline;gap:10px;font:600 1.15rem var(--display)}
+.person h3 span{font:400 .86rem var(--body);color:var(--muted)}
+.pbar{display:flex;gap:2px;height:6px;margin-top:8px;max-width:100%}
+.pbar i{display:block;border-radius:2px}
+.pbar i.c{background:var(--st-person)}.pbar i.o{background:var(--st-later)}
+.person li{padding:7px 0 7px 0;border-bottom:1px solid var(--line);font-size:.93rem}
+.person li:last-child{border-bottom:0}
+.person li small{display:block;color:var(--muted);font-size:.84rem}
+.tag{display:inline-block;font-size:.74rem;border:1px solid var(--g-person);color:var(--ink);border-radius:3px;padding:0 5px;margin-left:6px;white-space:nowrap;vertical-align:1px}
+.pkey{margin-top:12px;font-size:.86rem;color:var(--muted)}
+.pkey i{display:inline-block;width:14px;height:8px;border-radius:2px;margin:0 5px 0 10px}
+
+/* later */
+.later{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:22px}
+.later h3{font:600 1.15rem var(--display);padding-bottom:6px;border-bottom:1px solid var(--line-strong)}
+.later p.sub{font-size:.86rem;color:var(--muted);margin-top:6px}
+.later .row{grid-template-columns:1fr;gap:2px}
+.later .row .rr{text-align:left}
+
+/* about */
+.about{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:22px;font-size:.93rem}
+.about h3{margin-bottom:6px}
+.about li{padding:5px 0;border-bottom:1px solid var(--line)}
+.about code,.dlg code{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:.88em}
+.about dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px}
+.about dt{font-weight:600}
+footer{max-width:1240px;margin:0 auto;padding:22px 24px 40px;border-top:1px solid var(--line);color:var(--muted);font-size:.86rem}
+
+/* detail dialog */
+dialog{border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);padding:0;width:min(640px,calc(100vw - 24px));max-height:min(86vh,760px)}
+dialog::backdrop{background:rgba(10,20,18,.5)}
+.dlg{padding:20px 22px 22px}
+.dlg-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.dlg h2{font:600 1.35rem/1.25 var(--display)}
+.dlg .did{font-weight:700;font-size:.95rem}
+.dlg .x{border:1px solid var(--line-strong);background:transparent;border-radius:4px;padding:3px 10px;flex:none}
+.dlg dl{margin-top:14px;display:grid;grid-template-columns:8.2em 1fr;gap:8px 12px;font-size:.93rem}
+.dlg dt{color:var(--muted)}
+.dlg dd{min-width:0}
+.dlg .deps{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.dlg .dep{all:unset;cursor:pointer;display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dlg .dep b{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.dlg .dep:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dlg .dep svg{width:14px;height:14px}
+.dlg .src{margin-top:14px;font-size:.82rem;color:var(--muted)}
+
+#tip{position:fixed;z-index:60;pointer-events:none;background:var(--ink);color:var(--bg);font-size:.8rem;line-height:1.35;padding:6px 9px;border-radius:5px;max-width:280px}
+
+@media (max-width:1020px){
+  .facts{grid-template-columns:1fr 1fr}
+  .fact:nth-child(3){padding-left:0;border-left:0}
+  .fact:nth-child(n+3){border-top:1px solid var(--line)}
+  .later{grid-template-columns:1fr}
+  .gate{grid-template-columns:1fr}
+}
+@media (max-width:900px){
+  .cols,.about{grid-template-columns:1fr}
+  .river{grid-template-columns:1fr}
+  .forksvg.h{display:none}.forksvg.v{display:block}
+  .lanes{grid-template-columns:1fr 1fr;grid-auto-rows:auto;gap:12px;align-items:start}
+  .lane{grid-template-columns:1fr;align-items:start}
+  .lane h3{min-height:3.6em}
+  .lane h3 small{display:block;margin-left:0}
+  .lane ol{flex-direction:column;gap:14px}
+  .lane li+li::before{left:50%;top:-14px;width:0;height:14px;border-top:0;border-left:2px solid var(--line-strong)}
+  .layers{flex-direction:column;gap:14px;padding-top:0}
+  .layer{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+  .layer>h4{position:static;grid-column:1/-1}
+  .graph svg.edges{display:none}
+  .node .na{display:block}
+  .layer .via{display:none}
+  .row{grid-template-columns:1fr auto}
+  .row .stage{grid-column:1/-1}
+}
+@media (max-width:560px){
+  .bar-in,main,footer{padding-left:16px;padding-right:16px}
+  .bar-in{gap:8px}
+  .brand{font-size:1rem}
+  .theme{padding:5px 7px}
+  .facts{grid-template-columns:1fr}
+  .fact,.fact+.fact{padding-left:0;border-left:0}
+  .fact+.fact{border-top:1px solid var(--line)}
+  .crow{grid-template-columns:1fr 2.4em;gap:4px 8px}
+  .crow .cl{grid-column:1/-1}
+  .step{grid-template-columns:22px 1.8em 1fr}
+  .step dl{grid-column:1/-1;grid-template-columns:1fr}
+  .step dd{margin-bottom:3px}
+  .row{grid-template-columns:1fr}
+  .row .rr{text-align:left}
+  input[type=search]{width:100%}
+  .dlg dl{grid-template-columns:1fr;gap:2px}
+  .dlg dd{margin-bottom:8px}
+  .blk{padding:8px}
+  .rel-list li{grid-template-columns:4.6em 1fr}
+  .rel-list li span.rd{display:none}
+}
+@media print{.bar,.filters,.theme{display:none}section{break-inside:avoid-page}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#now">Källa roadmap</a>
+    <nav aria-label="Sections">
+      <ul id="nav">
+        <li><a href="#now">Now</a></li>
+        <li><a href="#path">Path</a></li>
+        <li><a href="#golive">Go-live</a></li>
+        <li><a href="#progress">Progress</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#order">Order of work</a></li>
+        <li><a href="#people">Waiting on people</a></li>
+        <li><a href="#later">Later</a></li>
+        <li><a href="#about">How to read</a></li>
+      </ul>
+    </nav>
+    <button class="theme" id="theme" type="button">Dark</button>
+  </div>
+</header>
+
+<main id="main">
+  <noscript><p style="padding:40px 0">This page draws itself from data with JavaScript. Without it, read <a href="roadmap.md">roadmap.md</a>, which is the source of truth.</p></noscript>
+
+  <section id="now" aria-labelledby="h-now">
+    <h1 id="h-now">Where Källa stands</h1>
+    <p class="lead" id="lead"></p>
+    <p class="stamp" id="stamp"></p>
+    <dl class="facts" id="facts"></dl>
+  </section>
+
+  <section id="path" aria-labelledby="h-path">
+    <h2 id="h-path">The path, in two channels</h2>
+    <p>Up to <span class="num">v0.9.0</span> there was one line of work. Since then the live work and the P2 code run side by side: the code does not wait for go-live, and go-live does not wait for the code.</p>
+    <div class="river" id="river"></div>
+    <p class="river-note">Position along a channel is order, not a date: the plans set no dates for what is ahead. Each box links to its part of the page.</p>
+    <div class="tl-wrap">
+      <h3 id="h-tl">Releases so far, by date</h3>
+      <div class="tl" id="tl" role="group" aria-labelledby="h-tl"></div>
+      <p class="river-note" style="margin-top:6px">Each dot is a release. The shaded part is the time since v0.9.0, with the live work and the P2 code side by side.</p>
+      <ol class="rel-list" id="rel-list"></ol>
+    </div>
+  </section>
+
+  <section id="golive" aria-labelledby="h-golive">
+    <h2 id="h-golive">The way to go-live</h2>
+    <p>What is left before go-live is live work, and every step of it waits on an input from people. Two things in order: a test chatbot on DoIT's support documents, then the umea.se pilot.</p>
+    <div class="cols" id="steps"></div>
+    <div class="gate" id="gate"></div>
+  </section>
+
+  <section id="progress" aria-labelledby="h-progress">
+    <h2 id="h-progress">Progress by stage</h2>
+    <p>Every feature and queue item on this page, counted by the stage it is in. A bar's length is a number of items, so the rows compare. Select a segment to list its items.</p>
+    <div class="chart-head">
+      <div class="seg-ctl" role="group" aria-label="Group the chart by" id="groupby"></div>
+    </div>
+    <div class="legend" id="legend" aria-label="Stages"></div>
+    <div class="chart" id="chart"></div>
+    <details class="tbl"><summary>The same numbers as a table</summary><div class="tscroll" id="chart-table"></div></details>
+  </section>
+
+  <section id="features" aria-labelledby="h-features">
+    <h2 id="h-features">Features by area</h2>
+    <p>Open work first, then what is released. Select a row for its queue id, what it waits on, its design sections and its pull requests.</p>
+    <div class="filters" role="search" aria-label="Filter the features">
+      <div class="frow"><span class="fl" id="fl-stage">Stage</span><div class="frow" id="f-stage" role="group" aria-labelledby="fl-stage"></div></div>
+      <div class="frow">
+        <span class="fl" id="fl-stream">Built by</span><div class="seg-ctl" id="f-stream" role="group" aria-labelledby="fl-stream"></div>
+        <label class="fl" for="f-area">Area</label><select id="f-area"></select>
+        <label class="fl" for="f-wave">Wave</label><select id="f-wave"></select>
+        <label class="vh" for="f-q">Search the features</label><input type="search" id="f-q" placeholder="Search: B-90, e-mail, topics">
+      </div>
+      <div class="frow"><span class="count" id="f-count" role="status"></span><button class="linkbtn" id="f-reset" type="button">Clear the filters</button></div>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <section id="order" aria-labelledby="h-order">
+    <h2 id="h-order">The order of work</h2>
+    <p>What blocks what among the items of wave 3 and wave 4, read from each item's <em>Waits on</em> line. The first column can start now; every other item sits one step to the right of the last open item it waits on. Merged items are named above each graph and no longer drawn.</p>
+    <div class="legend" id="legend2" aria-label="Stages"></div>
+    <div class="gkey"><span><i></i>an arrow runs from an item to the one that waits on it</span><span><i class="w"></i>wave 4, the admin assistant</span></div>
+    <div id="graphs"></div>
+  </section>
+
+  <section id="people" aria-labelledby="h-people">
+    <h2 id="h-people">Waiting on people</h2>
+    <p>The critical path to go-live is made of inputs from people, not of code. Grouped by who is asked; an input that several people share appears under each of them.</p>
+    <p class="pkey"><span>Bar under each name:</span><i style="background:var(--st-person)"></i>on the path to go-live<i style="background:var(--st-later)"></i>other open calls</p>
+    <div class="people" id="people-list"></div>
+  </section>
+
+  <section id="later" aria-labelledby="h-later">
+    <h2 id="h-later">Later</h2>
+    <p>Themes that are not queue items yet. The user picks the next wave when one is nearly done.</p>
+    <div class="later" id="later-list"></div>
+  </section>
+
+  <section id="about" aria-labelledby="h-about">
+    <h2 id="h-about">How to read this page</h2>
+    <p>The Markdown plans are the source of truth; this page is a picture of them. Nothing here is estimated: there are no dates for work ahead because the plans set none.</p>
+    <div class="about" id="about-body"></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<dialog id="dlg" aria-labelledby="dlg-h"><div class="dlg" id="dlg-body"></div></dialog>
+<div id="tip" role="tooltip" hidden></div>
+
+<script>
+"use strict";
+/* ============================== DATA: edit here ============================== */
+const DATA = {
+ "meta": {
+  "generated": "2026-12-01",
+  "commit": "5e3702fe",
+  "branch": "origin/main",
+  "repo": "https://github.com/thekim1/kalla",
+  "extra": [
+   {
+    "pr": 1204,
+    "what": "Wave 4, the admin assistant (B-108 to B-111, A-57, A-58)",
+    "ref": "origin/main-session/admin-assistant"
+   },
+   {
+    "pr": 1194,
+    "what": "B-105 to B-107, and the Waits on lines of B-91, B-92 and B-98",
+    "ref": "origin/b/1135-mcp-simplification-queue"
+   },
+   {
+    "pr": 1192,
+    "what": "B-95 shown as in progress (the pull request is open)",
+    "ref": "GitHub, open pull requests on 2026-12-01"
+   }
+  ],
+  "sources": [
+   "plans/roadmap.md",
+   "plans/work/stream-a.md",
+   "plans/work/stream-b.md",
+   "plans/work/main.md",
+   "plans/archive/work/to-v*.md",
+   "CHANGELOG.md",
+   "changes/",
+   "plans/decisions.md",
+   "plans/postponed-decisions.md"
+  ]
+ },
+ "stages": [
+  {"id": "released", "name": "Released", "hint": "In a tagged release."},
+  {"id": "merged", "name": "Merged, not released", "hint": "Ticked in the queue or noted in changes/; waits for the next release."},
+  {"id": "progress", "name": "In progress", "hint": "A pull request is open, or the item says Taken."},
+  {"id": "ready", "name": "Queued, can start", "hint": "Open, and everything it waits on is merged."},
+  {"id": "blocked", "name": "Queued, waits on an item", "hint": "Open, and an item it waits on is not merged yet."},
+  {"id": "person", "name": "Waits on a person", "hint": "Needs an input, a decision or a live check from someone."},
+  {"id": "held", "name": "Held", "hint": "Set aside by the user until a measurement."},
+  {"id": "later", "name": "Later", "hint": "A theme of a later wave or of P3; not a queue item yet."}
+ ],
+ "areas": [
+  {"id": "ingestion", "name": "Ingestion", "sub": "crawl, upload, parse, embed, publish"},
+  {"id": "chat", "name": "Retrieval and chat", "sub": "search, citations, the chat API"},
+  {"id": "quality", "name": "Assistants and answer quality", "sub": "templates, test questions, evaluation, reports"},
+  {"id": "admin", "name": "Admin UI", "sub": "pages, layout, topics, deletes"},
+  {"id": "gateway", "name": "Fors integration and cost", "sub": "keys, budgets, cost attribution"},
+  {"id": "tools", "name": "Tools and MCP", "sub": "skills, the tool hub, the agent loop, /mcp"},
+  {"id": "assistant", "name": "Admin assistant", "sub": "a read-only chat assistant in the admin UI"},
+  {"id": "deploy", "name": "Deployment and operations", "sub": "Compose, Portainer, Kubernetes, CI, upgrades"},
+  {"id": "live", "name": "Go-live checks", "sub": "the live block's queue items"}
+ ],
+ "streams": [
+  {"id": "a", "name": "Stream a", "sub": "worker, parser, connectors, pipelines, Compose, CI"},
+  {"id": "b", "name": "Stream b", "sub": "schema, admin API and pages, retrieval, knowledge, chat"},
+  {"id": "main", "name": "Main session", "sub": "design, releases, the live block"}
+ ],
+ "people": [
+  {"id": "user", "name": "The user (project owner)"},
+  {"id": "team", "name": "The user's team"},
+  {"id": "doit", "name": "DoIT"},
+  {"id": "web", "name": "The web editors"},
+  {"id": "dpo", "name": "The data protection officer"},
+  {"id": "itsec", "name": "IT security"},
+  {"id": "po", "name": "The product owner"},
+  {"id": "reviewers", "name": "Department reviewers"},
+  {"id": "fors", "name": "The gateway team (Fors)"},
+  {"id": "tenant", "name": "A tenant admin"},
+  {"id": "it", "name": "IT"},
+  {"id": "unnamed", "name": "No owner named yet"}
+ ],
+ "waves": [
+  {"id": "w1", "name": "Wave 1", "title": "Assistants and answer quality", "picked": "2026-11-20", "v": "0.10.0"},
+  {"id": "w2", "name": "Wave 2", "title": "Assistants, the rest", "picked": "2026-11-22", "v": "0.12.0"},
+  {"id": "w3t", "name": "Wave 3", "title": "Tools and MCP", "picked": "2026-11-26", "by": "Stream b builds it; the deployment side (A-56) is stream a's."},
+  {"id": "w3i", "name": "Wave 3", "title": "Ingestion breadth", "picked": "2026-11-26", "by": "Stream a builds it; the schema and the admin side (B-100 to B-104) are stream b's."},
+  {"id": "w4", "name": "Wave 4", "title": "The admin assistant, phase 1", "picked": "2026-12-01", "by": "Decided and queued on 2026-12-01 (pull request #1204); not started. Wave 3's open items come first by the queue rule."}
+ ],
+ "releases": [
+  {"v": "0.1.0", "date": "2026-10-31", "text": "P0 foundation: repo, AppHost, schema, Postgres image with pgBackRest, Keycloak, FakeGateway, parser contract, CI; deploys from a digest-pinned bundle, restore drilled locally (archive/p0/)", "name": "P0 foundation"},
+  {"v": "0.2.0", "date": "2026-11-08", "text": "P1a + P1b code: crawl, upload, parse, embed, hybrid retrieval with citations, chat API behind Open WebUI, admin UI for the pilot journey, evaluation, publish and rollback, JavaScript rendering, optional rerank. Demo 2026-11-01 on a 200-page umea.se slice (archive/p1/, archive/p1b/)", "name": "P1a and P1b code"},
+  {"v": "0.3.0", "date": "2026-11-10", "text": "Deployment options matching the gateway's, upload knowledge bases, legacy Office formats, the #499–#513 review fixes", "name": "Deployment options, upload knowledge bases"},
+  {"v": "0.4.0", "date": "2026-11-11", "text": "Answer length from the model, editable embedding profiles, prompt texts as settings, keyword statistics in the worker, lower idle cost", "name": "Answer length, embedding profiles, prompts as settings"},
+  {"v": "0.5.0", "date": "2026-11-13", "text": "Gateway integration phases 1–3 (#580): one credential key per service, a gateway key per assistant and knowledge base that every call runs as, organisation and models from the gateway's context (no Data API), cost attribution stages 1 and 2 (built; stage 2's live done-when waits on step 0 below) with the gateway's cost and budgets beside Källa's, refusals in chat and admin, content retention, malware scan optional", "name": "Gateway integration, cost attribution"},
+  {"v": "0.5.1", "date": "2026-11-13", "text": "Easier deploys with Portainer: the gateway and Källa as one stack with every image pinned, Open WebUI in it, a variables file, a checklist of what is still missing, gateway keys that apply without restarts", "name": "Easier deploys with Portainer"},
+  {"v": "0.6.0", "date": "2026-11-15", "text": "A deploy that needs only what a process can't start without (M-17): the gateway creates Källa's credential keys, the rest comes from the gateway, the admin UI or the stack; apps and keys connected in one go (M-16); the admin UI review (M-19); the fixes of the 2026-11-14 review (#694)", "name": "A deploy with few values"},
+  {"v": "0.7.0", "date": "2026-11-16", "text": "The setup wizard (M-20): sign-in set in the browser with a setup code and a test sign-in; a new Portainer stack needs one typed value, FORS_DOMAIN, and no secret, with the gateway's wizard first (gateway v0.11.0); retired deployment variables named (M-21); three hot paths of #764", "name": "The setup wizard"},
+  {"v": "0.8.0", "date": "2026-11-19", "text": "The deploy simplification (M-22): one service file and one bootstrap for Compose, Portainer and Kubernetes, upgrades in one step from 0.5.x, one escrow set, Open WebUI off unless asked for; continue a crawl run and its live progress; the images' security updates and a daily image scan (A-27, #818)", "name": "The deploy simplification"},
+  {"v": "0.9.0", "date": "2026-11-21", "text": "Källa and Fors (#899): the rename from Ume.Rag, licence Apache-2.0, on Fors v0.12.1, with an upgrade path for Compose, Portainer and Kubernetes; delete knowledge bases, sources and assistants, with what they held purged (#878); source dates, escalation and topics in the chat API (F4, F3, F8); the images' security updates from the first scan of 0.8.0", "name": "Källa and Fors"},
+  {"v": "0.9.1", "date": "2026-11-21", "text": "The upgrade without SQL by hand: the one-shots kalla-roles and Fors v0.12.2's roles rename the database roles, so a Portainer stack is upgraded by renaming its variables and updating once; the admin shows evaluation questions whose documents were deleted (B-60, #893); the admin's name is Källa", "name": "The upgrade without SQL by hand"},
+  {"v": "0.9.2", "date": "2026-11-21", "text": "Rendering works again: the worker image carries libatomic.so.1 for Playwright 1.65's driver (#927), with the driver started inside the built image in CI and the release; topic rules take a pasted address and the Topics tab says how to set them (#929)", "name": "Rendering works again"},
+  {"v": "0.10.0", "date": "2026-11-23", "text": "P2 wave 1, assistants and answer quality (B-54 to B-59): templates, copy, version diff, test questions after every publish, the nightly answer run, Home's Needs attention; personal-data highlights and Clear (B-63), a source's pause and schedule (B-70); on Fors v0.13.0 with its logo; the Feedback API limited to its roles (#1014), drafts kept to their department's knowledge bases (#983), Debian fixes in three images (#1010)", "name": "P2 wave 1: assistants and answer quality"},
+  {"v": "0.11.0", "date": "2026-11-24", "text": "The admin UI reworked (UX pass B-74 to B-82): one primary action and ⋯ menus, the save bar, the assistant's five tabs with the test beside the draft, the knowledge base's six tabs and tiles, filters as chips in the address, the side menu and Home, the Publish dialog; topics picked from the sections found (B-64); cost per outcome (B-61), the content-gap report (B-62), downvotes per document (B-66), progress and nearest subject in the chat extension (B-72, B-73), replace an upload by name (B-83); on Fors v0.13.0", "name": "The admin UI reworked"},
+  {"v": "0.12.0", "date": "2026-11-28", "text": "P2 wave 2 and the Compose host layout: the drawn Map (B-67), unused assistants with Archive and Keep (B-68), accuracy over time (B-69), the topic form and preview (B-65), the next run from the shared schedule rule (B-71); the state directory /etc/kalla, deploy/doctor.sh, data on a host disk and the host units by project (#1101 D1 to D8); an answer with no text retried, else unavailable (#1106); releases that reuse the dry run (#1084); on Fors v0.14.0", "name": "P2 wave 2, the Compose host layout"}
+ ],
+ "steps": {
+  "test": {
+   "title": "The test chatbot",
+   "sub": "On DoIT's support documents, for a small test group in Open WebUI. Decided 2026-11-13; the user's team sets it up and runs it, the agents fix what the team reports.",
+   "rows": [
+    {
+     "id": "T0",
+     "state": "done",
+     "t": "The gateway with Källa's integration, its three credential keys, the EU chat and embedding models, DoIT's department and team, and an assigned key for the assistant and the knowledge base",
+     "waits": "The gateway deploy",
+     "owner": "user",
+     "people": [
+      "user"
+     ],
+     "status": "Done with the 0.5.0 deployment (user, 2026-11-21)"
+    },
+    {
+     "id": "T1",
+     "state": "partial",
+     "t": "Källa v0.5.0 deployed as one Portainer stack with the gateway; it moves to v0.9.1 on Fors v0.12.2 in one update, with no SQL by hand",
+     "waits": "T0",
+     "owner": "user",
+     "people": [
+      "user"
+     ],
+     "status": "Deployed (user, 2026-11-13); read-backs to confirm"
+    },
+    {
+     "id": "T2",
+     "state": "open",
+     "t": "The test group's accounts and their Open WebUI access; DoIT's admin in the admin UI",
+     "waits": "T1",
+     "owner": "user",
+     "people": [
+      "user",
+      "team"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "T3",
+     "state": "open",
+     "t": "DoIT's documents: the source inventory, then an upload knowledge base with preview, first sync, run reports and the personal-data report",
+     "waits": "DoIT's files",
+     "owner": "user",
+     "people": [
+      "doit",
+      "team"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "T4",
+     "state": "open",
+     "t": "The assistant: its instructions, the knowledge base's key, a not-found text with the real escalation links; checked with about twenty anonymised or invented tickets",
+     "waits": "T3",
+     "owner": "user",
+     "people": [
+      "team"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "T5",
+     "state": "open",
+     "t": "The test group uses it in Open WebUI; feedback import on",
+     "waits": "T2, T4",
+     "owner": "user",
+     "people": [
+      "team"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "T6",
+     "state": "open",
+     "t": "Findings back: answer quality per ticket, misses and their documents, upload gaps seen on real files, the condense model, the live checks of the gateway integration (B-42 to B-46, A-34, A-35)",
+     "waits": "T5",
+     "owner": "user",
+     "people": [
+      "team"
+     ],
+     "status": "Open"
+    }
+   ],
+   "question": "Open question (the user, with the data protection officer): whether the test group's use needs the DPIA (G1), or part of it, before T5. The documents are internal, Open WebUI keeps its own copy of each chat (W2), and real tickets wait for G1 in the case plan."
+  },
+  "pilot": {
+   "title": "The umea.se pilot",
+   "sub": "The steps in order; a step starts when its input exists.",
+   "rows": [
+    {
+     "id": "0",
+     "state": "open",
+     "t": "The gateway and Källa as deployed for the test chatbot, or the test host's own",
+     "waits": "T0 and T1",
+     "owner": "user",
+     "people": [
+      "user"
+     ],
+     "status": "After the test chatbot"
+    },
+    {
+     "id": "1",
+     "state": "open",
+     "t": "Gateway and Keycloak for the pilot: pilot accounts, the key that allows the model turkos is published on",
+     "waits": "Step 0",
+     "owner": "user",
+     "people": [
+      "user"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "2",
+     "state": "open",
+     "t": "U1 with the web editors, then the umea.se crawl in full and the lastmod sample's first pass (A-L1, A-L4)",
+     "waits": "U1: the page URL, its owner and a contact",
+     "owner": "user + web editors",
+     "people": [
+      "user",
+      "web"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "3",
+     "state": "open",
+     "t": "The gold set written with DoIT, entered (B-L2) and run three ways; not-found thresholds set from it; answers hand-graded for the gate",
+     "waits": "The gold set and its reviewers",
+     "owner": "user + DoIT",
+     "people": [
+      "user",
+      "doit"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "4",
+     "state": "open",
+     "t": "Test host: deploy from the release bundle, restore drill, R1 performance test, a week of nightly evaluation (A-L5 to A-L7)",
+     "waits": "Test host, backup target, key-escrow location, runner (R1)",
+     "owner": "user, IT security",
+     "people": [
+      "user",
+      "itsec"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "5",
+     "state": "open",
+     "t": "Checks on the crawled collection: lastmod result, freshness and HNSW recall, personal-data dry run (A-L8, A-L9)",
+     "waits": "Steps 2 and 4",
+     "owner": "stream a",
+     "people": [],
+     "status": "Open"
+    },
+    {
+     "id": "6",
+     "state": "open",
+     "t": "Live feedback import, banner and public-records route",
+     "waits": "G1 (the DPIA)",
+     "owner": "user + data protection officer",
+     "people": [
+      "user",
+      "dpo"
+     ],
+     "status": "Open"
+    },
+    {
+     "id": "7",
+     "state": "postponed",
+     "t": "Before go-live: the 7-day package rule applies again; release.yml and entra.yml on a runner of their own; LibreOffice placement with the parser sandbox question; to-verify #182 to #184",
+     "waits": "Nothing",
+     "owner": "streams, main",
+     "people": [],
+     "status": "Postponed on purpose (2026-11-08)"
+    },
+    {
+     "id": "8",
+     "state": "open",
+     "t": "The gate graded by department reviewers; the pilot goes live (M-4)",
+     "waits": "Steps 1 to 7",
+     "owner": "user + main",
+     "people": [
+      "user",
+      "reviewers"
+     ],
+     "status": "Open"
+    }
+   ],
+   "question": "Owners and dates: the phase-start rule asks for a named person and a date on every input that blocks a phase. Still unnamed: A1, G1, U1, W2, R1 and the test host. Until the user names them, the table says \"user\"."
+  },
+  "gate": {
+   "title": "The go-live gate",
+   "rows": [
+    "Correct answers at least 80 %",
+    "Citation precision at least 90 %",
+    "False not-found at most 10 %",
+    "Off-topic answered \"not found\" at least 80 %"
+   ],
+   "also": [
+    "Measured on hand-graded gold-set answers",
+    "The DPIA (G1) is finished, with W2 inside it",
+    "One pilot department uses its assistant in Open WebUI"
+   ]
+  }
+ },
+ "calls": [
+  {"what": "W1: the relation to chat.umea.se", "who": ["user", "po"], "blocks": "Go-live", "critical": true},
+  {"what": "The DPIA (G1), with Open WebUI's chat copy (W2) inside it", "who": ["user", "dpo"], "blocks": "Go-live; pilot step 6; the test group's use before T5 is an open question; the admin assistant's Eu ceiling", "critical": true},
+  {"what": "U1: the crawler about page's URL, owner and contact", "who": ["web", "user"], "blocks": "Pilot step 2 (the umea.se crawl in full)", "critical": true},
+  {"what": "DoIT's files for the test chatbot", "who": ["doit"], "blocks": "T3, and with it T4 to T6", "critical": true},
+  {"what": "The gold set and its reviewers", "who": ["doit", "user"], "blocks": "Pilot step 3 (the gate's measurements)", "critical": true},
+  {"what": "The test host, a backup target, a key-escrow location and the runner (R1)", "who": ["itsec", "user"], "blocks": "Pilot step 4, then step 5", "critical": true},
+  {"what": "The test group's accounts and Open WebUI access; DoIT's admin", "who": ["user", "team"], "blocks": "T2, then T5", "critical": true},
+  {"what": "T1's read-backs to confirm; the upgrade of the stack to v0.9.1 (thekim1 does it)", "who": ["user"], "blocks": "T2", "critical": true},
+  {"what": "Running T2 to T6 and reporting the findings, the live checks of B-42 to B-46, A-34 and A-35 among them", "who": ["team"], "blocks": "Pilot step 0", "critical": true},
+  {"what": "Grading the gate", "who": ["reviewers", "user"], "blocks": "Pilot step 8, go-live", "critical": true},
+  {"what": "Naming an owner and a date for A1, G1, U1, W2, R1 and the test host", "who": ["user"], "blocks": "The pilot's phase-start rule", "critical": true},
+  {"what": "The go-ahead for the full umea.se crawl (A-L4)", "who": ["user"], "blocks": "A-L4, then A-L7, A-L9 and B-L2", "critical": true},
+  {"what": "The NVDA pass (to-verify row 96), run on Windows", "who": ["team"], "blocks": "The checks before go-live: the one row left of those done on 2026-11-16"},
+  {"what": "Upload gaps U1 to U7: suggested picture descriptions (needs a decision entry) and rerank on first", "who": ["user"], "blocks": "Nothing in P1b"},
+  {"what": "Ask-a-file workspaces: owned by teams and individuals, or by the organisation", "who": ["user"], "blocks": "That P2 theme"},
+  {"what": "Product calls: #333 finding 1, the architecture plan's items 1, 2, 4 to 7, the W3 grant step, a Git/Markdown connector", "who": ["user"], "blocks": "Nothing in P1b"},
+  {"what": "Paths under one host name (example.se/rag): not built", "who": ["user"], "blocks": "Nothing; only if an organisation gets exactly one name"},
+  {"what": "Fewer hand steps after an install, proposed to the gateway (thekim1/fors#108, #109)", "who": ["user", "fors"], "blocks": "Nothing"},
+  {"what": "Picking the next wave and the order of the later themes", "who": ["user"], "blocks": "The wave after wave 4"},
+  {"what": "Releasing the renderer's asset cache (A-55) after a measurement", "who": ["user"], "blocks": "A-55"},
+  {"what": "Gateway release 2 (member groups from claims)", "who": ["fors"], "blocks": "A second department or a group audience"},
+  {"what": "A tenant and its admin", "who": ["tenant"], "blocks": "Entra ID; SharePoint"},
+  {"what": "A second host; a Postgres standby (D1); an object store (S2); M2 hardware for on-prem models", "who": ["it"], "blocks": "Multi-host topology; on-prem models; the admin assistant's OnPrem ceiling"},
+  {"what": "A1, the archive law question on chat logs", "who": ["unnamed"], "blocks": "Stored chat content, chat attachments"}
+ ],
+ "notes": [
+  "Wave 2's status line in the roadmap (2026-11-26) still says its items are unreleased; the Done table and the changelog put them in v0.12.0 (2026-11-28). The page follows the release.",
+  "The roadmap's Meanwhile section still calls wave 1 \"the code work\", and its test-chatbot paragraph says the VM is on v0.5.0 \"today\"; both are older than the releases listed above them. The page shows the tables' statuses.",
+  "The archive file to-v0.8.0.md dates v0.8.0 to 2026-11-18; the changelog, the roadmap and the tag say 2026-11-19, which the page uses.",
+  "B-105 to B-107 are named as queued in the roadmap on main, but their queue entries are only in pull request #1194 (open). That pull request also changes what B-91, B-92 and B-98 wait on (B-105 instead of B-88); the page shows the pull request's version and says so on each item.",
+  "Wave 4 is not on main: it comes from pull request #1204 (open), which is based on a slightly older main.",
+  "The queues hold no Taken line on an open item. \"In progress\" is shown only for B-95, because its pull request #1192 is open on GitHub; anything else being worked on without a pull request shows as queued.",
+  "The ids A-36, A-37, A-38, B-47 and B-48 were each used for two different items (one archived up to v0.5.0, one in v0.9.0). The page lists the v0.9.0 ones by id and the older ones under their feature.",
+  "The live checks of B-42 to B-46, A-34 and A-35 are described in the queue against \"the interim gateway on v0.10.1 (not deployed yet)\", while the roadmap marks T0 done and lists these checks under T6. The page shows them as waiting on the user's team.",
+  "Releases before v0.9.0 are shown as the features the roadmap's Done table names, not as their 100 or so archived queue items; review-fix lists are left out."
+ ],
+ "items": [
+  {"id": "A-44", "t": "The worker split into libraries, one process and one image", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Worker split into libraries", "done": true, "pr": [1145, 1146, 1148, 1151, 1158, 1167], "waitsText": "nothing.", "design": "#511; #511 and its plan; repo-and-deployment §1, §3; connectors §7", "src": "plans/work/stream-a.md"},
+  {"id": "A-45", "t": "Site-profile learning for a host without a profile", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Site-profile learning", "waits": ["A-44"], "waitsText": "A-44.", "design": "connectors §5.6, Learning; connectors §5.6, §6.3; processing §3.7; admin §4.5 (Site profiles), §4.7; data-model §2.2 (SiteProfiles, SiteProfileVersions); to-verify #137", "src": "plans/work/stream-a.md"},
+  {"id": "A-46", "t": "Site-profile re-learning, the guardrail and proposals", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Site-profile re-learning and proposals", "waits": ["A-45"], "waitsText": "A-45. B-101 (the admin side) waits on this item's command contracts.", "design": "connectors §5.6, Applied automatically, Re-learning; connectors §5.6, §12.3; engine §12.2 (the plan for a new profile version); admin §4.5 (Site profiles), §4.7; to-verify #159", "src": "plans/work/stream-a.md"},
+  {"id": "A-47", "t": "Crawled legacy Office and RTF", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Crawled legacy Office and RTF", "waits": ["A-44"], "waitsText": "A-44.", "design": "Decisions \"Parser\"; postponed Z1; Decisions \"Parser\"; parser §3, §4; connectors §9.2; postponed Z1", "src": "plans/work/stream-a.md"},
+  {"id": "A-48", "t": "E-mail (.eml, .msg) with attachments as child documents", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "E-mail with attachments as child documents", "waits": ["A-44", "B-103"], "waitsText": "A-44; B-103 (the schema).", "design": "connectors §10; Z1 decided 2026-11-29; parser §5; connectors §9.2, §9.3, §10, §11; data-model §2.2 (Documents); knowledge §10.3; processing §9; to-verify #64, #189", "src": "plans/work/stream-a.md", "note": "Its schema, B-103, is merged."},
+  {"id": "A-49", "t": "Macro-enabled Office files read as text", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Macro-enabled Office files as text", "waits": ["A-44"], "waitsText": "A-44.", "design": "parser §3.1; Z1 decided 2026-11-29; parser §3, §3.1, §11, §15.3; connectors §9.2, §11; knowledge §3.5; to-verify #188", "src": "plans/work/stream-a.md"},
+  {"id": "A-50", "t": "The shared crawl frontier: claims, one request for every source", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Shared crawl frontier: claims", "waits": ["A-44", "B-100"], "waitsText": "A-44; B-100 (CrawlClaims, with Listed and RemovalCheck).", "design": "connectors §6.1, §6.2; connectors §5.4, §6.0–§6.3 (§6.2 Removal checks); data-model §2.2 (CrawlFrontier, CrawlClaims, CrawlRuns); performance pass §3.6", "src": "plans/work/stream-a.md"},
+  {"id": "A-51", "t": "The frontier releaser", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Frontier releaser", "waits": ["A-50"], "waitsText": "A-50.", "design": "connectors §6.3; connectors §6.3–§6.6; engine §9.6", "src": "plans/work/stream-a.md"},
+  {"id": "A-52", "t": "Publish plans from effect tags", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Publish plans from effect tags", "waits": ["A-44"], "waitsText": "A-44.", "design": "engine §3.2, §3.3, §12.1, §12.2, §18; connectors §12.3, §12.4; admin §4.7", "src": "plans/work/stream-a.md"},
+  {"id": "A-53", "t": "Adaptive embedding concurrency", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Adaptive embedding concurrency", "waits": ["A-44"], "waitsText": "A-44.", "design": "processing §11, engine §18; processing §11; engine §18; performance pass §3.9", "src": "plans/work/stream-a.md"},
+  {"id": "A-54", "t": "Renderer: a rendered page is one visit, its own subrequests a burst", "area": "ingestion", "stream": "a", "wave": "w3i", "s": "Renderer: per-page burst", "waits": ["A-44"], "waitsText": "A-44.", "design": "connectors §8.3 Politeness; A-13; connectors §6.3, §6.4, §8.3, §8.8; results-a.md \"item A-13 (live sites)\"", "src": "plans/work/stream-a.md"},
+  {"id": "A-56", "t": "Tools in the deployment: the mcp network, kalla-mcp-kommun, the tool identity's credential, the audit key", "area": "tools", "stream": "a", "wave": "w3t", "s": "Tools in the deployment", "waits": ["B-93", "B-89", "B-90"], "waitsText": "B-93 (the server and its project), B-89 (the credential in code and rag-additions.tools.json), B-90 (the audit key in code).", "design": "tools §2.2, §4.6, §8.1, §8.3; repo-and-deployment §6.1, §6.2, §6.3, §7.1; identity §11.2, §12; to-verify #93, #153, #186", "src": "plans/work/stream-a.md"},
+  {"id": "A-55", "t": "Renderer: an asset cache kept across runs with conditional revalidation", "area": "ingestion", "stream": "a", "s": "Renderer: asset cache across runs", "waits": ["A-54"], "waitsText": "the user's release after a measurement (A-54's page times); A-54.", "people": ["user"], "design": "A-13; connectors §8.3; roadmap P2 Broaden (Held until measured); results-a.md \"item A-13 (live sites)\"", "src": "plans/work/stream-a.md", "held": true, "note": "Held 2026-11-29 (user, #1135 answer 10): left wave 3 until a measurement shows that a run's cold first pages matter."},
+  {"id": "A-L1", "t": "umea.se inventory and the lastmod sample's first pass", "area": "live", "stream": "a", "waitsText": "U1 with the web editors.", "people": ["web", "user"], "design": "connectors §5.4", "src": "plans/work/stream-a.md"},
+  {"id": "A-L2", "t": "Parser on real PDFs", "area": "live", "stream": "a", "waits": ["A-L1"], "waitsText": "A-L1.", "design": "parser §15, §16", "src": "plans/work/stream-a.md"},
+  {"id": "A-L3", "t": "EU-route capacity and initial-load cost", "area": "live", "stream": "a", "waitsText": "the gateway session (EU routes, pilot keys).", "people": ["user"], "design": "performance pass §3.9", "src": "plans/work/stream-a.md"},
+  {"id": "A-L4", "t": "The pilot crawl in full", "area": "live", "stream": "a", "waits": ["A-L1", "A-L3"], "waitsText": "A-L1, A-L3; the user's go-ahead (no full crawl until then).", "people": ["user"], "design": "connectors §5.5; admin §12", "src": "plans/work/stream-a.md"},
+  {"id": "A-L5", "t": "Test host: deploy and restore drill", "area": "live", "stream": "a", "waitsText": "test host, backup target, key-escrow location (user).", "people": ["user", "itsec"], "design": "repo-and-deployment §7.4", "src": "plans/work/stream-a.md"},
+  {"id": "A-L6", "t": "R1 performance test on the test host", "area": "live", "stream": "a", "waits": ["A-L5"], "waitsText": "A-L5; the self-hosted runner or the accepted stopgap.", "people": ["itsec"], "design": "repo-and-deployment §6.2, §8.3", "src": "plans/work/stream-a.md"},
+  {"id": "A-L7", "t": "A week of nightly evaluation", "area": "live", "stream": "a", "waits": ["A-L4", "A-L5"], "waitsText": "A-L4, A-L5.", "design": "processing §14.8", "src": "plans/work/stream-a.md"},
+  {"id": "A-L8", "t": "lastmod sample result", "area": "live", "stream": "a", "waits": ["A-L1"], "waitsText": "A-L1 + 7 days.", "src": "plans/work/stream-a.md"},
+  {"id": "A-L9", "t": "Personal-data dry run on the full crawl", "area": "live", "stream": "a", "waits": ["A-L4"], "waitsText": "A-L4.", "design": "processing §9", "src": "plans/work/stream-a.md"},
+  {"id": "A-L10", "t": "Banner and public-records route", "area": "live", "stream": "a", "waitsText": "G1 finished.", "people": ["user", "dpo"], "design": "chat §13.3; docs/runbook.md", "src": "plans/work/stream-a.md"},
+  {"id": "A-34", "t": "Gateway phase 2 in the worker: every job's calls as the knowledge base's key, the echo, a spent budget or an unusable key waits", "area": "live", "stream": "a", "pr": [621], "waitsText": "The live check, on a real gateway: one of the findings of T6 (the roadmap's test chatbot table).", "people": ["team"], "design": "#580, cost-attribution B5, B6, worker part; engine §7.3, §7.7; identity §4.7, §10; gateway-changes §5.2, §5.7; cost-attribution §4.1, §4.2", "src": "plans/work/stream-a.md", "codeIn": "0.5.0", "note": "Code merged and released in v0.5.0 (gateway integration phases 1 to 3); only the live check is open."},
+  {"id": "A-35", "t": "Gateway phases 2 and 3 in the deployment and the runbook", "area": "live", "stream": "a", "pr": [643], "waitsText": "The live check, on a real gateway: one of the findings of T6 (the roadmap's test chatbot table).", "people": ["team"], "design": "#580, cost-attribution B5–B7, deploy and docs part; gateway-changes §5.6, §5.7; admin §8.6; identity §4.7, §10; engine §7.3; repo-and-deployment §6.3, §7.1", "src": "plans/work/stream-a.md", "codeIn": "0.5.0", "note": "Code merged and released in v0.5.0 (gateway integration phases 1 to 3); only the live check is open."},
+  {"id": "B-84", "t": "The re-checks first: MCP SDK, the argument validator, the Agent Skills spec", "area": "tools", "stream": "b", "wave": "w3t", "s": "Re-checks: MCP SDK, validator, Skills spec", "done": true, "pr": [1152], "waitsText": "nothing.", "design": "postponed M1, V1; postponed M1, V1; tools §4.2, §4.7, §7, §15; identity §8; to-verify #53, #54, #55", "src": "plans/work/stream-b.md"},
+  {"id": "B-85", "t": "The tool policy and the pure parts in Kalla.Domain", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool policy in Kalla.Domain", "done": true, "waitsText": "nothing.", "design": "tools §5; tools §2.1, §2.3, §4.4, §5, §6.4, §6.5, §11.1", "src": "plans/work/stream-b.md"},
+  {"id": "B-86", "t": "The skills and tools schema", "area": "tools", "stream": "b", "wave": "w3t", "s": "Skills and tools schema", "done": true, "waitsText": "nothing.", "design": "data-model; data-model §1.2, §2.1, §2.4, §5; tools §3.3, §4.4, §4.5, §9.1", "src": "plans/work/stream-b.md"},
+  {"id": "B-87", "t": "Skills in the admin API: draft, validate, publish, serve, roll back, share", "area": "tools", "stream": "b", "wave": "w3t", "s": "Skills in the admin API", "done": true, "pr": [1188], "waits": ["B-86"], "waitsText": "B-86.", "design": "tools §3; tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions \"Skills\"", "src": "plans/work/stream-b.md"},
+  {"id": "B-88", "t": "Skills on assistants and in the RAG path", "area": "tools", "stream": "b", "wave": "w3t", "s": "Skills on assistants, RAG path", "done": true, "pr": [1196], "waits": ["B-87"], "waitsText": "B-87.", "design": "tools §3.9, §5.1 layer 3; tools §3.5, §3.8 (Trust), §3.9; chat §6.3, §7.3; admin V4, V12; data-model §2.1 (AssistantVersions)", "src": "plans/work/stream-b.md"},
+  {"id": "B-89", "t": "The tool hub, part 1: MCP client, credentials, verify on connect", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool hub 1: MCP client, credentials", "done": true, "pr": [1195], "waits": ["B-84", "B-85", "B-86"], "waitsText": "B-84 (the SDK version), B-85, B-86.", "design": "Kalla.Tools, tools §4.1–§4.4, §4.6; tools §2.1–§2.3, §4.1–§4.4, §4.6, §11.2; identity §11.1, §11.2, §12.2; repo-and-deployment §1, §3; to-verify #87, #186", "src": "plans/work/stream-b.md"},
+  {"id": "B-90", "t": "The tool hub, part 2: execution, results, limits, audit", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool hub 2: execution, limits, audit", "waits": ["B-89"], "waitsText": "B-89.", "design": "tools §4.7–§4.11, §9; tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10", "src": "plans/work/stream-b.md"},
+  {"id": "B-91", "t": "Tool servers in the admin API: register, discover, approve, grant, drift", "area": "tools", "stream": "b", "wave": "w3t", "s": "Tool servers in the admin API", "waits": ["B-89", "B-105"], "waitsText": "B-89, B-105.", "design": "tools §4.4, §4.5; tools §4.4, §4.5, §5.3–§5.5, §9.2; admin §3, §4.5, V5, V6, V13, V14, V19, V22", "src": "plans/work/stream-b.md", "note": "Waits on as pull request #1194 (open) rewrites it with B-105; on main the line still reads: B-89, B-88."},
+  {"id": "B-92", "t": "The agent loop, part 1: steps, built-ins, limits", "area": "tools", "stream": "b", "wave": "w3t", "s": "Agent loop 1: steps, built-ins, limits", "waits": ["B-85", "B-105"], "waitsText": "B-85, B-105.", "design": "tools §6.1–§6.6, §6.8–§6.10; tools §6.1–§6.6, §6.8–§6.10, §11.1, §11.2; chat §4.1, §6.3, §7.2, §8, §9", "src": "plans/work/stream-b.md", "note": "Waits on as pull request #1194 (open) rewrites it with B-105; on main the line still reads: B-85, B-88."},
+  {"id": "B-93", "t": "kalla-mcp-kommun with the mock fee calculator", "area": "tools", "stream": "b", "wave": "w3t", "s": "kalla-mcp-kommun, mock fee calculator", "done": true, "pr": [1164], "waits": ["B-84"], "waitsText": "B-84 (the SDK version); B-89 for the realm rows (the contract tests can start against a local key).", "design": "tools §8.1, §8.5; tools §8.1, §8.3–§8.5; identity §7.1, §11.1; repo-and-deployment §1, §3; postponed O2", "src": "plans/work/stream-b.md"},
+  {"id": "B-94", "t": "The agent loop, part 2: server tools and skills in a turn", "area": "tools", "stream": "b", "wave": "w3t", "s": "Agent loop 2: server tools and skills", "waits": ["B-90", "B-91", "B-92"], "waitsText": "B-90, B-91, B-92.", "design": "tools §3.8, §3.9, §6.3, §6.7, §6.11; tools §3.8, §3.9, §6, §11.2, §11.3; chat §9, §12; admin §4.9; to-verify #52", "src": "plans/work/stream-b.md"},
+  {"id": "B-95", "t": "The platform MCP server /mcp with search_knowledge", "area": "tools", "stream": "b", "wave": "w3t", "s": "Platform MCP server /mcp", "waits": ["B-84"], "waitsText": "B-84.", "design": "tools §7; tools §7; knowledge §14; identity §7, §8, §11.1, §11.2; repo-and-deployment §3; to-verify #187, #54", "src": "plans/work/stream-b.md", "openPr": 1192, "note": "Pull request #1192 is open (GitHub, 2026-12-01); the queue itself carries no Taken line."},
+  {"id": "B-96", "t": "The skill gate", "area": "tools", "stream": "b", "wave": "w3t", "s": "The skill gate", "waits": ["B-87", "B-94"], "waitsText": "B-87, B-94.", "design": "tools §3.7; tools §3.7; processing §13.4; admin §7.2, V18", "src": "plans/work/stream-b.md"},
+  {"id": "B-97", "t": "The admin UI: Skills, and skills on the assistant page", "area": "tools", "stream": "b", "wave": "w3t", "s": "Admin UI: Skills", "waits": ["B-87", "B-88"], "waitsText": "B-87, B-88 (B-96 for the report, B-92 for the limits; the page ships without them and gains them).", "design": "tools §3.5–§3.7; admin §5.3, §5.5.4, §5.12; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md", "note": "The page ships without B-96's report and B-92's limits and gains them later (its Waits on line)."},
+  {"id": "B-98", "t": "The admin UI: tool servers, approvals, grants, drift, and Home's attention items", "area": "tools", "stream": "b", "wave": "w3t", "s": "Admin UI: tool servers, approvals", "waits": ["B-91", "B-105"], "waitsText": "B-91, B-105.", "design": "tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12", "src": "plans/work/stream-b.md", "note": "Waits on as pull request #1194 (open) rewrites it with B-105; on main the line still reads: B-91."},
+  {"id": "B-99", "t": "The MCP server template kalla-mcp-server", "area": "tools", "stream": "b", "wave": "w3t", "s": "MCP server template", "done": true, "pr": [1197], "waits": ["B-93"], "waitsText": "B-93.", "design": "tools §8.1; tools §8.1, §8.2, §8.4; repo-and-deployment §1", "src": "plans/work/stream-b.md"},
+  {"id": "B-100", "t": "The shared crawl frontier's claims table", "area": "ingestion", "stream": "b", "wave": "w3i", "s": "Crawl claims table", "done": true, "waitsText": "nothing.", "design": "for A-50; connectors §6.0, §6.1, §6.2 (Removal checks); data-model §1.2, §2.2 (CrawlFrontier, CrawlClaims)", "src": "plans/work/stream-b.md"},
+  {"id": "B-101", "t": "Site-profile proposals in the admin", "area": "ingestion", "stream": "b", "wave": "w3i", "s": "Site-profile proposals in the admin", "waits": ["A-46"], "waitsText": "A-46 (the command contracts).", "design": "for A-46; connectors §5.6; admin §4.5 (Site profiles), §4.7, §5.5.1, §5.8", "src": "plans/work/stream-b.md"},
+  {"id": "B-102", "t": "The publish plan as a table", "area": "ingestion", "stream": "b", "wave": "w3i", "s": "Publish plan as a table", "waits": ["A-52"], "waitsText": "A-52 (the result contract, contracts/jobs/v1/preview.publish-plan.result.schema.json).", "design": "for A-52; admin §6.6; admin §4.7, §5.12, §6.6; engine §12.2; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md"},
+  {"id": "B-103", "t": "Child documents and macro-enabled files: the schema and the serving side", "area": "ingestion", "stream": "b", "wave": "w3i", "s": "Child documents: schema and serving", "done": true, "pr": [1187], "waitsText": "nothing.", "design": "for A-48, A-49; data-model §2.2 (Documents); connectors §10; knowledge §3.5, §10.1, §10.3, §10.4; parser §3.1", "src": "plans/work/stream-b.md"},
+  {"id": "B-104", "t": "A child document in the admin: the documents list and the e-mail's page", "area": "ingestion", "stream": "b", "wave": "w3i", "s": "Child documents in the admin", "waits": ["A-48", "B-103"], "waitsText": "A-48 (child documents written), B-103 (the schema).", "design": "after A-48; connectors §9.3, §10; admin §4.5, §5.5.2, §5.5.7, §5.12; knowledge §10.3", "src": "plans/work/stream-b.md"},
+  {"id": "B-42", "t": "Gateway phase 2: every api and admin call as the object's key, the echo check, the FakeGateway acting", "area": "live", "stream": "b", "waitsText": "The live check, on a real gateway: one of the findings of T6 (the roadmap's test chatbot table).", "people": ["team"], "design": "#580, cost-attribution B5; gateway-changes §5.2, §5.3, §5.4, §5.7, §7.1; identity §4.7, §10; chat §8.1, §8.2; knowledge §5.2; cost-attribution §4.1; repo-and-deployment §4.3", "src": "plans/work/stream-b.md", "pr": [616, 617, 629, 631], "codeIn": "0.5.0", "note": "Code merged and released in v0.5.0 (gateway integration phases 1 to 3); only the live check is open."},
+  {"id": "B-43", "t": "Gateway phase 2: save checks as the key, publish needs a key, the acted status check", "area": "live", "stream": "b", "waitsText": "The live check, on a real gateway: one of the findings of T6 (the roadmap's test chatbot table).", "people": ["team"], "design": "#580, cost-attribution B5, admin part; admin §4.5, §4.6 V8, V39, §5.5.2, §5.5.4; gateway-changes §5.5; cost-attribution §4.2", "src": "plans/work/stream-b.md", "pr": [618], "codeIn": "0.5.0", "note": "Code merged and released in v0.5.0 (gateway integration phases 1 to 3); only the live check is open."},
+  {"id": "B-44", "t": "Gateway phase 2: a spent budget or an unusable key in chat and the admin", "area": "live", "stream": "b", "waitsText": "The live check, on a real gateway: one of the findings of T6 (the roadmap's test chatbot table).", "people": ["team"], "design": "#580, cost-attribution B6, api and admin part; chat §3.6, §4.1, §8.2, §9.6; knowledge §5.2, §5.5; admin §5.5.1, §5.5.2, §5.5.4; gateway-changes §5.4, §5.7; cost-attribution §4.2", "src": "plans/work/stream-b.md", "pr": [632, 634], "codeIn": "0.5.0", "note": "Code merged and released in v0.5.0 (gateway integration phases 1 to 3); only the live check is open."},
+  {"id": "B-45", "t": "Gateway phase 3: the Integration API read-back, cost and budget per key", "area": "live", "stream": "b", "waitsText": "The live check, on a real gateway: one of the findings of T6 (the roadmap's test chatbot table).", "people": ["team"], "design": "#580, cost-attribution B7, API part; gateway-changes §5.6; admin §4.5, §8.6; repo-and-deployment §3 (Gateway:IntegrationApiUrl), §4.3; cost-attribution §6", "src": "plans/work/stream-b.md", "pr": [637], "codeIn": "0.5.0", "note": "Code merged and released in v0.5.0 (gateway integration phases 1 to 3); only the live check is open."},
+  {"id": "B-46", "t": "Gateway phase 3 in the admin UI: budget status and the gateway's cost beside Källa's", "area": "live", "stream": "b", "waitsText": "The live check, on a real gateway: one of the findings of T6 (the roadmap's test chatbot table).", "people": ["team"], "design": "#580, cost-attribution B7, UI part; admin §5.5.4, §8.6; Decisions \"Admin UI in English\"", "src": "plans/work/stream-b.md", "pr": [638], "codeIn": "0.5.0", "note": "Code merged and released in v0.5.0 (gateway integration phases 1 to 3); only the live check is open."},
+  {"id": "B-L2", "t": "Gold set in, thresholds out", "area": "live", "stream": "b", "waits": ["A-L4"], "waitsText": "the gold set (user + DoIT); A-L4.", "people": ["user", "doit"], "design": "processing §13.4; knowledge §7", "src": "plans/work/stream-b.md"},
+  {"id": "B-L3", "t": "Freshness and index checks on the pilot collection", "area": "live", "stream": "b", "waits": ["B-L2"], "waitsText": "B-L2.", "design": "knowledge §6.4, §6.5", "src": "plans/work/stream-b.md"},
+  {"id": "B-L5", "t": "Feedback import live", "area": "live", "stream": "b", "waitsText": "the shared Keycloak with the feedback service account.", "people": ["user"], "design": "chat §13.3, §14.2", "src": "plans/work/stream-b.md"},
+  {"id": "B-105", "t": "Direct tool links on assistants", "area": "tools", "stream": "b", "wave": "w3t", "s": "Direct tool links on assistants", "waits": ["B-85", "B-86"], "waitsText": "B-85, B-86.", "design": "tools §5.1, §5.4; data-model AssistantVersions; tools §5.1, §5.2, §5.4, §6.1; data-model §2.1 (AssistantVersions, Mode); admin §4.5 (draft), V12–V14", "src": "plans/work/stream-b.md on origin/b/1135-mcp-simplification-queue", "pending": 1194, "note": "Named in the roadmap on main (the MCP answers of 2026-11-30); its queue entry is in pull request #1194, open."},
+  {"id": "B-106", "t": "The trifecta's free-text rule fails closed", "area": "tools", "stream": "b", "wave": "w3t", "s": "Trifecta free-text rule fails closed", "waitsText": "nothing.", "design": "tools §5.4; tools §5.4, §11.1", "src": "plans/work/stream-b.md on origin/b/1135-mcp-simplification-queue", "pending": 1194, "note": "Named in the roadmap on main (the MCP answers of 2026-11-30); its queue entry is in pull request #1194, open."},
+  {"id": "B-107", "t": "Kalla.Mcp.Hosting and Kalla.Mcp.Testing out of kalla-mcp-kommun", "area": "tools", "stream": "b", "wave": "w3t", "s": "Kalla.Mcp.Hosting and .Testing", "waitsText": "nothing (B-93 and B-99 are in).", "design": "tools §8.1; tools §8.1, §5.4; postponed O2", "src": "plans/work/stream-b.md on origin/b/1135-mcp-simplification-queue", "pending": 1194, "note": "Named in the roadmap on main (the MCP answers of 2026-11-30); its queue entry is in pull request #1194, open."},
+  {"id": "B-108", "t": "The admin tool registry, its policy and the first three tools", "area": "assistant", "stream": "b", "wave": "w4", "s": "Admin tool registry, first three tools", "waitsText": "nothing (B-84 is done).", "design": "admin section 18.3, section 18.4; admin section 3.1, section 3.2, section 3.4, section 18.1, section 18.3, section 18.4, section 18.10; Decisions \"Admin assistant\" (admin section 18 and tools section 17 are added by pull request #1204)", "src": "plans/work/stream-b.md on origin/main-session/admin-assistant", "pending": 1204},
+  {"id": "B-109", "t": "The admin assistant's loop, routes, settings and conversation row", "area": "assistant", "stream": "b", "wave": "w4", "s": "Assistant loop, routes, settings", "waits": ["B-108", "B-92", "B-90"], "waitsText": "B-108; B-92 (tool calling in GatewayChatClient, ToolCallStreamParser, the scripted tool modes) and B-90 (ResultNormaliser, the neutraliser), with the seams of #1203. If #1203's seams were not built there, cutting them is this item's first commit, in a pull request of its own.", "design": "admin section 18.2, section 18.5–section 18.8; admin section 2.3, section 4.2, section 4.6 (V30, V32), section 18.2, section 18.5–section 18.8, section 18.10; tools section 4.8, section 6.4–section 6.6, section 6.10, section 17; data-model section 1.2, section 2.1, section 8; chat section 8.1; cost-attribution section 4.1; Decisions \"Admin assistant\", \"Tools and MCP\", \"Deployment values across releases\"; to-verify #190, #191 (admin section 18 and tools section 17 are added by pull request #1204)", "src": "plans/work/stream-b.md on origin/main-session/admin-assistant", "pending": 1204},
+  {"id": "B-110", "t": "The other nine admin tools", "area": "assistant", "stream": "b", "wave": "w4", "s": "The other nine admin tools", "waits": ["B-108"], "waitsText": "B-108.", "design": "admin section 18.4; admin section 3.2, section 8.6, section 8.7, section 18.3, section 18.4, section 18.10 (admin section 18 and tools section 17 are added by pull request #1204)", "src": "plans/work/stream-b.md on origin/main-session/admin-assistant", "pending": 1204},
+  {"id": "B-111", "t": "The assistant panel in the admin UI", "area": "assistant", "stream": "b", "wave": "w4", "s": "Assistant panel in the admin UI", "waits": ["B-109"], "waitsText": "B-109.", "design": "admin section 18.9; admin section 2.3, section 5.2, section 5.12, section 10.1, section 18.2, section 18.9, section 18.10; Decisions \"Admin UI in English\" (admin section 18 and tools section 17 are added by pull request #1204)", "src": "plans/work/stream-b.md on origin/main-session/admin-assistant", "pending": 1204},
+  {"id": "A-57", "t": "The Settings page's Admin assistant section", "area": "assistant", "stream": "a", "wave": "w4", "s": "Settings: Admin assistant section", "waits": ["B-109"], "waitsText": "B-109 (the settings route).", "design": "admin section 18.9, section 5.10; admin section 4.6 (V30, V32), section 5.10, section 5.12, section 18.6, section 18.9; Decisions \"Admin assistant\", \"Model pickers show what the key may use\", \"Admin UI in English\" (admin section 18 and tools section 17 are added by pull request #1204)", "src": "plans/work/stream-a.md on origin/main-session/admin-assistant", "pending": 1204},
+  {"id": "A-58", "t": "The admin assistant in the docs", "area": "assistant", "stream": "a", "wave": "w4", "s": "Admin assistant in the docs", "waits": ["B-111", "A-57"], "waitsText": "B-111, A-57.", "design": "admin section 18; Decisions \"Admin assistant\"; to-verify #190, #191 (admin section 18 and tools section 17 are added by pull request #1204)", "src": "plans/work/stream-a.md on origin/main-session/admin-assistant", "pending": 1204},
+  {"id": "M-4", "t": "The live block: run it in the roadmap's order with the streams and the user", "area": "live", "stream": "main", "people": ["user"], "waitsText": "Every step of the roadmap's two tables; done when the go-live gate is met, G1 is finished and the pilot is live.", "src": "plans/work/main.md"},
+  {"id": "A-36", "t": "A deleted source's and knowledge base's documents leave the index", "area": "admin", "stream": "a", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "pr": [878]},
+  {"id": "A-37", "t": "Purge documents removed from a source that still exists", "area": "ingestion", "stream": "a", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "#878, found in #884; #891"},
+  {"id": "A-38", "t": "Evaluation questions whose expected documents are gone", "area": "quality", "stream": "a", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "#878, found in #884; #892"},
+  {"id": "B-47", "t": "Source dates on every citation and related document", "area": "chat", "stream": "b", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "F4, #857"},
+  {"id": "B-48", "t": "Escalation hand-off: kalla.escalation", "area": "chat", "stream": "b", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "F3, #857"},
+  {"id": "B-49", "t": "The unavailable text ends with the platform's links when the assistant has none", "area": "chat", "stream": "b", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "#860's deviation"},
+  {"id": "B-50", "t": "Delete a knowledge base and a source in the admin UI; their names free at once", "area": "admin", "stream": "b", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "pr": [878]},
+  {"id": "B-51", "t": "Delete an assistant", "area": "admin", "stream": "b", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "pr": [878]},
+  {"id": "B-52", "t": "Narrow a chat turn by topic: kalla.topics", "area": "chat", "stream": "b", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "F8"},
+  {"id": "B-53", "t": "Purge the rows of deleted sources and knowledge bases", "area": "admin", "stream": "b", "done": true, "v": "0.9.0", "src": "plans/archive/work/to-v0.9.0.md", "pr": [878]},
+  {"id": "M-22", "t": "Deploy simplification", "area": "deploy", "stream": "main", "done": true, "v": "0.8.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "user, 2026-11-16; closed 2026-11-20, S8 as a standing rule"},
+  {"id": "M-16", "t": "Connect an app in one go; the platform menu; the Settings page", "area": "deploy", "stream": "main", "done": true, "v": "0.6.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "user, 2026-11-13; closed 2026-11-21"},
+  {"id": "M-17", "t": "Deploy configuration: settings, automatic setup and the gateway", "area": "deploy", "stream": "main", "done": true, "v": "0.6.0", "src": "plans/archive/work/to-v0.9.0.md", "design": "user, 2026-11-13; #662; closed 2026-11-21"},
+  {"id": "B-60", "t": "The admin shows evaluation questions whose documents were deleted", "area": "quality", "stream": "b", "done": true, "v": "0.9.1", "src": "plans/archive/work/to-v0.9.1.md", "design": "#893, A-38's admin part"},
+  {"id": "A-42", "t": "One path-rule matcher in Kalla.Pipelines, for the Topics tab", "area": "admin", "stream": "a", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "pr": [948], "design": "Decisions \"Topics editor\""},
+  {"id": "A-43", "t": "One schedule rule in Kalla.Pipelines, for the worker and the admin's next run", "area": "ingestion", "stream": "a", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "pr": [949]},
+  {"id": "B-54", "t": "Assistant templates: three seeded starting points", "area": "quality", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "wave": "w1", "pr": [950]},
+  {"id": "B-55", "t": "Copy an assistant", "area": "quality", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "wave": "w1", "pr": [952]},
+  {"id": "B-56", "t": "Version diff", "area": "quality", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "wave": "w1", "pr": [954]},
+  {"id": "B-57", "t": "Test questions per assistant", "area": "quality", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "wave": "w1", "pr": [956]},
+  {"id": "B-58", "t": "The nightly answer run", "area": "quality", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "wave": "w1", "pr": [977]},
+  {"id": "B-59", "t": "Home: Needs attention", "area": "admin", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "wave": "w1", "pr": [978]},
+  {"id": "B-63", "t": "Clear a personal-data hold in the admin UI, with the highlights", "area": "admin", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "pr": [963], "design": "#925 step 1"},
+  {"id": "B-70", "t": "Pause and resume a source from its page", "area": "ingestion", "stream": "b", "done": true, "v": "0.10.0", "src": "plans/archive/work/to-v0.10.0.md", "pr": [1005]},
+  {"id": "B-61", "t": "Cost per outcome", "area": "gateway", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1018], "design": "F10"},
+  {"id": "B-62", "t": "Content-gap report", "area": "quality", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1022], "design": "F7"},
+  {"id": "B-64", "t": "Topics picked from the sections found, on the Topics tab", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1059, 1060]},
+  {"id": "B-66", "t": "Downvotes per document", "area": "quality", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1023], "design": "F6"},
+  {"id": "B-72", "t": "Progress chunk and timings", "area": "chat", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1021], "design": "kalla.progress, kalla.timings"},
+  {"id": "B-73", "t": "Topics on related documents and the nearest subject", "area": "chat", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1026], "design": "kalla.nearest"},
+  {"id": "B-83", "t": "Replace by name: a known file's upload replaces it by default", "area": "ingestion", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1017], "design": "admin §5.5.7 point 6; support case SA-11"},
+  {"id": "B-74", "t": "The phone's bottom menu as admin §5.2 says", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1025], "design": "UX pass step 0"},
+  {"id": "B-75", "t": "Field widths, grey zeros, repeated texts and the renames", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1027, 1029], "design": "UX pass step 1"},
+  {"id": "B-76", "t": "One primary action and ⋯ menus in headers and rows", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1032], "design": "UX pass step 2, UX4 C"},
+  {"id": "B-77", "t": "The save bar on every form", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1035], "design": "UX pass step 3, UX6 A"},
+  {"id": "B-78", "t": "The assistant page: five tabs, the test beside the draft", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1041, 1043], "design": "UX pass step 4, UX3 C"},
+  {"id": "B-79", "t": "The knowledge base page: six tabs and the Overview's tiles", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1044, 1045], "design": "UX pass step 5, UX2 C"},
+  {"id": "B-80", "t": "Filters as chips, kept in the address", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1047, 1053], "design": "UX pass step 6, UX5 C"},
+  {"id": "B-81", "t": "The side menu and Home", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1056], "design": "UX pass step 7, UX1 A and UX6 C"},
+  {"id": "B-82", "t": "The Publish dialog: the diff, the warnings and the test run's cost", "area": "admin", "stream": "b", "done": true, "v": "0.11.0", "src": "plans/archive/work/to-v0.11.0.md", "pr": [1033], "design": "admin §5.5.4, §7.4"},
+  {"id": "B-65", "t": "The topic form, the match preview, and the read-only Topics field", "area": "admin", "stream": "b", "done": true, "v": "0.12.0", "src": "plans/archive/work/to-v0.12.0.md", "pr": [1068, 1071]},
+  {"id": "B-67", "t": "The drawn Map", "area": "quality", "stream": "b", "done": true, "v": "0.12.0", "src": "plans/archive/work/to-v0.12.0.md", "wave": "w2", "pr": [1074]},
+  {"id": "B-68", "t": "Unused assistants: Archive and Keep", "area": "quality", "stream": "b", "done": true, "v": "0.12.0", "src": "plans/archive/work/to-v0.12.0.md", "wave": "w2", "pr": [1078]},
+  {"id": "B-69", "t": "The evaluation trend chart", "area": "quality", "stream": "b", "done": true, "v": "0.12.0", "src": "plans/archive/work/to-v0.12.0.md", "wave": "w2", "pr": [1085]},
+  {"id": "B-71", "t": "The admin's next run from the shared schedule rule", "area": "ingestion", "stream": "b", "done": true, "v": "0.12.0", "src": "plans/archive/work/to-v0.12.0.md", "pr": [1088]},
+  {"t": "P0 foundation: repo, AppHost, schema, Postgres image with pgBackRest, Keycloak, FakeGateway, parser contract, CI", "area": "deploy", "done": true, "v": "0.1.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Deploys from a digest-pinned bundle; restore drilled locally", "area": "deploy", "done": true, "v": "0.1.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Crawl, upload, parse and embed", "area": "ingestion", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Publish and rollback", "area": "ingestion", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done"},
+  {"t": "JavaScript rendering", "area": "ingestion", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "A-9 to A-13", "stream": "a"},
+  {"t": "Hybrid retrieval with citations", "area": "chat", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Chat API behind Open WebUI", "area": "chat", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Optional rerank", "area": "chat", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "B-12, B-16", "stream": "b"},
+  {"t": "Admin UI for the pilot journey", "area": "admin", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Evaluation", "area": "quality", "done": true, "v": "0.2.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Deployment options matching the gateway's", "area": "deploy", "done": true, "v": "0.3.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Upload knowledge bases", "area": "ingestion", "done": true, "v": "0.3.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Legacy Office formats", "area": "ingestion", "done": true, "v": "0.3.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Answer length from the model", "area": "chat", "done": true, "v": "0.4.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "B-31", "stream": "b"},
+  {"t": "Editable embedding profiles", "area": "admin", "done": true, "v": "0.4.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "B-30", "stream": "b"},
+  {"t": "Prompt texts as settings", "area": "chat", "done": true, "v": "0.4.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "B-32", "stream": "b"},
+  {"t": "Keyword statistics in the worker", "area": "chat", "done": true, "v": "0.4.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "A-29, B-33"},
+  {"t": "Lower idle cost", "area": "deploy", "done": true, "v": "0.4.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "A-23", "stream": "a"},
+  {"t": "One credential key per service", "area": "gateway", "done": true, "v": "0.5.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "A-30, B-37"},
+  {"t": "A gateway key per assistant and knowledge base that every call runs as", "area": "gateway", "done": true, "v": "0.5.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "B-36", "stream": "b"},
+  {"t": "Organisation and models from the gateway's context (no Data API)", "area": "gateway", "done": true, "v": "0.5.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "B-35", "stream": "b"},
+  {"t": "Cost attribution stages 1 and 2, with the gateway's cost and budgets beside Källa's", "area": "gateway", "done": true, "v": "0.5.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "A-31, B-38 to B-41"},
+  {"t": "Refusals in chat and admin", "area": "chat", "done": true, "v": "0.5.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Content retention", "area": "deploy", "done": true, "v": "0.5.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "A-39", "stream": "a"},
+  {"t": "Malware scan optional", "area": "ingestion", "done": true, "v": "0.5.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.5.0.md", "ref": "A-36, A-37, B-47"},
+  {"t": "The gateway and Källa as one Portainer stack with every image pinned, Open WebUI in it", "area": "deploy", "done": true, "v": "0.5.1", "src": "plans/roadmap.md, Done"},
+  {"t": "A variables file and a checklist of what is still missing", "area": "deploy", "done": true, "v": "0.5.1", "src": "plans/roadmap.md, Done"},
+  {"t": "Gateway keys that apply without restarts", "area": "gateway", "done": true, "v": "0.5.1", "src": "plans/roadmap.md, Done"},
+  {"t": "The admin UI review: Home, lists, audit log, assistant page", "area": "admin", "done": true, "v": "0.6.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.6.0.md", "ref": "M-19", "stream": "main"},
+  {"t": "The setup wizard: sign-in set in the browser with a setup code and a test sign-in", "area": "deploy", "done": true, "v": "0.7.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.7.0.md", "ref": "M-20", "stream": "main"},
+  {"t": "A new Portainer stack needs one typed value, FORS_DOMAIN, and no secret", "area": "deploy", "done": true, "v": "0.7.0", "src": "plans/roadmap.md, Done"},
+  {"t": "Retired deployment variables named", "area": "deploy", "done": true, "v": "0.7.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.7.0.md", "ref": "M-21", "stream": "main"},
+  {"t": "Continue a crawl run, with its live progress", "area": "ingestion", "done": true, "v": "0.8.0", "src": "plans/roadmap.md, Done"},
+  {"t": "The images' security updates and a daily image scan", "area": "deploy", "done": true, "v": "0.8.0", "src": "plans/roadmap.md, Done; plans/archive/work/to-v0.8.0.md", "ref": "A-27", "stream": "a"},
+  {"t": "Källa and Fors: the rename from Ume.Rag, licence Apache-2.0, with an upgrade path for Compose, Portainer and Kubernetes", "area": "deploy", "done": true, "v": "0.9.0", "src": "plans/roadmap.md, Done", "ref": "#899"},
+  {"t": "The upgrade without SQL by hand: one-shots rename the database roles", "area": "deploy", "done": true, "v": "0.9.1", "src": "plans/roadmap.md, Done"},
+  {"t": "Rendering works again: the worker image carries libatomic.so.1 for Playwright's driver", "area": "ingestion", "done": true, "v": "0.9.2", "src": "plans/roadmap.md, Done", "ref": "#927"},
+  {"t": "Topic rules take a pasted address", "area": "admin", "done": true, "v": "0.9.2", "src": "plans/roadmap.md, Done", "ref": "#929"},
+  {"t": "The Compose host layout: the state directory /etc/kalla, deploy/doctor.sh, data on a host disk, host units by project", "area": "deploy", "done": true, "v": "0.12.0", "src": "plans/roadmap.md, Done", "ref": "#1101"},
+  {"t": "An answer with no text is retried, else unavailable", "area": "chat", "done": true, "v": "0.12.0", "src": "plans/roadmap.md, Done", "ref": "#1106"},
+  {"t": "Releases that reuse the dry run", "area": "deploy", "done": true, "v": "0.12.0", "src": "plans/roadmap.md, Done", "ref": "#1084"},
+  {"t": "Backup items in Home's Needs attention", "area": "admin", "done": true, "ref": "#1134", "src": "changes/b-1134-backup-attention.md"},
+  {"t": "CI runner host: old Docker leftovers are removed", "area": "deploy", "done": true, "ref": "#1140", "src": "changes/a-1140-runner-cleanup.md"},
+  {"t": "Model checks say why the gateway was unavailable", "area": "gateway", "done": true, "ref": "#1115", "src": "changes/b-flaky-1115-781.md"},
+  {"t": "Parse-profile proposals", "area": "ingestion", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "note": "A theme that needs no input; the user picks the order."},
+  {"t": "Renderer: the replay check and path rules", "area": "ingestion", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "Held until measured (user, 2026-11-29: with the burst a cold first page costs little).", "people": ["user"], "held": true},
+  {"t": "A public chat widget", "area": "chat", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "note": "A theme that needs no input; the user picks the order."},
+  {"t": "Flake-hunt, scale and fuzz workflows", "area": "deploy", "later": "P2 later wave", "src": "plans/roadmap.md, P2 Broaden", "note": "A theme that needs no input; the user picks the order."},
+  {"t": "Writes through the admin assistant (the proposal's phases 2 and 3)", "area": "assistant", "later": "Not decided", "src": "plans/roadmap.md, Wave 4 (pull request #1204)", "note": "Not decided; nothing about writes is to be built."},
+  {"t": "A second department or a group audience: member groups from claims, owner-team edit scoping", "area": "chat", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "The gateway team (gateway release 2); W3's grant step. One Open WebUI per department until W3 and E1 are solved.", "people": ["fors"]},
+  {"t": "Cost attribution stage 2's live done-when", "area": "gateway", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "The gateway team; step 0 of the pilot.", "people": ["fors"]},
+  {"t": "Entra ID with Källa's own registrations, OBO and the E1 spike", "area": "deploy", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "A tenant and its admin.", "people": ["tenant"]},
+  {"t": "SharePoint", "area": "ingestion", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "Tenant access and an internal-content pilot (architecture plan item 9).", "people": ["tenant"]},
+  {"t": "Stored chat content (history modes, content encryption, conversation review) and chat attachments", "area": "chat", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "A1 (archive law) and G1 (the DPIA).", "people": ["dpo", "unnamed"]},
+  {"t": "Ask-a-file workspaces", "area": "chat", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "The user's calls on ownership (Decisions \"Ask-a-file workspaces\"); W3's grant step.", "people": ["user"]},
+  {"t": "Multi-host topology (leader leases, Redis, batched dequeue, a/b slots), Postgres standby (D1), object store (S2)", "area": "deploy", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "IT, and a second host.", "people": ["it"]},
+  {"t": "halfvec embeddings, an on-prem reranker behind the gateway's /v1/rerank, on-prem models", "area": "chat", "later": "P2, waits on people", "src": "plans/roadmap.md, P2 Broaden", "waitsText": "The full crawl's evaluation set; M2 hardware.", "people": ["it"], "note": "The roadmap names an input (hardware and a measurement), not a person; shown under IT as the nearest role."},
+  {"t": "A Swedish retrieval benchmark (B1)", "area": "chat", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "OpenSearch, if a trigger fires (O1)", "area": "chat", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "A separate kalla-tools service", "area": "tools", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "Municipal and external tool hosting", "area": "tools", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "Per-skill MCP endpoints", "area": "tools", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "A Teams client", "area": "chat", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "Entra OBO for user-delegated tools", "area": "tools", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "Write tools with confirmation", "area": "tools", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."},
+  {"t": "A visual pipeline builder, if its trigger fires (C2)", "area": "ingestion", "later": "P3", "src": "plans/roadmap.md, Later: P3 Scale and refine", "note": "P3 is driven by measurements."}
+ ]
+};
+/* ============================ end of DATA ==================================== */
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const D = DATA, items = D.items;
+items.forEach((it, i) => { it.key = it.id || "f" + i; });
+const byKey = Object.fromEntries(items.map(it => [it.key, it]));
+const stageDef = Object.fromEntries(D.stages.map(s => [s.id, s]));
+const areaDef = Object.fromEntries(D.areas.map(a => [a.id, a]));
+const waveDef = Object.fromEntries(D.waves.map(w => [w.id, w]));
+const streamDef = Object.fromEntries(D.streams.map(s => [s.id, s]));
+const personDef = Object.fromEntries(D.people.map(p => [p.id, p]));
+const isDone = id => !!(byKey[id] && byKey[id].done);
+
+/* The stage of an item is derived, never stored. */
+function stageOf(it) {
+  if (it.v) return "released";
+  if (it.done) return "merged";
+  if (it.held) return "held";
+  if (it.openPr || it.taken) return "progress";
+  if ((it.waits || []).some(id => !isDone(id))) return "blocked";
+  if (it.people && it.people.length) return "person";
+  if (it.later) return "later";
+  return "ready";
+}
+items.forEach(it => { it.stage = stageOf(it); });
+const openDeps = it => (it.waits || []).filter(id => !isDone(id));
+const neededBy = Object.fromEntries(items.map(it => [it.key, []]));
+items.forEach(it => (it.waits || []).forEach(d => neededBy[d] && neededBy[d].push(it.key)));
+
+const G = {
+  released: '<circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.3l2.3 2.3 4.5-4.9" fill="none" stroke="var(--surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  merged: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.9 8.3l2.1 2.1 4.1-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+  progress: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 010 12.4z" fill="currentColor"/>',
+  ready: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.4 5l4.6 3-4.6 3z" fill="currentColor"/>',
+  blocked: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.2 5.3v5.4M9.8 5.3v5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  person: '<circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2.2 14.6c.4-3.4 2.7-5 5.8-5s5.4 1.6 5.8 5z" fill="currentColor"/>',
+  held: '<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.6 11.4l6.8-6.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  later: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.3"/>',
+  open: '<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+};
+const svg = (name, cls) => `<svg class="${cls || "s-" + name}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${G[name]}</svg>`;
+const stageBadge = st => `<span class="stage">${svg(st)}<b>${esc(stageDef[st].name)}</b></span>`;
+const STEP_GLYPH = { done: ["released", "Done"], partial: ["progress", "Partly done"], open: ["open", "Open"], postponed: ["held", "Postponed"] };
+const stepSvg = state => svg(STEP_GLYPH[state][0], STEP_GLYPH[state][0] === "open" ? "s-blocked" : "s-" + STEP_GLYPH[state][0]);
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+const names = ids => ids.map(p => personDef[p].name.replace(/^(The|A|Department|No) /, m => m.toLowerCase())).join(", ");
+const countBy = list => { const c = {}; list.forEach(it => { c[it.stage] = (c[it.stage] || 0) + 1; }); return c; };
+const miniBar = list => { const c = countBy(list); return `<span class="mini" aria-hidden="true">${D.stages.filter(s => c[s.id]).map(s => `<i class="f-${s.id}" style="flex:${c[s.id]}"></i>`).join("")}</span>`; };
+const stageWords = list => { const c = countBy(list); return D.stages.filter(s => c[s.id]).map(s => c[s.id] + " " + s.name.toLowerCase()).join(", "); };
+const waveItems = ids => items.filter(it => ids.includes(it.wave));
+const issue = n => `<a href="${D.meta.repo}/issues/${n}">#${n}</a>`;
+
+/* ------------------------------ Now ------------------------------ */
+(function renderNow() {
+  const rel = D.releases, last = rel[rel.length - 1], first = rel[0];
+  const w3 = waveItems(["w3t", "w3i"]), w4 = waveItems(["w4"]);
+  const c3 = countBy(w3), c4 = countBy(w4);
+  const done3 = (c3.released || 0) + (c3.merged || 0), done4 = (c4.released || 0) + (c4.merged || 0);
+  const steps = [...D.steps.test.rows, ...D.steps.pilot.rows], sc = {};
+  steps.forEach(s => { sc[s.state] = (sc[s.state] || 0) + 1; });
+  const nextOpen = D.steps.test.rows.find(s => s.state === "open") || D.steps.pilot.rows.find(s => s.state === "open");
+  $("#lead").textContent = `${rel.length} releases are out, the last one v${last.v}. P2 code is being built in waves beside the live work: wave 3 is under way and wave 4 is queued behind it. Everything left before go-live waits on an input from a person, not on code.`;
+  $("#stamp").innerHTML = `Generated ${esc(D.meta.generated)} from <code>${esc(D.meta.branch)}</code> at commit <code>${esc(D.meta.commit)}</code>, plus three open pull requests (see <a href="#about">How to read this page</a>).`;
+  $("#facts").innerHTML = `
+    <div class="fact"><dt>Last release</dt><dd><div class="fig num">v${esc(last.v)}</div><p>${esc(last.date)}: ${esc(last.name)}. The ${rel.length}th release since v${esc(first.v)} on ${esc(first.date)}.</p></dd></div>
+    <div class="fact"><dt>Wave 3: tools and MCP, ingestion breadth</dt><dd><div class="fig num">${done3} <small>of ${w3.length} items merged</small></div>${miniBar(w3)}<p>${plural(c3.progress || 0, "is", "are")} in progress, ${c3.ready || 0} can start now, ${c3.blocked || 0} wait on another item. Stream b builds the tools, stream a the ingestion.</p></dd></div>
+    <div class="fact"><dt>Wave 4: the admin assistant</dt><dd><div class="fig num">${done4} <small>of ${w4.length} items merged</small></div>${miniBar(w4)}<p>Decided and queued on ${esc(waveDef.w4.picked)}, not started. ${c4.ready || 0} can start; the others wait on it, or on wave 3's agent loop and tool hub (B-92, B-90).</p></dd></div>
+    <div class="fact"><dt>Go-live</dt><dd><div class="fig num">${sc.done || 0} <small>of ${steps.length} live steps done</small></div><p>${sc.partial || 0} deployed and waiting for its read-backs, ${sc.open || 0} open, ${sc.postponed || 0} postponed on purpose. Next: ${esc(nextOpen.id)}, which waits on ${esc(names(nextOpen.people))}.</p></dd></div>`;
+})();
+
+/* ------------------------------ Path ------------------------------ */
+(function renderRiver() {
+  const rel = D.releases, forkAt = rel.findIndex(r => r.v === "0.9.2");
+  const trunk = rel.slice(0, forkAt + 1);
+  const pips = rows => `<span class="pips" aria-hidden="true">${rows.map(r => stepSvg(r.state)).join("")}</span>`;
+  const stepWords = rows => { const c = {}; rows.forEach(r => { c[r.state] = (c[r.state] || 0) + 1; }); return ["done", "partial", "open", "postponed"].filter(k => c[k]).map(k => c[k] + " " + { done: "done", partial: "deployed", open: "open", postponed: "postponed" }[k]).join(", "); };
+  const waveBlk = (ids, href) => {
+    const list = waveItems(ids), w = waveDef[ids[0]], c = countBy(list), all = list.length;
+    const shipped = c.released === all;
+    const title = ids.length > 1 ? "Tools and MCP, ingestion breadth" : w.title;
+    const sub = shipped ? `${svg("released")}v${esc(w.v)}, ${all} items` : `${(c.merged || 0) + (c.released || 0)} of ${all} merged`;
+    return `<li><a class="blk${shipped ? " shipped" : ""}" href="${href}"><b>${esc(w.name)}</b><span>${esc(title)}</span><span class="num">${sub}</span>${shipped ? "" : miniBar(list)}</a></li>`;
+  };
+  const uxCount = items.filter(it => it.v === "0.11.0" && it.id).length;
+  $("#river").innerHTML = `
+    <div class="trunk"><a class="blk shipped" href="#h-tl"><b>${trunk.length} releases</b><span class="num">${svg("released")}v${trunk[0].v} to v${trunk[trunk.length - 1].v}</span><span>Foundation, the P1 code, the gateway integration, simpler deploys, the rename to Källa</span></a></div>
+    <svg class="forksvg h" id="fork" aria-hidden="true"></svg>
+    <svg class="forksvg v" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0 C50 13 25 13 25 26"/><path d="M50 0 C50 13 75 13 75 26"/></svg>
+    <div class="lanes">
+      <div class="lane"><h3 id="lane-live">Live work <small>waits on people</small></h3>
+        <ol aria-labelledby="lane-live">
+          <li><a class="blk" href="#golive"><b>Test chatbot</b><span>T0 to T6, on DoIT's documents</span><span class="num">${esc(stepWords(D.steps.test.rows))}</span>${pips(D.steps.test.rows)}</a></li>
+          <li><a class="blk" href="#golive"><b>umea.se pilot</b><span>Steps 0 to 8</span><span class="num">${esc(stepWords(D.steps.pilot.rows))}</span>${pips(D.steps.pilot.rows)}</a></li>
+          <li><a class="blk future" href="#gate"><b>Go-live</b><span>The gate is met, the DPIA is finished, one pilot department uses its assistant</span></a></li>
+        </ol></div>
+      <div class="lane"><h3 id="lane-code">P2 code <small>needs no input, built on fakes</small></h3>
+        <ol aria-labelledby="lane-code">
+          ${waveBlk(["w1"], "#progress")}
+          <li><a class="blk shipped" href="#progress"><b>Admin UI rework</b><span>The UX pass, the support chatbot's reports</span><span class="num">${svg("released")}v0.11.0, ${uxCount} items</span></a></li>
+          ${waveBlk(["w2"], "#progress")}
+          ${waveBlk(["w3t", "w3i"], "#order")}
+          ${waveBlk(["w4"], "#order")}
+          <li><a class="blk future" href="#later"><b>Later waves</b><span>The user picks the order</span></a></li>
+          <li><a class="blk future" href="#later"><b>P3</b><span>Scale and refine</span></a></li>
+        </ol></div>
+    </div>`;
+  const drawFork = () => {
+    const f = $("#fork"); if (getComputedStyle(f).display === "none") return;
+    const r = f.getBoundingClientRect(), mid = el => { const b = el.getBoundingClientRect(); return b.top + b.height / 2 - r.top; };
+    const y0 = mid($("#river .trunk .blk")), w = r.width;
+    f.setAttribute("viewBox", `0 0 ${w} ${r.height}`);
+    f.innerHTML = [...document.querySelectorAll("#river .lane ol")].map(o => { const y = mid(o); return `<path d="M0 ${y0}C${w / 2} ${y0} ${w / 2} ${y} ${w} ${y}"/>`; }).join("");
+  };
+  drawFork(); new ResizeObserver(drawFork).observe($("#river"));
+})();
+
+const day = 864e5, toT = s => Date.parse(s + "T00:00:00Z");
+function renderTimeline() {
+  const el = $("#tl"), W = el.clientWidth, rel = D.releases;
+  if (!W) return;
+  const t0 = toT(rel[0].date), t1 = toT(D.meta.generated), pad = 10;
+  const x = t => pad + (W - 2 * pad) * (t - t0) / (t1 - t0);
+  const base = 132 - 26, rows = [];
+  let html = "";
+  const fork = rel.find(r => r.v === "0.9.0");
+  html += `<div class="band" style="left:${x(toT(fork.date))}px;right:0"><span>${W > 520 ? "Two channels since v" + fork.v : ""}</span></div><div class="axis"></div>`;
+  const weeks = []; for (let t = t0 + 8 * day; t < t1 - 5 * day; t += 7 * day) weeks.push(new Date(t).toISOString().slice(0, 10));
+  const ticks = [[rel[0].date, "first"], ...(W > 520 ? weeks : weeks.slice(1, 2)).map(d => [d, ""]), [D.meta.generated, "last"]];
+  ticks.forEach(([d, cls]) => { html += `<span class="tick ${cls} num" style="left:${x(toT(d))}px">${cls === "last" ? "today, " : ""}${d.slice(5)}</span>`; });
+  rel.forEach(r => {
+    const px = x(toT(r.date));
+    let row = 0; while (rows[row] !== undefined && px - rows[row] < 15) row++;
+    rows[row] = px; r._x = px; r._row = row;
+    html += `<button type="button" data-rel="${esc(r.v)}" data-tip="v${esc(r.v)}, ${esc(r.date)}: ${esc(r.name)}" aria-label="Release v${esc(r.v)}, ${esc(r.date)}: ${esc(r.name)}" style="left:${px}px;top:${base - 13 - row * 15}px"></button>`;
+  });
+  [rel[0], rel[rel.length - 1]].forEach((r, i) => {
+    const top = base - 13 - Math.max(...rel.filter(o => i ? o._x > r._x - 62 : o._x < r._x + 56).map(o => o._row)) * 15 - 26;
+    html += `<span class="lab num" style="top:${top}px;${i ? `right:${W - r._x - 8}px` : `left:${r._x - 6}px`}">v${esc(r.v)}</span>`;
+  });
+  el.innerHTML = html;
+}
+(function renderReleases() {
+  $("#rel-list").innerHTML = D.releases.map(r => `<li><button type="button" data-rel="${esc(r.v)}" class="num">v${esc(r.v)}</button><span class="rd num muted">${esc(r.date)}</span><span>${esc(r.name)}</span></li>`).join("");
+  renderTimeline();
+  new ResizeObserver(renderTimeline).observe($("#tl"));
+})();
+
+/* ------------------------------ Go-live ------------------------------ */
+(function renderSteps() {
+  const block = (k, prefix) => {
+    const s = D.steps[k];
+    return `<div class="steps"><h3>${esc(s.title)}</h3><p class="sub">${esc(s.sub)}</p><ol>${s.rows.map(r => `
+      <li class="step ${r.state}">${stepSvg(r.state)}<span class="sid num">${esc(r.id)}</span><span class="st-t"><span class="vh">${prefix} ${esc(r.id)}: </span>${esc(r.t)}</span>
+        <dl><dt>Status</dt><dd><strong>${esc(r.status)}</strong></dd><dt>Waits on</dt><dd>${esc(r.waits)}</dd><dt>Owner</dt><dd>${esc(r.owner)}</dd></dl></li>`).join("")}</ol>
+      <p class="q">${esc(s.question)}</p></div>`;
+  };
+  $("#steps").innerHTML = block("test", "Step") + block("pilot", "Step");
+  const g = D.steps.gate;
+  $("#gate").innerHTML = `<h3>${esc(g.title)}</h3><ul aria-label="Thresholds">${g.rows.map(r => `<li>${esc(r)}</li>`).join("")}</ul><ul aria-label="And">${g.also.map(r => `<li>${esc(r)}</li>`).join("")}</ul>`;
+})();
+
+/* ------------------------------ Progress chart ------------------------------ */
+const legendHtml = () => D.stages.map(s => `<span class="stage" data-tip="${esc(s.hint)}" tabindex="0"><i class="sw f-${s.id}"></i>${svg(s.id)}<b>${esc(s.name)}</b></span>`).join("");
+$("#legend").innerHTML = legendHtml(); $("#legend2").innerHTML = legendHtml();
+const GROUPS = {
+  wave: { name: "By wave", rows: () => D.waves.map(w => ({ id: w.id, name: w.name + ": " + w.title, sub: w.v ? "picked " + w.picked + ", released in v" + w.v : "picked " + w.picked, list: items.filter(it => it.wave === w.id), filter: { wave: w.id } })) },
+  area: { name: "By area", rows: () => D.areas.map(a => ({ id: a.id, name: a.name, sub: a.sub, list: items.filter(it => it.area === a.id), filter: { area: a.id } })) },
+  stream: { name: "By who builds it", rows: () => D.streams.map(s => ({ id: s.id, name: s.name, sub: s.sub, list: items.filter(it => it.stream === s.id), filter: { stream: s.id } })) }
+};
+let groupBy = "wave";
+function renderChart() {
+  $("#groupby").innerHTML = Object.entries(GROUPS).map(([k, g]) => `<button type="button" data-group="${k}" aria-pressed="${k === groupBy}">${g.name}</button>`).join("");
+  const rows = GROUPS[groupBy].rows(), max = Math.max(...rows.map(r => r.list.length));
+  $("#chart").innerHTML = rows.map(r => {
+    const c = countBy(r.list);
+    const segs = D.stages.filter(s => c[s.id]).map(s => {
+      const label = `${r.name}: ${c[s.id]} ${stageDef[s.id].name.toLowerCase()}`;
+      return `<button type="button" class="f-${s.id} num" style="flex:${c[s.id]} 0 0" data-f='${esc(JSON.stringify({ ...r.filter, stage: s.id }))}' data-tip="${esc(label)}" aria-label="${esc(label)}. Show these items.">${c[s.id]}</button>`;
+    }).join("");
+    return `<div class="crow"><div class="cl"><b>${esc(r.name)}</b><span>${esc(r.sub)}</span></div><div class="cbar"><div style="display:flex;gap:2px;width:${(100 * r.list.length / max).toFixed(2)}%;min-width:0">${segs}</div></div><div class="ct num">${r.list.length}</div></div>`;
+  }).join("");
+  $("#chart-table").innerHTML = `<table><thead><tr><th scope="col">${esc(GROUPS[groupBy].name.replace("By ", ""))}</th>${D.stages.map(s => `<th scope="col" class="n">${esc(s.name)}</th>`).join("")}<th scope="col" class="n">All</th></tr></thead><tbody>${rows.map(r => { const c = countBy(r.list); return `<tr><th scope="row">${esc(r.name)}</th>${D.stages.map(s => `<td class="n num">${c[s.id] || 0}</td>`).join("")}<td class="n num">${r.list.length}</td></tr>`; }).join("")}</tbody></table>`;
+}
+renderChart();
+$("#groupby").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { groupBy = b.dataset.group; renderChart(); $(`#groupby [data-group="${groupBy}"]`).focus(); } });
+$("#chart").addEventListener("click", e => {
+  const b = e.target.closest("button[data-f]"); if (!b) return;
+  const f = JSON.parse(b.dataset.f);
+  F.stages = new Set([f.stage]); F.area = f.area || "all"; F.wave = f.wave || "all"; F.stream = f.stream || "all"; F.q = "";
+  syncFilters(); renderList();
+  $("#features").scrollIntoView(); $("#h-features").setAttribute("tabindex", "-1"); $("#h-features").focus({ preventScroll: true });
+});
+
+/* ------------------------------ Features ------------------------------ */
+const F = { stages: new Set(), stream: "all", area: "all", wave: "all", q: "" };
+const ORDER = ["progress", "ready", "blocked", "person", "held", "merged", "later", "released"];
+const vnum = v => v.split(".").reduce((a, n) => a * 1000 + +n, 0);
+function rightText(it) {
+  switch (it.stage) {
+    case "released": return "v" + it.v;
+    case "merged": return "on main" + (it.pr ? ", #" + it.pr.join(", #") : "");
+    case "progress": return it.openPr ? "pull request #" + it.openPr : "taken " + it.taken;
+    case "ready": return it.wave === "w4" ? "after wave 3's open items" : "nothing in the way";
+    case "blocked": return "after " + openDeps(it).join(", ");
+    case "person": return names(it.people);
+    case "held": return "until measured";
+    default: return it.later || "";
+  }
+}
+const rowHtml = it => `<li><button type="button" class="row" data-item="${esc(it.key)}">${stageBadge(it.stage)}<span class="rt">${it.id ? `<span class="rid">${esc(it.id)}</span>` : ""}${esc(it.t)}</span><span class="rr num">${esc(rightText(it))}</span></button></li>`;
+function matches(it) {
+  if (F.stages.size && !F.stages.has(it.stage)) return false;
+  if (F.stream !== "all" && it.stream !== F.stream) return false;
+  if (F.area !== "all" && it.area !== F.area) return false;
+  if (F.wave !== "all" && it.wave !== F.wave) return false;
+  if (F.q) { const hay = [it.id, it.t, it.s, it.ref, it.design, it.waitsText, it.v && "v" + it.v, it.pr && it.pr.map(n => "#" + n).join(" ")].filter(Boolean).join(" ").toLowerCase(); if (!F.q.toLowerCase().split(/\s+/).every(w => hay.includes(w))) return false; }
+  return true;
+}
+function renderList() {
+  const filtered = items.filter(matches), narrowed = F.stages.size || F.q || F.wave !== "all";
+  $("#f-count").textContent = filtered.length === items.length ? `All ${items.length} features and items` : `${filtered.length} of ${items.length} features and items`;
+  $("#f-reset").hidden = filtered.length === items.length;
+  if (!filtered.length) { $("#list").innerHTML = `<p class="empty">Nothing matches these filters. Clear a filter above, or search for an id such as B-90.</p>`; return; }
+  $("#list").innerHTML = D.areas.map(a => {
+    const list = filtered.filter(it => it.area === a.id); if (!list.length) return "";
+    list.sort((p, q) => ORDER.indexOf(p.stage) - ORDER.indexOf(q.stage) || (p.v && q.v ? vnum(q.v) - vnum(p.v) : 0));
+    const open = list.filter(it => it.stage !== "released"), shipped = list.filter(it => it.stage === "released");
+    const shippedHtml = !shipped.length ? "" : narrowed || !open.length
+      ? `<ul>${shipped.map(rowHtml).join("")}</ul>`
+      : `<details class="shipped"><summary>Released: ${plural(shipped.length, "feature", "features")}</summary><ul>${shipped.map(rowHtml).join("")}</ul></details>`;
+    return `<div class="area"><h3>${esc(a.name)} <small>${esc(a.sub)}</small> <small class="num">${esc(stageWords(list))}</small></h3>${open.length ? `<ul>${open.map(rowHtml).join("")}</ul>` : ""}${shippedHtml}</div>`;
+  }).join("");
+}
+function syncFilters() {
+  const all = countBy(items);
+  $("#f-stage").innerHTML = D.stages.map(s => `<button type="button" class="chip" data-stage="${s.id}" aria-pressed="${F.stages.has(s.id)}">${svg(s.id)}${esc(s.name)} <span class="c">${all[s.id] || 0}</span></button>`).join("");
+  $("#f-stream").innerHTML = [["all", "Anyone"], ...D.streams.map(s => [s.id, s.name])].map(([k, n]) => `<button type="button" data-stream="${k}" aria-pressed="${F.stream === k}">${esc(n)}</button>`).join("");
+  $("#f-area").innerHTML = `<option value="all">All areas</option>` + D.areas.map(a => `<option value="${a.id}"${F.area === a.id ? " selected" : ""}>${esc(a.name)}</option>`).join("");
+  $("#f-wave").innerHTML = `<option value="all">Any</option>` + D.waves.map(w => `<option value="${w.id}"${F.wave === w.id ? " selected" : ""}>${esc(w.name + ": " + w.title)}</option>`).join("");
+  $("#f-q").value = F.q;
+}
+syncFilters(); renderList();
+$("#f-stage").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const s = b.dataset.stage; F.stages.has(s) ? F.stages.delete(s) : F.stages.add(s); b.setAttribute("aria-pressed", F.stages.has(s)); renderList(); });
+$("#f-stream").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; F.stream = b.dataset.stream; [...$("#f-stream").children].forEach(c => c.setAttribute("aria-pressed", c === b)); renderList(); });
+$("#f-area").addEventListener("change", e => { F.area = e.target.value; renderList(); });
+$("#f-wave").addEventListener("change", e => { F.wave = e.target.value; renderList(); });
+$("#f-q").addEventListener("input", e => { F.q = e.target.value.trim(); renderList(); });
+$("#f-reset").addEventListener("click", () => { F.stages.clear(); F.stream = F.area = F.wave = "all"; F.q = ""; syncFilters(); renderList(); $("#f-q").focus(); });
+
+/* ------------------------------ Order of work ------------------------------ */
+const GRAPHS = [
+  { id: "g-tools", title: "Tools and MCP, then the admin assistant", waves: ["w3t", "w4"], extra: [],
+    text: "Stream b builds these; A-56, A-57 and A-58 are stream a's. The admin assistant's loop (B-109) reuses the agent loop (B-92) and the tool hub (B-90), which is why wave 4 follows them." },
+  { id: "g-ing", title: "Ingestion breadth", waves: ["w3i"], extra: ["A-55"],
+    text: "Stream a builds these on the worker split (A-44, merged); stream b adds the schema and the admin side (B-100 to B-104)." }
+];
+function layoutGraph(g) {
+  const every = items.filter(it => g.waves.includes(it.wave) || g.extra.includes(it.id)), merged = every.filter(it => it.done);
+  const list = every.filter(it => !it.done), set = new Set(list.map(it => it.key)), layer = {};
+  const L = k => layer[k] !== undefined ? layer[k] : (layer[k] = Math.max(-1, ...(byKey[k].waits || []).filter(d => set.has(d)).map(L)) + 1);
+  list.forEach(it => L(it.key));
+  const n = Math.max(...Object.values(layer)) + 1, cols = Array.from({ length: n }, () => []);
+  list.forEach(it => cols[layer[it.key]].push({ key: it.key, it }));
+  /* An arrow that crosses a column gets a thin placeholder there, so it runs between the boxes and not behind them. */
+  const up = {}, down = {}, edges = [];
+  const link = (a, b) => { (down[a] = down[a] || []).push(b); (up[b] = up[b] || []).push(a); };
+  list.forEach(it => (it.waits || []).filter(d => set.has(d)).forEach(d => {
+    const via = []; let prev = d;
+    for (let i = layer[d] + 1; i < layer[it.key]; i++) { const key = d + ">" + it.key + ">" + i; cols[i].push({ key, via: true }); via.push(key); link(prev, key); prev = key; }
+    link(prev, it.key); edges.push({ from: d, to: it.key, via });
+  }));
+  const pos = {};
+  const setPos = () => cols.forEach(c => c.forEach((x, i) => { pos[x.key] = (i + .5) / c.length; }));
+  setPos();
+  const avg = (a, self) => a && a.length ? a.reduce((s, k) => s + pos[k], 0) / a.length : pos[self];
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 1; i < n; i++) { cols[i].sort((p, q) => avg(up[p.key], p.key) - avg(up[q.key], q.key)); setPos(); }
+    for (let i = n - 2; i >= 0; i--) { cols[i].sort((p, q) => avg(down[p.key], p.key) - avg(down[q.key], q.key)); setPos(); }
+  }
+  return { cols, set, merged, edges };
+}
+function renderGraphs() {
+  $("#graphs").innerHTML = GRAPHS.map(g => {
+    const { cols, set, merged, edges } = layoutGraph(g); g.set = set; g.edges = edges;
+    const all = [...merged, ...cols.flat().filter(x => !x.via).map(x => x.it)];
+    return `<div class="graph-block"><h3>${esc(g.title)}</h3><p>${esc(g.text)} <span class="num">${esc(stageWords(all))}.</span></p>
+      <p class="mstrip"><span>Merged already:</span>${merged.map(it => `<button type="button" data-item="${esc(it.key)}" data-tip="${esc(it.s)}" aria-label="${esc(it.id + ", " + it.s + ", merged")}">${svg("merged")}${esc(it.id)}</button>`).join("")}</p>
+      <div class="graph" id="${g.id}"><svg class="edges" aria-hidden="true"><defs><marker id="${g.id}-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs></svg>
+      <div class="layers">${cols.map((c, i) => `<div class="layer" role="group" aria-label="${i ? "Step " + (i + 1) : "Can start now"}"><h4>${i ? "Step " + (i + 1) : "Can start now"}</h4>${c.map(x => {
+        if (x.via) return `<span class="via" data-via="${esc(x.key)}"></span>`;
+        const it = x.it, deps = (it.waits || []).filter(d => set.has(d));
+        return `<button type="button" class="node st-${it.stage}${it.wave === "w4" ? " w4" : ""}" data-item="${esc(it.key)}" data-node="${esc(it.key)}" aria-label="${esc(it.id + ", " + it.s + ". " + stageDef[it.stage].name + (deps.length ? ". Waits on " + deps.join(", ") : "") + ".")}">
+          <span class="nh">${svg(it.stage)}${esc(it.id)}<em>${esc(it.stage === "progress" ? "in progress" : it.stage === "held" ? "held" : "")}</em></span><span class="nt">${esc(it.s)}</span>${deps.length ? `<span class="na">after ${esc(deps.join(", "))}</span>` : ""}</button>`;
+      }).join("")}</div>`).join("")}</div></div></div>`;
+  }).join("");
+  GRAPHS.forEach(g => { drawEdges(g); new ResizeObserver(() => drawEdges(g)).observe($("#" + g.id)); });
+}
+function drawEdges(g) {
+  const root = $("#" + g.id), s = $("svg.edges", root);
+  if (getComputedStyle(s).display === "none") return;
+  const r0 = root.getBoundingClientRect(), rect = {};
+  root.querySelectorAll("[data-node],[data-via]").forEach(n => { const r = n.getBoundingClientRect(); rect[n.dataset.node || n.dataset.via] = { l: r.left - r0.left, r: r.right - r0.left, y: r.top - r0.top + r.height / 2 }; });
+  let paths = "";
+  g.edges.forEach(e => {
+    const stops = [e.from, ...e.via, e.to].map(k => rect[k]);
+    let d = `M${stops[0].r} ${stops[0].y}`;
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1], b = stops[i], x1 = a.r, x2 = b.l - (i === stops.length - 1 ? 2 : 0), dx = (x2 - x1) / 2;
+      d += `C${x1 + dx} ${a.y} ${x2 - dx} ${b.y} ${x2} ${b.y}`;
+      if (i < stops.length - 1) d += `L${b.r} ${b.y}`;
+    }
+    paths += `<path data-from="${e.from}" data-to="${e.to}" d="${d}" marker-end="url(#${g.id}-a)"/>`;
+  });
+  s.querySelectorAll("path[data-from]").forEach(p => p.remove());
+  s.insertAdjacentHTML("beforeend", paths);
+}
+function related(k, set) {
+  const out = new Set([k]);
+  const up = x => (byKey[x].waits || []).forEach(d => { if (set.has(d) && !out.has(d)) { out.add(d); up(d); } });
+  const down = x => neededBy[x].forEach(d => { if (set.has(d) && !out.has(d)) { out.add(d); down(d); } });
+  up(k); const ups = new Set(out); down(k);
+  return { all: out, ups };
+}
+function hilite(node, on) {
+  const root = node.closest(".graph"), g = GRAPHS.find(x => x.id === root.id), k = node.dataset.node;
+  const { all, ups } = related(k, g.set), downs = new Set([...all].filter(x => !ups.has(x) || x === k));
+  root.querySelectorAll("[data-node]").forEach(n => { n.classList.toggle("dim", on && !all.has(n.dataset.node)); n.classList.toggle("hot", on && n.dataset.node === k); });
+  root.querySelectorAll("path[data-from]").forEach(p => {
+    const f = p.dataset.from, t = p.dataset.to;
+    const hot = on && ((ups.has(f) && ups.has(t)) || (downs.has(f) && downs.has(t)));
+    p.classList.toggle("hot", hot); p.classList.toggle("dim", on && !hot);
+  });
+}
+renderGraphs();
+["mouseover", "focusin"].forEach(ev => $("#graphs").addEventListener(ev, e => { const n = e.target.closest("[data-node]"); if (n) hilite(n, true); }));
+["mouseout", "focusout"].forEach(ev => $("#graphs").addEventListener(ev, e => { const n = e.target.closest("[data-node]"); if (n) hilite(n, false); }));
+
+/* ------------------------------ People ------------------------------ */
+(function renderPeople() {
+  const groups = D.people.map(p => ({ p, list: D.calls.filter(c => c.who.includes(p.id)) })).filter(g => g.list.length);
+  groups.sort((a, b) => b.list.filter(c => c.critical).length - a.list.filter(c => c.critical).length || b.list.length - a.list.length);
+  const max = Math.max(...groups.map(g => g.list.length));
+  $("#people-list").innerHTML = groups.map(g => {
+    const crit = g.list.filter(c => c.critical).length, other = g.list.length - crit;
+    g.list.sort((a, b) => (b.critical ? 1 : 0) - (a.critical ? 1 : 0));
+    return `<div class="person"><h3>${esc(g.p.name)} <span class="num">${crit ? crit + " on the path to go-live" : ""}${crit && other ? ", " : ""}${other ? other + " other" : ""}</span></h3>
+      <div class="pbar" aria-hidden="true" style="width:${100 * g.list.length / max}%">${crit ? `<i class="c" style="flex:${crit}"></i>` : ""}${other ? `<i class="o" style="flex:${other}"></i>` : ""}</div>
+      <ul>${g.list.map(c => `<li>${esc(c.what)}${c.critical ? ` <span class="tag">go-live path</span>` : ""}${c.who.length > 1 ? `<small>With ${esc(names(c.who.filter(w => w !== g.p.id)))}</small>` : ""}<small>Blocks: ${esc(c.blocks)}</small></li>`).join("")}</ul></div>`;
+  }).join("");
+})();
+
+/* ------------------------------ Later ------------------------------ */
+(function renderLater() {
+  const l = items.filter(it => it.later);
+  const col = (title, sub, list) => `<div><h3>${esc(title)}</h3><p class="sub">${esc(sub)}</p><ul>${list.map(it => `<li><button type="button" class="row" data-item="${esc(it.key)}">${stageBadge(it.stage)}<span class="rt">${esc(it.t)}</span>${it.waitsText ? `<span class="rr">Waits on: ${esc(it.waitsText)}</span>` : ""}</button></li>`).join("")}</ul></div>`;
+  $("#later-list").innerHTML =
+    col("Later P2 waves", "Themes that need no input, plus what is held or not decided. Most of the tools and ingestion themes are already in wave 3.", l.filter(it => it.later !== "P3" && it.later !== "P2, waits on people")) +
+    col("P2 themes that wait on people", "Each with its input.", l.filter(it => it.later === "P2, waits on people")) +
+    col("P3: scale and refine", "Driven by measurements.", l.filter(it => it.later === "P3"));
+})();
+
+/* ------------------------------ About ------------------------------ */
+(function renderAbout() {
+  const m = D.meta;
+  $("#about-body").innerHTML = `
+    <div><h3>What it was made from</h3>
+      <p>Generated on ${esc(m.generated)} from <code>${esc(m.branch)}</code> at commit <code>${esc(m.commit)}</code>.</p>
+      <ul style="margin-top:8px">${m.sources.map(s => `<li><code>${esc(s)}</code></li>`).join("")}</ul>
+      <h3 style="margin-top:18px">Not on main yet, and shown anyway</h3>
+      <ul>${m.extra.map(x => `<li>${esc(x.what)}: pull request ${issue(x.pr)} <span class="muted">(${esc(x.ref)})</span></li>`).join("")}</ul>
+      <h3 style="margin-top:18px">How each stage is decided</h3>
+      <dl>
+        <dt>Released</dt><dd>The roadmap's Done table names it under a version, or its queue item is in that release's archive file.</dd>
+        <dt>Merged, not released</dt><dd>Ticked <code>[x]</code> in a stream queue (ticked items move to the archive at a release), or noted in <code>changes/</code>.</dd>
+        <dt>In progress</dt><dd>A pull request for the item is open, or the item says Taken.</dd>
+        <dt>Queued, can start</dt><dd>Open <code>[ ]</code>, and every item on its Waits on line is ticked.</dd>
+        <dt>Queued, waits on an item</dt><dd>Open, and an item on its Waits on line is not ticked.</dd>
+        <dt>Waits on a person</dt><dd>Its Waits on line, or the roadmap's table, names an input from someone.</dd>
+        <dt>Held</dt><dd>The queue or the roadmap says held.</dd>
+        <dt>Later</dt><dd>A theme of the roadmap's later waves or of P3, with no queue item.</dd>
+      </dl>
+      <p style="margin-top:10px">Counts such as "11 of 36" are counts of queue items, not of effort: items differ a lot in size.</p></div>
+    <div><h3>Where the sources disagree or are unclear</h3><ul>${D.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>`;
+  $("#foot").innerHTML = `Källa roadmap, generated ${esc(m.generated)} at <code>${esc(m.commit)}</code>. The source of truth is <a href="roadmap.md">plans/roadmap.md</a> with the queues in <a href="work/stream-a.md">work/stream-a.md</a> and <a href="work/stream-b.md">work/stream-b.md</a>.`;
+})();
+
+/* ------------------------------ Detail dialog ------------------------------ */
+const dlg = $("#dlg");
+const depBtn = k => { const d = byKey[k]; return d ? `<button type="button" class="dep" data-item="${esc(k)}">${svg(d.stage)}<b>${esc(d.id)}</b><span>${esc(d.s || d.t)}</span><span class="muted">(${esc(stageDef[d.stage].name.toLowerCase())})</span></button>` : esc(k); };
+function showItem(k) {
+  const it = byKey[k]; if (!it) return;
+  const rows = [];
+  const add = (dt, dd) => dd && rows.push(`<dt>${dt}</dt><dd>${dd}</dd>`);
+  add("Stage", stageBadge(it.stage) + `<div class="muted" style="font-size:.86rem">${esc(stageDef[it.stage].hint)}</div>`);
+  add("Released in", it.v && `<button type="button" class="linkbtn num" data-rel="${esc(it.v)}">v${esc(it.v)}</button>`);
+  add("Code released in", it.codeIn && "v" + esc(it.codeIn));
+  add("Area", esc(areaDef[it.area].name));
+  add("Built by", it.stream && esc(streamDef[it.stream].name + " (" + streamDef[it.stream].sub + ")"));
+  add("Wave", it.wave && esc(waveDef[it.wave].name + ": " + waveDef[it.wave].title + (waveDef[it.wave].by ? ". " + waveDef[it.wave].by : "")));
+  add("Phase", it.later && esc(it.later));
+  add("Queue items", it.ref && esc(it.ref));
+  add("Pull requests and issues", it.pr && it.pr.map(issue).join(", "));
+  add("Open pull request", it.openPr && issue(it.openPr));
+  add("Waits on", it.waits && it.waits.length && `<div class="deps">${it.waits.map(depBtn).join("")}</div>`);
+  add(it.waits && it.waits.length ? "As the queue says" : "Waits on", it.waitsText && esc(it.waitsText));
+  add("Waits on (who)", it.people && it.people.length && esc(it.people.map(p => personDef[p].name).join("; ")));
+  add("Needed by", neededBy[k].length && `<div class="deps">${neededBy[k].map(depBtn).join("")}</div>`);
+  add("Design", it.design && esc(it.design));
+  add("Note", it.note && esc(it.note));
+  add("Queue entry", it.pending && `In pull request ${issue(it.pending)}, not on main yet.`);
+  $("#dlg-body").innerHTML = `<div class="dlg-top"><div>${it.id ? `<div class="did num">${esc(it.id)}</div>` : ""}<h2 id="dlg-h">${esc(it.t)}</h2></div><button type="button" class="x" data-close>Close</button></div><dl>${rows.join("")}</dl><p class="src">Source: <code>${esc(it.src)}</code></p>`;
+  openDlg(it.id ? "item-" + it.id : null);
+}
+function showRelease(v) {
+  const r = D.releases.find(x => x.v === v); if (!r) return;
+  const list = items.filter(it => it.v === v);
+  $("#dlg-body").innerHTML = `<div class="dlg-top"><div><div class="did num">${esc(r.date)}</div><h2 id="dlg-h">v${esc(r.v)}: ${esc(r.name)}</h2></div><button type="button" class="x" data-close>Close</button></div>
+    <dl><dt>The roadmap says</dt><dd>${esc(r.text)}</dd><dt>On this page</dt><dd><div class="deps">${list.map(it => `<button type="button" class="dep" data-item="${esc(it.key)}">${svg(it.stage)}${it.id ? `<b>${esc(it.id)}</b>` : ""}<span${it.id ? "" : ' style="text-decoration:underline;color:var(--accent)"'}>${esc(it.t)}</span></button>`).join("") || "No separate feature rows."}</div></dd></dl>
+    <p class="src">Source: <code>plans/roadmap.md</code>, Done; <code>CHANGELOG.md</code>; <code>plans/archive/work/</code></p>`;
+  openDlg("release-" + v);
+}
+function openDlg(hash) {
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+  if (hash) history.replaceState(null, "", "#" + hash);
+  $("[data-close]", dlg).focus();
+}
+dlg.addEventListener("close", () => { if (/^#(item|release)-/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); });
+dlg.addEventListener("click", e => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-item]"); if (a) { showItem(a.dataset.item); return; }
+  const r = e.target.closest("[data-rel]"); if (r) showRelease(r.dataset.rel);
+});
+function fromHash() {
+  const m = /^#(item|release)-(.+)$/.exec(decodeURIComponent(location.hash));
+  if (m) m[1] === "item" ? showItem(m[2]) : showRelease(m[2]);
+}
+addEventListener("hashchange", fromHash); fromHash();
+
+/* ------------------------------ Tooltip ------------------------------ */
+const tip = $("#tip");
+function showTip(el) {
+  tip.textContent = el.dataset.tip; tip.hidden = false;
+  const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  let x = r.left + r.width / 2 - t.width / 2, y = r.top - t.height - 8;
+  x = Math.max(6, Math.min(x, innerWidth - t.width - 6)); if (y < 6) y = r.bottom + 8;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+["mouseover", "focusin"].forEach(ev => document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest("[data-tip]"); if (el) showTip(el); }));
+["mouseout", "focusout"].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest("[data-tip]")) tip.hidden = true; }));
+addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+addEventListener("keydown", e => { if (e.key === "Escape") tip.hidden = true; });
+
+/* ------------------------------ Theme and nav ------------------------------ */
+(function theme() {
+  const root = document.documentElement, btn = $("#theme"), mq = matchMedia("(prefers-color-scheme: dark)");
+  let saved = null; try { saved = localStorage.getItem("kalla-roadmap-theme"); } catch (e) { /* storage may be blocked */ }
+  if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+  const current = () => root.dataset.theme || (mq.matches ? "dark" : "light");
+  const label = () => { const next = current() === "dark" ? "Light" : "Dark"; btn.textContent = next; btn.setAttribute("aria-label", "Switch to the " + next.toLowerCase() + " theme"); };
+  btn.addEventListener("click", () => { root.dataset.theme = current() === "dark" ? "light" : "dark"; try { localStorage.setItem("kalla-roadmap-theme", root.dataset.theme); } catch (e) { /* ignore */ } label(); });
+  mq.addEventListener("change", label); label();
+})();
+(function spy() {
+  const links = [...document.querySelectorAll("#nav a")], secs = links.map(a => $(a.getAttribute("href")));
+  let cur = -1;
+  const set = () => {
+    let i = 0; secs.forEach((s, n) => { if (s.getBoundingClientRect().top <= 120) i = n; });
+    links.forEach((a, n) => { if (n === i) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+    const nav = links[i].closest("nav"); if (cur !== i) { cur = i; nav.scrollLeft = links[i].offsetLeft - nav.offsetLeft - 16; }
+  };
+  addEventListener("scroll", set, { passive: true }); set();
+})();
+</script>
+</body>
+</html>

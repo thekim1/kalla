@@ -5,6 +5,8 @@ Where Källa stands and what comes next: **the one place for the plan ahead.** T
 [`work/`](work/), and `HANDOVER.md` links here instead of restating it. The main session updates this page when a step
 lands or an input arrives.
 
+A visual version exists in [`roadmap.html`](roadmap.html) (open it in a browser); this Markdown file remains the source of truth.
+
 ## Done
 
 | Release | Result |
