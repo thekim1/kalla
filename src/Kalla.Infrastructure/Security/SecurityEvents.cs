@@ -134,6 +134,14 @@ public static partial class SecurityEvents
         EventName = "rag.tool.upstream_refused")]
     public static partial void ToolUpstreamRefused(ILogger logger, Guid toolServerId, string reason, int? status, int count);
 
+    /// <summary>
+    /// 5014 (tools design §3.8, §9.3; admin design §18.5): reserved tags were neutralised in untrusted text before a model read it
+    /// (<c>SourceKind</c> such as <c>tool_result</c>; <c>ResourceId</c> the caller's id of what carried it). Never the text.
+    /// </summary>
+    [LoggerMessage(5014, LogLevel.Information, "Reserved tags neutralised in {SourceKind} {ResourceId}, x{Count}",
+        EventName = "rag.content.tag_neutralised")]
+    public static partial void TagNeutralised(ILogger logger, string sourceKind, string resourceId, int count);
+
     [LoggerMessage(5004, LogLevel.Warning,
         "Security-relevant decisions refused: config not confirmed since {LastConfirmedAt} (cached version {CachedVersion}) on {Service}, x{Count}",
         EventName = "rag.config.stale_refused")]
