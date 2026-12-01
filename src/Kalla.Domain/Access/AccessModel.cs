@@ -27,6 +27,9 @@ public sealed record ClientEntry(Guid Id, string Name, string Kind, string Ceili
 {
     /// <summary><c>Clients.ToolPolicy</c> (tools design §5.1 layer 4): <c>none</c> unless set, so a client calls no server tool by default.</summary>
     public string ToolPolicy { get; init; } = Tools.ClientToolPolicies.None;
+
+    /// <summary><c>Clients.OAuthClientId</c>: the <c>azp</c>/<c>client_id</c>/<c>appid</c> of the client's tokens (identity §7.1 step 3).</summary>
+    public string? OAuthClientId { get; init; }
 }
 
 /// <summary>
