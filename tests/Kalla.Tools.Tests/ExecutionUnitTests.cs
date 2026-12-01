@@ -260,11 +260,14 @@ public sealed class ToolArgumentValidatorTests
     [Fact]
     public void A_catastrophic_pattern_times_out_at_50_ms_and_is_invalid()
     {
+        // The timeout itself is ToolArgumentValidator.RegexTimeout; the B-84 spike measured that it applies per call
+        // (tests/spikes/mcp-sdk). Here: the timed-out match makes the arguments invalid, quickly (a loose bound for CI load).
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var verdict = Validate($$"""{"fee_type":"bygglov","code":"{{new string('a', 40)}}!"}""");
 
         verdict.Code.ShouldBe("pattern_timeout");
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromMilliseconds(190));
+        ToolArgumentValidator.RegexTimeout.ShouldBe(TimeSpan.FromMilliseconds(50));
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

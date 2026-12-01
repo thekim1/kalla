@@ -12,7 +12,7 @@ namespace Kalla.Tools.Tests;
 /// </summary>
 public sealed class HubExecutionTests
 {
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_call_returns_the_wrapped_result_and_writes_one_audit_row_with_the_keyed_argument_hash()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -46,7 +46,7 @@ public sealed class HubExecutionTests
         row.ArgumentsHmac!.Length.ShouldBe(32);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_slow_server_is_a_timeout_after_the_servers_TimeoutMs()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -64,7 +64,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Timeout);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task The_run_deadline_bounds_the_call_too()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -81,7 +81,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem();
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_huge_response_is_too_large_with_5015_and_nothing_of_it_reaches_the_model()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -98,7 +98,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.TooLarge);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task An_isError_result_is_tool_error_with_the_servers_text_labelled()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -114,7 +114,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.ToolError);
     }
 
-    [Theory]
+    [Theory(Timeout = 60_000)]
     [InlineData(FakeMcpMode.Image, "[bild utelämnad]")]
     [InlineData(FakeMcpMode.Audio, "[ljud utelämnat]")]
     [InlineData(FakeMcpMode.ResourceLink, "[länk: taxa.pdf https://example.invalid/taxa.pdf]")]
@@ -132,7 +132,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem();
     }
 
-    [Theory]
+    [Theory(Timeout = 60_000)]
     [InlineData(FakeMcpMode.Unauthorized, "unauthorized")]
     [InlineData(FakeMcpMode.Forbidden, "forbidden")]
     public async Task A_401_or_403_is_auth_failed_with_5013(FakeMcpMode mode, string reason)
@@ -150,7 +150,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.AuthFailed);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_token_failure_is_auth_failed_and_sends_nothing()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -165,7 +165,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.AuthFailed);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task An_invalid_json_rpc_answer_is_protocol_error_with_5015()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -181,7 +181,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.ProtocolError);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_write_tool_is_refused_before_anything_is_sent()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -200,7 +200,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Denied);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_definition_other_than_the_pinned_one_is_denied_as_drifted()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -213,7 +213,7 @@ public sealed class HubExecutionTests
         server.Calls.ShouldBe(0);
     }
 
-    [Theory]
+    [Theory(Timeout = 60_000)]
     [InlineData("client", "client_tool_policy")]
     [InlineData("level", "tool_clearance")]
     [InlineData("grant", "tool_grant_missing")]
@@ -245,7 +245,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Denied);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Repeated_denials_are_one_5002_a_minute_with_the_count()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -264,7 +264,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).Count.ShouldBe(4);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Invalid_arguments_are_refused_with_the_validation_message_and_counted()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -287,7 +287,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).Count.ShouldBe(4);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task The_tools_per_minute_limit_is_rate_limited()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -307,7 +307,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).Count.ShouldBe(3);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task The_per_user_limit_of_a_tool_counts_each_subject_alone()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -326,7 +326,7 @@ public sealed class HubExecutionTests
         (await harness.CallAsync(harness.Request())).Outcome.ShouldBe(ToolCallOutcomes.Ok);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_client_in_steady_use_whose_server_changes_a_definition_stops_calling_it_within_the_verify_interval()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -357,7 +357,7 @@ public sealed class HubExecutionTests
             [ToolCallOutcomes.Ok, ToolCallOutcomes.Ok, ToolCallOutcomes.Denied, ToolCallOutcomes.Denied]);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Five_timeouts_open_the_circuit_and_the_next_call_is_unavailable_without_a_request()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -380,7 +380,7 @@ public sealed class HubExecutionTests
         (await harness.AuditedAsync()).Count.ShouldBe(ServerBulkhead.FailuresToOpen + 1);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task A_result_level_above_the_run_is_level_refused_with_5015()
     {
         await using var server = await FakeMcpServer.StartAsync();
@@ -413,7 +413,7 @@ public sealed class HubExecutionTests
         server.Calls.ShouldBe(0);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Reserved_tags_in_a_result_are_neutralised_with_5014()
     {
         await using var server = await FakeMcpServer.StartAsync();

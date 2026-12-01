@@ -115,14 +115,21 @@ internal sealed class CallHarness : IAsyncDisposable
     /// <summary>Runs the audit writer until every queued row is written, and returns the rows.</summary>
     public async Task<IReadOnlyList<ToolCallEvent>> AuditedAsync()
     {
-        await Audit.StartAsync(TestContext.Current.CancellationToken);
-        await Audit.FlushAsync(TestContext.Current.CancellationToken);
+        // Bounded: a writer that never drains fails the test instead of hanging it.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        await Audit.StartAsync(timeout.Token);
+        await Audit.FlushAsync(timeout.Token);
         return [.. AuditRows.Rows];
     }
 
     public async ValueTask DisposeAsync()
     {
-        await Audit.StopAsync(CancellationToken.None);
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+        {
+            await Audit.StopAsync(timeout.Token);
+        }
+
         Audit.Dispose();
         await Hub.DisposeAsync();
         await _services.DisposeAsync();

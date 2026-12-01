@@ -116,7 +116,12 @@ public sealed partial class ToolCallAuditWriter : BackgroundService
     /// <summary>Waits until every queued row is written or dropped (tests, shutdown).</summary>
     public async Task FlushAsync(CancellationToken cancellationToken)
     {
-        while (_channel.Reader.Count > 0 || Volatile.Read(ref _inFlight) > 0)
+        if (ExecuteTask is null)
+        {
+            throw new InvalidOperationException("The audit writer is not running, so nothing drains its queue.");
+        }
+
+        while ((_channel.Reader.Count > 0 || Volatile.Read(ref _inFlight) > 0) && !ExecuteTask.IsCompleted)
         {
             await Task.Delay(10, cancellationToken);
         }
