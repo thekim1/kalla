@@ -238,6 +238,13 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   `tests/e2e/node_modules/playwright` with `ignoreHTTPSErrors: true`, reads `Parameters:dev-user-password` from the
   AppHost user secrets itself (never on a command line) and writes screenshots. It found a usability gap that 400
   unit tests didn't. The Playwright MCP browser rejects the dev certificate.
+- **Docker Desktop may not be running** (2026-12-01): `docker` then says it "could not be found in this WSL 2
+  distro". Start it from WSL (`cmd.exe /c start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"`) and wait
+  for `docker info`. An agent that reports "the database tests have not run" may only have met this.
+- **Nine sign-ins in a row trip the admin API's rate limit:** a script that signs in per viewport then gets 429s
+  (a page without its title, an empty list). Sign in once and resize, or wait a minute between runs.
+- **A route that does not exist yet can be answered by the script** (`page.route(...).fulfill`) to look at a panel
+  before its backend is built; nothing is stubbed in the repository. Say in the report which runs were scripted.
 - **Sign-in in a script:** click `locator('a,button').filter({ hasText: 'Sign in' }).last()` and wait for the
   Keycloak URL together with the click.
 - **A `cd` into another worktree can move the session there for good:** use absolute paths and `git -C <path>`.
