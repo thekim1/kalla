@@ -54,6 +54,7 @@ internal static class IngestionConfigModel
             e.Property(x => x.EvaluationJudgeModel).HasMaxLength(200);
             e.Property(x => x.Retrieval).HasColumnType("jsonb");
             e.Property(x => x.Chat).HasColumnType("jsonb");
+            e.Property(x => x.AdminAssistant).HasColumnType("jsonb");
             ChangeStamps(e);
         });
 

@@ -8,7 +8,7 @@ describe('Settings page sections (admin design §5.10)', () => {
       [SETTINGS_PAGE.groups.answers, ['chat', 'prompt-texts', 'retrieval', 'assistant-templates']],
       [SETTINGS_PAGE.groups.content, ['crawl', 'site-profiles', 'worker', 'evaluation']],
       [SETTINGS_PAGE.groups.protection, ['data-protection', 'pii', 'retention', 'deletion-guard']],
-      [SETTINGS_PAGE.groups.platform, ['network', 'identity']],
+      [SETTINGS_PAGE.groups.platform, ['network', 'identity', 'admin-assistant']],
     ])
     expect(SETTINGS_PAGE.groups.answers).toBe('Answers')
   })

@@ -15,44 +15,12 @@ public static class RunEndpoints
     {
         ArgumentNullException.ThrowIfNull(api);
 
-        api.MapGet("/sources/{id:guid}/runs", async (Guid id, Guid? after, int? limit, AdminContext admin, CancellationToken ct) =>
-            {
-                _ = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-                var take = Keyset.Take(limit);
-                // Newest first by start, then id; the keyset continues after the last run seen.
-                var query = admin.Db.Runs.AsNoTracking().Where(r => r.SourceId == id);
-                if (after is { } last)
-                {
-                    var start = await admin.Db.Runs.AsNoTracking().Where(r => r.Id == last && r.SourceId == id).Select(r => (DateTimeOffset?)r.StartedAt)
-                        .SingleOrDefaultAsync(ct) ?? throw AdminFaults.Field("after", AdminErrorCodes.InvalidValue);
-                    query = query.Where(r => r.StartedAt < start || (r.StartedAt == start && r.Id.CompareTo(last) < 0));
-                }
-
-                var page = await query.OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id).Take(take + 1)
-                    .Select(r => new { Summary = RunSummary.Of(r), r.Classification }).ToListAsync(ct);
-                var rows = new List<RunSummary>(page.Count);
-                foreach (var run in page)
-                {
-                    // A running run's counters are derived on read (#803); a finished run keeps the finalizer's.
-                    rows.Add(await RunLive.WithProgressAsync(admin, run.Summary, run.Classification, id, ct));
-                }
-
-                return KeysetPage.From(rows, take, r => r.Id);
-            })
+        api.MapGet("/sources/{id:guid}/runs", (Guid id, Guid? after, int? limit, AdminContext admin, CancellationToken ct) => ListAsync(admin, id, after, limit, ct))
             .RequireAuthorization(AdminPolicies.Read).WithTags("Runs").WithName("ListRuns").WithSummary("A source's runs, newest first (keyset)");
 
         var runs = api.MapGroup("/runs").WithTags("Runs");
 
-        runs.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
-            {
-                var run = await ScopedRunAsync(admin, id, ct);
-                var dto = RunDto.Of(run);
-                return dto with
-                {
-                    Run = await RunLive.WithProgressAsync(admin, dto.Run, run.Classification, run.SourceId, ct),
-                    CanContinue = await RunContinuation.CanContinueAsync(admin, run, ct),
-                };
-            })
+        runs.MapGet("/{id:guid}", (Guid id, AdminContext admin, CancellationToken ct) => ReadAsync(admin, id, ct))
             .RequireAuthorization(AdminPolicies.Read).WithName("GetRun").WithSummary("A run with its crawl report");
 
         runs.MapPost("/{id:guid}/continue", (Guid id, AdminContext admin, CancellationToken ct) => RunContinuation.ContinueAsync(id, admin, ct))
@@ -159,6 +127,53 @@ public static class RunEndpoints
             .RequireAuthorization(AdminPolicies.Manage).WithName("RejectDeletions").WithSummary("Keep the proposed documents, held (V28; command reject-deletion)");
 
         return api;
+    }
+
+    /// <summary>
+    /// The caller's source <paramref name="sourceId"/>'s runs newest first by start, then id, at most <paramref name="limit"/>
+    /// (<see cref="Keyset.Take"/>) after the run <paramref name="after"/>; 404 outside the caller's departments, 400 for a cursor
+    /// that is not one of the source's runs. The query of <c>GET /api/sources/{id}/runs</c> and of the admin assistant's
+    /// <c>list_runs</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<KeysetPage<RunSummary, Guid?>> ListAsync(AdminContext admin, Guid sourceId, Guid? after, int? limit, CancellationToken ct)
+    {
+        _ = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == sourceId, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        var take = Keyset.Take(limit);
+        // Newest first by start, then id; the keyset continues after the last run seen.
+        var query = admin.Db.Runs.AsNoTracking().Where(r => r.SourceId == sourceId);
+        if (after is { } last)
+        {
+            var start = await admin.Db.Runs.AsNoTracking().Where(r => r.Id == last && r.SourceId == sourceId).Select(r => (DateTimeOffset?)r.StartedAt)
+                .SingleOrDefaultAsync(ct) ?? throw AdminFaults.Field("after", AdminErrorCodes.InvalidValue);
+            query = query.Where(r => r.StartedAt < start || (r.StartedAt == start && r.Id.CompareTo(last) < 0));
+        }
+
+        var page = await query.OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id).Take(take + 1)
+            .Select(r => new { Summary = RunSummary.Of(r), r.Classification }).ToListAsync(ct);
+        var rows = new List<RunSummary>(page.Count);
+        foreach (var run in page)
+        {
+            // A running run's counters are derived on read (#803); a finished run keeps the finalizer's.
+            rows.Add(await RunLive.WithProgressAsync(admin, run.Summary, run.Classification, sourceId, ct));
+        }
+
+        return KeysetPage.From(rows, take, r => r.Id);
+    }
+
+    /// <summary>
+    /// One run of the caller's sources with its report, its live counters while it runs and whether it can be continued; 404
+    /// outside the caller's departments. The query of <c>GET /api/runs/{id}</c> and of the admin assistant's <c>get_run</c>
+    /// (admin design §18.3).
+    /// </summary>
+    internal static async Task<RunDto> ReadAsync(AdminContext admin, Guid id, CancellationToken ct)
+    {
+        var run = await ScopedRunAsync(admin, id, ct);
+        var dto = RunDto.Of(run);
+        return dto with
+        {
+            Run = await RunLive.WithProgressAsync(admin, dto.Run, run.Classification, run.SourceId, ct),
+            CanContinue = await RunContinuation.CanContinueAsync(admin, run, ct),
+        };
     }
 
     /// <summary>

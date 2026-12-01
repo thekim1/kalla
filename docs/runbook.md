@@ -197,6 +197,9 @@ usually matter:
      *Query embedding* with nothing beside them in Källa.
    - The admin's own calls outside the test panel: the retrieval test (on the knowledge base's key), and the embedding
      canary, embedding profile test and status checks (on kalla-admin's credential key).
+   - The admin assistant's calls (steps `admin-assistant-1`, `admin-assistant-2`, …), on kalla-admin's credential key
+     or the key assigned to it (*The admin assistant*, below). They belong to no assistant, so no Källa table counts
+     them.
 5. **The test panel.** Its calls run as the assistant's key and are counted under the client `admin-console`, so they
    show as *Test panel*, apart from real use. kalla-migrate creates that client (type `internal`, managed by the deployment)
    on every run; without it (kalla-migrate has not run) nothing is written and kalla-admin logs it:
@@ -234,6 +237,7 @@ Every call carries `x-fors-step` (the step names above) and `x-fors-run-id`, whi
 | an ingestion run's calls | the run's id (the address of its run page, `/runs/<id>`) |
 | an evaluation run's calls | the evaluation run's id |
 | set generation and preview | the job's id |
+| an admin assistant question's calls | the question's turn id (and `x-fors-session` the conversation's id) |
 
 - **Per step:** the Cost card's **Gateway** column is the gateway's sum per `x-fors-step` for the key and period; set it
   beside Källa's row of the same step.
@@ -832,6 +836,57 @@ badge (the gateway still refuses the calls).
 | `not_found` (404) | The key is not one of the integration *Kalla*'s keys | It was moved out of the integration in the gateway; the next organisation sync drops it from the mirror |
 | `unavailable` (no status) | No answer: wrong URL, DNS, the host firewall (`llm` reaches the address only with `--allow llm=HOST:PORT` in a drop-in of `rag-firewall.service`, *Host firewall*), a network firewall, a certificate kalla-admin does not trust, or a timeout | Check the gateway's `FORS_INTEGRATION_API_URL`, the firewall's `--allow` and `sudo systemctl start rag-firewall.service`, and `KALLA_TRUST_DIR` for the Admin API's CA |
 | `failed` | Any other answer (a `5xx`, a `400`) | kalla-admin's log has the status; ask the gateway team |
+
+## The admin assistant
+
+The admin UI's chat assistant ([how it fits together](how-it-works.md), *The admin assistant*) runs in kalla-admin. It
+is off until a platform admin sets its model and ceiling ([production setup](production-setup.md), *Admin
+assistant*). Each question is one **turn**: a few model steps through the gateway, with the person's read tools in
+between, ending in an answer or an error. A person may ask 15 questions a minute (more answer `429`), and one at a
+time per conversation (a second one answers `409 turn_in_progress`).
+
+**Its cost** is the gateway's alone. The calls run as kalla-admin's credential key, or as the key assigned under
+*Settings → Admin assistant*, and are charged there; the gateway's usage for that key shows them per step
+(`admin-assistant-1`, `admin-assistant-2`, …). Källa's *Costs* page and the *Cost* cards never include them, as they
+belong to no assistant. Each answer's caption shows its tokens and cost, and the metrics below add them up.
+
+**Metrics** (kalla-admin; a message, an argument or a result is never in a metric, a log or a trace):
+
+| Metric | Kind | Tags | Counts |
+|---|---|---|---|
+| `rag.admin.assistant.turns` | counter | `outcome` | every question that started, by how it ended (below) |
+| `rag.admin.assistant.tool_calls` | counter | `tool`, `outcome` | every tool call the model asked for: `tool` the tool's name (`unknown` for a name that is no tool), `outcome` below |
+| `rag.admin.assistant.step.duration` | histogram (s) | `kind` | each model step, from the request to the end of its stream: `tool` for a step that may call tools, `final` for the step after a limit, which may not |
+| `rag.admin.assistant.tokens` | counter | `kind` | input and output tokens (`input`, `output`) |
+| `rag.admin.assistant.cost_usd` | counter (USD) | – | the gateway's cost of each step, or the estimate from the model list's prices when the gateway sent none; a step with neither adds nothing |
+
+A trace has one span per turn (`admin_assistant.turn`) with a child per step (`admin_assistant.step`) and per tool
+call (`admin_assistant.tool`).
+
+**Turn outcomes**, with the text the person sees when there is no answer:
+
+| `outcome` | Means | What to look at |
+|---|---|---|
+| `answered` | The model answered within the limits | – |
+| `limited` | A limit per question was reached (tool calls, time, or estimated cost, which counts the next two steps ahead), and a final step without tools answered with what the lookups had found | A few are normal on long questions. Many: compare `tool_calls` per turn with *Tool calls*, `step.duration` with *Time until the answer starts* (a step is counted at 8 seconds ahead), and `cost_usd` per turn with *Estimated model cost*; raise the limit up to its cap or choose a cheaper model. **Every** turn `limited`, with no tool calls at all: the model has no input or output price in the model list (*Models*), and an unknown price fails closed (or *Estimated model cost* is 0) |
+| `cancelled` | The browser closed the connection mid-turn: *Stop*, a reload or a lost connection | – |
+| `gateway_unavailable` | *The AI gateway could not be reached. Try again in a moment.* The gateway refused the step, could not be reached or broke off the answer, or kalla-admin has no credential key | kalla-admin's log: "Admin assistant step … refused by the gateway: <code>" or "… broke off (<type>)". Then as any gateway failure: *Gateway keys, budgets and the read-back* above, *Where to look first* below (`gateway_key_missing`, a `401`) |
+| `budget_exceeded` | *The AI gateway's budget for the assistant is used up. Try again later.* The gateway answered `402`: a budget of the key the calls run on (its own, its team's or its department's) is used up | The budget in the gateway, of kalla-admin's credential key's owner team or of the assigned key. Budgets are never set in Källa. A key of its own for the assistant keeps it from using up the platform team's budget |
+| `residency_not_met` | *This chat touched sensitive content, which needs an on-prem model. None is available.* The conversation runs at `OnPrem` and the model has no on-prem route | Expected for a tightened chat (one that touched a `sensitive` object) until an on-prem model with tool support exists. On every question, even a first one: the ceiling is set to *On-prem*, or kalla-admin's credential key allows no `Eu`, or (at `OnPrem`) kalla-admin has no credential key. Nothing was sent to an EU model |
+| `limit_reached` | *The question needed more work than one answer may use. Ask something narrower, or start a new chat.* Even the final step gave no answer: it wrote nothing, or the conversation no longer fits the model's context | Occasional: a long chat, so *New chat*. Often: check the model's context window in the model list |
+
+**Tool call outcomes:** `ok`; `not_found` (the object does not exist or is outside the person's departments, as the
+page answers 404); `invalid_arguments` (the model's arguments did not fit the tool, or the page's query refused them;
+often means a model weak at tool calling); `denied` (a tool the person may not use, see 6006 below; nothing ran);
+`unavailable` (the tool's query failed: kalla-admin logs "Admin assistant tool … failed (<type>); the model got the
+fixed result"); `limit` (past the *Tool calls* limit, not run); `repeated` (the third identical call, not run).
+
+**Security events** ([security-events.md](security-events.md)):
+
+| Event | Means | What to do |
+|---|---|---|
+| 6006 `rag.admin.access.denied` with `Method` `TOOL` | The model called a tool the person's roles do not allow, or one that does not exist; `Path` is `admin-assistant/tools/<tool>`, or `admin-assistant/tools/(unknown)`. The model is offered only the person's own tools, so this is a model mistake or text that tried to steer it. At most once a minute per person, with the count | Several from one person: see who (`Actor`) and what they asked the assistant to do; the alert for repeated 6006 covers it |
+| 5014 `rag.content.tag_neutralised` with `SourceKind` `tool_result` | Text a tool returned (a crawled title or address, a run's error, instructions another editor wrote) held reserved tags, which were neutralised before the model read it; `ResourceId` is `admin-assistant/<tool>` | Once in a while is harmless. Repeated from one tool: the event names only the tool, so ask the person what they were looking at, and find the text that carries the tags (often a crawled page's title) |
 
 ## Sign-in and the setup wizard
 

@@ -83,6 +83,7 @@ tests/Kalla.Pipelines.Tests/**              a
 tests/Kalla.ContractTests/**                a
 tests/fixtures/**                             a
 benchmarks/**                                 a
+handbook/**                                   a
 docs/security-events.md                       b
 docs/accessibility-statement.md               b
 docs/**                                       a

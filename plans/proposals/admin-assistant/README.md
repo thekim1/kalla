@@ -8,10 +8,10 @@
 > the ceiling has no default and the assistant is off until a platform admin sets the model and the ceiling (AA9; not
 > a default of `Eu`); a read tool leaves its route's trace and no `ToolCallEvents` row; the cost tool is two tools, so
 > phase 1 has twelve; tools take ids, not slugs; `list_runs` is per source, as its route; no keyboard shortcut of its
-> own (Ctrl J is the browser's downloads); the rate limit is a constant, not a deployment value. **Not decided:**
-> writes through the assistant (AA2, phases 2 and 3) and the audit origin column (AA8); Decisions "Tools and MCP" is
-> unchanged. For phase 1 this folder is history: the decision and the designs bind. For phases 2 and 3 it is still a
-> proposal.
+> own (Ctrl J is the browser's downloads); the rate limit is a constant, not a deployment value. **Writes decided
+> 2026-12-02** (user): the assistant proposes and the user confirms, as file 06 describes it, with the audit origin
+> column (AA2, AA8); admin §18.11 to §18.15. The write parts of files 02 to 05 are replaced by 06. This folder is
+> history: the decisions and the designs bind, file 07 included (Decisions "Handbook", admin §19).
 
 Written 2026-12-01 against `main` (`9df59349`, wave 3 in progress) and revised the same day after a review (the
 changes are listed under *What the review changed*).
@@ -55,6 +55,8 @@ assistant's tools are a plain in-process registry ([`02`](02-backend-mcp-archite
 | [`03-admin-mcp-tool-catalog.md`](03-admin-mcp-tool-catalog.md) | The tools: phase 1's eleven, later reads, later writes, and what stays in the UI only |
 | [`04-assistant-ui-design.md`](04-assistant-ui-design.md) | The panel in `admin-ui`: placement, page context, streaming, proposal cards (later), accessibility |
 | [`05-implementation-roadmap.md`](05-implementation-roadmap.md) | Prerequisites, the steps per phase, ownership, tests, threat model |
+| [`06-writes-as-the-signed-in-user.md`](06-writes-as-the-signed-in-user.md) | **Adopted 2026-12-02** (admin §18.11 to §18.15; its status line says where the design left it): writes through the assistant as the signed-in user, written against what is built: the confirmation protocol, the first five write tools, the proposal card, the audit origin, queue items, and what the user decides |
+| [`07-the-handbook-as-a-knowledge-base.md`](07-the-handbook-as-a-knowledge-base.md) | **Adopted 2026-12-02** (admin §19; its status line says where the design left it): the assistant as a knowledge base about the platform: a handbook shipped with the release and ingested by Källa itself, a thirteenth read tool, Help in the admin UI, and how the handbook is written, generated and checked |
 
 The file names keep "mcp" from the first draft; the content no longer proposes MCP for the admin.
 
