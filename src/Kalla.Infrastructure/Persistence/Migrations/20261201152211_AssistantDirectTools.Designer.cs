@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(RagDbContext))]
-    [Migration("20261201144134_AssistantDirectTools")]
+    [Migration("20261201152211_AssistantDirectTools")]
     partial class AssistantDirectTools
     {
         /// <inheritdoc />
@@ -1241,6 +1241,38 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Collections_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
 
                             t.HasCheckConstraint("CK_Collections_SharedWith", "\"SharedWith\" IN ('department', 'selected', 'municipality')");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.CollectionAudience", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GroupValue")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CollectionId");
+
+                    b.ToTable("CollectionAudiences", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_CollectionAudiences_Kind", "\"Kind\" IN ('client', 'department', 'group')");
+
+                            t.HasCheckConstraint("CK_CollectionAudiences_Subject", "(\"SubjectId\" IS NULL) <> (\"GroupValue\" IS NULL) AND (\"Kind\" = 'group') = (\"GroupValue\" IS NOT NULL)");
                         });
                 });
 
@@ -5182,6 +5214,15 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("EmbeddingProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.CollectionAudience", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Collection", null)
+                        .WithMany()
+                        .HasForeignKey("CollectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

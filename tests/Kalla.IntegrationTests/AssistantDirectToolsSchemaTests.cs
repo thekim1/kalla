@@ -16,7 +16,7 @@ namespace Kalla.IntegrationTests;
 [Collection(RagDatabaseGroup.Name)]
 public sealed class AssistantDirectToolsSchemaTests(RagDatabaseFixture container)
 {
-    private const string Before = "20261130191136_ChildDocuments";
+    private const string Before = "20261201131142_CollectionAudiences";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
