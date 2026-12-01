@@ -476,6 +476,9 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         var degraded = Items(tool, "attention").ShouldHaveSingleItem();
         degraded.GetProperty("kind").GetString().ShouldBe(AttentionKinds.RunDegraded);
         degraded.GetProperty("route").GetString().ShouldBe($"/runs/{seed.Run:D}");
+        // For the model: what the kind is about, and the source's own page beside the run's (a route is copied, never built).
+        degraded.GetProperty("meaning").GetString()!.ShouldContain("finished with remarks");
+        degraded.GetProperty("objectRoute").GetString().ShouldBe($"/sources/{degraded.GetProperty("id").GetGuid():D}");
         var health = tool.GetProperty("health");
         Items(health, "departments").Select(d => $"{d.GetProperty("id")} {d.GetProperty("runs")}")
             .ShouldBe(route.GetProperty("health").GetProperty("departments").EnumerateArray().Select(d => $"{d.GetProperty("departmentId")} {d.GetProperty("runs")}"));
