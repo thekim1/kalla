@@ -1,14 +1,14 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`): P2 wave 2, B-64, B-65, B-71, all of #1101's
-Compose host layout (D1 to D8), #1084's release gate and faster CI, and #1106's empty-answer retry. **On `main` since:**
-only the main session's design text (#1133) and this file's previous version. The user's VM was upgraded by `thekim1`
-(#920). Three machines have worked on it: `~/research/rag` (the user's, sessions 49 to 55 and 57),
-`~/git/ume-rag-platform` (the user's WSL machine, session 56, which ran beside session 57 until 2026-11-24) and
-`thekim1`'s (stream b, stream a, the releases, and a coordinating session that writes proposals). Several sessions post
-as `ume-nichlas` at the same hour: look before you write. *Start here* says what does not travel between machines.
-Branch `main`, remote `origin` = https://github.com/thekim1/kalla.
+release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`). **On `main` since:** P2 wave 3 in progress
+(stream b's tools B-84 to B-89, B-93, B-99, B-100, B-103; stream a's worker split A-44), the MCP simplification's
+design text (#1193, #1194) and, from 2026-12-01, the **admin assistant** as P2 wave 4 (#1204: Decisions "Admin
+assistant", admin §18, tools §17, B-108 to B-111, A-57, A-58). Three machines have worked on it: `~/research/rag`
+(the user's), `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s (stream b, stream a, the releases,
+and a coordinating session that writes proposals). Several sessions post as `ume-nichlas` at the same hour: look
+before you write. *Start here* says what does not travel between machines. Branch `main`, remote `origin` =
+https://github.com/thekim1/kalla.
 
 ## What this is
 
@@ -29,7 +29,7 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
    `plans/archive/work/`), results in `results-a.md`, `results-b.md` and `results-main.md`.
 5. The design for the area at hand (map in `plans/README.md`). History is in `plans/archive/` and doesn't bind.
 
-## Start here (session 63)
+## Start here (the session after 2026-12-01)
 
 **What does not travel between machines:**
 - **Claude Code's own memory stays on the machine it was written on.** Everything that binds is in
@@ -69,54 +69,52 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Open when this was written** (2026-11-29, evening): six of `thekim1`'s pull requests, all open (review them while
-they are; `thekim1` merges its own with `--admin`): **#1143** (wave 3 queued: A-44 to A-56, B-84 to B-101), **#1145,
-#1146, #1148** (#511's worker split, steps 1 to 3), **#1144** (the backup items, #1134), **#1142** (the runner host's
-cleanup, #1140); Dependabot's #958. Approved pull requests merge normally again since the ruleset fix (#1122). In order:
+**Open when this was written** (2026-12-01, evening), in order:
 
-1. **Answer #1135's twelve design questions** (comment "Design gaps found while queueing wave 3"; items that wait on
-   an answer say so in #1143). Each goes into the design document named; the ones that are the user's go to the user
-   as four alternatives with a recommendation:
-   - **Tools and MCP:** (1) `kalla-tools`' credential and the hosted server's token check on a **Keycloak** deployment
-     (tools §4.6, §8.1 are written for Entra; blocks B-89's production path and A-56); (2) whether `/mcp` is built
-     against Keycloak now or held until Entra (identity §8; blocks B-95); (3) re-dating M1's open questions to "before
-     `/mcp` is offered to an external client on Entra" (`postponed-decisions.md`); (4) where `kalla-mcp-kommun` and
-     the template live (tools §8.1's own repository vs repo-and-deployment §1, §3 in this repo) and map lines for
-     `templates/**` and `contracts/skill/**`; (5) tools §6.4's stale Data API text (`SupportsTools` comes from the
-     gateway's facts since 0.5.0).
-   - **Ingestion breadth:** (6) e-mail child documents (identity, parent link, deletion, the parser contract,
-     attachment limits, recursion; nothing binding holds it today); (7) archives and macro-enabled Office: refuse,
-     unpack as children, or text only (the user's call); (8) where `RemovalCheck` lives in P2's shared frontier
-     (`CrawlClaims`?); (9) whether SmartReader is still wanted once learning gives every host a profile (to-verify
-     #31); (10) the renderer's per-page burst and cross-run asset cache (A-13) against connectors §8.3; (11) the
-     grouped publish plan in the admin (engine §12.2 vs admin §4.7).
-   - **Register:** (12) Decisions "P2 starts before go-live" doesn't name wave 3.
-2. **Review the open pull requests:**
-   - **#1143**, the wave 3 queue, against the designs (paths against `.github/stream-ownership.txt`, waits-on,
-     done-when). It edits both queues from one branch; the user waived the ownership split for #1135, so a red
-     ownership check for that reason is expected.
-   - **#1145, #1146, #1148**, #511's split (A-44; the plan is on #511): same process, no behaviour change, the
-     dependency direction (Core at the bottom), `egress internal` for the connectors, the test projects.
-   - **#1144**, the backup items, against admin §5.5.1 and #1134 (platform admins only; the stale-status item; the
-     admin's read path to `backup.prom`).
-   - **#1142**, the runner cleanup, against #1140 (age filters so the other runner's job is left alone; the boot-test
-     stacks always taken down).
-3. **#1084's timing:** 0.12.0's tag run took 15.0 min against the 11.3-minute target; it was the first with an empty
-   registry cache. Look at the next tag run's `build` steps; P7 is still to be measured once on a parser pull request.
-4. **#1147 (stream a):** the renderer spike doesn't restore (NU1605, Playwright 1.64.1 against the worker's 1.65.1).
-5. **Fors #143** (`upgrade-to-0.12.sh` reading the deployment): the gateway's.
-6. **The NVDA pass** can run on 0.12.0 (`plans/work/nvda-pass.md`); the user's team.
-7. **Not queued yet, decide and queue:** the chat stage metrics of chat §17 (`rag.chat.stage.duration`,
-   `rag.chat.ttft`, `rag.chat.overhead`) and a filter for files not scanned for malware in the file list.
-8. **B-83's hand-off, stream a's:** `e2e.yml` runs only `pilot` and `accessibility`; the `upload` project by hand.
-9. **A paused upload source** (#1024): `POST /api/upload-batches/{id}/commit` still takes a batch for a paused one.
-10. **#958, the parser's bumps:** `LICENSES.md` regenerated on the branch; try `opencv-python-headless` 5.1.0.95
-    before the FFmpeg exceptions expire on 2026-12-17.
-11. **Docs still open, stream a's:** #993, #995. **Flaky:** #1115, #781.
-12. **#925's steps 2 to 4:** `thekim1`'s session's. **Repository variables** (#905): no answer yet.
+1. **#1205, the visual roadmap** (`plans/roadmap.html`): waits on the user's approval. Its worktree is
+   `~/research/rag-roadmap` (branch `main-session/visual-roadmap`); remove the worktree and the branch once it is
+   merged. The page is a picture of the roadmap and the queues at one commit, with its data in one JSON object at
+   the top of its script: when items land, it goes stale until someone edits that object (nothing generates it).
+2. **#1204 may still show as open on GitHub.** Its squash commit `ae4c4b56` is on `main` (GitHub answered the merge
+   calls with 502s on 2026-12-01 and the pull request's state lagged). If it still says open, check `git log
+   origin/main` for `(#1204)` and say so on the pull request; don't merge it a second time.
+3. **#1203 (stream b), no answer yet:** B-90 and B-92 are asked to keep tool calling in `GatewayChatClient`,
+   `ToolCallStreamParser`, the limit decision and `ResultNormaliser` usable by a second loop (tools §17). B-109, the
+   admin assistant's loop, waits on both. If they were built without the seams, B-109's first commit cuts them. Look
+   at B-90's and B-92's pull requests when they open and check the four points there.
+4. **Wave 4 is picked** (user, 2026-12-01): B-108 and B-110 (the registry and the twelve read tools) wait on nothing
+   and can be taken when a wave 3 item waits; B-109 (the loop, the routes, the settings, the conversation table)
+   waits on B-90 and B-92 and goes on a `main-session/` branch because it adds a table; B-111 is the panel; A-57
+   (the Settings section) and A-58 (the docs) are stream a's. Stream b is on `thekim1`'s machine: if the user wants
+   this machine to build an item, announce it on an issue first.
+5. **Not decided, don't design or queue:** writes through the admin assistant (the proposal's phases 2 and 3,
+   `plans/proposals/admin-assistant/`) and the audit origin column. Decisions "Tools and MCP" is unchanged.
+6. **Review while they are open:** #1192 (B-95, the platform MCP server `/mcp`, `thekim1`'s; its follow-ups are
+   #1190 and #1189) and #1202 (the main session's own: a generated file follows its sources in the ownership map,
+   #1191). Neither was looked at on 2026-12-01.
+7. **Stale text in `plans/roadmap.md`** (found while drawing #1205, not fixed): wave 2's status line still says
+   *unreleased* (it is in `v0.12.0`); *Meanwhile* still calls wave 1 "the code work"; the test-chatbot paragraph says
+   the VM is on `v0.5.0` "today". `plans/archive/work/to-v0.8.0.md` dates `v0.8.0` a day early (2026-11-18; the tag
+   and the changelog say 2026-11-19).
+8. **The dated exceptions expire on 2026-12-17 and 2026-12-18** (*Watch*): the parser's opencv wheel (#958, try
+   `opencv-python-headless` 5.1.0.95) and picomatch in the admin UI's build.
+9. **Carried over from the last handover, not looked at on 2026-12-01** (check each before relying on it): #1084's
+   timing (the next tag run's `build` steps; P7 on a parser pull request); #1147 (the renderer spike doesn't
+   restore); Fors #143; the NVDA pass on 0.12.0 (the user's team); the chat stage metrics of chat §17 and a filter
+   for files not scanned for malware, neither queued; B-83's hand-off (`e2e.yml` runs only `pilot` and
+   `accessibility`); a paused upload source still takes a commit (#1024); the docs issues #993 and #995; #925's
+   steps 2 to 4; the repository variables (#905). New since: #1199 (CI's SDK 10.0.401 runs zero MTP tests), the
+   flaky tests #1200 and #1201.
 
 ### Waiting on the user
 
+- **The DPIA and the admin assistant** (Decisions "Admin assistant"): whether G1 has to name the assistant before a
+  platform admin chooses the `Eu` ceiling, and whether anything it sends must stay on-prem. The user takes it to the
+  data protection officer. What to tell them: it only reads what the signed-in user can already see and changes
+  nothing; it sends staff names and roles, names and settings of assistants and knowledge bases, titles, URLs and
+  error texts from crawled pages, and usage and cost figures to a model through the gateway; no conversation is
+  stored; nothing is sent until a platform admin switches it on. It doesn't block building on FakeGateway. `OnPrem` needs an on-prem model with tool support, which waits on M2's hardware (to-verify #190, #191).
+- **Writes through the admin assistant:** the user's decision, after phase 1 has been used.
 - **The umea.se inventory (A-L1):** the first input of the live block (`plans/roadmap.md`); every live item waits on an
   input, A-L1 first.
 - **The NVDA pass (to-verify row 96):** the user's team runs it on Windows with `plans/work/nvda-pass.md`, rewritten
@@ -125,9 +123,6 @@ cleanup, #1140); Dependabot's #958. Approved pull requests merge normally again 
   full umea.se crawl or accepts the slice is open (`plans/gold-set/README.md`).
 - **The support-chatbot proposal:** F3, F4, F8 built; F10, F7, F6 queued (B-61, B-62, B-66); F1, F2, F5, F9 are the
   user's pick (F2 and F1 best after DoIT's real tickets).
-- **P2's wave 3** (the roadmap's *P2 Broaden*): the user picks when wave 2 is nearly done. Stream a has only the live
-  block and #974, so a theme with stream-a work would use both streams: Tools and MCP (the M1 and V1 re-checks of
-  `postponed-decisions.md` first) or ingestion breadth (#511, the worker split, first).
 - **To-verify row 79:** whether `NerMinScore` moves for the int8 NER model (left at 0.80: the sample is small).
 - **U1 (pictures in uploads)** waits for DoIT's files at T6 (decided 2026-11-15).
 
@@ -165,103 +160,37 @@ cleanup, #1140); Dependabot's #958. Approved pull requests merge normally again 
   content (#884), so a test that queues a command for a deleted source can lose its lease (#897).
 - **The demo seed's slug in a test:** `openwebui.spec.ts` leaves out the assistant named `demo-assistent` (#882).
 
-## What session 60 did (2026-11-25 to 29)
+## What the session of 2026-12-01 did
 
-On `~/research/rag`.
+On `~/research/rag`, as the main session.
 
-- **Post-merge reviews** (a review agent each, the main findings checked in the code before posting): #1060 → #1075;
-  #1068 and #1071 → #1076; #1072 (comment); #1066 (checked); #1080 before its merge (comment, its one blocker fixed);
-  #1074 → #1083; #1078 (comment); #1088 (comment); #1090, #1099, #1103 → #1108. Stream b fixed #1075, #1076 and #1083
-  within hours (#1080, #1086).
-- **The user's decisions** (each asked as four alternatives, the recommended one taken):
-  - topics: rules from the sections found are host-first, a removed topic shows *Pending removal* (#1081, built in
-    #1087);
-  - #1084, CI time: the dry-run reuse (R6) with a release-only registry cache (R4a) on top of the quick wins; the
-    low-risk pull-request set, not P4; stream a builds (#1107);
-  - #1101, Compose hosts: state in `/etc/kalla`, a host-paths overlay with one `KALLA_DATA_ROOT`, upgrade scripts that
-    read the deployment, `doctor.sh`, one combined odd-host upgrade test in the dry run; all of D1 to D8, stream a
-    builds (#1109).
-- **#1073** (#1069): Syft's temp on disk, its errors in the log, a leftover scan stopped. #1077, this file's previous
-  version.
-- Found the stale ruleset after #1090 (item 1). GitHub's API failed on writes for a few minutes (502s); #1109 was
-  created through the REST API afterwards.
-- **2026-11-26:** the ruleset fixed by `thekim1` from #1122's instructions (the main session has no admin on the
-  repository); #1119 (the Decisions bullet typo; HANDOVER's release steps: the dry run on `main` after the squash
-  merge, the tag on that commit, as #1114's gate needs). Reviews of the then-open #1118 (fixed before its merge),
-  #1114 → #1120 and #1116 → #1121 (both fixed in #1124, #1125). Stream a built all of #1101 (D1 to D8, #1116 to
-  #1132); #1101 closed with its two deviations accepted, Fors #143 opened for the gateway's upgrade script.
-- **The user's answers of 2026-11-26** (four questions, the recommended option each): wave 3 tools plus ingestion,
-  0.12.0 now, the empty answer retried then `unavailable`, the backup attention items (#1133, #1134, #1135, #1136).
-- **The user's working rule from then on:** no reviews of merged pull requests (handbook, *How we work*).
-- **2026-11-27 to 29:** #1133 (the answers' design text) and #1137 (this file) merged on the user's word; #1136
-  closed. 0.12.0 was released by `thekim1` by the new steps: the first dry run failed on the runner host (Docker's
-  address pools full, #1140; the user cleaned the host), the second was green in 33 min, the tag run's gate reused it
-  and took 15.0 min.
+- **The admin assistant, from proposal to queue.** Read `plans/proposals/admin-assistant/` (six files, written the
+  same day), reviewed it against the code and rewrote it: read-only first, no MCP layer in the admin and no
+  `/mcp/admin`, the ceiling kept for the whole conversation on the server, the limits of Decisions "Tools and MCP",
+  more kept in the pages only. The user adopted phase 1.
+- **Three questions to the user** (four alternatives each, the recommended one taken): the ceiling has no default and
+  the assistant is off until a platform admin sets the model and the ceiling (the first answer, a default of
+  `OnPrem`, cannot be served before M2's hardware); a read tool leaves its route's trace and no `ToolCallEvents` row
+  (the table requires ids a built-in has none of); two cost tools, since `GET /api/costs` is `Manage` and the
+  per-object cost routes are `Read`.
+- **Checked in the code before the design:** the route and policy of each of the twelve tools; that Fors `v0.13.0`
+  accepts function tools for every key (read, not run); that only `/api/audit` raises 6007.
+- **#1204** (merged): the decision, admin §18, tools §17, data-model's `AdminAssistantConversations`, to-verify
+  #190 and #191, the queue items, the proposal with its status line; then the wave picked as P2 wave 4. **#1203**
+  to stream b.
+- **Where the design left the proposal** (its status line lists them): no Ctrl J shortcut (the browser's downloads),
+  ids instead of slugs, `list_runs` per source, the conversation id issued by the server, the rate limit a constant.
+- **Approved as `Crotalus` on the user's word and merged:** #1193, #1194, #1204. The first try, on "do each of
+  these", was stopped by the permission check; "approve them by switching identity" and "approve as Crotalus" went
+  through. `gh pr merge` was stopped once too and went through after the user's "go on". #1204 had `main` merged in
+  first (two conflicts, both sides kept), since a push after an approval dismisses it.
+- **#1205** (open): the visual roadmap, built by a subagent in its own worktree from the roadmap, the queues and the
+  changelog; the main session read the diff and three screenshots, checked the wave 3 and 4 graph and reloaded the
+  page in headless Chrome after its last edit. The other statuses on it are the subagent's reading.
+- **A lesson:** when GitHub answers a merge with 502 and then *Merge already in progress*, the merge can still land
+  minutes later while the pull request's state says open. Read `git log origin/main` before trying again.
 
-## What session 59 did (2026-11-24 and 25)
-
-On `~/research/rag`.
-
-- **Post-merge reviews** (a review agent per pull request; each main finding checked in the code before posting):
-  #1044 and #1046 → #1049; #1047 → #1051; #1056 → #1062; #1053 → #1063 (all fixed by `thekim1` within hours, in
-  #1057, #1058 and #1072); #1059 (comment, points 1 and 2 fixed in #1066, checked); #1060 → #1075; #1068 and #1071 →
-  #1076; #1072 (comment).
-- **#1047 committed `src/admin-ui/node_modules` as a symlink** to its author's checkout. Pulling it deleted this
-  machine's packages; #1048 removed it and ignores a `node_modules` link (*Watch*).
-- **#1052:** the admin design took the day's deviations (§5.7's own · shared, §5.12's scroll padding and filters,
-  the assistant's one-turn test panel, tabs without counts).
-- **#1061:** the NVDA checklist for 0.11.0's admin UI (#1040).
-- **#1073:** `release.yml`'s Syft fix for #1069 (open).
-- Closed #1015 (the 0.10.0 merge hold) and #1009 (the Audit, green again).
-
-## What session 56 did after #989 (2026-11-23 evening and 2026-11-24 morning)
-
-On `~/git/ume-rag-platform` (the user's WSL machine), beside session 57. Its first part (the UX decisions, the
-security read of B-54 to B-57, the reads of the never-read documents) is in #989's version of this file.
-
-- **Reviews as comments** (a review agent per pull request, the main claims checked in the files, the touched tests
-  run): #996, #997 (after its merge; the narrower read became #998, built in #1013), #999 (#983's fix), #1000, #1001,
-  #1002 (merged before the review: its points became #1003, fixed in #1006 and reviewed after its merge), #1005
-  (merged before the review: #1007), #1010, #1013, #1014 and #1041.
-- **The user's decisions, recorded:** a paused source's header (*Resume* primary, *Fetch now* and *Continue*
-  hidden) and no *Pause* on an upload source (#1004, built in #1024); Feedback's list and summary for its four
-  roles in the API (#1038, built in #1014); the estimate ratio by answer model (chat §17, #991, built in #1000).
-- **Design:** #991 (B-58, B-59, B-63 and #999's deviations), #1004 (the test-run cap, an unfinished test run after a
-  restart, pausing a source), #1038.
-- **Filed:** #1009 (the red Audit; fixed by #1010 in 0.10.0).
-- **Approved as `Crotalus` on the user's word and merged:** #989, #990, #991, then #1038 and #1037 (brought up to date
-  on the user's request).
-- **A lesson:** `thekim1` merges its own pull requests within minutes of opening them. A review that arrives after the
-  merge goes into a follow-up issue (#998, #1003, #1007); say on the pull request at once that a review is coming
-  (#1041) so the merge can wait for it.
-
-## What session 57 did (2026-11-23 and 24)
-
-On `~/research/rag` (the user's machine), as the main session, while `thekim1`'s machine released 0.10.0. Session
-56's work is in this file's history.
-
-- **Six stream-b items, taken on the user's word and announced in #1011** (closed): **B-83** replace an upload by
-  name (#1017), **B-61** cost per outcome (#1018), **B-72** progress chunk and timings (#1021), **B-62** content-gap
-  report (#1022), **B-66** downvotes per document (#1023) and **B-73** topics and the nearest subject (#1026). One
-  implementor agent per item in its own worktree; each diff read against the design, its tests re-run, the three
-  cards and the upload dialog checked in a browser on a FakeGateway stack; all merged, #1022 by `thekim1`.
-- **Found in review and fixed before the pull request:** the content-gap report kept naming another department's
-  knowledge base after its sharing was withdrawn (now #983's rule: named only while linkable today); B-66's table
-  had no retention (now 3 years, as its sibling tables).
-- **Approved as `Crotalus` on the user's word and merged:** #1008, #1004, #1010, #1012, then #1017, #1018, #1021,
-  then #1023, #1026.
-- **Reviews as comments:** #1019 (the release's browser-test fix), #1024, #1025, #1027 (with a review agent; nine
-  points, each checked in the files).
-- **Kept off the release:** nothing of this went to `main` between #1015's hold and the tag; #1018's `Verify` run
-  was cancelled while the dry run ran and ran again after it.
-- **#1031:** the design deviations of the six items (admin §5.5.7, §8.1, §8.6, §8.7, §8.8, §5.5.1, §4.5; chat
-  §9.10, §12.2, §17, §18.9; data-model §8), the handbook's lessons (a force push is stopped; a table-adding stream-b
-  item needs a `main-session/` branch; stacking on an unmerged branch; agents for a lane and for browser checks;
-  port 5174) and the roadmap. Approved on the user's word and merged.
-- **After the overnight merges (2026-11-24 morning):** #1029 reviewed after its merge, follow-ups filed as #1036;
-  the stack #1032, #1033, #1035 reviewed as comments (a review agent, the main points checked in the files).
-- **The session's model** went from Fable to Opus 5.5 when Fable's usage limit was reached (2026-11-24); a resumed
-  agent keeps the model it started on, so a stopped agent had to be started again.
+Earlier sessions: `git log -- HANDOVER.md` (session 60's reviews and decisions are in #1149's version).
 
 ## Known gaps, documented, not fixed
 
@@ -344,19 +273,21 @@ On `~/research/rag` (the user's machine), as the main session, while `thekim1`'s
   are Ume.Rag (`ghcr.io/thekim1/ume-rag/*`, EUPL-1.2).
 - **Audit:** green on 2026-11-24 (run 45419469305); #1009 closed. The dated exceptions are in *Watch*.
 - **What a deployer types in Portainer:** 1 value since 0.7.0 (`FORS_DOMAIN`, no secret).
-- **On `main`, unreleased:** design text only (#1133: wave 3, the empty-answer rule, the backup items, #1101's
-  accepted deviations).
-- **Queues:** wave 3 is being queued in #1143: stream a A-44 (#511's split, *Taken*, #1145/#1146/#1148 open) to A-56
-  (A-56 is the deploy side of stream b's tools); stream b B-84 (the M1/V1 re-checks, first) to B-101; #1144 for
-  #1134. Stream a also has the live block (A-L1 to A-L10), A-34 and A-35's live checks, #993, #995, #1140, #1147.
-  Stream b: B-42 to B-46 wait on live checks, the B-L items on the gold set. Main: M-4 and #1135's questions.
-- **Open issues that matter:** #1135 (wave 3 and its twelve questions), #511 (the split, in progress), #1134, #1140,
-  #1147, #1084 (the timing, P7), #1115 and #781 (flaky), #993, #995 (docs), #333, #100 (the grading script for the
-  go-live gate), #48. In Fors: #143 (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
+- **On `main`, unreleased:** wave 3 so far (B-84 to B-89, B-93, B-99, B-100, B-103; A-44), the MCP simplification's
+  design text and items (#1193, #1194), and the admin assistant's decision, design and queue (#1204).
+- **Queues:** stream b: wave 3's tools (B-90 to B-92, B-94 to B-98, B-105 to B-107 open; B-95 in review, #1192),
+  the serving side of ingestion breadth (B-101, B-102, B-104), wave 4 (B-108 to B-111); B-42 to B-46 wait on live
+  checks, the B-L items on the gold set. Stream a: ingestion breadth (A-45 to A-54), A-56 (tools in the deployment),
+  wave 4's A-57 and A-58, the live block (A-L1 to A-L10), A-34 and A-35's live checks. Main: M-4.
+- **Open issues that matter:** #1203 (the seams for the admin assistant), #1191 (ownership of the generated stack
+  file, #1202), #1190 and #1189 (B-95's follow-ups), #1199 (CI's SDK and MTP), #1200 and #1201 (flaky), #1135
+  (wave 3), #1147, #1084 (the timing, P7), #993, #995 (docs), #333, #100 (the grading script for the go-live gate),
+  #48. In Fors: #143 (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
 - **Dependabot works:** grouped pull requests; `.github/dependabot.yml`'s header lists where a pin is repeated.
   Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
-- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone on `main`, no worktrees
-  (session 57's are removed). Another project's Vite server held port 5174 on 2026-11-23 (handbook, *Environment
+- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone, with one worktree,
+  `~/research/rag-roadmap` (#1205; remove it when that is merged). The local branches `main-session/admin-assistant`
+  and `main-session/mcp-plan-update` are merged and can go. Another project's Vite server held port 5174 on 2026-11-23 (handbook, *Environment
   notes*).
   Docker works without sudo; there is no sudo.
   - **The development stack is under the new names** (session 53; the old `ume-rag` data removed in session 54):
