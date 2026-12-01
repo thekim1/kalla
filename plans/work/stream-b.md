@@ -429,6 +429,86 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** A-48 (child documents written), B-103 (the schema).
 - **Read:** connectors §9.3, §10; admin §4.5, §5.5.2, §5.5.7, §5.12; knowledge §10.3.
 
+## The admin assistant, phase 1 (user, 2026-12-01; Decisions "Admin assistant"): not picked as a wave yet, don't take
+
+A read-only chat assistant in the admin UI that answers as the signed-in user (admin §18; what it shares with the
+agent loop, tools §17). **Designed and queued, not picked:** the user picks it as a wave after wave 3's tool items
+(the roadmap's *P2 Broaden*); until the roadmap says it is picked, skip these four. Nothing here writes, and nothing
+about writes through the assistant is to be built (not decided). Texts go in `labels.ts` and `messages.ts`; the
+model-facing frame and tool descriptions are English. Show the panel in a real browser on the FakeGateway stack with
+the demo seed before the pull request. The Settings section and the docs are stream a's (A-57, A-58).
+
+### [ ] B-108 The admin tool registry, its policy and the first three tools (admin §18.3, §18.4)
+- **Do:** `AdminToolAttribute`, `AdminToolRegistry`, `AdminToolResult` and `AdminToolPolicy` in `Kalla.AdminApi`: one
+  function for listing and calling over `PermissionMatrix`; a closed JSON Schema per tool, arguments validated with
+  B-84's validator (`invalid_arguments`); `denied` with 6006 through `AccessDeniedThrottle` for a refused or unknown
+  name; `not_found` for an id outside `admin.Departments()`; the result's level (the highest `Classification` among
+  the objects returned) and its links. The tools `get_overview`, `list_assistants` and `get_assistant`, each on the
+  query of its route: where the query is inside the route's lambda it moves into a method both call, the route's
+  tests unchanged. Results cut as §18.4 says (rows, 8,000 characters for long text, `{ id, name, route }`). No loop
+  and no route yet: the registry is driven by its tests.
+- **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Domain/**` (b's), `tests/**` (b's).
+- **Done when:** the policy table of §18.10 for the three tools (every role and no role; `denied` with 6006; another
+  department's id `not_found`); the test that every registered tool has `[AdminTool]`, its route's policy and a row
+  in §18.4; for each tool, on the demo seed, the same objects and figures as its route's response.
+- **Waits on:** the wave being picked; B-84 (done).
+- **Read:** admin §3.1, §3.2, §3.4, §18.1, §18.3, §18.4, §18.10; Decisions "Admin assistant".
+
+### [ ] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
+- **Do:** `Settings.AdminAssistant` (`model`, `ceiling`, `gatewayKeyId`, `limits`) as a `jsonb` group with `GET/PUT
+  /api/settings/admin-assistant`, V32 for the model (tool support, servable at the ceiling, listed for the key) and
+  V30 for the limits; on only when model and ceiling are both set. `GET /api/admin-assistant/capabilities` and `POST
+  /api/admin-assistant/chat` (SSE: `status`, `tool_read`, `delta`, `done`, `error`), the request rules of §18.2 (text
+  only, one message without a conversation id, the page context loaded through `AdminContext`), 409
+  `admin_assistant_off` and `turn_in_progress`, the rate policy (15 turns a minute per user). `AdminAgentLoop` from
+  the shared parts of tools §17: the frame, the visible tools, the limits with the final step, parallel calls, the
+  normaliser with `trust="untrusted"` and 5014, `x-fors-step: admin-assistant-{n}`, the acting key in
+  `GatewayCallScope`. `config."AdminAssistantConversations"` in a migration of its own with its grants and its
+  retention step; the tightening to `OnPrem` before the next model call and `residency_not_met`. The metrics and
+  spans of §18.8. Error codes and their English messages in the contract.
+- **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Answering/**`, `src/Kalla.Tools/**`, `src/Kalla.Domain/**` (b's),
+  `src/Kalla.Infrastructure/**` (b's), `src/Kalla.FakeGateway/**`, `contracts/admin/**`,
+  `deploy/postgres/app-roles.sql`, `deploy/kubernetes/base/app-roles.sql`, `tests/**` (b's). **On a `main-session/`
+  branch:** the new table's grants make `deploy-checks` ask for a regenerated `deploy/portainer/compose.portainer.yaml`
+  (stream a's file) in the same pull request (main handbook, *Pull requests and GitHub*).
+- **Done when:** §18.10's cases for the loop, off and on, the conversation, and injection and telemetry, on
+  FakeGateway's scripted tool modes; a turn shown end to end with `curl` against the FakeGateway stack in the pull
+  request (the events of one question that takes two tool steps).
+- **Waits on:** the wave being picked; B-108; **B-92** (tool calling in `GatewayChatClient`, `ToolCallStreamParser`,
+  the scripted tool modes) and **B-90** (`ResultNormaliser`, the neutraliser), with the seams of #1203. If #1203's
+  seams were not built there, cutting them is this item's first commit, in a pull request of its own.
+- **Read:** admin §2.3, §4.2, §4.6 (V30, V32), §18.2, §18.5–§18.8, §18.10; tools §4.8, §6.4–§6.6, §6.10, §17;
+  data-model §1.2, §2.1, §8; chat §8.1; cost-attribution §4.1; Decisions "Admin assistant", "Tools and MCP",
+  "Deployment values across releases"; to-verify #190, #191.
+
+### [ ] B-110 The other nine admin tools (admin §18.4)
+- **Do:** `list_collections`, `get_collection`, `list_sources`, `list_runs`, `get_run`, `get_content_gaps`,
+  `get_object_costs`, `get_cost_report` and `explain_access`, each as B-108's three: the route's query shared, the
+  route's policy, the result cut for a model, its level and links. `get_collection` gives a sharing department the
+  shared summary only (admin §3.2); `get_object_costs` gives a knowledge base's cost to its owning department only
+  (§8.6). Two or three tools per pull request.
+- **Paths:** as B-108.
+- **Done when:** the policy table and the same-answer test of §18.10 for each tool; a `rag-editor` gets
+  `get_object_costs` and not `get_cost_report` or `explain_access`.
+- **Waits on:** the wave being picked; B-108.
+- **Read:** admin §3.2, §8.6, §8.7, §18.3, §18.4, §18.10.
+
+### [ ] B-111 The assistant panel in the admin UI (admin §18.9)
+- **Do:** `api/stream.ts` (`postStream`), `stores/assistant.ts`, `composables/useAssistantContext.ts`,
+  `components/assistant/AssistantPanel.vue`, `AssistantMessage.vue` and `AssistantStarterPrompts.vue`; the top-bar
+  button in `AppShell.vue` (present only when `capabilities` says `enabled`) and the entry in search; docked at
+  1,280 px and above (resizable, width and open state in `localStorage`), a drawer below; the *Scope* popover, the
+  page-context chip, the starter prompts, the Markdown subset with links to admin routes only, the activity line and
+  its disclosure, the caption, the tightened line, *New chat*; messages in memory only. Admin §5.12's layout rules.
+- **Paths:** `src/admin-ui/**` (not `src/platform/**`), `src/admin-ui/src/utils/labels.ts`, `messages.ts`,
+  `tests/**` (b's).
+- **Done when:** Vitest for §18.10's UI cases (the stream helper, the store, the context, the panel's states, an
+  external URL and an image rendered as text); the accessibility spec with the panel open, docked and as a drawer, in
+  the three themes at 1,440, 390 and 320 px; shown in a browser on the FakeGateway stack: a question on an
+  assistant's page answered with links, at the three widths, with the keyboard.
+- **Waits on:** the wave being picked; B-109.
+- **Read:** admin §2.3, §5.2, §5.12, §10.1, §18.2, §18.9, §18.10; Decisions "Admin UI in English".
+
 ## Live (the live block, see the roadmap)
 
 ### [ ] B-42 Gateway phase 2: every api and admin call as the object's key, the echo check, the FakeGateway acting (#580, cost-attribution B5)

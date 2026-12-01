@@ -1228,6 +1228,28 @@ department only, never to a department the knowledge base is shared with, and ne
 *From:* proposal `proposals/topics-editor.md` (#929, #932) with the main session's answers; decided by user,
 2026-11-22. Host-first rules and *pending removal*: user, 2026-11-25 (#1075, #1076).
 
+### Admin assistant
+
+The admin UI has a chat assistant that answers questions about the platform **as the signed-in user**: it reads what
+the user's roles and departments let the pages read, and it changes nothing. Its tools are an in-process registry in
+`Kalla.AdminApi`, each tool on the query of the REST route it mirrors and under that route's policy; there is no MCP
+layer in the admin and no MCP endpoint for it. The first tools are twelve reads (overview, assistants, knowledge
+bases, sources, runs, content gaps, costs, explain access). Writes through the assistant are not decided: Decisions
+"Tools and MCP" stands, and platform settings, secrets, role groups, approvals and compliance decisions stay in the
+pages.
+
+The assistant is off until a platform admin sets both its model (one with tool support) and its residency ceiling,
+`Eu` or `OnPrem`; the ceiling has no default, and the Settings page says beside it that the DPIA (G1) has to cover the
+assistant before `Eu` is chosen. A conversation that touches a `sensitive` object runs at `OnPrem` from then on, and
+is refused when no model can be served there. Calls run on `kalla-admin`'s credential key, or on an assigned key for a
+budget of its own, within the agent limits of "Tools and MCP". Transcripts are not stored: they live in the browser's
+memory, and the server keeps one row per conversation with its ceiling and no content. A read through the assistant
+leaves the trace its route leaves (6006 on a refusal, 6007 where the route raises it), with no row per tool call. The
+panel is docked on the right, stays open across pages and gets the current page as context. Detail:
+`admin/design.md` §18; `tools/design.md` §17; `platform/data-model.md` §2.1.
+
+*From:* proposal `proposals/admin-assistant/`; decided by user, 2026-12-01.
+
 ## Skills, tools and MCP (P2)
 
 ### Skills

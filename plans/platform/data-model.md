@@ -130,6 +130,7 @@ archived and deleted ones), column grants only. It reads `GatewayModels` for the
 | `config."KeyLastUse"` | S | S I U | – |
 | `config."DataProtectionKeys"` | S I | S | S |
 | `config."AdminSessions"` | S I U D | – | – |
+| `config."AdminAssistantConversations"` (P2) | S I U D | – | – |
 | `config."ConfigVersion"`, `"ConfigOutbox"` | S, `U` on `ConfigVersion` only for the `FOR UPDATE` lock (§5; writes otherwise only via trigger) | S | S |
 | `config."__EFMigrationsHistory"` | S | – | – |
 | `content` tables | S (incl. test-panel retrieval, knowledge design §4.2), plus **I U on `EvaluationRuns`, `EvaluationResults`** (answer-level runs of kinds `answers` and `assistant-tests` and P2 skill-gate runs, which run in `kalla-admin`) | S on `Documents` (columns `Id`, `SourceId`, `Classification`, `IdentityKind`, `IdentityHash`, `Title`, `Url`, `MediaType`, `DisplayName`, `SourceModifiedAt`, `PageCount`, `LiveChunkSetId`, `DeletedAt`, `Language`, `FetchedAt` (statement D and the citation fields, knowledge design §6.3, §10.1), `CanonicalIdentity`, `ContentHash` (the blob key and `ETag` of `/content`, knowledge design §3.5)), `ChunkSets`, `Chunks`, `KeywordStatistics` | S I U D (all), and `MAINTAIN` on `content."Chunks"` for the HNSW rebuild (knowledge design §6.4) |
@@ -191,6 +192,7 @@ referenced **by id without a FK**.
 | `KeyLastUse` | `LastUsedAt` split out so key use never bumps the config version | `KeyId` PK, `LastUsedAt` | – | – |
 | `DataProtectionKeys` | ASP.NET Data Protection key ring | EF standard | – | – |
 | `AdminSessions` | Admin BFF sessions (`PostgresAdminSessionStore`; replaces the gateway's Redis store, simplification pass §14) | `SessionId varchar(64)` (the cookie's random id), `Value bytea` (ticket, Data-Protection-encrypted with purpose `Kalla.AdminApi.Session.v1`, so a writer cannot forge a session), `ExpiresAt timestamptz` (≤ 8 h per sign-in or extension, never past `Admin:MaxSessionHours` 12 h) | PK `SessionId`; IX `ExpiresAt` | – (no content; a read ignores expired rows; sign-out deletes the row) |
+| `AdminAssistantConversations` (P2) | One row per conversation with the admin assistant (admin §18.7): which session it belongs to and the residency ceiling it runs at. **No content**: no message, no tool call, no result | `Id uuid`, `SessionId varchar(64)` (the sign-in session id the audit log carries, not the cookie's), `Actor varchar(200)` (the subject), `Ceiling varchar(10)` (`Eu` or `OnPrem`; set to `OnPrem` when the conversation touches a `sensitive` object and never loosened), `CreatedAt timestamptz`, `ExpiresAt timestamptz` (the session's) | PK `Id`; IX `SessionId`; IX `ExpiresAt`; CHECK `Ceiling IN ('Eu','OnPrem')` | – (no content; a read ignores expired rows and rows of another session or subject; at most 50 per subject, the oldest removed first) |
 | `ConfigVersion`, `ConfigOutbox` | R7 (§5) | | | |
 
 The gateway keys a service authenticates with (one credential key per service from the gateway's integration phase 1,
@@ -240,7 +242,8 @@ the context's `member_groups` (feature `member-groups`, gateway v0.10.0; identit
 - **`Settings`**: scalars are columns and groups (`DefaultSchedules`, `Crawl`, `PiiFlagRules`,
   `Retrieval`, `Chat`) are `jsonb`. The deletion guard is `DeletionGuardPercent smallint` (1–100, admin V30).
   `TrustedProxies text[]` is a column too (identity design). There are no DB defaults and no seeded row: no row means
-  the defaults in code, as in the gateway. `ChatShreddingEnabled` (A1) and `Tools` (P2) are not created yet; every
+  the defaults in code, as in the gateway. `ChatShreddingEnabled` (A1), `Tools` (P2) and `AdminAssistant` (P2; a
+  `jsonb` group: `model`, `ceiling`, `gatewayKeyId`, `limits`, admin §18.6; no value means the assistant is off) are not created yet; every
   other value above, the P1b ones (`PreviewMaxUsd`, the evaluation models) included, is a column.
 - **`DataProtectionPolicies`**: no seeded rows; the CHECK allows history mode `none` only (§7); `ChatMasterKeyName` is
   not created (A1). Its outbox rows have `EntityId` null, because the key is `Classification`, not `Id`.
@@ -690,7 +693,7 @@ CREATE TRIGGER "TR_Keys_ConfigChanged" AFTER INSERT OR UPDATE OR DELETE ON confi
     FOR EACH ROW EXECUTE FUNCTION config.rag_config_changed('true');
 ```
 
-- **Every** config table except `KeyLastUse`, `DataProtectionKeys`, `AdminSessions`, `ConfigVersion`, `ConfigOutbox`
+- **Every** config table except `KeyLastUse`, `DataProtectionKeys`, `AdminSessions`, `AdminAssistantConversations`, `ConfigVersion`, `ConfigOutbox`
   and the admin-only `AssistantTestQuestions` and `AssistantTemplates` gets the trigger, so no code path can forget the
   outbox. `AssistantVersions` skips drafts, so editing a draft never bumps the config version: its triggers carry
   `WHEN (NEW."State" <> 'draft')` (insert, update) and `WHEN (OLD."State" <> 'draft')` (delete); publish and restore
@@ -825,6 +828,7 @@ Nightly, batched step functions in the gateway style (ADR 016): `SECURITY DEFINE
 | `config."Assistants"` with `DeletedAt` (+ `AssistantVersions`, `AssistantAudiences`, cascade) | 30 days after `DeletedAt`, once no `chat."Conversations"` row names the assistant (its messages go by their own `ExpiresAt`); statistics rows stay their time and then read *Deleted assistant* | `config.rag_retention_config_step` |
 | `config."Sources"`, `config."Collections"` with `DeletedAt` | once no `content."Documents"` row of the source (of the collection's sources) remains and no blob of theirs waits for its purge; the documents are soft-deleted at the delete, so 14 days and the blob purge delay later | `config.rag_retention_config_step` |
 | `config."AdminSessions"` | rows past `ExpiresAt` (sign-out deletes at once) | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
+| `config."AdminAssistantConversations"` (P2) | rows past `ExpiresAt` (sign-out deletes the session's at once) | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `audit.*` | 2 years (`Settings.AuditRetentionDays`, minimum 90, may be "forever") | `audit.rag_retention_audit_step` |
 | Open WebUI's own database | client data-handling profile (90 days): feedback pruned through its HTTP API; chat copies of other users cannot be pruned at v0.12.5 without `ENABLE_ADMIN_CHAT_ACCESS=true`, so they stay unpruned in the pilot (stated in its data-handling profile) until register item W2 is decided within the DPIA (G1). In the pilot this store is the **primary copy** of every chat and feedback snapshot with content (weakness review §4) | Open WebUI's HTTP API, never SQL against its database |
 

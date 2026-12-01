@@ -1189,3 +1189,27 @@ Moved to [`../archive/design-history/tools.md`](../archive/design-history/tools.
 
 Moved to [`../archive/design-history/tools.md`](../archive/design-history/tools.md) on 2026-11-13 (M-14): history, not binding. A citation of §16 or a section under it resolves there.
 
+
+## 17. The admin assistant's loop (Decisions "Admin assistant")
+
+The admin UI's assistant (admin §18) runs a second agent loop, `AdminAgentLoop` in `Kalla.AdminApi`, over the admin's
+own read queries. It is not an assistant, uses no skill and no tool server, and never reaches the hub. It shares the
+parts below with `AgentAnswerStrategy`, so the two loops speak to the gateway and treat tool output in one way.
+
+| Part | Where | What the admin loop needs of it |
+|---|---|---|
+| Tool calling in `GatewayChatClient` (§6.4) | `Kalla.Answering` | plain inputs: model, ceiling, messages (assistant messages with `tool_calls` and `tool` messages among them), the `tools` array as name, description and parameters, `tool_choice`, the step and the run id. No `AssistantSnapshot`, `ChatPlan` or assistant id in its signature; the acting key stays in `GatewayCallScope` |
+| `ToolCallStreamParser` (§6.4, §6.7) | `Kalla.Answering` | the stream's events in, completed calls (id, name, arguments) and text out |
+| The limit and cost decision (§6.5, §6.6, §6.10) | `Kalla.Domain` (`AgentLimits`, `CostEstimate`) and the loop | callable with the limits and the usage as values: calls, clock, cost with the reserve, an unknown price failing closed, the third identical call, the final step with `tool_choice: none` |
+| `ResultNormaliser` and the tag neutraliser (§3.8, §4.8) | `Kalla.Tools` | callable with text and a label: the tool's model name, `trust`, an optional `server`, and the resource id for 5014. The hub's content-block mapping sits in front of the same text function |
+| The argument validator (§4.7; B-84) | `Kalla.Tools` | a JSON Schema and arguments in, valid or the first error out |
+| FakeGateway's scripted tool modes (§11.2) | `Kalla.FakeGateway` | per-step assistant messages with `tool_calls`, selectable by a request the admin's tests send |
+
+**Not shared:** `IToolHub`, `ToolPolicy` (the admin has `AdminToolPolicy` over `PermissionMatrix`, admin §18.3),
+`ToolRegistrySnapshot`, definitions, approvals and drift, the lethal-trifecta check (the admin's tools are all reads
+of the platform's own data and none calls out), the prefetch, citations, `chat."ToolCalls"` and
+`audit."ToolCallEvents"` (admin §18.8).
+
+**Differences from §6:** the limits are `Settings.AdminAssistant.Limits` with the same defaults and hard caps (admin
+§18.5); the step header is `x-fors-step: admin-assistant-{n}`; the frame and the tool descriptions are English; every
+result is wrapped `trust="untrusted"`.

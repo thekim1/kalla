@@ -266,6 +266,39 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Read:** tools §2.2, §4.6, §8.1, §8.3; repo-and-deployment §6.1, §6.2, §6.3, §7.1; identity §11.2, §12; to-verify
   #93, #153, #186.
 
+## The admin assistant, phase 1: the Settings section and the docs (user, 2026-12-01): not picked as a wave yet, don't take
+
+Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream a's paths. **Not picked:** the user
+picks the wave after wave 3's tool items (the roadmap's *P2 Broaden*); until the roadmap says so, skip them.
+
+### [ ] A-57 The Settings page's *Admin assistant* section (admin §18.9, §5.10)
+- **Do:** a section *Admin assistant* in the *Platform* group of the Settings page, on `GET/PUT
+  /api/settings/admin-assistant`: the model (models with tool support that the key may use), the ceiling as two radio
+  buttons with neither chosen at first, the gateway key (optional), the three limits as short number fields with
+  their units and hard caps; the sentence beside the ceiling about what is sent to the model and the data protection
+  assessment; the line above the form while the model or the ceiling is unset; the server's refusals (V30, V32) on
+  their fields. The section in search (Ctrl K). The texts are in `labels.ts` and `messages.ts`, which are stream b's:
+  this item goes on a `main-session/` branch, or the texts come in a small `stream-b` pull request first.
+- **Paths:** `src/admin-ui/src/platform/**`; `src/admin-ui/src/utils/labels.ts`, `messages.ts` (b's, see *Do*).
+- **Done when:** Vitest for the section (off line, the ceiling unset at first, each refusal on its field); the
+  accessibility spec over the section; shown in a browser on the FakeGateway stack: the assistant's button appears
+  after model and ceiling are saved and goes when one is cleared.
+- **Waits on:** the wave being picked; B-109 (the settings route).
+- **Read:** admin §4.6 (V30, V32), §5.10, §5.12, §18.6, §18.9; Decisions "Admin assistant", "Model pickers show what
+  the key may use", "Admin UI in English".
+
+### [ ] A-58 The admin assistant in the docs
+- **Do:** `docs/`: what the assistant is and is not (reads as the signed-in user, changes nothing, keeps no
+  transcript); switching it on (the model, the ceiling and what each choice sends where, the DPIA condition, the
+  optional assigned key and its budget in Fors); what a tightened chat is and why it can be refused before on-prem
+  models exist; where its cost shows (Fors, not the Costs page); the metrics of admin §18.8 in the runbook. No
+  upgrade step: it is off until configured, and it adds no deployment value.
+- **Paths:** `docs/**` (not b's).
+- **Done when:** the pages read against the built panel and settings section; `python3 -I scripts/check-doc-refs.py`
+  gives 0 misses.
+- **Waits on:** the wave being picked; B-111, A-57.
+- **Read:** admin §18; Decisions "Admin assistant"; to-verify #190, #191.
+
 ## Held (user, 2026-11-29; #1135): not in a wave, don't take
 
 ### [ ] A-55 Renderer: an asset cache kept across runs with conditional revalidation (A-13)
