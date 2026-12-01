@@ -581,6 +581,60 @@ A gateway rerank model is billed per input token: its mirror row has `InputPerMi
 The evaluation's `hybrid-rerank` and `hybrid-rerank-gateway` variants allow either call 30 s and skip a variant whose
 model is unset (`no_rerank_model`); see [`scripts/evaluation/README.md`](../scripts/evaluation/README.md).
 
+## Admin assistant (optional)
+
+The admin UI's chat assistant ([how it fits together](how-it-works.md), *The admin assistant*) is off in every
+deployment until a platform admin switches it on. It has no deployment variable and no upgrade step: it is a run-time
+setting (`Settings.AdminAssistant`), under *Settings → Admin assistant* in the *Platform* group. Until both a model and
+a ceiling are saved the section says *The assistant is off until a model and a ceiling are chosen.*, the *Assistant*
+button is absent from the top bar, and the assistant's routes answer that it is off. Saving both switches it on for
+everyone; *Switch off* clears them again.
+
+- **Model.** A chat model that can use tools (function calling). The picker lists only models with tool support in the
+  model list (*Models*) that the gateway key may use, and marks one that has no route at the chosen ceiling. The model
+  must also be among kalla-admin's credential key's models (*Gateway credential keys*, above), or the assigned key's
+  when one is set.
+- **Ceiling.** *EU* (`Eu`) or *On-prem* (`OnPrem`), neither chosen at first: there is **no default**, and never
+  `External`. kalla-admin's credential key caps it as every call (*Gateway credential keys*): a key that allows only
+  `OnPrem` turns `Eu` into `OnPrem`.
+- **AI gateway key** (optional). Without one, the calls run as kalla-admin's credential key and are charged to its owner
+  team. With one of the keys the gateway has assigned to Källa (role *Assigned*, as a department's), the calls run
+  as that key, so the gateway holds a budget and a rate limit for the assistant alone. The key must be active, its
+  owner active, and it must allow the model and a residency within the ceiling.
+- **Limits per question.** When one is reached, the assistant answers once more with what it has found so far:
+
+  | Limit | Default | At most |
+  |---|---|---|
+  | *Tool calls* | 8 | 20 |
+  | *Time until the answer starts* | 60 seconds | 120 seconds |
+  | *Estimated model cost* | 0.05 USD | 0.25 USD |
+
+  A model without prices in the model list counts as dearer than any limit (an unknown price fails closed): every
+  question then gets an answer without any lookup.
+
+**What each choice sends where.** The assistant's lookups return what the admin pages show, and every question sends
+the lookups' results to the model through the gateway, together with the signed-in person's name, roles and
+departments and the earlier questions and answers of the chat. That is:
+
+- names and roles of staff: the person asking, and the contact (name and e-mail address) of each assistant and
+  knowledge base read;
+- names and settings of assistants and knowledge bases, an assistant's instructions included;
+- titles, addresses and error texts from crawled pages and runs;
+- usage and cost figures.
+
+With `Eu` this goes to a model hosted in the EU; with `OnPrem` only to a model on the municipality's own servers. The
+gateway refuses any route further out than the ceiling. A chat that touches a `sensitive` object switches to `OnPrem`
+for the rest of that chat, whatever the ceiling (*A tightened chat* in [how it fits together](how-it-works.md)).
+
+**The data protection condition.** Choose `Eu` only when the data protection impact assessment (DPIA) covers the
+admin assistant. The form says so beside the ceiling: *The assistant sends names, crawled text and usage figures to
+this model. Choose EU only when your data protection assessment covers it.* `OnPrem` needs an on-prem model with tool
+support, which no deployment has before the on-prem hardware: until then every question at `OnPrem`, and every
+tightened chat, ends with `residency_not_met`.
+
+Where the cost shows (the gateway, not Källa's *Costs* page) and what to check when questions fail: the runbook's
+*The admin assistant*.
+
 ## Internal TLS
 
 Every connection inside the host is TLS with the internal CA: the services to kalla-postgres (`SSL Mode=VerifyFull`), the
