@@ -32,10 +32,13 @@ namespace Kalla.AdminApi.Tests;
 /// conversation (a first request with history, another session's or subject's id, a turn in progress, the tightening to
 /// <c>OnPrem</c> by a result and by the page context, <c>residency_not_met</c> with nothing sent at <c>Eu</c> after the tool,
 /// sign-out, retention, the cap per subject), injection (5014, the untrusted wrapper) and telemetry (a marker in a message, an
-/// argument and a result is in no log, trace or metric). What the gateway received is read from its recorded requests.
+/// argument and a result is in no log, trace or metric). <c>AdminAssistantTests.Loop.cs</c> holds the rest of the loop: the
+/// assigned gateway key, the cap over a turn's results, the browser closing the connection, the gateway's refusals, four calls
+/// at once and injected text through the run and knowledge base tools. What the gateway received is read from its recorded
+/// requests.
 /// </summary>
 [Collection(AdminDatabaseGroup4.Name)]
-public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssistantTests.Host host) : IClassFixture<AdminAssistantTests.Host>
+public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, AdminAssistantTests.Host host) : IClassFixture<AdminAssistantTests.Host>
 {
     private const string EuModel = "fors/chat-eu";
     private const string StandardModel = "fors/chat-standard";
@@ -45,7 +48,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>The class's admin host on a FakeGateway of its own: scripts set per test, the chat calls recorded, the logs collected, a clock tests move.</summary>
-    public sealed class Host(AdminDatabaseFixture database) : IAsyncDisposable
+    public sealed partial class Host(AdminDatabaseFixture database) : IAsyncDisposable
     {
         private WebApplicationFactory<FakeGatewayProgram>? _gateway;
         private WebApplicationFactory<Program>? _factory;
@@ -83,9 +86,11 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
                 .AdminWith(gateway, [GatewayApi.HttpClientName], services =>
                 {
                     services.AddHttpClient(GatewayChatClient.HttpClientName)
-                        .ConfigurePrimaryHttpMessageHandler(() => new HookHandler(() => OnChatCall?.Invoke(), new RecordingHandler(gateway.Server.CreateHandler(), Calls)));
+                        .ConfigurePrimaryHttpMessageHandler(() => new HookHandler(() => OnChatCall?.Invoke(),
+                            new RecordingHandler(new InterceptHandler(() => Intercept, gateway.Server.CreateHandler()), Calls)));
                     services.AddSingleton<TimeProvider>(Clock);
                     services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(Logs)).SetMinimumLevel(LogLevel.Trace));
+                    AddSeams(services);
                 });
         }
 
@@ -115,6 +120,16 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
             List<Guid> departments = [.. Departments];
             if (departments.Count > 0)
             {
+                // The knowledge bases of the injection test, with their sources, runs, documents and content gaps.
+                var collections = db.Collections.Where(c => departments.Contains(c.DepartmentId)).Select(c => c.Id);
+                var sources = db.Sources.Where(s => collections.Contains(s.CollectionId));
+                List<Guid> pipelines = await sources.Select(s => s.PipelineId).Distinct().ToListAsync();
+                await db.AssistantDailyGaps.Where(g => departments.Contains(g.DepartmentId)).ExecuteDeleteAsync();
+                await db.Documents.Where(d => sources.Select(s => s.Id).Contains(d.SourceId)).ExecuteDeleteAsync();
+                await db.Runs.Where(r => sources.Select(s => s.Id).Contains(r.SourceId)).ExecuteDeleteAsync();
+                await sources.ExecuteDeleteAsync();
+                await db.Collections.Where(c => departments.Contains(c.DepartmentId)).ExecuteDeleteAsync();
+                await db.Pipelines.Where(p => pipelines.Contains(p.Id)).ExecuteDeleteAsync();
                 var assistants = db.Assistants.Where(a => departments.Contains(a.DepartmentId));
                 await assistants.ExecuteUpdateAsync(u => u.SetProperty(a => a.DraftVersionId, (Guid?)null).SetProperty(a => a.PublishedVersionId, (Guid?)null));
                 await db.AssistantVersions.Where(v => assistants.Select(a => a.Id).Contains(v.AssistantId)).ExecuteDeleteAsync();
@@ -812,6 +827,9 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
 
     private static string Code() => "a" + Random.Shared.Next(100_000, 999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>A context on the collection's database, outside the admin host (for the class's other files: the database is this part's).</summary>
+    private Kalla.Infrastructure.Persistence.RagDbContext DatabaseContext() => TestPostgres.Context(database.Connection(null));
+
     private static object Question(string text) => new { messages = new[] { new { role = "user", content = text } } };
 
     private void Script(string name, string json) => host.Scripts.Set($"FakeGateway:ChatScripts:{name}", json);
@@ -884,9 +902,9 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
 
     /// <summary>
     /// The mirror rows the turns use, as FakeGateway serves them (tool support, its residencies, its prices; fake-no-cost priced for
-    /// the cost test, small-onprem without a price), and <c>Settings.AdminAssistant</c> as given.
+    /// the cost test, small-onprem without a price), and <c>Settings.AdminAssistant</c> as given (no gateway key unless one is).
     /// </summary>
-    private async Task PrepareAsync(string? model, string? ceiling, object? limits = null)
+    private async Task PrepareAsync(string? model, string? ceiling, object? limits = null, Guid? gatewayKeyId = null)
     {
         await using var db = TestPostgres.Context(database.Connection(null));
         foreach (var (name, residencies, input, output) in new (string, string[], decimal?, decimal?)[]
@@ -922,7 +940,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         }
 
         host.OriginalSettings ??= settings.AdminAssistant;
-        settings.AdminAssistant = JsonSerializer.Serialize(new { model, ceiling, limits = limits ?? new { maxToolCalls = 8, maxSeconds = 60, maxCostUsd = 0.05m } });
+        settings.AdminAssistant = JsonSerializer.Serialize(new { model, ceiling, gatewayKeyId, limits = limits ?? new { maxToolCalls = 8, maxSeconds = 60, maxCostUsd = 0.05m } });
         await db.SaveChangesAsync(Ct);
     }
 
