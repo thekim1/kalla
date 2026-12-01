@@ -69,6 +69,46 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
+**Next session: improve the admin assistant** (user, 2026-12-01). It is on `main` and works end to end, but it
+has only ever answered through the FakeGateway. Ask the user which of these they want first (four alternatives,
+one recommendation); the main session's order of worth:
+
+1. **Run it against a real model.** Nothing has shown that a model picks the right tools, reads the results, links
+   the right pages and stops within the limits; the fake answers every question from `get_overview` with a canned
+   summary. It needs a gateway with a tool-capable chat model, a ceiling the user chooses knowingly (Decisions "Admin
+   assistant": `Eu` sends staff names, crawled text and usage figures to the model; the DPIA question is open, see
+   *Waiting on the user*), and `Gateway:Services:admin:Key` (handbook, *Local stack*). Then: the frame's wording, the
+   tool descriptions, how results are cut, the cost of a turn against the $0.05 limit with twelve tools' schemas in
+   every request, and whether the Fors providers accept an assistant message without `content` beside `tool_calls`
+   (read for one translator only, #1211).
+2. **What felt awkward in the panel** (seen in the browser, not fixed): the starter prompt *Why can't this person
+   use the assistant?* with no person chosen; Escape when docked moves focus to the page and leaves the panel open,
+   which reads as nothing happening; the Scope popover covers the top of the conversation; the side menu comes
+   first in the tab order (15 Tab presses to the button; Ctrl K then *Assistant* is the quick way); pages built on
+   `md:` breakpoints get a narrower column than they were designed for while the panel is docked (the side menu as
+   a rail while docked, or container queries on `<main>`: a design decision).
+3. **Tests the code has no test for** (B-109): a turn on an assigned gateway key; the 48,000-character cap over a
+   turn's results; cancellation when the browser closes the connection; the gateway's `context_length_exceeded` and
+   `budget_exceeded` mappings; the limit of four calls at once; injection through a document title or a run's
+   error text now that `get_run` and the knowledge base tools exist. The accessibility spec has not been run over
+   Settings → Admin assistant.
+4. **A-58, the docs** (stream a's, not started): what the assistant is and is not, switching it on, a tightened
+   chat, where its cost shows, the metrics of admin §18.8 in the runbook; the button is at the right end of the
+   top bar (#1232).
+5. **Small follow-ups, none queued:** a platform-admin route that lists every gateway key (the Settings key picker
+   makes one request per department and cannot show keys of inactive departments, #1230); the one-turn lock is in
+   memory (one `kalla-admin` instance); `ERROR_MESSAGES` and the panel's `ADMIN_ASSISTANT_MESSAGES` hold the same
+   three sentences and can be joined; §18.4's *Mirrors* column does not name the extra reads of `get_assistant`,
+   `list_runs` and `get_run`; `status.step` is a string where §18.2 does not say; V30 answers `invalid_value`.
+6. **Not decided, don't build:** writes through the assistant (proposal cards, confirmations, pending actions),
+   more tools than §18.4's twelve (documents, evaluation, feedback, the audit log, the test panel are named there as
+   later reads, each added by naming it with its route), an MCP endpoint for the admin.
+
+How wave 4 was built, for the same kind of work: one implementor per item in its own worktree, every report checked
+by reading the diff and re-running its tests, the panel driven in a real browser with a Node script (the scripts
+were in the session's scratchpad and are gone; the handbook's *Browser checks and this harness* says how), each
+pull request brought up to date with `main` and re-tested before the user's approval.
+
 **Open when this was written** (2026-12-01, late evening), in order:
 
 1. **The admin assistant is on `main`, complete but for its docs** (the user had this machine build wave 4,
@@ -76,7 +116,8 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
    #1222, #1227 and #1229 (B-110, the twelve tools), #1217 (B-111, the panel) and #1230 (A-57, the Settings
    section), each approved as `Crotalus` on the user's word and merged. Checked on a FakeGateway stack started from
    `main` at `17f33538`: the twelve tools in `capabilities`, both of the user's questions answered through the loop
-   with links, the panel at 1,440 and 320 px. **Open: A-58 (the docs)**, stream a's, not started.
+   with links, the panel at 1,440 and 320 px. The button moved to the right end of the top bar afterwards (#1232,
+   the user's choice over an edge handle). **Open: A-58 (the docs)**, stream a's, not started.
 2. **#1205, the visual roadmap** (`plans/roadmap.html`): waits on the user's approval. Its worktree is
    `~/research/rag-roadmap`; remove it and the branch once merged. Its data goes stale as items land (wave 4 is now
    done but for A-58).
@@ -332,8 +373,9 @@ Earlier sessions: `git log -- HANDOVER.md` (session 60's reviews and decisions a
   worktree, `~/research/rag-roadmap` (#1205; remove it when that is merged). The wave 4 worktrees and their local
   branches are removed. **A FakeGateway stack with the assistant switched on was left running from the main clone**
   for the user to try (volume `kalla-assistant-demo`, admin UI `https://localhost:5174`, user
-  `rag-platform-admin`): stop it with `aspire stop --apphost src/Kalla.AppHost/Kalla.AppHost.csproj`, then `docker
-  volume rm kalla-assistant-demo`. Docker Desktop was not running at the start of the session and was started from
+  `rag-platform-admin`): if it is still up, stop it with `aspire stop --apphost src/Kalla.AppHost/Kalla.AppHost.csproj`,
+  then `docker volume rm kalla-assistant-demo`. Screenshots of the panel, the Settings section and the button are in
+  `~/research/assistant-panel-shots/`. Docker Desktop was not running at the start of the session and was started from
   WSL.
   Docker works without sudo; there is no sudo.
   - **The development stack is under the new names** (session 53; the old `ume-rag` data removed in session 54):
