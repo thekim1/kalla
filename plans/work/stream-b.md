@@ -159,7 +159,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-85, B-86.
 - **Read:** tools §5.1, §5.2, §5.4, §6.1; data-model §2.1 (`AssistantVersions`, *Mode*); admin §4.5 (draft), V12–V14.
 
-### [x] B-106 The trifecta's free-text rule fails closed (tools §5.4)
+### [x] B-106 The trifecta's free-text rule fails closed (tools §5.4) (#1225)
 - **Do:** `LethalTrifecta.TakesFreeText` as §5.4's *Free text, fail closed*: walk `patternProperties`, `prefixItems`
   and local `$ref`s (`#/$defs/…`, `#/definitions/…`; any other `$ref` free text; a cycle stops and counts as free
   text); an object schema whose `additionalProperties` is absent or `true` takes free text.
