@@ -578,7 +578,7 @@ to build now and ship off. Order: B-113, then B-114 and B-115 side by side, then
 runs in the loop, no model output appears on a card, and nothing of a message, an argument or a result goes into a
 log, a trace, a metric or browser storage. Show the card in a real browser before the pull request.
 
-### [ ] B-113 The confirmation protocol (admin §18.11, §18.14)
+### [x] B-113 The confirmation protocol (admin §18.11, §18.14) (main session, #1249)
 - **Do:** the tier on `[AdminTool]`; `Settings.AdminAssistant.Writes` (`off` by default) with its V-rule, in
   `capabilities` and on `GET/PUT /api/settings/admin-assistant`; the loop's write branch (the preview, the pending
   action, `confirmation_required`, the fixed result and the final step with `tool_choice: none`, outcome `proposed`;
