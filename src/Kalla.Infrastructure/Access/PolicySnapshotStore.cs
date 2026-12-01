@@ -31,6 +31,7 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
     {
         "Clients", "Assistants", "AssistantVersions", "AssistantAudiences", "Collections", "Sources", "EmbeddingProfiles",
         "DataProtectionPolicies", "Departments", "Settings", "GatewayModels", "GatewayKeys",
+        "ToolServers", "Tools", "ToolDefinitions", "ToolApprovals", "ToolDepartmentGrants",
     };
 
     private PolicySnapshot _current = PolicySnapshot.Empty;
@@ -202,6 +203,8 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
         await ReadAsync(connection, transaction, """SELECT "Retrieval"::text, "Chat"::text, "TrustedProxies" FROM config."Settings" """,
             r => (retrieval, chat, trustedProxies) = (r.GetString(0), r.GetString(1), r.GetFieldValue<string[]>(2)), cancellationToken);
 
+        var tools = await ToolCatalogReader.ReadAsync(connection, transaction, logger, cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
         return new PolicySnapshot(version, clients, assistants, collections,
             sources.ToDictionary(s => s.Key, s => (IReadOnlyList<Guid>)s.Value), profiles, levels, departments, retrieval, chat)
@@ -211,10 +214,11 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
             ModelLimits = limits,
             ModelPrices = prices,
             GatewayKeys = keys,
+            ToolCatalog = tools,
         };
     }
 
-    private static async Task ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Action<NpgsqlDataReader> row,
+    internal static async Task ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, Action<NpgsqlDataReader> row,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(sql, connection, transaction);

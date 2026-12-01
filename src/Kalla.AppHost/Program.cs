@@ -36,6 +36,8 @@ var oidcSecret = Secret("oidc-client-secret", 48);
 var devUserPassword = Secret("dev-user-password", 32);
 var apiClientSecret = Secret("api-client-secret", 48);
 var openWebUiClientSecret = Secret("openwebui-client-secret", 48);
+// The tool hub's identity kalla-tools in the local realm (identity design §11.1; tools design §4.6).
+var toolsClientSecret = Secret("tools-client-secret", 48);
 // The knowledge role's query-embedding cache key and the download-grant signing key (knowledge design §4.6, §5.4).
 var cacheKeyPepper = Secret("cache-key-pepper", 48);
 var downloadGrantKey = Secret("download-grant-key", 48);
@@ -70,6 +72,7 @@ var keycloak = builder.ExecutionContext.IsRunMode && !externalOidc ? builder.Add
     .WithEnvironment("KALLA_DEV_USER_PASSWORD", devUserPassword)
     .WithEnvironment("KALLA_API_CLIENT_SECRET", apiClientSecret)
     .WithEnvironment("KALLA_OWUI_CLIENT_SECRET", openWebUiClientSecret)
+    .WithEnvironment("KALLA_TOOLS_CLIENT_SECRET", toolsClientSecret)
     .WithHttpsDeveloperCertificate() : null;
 
 // FakeGateway:Enabled=false (AppHost user secrets) runs against a real local gateway instead (§4.4).
@@ -481,6 +484,15 @@ if (builder.ExecutionContext.IsRunMode)
     if (keycloak is not null)
     {
         mcpKommun.WithEnvironment("Mcp__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"));
+        // The in-process tool hub of api and adminapi (tools design §4.6): the client secret of kalla-tools and the local
+        // realm. mcp-kommun runs on localhost here, so loopback stands for the mcp network (Tools:HostedNetworks).
+        foreach (var hub in new[] { api, adminApi })
+        {
+            hub.WithEnvironment("Tools__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/fors"))
+                .WithEnvironment("Tools__ClientSecret", toolsClientSecret)
+                .WithEnvironment("Tools__HostedNetworks__0", "127.0.0.0/8")
+                .WithEnvironment("Tools__HostedNetworks__1", "::1/128");
+        }
     }
     else if (externalOidc)
     {

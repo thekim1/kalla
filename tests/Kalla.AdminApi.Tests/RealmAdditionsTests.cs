@@ -97,6 +97,12 @@ public sealed class RealmImport(IReadOnlyList<string> realmFiles, IReadOnlyList<
             builder = builder.WithEnvironment(key, overrides?.GetValueOrDefault(key) ?? value);
         }
 
+        // An override may also add a value the job did not have (a placeholder given only on a later run).
+        foreach (var (key, value) in overrides?.Where(o => !ImportSettings.ContainsKey(o.Key) && !values.ContainsKey(o.Key)) ?? [])
+        {
+            builder = builder.WithEnvironment(key, value);
+        }
+
         foreach (var file in realmFiles)
         {
             builder = builder.WithResourceMapping(new FileInfo(TestPostgres.RepositoryFile(file)), "/config/realm/");
