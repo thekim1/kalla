@@ -515,7 +515,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Waits on:** nothing (B-84 is done).
 - **Read:** admin §3.1, §3.2, §3.4, §18.1, §18.3, §18.4, §18.10; Decisions "Admin assistant".
 
-### [ ] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
+### [x] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
 - **Do:** `Settings.AdminAssistant` (`model`, `ceiling`, `gatewayKeyId`, `limits`) as a `jsonb` group with `GET/PUT
   /api/settings/admin-assistant`, V32 for the model (tool support, servable at the ceiling, listed for the key) and
   V30 for the limits; on only when model and ceiling are both set. `GET /api/admin-assistant/capabilities` and `POST

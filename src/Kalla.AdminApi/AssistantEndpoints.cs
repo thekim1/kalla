@@ -741,7 +741,7 @@ public static class AssistantEndpoints
             .ToDictionaryAsync(c => c.Id, c => c.Name ?? c.Id.ToString(), ct);
     }
 
-    private static IQueryable<Assistant> Scoped(AdminContext admin)
+    internal static IQueryable<Assistant> Scoped(AdminContext admin)
     {
         var departments = admin.Departments().Select(d => d.Id);
         return admin.Db.Assistants.Where(a => departments.Contains(a.DepartmentId));

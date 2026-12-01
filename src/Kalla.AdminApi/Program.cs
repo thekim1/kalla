@@ -87,6 +87,12 @@ builder.Services.AddScoped<AdminContext>();
 // The admin assistant's tools (admin design §18.3), in the caller's request scope as the routes they mirror.
 builder.Services.AddScoped<AdminToolPolicy>();
 builder.Services.AddScoped<AdminToolRegistry>();
+// The admin assistant (admin design §18.5–§18.8): its loop over the shared tool-calling parts, its conversation rows, one turn
+// at a time per conversation, its metrics. Off until Settings.AdminAssistant names a model and a ceiling.
+builder.Services.AddSingleton<AdminAgentLoop>();
+builder.Services.AddScoped<AdminAssistantConversations>();
+builder.Services.AddSingleton<AdminAssistantTurns>();
+builder.Services.AddSingleton<AdminAssistantMetrics>();
 builder.Services.AddOptions<OrgSyncOptions>().BindConfiguration(OrgSyncOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
 // The organisation and gateway keys from the gateway's context, and the models from /v1/models, on the gateway client
 // below with the admin's credential key (admin design §4.10).
@@ -145,6 +151,9 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(AssistantTestEndpoints.RatePolicy, http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.Identity?.IsAuthenticated == true ? AdminActor.SubjectOf(http.User) : http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = AssistantTestEndpoints.QuestionsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    o.AddPolicy(AdminAssistantEndpoints.RatePolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.Identity?.IsAuthenticated == true ? AdminActor.SubjectOf(http.User) : http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = AdminAssistantEndpoints.TurnsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.RejectWithProblem("Too many requests. Wait a minute.");
 });
 builder.AddAdminAuthentication();
@@ -201,6 +210,7 @@ api.MapExplainAccess();
 api.MapPreviews();
 api.MapTestRetrieval();
 api.MapAssistantTest();
+api.MapAdminAssistant();
 api.MapAssistantTestQuestions();
 api.MapAnswerEvaluation();
 api.MapPipelines();

@@ -132,6 +132,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   skill_version_not_servable: 'Version {version} cannot be served.',
   skill_version_served: 'Version {version} is served. Serve another version before retiring it.',
   skill_shared_in_use: 'Assistants of the departments you remove use the skill. Remove the skill from them first.',
+  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
+  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
+  conversation_required: 'This chat can no longer go on. Start a new chat.',
 }
 
 /**
