@@ -41,6 +41,25 @@ public sealed class AdminSession
 }
 
 /// <summary>
+/// One conversation with the admin assistant (data-model §2.1 <c>AdminAssistantConversations</c>, admin design §18.7): the
+/// sign-in session it belongs to (<see cref="SessionId"/>, the id the audit log carries, not the cookie's), its subject and the
+/// residency ceiling it runs at. No content: no message, no tool call, no result. A read ignores expired rows and rows of
+/// another session or subject; sign-out deletes the session's rows, the retention step expired ones.
+/// </summary>
+public sealed class AdminAssistantConversation
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public required string SessionId { get; set; }
+    public required string Actor { get; set; }
+
+    /// <summary><c>Eu</c> or <c>OnPrem</c>; set to <c>OnPrem</c> once the conversation touches a <c>sensitive</c> object, never loosened.</summary>
+    public required string Ceiling { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
 /// Mirror of a gateway department (data-model §2.1), synced from the gateway's <c>/v1/fors/context</c> (admin design §4.10).
 /// The id is the gateway's. <see cref="MemberGroups"/> are group-claim values that place a signed-in admin in this
 /// department (identity design §2.1): the context's <c>member_groups</c>, never edited in Källa.

@@ -35,7 +35,8 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         string[] retrievalConfig = ["config.Settings", "config.DataProtectionPolicies", "config.EmbeddingProfiles", "config.Collections"];
 
         // Organisation (P1b item 33, data-model §1.2): the admin manages collection shares, the api reads them, the worker never.
-        string[] shares = ["config.CollectionShares"];
+        // Collection audiences (B-95, P2) the same: which token callers may search a collection over MCP.
+        string[] shares = ["config.CollectionShares", "config.CollectionAudiences"];
         string[] ingestionConfig = [.. retrievalConfig, "config.Sources", "config.Pipelines", "config.PipelineVersions"];
         string[] ingestionContent = [.. IngestionContentTables.Select(t => "content." + t)];
 
@@ -76,9 +77,9 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         (await PrivilegesAsync(Api, "DELETE")).ShouldBe(chat, ignoreOrder: true);
 
         (await PrivilegesAsync(Admin, "SELECT")).ShouldBe([.. all, "config.PublishedAssistantVersions"], ignoreOrder: true); // explain access (identity §4.9)
-        (await PrivilegesAsync(Admin, "INSERT")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.DataProtectionKeys", "content.Jobs", "content.BlobTombstones", .. evaluationWrites, "audit.AuditLog", .. assistantUsage, .. skillsAndTools, .. toolAudit], ignoreOrder: true);
-        (await PrivilegesAsync(Admin, "UPDATE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.ConfigVersion", .. evaluationWrites, .. assistantUsage, .. skillsAndTools], ignoreOrder: true);
-        (await PrivilegesAsync(Admin, "DELETE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", .. skillsAndTools], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "INSERT")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", "config.DataProtectionKeys", "content.Jobs", "content.BlobTombstones", .. evaluationWrites, "audit.AuditLog", .. assistantUsage, .. skillsAndTools, .. toolAudit], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "UPDATE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", "config.ConfigVersion", .. evaluationWrites, .. assistantUsage, .. skillsAndTools], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "DELETE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", .. skillsAndTools], ignoreOrder: true);
 
         // The worker also reads the model mirror (the evaluation's residency checks, #130).
         (await PrivilegesAsync(Worker, "SELECT")).ShouldBe([.. configRead, .. ingestionConfig, .. workerTables, .. ingestionContent, .. servingContent, "config.GatewayModels", .. collectionUsage],

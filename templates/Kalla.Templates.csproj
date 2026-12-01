@@ -24,4 +24,14 @@
     <Content Include="mcp-server/**/*" Exclude="mcp-server/**/bin/**;mcp-server/**/obj/**;mcp-server/**/TestResults/**" />
     <Compile Remove="**/*" />
   </ItemGroup>
+  <!--
+    The stamp (tools design §8.1): KALLA_VERSION at the generated repository's root names the Källa version whose
+    Kalla.Mcp.Hosting and Kalla.Mcp.Testing the template copies (-p:Version=X.Y.Z, as a release builds; 0.0.0-local here).
+  -->
+  <Target Name="StampKallaVersion" BeforeTargets="_GetPackageFiles">
+    <WriteLinesToFile File="$(IntermediateOutputPath)KALLA_VERSION" Lines="$(Version)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Content Include="$(IntermediateOutputPath)KALLA_VERSION" Pack="true" PackagePath="content/mcp-server/" />
+    </ItemGroup>
+  </Target>
 </Project>

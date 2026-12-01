@@ -119,6 +119,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   tool_result_level: 'A tool server returns data above the assistant’s level.',
   too_many_skills: 'An assistant can use at most 20 skills.',
   skill_not_shared: 'A skill belongs to another department and is not shared with this one.',
+  too_many_tools: 'An assistant can link at most 20 tools directly.',
+  tool_not_granted:
+    'A linked tool is not active or not available to the assistant’s department. Remove it, or ask a platform admin for a grant.',
   skill_bodies_too_long:
     'The skills’ instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000). Remove a skill or shorten one.',
   lethal_trifecta: 'The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.',
@@ -129,6 +132,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   skill_version_not_servable: 'Version {version} cannot be served.',
   skill_version_served: 'Version {version} is served. Serve another version before retiring it.',
   skill_shared_in_use: 'Assistants of the departments you remove use the skill. Remove the skill from them first.',
+  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
+  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
+  conversation_required: 'This chat can no longer go on. Start a new chat.',
 }
 
 /**
@@ -438,6 +444,29 @@ export const CONTENT_GAP_MESSAGES = {
 export const DOCUMENT_FEEDBACK_MESSAGES = {
   explanation: 'A document counts each time an answer that cited it was rated. A downvote may be about the answer, not the document.',
   empty: 'No rated answer cited this knowledge base in this period.',
+} as const
+
+/**
+ * The admin assistant's errors (admin design §18.2, §18.7), shown inline in the panel's transcript: the stream's `error`
+ * codes and the chat route's refusals by code, then the failures that have no code. Kept apart from ERROR_MESSAGES, which
+ * holds exactly the codes of contracts/admin/v1/error-codes.json.
+ */
+export const ADMIN_ASSISTANT_MESSAGES: Record<string, string> = {
+  residency_not_met: 'This chat touched sensitive content, which needs an on-prem model. None is available.',
+  gateway_unavailable: 'The AI gateway could not be reached. Ask again in a moment.',
+  budget_exceeded: 'The assistant’s budget in the AI gateway is used up for now. Try again later, or ask the platform team.',
+  limit_reached: 'The question needed more work than one answer may use. Ask something narrower.',
+  admin_assistant_off: 'The assistant has been turned off. A platform administrator turns it on under Settings.',
+  turn_in_progress: 'The previous question in this chat is still being answered. Wait for it, then ask again.',
+  conversation_required: 'This chat can no longer go on. Start a new chat.',
+}
+
+/** The assistant's failures that have no code. */
+export const ADMIN_ASSISTANT_FAILURES = {
+  rateLimited: 'You have asked many questions in a short time. Wait a minute and ask again.',
+  brokenOff: 'The answer broke off before it was finished. Ask again.',
+  conversationGone: 'This chat is no longer available. Start a new chat.',
+  unknown: 'The assistant could not answer. Ask again.',
 } as const
 
 /** When the problem has no code we know: by status. */

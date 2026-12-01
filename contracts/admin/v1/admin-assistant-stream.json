@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "framing": "event: <name>\\ndata: <json>\\n\\n",
+  "events": {
+    "status": [
+      "step",
+      "description",
+      "done"
+    ],
+    "tool_read": [
+      "callId",
+      "tool",
+      "summary",
+      "links"
+    ],
+    "delta": [
+      "text"
+    ],
+    "done": [
+      "conversationId",
+      "turnId",
+      "outcome",
+      "model",
+      "residency",
+      "ceiling",
+      "inputTokens",
+      "outputTokens",
+      "costUsd",
+      "costEstimated"
+    ],
+    "error": [
+      "code",
+      "message"
+    ]
+  },
+  "outcomes": [
+    "answered",
+    "limited"
+  ],
+  "errorCodes": [
+    {
+      "code": "residency_not_met",
+      "message": "This chat touched sensitive content, which needs an on-prem model. None is available."
+    },
+    {
+      "code": "gateway_unavailable",
+      "message": "The AI gateway could not be reached. Try again in a moment."
+    },
+    {
+      "code": "budget_exceeded",
+      "message": "The AI gateway's budget for the assistant is used up. Try again later."
+    },
+    {
+      "code": "limit_reached",
+      "message": "The question needed more work than one answer may use. Ask something narrower, or start a new chat."
+    }
+  ]
+}

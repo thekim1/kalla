@@ -145,10 +145,11 @@ public sealed partial class AdminTool
 }
 
 /// <summary>
-/// One call in the caller's request scope: the request (<see cref="Http"/>, its user and services), the caller's
-/// <see cref="AdminContext"/>, and the arguments, valid against the tool's schema.
+/// One call in the caller's request: the request (<see cref="Http"/>, its user), the caller's <see cref="AdminContext"/>, the
+/// arguments, valid against the tool's schema, and the services of the call's scope (<paramref name="services"/>; null: the
+/// request's). A loop that runs calls in parallel gives each its own scope, so each has its own database context.
 /// </summary>
-public sealed class AdminToolCall(HttpContext http, AdminContext admin, JsonElement arguments, JsonSerializerOptions json)
+public sealed class AdminToolCall(HttpContext http, AdminContext admin, JsonElement arguments, JsonSerializerOptions json, IServiceProvider? services = null)
 {
     public HttpContext Http { get; } = http;
 
@@ -160,7 +161,7 @@ public sealed class AdminToolCall(HttpContext http, AdminContext admin, JsonElem
     public int Limit => Number("limit") ?? AdminToolRegistry.DefaultLimit;
 
     public T Service<T>()
-        where T : notnull => Http.RequestServices.GetRequiredService<T>();
+        where T : notnull => (services ?? Http.RequestServices).GetRequiredService<T>();
 
     public string? Text(string name) => Arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
@@ -214,11 +215,13 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AccessDeni
     /// when it is not among the user's visible tools, <see cref="AdminToolOutcome.InvalidArguments"/> when
     /// <paramref name="arguments"/> fail its schema (missing arguments count as <c>{}</c>) or the route's query refuses them with
     /// its 400, <see cref="AdminToolOutcome.NotFound"/>
-    /// when the object is outside the user's scope, else the tool's result.
+    /// when the object is outside the user's scope, else the tool's result. The handler's <see cref="AdminContext"/> and services
+    /// come from <paramref name="services"/> (a scope of the caller's request), else from the request's own.
     /// </summary>
-    public async Task<AdminToolOutcome> CallAsync(HttpContext http, string name, JsonElement arguments, CancellationToken ct)
+    public async Task<AdminToolOutcome> CallAsync(HttpContext http, string name, JsonElement arguments, CancellationToken ct, IServiceProvider? services = null)
     {
         ArgumentNullException.ThrowIfNull(http);
+        services ??= http.RequestServices;
         var tool = (await policy.VisibleAsync(http.User)).FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal));
         if (tool is null)
         {
@@ -232,10 +235,10 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AccessDeni
             return AdminToolOutcome.InvalidArguments;
         }
 
-        var json = http.RequestServices.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
+        var json = services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
         try
         {
-            return new AdminToolOutcome(null, await tool.Handler(new AdminToolCall(http, http.RequestServices.GetRequiredService<AdminContext>(), instance, json), ct));
+            return new AdminToolOutcome(null, await tool.Handler(new AdminToolCall(http, services.GetRequiredService<AdminContext>(), instance, json, services), ct));
         }
         catch (ApiFaultException e) when (e.Status == StatusCodes.Status404NotFound)
         {
@@ -352,8 +355,8 @@ public static class AdminRoutes
     public const string Overview = "/";
     public const string Assistants = "/assistants";
     public const string Organisation = "/organisation";
-    public const string Feedback = "/feedback";
     public const string Costs = "/costs";
+    public const string Feedback = "/feedback";
     public const string PlatformModels = "/plattform/gateway-models";
 
     public static string Assistant(Guid id, string? tab = null) => WithTab($"/assistants/{id:D}", tab);

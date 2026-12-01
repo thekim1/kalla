@@ -30,6 +30,9 @@ public sealed record TopicChange(Guid CollectionId, string? Name, IReadOnlyList<
 /// <summary>A skill link added or removed, with the skill's name when the caller may see it, and its excluded tools.</summary>
 public sealed record SkillLinkChange(Guid SkillId, string? Name, IReadOnlyList<Guid> ExcludedToolIds);
 
+/// <summary>A tool linked directly added or removed, as <c>server/name</c> when it still exists.</summary>
+public sealed record ToolLinkChange(Guid ToolId, string? Name);
+
 /// <summary>A skill linked on both sides whose excluded tools changed.</summary>
 public sealed record SkillExclusionChange(Guid SkillId, string? Name, IReadOnlyList<Guid> From, IReadOnlyList<Guid> To);
 
@@ -50,9 +53,15 @@ public sealed record VersionDiffDto(
     /// <summary>Skills linked on both sides whose excluded tools changed.</summary>
     public IReadOnlyList<SkillExclusionChange> ExcludedToolsChanged { get; init; } = [];
 
+    /// <summary>Tools linked directly in <see cref="To"/> only, in its link order.</summary>
+    public IReadOnlyList<ToolLinkChange> ToolsAdded { get; init; } = [];
+
+    /// <summary>Tools linked directly in <see cref="From"/> only.</summary>
+    public IReadOnlyList<ToolLinkChange> ToolsRemoved { get; init; } = [];
+
     /// <summary>Whether anything at all differs.</summary>
     public bool Changed => Settings.Count > 0 || CollectionsAdded.Count > 0 || CollectionsRemoved.Count > 0 || TopicsChanged.Count > 0
-        || SkillsAdded.Count > 0 || SkillsRemoved.Count > 0 || ExcludedToolsChanged.Count > 0
+        || SkillsAdded.Count > 0 || SkillsRemoved.Count > 0 || ExcludedToolsChanged.Count > 0 || ToolsAdded.Count > 0 || ToolsRemoved.Count > 0
         || Instructions.Changed || NotFoundSv.Changed || NotFoundEn.Changed;
 }
 
@@ -75,7 +84,7 @@ public static class AssistantVersionDiff
     private static readonly string[] TextMembers = ["sv", "en"];
 
     public static VersionDiffDto Of(AssistantVersion from, AssistantVersion to, bool toDraft, IReadOnlyDictionary<Guid, string> collectionNames,
-        IReadOnlyDictionary<Guid, string>? skillNames = null)
+        IReadOnlyDictionary<Guid, string>? skillNames = null, IReadOnlyDictionary<Guid, string>? toolNames = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -108,10 +117,16 @@ public static class AssistantVersionDiff
         var exclusions = skillsAfter.Values.Where(l => skillsBefore.TryGetValue(l.SkillId, out var old) && !old.ExcludedToolIds.ToHashSet().SetEquals(l.ExcludedToolIds))
             .Select(l => new SkillExclusionChange(l.SkillId, SkillName(l.SkillId), skillsBefore[l.SkillId].ExcludedToolIds, l.ExcludedToolIds)).ToList();
 
+        // Tools linked directly (P2): added and removed; their order means nothing.
+        var toolsBefore = ToolLink.Ids(from.Tools).ToHashSet();
+        var toolsAfter = ToolLink.Ids(to.Tools).ToHashSet();
+        var toolsAdded = ToolLink.Ids(to.Tools).Distinct().Where(t => !toolsBefore.Contains(t)).Select(t => new ToolLinkChange(t, toolNames?.GetValueOrDefault(t))).ToList();
+        var toolsRemoved = ToolLink.Ids(from.Tools).Distinct().Where(t => !toolsAfter.Contains(t)).Select(t => new ToolLinkChange(t, toolNames?.GetValueOrDefault(t))).ToList();
+
         return new VersionDiffDto(from.Number, to.Number, toDraft, settings, added, removed, topics, Text(from.SystemPrompt, to.SystemPrompt),
             Text(TextOf(notFoundFrom, "sv"), TextOf(notFoundTo, "sv")), Text(TextOf(notFoundFrom, "en"), TextOf(notFoundTo, "en")))
         {
-            SkillsAdded = skillsAdded, SkillsRemoved = skillsRemoved, ExcludedToolsChanged = exclusions,
+            SkillsAdded = skillsAdded, SkillsRemoved = skillsRemoved, ExcludedToolsChanged = exclusions, ToolsAdded = toolsAdded, ToolsRemoved = toolsRemoved,
         };
     }
 

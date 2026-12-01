@@ -40,6 +40,8 @@ GRANT SELECT ON config."KeyLastUse" TO kalla_admin;
 GRANT SELECT, INSERT, UPDATE ON config."KeyLastUse" TO kalla_api;
 -- Admin BFF sessions: only the admin reads and writes them (data-model §2.1).
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."AdminSessions" TO kalla_admin;
+-- The admin assistant's conversations (admin design §18.7; data-model §1.2): no content, only kalla-admin.
+GRANT SELECT, INSERT, UPDATE, DELETE ON config."AdminAssistantConversations" TO kalla_admin;
 -- Setup mode (identity design §19): the setup sessions and test sign-ins, only kalla-admin; they hold the candidate values.
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."SetupSessions", config."SetupTests" TO kalla_admin;
 -- Ingestion config (data-model §1.2): the admin manages it; the worker reads all of it; the api reads what retrieval
@@ -56,6 +58,10 @@ GRANT SELECT ("Id", "CollectionId", "Type", "Classification", "State", "DeletedA
 -- collection; the worker never needs them.
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."CollectionShares" TO kalla_admin;
 GRANT SELECT ON config."CollectionShares" TO kalla_api;
+-- Collection audiences (P2, data-model §2.1, knowledge design §4.2): which token callers may search a collection over HTTP
+-- or MCP. The admin manages them; the api reads them into its access snapshot; the worker never needs them.
+GRANT SELECT, INSERT, UPDATE, DELETE ON config."CollectionAudiences" TO kalla_admin;
+GRANT SELECT ON config."CollectionAudiences" TO kalla_api;
 -- Assistants and the gateway model mirror (data-model §1.2): the admin manages them; the api reads assistants,
 -- audiences and models, and versions only through the view of published versions, never AssistantVersions itself, so a
 -- draft cannot reach chat. The worker reads the model mirror (the evaluation's residency checks, #130) and, for the

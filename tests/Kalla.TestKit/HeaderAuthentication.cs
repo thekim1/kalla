@@ -19,8 +19,8 @@ public sealed class HeaderAuthenticationOptions : AuthenticationSchemeOptions
 /// <summary>
 /// Copied from the gateway's TestKit; the subject is also the <c>oid</c> (the audit actor, identity design §1.1).
 /// Signs requests in as the user their headers describe: <see cref="RoleHeader"/> (comma-separated roles),
-/// <see cref="DepartmentHeader"/> (comma-separated department codes) and <see cref="TeamHeader"/> (comma-separated team codes),
-/// with the same claim types the OIDC mapping produces.
+/// <see cref="DepartmentHeader"/> (comma-separated department codes), <see cref="TeamHeader"/> (comma-separated team codes),
+/// <see cref="SessionHeader"/> and <see cref="SubjectHeader"/>, with the same claim types the OIDC mapping and sign-in produce.
 /// </summary>
 public sealed class HeaderAuthenticationHandler(IOptionsMonitor<HeaderAuthenticationOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<HeaderAuthenticationOptions>(options, logger, encoder)
@@ -29,6 +29,12 @@ public sealed class HeaderAuthenticationHandler(IOptionsMonitor<HeaderAuthentica
     public const string RoleHeader = "X-Test-Role";
     public const string DepartmentHeader = "X-Test-Department";
     public const string TeamHeader = "X-Test-Team";
+
+    /// <summary>The sign-in session id (claim <c>ume_session</c>, the id the admin's audit log carries); none without the header.</summary>
+    public const string SessionHeader = "X-Test-Session";
+
+    /// <summary>The subject (<c>sub</c> and <c>oid</c>) instead of the options' <see cref="HeaderAuthenticationOptions.Subject"/>.</summary>
+    public const string SubjectHeader = "X-Test-Subject";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -43,7 +49,13 @@ public sealed class HeaderAuthenticationHandler(IOptionsMonitor<HeaderAuthentica
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var claims = new List<Claim> { new("sub", Options.Subject), new("oid", Options.Subject), new("name", Options.Name) };
+        var subject = Request.Headers[SubjectHeader].ToString() is { Length: > 0 } asked ? asked : Options.Subject;
+        var claims = new List<Claim> { new("sub", subject), new("oid", subject), new("name", Options.Name) };
+        if (Request.Headers[SessionHeader].ToString() is { Length: > 0 } session)
+        {
+            claims.Add(new Claim("ume_session", session));
+        }
+
         claims.AddRange(role.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(r => new Claim("roles", r)));
         foreach (var code in Request.Headers[DepartmentHeader].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries))
         {

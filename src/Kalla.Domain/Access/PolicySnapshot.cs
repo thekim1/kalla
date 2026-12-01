@@ -19,6 +19,12 @@ public sealed record PublishedVersionEntry(Guid Id, int Number, string GatewayMo
 
     /// <summary>The linked skills in link order (<c>AssistantVersions.Skills</c>, P2; tools design §5.1 layer 3); empty: none.</summary>
     public IReadOnlyList<AssistantSkillLink> Skills { get; init; } = [];
+
+    /// <summary>
+    /// The tools linked directly, in link order (<c>AssistantVersions.Tools</c>, P2; tools design §5.1 layer 2, user 2026-11-30);
+    /// empty: none.
+    /// </summary>
+    public IReadOnlyList<Guid> ToolIds { get; init; } = [];
 }
 
 /// <summary>An audience row (<c>AssistantAudiences</c>): <c>client</c> (P1), <c>department</c>/<c>group</c> (P2).</summary>
@@ -129,6 +135,12 @@ public sealed record PolicySnapshot(
     /// api believes (identity §1.2, as the admin's and the gateway's). Empty = the connection address is the client.
     /// </summary>
     public ImmutableArray<IPNetwork> TrustedProxies { get; init; } = [];
+
+    /// <summary>
+    /// <c>CollectionAudiences</c> by collection id (knowledge design §4.2): which token callers may search a collection
+    /// directly. A collection without rows is reached only by <c>internal</c> clients, download grants and assistants.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyList<AudienceEntry>> CollectionAudiences { get; init; } = new Dictionary<Guid, IReadOnlyList<AudienceEntry>>();
 
     /// <summary>The known limits of the mirror's models by name; a model without any is absent (chat design §6.3).</summary>
     public IReadOnlyDictionary<string, ModelLimitsEntry> ModelLimits { get; init; } = new Dictionary<string, ModelLimitsEntry>(StringComparer.Ordinal);

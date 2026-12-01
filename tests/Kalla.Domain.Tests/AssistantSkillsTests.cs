@@ -86,6 +86,20 @@ public sealed class AssistantSkillsTests
     }
 
     [Fact]
+    public void A_direct_tool_link_without_a_skill_uses_tools()
+    {
+        // B-105 (data-model §2.1 Mode; tools design §6.1): a tool linked directly runs the agent loop, decided on the link alone,
+        // whether or not the tool is in the snapshot.
+        var (catalog, _, _) = Catalog();
+        var direct = Published() with { ToolIds = [Fee] };
+
+        AssistantSkills.UsesTools(direct, catalog).ShouldBeTrue();
+        AssistantSkills.Mode(direct, catalog).ShouldBe(AssistantMode.Agent);
+        AssistantSkills.Mode(direct with { Skills = [new AssistantSkillLink(Bygglov, [Fee])] }, catalog).ShouldBe(AssistantMode.Agent);
+        AssistantSkills.Served(direct, catalog).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Tokens_are_estimated_as_V12_counts_them()
     {
         var skills = new[] { new IncludedSkill(Bygglov, Guid.NewGuid(), "bygglov", "1.0.0", new string('a', 3_000)), new IncludedSkill(Klarsprak, Guid.NewGuid(), "klarsprak", null, "abcd") };

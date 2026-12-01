@@ -143,7 +143,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-86.
 - **Read:** tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions "Skills".
 
-### [ ] B-105 Direct tool links on assistants (tools §5.1, §5.4; data-model `AssistantVersions`)
+### [x] B-105 Direct tool links on assistants (tools §5.1, §5.4; data-model `AssistantVersions`)
 - **Do:** one migration: `AssistantVersions.Tools jsonb NOT NULL DEFAULT '[]'` (`[{ toolId }]`, ≤ 20) and the view
   `PublishedAssistantVersions` with it; the entity and the snapshot in kalla-api; `ToolPolicy` layers 2 and 3 with the
   direct link (§5.1: a direct link passes layer 3; layer 1 still applies); `LethalTrifecta`'s composition with the
@@ -159,7 +159,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-85, B-86.
 - **Read:** tools §5.1, §5.2, §5.4, §6.1; data-model §2.1 (`AssistantVersions`, *Mode*); admin §4.5 (draft), V12–V14.
 
-### [ ] B-106 The trifecta's free-text rule fails closed (tools §5.4)
+### [x] B-106 The trifecta's free-text rule fails closed (tools §5.4) (#1225)
 - **Do:** `LethalTrifecta.TakesFreeText` as §5.4's *Free text, fail closed*: walk `patternProperties`, `prefixItems`
   and local `$ref`s (`#/$defs/…`, `#/definitions/…`; any other `$ref` free text; a cycle stops and counts as free
   text); an object schema whose `additionalProperties` is absent or `true` takes free text.
@@ -376,7 +376,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-91, B-105.
 - **Read:** tools §4.4, §4.5, §8.4; admin §3, §5.3, §5.5.1, §5.12.
 
-### [ ] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1)
+### [x] B-107 `Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` out of `kalla-mcp-kommun` (tools §8.1) (#1213)
 - **Do:** the two projects of §8.1 (*Where the three live*), extracted from `src/Kalla.Mcp.Kommun` with no behaviour
   change except: `ToolCallGuard` validates the arguments in one pass (one `Utf8JsonWriter` over the argument map, not
   `JsonNode` and a re-parse) and logs an unexpected tool exception with the tool's name and the exception type, never
@@ -515,7 +515,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Waits on:** nothing (B-84 is done).
 - **Read:** admin §3.1, §3.2, §3.4, §18.1, §18.3, §18.4, §18.10; Decisions "Admin assistant".
 
-### [ ] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
+### [x] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
 - **Do:** `Settings.AdminAssistant` (`model`, `ceiling`, `gatewayKeyId`, `limits`) as a `jsonb` group with `GET/PUT
   /api/settings/admin-assistant`, V32 for the model (tool support, servable at the ceiling, listed for the key) and
   V30 for the limits; on only when model and ceiling are both set. `GET /api/admin-assistant/capabilities` and `POST
@@ -554,7 +554,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Waits on:** B-108.
 - **Read:** admin §3.2, §8.6, §8.7, §18.3, §18.4, §18.10.
 
-### [ ] B-111 The assistant panel in the admin UI (admin §18.9)
+### [x] B-111 The assistant panel in the admin UI (admin §18.9)
 - **Do:** `api/stream.ts` (`postStream`), `stores/assistant.ts`, `composables/useAssistantContext.ts`,
   `components/assistant/AssistantPanel.vue`, `AssistantMessage.vue` and `AssistantStarterPrompts.vue`; the top-bar
   button in `AppShell.vue` (present only when `capabilities` says `enabled`) and the entry in search; docked at
@@ -569,6 +569,26 @@ the demo seed before the pull request. The Settings section and the docs are str
   assistant's page answered with links, at the three widths, with the keyboard.
 - **Waits on:** B-109.
 - **Read:** admin §2.3, §5.2, §5.12, §10.1, §18.2, §18.9, §18.10; Decisions "Admin UI in English".
+
+## Admin UI aligned with Fors (user, 2026-12-01; admin §5.2)
+
+### [x] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)
+- **Do:** follow Fors's user menu (fors `a4e35f0`, #129; admin §5.2: "Källa follows when Fors has it"). The user card
+  at the bottom of the side menu becomes a menu button whose menu holds the theme switch (Light, Dark, Lumen; today
+  above the card), *Your access* (a dialog with the session's roles, departments with their source and teams, the same
+  facts as Home's *Your access*) and *Sign out*; on phones the card in `MobileMenu.vue` opens the same menu as a bottom
+  sheet with a Close button. Adapt Fors's `UserMenu.vue`, `AccessDialog.vue` and the `MenuButton.vue` additions (a slot
+  for the button's content, `align="start"`, grouped `menuitemradio` items with `aria-checked`; Fors ported
+  `MenuButton` from Källa, so take its changes back), and the icons the menu needs in the font subsets. The theme's
+  storage key and the three themes stay. Text in `labels.ts`/`messages.ts` only.
+- **Paths:** `src/admin-ui/**` (not `src/platform/**`), `src/admin-ui/src/utils/labels.ts`, `messages.ts`,
+  `tests/e2e/**` (b's), `tests/**` (b's).
+- **Done when:** Vitest for `UserMenu` and the extended `MenuButton` (keyboard: open, arrows, Escape returns focus;
+  theme radio state; Sign out; the sheet on phones); the accessibility spec opens the menu and the access dialog in the
+  three themes at 1,440, 390 and 320 px; the theme switch reachable between 768 and 1,024 px.
+- **Waits on:** nothing.
+- **Read:** admin §5.2, §5.12; fors #129 (`src/admin-ui/src/components/layout/UserMenu.vue`, `AccessDialog.vue`,
+  `components/ui/MenuButton.vue` at `a4e35f0`); Decisions "Admin UI in English".
 
 ## Live (the live block, see the roadmap)
 
