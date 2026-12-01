@@ -163,6 +163,15 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
     return capabilitiesRead
   }
 
+  /**
+   * Reads whether the assistant is on again: after a platform admin saved its settings, so the top-bar button appears or
+   * goes without a reload (admin design §18.9).
+   */
+  function reloadCapabilities(): Promise<void> {
+    capabilitiesRead = null
+    return loadCapabilities()
+  }
+
   /** Names the user's departments, once per sign-in; on a failure the Scope sentence keeps their codes. */
   function loadDepartmentNames(): Promise<void> {
     departmentsRead ??= api.organisation.departments().then(
@@ -322,6 +331,7 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
     departmentNames,
     streaming,
     loadCapabilities,
+    reloadCapabilities,
     loadDepartmentNames,
     setOpen,
     setWidth,

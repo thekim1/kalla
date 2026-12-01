@@ -271,7 +271,7 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream a's paths. **Picked by the user on
 2026-12-01** as the wave after wave 3's tool items (the roadmap's *P2 Broaden*); both wait on stream b's items.
 
-### [ ] A-57 The Settings page's *Admin assistant* section (admin §18.9, §5.10)
+### [x] A-57 The Settings page's *Admin assistant* section (admin §18.9, §5.10)
 - **Do:** a section *Admin assistant* in the *Platform* group of the Settings page, on `GET/PUT
   /api/settings/admin-assistant`: the model (models with tool support that the key may use), the ceiling as two radio
   buttons with neither chosen at first, the gateway key (optional), the three limits as short number fields with
