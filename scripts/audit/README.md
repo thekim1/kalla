@@ -38,7 +38,8 @@ lands. A malformed line fails the check.
 
 `npm-production-exceptions.txt` holds the production audit's, one line each: `<GHSA id> <package> <last day,
 YYYY-MM-DD> <reason>`. Only for an advisory with no fixed version, against a package the built bundle doesn't contain
-(#853: picomatch, which vue-router declares for its build-time plugin). `audit.py npm-production` reads the bundle's
+(as #853's was: picomatch, which vue-router declares for its build-time plugin; removed when the advisory was
+withdrawn). `audit.py npm-production` reads the bundle's
 packages from the source maps of a second build (`vite build --sourcemap hidden --outDir …`), and fails when an
 excepted package is in it, or when there are no source maps. An expired exception, and one that matched no advisory,
 are workflow warnings. A current production exception also applies to the all-dependencies audit. .NET and Python
