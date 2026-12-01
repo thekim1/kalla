@@ -42,6 +42,9 @@ public sealed class TemplateTests
                          $"src/{Name}/appsettings.json", $"src/{Name}/{Name}.csproj", $"tests/{Name}.Tests/{Name}.Tests.csproj",
                          $"tests/{Name}.Tests/GoldenExamples.json", "contracts/tools.golden.json", ".github/workflows/verify.yml",
                          "README.md", $"{Name}.slnx", "Directory.Build.props", "Directory.Packages.props", "global.json", "nuget.config",
+                         "KALLA_VERSION", "src/Kalla.Mcp.Hosting/Kalla.Mcp.Hosting.csproj", "src/Kalla.Mcp.Hosting/KallaMcpServer.cs",
+                         "src/Kalla.Mcp.Testing/Kalla.Mcp.Testing.csproj", "src/Kalla.Mcp.Testing/Domain/CanonicalJson.cs",
+                         "src/Kalla.Mcp.Testing/Domain/ToolDefinitionHash.cs",
                      })
             {
                 Assert.True(File.Exists(Path.Combine(output, path)), $"{path} was not generated");
@@ -55,6 +58,9 @@ public sealed class TemplateTests
                     $"{Path.GetRelativePath(output, file)} still names the template's example server");
             }
 
+            // Stamped with the Källa version the copies of Kalla.Mcp.Hosting and Kalla.Mcp.Testing came from: the package's.
+            var version = Path.GetFileNameWithoutExtension(package)["Kalla.Templates.".Length..];
+            Assert.Equal(version, (await File.ReadAllTextAsync(Path.Combine(output, "KALLA_VERSION"), TestContext.Current.CancellationToken)).Trim());
             Assert.Contains("\"Audience\": \"kalla-mcp-probe\"", await File.ReadAllTextAsync(Path.Combine(output, "src", Name, "appsettings.json"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
             // Build and the generated contract tests: tools/list = golden, golden examples, auth, ReadOnly, lint. The test
@@ -94,6 +100,38 @@ public sealed class TemplateTests
             Assert.True(version == pin.Value, $"{pin.Key}: the template pins {pin.Value}, the repository {version}");
         });
     }
+
+    /// <summary>The shared projects the template copies (tools design §8.1, *Where the three live*).</summary>
+    public static TheoryData<string> SharedProjects => new() { "Kalla.Mcp.Hosting", "Kalla.Mcp.Testing" };
+
+    [Theory]
+    [MemberData(nameof(SharedProjects))]
+    public void The_template_carries_an_unchanged_copy_of_each_shared_project(string project)
+    {
+        var root = RepositoryRoot();
+        var source = Path.Combine(root, "src", project);
+        var copy = Path.Combine(root, "templates", "mcp-server", "src", project);
+
+        // Files linked in from other projects are copied under their link (Kalla.Mcp.Testing's Domain/ from Kalla.Domain).
+        var expected = Files(source).ToDictionary(f => f, f => Path.Combine(source, f), StringComparer.Ordinal);
+        foreach (var link in XDocument.Load(Path.Combine(source, project + ".csproj")).Descendants("Compile")
+                     .Where(c => c.Attribute("Link") is not null))
+        {
+            expected[((string)link.Attribute("Link")!).Replace('\\', '/')] =
+                Path.GetFullPath(Path.Combine(source, ((string)link.Attribute("Include")!).Replace('\\', '/')));
+        }
+
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), Files(copy).Order(StringComparer.Ordinal));
+        Assert.All(expected, file => Assert.True(
+            File.ReadAllBytes(file.Value).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(copy, file.Key))),
+            $"templates/mcp-server/src/{project}/{file.Key} differs from {Path.GetRelativePath(root, file.Value)}: copy it over"));
+    }
+
+    /// <summary>A project's own files, relative and with forward slashes, without build output.</summary>
+    private static IEnumerable<string> Files(string directory) =>
+        Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(directory, f).Replace('\\', '/'))
+            .Where(f => !f.StartsWith("bin/", StringComparison.Ordinal) && !f.StartsWith("obj/", StringComparison.Ordinal));
 
     private static Dictionary<string, string> Pins(string path) =>
         XDocument.Load(path).Descendants("PackageVersion")

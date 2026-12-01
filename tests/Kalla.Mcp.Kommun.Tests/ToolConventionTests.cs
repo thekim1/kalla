@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Reflection;
+using System.Text.Json;
+using Kalla.Mcp.Hosting;
 using Kalla.Mcp.Kommun.Tools;
+using Kalla.Mcp.Testing;
 using ModelContextProtocol.Server;
 
 namespace Kalla.Mcp.Kommun.Tests;
@@ -30,6 +33,47 @@ public sealed class ToolConventionTests
         Assert.Contains(violations, v => v.Contains("unmarked", StringComparison.Ordinal) && v.Contains("ReadOnly", StringComparison.Ordinal));
     }
 
+    /// <summary>What the SDK derives from <c>(string fee_type, string? area = null, string[]? options = null)</c> and a nested object.</summary>
+    private const string OpenSchema = """
+        {"type":"object","properties":{
+          "fee_type":{"type":"string"},
+          "area":{"type":["string","null"],"default":null},
+          "options":{"type":["array","null"],"items":{"type":["string","null"]},"default":null},
+          "place":{"type":["string","null"],"enum":["a","b",null]},
+          "filter":{"anyOf":[{"type":"object","properties":{"from":{"type":"string"}}},{"type":"null"}]}},
+         "required":["fee_type"]}
+        """;
+
+    [Fact]
+    public void The_input_schema_check_catches_open_objects_nullable_items_and_null_defaults()
+    {
+        using var schema = JsonDocument.Parse(OpenSchema);
+        var violations = InputSchemaConventions.Violations(new() { Name = "open", InputSchema = schema.RootElement.Clone() });
+
+        Assert.Contains("open: an object without \"additionalProperties\": false", violations);
+        Assert.Contains("open.properties.area: null in type", violations);
+        Assert.Contains("open.properties.area: default null (omit the parameter instead)", violations);
+        Assert.Contains("open.properties.options.items: null in type", violations);
+        Assert.Contains("open.properties.place: null in enum", violations);
+        Assert.Contains("open.properties.filter.anyOf[0]: an object without \"additionalProperties\": false", violations);
+        Assert.Contains("open.properties.filter.anyOf[1]: null in type", violations);
+    }
+
+    [Fact]
+    public void Hosting_closes_what_the_sdk_derives_and_closing_twice_changes_nothing()
+    {
+        using var schema = JsonDocument.Parse(OpenSchema);
+
+        var closed = InputSchemas.Close(schema.RootElement);
+
+        Assert.Empty(InputSchemaConventions.Violations(new() { Name = "closed", InputSchema = closed }));
+        Assert.Equal(["fee_type"], closed.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+        Assert.Equal("array", closed.GetProperty("properties").GetProperty("options").GetProperty("type").GetString());
+        Assert.Equal("string", closed.GetProperty("properties").GetProperty("options").GetProperty("items").GetProperty("type").GetString());
+        Assert.Single(closed.GetProperty("properties").GetProperty("filter").GetProperty("anyOf").EnumerateArray());
+        Assert.True(JsonElement.DeepEquals(closed, InputSchemas.Close(closed)));
+    }
+
     [McpServerToolType]
     private sealed class WritingTools
     {
@@ -40,54 +84,5 @@ public sealed class ToolConventionTests
         [McpServerTool(Name = "unmarked", Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
         [Description("Saknar ReadOnly.")]
         public static string Unmarked() => "";
-    }
-}
-
-public static class ToolConventions
-{
-    public static IEnumerable<(MethodInfo Method, McpServerToolAttribute Attribute)> Tools(Type type) =>
-        type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
-            .Select(m => (Method: m, Attribute: m.GetCustomAttribute<McpServerToolAttribute>()))
-            .Where(x => x.Attribute is not null)
-            .Select(x => (x.Method, x.Attribute!));
-
-    public static IReadOnlyList<string> Violations(Type type)
-    {
-        var violations = new List<string>();
-        foreach (var (method, tool) in Tools(type))
-        {
-            var name = tool.Name ?? method.Name;
-            if (!tool.ReadOnly)
-            {
-                violations.Add($"{name}: ReadOnly is not true");
-            }
-
-            if (tool.Destructive)
-            {
-                violations.Add($"{name}: Destructive is true");
-            }
-
-            if (!tool.Idempotent)
-            {
-                violations.Add($"{name}: Idempotent is not true");
-            }
-
-            if (tool.OpenWorld)
-            {
-                violations.Add($"{name}: OpenWorld is true");
-            }
-
-            if (!tool.UseStructuredContent)
-            {
-                violations.Add($"{name}: UseStructuredContent is not true");
-            }
-
-            if (method.GetCustomAttribute<DescriptionAttribute>() is null)
-            {
-                violations.Add($"{name}: no description");
-            }
-        }
-
-        return violations;
     }
 }

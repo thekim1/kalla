@@ -30,8 +30,13 @@ builder.AddRagKeys();
 // ASPNETCORE_FORWARDEDHEADERS_ENABLED would believe X-Forwarded-For from any caller, so it is switched off here.
 builder.Services.PostConfigure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.None);
 
-// Rag:Roles (repo-and-deployment §3): a comma-separated list; the knowledge routes exist only with "knowledge".
+// Rag:Roles (repo-and-deployment §3): a comma-separated list; the knowledge routes exist only with "knowledge". Unknown values fail.
 var roles = (builder.Configuration["Rag:Roles"] ?? "knowledge").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+if (roles.FirstOrDefault(r => r is not ("knowledge" or "chat" or "mcp")) is { } unknownRole)
+{
+    throw new InvalidOperationException($"Rag:Roles: unknown role '{unknownRole}' (knowledge, chat, mcp).");
+}
+
 var knowledge = roles.Contains("knowledge", StringComparer.Ordinal);
 var publishReference = false;
 if (knowledge)
@@ -121,14 +126,33 @@ if (chat)
     builder.Services.AddScoped<Kalla.Infrastructure.Security.OpenWebUiSignInReader>();
 }
 
+// The mcp role (tools design §7; P2): /mcp with search_knowledge and list_collections, in process over the knowledge role.
+var mcp = false;
+if (roles.Contains("mcp", StringComparer.Ordinal))
+{
+    if (!knowledge)
+    {
+        throw new InvalidOperationException("Rag:Roles: the mcp role needs the knowledge role in the same process (tools design §7.2).");
+    }
+
+    mcp = builder.AddRagMcp();
+}
+
 var app = builder.Build();
+if (roles.Contains("mcp", StringComparer.Ordinal) && !mcp)
+{
+    // Tokens need the identity provider: without RagApi:Authority (default Oidc:Authority) the role maps nothing.
+    McpPlatform.LogNotMapped(app.Logger);
+}
+
 app.UseKallaWebDefaults();
 if (knowledge)
 {
     // Before anything reads the client address (key allow-lists, the auth-failure throttle, events, the downloads limiter);
     // only the client API, so health probes are untouched. The trusted proxies come with the access snapshot.
     app.UseWhen(http => http.Request.Path.StartsWithSegments("/v1", StringComparison.OrdinalIgnoreCase)
-                        || http.Request.Path.StartsWithSegments("/internal", StringComparison.OrdinalIgnoreCase),
+                        || http.Request.Path.StartsWithSegments("/internal", StringComparison.OrdinalIgnoreCase)
+                        || http.Request.Path.StartsWithSegments(McpPlatform.Path, StringComparison.OrdinalIgnoreCase),
         branch => branch.UseMiddleware<ClientAddressMiddleware>());
 }
 
@@ -136,12 +160,19 @@ app.UseKallaSecurityHeaders(o =>
 {
     o.NoStorePrefixes.Add("/v1");
     o.NoStorePrefixes.Add("/internal");
+    o.NoStorePrefixes.Add(McpPlatform.Path);
 });
 app.UseProblemDetailsForEmptyErrors("The request could not be completed");
 app.MapDefaultEndpoints();
 if (knowledge)
 {
     app.UseRateLimiter();
+    if (mcp)
+    {
+        app.UseRagMcp();
+        app.MapRagMcp();
+    }
+
     app.MapKnowledge();
     if (chat)
     {

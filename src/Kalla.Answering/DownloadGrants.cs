@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kalla.Domain;
 using Kalla.Domain.Access;
+using Kalla.Domain.Entities;
 
 namespace Kalla.Answering;
 
@@ -22,6 +23,9 @@ public sealed class DownloadGrantOptions
 
     /// <summary>1 hour for <c>sensitive</c> (no <c>sensitive</c> client stores history).</summary>
     public TimeSpan SensitiveLifetime { get; init; } = TimeSpan.FromHours(1);
+
+    /// <summary>1 hour for links given to an MCP client (knowledge design §14, tools design §7.2), whatever the level.</summary>
+    public TimeSpan McpLifetime { get; init; } = TimeSpan.FromHours(1);
 
     /// <summary><c>Knowledge:PublicBaseUrl</c>: the origin the staff network reaches <c>kalla-api</c> at; null gives a relative link.</summary>
     public Uri? PublicBaseUrl { get; init; }
@@ -68,10 +72,18 @@ public sealed class DownloadGrants
         _time = time;
     }
 
-    /// <summary>A grant for <paramref name="level"/>'s lifetime from now.</summary>
-    public string Issue(Guid documentId, Guid collectionId, Guid? assistantId, Guid clientId, Guid? keyId, string level)
+    /// <summary>
+    /// A grant for <paramref name="level"/>'s lifetime from now; <paramref name="mcp"/>: a link given to an MCP client, which
+    /// lives <see cref="DownloadGrantOptions.McpLifetime"/> at most.
+    /// </summary>
+    public string Issue(Guid documentId, Guid collectionId, Guid? assistantId, Guid clientId, Guid? keyId, string level, bool mcp = false)
     {
         var lifetime = level == Classification.Sensitive ? _options.SensitiveLifetime : _options.Lifetime;
+        if (mcp && _options.McpLifetime < lifetime)
+        {
+            lifetime = _options.McpLifetime;
+        }
+
         var payload = new Payload(documentId, collectionId, assistantId, clientId, keyId, level, _time.GetUtcNow().Add(lifetime).ToUnixTimeSeconds());
         var encoded = Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(payload, Json));
         var kid = _options.SigningKeyId;
@@ -147,6 +159,8 @@ public sealed class GrantDownloadLinks(DownloadGrants grants) : IDownloadLinks
     public string? For(RagPrincipal who, Guid documentId, Guid collectionId, Guid? assistantId, string level)
     {
         ArgumentNullException.ThrowIfNull(who);
-        return grants.Link(documentId, grants.Issue(documentId, collectionId, assistantId, who.Client.Id, who.Key?.Id, level));
+        // A link given to an MCP client lives an hour (knowledge design §14), bound to that client (cl) like every grant.
+        return grants.Link(documentId, grants.Issue(documentId, collectionId, assistantId, who.Client.Id, who.Key?.Id, level,
+            mcp: who.Client.Kind == ClientKinds.McpClient));
     }
 }

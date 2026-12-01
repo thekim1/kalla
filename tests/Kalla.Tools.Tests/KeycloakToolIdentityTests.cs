@@ -5,7 +5,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Kalla.Mcp.Kommun;
+using Kalla.Mcp.Hosting;
 using Kalla.TestKit;
 using Kalla.Tools.Auth;
 
@@ -89,7 +89,7 @@ public sealed class KeycloakToolIdentityTests(DevRealmFixture keycloak) : IClass
         Strings(claims, "scope").ShouldContain("kalla-mcp-kommun");
 
         // kalla-mcp-kommun's own rule (tools design §8.1) accepts it.
-        ToolsInvokeHandler.Allows(Principal(claims), new McpAuthOptions()).ShouldBeTrue();
+        ToolsInvokeHandler.Allows(Principal(claims), new McpAuthOptions { Audience = "kalla-mcp-kommun" }).ShouldBeTrue();
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class KeycloakToolIdentityTests(DevRealmFixture keycloak) : IClass
         Strings(claims, "roles").ShouldBeEmpty();
         claims.RootElement.GetProperty("client_id").GetString().ShouldBe("kalla-tools");
         claims.RootElement.TryGetProperty("sid", out _).ShouldBeFalse();
-        ToolsInvokeHandler.Allows(Principal(claims), new McpAuthOptions()).ShouldBeFalse();
+        ToolsInvokeHandler.Allows(Principal(claims), new McpAuthOptions { Audience = "kalla-mcp-kommun" }).ShouldBeFalse();
     }
 
     [Fact]
