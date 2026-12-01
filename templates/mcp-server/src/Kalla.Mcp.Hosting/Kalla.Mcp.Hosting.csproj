@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Kalla.Mcp.Hosting (tools design §8.1, *Where the three live*): what every hosted MCP server of Källa shares, the
+    server's set-up (AddKallaMcpServer, MapKallaMcp), its JWT check, ToolCallGuard, ToolResults and the standalone
+    service defaults. kalla-mcp-kommun references it; the template kalla-mcp-server carries a copy (a test in
+    tests/Kalla.Mcp.Kommun.Tests keeps the copy equal), so nothing here references another project of Källa.
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="LateApexEarlySpeed.Json.Schema" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+  </ItemGroup>
+</Project>

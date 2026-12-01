@@ -48,6 +48,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<EmbeddingProfile> EmbeddingProfiles => Set<EmbeddingProfile>();
     public DbSet<Collection> Collections => Set<Collection>();
     public DbSet<CollectionShare> CollectionShares => Set<CollectionShare>();
+    public DbSet<CollectionAudience> CollectionAudiences => Set<CollectionAudience>();
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();
     public DbSet<PipelineVersion> PipelineVersions => Set<PipelineVersion>();

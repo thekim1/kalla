@@ -158,3 +158,84 @@ public sealed class AccessPolicyTests
         snapshot.CollectionsBySlug["arkiv"].Id.ShouldBe(gone);
     }
 }
+
+/// <summary>
+/// <c>/mcp</c> (B-95; tools design §7.3, identity §4.3, §8): <see cref="RagAction.McpCall"/> is open to <c>mcp-client</c>
+/// rows with <c>Mcp.Use</c>, and a collection decided directly needs a <c>CollectionAudiences</c> row within the ceiling.
+/// </summary>
+public sealed class McpAccessPolicyTests
+{
+    private static readonly Guid McpId = Guid.NewGuid(), InternalMcpId = Guid.NewGuid(), OwuiId = Guid.NewGuid();
+    private static readonly Guid ForClient = Guid.NewGuid(), ForInternalClient = Guid.NewGuid(), ForGroup = Guid.NewGuid(), ForDepartment = Guid.NewGuid(),
+        NoAudience = Guid.NewGuid(), ForOther = Guid.NewGuid();
+    private static readonly Guid Department = Guid.NewGuid();
+    private static readonly AccessPolicy Policy = new(AccessPolicy.DefaultKnowledgeClientKinds);
+    private static readonly PolicySnapshot Config = Build();
+
+    private static PolicySnapshot Build()
+    {
+        var clients = new[]
+        {
+            new ClientEntry(McpId, "VS Code", ClientKinds.McpClient, Classification.Public, false, true) { OAuthClientId = "vscode" },
+            new ClientEntry(InternalMcpId, "Copilot", ClientKinds.McpClient, Classification.Internal, false, true) { OAuthClientId = "copilot" },
+            new ClientEntry(OwuiId, "Open WebUI", ClientKinds.OpenWebUi, Classification.Internal, true, true),
+        }.ToDictionary(c => c.Id);
+        CollectionEntry Collection(Guid id, string level) => new(id, id.ToString("N"), "C", Department, level, Guid.NewGuid(), "{}", DateTimeOffset.UnixEpoch, false);
+        var collections = new[]
+        {
+            Collection(ForClient, Classification.Public), Collection(ForInternalClient, Classification.Internal), Collection(ForGroup, Classification.Public),
+            Collection(ForDepartment, Classification.Public), Collection(NoAudience, Classification.Public), Collection(ForOther, Classification.Public),
+        }.ToDictionary(c => c.Id);
+        AudienceEntry Client(Guid id) => new(CollectionAudienceKinds.Client, id, null);
+        var audiences = new Dictionary<Guid, IReadOnlyList<AudienceEntry>>
+        {
+            [ForClient] = [Client(McpId), Client(InternalMcpId)],
+            [ForInternalClient] = [Client(McpId), Client(InternalMcpId)],
+            [ForGroup] = [new(CollectionAudienceKinds.Group, null, "bygg-handläggare")],
+            [ForDepartment] = [new(CollectionAudienceKinds.Department, Department, null)],
+            [ForOther] = [Client(Guid.NewGuid())],
+        };
+        var levels = Classification.All.ToDictionary(l => l, l => new LevelPolicyEntry(l, [HistoryModes.None], false), StringComparer.Ordinal);
+        return PolicySnapshot.Empty with { Version = 9, Clients = clients, Collections = collections, CollectionAudiences = audiences, LevelPolicies = levels };
+    }
+
+    private static RagPrincipal User(Guid client, MembershipFacts? membership = null, string permission = "Mcp.Use", CredentialKind credential = CredentialKind.AccessToken) =>
+        new(SubjectKind.EntraUser, "u", null, null, Config.Clients[client], credential, null, new HashSet<string> { permission },
+            membership ?? new MembershipFacts(new HashSet<Guid>(), new HashSet<string>(StringComparer.Ordinal), true), 9);
+
+    private static MembershipFacts Groups(params string[] groups) => new(new HashSet<Guid>(), new HashSet<string>(groups, StringComparer.Ordinal), true);
+
+    public static TheoryData<string, RagPrincipal, Guid, bool, string, int> Cases() => new()
+    {
+        { "a client row", User(McpId), ForClient, true, "ok", 200 },
+        { "7: a public ceiling client and an internal collection", User(McpId), ForInternalClient, false, "7", 404 },
+        { "an internal ceiling client and an internal collection", User(InternalMcpId), ForInternalClient, true, "ok", 200 },
+        { "a group row with that group", User(McpId, Groups("bygg-handläggare")), ForGroup, true, "ok", 200 },
+        { "10: a group row without that group", User(McpId, Groups("annat")), ForGroup, false, "10", 404 },
+        { "11: a group row with unknown membership", User(McpId, new MembershipFacts(new HashSet<Guid>(), new HashSet<string>(), false)), ForGroup, false, "11", 503 },
+        { "10: a department row, departments not resolved for tokens", User(McpId), ForDepartment, false, "10", 404 },
+        { "10: no audience rows", User(McpId), NoAudience, false, "10", 404 },
+        { "10: another client's row", User(McpId), ForOther, false, "10", 404 },
+        { "4: without Mcp.Use", User(McpId, permission: "Knowledge.Read"), ForClient, false, "4", 403 },
+        { "2: an mcp-client with a key", User(McpId, credential: CredentialKind.SecretKey), ForClient, false, "2", 403 },
+        { "1a: /mcp for another client kind", User(OwuiId, credential: CredentialKind.SecretKey), ForClient, false, "1a", 403 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void An_mcp_call_on_a_collection_needs_an_audience_row_within_the_ceiling(string name, RagPrincipal who, Guid collection, bool allowed, string step, int status)
+    {
+        var decision = Policy.Decide(who, ResourceRef.Collection(collection), RagAction.McpCall, Config, confirmed: true);
+
+        decision.Allowed.ShouldBe(allowed, name);
+        decision.Step.ShouldBe(step, name);
+        decision.HttpStatus.ShouldBe(status, name);
+    }
+
+    [Fact]
+    public void An_mcp_client_never_uses_the_knowledge_routes()
+    {
+        // Step 1a: Knowledge:OpenToClientKinds (internal by default) still gates Search for the same principal.
+        Policy.Decide(User(McpId, permission: "Knowledge.Read"), ResourceRef.Collection(ForClient), RagAction.Search, Config, true).Step.ShouldBe("1a");
+    }
+}

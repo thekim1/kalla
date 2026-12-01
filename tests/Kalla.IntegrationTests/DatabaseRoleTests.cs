@@ -35,7 +35,8 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         string[] retrievalConfig = ["config.Settings", "config.DataProtectionPolicies", "config.EmbeddingProfiles", "config.Collections"];
 
         // Organisation (P1b item 33, data-model §1.2): the admin manages collection shares, the api reads them, the worker never.
-        string[] shares = ["config.CollectionShares"];
+        // Collection audiences (B-95, P2) the same: which token callers may search a collection over MCP.
+        string[] shares = ["config.CollectionShares", "config.CollectionAudiences"];
         string[] ingestionConfig = [.. retrievalConfig, "config.Sources", "config.Pipelines", "config.PipelineVersions"];
         string[] ingestionContent = [.. IngestionContentTables.Select(t => "content." + t)];
 
