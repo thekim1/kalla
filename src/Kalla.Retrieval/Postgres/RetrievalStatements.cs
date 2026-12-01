@@ -188,14 +188,37 @@ public static class RetrievalStatements
     /// D: the hits' documents (knowledge design §6.3). <c>$1</c> document ids, <c>$2</c> allowed levels, <c>$3</c> the
     /// ids of the sources the caller may see; <c>Visible</c> needs one of them and a live chunk set.
     /// </summary>
-    public const string Documents = """
-        SELECT d."Id", d."Title", d."Url", d."IdentityKind", d."MediaType", d."Language", d."SourceModifiedAt",
+    public const string Documents = $"""
+        SELECT {DocumentColumns}
+        {DocumentChain}
+        WHERE d."Id" = ANY ($1) AND d."Classification" = ANY ($2) AND d."DeletedAt" IS NULL
+        """;
+
+    /// <summary>
+    /// The columns of a cited document (<c>HydratedDocument</c>, in this order; <c>$3</c> is the visible sources). An
+    /// e-mail's attachment (knowledge design §10.3, connectors design §10) is visible only while the e-mails above it are
+    /// live in its source and level (its access is its e-mail's), and reads its parent's title and the identity kind and
+    /// URL of the e-mail at the top of the chain (depth is at most 2, so two joins reach it).
+    /// </summary>
+    public const string DocumentColumns = """
+        d."Id", d."Title", d."Url", d."IdentityKind", d."MediaType", d."Language", d."SourceModifiedAt",
                d."FetchedAt", d."PageCount", d."SourceId", d."DisplayName",
                d."SourceId" = ANY ($3)
                  AND EXISTS (SELECT 1 FROM content."ChunkSets" cs
-                             WHERE cs."Id" = d."LiveChunkSetId" AND cs."State" = 'live') AS "Visible"
+                             WHERE cs."Id" = d."LiveChunkSetId" AND cs."State" = 'live')
+                 AND (d."ParentDocumentId" IS NULL OR p."Id" IS NOT NULL AND (p."ParentDocumentId" IS NULL OR g."Id" IS NOT NULL)) AS "Visible",
+               d."ParentDocumentId", p."Title" AS "ParentTitle", p."DisplayName" AS "ParentDisplayName",
+               CASE WHEN g."Id" IS NOT NULL THEN g."IdentityKind" ELSE p."IdentityKind" END AS "TopIdentityKind",
+               CASE WHEN g."Id" IS NOT NULL THEN g."Url" ELSE p."Url" END AS "TopUrl"
+        """;
+
+    /// <summary>The document <c>d</c> with its parent <c>p</c> and the parent's parent <c>g</c>, each live in <c>d</c>'s source and level.</summary>
+    public const string DocumentChain = """
         FROM content."Documents" d
-        WHERE d."Id" = ANY ($1) AND d."Classification" = ANY ($2) AND d."DeletedAt" IS NULL
+        LEFT JOIN content."Documents" p ON p."Id" = d."ParentDocumentId" AND p."DeletedAt" IS NULL
+                                         AND p."SourceId" = d."SourceId" AND p."Classification" = d."Classification"
+        LEFT JOIN content."Documents" g ON g."Id" = p."ParentDocumentId" AND g."DeletedAt" IS NULL
+                                         AND g."SourceId" = d."SourceId" AND g."Classification" = d."Classification"
         """;
 
     /// <summary>The texts the reranker scores (§6.7): searchable chunks in the scope at an allowed level.</summary>

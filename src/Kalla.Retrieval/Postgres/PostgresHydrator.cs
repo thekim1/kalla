@@ -51,7 +51,44 @@ public sealed record HydratedDocument(
     int? PageCount,
     Guid SourceId,
     string? DisplayName,
-    bool Visible);
+    bool Visible)
+{
+    /// <summary>An e-mail's attachment: its parent and the e-mail at the top of its chain (knowledge design §10.3); null otherwise.</summary>
+    public DocumentChain? Chain { get; init; }
+
+    /// <summary>The columns of <see cref="RetrievalStatements.DocumentColumns"/>, from <paramref name="reader"/>'s first column on.</summary>
+    public static HydratedDocument Read(NpgsqlDataReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        return new HydratedDocument(
+            Id: reader.GetGuid(0),
+            Title: reader.IsDBNull(1) ? null : reader.GetString(1),
+            Url: reader.IsDBNull(2) ? null : reader.GetString(2),
+            IdentityKind: reader.GetString(3),
+            MediaType: reader.IsDBNull(4) ? null : reader.GetString(4),
+            Language: reader.IsDBNull(5) ? null : reader.GetString(5),
+            SourceModifiedAt: reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6),
+            FetchedAt: reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7),
+            PageCount: reader.IsDBNull(8) ? null : reader.GetInt32(8),
+            SourceId: reader.GetGuid(9),
+            DisplayName: reader.IsDBNull(10) ? null : reader.GetString(10),
+            Visible: reader.GetBoolean(11))
+        {
+            Chain = reader.IsDBNull(12) || reader.IsDBNull(15) ? null : new DocumentChain(
+                reader.GetGuid(12), reader.IsDBNull(13) ? null : reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14),
+                reader.GetString(15), reader.IsDBNull(16) ? null : reader.GetString(16)),
+        };
+    }
+
+    /// <summary>The number of columns <see cref="Read"/> takes.</summary>
+    public const int ColumnCount = 17;
+}
+
+/// <summary>
+/// An attachment's chain (connectors design §10): the e-mail it was attached to (<paramref name="ParentId"/>, its title and
+/// display name), and the identity kind and URL of the e-mail at the top of the chain, which its citation follows.
+/// </summary>
+public sealed record DocumentChain(Guid ParentId, string? ParentTitle, string? ParentDisplayName, string TopIdentityKind, string? TopUrl);
 
 /// <summary>
 /// The rows of H+D. A hit missing from <see cref="Chunks"/> is stale (deleted, swapped out, out of scope or level) and
@@ -132,19 +169,7 @@ public sealed class PostgresHydrator(NpgsqlDataSource dataSource, PostgresSearch
             await reader.NextResultAsync(limit.Token);
             while (await reader.ReadAsync(limit.Token))
             {
-                documents.Add(new HydratedDocument(
-                    Id: reader.GetGuid(0),
-                    Title: reader.IsDBNull(1) ? null : reader.GetString(1),
-                    Url: reader.IsDBNull(2) ? null : reader.GetString(2),
-                    IdentityKind: reader.GetString(3),
-                    MediaType: reader.IsDBNull(4) ? null : reader.GetString(4),
-                    Language: reader.IsDBNull(5) ? null : reader.GetString(5),
-                    SourceModifiedAt: reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6),
-                    FetchedAt: reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7),
-                    PageCount: reader.IsDBNull(8) ? null : reader.GetInt32(8),
-                    SourceId: reader.GetGuid(9),
-                    DisplayName: reader.IsDBNull(10) ? null : reader.GetString(10),
-                    Visible: reader.GetBoolean(11)));
+                documents.Add(HydratedDocument.Read(reader));
             }
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested && PostgresSearchIndex.IsTimeout(e))

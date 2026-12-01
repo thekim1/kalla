@@ -192,6 +192,13 @@ internal static class IngestionContentModel
                 ClassificationCheck(t, "Documents");
                 ValuesCheck(t, "Documents", "IdentityKind", IdentityKinds.All);
                 ValuesCheck(t, "Documents", "FetchMode", FetchModes.All);
+                // An e-mail's attachment (connectors design §10): parent, ordinal and a depth of 1 or 2 set together, and
+                // only for the attachment kind; every other document has none of them and depth 0.
+                t.HasCheckConstraint("CK_Documents_Attachment", $"""
+                    ("IdentityKind" = '{IdentityKinds.Attachment}' AND "ParentDocumentId" IS NOT NULL AND "AttachmentOrdinal" IS NOT NULL
+                      AND "AttachmentOrdinal" >= 0 AND "Depth" BETWEEN 1 AND 2)
+                    OR ("IdentityKind" <> '{IdentityKinds.Attachment}' AND "ParentDocumentId" IS NULL AND "AttachmentOrdinal" IS NULL AND "Depth" = 0)
+                    """);
             });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Classification).HasMaxLength(20);
@@ -209,6 +216,10 @@ internal static class IngestionContentModel
             e.HasIndex(x => new { x.SourceId, x.IdentityKind, x.IdentityHash }).IsUnique();
             e.HasIndex(x => x.PurgeAfter).HasFilter("\"DeletedAt\" IS NOT NULL");
             e.HasIndex(x => x.SourceId, "IX_Documents_SourceId_Live").HasFilter("\"DeletedAt\" IS NULL");
+            e.Property(x => x.Depth).HasDefaultValue((short)0);
+            // Purging an e-mail purges its attachments (data-model §2.2).
+            e.HasOne<Document>().WithMany().HasForeignKey(x => x.ParentDocumentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.ParentDocumentId).HasFilter("\"ParentDocumentId\" IS NOT NULL");
         });
 
         modelBuilder.Entity<NodeOutput>(e =>

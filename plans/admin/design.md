@@ -474,7 +474,7 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 |---|---|---|
 | `POST /api/assistants/{id}/move/impact`, `POST /api/assistants/{id}/move` | Admin | §3.2 *Changing the owner department*, as for a collection; the move answers the assistant's detail |
 | `GET/POST /api/assistants`, `GET/PUT/DELETE /api/assistants/{id}` | Read / Edit / Manage (delete) | the assistant's own fields, saved directly under the V-rules: name, slug, owner team, `gatewayKeyId` (V39), classification (a change to `public` with general knowledge on takes `confirmGeneralKnowledge`, V36), **description** (≤ 500 characters) and **contact** (`ContactName`, `ContactEmail`); create takes an optional `templateId` (P2, weakness review §1) and starts with only a draft prefilled from the template (or `Settings.Chat` defaults), so `PublishedVersionId` is null and no client lists it; the detail carries `state` (`active`/`archived`), `publishedVersion`, `draft { number, updatedAt, baseChanged }`, `usesTools` (derived, never written: a linked skill's served version links a tool not excluded) and `lastUsedAt`. **`DELETE`** (Decisions "Deleting knowledge bases, sources and assistants"): from any state, `DeletedAt` set and the draft discarded; no client lists or reaches it from then on (as archived, identity §4.3 step 5), every route of it answers 404, its slug is free at once, and it no longer blocks the delete of a knowledge base. Its conversations, feedback and statistics are not touched (data-model §8). Audit `assistant.delete` with the last values |
-| `GET/PUT/DELETE /api/assistants/{id}/draft` | Read / Edit / Edit | the version fields: instructions, model, collection links (`collectionLinks: [{collectionId, tags[]}]`; one link per collection, the first wins; topics trimmed and de-duplicated, otherwise kept as typed, so a bad topic stays in the draft as a V11 `topic_invalid` warning), skills (with excluded tools), query steps, P2 agent limits, not-found texts and links. One draft per assistant (`DraftVersionId`), created on the first edit as a copy of the published version with `Number` + 1; saving applies field rules and returns the assistant V-rules as `warnings[]` (never refused, so work in progress can be saved); `DELETE` discards it |
+| `GET/PUT/DELETE /api/assistants/{id}/draft` | Read / Edit / Edit | the version fields: instructions, model, collection links (`collectionLinks: [{collectionId, tags[]}]`; one link per collection, the first wins; topics trimmed and de-duplicated, otherwise kept as typed, so a bad topic stays in the draft as a V11 `topic_invalid` warning), skills (with excluded tools), directly linked tools (`tools: [{toolId}]`, P2), query steps, P2 agent limits, not-found texts and links. One draft per assistant (`DraftVersionId`), created on the first edit as a copy of the published version with `Number` + 1; saving applies field rules and returns the assistant V-rules as `warnings[]` (never refused, so work in progress can be saved); `DELETE` discards it |
 | `POST /api/assistants/{id}/publish` `{ draftVersion, version, confirmBaseChanged?, confirmGeneralKnowledge? }` | Edit | V34, then every assistant rule (V3–V17, V39) as refusals and V8's `/v1/models` call; one transaction (§4.4) marks the draft `published` and the previous one `superseded`, sets `PublishedVersionId` and clears `DraftVersionId` (data-model §2.1); starts the test run (§7.4; P2). A draft created before the current published version (a restore happened since; its `Number` is lower) answers 409 `draft_base_changed` (with the diff from P2) until confirmed |
 | `GET /api/assistants/{id}/versions`, `GET …/versions/{n}`, `GET …/versions/{n}/diff?against={m}` (`m` = a number or `draft`; **diff P2**, weakness review §1) | Read | number, state, who and when, restored-from, test-run summary (P2); the diff is structured: changed settings by name (a collection named only when it is the caller's departments' or shared with them, else by its id), collections added or removed and changed topics of a kept link, skills added or removed (once versions link skills, P2), and a line diff of instructions and not-found texts (in-house Myers diff, no package; a text over 20,000 characters on either side gets no line diff and is marked too long, and beyond 2,000 differing lines the differing middle is given as removed and added whole, so time and memory stay bounded) |
 | `POST /api/assistants/{id}/versions/{n}/restore` `{ version, confirmGeneralKnowledge? }` | Edit | one click: a **new** version with version n's settings (`RestoredFromVersionId`), published at once exactly as publish; an open draft is kept (its base is now older); refused with the list when a link no longer resolves (V34); restoring the draft or the published version is refused (409 `version_not_restorable`) |
@@ -604,12 +604,12 @@ Each rule: what it requires, the problem code(s) it answers with, when it is re-
 - **Re-checked when:** publish; sharing narrowed
 - **Source:** knowledge §4.2, §3.2 here
 
-#### V12 Skills per assistant
+#### V12 Skills and direct tools per assistant
 
-- **Rule:** ≤ 20 skills per assistant, each of its department, shared with it, or a platform skill; for an assistant without tools, skill bodies ≤ 6,000 estimated tokens in total
-- **Code:** `too_many_skills`, `skill_not_shared`, `skill_bodies_too_long`
-- **Re-checked when:** publish; skill serve; share list narrowed
-- **Source:** tools §3.4, §3.9
+- **Rule:** ≤ 20 directly linked tools per assistant, each active, allowed and granted to its department (tools §5.1); ≤ 20 skills per assistant, each of its department, shared with it, or a platform skill; for an assistant without tools, skill bodies ≤ 6,000 estimated tokens in total
+- **Code:** `too_many_tools`, `tool_not_granted`, `too_many_skills`, `skill_not_shared`, `skill_bodies_too_long`
+- **Re-checked when:** publish; skill serve; share list narrowed; a directly linked tool's grant revoked or the tool disabled
+- **Source:** tools §3.4, §3.9, §5.1
 
 #### V13 Lethal trifecta false — a hard refusal, no acceptance in P2
 
@@ -619,7 +619,7 @@ Each rule: what it requires, the problem code(s) it answers with, when it is re-
 
 #### V14 Assistants that use tools
 
-- **Rule:** assistant that uses tools (a linked skill's served version links a tool): `SupportsTools`, synced price; limits ≤ `AgentDefaults` unless `Admin`, always ≤ `AgentHardCaps`
+- **Rule:** assistant that uses tools (a directly linked tool, or a linked skill's served version links a tool): `SupportsTools`, synced price; limits ≤ `AgentDefaults` unless `Admin`, always ≤ `AgentHardCaps`
 - **Code:** `model_no_tools`, `price_unknown`, `limit_above_default`, `limit_above_cap`
 - **Re-checked when:** publish; skill serve (it can switch an assistant to tools); settings change
 - **Source:** tools §6.4–§6.5
@@ -2508,7 +2508,7 @@ No new runtime dependency: no Markdown renderer, no chart library (gateway SVG c
 - `AccessExplainer`: one case per `IAccessPolicy` step (identity §4.3) returns that step and code.
 - Assistant versions: the structured diff (P2) (settings, links, line diff of instructions incl. Swedish characters and
   empty texts); `usesTools` derivation (no skills, skills without tools, a tool excluded by `ExcludedToolIds`, a served
-  version adding a tool); the test verdict rule (every check passes) and phrase matching.
+  version adding a tool, a direct tool link with no skill); the test verdict rule (every check passes) and phrase matching.
 - Audit snapshots never contain secret columns (reflection over `*Audit` records vs a deny list: `EncryptedSecret`,
   `KeyHash`, `EncryptedKey`).
 - Error-code coverage: every `ValidationCode` has an English message and is in `contracts/admin/v1/error-codes.json`.

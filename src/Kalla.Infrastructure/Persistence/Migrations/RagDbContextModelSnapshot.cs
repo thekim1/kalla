@@ -1945,6 +1945,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<short?>("AttachmentOrdinal")
+                        .HasColumnType("smallint");
+
                     b.Property<string>("CanonicalHint")
                         .HasColumnType("text");
 
@@ -1973,6 +1976,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<short>("Depth")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0);
 
                     b.Property<string>("Description")
                         .HasColumnType("text");
@@ -2036,6 +2044,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<int?>("PageCount")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ParentDocumentId")
+                        .HasColumnType("uuid");
+
                     b.Property<byte[]>("ParseCacheKey")
                         .HasColumnType("bytea");
 
@@ -2086,6 +2097,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ParentDocumentId")
+                        .HasFilter("\"ParentDocumentId\" IS NOT NULL");
+
                     b.HasIndex("PurgeAfter")
                         .HasFilter("\"DeletedAt\" IS NOT NULL");
 
@@ -2097,11 +2111,13 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Documents", "content", t =>
                         {
+                            t.HasCheckConstraint("CK_Documents_Attachment", "(\"IdentityKind\" = 'attachment' AND \"ParentDocumentId\" IS NOT NULL AND \"AttachmentOrdinal\" IS NOT NULL\n  AND \"AttachmentOrdinal\" >= 0 AND \"Depth\" BETWEEN 1 AND 2)\nOR (\"IdentityKind\" <> 'attachment' AND \"ParentDocumentId\" IS NULL AND \"AttachmentOrdinal\" IS NULL AND \"Depth\" = 0)");
+
                             t.HasCheckConstraint("CK_Documents_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
 
                             t.HasCheckConstraint("CK_Documents_FetchMode", "\"FetchMode\" IN ('http', 'browser')");
 
-                            t.HasCheckConstraint("CK_Documents_IdentityKind", "\"IdentityKind\" IN ('url', 'upload')");
+                            t.HasCheckConstraint("CK_Documents_IdentityKind", "\"IdentityKind\" IN ('url', 'upload', 'attachment')");
                         });
                 });
 
@@ -5179,6 +5195,14 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("TitleDataKeyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.Document", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Document", null)
+                        .WithMany()
+                        .HasForeignKey("ParentDocumentId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Kalla.Domain.Entities.EvaluationQuestion", b =>

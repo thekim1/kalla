@@ -44,6 +44,9 @@ src/
   Kalla.MigrationService/          one-shot migrator, app-roles.sql, dev seeder
   Kalla.FakeGateway/               OpenAI-compatible fake gateway (chat, 1024-dim embeddings, residency headers, catalog)
   Kalla.AppHost/                   Aspire orchestration
+  Kalla.Mcp.Kommun/                P2 wave 3: the first hosted MCP server, `kalla-mcp-kommun` (tools design §8.1, §8.5)
+  Kalla.Mcp.Hosting/               P2 wave 3: shared plumbing of hosted MCP servers (`AddKallaMcpServer`, the server's JWT check, `ToolCallGuard`, `ToolResults`; tools design §8.1)
+  Kalla.Mcp.Testing/               P2 wave 3: shared contract, auth, golden-file and convention test helpers for hosted MCP servers (tools design §8.1)
   Kalla.Tools/                     P2: tool hub library (IToolHub), hosted in-process by Kalla.Api's chat role and by Kalla.AdminApi (skill gate, discovery, drift polling): registry snapshot, MCP client, credential resolver, policy re-check, audit (tools design §2.1)
   admin-ui/                          Vue 3 + Pinia + Vue Router, design system copied from the gateway
   parser/                            Python sidecar (FastAPI + Docling), own Dockerfile, own tests
@@ -55,7 +58,7 @@ images/
   postgres/Dockerfile                stock pgvector image (digest-pinned) + PGDG `pgbackrest` package and `pgbackrest.conf` (§5.2)
   renderer/Dockerfile                Playwright run-server + Chromium (connectors design §8)
   clamav/Dockerfile                  ClamAV + freshclam updating directly from database.clamav.net (decided: no mirror, §5.5); clamd.conf, freshclam.conf, test.sh (image test)
-templates/mcp-server/                P2 wave 3: `dotnet new kalla-mcp-server` template, packaged as `Kalla.Templates`, minimal with one sample tool (tools design §8.1; stream b's). The first server is not generated into here: it is `src/Kalla.Mcp.Kommun` with `tests/Kalla.Mcp.Kommun.Tests` (user, 2026-11-29)
+templates/mcp-server/                P2 wave 3: `dotnet new kalla-mcp-server` template, packaged as `Kalla.Templates`, minimal with one sample tool, carrying copies of `src/Kalla.Mcp.Hosting` and `src/Kalla.Mcp.Testing` (the shared server and test plumbing, user 2026-11-30) (tools design §8.1; stream b's). The first server is not generated into here: it is `src/Kalla.Mcp.Kommun` with `tests/Kalla.Mcp.Kommun.Tests` (user, 2026-11-29)
 infra/entra/                         Bicep (Graph extension) for RAG's own app registrations, applied by entra.yml (§8.1)
 tests/
   Directory.Build.props              copy

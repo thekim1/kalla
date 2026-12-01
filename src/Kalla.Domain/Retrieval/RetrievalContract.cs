@@ -67,11 +67,26 @@ public sealed record RetrievalTimings(double PolicyMs, double KeywordMs, double 
 /// null for <c>url</c> documents. <c>Modified</c>: when the source last changed by its own date, the chunk's
 /// <c>SourceModifiedAt</c>, else the document's, else for an upload its upload time (<c>FetchedAt</c>); null for a crawled
 /// page that states no date. <c>Checked</c>: a crawled page's <c>FetchedAt</c>, the last crawl run that confirmed it; null
-/// for an upload (Decisions "Source dates on citations").
+/// for an upload (Decisions "Source dates on citations"). <c>Parent</c>: the e-mail an attachment was attached to (§10.3);
+/// null for every other document. An attachment's <c>Url</c>, <c>DownloadUrl</c> and <c>SourceType</c> follow the e-mail
+/// at the top of its chain.
 /// </summary>
 public sealed record Citation(
     Guid Id, string Title, string? DisplayName, string? Url, string? DownloadUrl, string SourceType, string? DocumentType, string? MediaType,
-    string? Language, DateTimeOffset? Modified, DateTimeOffset? Checked = null);
+    string? Language, DateTimeOffset? Modified, DateTimeOffset? Checked = null, CitationParent? Parent = null);
+
+/// <summary>The e-mail an attachment was attached to (knowledge design §10.1 <c>parent</c>): its id and its title, the subject.</summary>
+public sealed record CitationParent(Guid Id, string Title);
+
+/// <summary>
+/// Macro-enabled Office files (parser design §3.1; knowledge design §3.5): read as text, never served. Every macro-enabled
+/// OOXML type has <c>macroEnabled</c> in its name (<c>.docm</c>, <c>.xlsm</c>, <c>.pptm</c>, the templates and add-ins,
+/// <c>.xlsb</c>), and the worker's sniffer names an unknown one <c>application/vnd.ms-office.macroenabled</c>.
+/// </summary>
+public static class MacroEnabledMediaTypes
+{
+    public static bool Contains(string? mediaType) => mediaType is not null && mediaType.Contains("macroenabled", StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>
 /// One result (knowledge design §2.2): the chunk text without its heading prefix, scores and citation, and the chunk's topic
@@ -101,8 +116,11 @@ public sealed record RetrievalResult(
     RetrievalTimings Timings,
     IReadOnlyList<string>? SearchedTopics = null);
 
-/// <summary>A document's citation plus its page count (<c>GET /v1/documents/{id}</c>, §3.4).</summary>
-public sealed record DocumentInfo(Citation Citation, int? PageCount, Guid CollectionId, string CollectionSlug);
+/// <summary>
+/// A document's citation plus its page count (<c>GET /v1/documents/{id}</c>, §3.4). <c>ContentServed</c>: its stored original
+/// is served (§3.5), so a grant's link may be shown.
+/// </summary>
+public sealed record DocumentInfo(Citation Citation, int? PageCount, Guid CollectionId, string CollectionSlug, bool ContentServed = false);
 
 /// <summary>A collection the caller may search (<c>GET /v1/collections</c>, §3.3).</summary>
 public sealed record CollectionInfo(Guid Id, string Slug, string Name, string Classification, string? Department, DateTimeOffset? PublishedAt);

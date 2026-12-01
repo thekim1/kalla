@@ -396,7 +396,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** A-52 (the result contract, `contracts/jobs/v1/preview.publish-plan.result.schema.json`).
 - **Read:** admin §4.7, §5.12, §6.6; engine §12.2; Decisions "Admin UI in English".
 
-### [ ] B-103 Child documents and macro-enabled files: the schema and the serving side (for A-48, A-49)
+### [x] B-103 Child documents and macro-enabled files: the schema and the serving side (for A-48, A-49) (#1187)
 - **Do:** one migration on `content."Documents"` (data-model §2.2): `IdentityKind` `attachment`; `ParentDocumentId
   uuid NULL` (FK → `Documents` **ON DELETE CASCADE**), `AttachmentOrdinal smallint NULL`, `Depth smallint NOT NULL
   DEFAULT 0`, the check that the three are set together and only for `attachment`, IX (`ParentDocumentId`) `WHERE

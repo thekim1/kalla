@@ -171,6 +171,11 @@ attachments as child documents, macro-enabled Office files read as text, the sha
 from effect tags and the renderer's per-page burst. Each stream writes its queue items from the designs (queued in
 #1143: A-44 to A-56, B-84 to B-101).
 
+**The MCP answers of 2026-11-30** (user, four questions on `proposals/mcp-simplification.md`): assistants link tools
+directly, so the tool path no longer waits on skills (B-105); four-eyes approval stays, with the drift timing fixed
+(tools §4.3, §4.4); `/mcp` keeps OAuth with a client-key fallback designed for M1 (identity §8); the shared
+`Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing` come before the template (B-107). Queued: B-105 to B-107.
+
 **Wave 4: the admin assistant, phase 1** (user, 2026-12-01; Decisions "Admin assistant"). A read-only chat
 assistant in the admin UI that answers as the signed-in user, with twelve read tools over the admin's own queries
 (admin §18, tools §17). **Picked by the user on 2026-12-01**, after wave 3's tool items: B-108 to B-111 and A-57,
