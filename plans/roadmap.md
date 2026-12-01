@@ -171,10 +171,11 @@ attachments as child documents, macro-enabled Office files read as text, the sha
 from effect tags and the renderer's per-page burst. Each stream writes its queue items from the designs (queued in
 #1143: A-44 to A-56, B-84 to B-101).
 
-**A wave to pick: the admin assistant, phase 1** (user, 2026-12-01; Decisions "Admin assistant"). A read-only chat
+**Wave 4: the admin assistant, phase 1** (user, 2026-12-01; Decisions "Admin assistant"). A read-only chat
 assistant in the admin UI that answers as the signed-in user, with twelve read tools over the admin's own queries
-(admin §18, tools §17). Designed and queued, **not picked yet**: B-108 to B-111 and A-57, A-58, which say so and wait
-on B-90 and B-92 for the parts both loops share (#1203). It needs no input to build on FakeGateway. To switch it on in
+(admin §18, tools §17). **Picked by the user on 2026-12-01**, after wave 3's tool items: B-108 to B-111 and A-57,
+A-58. The registry and the tools (B-108, B-110) wait on nothing; the loop (B-109) waits on B-90 and B-92 for the
+parts both loops share (#1203). It needs no input to build on FakeGateway. To switch it on in
 a deployment a platform admin sets its model and its ceiling; before `Eu` is chosen the DPIA (G1) has to cover it
 (the user, with the data protection officer), and `OnPrem` waits on M2's hardware (to-verify #190, #191). Writes
 through the assistant (the proposal's phases 2 and 3) are not decided.

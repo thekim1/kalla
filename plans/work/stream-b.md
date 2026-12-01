@@ -429,11 +429,12 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** A-48 (child documents written), B-103 (the schema).
 - **Read:** connectors §9.3, §10; admin §4.5, §5.5.2, §5.5.7, §5.12; knowledge §10.3.
 
-## The admin assistant, phase 1 (user, 2026-12-01; Decisions "Admin assistant"): not picked as a wave yet, don't take
+## P2 wave 4: the admin assistant, phase 1 (user, 2026-12-01; Decisions "Admin assistant")
 
 A read-only chat assistant in the admin UI that answers as the signed-in user (admin §18; what it shares with the
-agent loop, tools §17). **Designed and queued, not picked:** the user picks it as a wave after wave 3's tool items
-(the roadmap's *P2 Broaden*); until the roadmap says it is picked, skip these four. Nothing here writes, and nothing
+agent loop, tools §17). **Picked by the user on 2026-12-01** as the wave after wave 3's tool items (the roadmap's
+*P2 Broaden*): wave 3's open items come first by the queue rule, and B-108 and B-110 wait on none of them, so either
+can be taken when a wave 3 item waits. Nothing here writes, and nothing
 about writes through the assistant is to be built (not decided). Texts go in `labels.ts` and `messages.ts`; the
 model-facing frame and tool descriptions are English. Show the panel in a real browser on the FakeGateway stack with
 the demo seed before the pull request. The Settings section and the docs are stream a's (A-57, A-58).
@@ -451,7 +452,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Done when:** the policy table of §18.10 for the three tools (every role and no role; `denied` with 6006; another
   department's id `not_found`); the test that every registered tool has `[AdminTool]`, its route's policy and a row
   in §18.4; for each tool, on the demo seed, the same objects and figures as its route's response.
-- **Waits on:** the wave being picked; B-84 (done).
+- **Waits on:** nothing (B-84 is done).
 - **Read:** admin §3.1, §3.2, §3.4, §18.1, §18.3, §18.4, §18.10; Decisions "Admin assistant".
 
 ### [ ] B-109 The admin assistant's loop, routes, settings and conversation row (admin §18.2, §18.5–§18.8)
@@ -474,7 +475,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Done when:** §18.10's cases for the loop, off and on, the conversation, and injection and telemetry, on
   FakeGateway's scripted tool modes; a turn shown end to end with `curl` against the FakeGateway stack in the pull
   request (the events of one question that takes two tool steps).
-- **Waits on:** the wave being picked; B-108; **B-92** (tool calling in `GatewayChatClient`, `ToolCallStreamParser`,
+- **Waits on:** B-108; **B-92** (tool calling in `GatewayChatClient`, `ToolCallStreamParser`,
   the scripted tool modes) and **B-90** (`ResultNormaliser`, the neutraliser), with the seams of #1203. If #1203's
   seams were not built there, cutting them is this item's first commit, in a pull request of its own.
 - **Read:** admin §2.3, §4.2, §4.6 (V30, V32), §18.2, §18.5–§18.8, §18.10; tools §4.8, §6.4–§6.6, §6.10, §17;
@@ -490,7 +491,7 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Paths:** as B-108.
 - **Done when:** the policy table and the same-answer test of §18.10 for each tool; a `rag-editor` gets
   `get_object_costs` and not `get_cost_report` or `explain_access`.
-- **Waits on:** the wave being picked; B-108.
+- **Waits on:** B-108.
 - **Read:** admin §3.2, §8.6, §8.7, §18.3, §18.4, §18.10.
 
 ### [ ] B-111 The assistant panel in the admin UI (admin §18.9)
@@ -506,7 +507,7 @@ the demo seed before the pull request. The Settings section and the docs are str
   external URL and an image rendered as text); the accessibility spec with the panel open, docked and as a drawer, in
   the three themes at 1,440, 390 and 320 px; shown in a browser on the FakeGateway stack: a question on an
   assistant's page answered with links, at the three widths, with the keyboard.
-- **Waits on:** the wave being picked; B-109.
+- **Waits on:** B-109.
 - **Read:** admin §2.3, §5.2, §5.12, §10.1, §18.2, §18.9, §18.10; Decisions "Admin UI in English".
 
 ## Live (the live block, see the roadmap)

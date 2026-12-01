@@ -266,10 +266,10 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Read:** tools §2.2, §4.6, §8.1, §8.3; repo-and-deployment §6.1, §6.2, §6.3, §7.1; identity §11.2, §12; to-verify
   #93, #153, #186.
 
-## The admin assistant, phase 1: the Settings section and the docs (user, 2026-12-01): not picked as a wave yet, don't take
+## P2 wave 4: the admin assistant's Settings section and docs (user, 2026-12-01; Decisions "Admin assistant")
 
-Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream a's paths. **Not picked:** the user
-picks the wave after wave 3's tool items (the roadmap's *P2 Broaden*); until the roadmap says so, skip them.
+Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream a's paths. **Picked by the user on
+2026-12-01** as the wave after wave 3's tool items (the roadmap's *P2 Broaden*); both wait on stream b's items.
 
 ### [ ] A-57 The Settings page's *Admin assistant* section (admin §18.9, §5.10)
 - **Do:** a section *Admin assistant* in the *Platform* group of the Settings page, on `GET/PUT
@@ -283,7 +283,7 @@ picks the wave after wave 3's tool items (the roadmap's *P2 Broaden*); until the
 - **Done when:** Vitest for the section (off line, the ceiling unset at first, each refusal on its field); the
   accessibility spec over the section; shown in a browser on the FakeGateway stack: the assistant's button appears
   after model and ceiling are saved and goes when one is cleared.
-- **Waits on:** the wave being picked; B-109 (the settings route).
+- **Waits on:** B-109 (the settings route).
 - **Read:** admin §4.6 (V30, V32), §5.10, §5.12, §18.6, §18.9; Decisions "Admin assistant", "Model pickers show what
   the key may use", "Admin UI in English".
 
@@ -296,7 +296,7 @@ picks the wave after wave 3's tool items (the roadmap's *P2 Broaden*); until the
 - **Paths:** `docs/**` (not b's).
 - **Done when:** the pages read against the built panel and settings section; `python3 -I scripts/check-doc-refs.py`
   gives 0 misses.
-- **Waits on:** the wave being picked; B-111, A-57.
+- **Waits on:** B-111, A-57.
 - **Read:** admin §18; Decisions "Admin assistant"; to-verify #190, #191.
 
 ## Held (user, 2026-11-29; #1135): not in a wave, don't take
