@@ -33,7 +33,8 @@ public sealed record GatewayModelSyncStatus(bool Enabled, DateTimeOffset? LastRu
 /// config version), one audit entry. A row per chat, embedding or rerank model or alias: a model is <c>Kind = model</c>
 /// with its residency, an alias <c>Kind = route</c> with its targets' residencies; <c>ModelKind</c>, prices and <c>SupportsTools</c> from the facts; the
 /// limits from <c>context_window</c> and <c>max_output_tokens</c> once the gateway sends one (<c>LimitsSource = catalog</c>),
-/// else the manual ones are kept. A catalogue row no longer listed is removed; manual rows are never touched. After each
+/// else the manual ones are kept. A catalogue row no longer listed is removed. A manual row is kept only while the gateway
+/// does not list its name: once it does, the row becomes the catalogue's (#1236). After each
 /// run the canary embedding of every active profile that has none is recorded (<see cref="RecordCanariesAsync"/>).
 /// </summary>
 public sealed partial class GatewayModelSync(
@@ -125,7 +126,9 @@ public sealed partial class GatewayModelSync(
     /// <summary>
     /// Brings the tracked mirror in line with <paramref name="models"/> without saving: adds and updates catalogue rows (with
     /// <c>SyncedAt</c>) and removes catalogue rows no longer listed. Models of another kind than chat, embedding or rerank
-    /// are not mirrored. Manual rows are left as they are, and so are a row's manual limits while the gateway sends none.
+    /// are not mirrored. A manual row whose name the gateway lists becomes the catalogue row (its tool support, prices and
+    /// residencies are the gateway's from then on, #1236); one the gateway does not list is left as it is, and so are a
+    /// row's manual limits while the gateway sends none.
     /// </summary>
     public static async Task<GatewayModelSyncResult> ApplyAsync(RagDbContext db, IReadOnlyList<GatewayListedModel> models, DateTimeOffset now, CancellationToken ct)
     {
@@ -138,11 +141,7 @@ public sealed partial class GatewayModelSync(
 
         foreach (var (name, model) in listed)
         {
-            if (stored.TryGetValue(name, out var row) && row.Source == GatewayModelSources.Manual)
-            {
-                continue; // a manual row (route alias) with the same name wins
-            }
-
+            stored.TryGetValue(name, out var row);
             var facts = model.Fors;
             var alias = facts.Type == GatewayModelFacts.Alias;
             var residencies = (alias ? facts.Residencies ?? [] : facts.Residency is { } r ? [r] : [])
@@ -163,7 +162,7 @@ public sealed partial class GatewayModelSync(
                 row = new GatewayModel { Name = name, Source = GatewayModelSources.Catalog };
                 db.GatewayModels.Add(row);
             }
-            else if (row.Kind == kind && row.ModelKind == modelKind && row.Residencies.SequenceEqual(residencies, StringComparer.Ordinal) &&
+            else if (row.Source == GatewayModelSources.Catalog && row.Kind == kind && row.ModelKind == modelKind && row.Residencies.SequenceEqual(residencies, StringComparer.Ordinal) &&
                      row.InputPerMillionUsd == facts.Pricing?.InputPerMillionUsd && row.CachedInputPerMillionUsd == facts.Pricing?.CachedInputPerMillionUsd &&
                      row.OutputPerMillionUsd == facts.Pricing?.OutputPerMillionUsd && row.SupportsTools == tools &&
                      row.SupportsToolsSource == GatewayModelSources.Catalog &&
@@ -174,6 +173,7 @@ public sealed partial class GatewayModelSync(
                 continue;
             }
 
+            row.Source = GatewayModelSources.Catalog; // a manual row of a name the gateway now lists is the catalogue's from here on
             row.Kind = kind;
             row.ModelKind = modelKind;
             row.Residencies = residencies;
