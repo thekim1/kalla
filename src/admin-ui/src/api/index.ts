@@ -1,5 +1,8 @@
 import { buildUrl, http, postLogout, request } from './client'
+import { postStream, type StreamEvent } from './stream'
 import type {
+  AdminAssistantCapabilities,
+  AdminAssistantChatRequest,
   KeyBudget,
   KeyUsage,
   CostQuery,
@@ -394,6 +397,13 @@ export const api = {
   },
   jobs: {
     get: <T = unknown>(id: string) => http.get<Job<T>>(`/api/jobs/${id}`),
+  },
+  /** The admin assistant (admin design §18.2). */
+  adminAssistant: {
+    capabilities: () => http.get<AdminAssistantCapabilities>('/api/admin-assistant/capabilities'),
+    /** One turn; its events arrive through `onEvent` while the answer streams. */
+    chat: (body: AdminAssistantChatRequest, onEvent: (event: StreamEvent) => void, signal?: AbortSignal) =>
+      postStream('/api/admin-assistant/chat', body, onEvent, signal),
   },
   documents: {
     list: (query: { collectionId?: string; sourceId?: string; q?: string; pii?: string; after?: string; limit?: number }) =>

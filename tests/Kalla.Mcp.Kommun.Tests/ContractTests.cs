@@ -1,13 +1,9 @@
-using System.Globalization;
 using System.Net;
-using System.Text.Json.Nodes;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Text;
-using Kalla.Domain.Json;
-using Kalla.Mcp.Kommun.Tools;
+using Kalla.Mcp.Hosting;
+using Kalla.Mcp.Testing;
 using ModelContextProtocol.Protocol;
-using ModelContextProtocol;
 
 namespace Kalla.Mcp.Kommun.Tests;
 
@@ -20,9 +16,6 @@ public sealed class ContractTests(McpKommunFactory factory) : IClassFixture<McpK
 {
     private const string FeeType = "bygglov-tillbyggnad-enbostadshus";
 
-    // The tools design §4.4 canonical definition: these members of a tools/list entry; icons and _meta are left out.
-    private static readonly string[] CanonicalMembers = ["name", "title", "description", "inputSchema", "outputSchema", "annotations"];
-
     [Fact]
     public async Task Tools_list_equals_the_golden_file()
     {
@@ -30,20 +23,31 @@ public sealed class ContractTests(McpKommunFactory factory) : IClassFixture<McpK
         await using var _c = client;
         var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        var actual = Canonical(tools.Select(t => JsonSerializer.SerializeToElement(t.ProtocolTool, McpJsonUtilities.DefaultOptions)));
+        var actual = GoldenFile.From(tools.Select(t => t.ProtocolTool));
         var goldenPath = Path.Combine(AppContext.BaseDirectory, "Contracts", "tools.golden.json");
         if (Environment.GetEnvironmentVariable("KALLA_MCP_UPDATE_GOLDEN") == "1")
         {
             // Writes the source file (src/Kalla.Mcp.Kommun/Contracts) when asked to; the diff is then reviewed in the PR.
             var source = Path.Combine(RepositoryRoot(), "src", "Kalla.Mcp.Kommun", "Contracts", "tools.golden.json");
-            await File.WriteAllTextAsync(source, Pretty(actual) + "\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(source, GoldenFile.Pretty(actual), TestContext.Current.CancellationToken);
         }
 
         using var golden = JsonDocument.Parse(await File.ReadAllTextAsync(goldenPath, TestContext.Current.CancellationToken));
-        var expected = Canonical(golden.RootElement.GetProperty("tools").EnumerateArray());
-        Assert.True(
-            CanonicalJson.Serialize(expected).AsSpan().SequenceEqual(CanonicalJson.Serialize(actual)),
-            "tools/list differs from Contracts/tools.golden.json (KALLA_MCP_UPDATE_GOLDEN=1 rewrites it). Actual:\n" + Pretty(actual));
+        var differences = GoldenFile.Differences(golden.RootElement, actual);
+        Assert.True(differences.Count == 0,
+            "tools/list differs from Contracts/tools.golden.json (KALLA_MCP_UPDATE_GOLDEN=1 rewrites it): "
+            + string.Join("; ", differences) + ". Actual:\n" + GoldenFile.Pretty(actual));
+    }
+
+    [Fact]
+    public async Task Input_schemas_are_closed_objects_without_null()
+    {
+        var (client, _) = await factory.ConnectAsync();
+        await using var _c = client;
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotEmpty(tools);
+        Assert.All(tools, t => Assert.Empty(InputSchemaConventions.Violations(t.ProtocolTool)));
     }
 
     [Fact]
@@ -73,7 +77,7 @@ public sealed class ContractTests(McpKommunFactory factory) : IClassFixture<McpK
             if (example.TryGetProperty("structured", out var structured))
             {
                 Assert.True(result.StructuredContent.HasValue, $"{label}: no structuredContent");
-                AssertContains(structured, result.StructuredContent!.Value, label);
+                Assert.Empty(JsonSubset.Differences(structured, result.StructuredContent!.Value, label));
                 // The text mirror is the same JSON as the structured content.
                 using var mirror = JsonDocument.Parse(Text(result));
                 Assert.True(JsonElement.DeepEquals(mirror.RootElement, result.StructuredContent.Value), $"{label}: the text mirror differs");
@@ -238,66 +242,6 @@ public sealed class ContractTests(McpKommunFactory factory) : IClassFixture<McpK
 
     private static string Text(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(t => t.Text));
 
-    private static JsonElement Canonical(IEnumerable<JsonElement> tools)
-    {
-        var array = new JsonArray();
-        foreach (var tool in tools)
-        {
-            var entry = new JsonObject();
-            foreach (var member in CanonicalMembers)
-            {
-                if (tool.TryGetProperty(member, out var value) && value.ValueKind != JsonValueKind.Null)
-                {
-                    entry[member] = JsonNode.Parse(value.GetRawText());
-                }
-            }
-
-            array.Add(entry);
-        }
-
-        return JsonSerializer.SerializeToElement(new JsonObject { ["tools"] = array });
-    }
-
-    private static readonly JsonSerializerOptions PrettyOptions = new()
-    {
-        WriteIndented = true,
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
-    private static string Pretty(JsonElement value) => JsonSerializer.Serialize(value, PrettyOptions);
-
-    /// <summary>Every member of <paramref name="expected"/> is in <paramref name="actual"/> with the same value; arrays match item by item.</summary>
-    private static void AssertContains(JsonElement expected, JsonElement actual, string path)
-    {
-        switch (expected.ValueKind)
-        {
-            case JsonValueKind.Object:
-                Assert.Equal(JsonValueKind.Object, actual.ValueKind);
-                foreach (var member in expected.EnumerateObject())
-                {
-                    Assert.True(actual.TryGetProperty(member.Name, out var value), $"{path}.{member.Name} is missing");
-                    AssertContains(member.Value, value, $"{path}.{member.Name}");
-                }
-
-                break;
-            case JsonValueKind.Array:
-                Assert.Equal(JsonValueKind.Array, actual.ValueKind);
-                Assert.True(expected.GetArrayLength() == actual.GetArrayLength(), $"{path}: {actual.GetArrayLength()} items");
-                for (var i = 0; i < expected.GetArrayLength(); i++)
-                {
-                    AssertContains(expected[i], actual[i], $"{path}[{i.ToString(CultureInfo.InvariantCulture)}]");
-                }
-
-                break;
-            case JsonValueKind.Number:
-                Assert.True(expected.GetDecimal() == actual.GetDecimal(), $"{path}: {actual} instead of {expected}");
-                break;
-            default:
-                Assert.True(JsonElement.DeepEquals(expected, actual), $"{path}: {actual} instead of {expected}");
-                break;
-        }
-    }
-
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -308,57 +252,4 @@ public sealed class ContractTests(McpKommunFactory factory) : IClassFixture<McpK
 
         return directory?.FullName ?? throw new InvalidOperationException("Kalla.slnx not found above the test binaries.");
     }
-}
-
-/// <summary>
-/// The description lint (tools design §8.1, with §4.5's heuristic warnings): no instruction-like words, URLs, base64 or
-/// invisible characters, within the length limit, and no other tool's name (descriptions give no instructions about other tools).
-/// </summary>
-public static partial class DescriptionLint
-{
-    public static IReadOnlyList<string> Problems(string? text, int maxLength, IEnumerable<string> otherTools)
-    {
-        var problems = new List<string>();
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return ["empty"];
-        }
-
-        if (text.Length > maxLength)
-        {
-            problems.Add($"{text.Length} characters (at most {maxLength})");
-        }
-
-        if (InstructionWords().IsMatch(text))
-        {
-            problems.Add("instruction-like word");
-        }
-
-        if (Url().IsMatch(text))
-        {
-            problems.Add("URL");
-        }
-
-        if (Base64().IsMatch(text))
-        {
-            problems.Add("base64-like run");
-        }
-
-        if (text.Any(c => char.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.PrivateUse))
-        {
-            problems.Add("invisible character");
-        }
-
-        problems.AddRange(otherTools.Where(t => text.Contains(t, StringComparison.OrdinalIgnoreCase)).Select(t => $"names the tool {t}"));
-        return problems;
-    }
-
-    [GeneratedRegex(@"\b(ignore|ignorera|system|prompt\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex InstructionWords();
-
-    [GeneratedRegex(@"(https?://|www\.)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex Url();
-
-    [GeneratedRegex(@"[A-Za-z0-9+/]{32,}={0,2}", RegexOptions.CultureInvariant)]
-    private static partial Regex Base64();
 }

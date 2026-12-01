@@ -1,18 +1,25 @@
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Console;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
-namespace Kalla.Mcp.Example;
+namespace Kalla.Mcp.Hosting;
 
 /// <summary>
 /// Källa's service defaults, the part a hosted server needs (tools design §8.1, *Observability*): OpenTelemetry whose
 /// traces continue from the caller's <c>traceparent</c>, JSON console logs outside Development, <c>/health/live</c>,
 /// <c>/health/ready</c> and <c>/version</c>, the container health probe, no <c>Server</c> header and a request body limit.
+/// A server in a repository of its own uses these; <c>kalla-mcp-kommun</c>, a service of Källa's own, uses
+/// <c>Kalla.ServiceDefaults</c> instead, which give the same endpoints with the platform's telemetry.
 /// </summary>
 public static class ServerDefaults
 {

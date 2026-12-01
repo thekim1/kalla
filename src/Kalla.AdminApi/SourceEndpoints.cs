@@ -28,17 +28,7 @@ public static class SourceEndpoints
     {
         ArgumentNullException.ThrowIfNull(api);
 
-        api.MapGet("/collections/{id:guid}/sources", async (Guid id, AdminContext admin, CancellationToken ct) =>
-            {
-                _ = await CollectionEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-                return await admin.Db.Sources.AsNoTracking().Where(s => s.CollectionId == id && s.DeletedAt == null).OrderBy(s => s.Name)
-                    .Select(s => new SourceSummary(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.State,
-                        // Live documents (they have a live chunk set, so they can be found): the count of the knowledge base list (#374).
-                        admin.Db.Documents.Count(d => d.SourceId == s.Id && d.DeletedAt == null && d.LiveChunkSetId != null),
-                        admin.Db.Runs.Where(r => r.SourceId == s.Id).OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id)
-                            .Select(r => new SourceLastRun(r.Id, r.State, r.StartedAt, r.FinishedAt)).FirstOrDefault()))
-                    .ToListAsync(ct);
-            })
+        api.MapGet("/collections/{id:guid}/sources", (Guid id, AdminContext admin, CancellationToken ct) => ListAsync(admin, id, ct))
             .RequireAuthorization(AdminPolicies.Read).WithTags("Sources").WithName("ListSources")
             .WithSummary("A collection's sources with their live document count and latest run");
 
@@ -171,6 +161,23 @@ public static class SourceEndpoints
             .RequireAuthorization(AdminPolicies.Edit).WithName("ResumeSource").WithSummary("Run on schedule again");
 
         return api;
+    }
+
+    /// <summary>
+    /// The sources of the caller's collection <paramref name="collectionId"/> by name, with their live document count and latest
+    /// run; 404 for a collection outside the caller's departments, also one shared with them (admin design §3.2). The query of
+    /// <c>GET /api/collections/{id}/sources</c> and of the admin assistant's <c>list_sources</c> (§18.3).
+    /// </summary>
+    internal static async Task<List<SourceSummary>> ListAsync(AdminContext admin, Guid collectionId, CancellationToken ct)
+    {
+        _ = await CollectionEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == collectionId, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        return await admin.Db.Sources.AsNoTracking().Where(s => s.CollectionId == collectionId && s.DeletedAt == null).OrderBy(s => s.Name)
+            .Select(s => new SourceSummary(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.State,
+                // Live documents (they have a live chunk set, so they can be found): the count of the knowledge base list (#374).
+                admin.Db.Documents.Count(d => d.SourceId == s.Id && d.DeletedAt == null && d.LiveChunkSetId != null),
+                admin.Db.Runs.Where(r => r.SourceId == s.Id).OrderByDescending(r => r.StartedAt).ThenByDescending(r => r.Id)
+                    .Select(r => new SourceLastRun(r.Id, r.State, r.StartedAt, r.FinishedAt)).FirstOrDefault()))
+            .ToListAsync(ct);
     }
 
     /// <summary>Sources in the caller's collections that are not deleted.</summary>

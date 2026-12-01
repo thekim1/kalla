@@ -155,55 +155,59 @@ onMounted(async () => {
 
   <AsyncState :loading="report.loading.value" :error="report.error.value" :empty="groups.length === 0" :empty-text="COST_MESSAGES.empty" @retry="load()">
     <div class="grid gap-6">
-      <UiCard v-for="d in groups" :key="d.id" :title="d.name" :meta="formatUsdCost(totalCost(d.totals))" data-test="costs-department">
-        <table class="w-full text-left">
-          <caption class="sr-only">{{ COSTS.caption }}</caption>
-          <thead>
-            <tr class="text-small text-fg-2">
-              <th scope="col" class="py-2">{{ COSTS.object }}</th>
-              <th scope="col" class="py-2">{{ COSTS.kind }}</th>
-              <th scope="col" class="py-2 text-right">{{ COSTS.calls }}</th>
-              <th scope="col" class="py-2 text-right">{{ COSTS.gateway }}</th>
-              <th scope="col" class="py-2 text-right">{{ COSTS.estimated }}</th>
-              <th scope="col" class="py-2 text-right">{{ COSTS.total }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-for="o in d.objects" :key="o.key">
-              <tr class="border-t border-line" :data-test="`costs-object-${o.objectId}`">
-                <th scope="row" class="py-2 font-medium">
-                  <UiButton size="sm" variant="quiet" :aria-expanded="open.has(o.key)" :aria-label="`${open.has(o.key) ? COSTS.hideSteps : COSTS.showSteps}: ${o.name}`"
-                            :data-test="`costs-toggle-${o.objectId}`" @click="toggle(o.key)"
->{{ o.name }}</UiButton>
-                </th>
-                <td class="py-2">{{ o.kind === 'assistant' ? COSTS.kindAssistant : COSTS.kindCollection }}</td>
-                <td class="py-2 text-right tabular" :class="quietZero(o.totals.calls)">{{ formatNumber(o.totals.calls) }}</td>
-                <td class="py-2 text-right tabular" :class="quietZero(o.totals.costUsd)">{{ formatUsdCost(o.totals.costUsd) }}</td>
-                <td class="py-2 text-right tabular" :class="quietZero(o.totals.estimatedCostUsd)">{{ formatUsdCost(o.totals.estimatedCostUsd) }}</td>
-                <td class="py-2 text-right tabular font-medium" :class="quietZero(totalCost(o.totals))">{{ formatUsdCost(totalCost(o.totals)) }}</td>
+      <!-- min-w-0 and the scrolling wrapper: the six columns' least width can exceed a narrow card (a phone, or beside the
+           docked admin assistant), and a grid item would grow past <main> to fit its table. -->
+      <UiCard v-for="d in groups" :key="d.id" :title="d.name" :meta="formatUsdCost(totalCost(d.totals))" class="min-w-0" data-test="costs-department">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left">
+            <caption class="sr-only">{{ COSTS.caption }}</caption>
+            <thead>
+              <tr class="text-small text-fg-2">
+                <th scope="col" class="py-2">{{ COSTS.object }}</th>
+                <th scope="col" class="py-2">{{ COSTS.kind }}</th>
+                <th scope="col" class="py-2 text-right">{{ COSTS.calls }}</th>
+                <th scope="col" class="py-2 text-right">{{ COSTS.gateway }}</th>
+                <th scope="col" class="py-2 text-right">{{ COSTS.estimated }}</th>
+                <th scope="col" class="py-2 text-right">{{ COSTS.total }}</th>
               </tr>
-              <template v-if="open.has(o.key)">
-                <tr v-for="s in o.steps" :key="`${o.key}:${s.key}`" class="text-small text-fg-2" :data-test="`costs-step-${o.objectId}-${s.key}`">
-                  <td class="py-1 pl-6">{{ s.label }}</td>
-                  <td />
-                  <td class="py-1 text-right tabular" :class="quietZero(s.totals.calls)">{{ formatNumber(s.totals.calls) }}</td>
-                  <td class="py-1 text-right tabular" :class="quietZero(s.totals.costUsd)">{{ formatUsdCost(s.totals.costUsd) }}</td>
-                  <td class="py-1 text-right tabular" :class="quietZero(s.totals.estimatedCostUsd)">{{ formatUsdCost(s.totals.estimatedCostUsd) }}</td>
-                  <td class="py-1 text-right tabular" :class="quietZero(totalCost(s.totals))">{{ formatUsdCost(totalCost(s.totals)) }}</td>
+            </thead>
+            <tbody>
+              <template v-for="o in d.objects" :key="o.key">
+                <tr class="border-t border-line" :data-test="`costs-object-${o.objectId}`">
+                  <th scope="row" class="py-2 font-medium">
+                    <UiButton size="sm" variant="quiet" :aria-expanded="open.has(o.key)" :aria-label="`${open.has(o.key) ? COSTS.hideSteps : COSTS.showSteps}: ${o.name}`"
+                              :data-test="`costs-toggle-${o.objectId}`" @click="toggle(o.key)"
+  >{{ o.name }}</UiButton>
+                  </th>
+                  <td class="py-2">{{ o.kind === 'assistant' ? COSTS.kindAssistant : COSTS.kindCollection }}</td>
+                  <td class="py-2 text-right tabular" :class="quietZero(o.totals.calls)">{{ formatNumber(o.totals.calls) }}</td>
+                  <td class="py-2 text-right tabular" :class="quietZero(o.totals.costUsd)">{{ formatUsdCost(o.totals.costUsd) }}</td>
+                  <td class="py-2 text-right tabular" :class="quietZero(o.totals.estimatedCostUsd)">{{ formatUsdCost(o.totals.estimatedCostUsd) }}</td>
+                  <td class="py-2 text-right tabular font-medium" :class="quietZero(totalCost(o.totals))">{{ formatUsdCost(totalCost(o.totals)) }}</td>
                 </tr>
+                <template v-if="open.has(o.key)">
+                  <tr v-for="s in o.steps" :key="`${o.key}:${s.key}`" class="text-small text-fg-2" :data-test="`costs-step-${o.objectId}-${s.key}`">
+                    <td class="py-1 pl-6">{{ s.label }}</td>
+                    <td />
+                    <td class="py-1 text-right tabular" :class="quietZero(s.totals.calls)">{{ formatNumber(s.totals.calls) }}</td>
+                    <td class="py-1 text-right tabular" :class="quietZero(s.totals.costUsd)">{{ formatUsdCost(s.totals.costUsd) }}</td>
+                    <td class="py-1 text-right tabular" :class="quietZero(s.totals.estimatedCostUsd)">{{ formatUsdCost(s.totals.estimatedCostUsd) }}</td>
+                    <td class="py-1 text-right tabular" :class="quietZero(totalCost(s.totals))">{{ formatUsdCost(totalCost(s.totals)) }}</td>
+                  </tr>
+                </template>
               </template>
-            </template>
-          </tbody>
-          <tfoot>
-            <tr class="border-t border-line font-medium" data-test="costs-department-total">
-              <th scope="row" colspan="2" class="py-2">{{ COSTS.departmentTotal(d.name) }}</th>
-              <td class="py-2 text-right tabular" :class="quietZero(d.totals.calls)">{{ formatNumber(d.totals.calls) }}</td>
-              <td class="py-2 text-right tabular" :class="quietZero(d.totals.costUsd)">{{ formatUsdCost(d.totals.costUsd) }}</td>
-              <td class="py-2 text-right tabular" :class="quietZero(d.totals.estimatedCostUsd)">{{ formatUsdCost(d.totals.estimatedCostUsd) }}</td>
-              <td class="py-2 text-right tabular" :class="quietZero(totalCost(d.totals))">{{ formatUsdCost(totalCost(d.totals)) }}</td>
-            </tr>
-          </tfoot>
-        </table>
+            </tbody>
+            <tfoot>
+              <tr class="border-t border-line font-medium" data-test="costs-department-total">
+                <th scope="row" colspan="2" class="py-2">{{ COSTS.departmentTotal(d.name) }}</th>
+                <td class="py-2 text-right tabular" :class="quietZero(d.totals.calls)">{{ formatNumber(d.totals.calls) }}</td>
+                <td class="py-2 text-right tabular" :class="quietZero(d.totals.costUsd)">{{ formatUsdCost(d.totals.costUsd) }}</td>
+                <td class="py-2 text-right tabular" :class="quietZero(d.totals.estimatedCostUsd)">{{ formatUsdCost(d.totals.estimatedCostUsd) }}</td>
+                <td class="py-2 text-right tabular" :class="quietZero(totalCost(d.totals))">{{ formatUsdCost(totalCost(d.totals)) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </UiCard>
       <p v-if="groups.length > 1" class="font-medium" data-test="costs-total">{{ COSTS.grandTotal }}: <span class="tabular">{{ formatUsdCost(totalCost(totals)) }}</span></p>
     </div>

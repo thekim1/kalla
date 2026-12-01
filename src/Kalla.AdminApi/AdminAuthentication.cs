@@ -314,10 +314,16 @@ public static partial class AdminAuthentication
                 openWebUi = new { enabled = OpenWebUiSignIn.Enabled(configuration) },
             });
         });
-        app.MapPost(LogoutPath, (HttpContext http, ILoggerFactory loggers) =>
+        app.MapPost(LogoutPath, async (HttpContext http, ILoggerFactory loggers, AdminAssistantConversations conversations) =>
         {
             var actor = AdminActor.Of(http);
             SecurityEvents.AdminSignOut(SecurityEvents.CreateLogger(loggers), actor.Subject, actor.SourceAddress, actor.SessionId);
+            // The admin assistant's conversations go with the session (admin design §18.7).
+            if (actor.SessionId is { Length: > 0 } session)
+            {
+                await conversations.RemoveSessionAsync(session, CancellationToken.None);
+            }
+
             return Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
                 [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]);
         }).RequireAuthorization();

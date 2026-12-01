@@ -820,10 +820,11 @@ public static class SkillRules
     }
 
     /// <summary>
-    /// An assistant version's skill links on draft save (warnings) and on publish and restore (refusals): V34's skill part (each
-    /// linked skill exists and, when <paramref name="publishing"/>, a skill the assistant may use has a served version: always the
-    /// served version is included, tools design §3.5), then <see cref="AssistantProblemsAsync"/> with each served version (V4, V12,
-    /// and the tool rules B-87 checks). None without links.
+    /// An assistant version's skill and direct tool links on draft save (warnings) and on publish and restore (refusals): V34's
+    /// skill part (each linked skill exists and, when <paramref name="publishing"/>, a skill the assistant may use has a served
+    /// version: always the served version is included, tools design §3.5), V12's direct tool part
+    /// (<see cref="ToolLinkRules.ProblemsAsync"/>), then <see cref="AssistantProblemsAsync"/> with each served version and the
+    /// direct tools (V4, V5, V6, V12, V13, V14). None without links.
     /// </summary>
     public static async Task<IReadOnlyList<RuleProblem>> LinkProblemsAsync(AdminContext admin, Assistant assistant, AssistantVersion version, bool publishing,
         CancellationToken ct)
@@ -831,12 +832,13 @@ public static class SkillRules
         ArgumentNullException.ThrowIfNull(admin);
         ArgumentNullException.ThrowIfNull(assistant);
         ArgumentNullException.ThrowIfNull(version);
-        if (version.Skills.Count == 0)
+        if (version.Skills.Count == 0 && version.Tools.Count == 0)
         {
             return [];
         }
 
         var problems = new List<RuleProblem>();
+        problems.AddRange(await ToolLinkRules.ProblemsAsync(admin, assistant, version, ct));
         var ids = version.Skills.Select(l => l.SkillId).Distinct().ToList();
         var skills = await admin.Db.Skills.AsNoTracking().Where(s => ids.Contains(s.Id)).Select(s => new { s.Id, s.Name, s.ServedVersionId }).ToListAsync(ct);
         var missing = ids.Where(id => skills.All(s => s.Id != id)).ToList();
@@ -861,13 +863,20 @@ public static class SkillRules
     }
 
     /// <summary>
-    /// Whether an assistant with <paramref name="links"/> uses tools (admin design §4.5 <c>usesTools</c>, derived, never written;
-    /// <see cref="AssistantSkills.UsesTools"/>): a linked skill's served version links a tool the link does not exclude.
+    /// Whether an assistant version uses tools (admin design §4.5 <c>usesTools</c>, derived, never written;
+    /// <see cref="AssistantSkills.UsesTools"/>): it links a tool directly, or a linked skill's served version links a tool the
+    /// link does not exclude.
     /// </summary>
-    public static async Task<bool> UsesToolsAsync(AdminContext admin, IReadOnlyList<SkillLink> links, CancellationToken ct)
+    public static async Task<bool> UsesToolsAsync(AdminContext admin, IReadOnlyList<SkillLink> links, IReadOnlyList<ToolLink> direct, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(admin);
         ArgumentNullException.ThrowIfNull(links);
+        ArgumentNullException.ThrowIfNull(direct);
+        if (direct.Count > 0)
+        {
+            return true;
+        }
+
         if (links.Count == 0)
         {
             return false;
@@ -883,9 +892,10 @@ public static class SkillRules
     }
 
     /// <summary>
-    /// The skill rules of one assistant version (V4, V5, V6, V12, V13, V14) with each linked skill's served version, or the
-    /// version in <paramref name="served"/> for a skill it names (a serve or rollback being checked). A skill not served yet
-    /// contributes nothing.
+    /// The skill and tool rules of one assistant version (V4, V5, V6, V12, V13, V14) with each linked skill's served version, or
+    /// the version in <paramref name="served"/> for a skill it names (a serve or rollback being checked), and the tools linked
+    /// directly (tools design §5.1, §5.4: the composition is the direct tools and every served skill's tools). A skill not served
+    /// yet contributes nothing.
     /// </summary>
     public static async Task<IReadOnlyList<RuleProblem>> AssistantProblemsAsync(AdminContext admin, Assistant assistant, AssistantVersion version,
         IReadOnlyDictionary<Guid, SkillVersion> served, CancellationToken ct)
@@ -925,16 +935,18 @@ public static class SkillRules
                 new Dictionary<string, string> { ["skill"] = above[0].Skill.Name, ["level"] = above[0].Level }, [.. above.Select(s => s.Skill.Name)]));
         }
 
-        // The tools the assistant reaches: each served version's links less the link's excluded tools (tools design §5.1 layer 3).
+        // The tools the assistant reaches: those linked directly (layer 2, user 2026-11-30), then each served version's links less
+        // the link's excluded tools (tools design §5.1 layer 3).
         var versionIds = versions.Values.Select(v => v.Id).ToList();
         var linkRows = await admin.Db.SkillVersionLinks.AsNoTracking().Where(l => versionIds.Contains(l.SkillVersionId)).ToListAsync(ct);
-        var toolIds = links.Where(l => versions.ContainsKey(l.SkillId))
-            .SelectMany(l => linkRows.Where(r => r.SkillVersionId == versions[l.SkillId].Id && !l.ExcludedToolIds.Contains(r.ToolId)).Select(r => r.ToolId))
+        var toolIds = ToolLink.Ids(version.Tools).Concat(links.Where(l => versions.ContainsKey(l.SkillId))
+            .SelectMany(l => linkRows.Where(r => r.SkillVersionId == versions[l.SkillId].Id && !l.ExcludedToolIds.Contains(r.ToolId)).Select(r => r.ToolId)))
             .Distinct().ToList();
         var tools = await admin.Db.Tools.AsNoTracking().Where(t => toolIds.Contains(t.Id)).ToListAsync(ct);
         var serverIds = tools.Select(t => t.ToolServerId).Distinct().ToList();
         var servers = await admin.Db.ToolServers.AsNoTracking().Where(s => serverIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
-        var usesTools = tools.Count > 0;
+        // The mode is decided on the links alone (data-model §2.1): a direct link to a tool that no longer exists still makes one.
+        var usesTools = tools.Count > 0 || version.Tools.Count > 0;
 
         // V5 and V6 (tools design §5.3): each reachable server may receive the run's level and returns no more than it.
         var history = await AssistantEndpoints.AudienceClientsAsync(admin, assistant.Id, ct);

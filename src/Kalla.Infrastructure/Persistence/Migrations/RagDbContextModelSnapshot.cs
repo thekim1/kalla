@@ -23,6 +23,44 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Kalla.Domain.Entities.AdminAssistantConversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Ceiling")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("SessionId");
+
+                    b.ToTable("AdminAssistantConversations", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_AdminAssistantConversations_Ceiling", "\"Ceiling\" IN ('Eu','OnPrem')");
+                        });
+                });
+
             modelBuilder.Entity("Kalla.Domain.Entities.AdminSession", b =>
                 {
                     b.Property<string>("SessionId")
@@ -692,6 +730,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("TestRunId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Tools")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -729,6 +773,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_AssistantVersions_Skills", "jsonb_array_length(\"Skills\") <= 20");
 
                             t.HasCheckConstraint("CK_AssistantVersions_State", "\"State\" IN ('draft', 'published', 'superseded')");
+
+                            t.HasCheckConstraint("CK_AssistantVersions_Tools", "jsonb_array_length(\"Tools\") <= 20");
                         });
                 });
 
@@ -1230,6 +1276,38 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Collections_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
 
                             t.HasCheckConstraint("CK_Collections_SharedWith", "\"SharedWith\" IN ('department', 'selected', 'municipality')");
+                        });
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.CollectionAudience", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GroupValue")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CollectionId");
+
+                    b.ToTable("CollectionAudiences", "config", t =>
+                        {
+                            t.HasCheckConstraint("CK_CollectionAudiences_Kind", "\"Kind\" IN ('client', 'department', 'group')");
+
+                            t.HasCheckConstraint("CK_CollectionAudiences_Subject", "(\"SubjectId\" IS NULL) <> (\"GroupValue\" IS NULL) AND (\"Kind\" = 'group') = (\"GroupValue\" IS NOT NULL)");
                         });
                 });
 
@@ -3435,6 +3513,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<short>("Id")
                         .HasColumnType("smallint");
 
+                    b.Property<string>("AdminAssistant")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<int?>("AuditRetentionDays")
                         .HasColumnType("integer");
 
@@ -5171,6 +5253,15 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("EmbeddingProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalla.Domain.Entities.CollectionAudience", b =>
+                {
+                    b.HasOne("Kalla.Domain.Entities.Collection", null)
+                        .WithMany()
+                        .HasForeignKey("CollectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
