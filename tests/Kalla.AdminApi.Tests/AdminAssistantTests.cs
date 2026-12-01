@@ -62,6 +62,17 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         /// <summary>Runs before each chat call reaches the gateway (the clock test moves the clock here).</summary>
         public Action? OnChatCall { get; set; }
 
+        /// <summary>The departments the class seeded (with their assistants), removed when the class ends.</summary>
+        public ConcurrentBag<Guid> Departments { get; } = [];
+
+        /// <summary>Mirror rows the class added (removed at the end) and the ones it changed, as they were (put back at the end).</summary>
+        public ConcurrentBag<string> AddedModels { get; } = [];
+
+        public ConcurrentDictionary<string, GatewayModel> ChangedModels { get; } = new(StringComparer.Ordinal);
+
+        /// <summary><c>Settings.AdminAssistant</c> before the class's first change (put back at the end); null until then.</summary>
+        public string? OriginalSettings { get; set; }
+
         public WebApplicationFactory<Program> Factory => _factory ??= Build();
 
         private WebApplicationFactory<Program> Build()
@@ -90,7 +101,41 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
                 await _gateway.DisposeAsync();
             }
 
+            await CleanupAsync();
             GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// Leaves the collection's database as the class found it for the classes after it: its departments and their assistants
+        /// (a platform admin of another class would see them, the sensitive ones included), the mirror rows and the setting.
+        /// </summary>
+        private async Task CleanupAsync()
+        {
+            await using var db = TestPostgres.Context(database.Connection(null));
+            List<Guid> departments = [.. Departments];
+            if (departments.Count > 0)
+            {
+                var assistants = db.Assistants.Where(a => departments.Contains(a.DepartmentId));
+                await assistants.ExecuteUpdateAsync(u => u.SetProperty(a => a.DraftVersionId, (Guid?)null).SetProperty(a => a.PublishedVersionId, (Guid?)null));
+                await db.AssistantVersions.Where(v => assistants.Select(a => a.Id).Contains(v.AssistantId)).ExecuteDeleteAsync();
+                await assistants.ExecuteDeleteAsync();
+                await db.Departments.Where(d => departments.Contains(d.Id)).ExecuteDeleteAsync();
+            }
+
+            List<string> added = [.. AddedModels];
+            await db.GatewayModels.Where(m => added.Contains(m.Name)).ExecuteDeleteAsync();
+            foreach (var original in ChangedModels.Values)
+            {
+                await db.GatewayModels.Where(m => m.Name == original.Name).ExecuteUpdateAsync(u => u
+                    .SetProperty(m => m.Residencies, original.Residencies).SetProperty(m => m.SupportsTools, original.SupportsTools)
+                    .SetProperty(m => m.SupportsToolsSource, original.SupportsToolsSource).SetProperty(m => m.InputPerMillionUsd, original.InputPerMillionUsd)
+                    .SetProperty(m => m.CachedInputPerMillionUsd, original.CachedInputPerMillionUsd).SetProperty(m => m.OutputPerMillionUsd, original.OutputPerMillionUsd));
+            }
+
+            if (OriginalSettings is { } setting)
+            {
+                await db.Settings.ExecuteUpdateAsync(u => u.SetProperty(x => x.AdminAssistant, setting));
+            }
         }
 
         private sealed class FixedSource(MemoryConfigurationProvider provider) : IConfigurationSource
@@ -138,7 +183,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
     {
         var code = Code();
         await PrepareAsync(EuModel, "Eu");
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
 
         var turn = await ChatAsync(client, Question($"fake-tools:steps-2 {code}"));
 
@@ -193,7 +238,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
     {
         var code = Code();
         await PrepareAsync(EuModel, "Eu");
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
 
         var turn = await ChatAsync(client, Question($"fake-tools:steps-10 {code}"));
 
@@ -223,7 +268,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         // first step passes ($0.04 ≤ $0.040005) and any spending ends the loop; fake-no-cost gives no cost, so it is estimated.
         var code = Code();
         await PrepareAsync(NoCostModel, "Eu", new { maxToolCalls = 8, maxSeconds = 60, maxCostUsd = 0.040005m });
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
 
         var turn = await ChatAsync(client, Question($"fake-tools:always {code}"));
 
@@ -248,7 +293,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
     {
         var code = Code();
         await PrepareAsync(UnpricedModel, "Eu");
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
 
         var turn = await ChatAsync(client, Question($"fake-tools:always {code}"));
 
@@ -263,7 +308,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         // Each model call moves the clock 30 s: after two steps 60 s have passed, and 60 + 8 s is over the 60 s limit.
         var code = Code();
         await PrepareAsync(EuModel, "Eu");
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
         host.OnChatCall = () => host.Clock.Advance(TimeSpan.FromSeconds(30));
         TurnResult turn;
         try
@@ -287,7 +332,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
     {
         var code = Code();
         await PrepareAsync(EuModel, "Eu");
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
 
         var parallel = await ChatAsync(client, Question($"fake-tools:parallel-3 {code}"));
         parallel.Status.ShouldBe(HttpStatusCode.OK, parallel.Body);
@@ -319,7 +364,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         await PrepareAsync(EuModel, "Eu");
         Script($"long-{code}", $$$"""[[{"name":"get_overview","arguments":{}}],"{{{answer}}}"]""");
         Script($"short-{code}", """[[{"name":"get_overview","arguments":{}}],"A short answer."]""");
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
 
         var turn = await ChatAsync(client, Question($"fake-tools:long-{code}"));
 
@@ -343,7 +388,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         var code = Code();
         await PrepareAsync(EuModel, "Eu");
         Script($"pre-{code}", """[{"text":"Let me look at Home for you.","calls":[{"name":"get_overview","arguments":{}}]},"Nothing needs attention."]""");
-        using var client = await UserAsync(RagRoles.PlatformAdmin);
+        using var client = await OwnUserAsync();
 
         var turn = await ChatAsync(client, Question($"fake-tools:pre-{code}"));
 
@@ -398,6 +443,8 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
             await db.SaveChangesAsync(Ct);
         }
 
+        host.AddedModels.Add(noTools);
+        host.AddedModels.Add(external);
         await PrepareAsync(null, null);
         using var admin = await UserAsync(RagRoles.PlatformAdmin);
         var version = (await admin.GetFromJsonAsync<JsonElement>("/api/settings/admin-assistant", Ct)).GetProperty("version").GetString();
@@ -445,7 +492,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         await PrepareAsync(EuModel, "Eu");
         var subject = "aa-" + Code();
         var session = Guid.NewGuid().ToString("N");
-        using var client = await UserAsync(RagRoles.Viewer, subject: subject, session: session);
+        using var client = await OwnUserAsync(subject, session);
 
         using (var history = await client.PostAsJsonAsync("/api/admin-assistant/chat",
             new { messages = new[] { new { role = "user", content = "a" }, new { role = "assistant", content = "b" }, new { role = "user", content = "c" } } }, Ct))
@@ -599,7 +646,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         await PrepareAsync(EuModel, "Eu");
         var subject = "aa-" + Code();
         var session = Guid.NewGuid().ToString("N");
-        using var client = await UserAsync(RagRoles.Viewer, subject: subject, session: session);
+        using var client = await OwnUserAsync(subject, session);
         var turn = await ChatAsync(client, Question($"fake-tools:steps-1 {Code()}"));
         var conversation = turn.Done.Data.GetProperty("conversationId").GetGuid();
         await using var db = TestPostgres.Context(database.Connection(null));
@@ -747,6 +794,19 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
 
     private void Script(string name, string json) => host.Scripts.Set($"FakeGateway:ChatScripts:{name}", json);
 
+    /// <summary>
+    /// A department administrator of a department of the test's own: the tools read only the class's objects, so the level of a
+    /// result, and with it the conversation's ceiling, never depends on what other classes left in the shared database. A
+    /// <c>sensitive</c> assistant of another department is seeded first, so a test that leaks out of its department fails here.
+    /// </summary>
+    private async Task<HttpClient> OwnUserAsync(string? subject = null, string? session = null)
+    {
+        await ForeignSensitiveAsync();
+        var code = Code();
+        await DepartmentAsync(code);
+        return await UserAsync(RagRoles.DepartmentAdmin, code, subject, session);
+    }
+
     /// <summary>A client signed in as a subject of its own (a fresh rate partition and conversation cap), with a sign-in session.</summary>
     private async Task<HttpClient> UserAsync(string roles, string departments = "", string? subject = null, string? session = null)
     {
@@ -817,6 +877,15 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
             {
                 row = new GatewayModel { Name = name, Source = GatewayModelSources.Catalog };
                 db.GatewayModels.Add(row);
+                host.AddedModels.Add(name);
+            }
+            else if (!host.AddedModels.Contains(name))
+            {
+                host.ChangedModels.TryAdd(name, new GatewayModel
+                {
+                    Name = name, Residencies = row.Residencies, SupportsTools = row.SupportsTools, SupportsToolsSource = row.SupportsToolsSource,
+                    InputPerMillionUsd = row.InputPerMillionUsd, CachedInputPerMillionUsd = row.CachedInputPerMillionUsd, OutputPerMillionUsd = row.OutputPerMillionUsd,
+                });
             }
 
             (row.Residencies, row.SupportsTools, row.SupportsToolsSource) = (residencies, true, GatewayModelSources.Catalog);
@@ -830,9 +899,16 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
             db.Settings.Add(settings);
         }
 
+        host.OriginalSettings ??= settings.AdminAssistant;
         settings.AdminAssistant = JsonSerializer.Serialize(new { model, ceiling, limits = limits ?? new { maxToolCalls = 8, maxSeconds = 60, maxCostUsd = 0.05m } });
         await db.SaveChangesAsync(Ct);
     }
+
+    /// <summary>
+    /// A <c>sensitive</c> assistant in a department of its own, as another class's data may leave in the shared database: a turn
+    /// of a user outside that department must not see it (and so must not tighten to <c>OnPrem</c>).
+    /// </summary>
+    private async Task ForeignSensitiveAsync() => await SeedAssistantAsync("F" + Code(), "Fremmande " + Code(), Classification.Sensitive, "Svara kort.");
 
     /// <summary>A department <paramref name="code"/> with an internal assistant and one at <paramref name="level"/>.</summary>
     private async Task<(Guid Internal, Guid Other)> SeedAsync(string code, string level)
@@ -854,6 +930,7 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         var department = new Department { Id = Guid.CreateVersion7(), Name = "Avdelning " + code, CostCenterCode = code, SyncedAt = DateTimeOffset.UtcNow };
         db.Departments.Add(department);
         await db.SaveChangesAsync(Ct);
+        host.Departments.Add(department.Id);
         return department.Id;
     }
 
