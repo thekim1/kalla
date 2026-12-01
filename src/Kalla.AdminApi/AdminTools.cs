@@ -133,6 +133,71 @@ public sealed partial class AdminToolRegistry
             }
             """,
             GetContentGapsAsync),
+        AdminTool.Of("get_object_costs",
+            "One assistant's or one knowledge base's cost for a period (`kind` picks which): per period, step and (for an assistant) client, the calls, tokens and the gateway's cost apart from the estimate, with the totals; for an assistant also its turns and their cost per outcome. A knowledge base's cost is shown to its own department only. At most `limit` rows of each list with their totals. The period is `from` to `to`, inclusive dates in Europe/Stockholm, the last 30 days by day by default; at most 400 days by day or 36 months by month.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "enum": ["assistant", "collection"], "description": "An assistant's cost or a knowledge base's." },
+                "id": { "type": "string", "format": "uuid", "description": "The assistant's or knowledge base's id." },
+                "from": { "type": "string", "format": "date", "description": "The first day, as yyyy-MM-dd (when left out, the period is the 30 days up to `to`)." },
+                "to": { "type": "string", "format": "date", "description": "The last day, as yyyy-MM-dd (today when left out)." },
+                "granularity": { "type": "string", "enum": ["day", "month"], "description": "Rows per day (the default) or per calendar month." },
+                "limit": {{LimitSchema}}
+              },
+              "required": ["kind", "id"],
+              "additionalProperties": false
+            }
+            """,
+            GetObjectCostsAsync),
+        AdminTool.Of("get_cost_report",
+            "The cost report of the user's departments for a period: per period, department, assistant or knowledge base, step and client, the calls, tokens and the gateway's cost apart from the estimate, with the totals. `departmentId` narrows it to one of the user's departments and `kind` to assistants or knowledge bases. At most `limit` rows with their total; the totals cover every row. The period is as for get_object_costs.",
+            $$"""
+            {
+              "type": "object",
+              "properties": {
+                "from": { "type": "string", "format": "date", "description": "The first day, as yyyy-MM-dd (when left out, the period is the 30 days up to `to`)." },
+                "to": { "type": "string", "format": "date", "description": "The last day, as yyyy-MM-dd (today when left out)." },
+                "granularity": { "type": "string", "enum": ["day", "month"], "description": "Rows per day (the default) or per calendar month." },
+                "departmentId": { "type": "string", "format": "uuid", "description": "One of the user's departments; all of them when left out." },
+                "kind": { "type": "string", "enum": ["assistant", "collection"], "description": "Only assistants or only knowledge bases; both when left out." },
+                "limit": {{LimitSchema}}
+              },
+              "additionalProperties": false
+            }
+            """,
+            GetCostReportAsync),
+        AdminTool.Of("explain_access",
+            "Why an assistant is or is not available to a client and a subject: the first policy step that fails with its stable deny code, the HTTP status the platform would answer, and when allowed the effective level and residency ceiling. The subject is an application key (`key`, id = the key's id), an Open WebUI user (`owui-user`, id = its sub) or an Entra user (`entra-user`, id = its oid, with the departments, groups and token scopes to assume). `action` is what to explain, a chat turn by default.",
+            """
+            {
+              "type": "object",
+              "properties": {
+                "clientId": { "type": "string", "format": "uuid", "description": "The client's id." },
+                "assistantId": { "type": "string", "format": "uuid", "description": "The assistant's id." },
+                "subject": {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["key", "owui-user", "entra-user"], "description": "Who asks." },
+                    "id": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The key's id, the Open WebUI sub or the Entra oid." },
+                    "departments": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 200, "description": "An Entra user's departments, by id." },
+                    "groups": { "type": "array", "items": { "type": "string" }, "maxItems": 200, "description": "An Entra user's groups." },
+                    "permissions": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "An Entra user's token scopes; the delegated ones when left out." }
+                  },
+                  "required": ["kind", "id"],
+                  "additionalProperties": false
+                },
+                "action": {
+                  "type": "string", "enum": ["ListModels", "Chat", "Search", "ReadDocument", "McpCall", "ToolCall", "Feedback"],
+                  "description": "What to explain; Chat when left out."
+                }
+              },
+              "required": ["clientId", "assistantId", "subject"],
+              "additionalProperties": false
+            }
+            """,
+            ExplainAccessAsync),
     ];
 
     [AdminTool(AdminPolicies.Read, "GetOverview")]

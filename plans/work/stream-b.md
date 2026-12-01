@@ -542,7 +542,7 @@ the demo seed before the pull request. The Settings section and the docs are str
   data-model §1.2, §2.1, §8; chat §8.1; cost-attribution §4.1; Decisions "Admin assistant", "Tools and MCP",
   "Deployment values across releases"; to-verify #190, #191.
 
-### [ ] B-110 The other nine admin tools (admin §18.4)
+### [x] B-110 The other nine admin tools (admin §18.4)
 - **Do:** `list_collections`, `get_collection`, `list_sources`, `list_runs`, `get_run`, `get_content_gaps`,
   `get_object_costs`, `get_cost_report` and `explain_access`, each as B-108's three: the route's query shared, the
   route's policy, the result cut for a model, its level and links. `get_collection` gives a sharing department the
