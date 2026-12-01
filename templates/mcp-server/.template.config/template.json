@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Källa",
+  "classifications": ["Web", "MCP", "Källa"],
+  "identity": "Kalla.Templates.McpServer",
+  "groupIdentity": "Kalla.Templates.McpServer",
+  "name": "Källa hosted MCP server",
+  "description": "A hosted MCP server for Källa's tool hub (tools design §8.1): stateless Streamable HTTP, app-only JWT with Tools.Invoke, one sample tool, the golden tools/list and the contract tests.",
+  "shortName": "kalla-mcp-server",
+  "tags": {
+    "language": "C#",
+    "type": "solution"
+  },
+  "sourceName": "Kalla.Mcp.Example",
+  "preferNameDirectory": true,
+  "symbols": {
+    "serverName": {
+      "type": "derived",
+      "description": "kalla-mcp-<name>: the server's name, audience, client and client scope, from the project name (Kalla.Mcp.Fees -> kalla-mcp-fees).",
+      "valueSource": "name",
+      "valueTransform": "kebab",
+      "replaces": "kalla-mcp-example"
+    }
+  },
+  "forms": {
+    "dotsToDashes": {
+      "identifier": "replace",
+      "pattern": "\\.",
+      "replacement": "-"
+    },
+    "kebab": {
+      "identifier": "chain",
+      "steps": ["dotsToDashes", "lowerCaseInvariant"]
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "exclude": ["**/bin/**", "**/obj/**", "**/TestResults/**", ".template.config/**"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "tools": [
+    {
+      "name": "get_opening_hours",
+      "title": "Öppettider för en kommunal verksamhet",
+      "description": "Visar öppettiderna för en kommunal verksamhet, med uppgifternas källa och från vilket datum de gäller. Använd när någon frågar när verksamheten har öppet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "description": "Verksamheten vars öppettider ska visas.",
+            "type": "string",
+            "enum": [
+              "kontaktcenter",
+              "stadsbiblioteket"
+            ]
+          }
+        },
+        "required": [
+          "place"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "description": "Verksamhetens id.",
+            "type": "string",
+            "enum": [
+              "kontaktcenter",
+              "stadsbiblioteket"
+            ]
+          },
+          "name": {
+            "description": "Verksamhetens namn.",
+            "type": "string"
+          },
+          "hours": {
+            "description": "Öppettiderna, en rad per grupp av dagar.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "days": {
+                  "description": "Dagarna raden gäller.",
+                  "type": "string"
+                },
+                "opens": {
+                  "description": "Öppnar (TT:MM).",
+                  "type": "string"
+                },
+                "closes": {
+                  "description": "Stänger (TT:MM).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "days",
+                "opens",
+                "closes"
+              ]
+            }
+          },
+          "valid_from": {
+            "description": "Datum då öppettiderna började gälla (ÅÅÅÅ-MM-DD).",
+            "type": "string"
+          },
+          "source": {
+            "description": "Var uppgifterna kommer från.",
+            "type": "object",
+            "properties": {
+              "title": {
+                "description": "Källans namn.",
+                "type": "string"
+              },
+              "url": {
+                "description": "Källans webbadress.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "url"
+            ]
+          },
+          "sample_data": {
+            "description": "Sant när uppgifterna är exempeldata och inte gäller.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "place",
+          "name",
+          "hours",
+          "valid_from",
+          "source",
+          "sample_data"
+        ]
+      },
+      "annotations": {
+        "title": "Öppettider för en kommunal verksamhet",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    }
+  ]
+}

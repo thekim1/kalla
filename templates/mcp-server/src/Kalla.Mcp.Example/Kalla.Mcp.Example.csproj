@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- A hosted MCP server for Källa's tool hub (tools design §8.1), made from the template kalla-mcp-server. -->
+  <PropertyGroup>
+    <UserSecretsId>kalla-mcp-example</UserSecretsId>
+    <!-- Container publish (dotnet publish -t:PublishContainer): chiseled, non-root, the base image pinned by digest. -->
+    <ContainerRepository>kalla-mcp-example</ContainerRepository>
+    <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra@sha256:cae5b962bfb786606def03d250c6a645cc98839095c89e806e4bd8978a68115b</ContainerBaseImage>
+    <ContainerUser>1654</ContainerUser>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="LateApexEarlySpeed.Json.Schema" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+  </ItemGroup>
+</Project>
