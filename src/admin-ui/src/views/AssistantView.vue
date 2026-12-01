@@ -81,6 +81,8 @@ const assistantCosts = (query: CostQuery) => api.costs.assistant(props.id, query
 const draft = ref<AssistantDraft | null>(null)
 const models = ref<GatewayModel[]>([])
 const collections = ref<CollectionSummary[]>([])
+/** The knowledge base list has been read (or failed): until then the draft's links show a busy line, not ids. */
+const collectionsLoaded = ref(false)
 const clients = ref<ClientSummary[]>([])
 const model = ref('')
 const prompt = ref('')
@@ -390,6 +392,7 @@ async function load(): Promise<void> {
     api.collections.list({ pageSize: 200, view: 'all' }).then((p) => p.items).catch(() => []),
     api.clients.list().catch(() => []),
   ])
+  collectionsLoaded.value = true
   // Opened on Versions or Access (a link or a reload): the tab watch fires only on a change.
   openTab(tab.value)
 }
@@ -643,7 +646,7 @@ watch(() => props.id, () => {
             <ul class="ml-5 list-disc text-warn"><li v-for="w in warnings" :key="w">{{ w }}</li></ul>
           </UiCard>
           <TextAreaField id="assistant-prompt" v-model="prompt" :label="ASSISTANT.prompt" :hint="ASSISTANT.promptHint" :rows="8" />
-          <KnowledgeLinks v-model="links" :collections="collections" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" />
+          <KnowledgeLinks v-model="links" :collections="collections" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" :loading="!collectionsLoaded" />
           <!-- One scale of four (§5.5.4, UX pass UX3 C): the chosen level's line of help under it, tied to the group. -->
           <fieldset class="grid gap-2" data-test="general-knowledge" aria-describedby="assistant-general-knowledge-help">
             <legend class="mb-1 font-medium">{{ ASSISTANT.generalKnowledge }}</legend>
@@ -746,10 +749,12 @@ watch(() => props.id, () => {
           <template #cell-state="{ row }">
             <UiBadge :tone="row.state === 'published' ? 'ok' : 'neutral'" :label="ASSISTANT.versionStates[row.state] ?? row.state" />
           </template>
-          <template #cell-by="{ row }">{{ actorText(row.publishedBy ?? row.createdBy) }}</template>
+          <template #cell-by="{ row }">{{ row.publishedBy ? actorText(row.publishedBy, row.publishedByName) : actorText(row.createdBy, row.createdByName) }}</template>
           <template #cell-when="{ row }"><span class="tabular text-fg-2">{{ formatDateTime(row.publishedAt ?? row.createdAt) }}</span></template>
           <template #cell-actions="{ row }">
-            <UiButton v-if="comparable(row as AssistantVersionSummary)" size="sm" class="mr-2" :data-test="`compare-${row.number}`" @click="compare(row.number)">
+            <!-- Compare and the ⋯ menu on one line, right-aligned, whichever of them the row has. -->
+            <div class="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+            <UiButton v-if="comparable(row as AssistantVersionSummary)" size="sm" :data-test="`compare-${row.number}`" @click="compare(row.number)">
               {{ ASSISTANT.compare }}
             </UiButton>
             <!-- Restore is rare: in the row's ⋯ menu, Compare beside it (admin design §5.5.4). -->
@@ -757,6 +762,7 @@ watch(() => props.id, () => {
               v-if="canEdit && restorable(row as AssistantVersionSummary)" size="sm" :label="ASSISTANT.versionMenu(row.number)"
               :items="[{ key: 'restore', label: ASSISTANT.restore, icon: 'history' }]" :data-test="`version-menu-${row.number}`" @select="restoring = row.number"
             />
+            </div>
           </template>
         </DataTable>
       </div>

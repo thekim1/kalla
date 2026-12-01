@@ -1329,8 +1329,11 @@ export interface AssistantVersionSummary {
   state: 'draft' | 'published' | 'superseded' | string
   createdAt: IsoDateTime
   createdBy: string | null
+  /** The person's name from the audit log, when it has one. */
+  createdByName: string | null
   publishedAt: IsoDateTime | null
   publishedBy: string | null
+  publishedByName: string | null
   restoredFrom: number | null
 }
 

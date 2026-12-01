@@ -818,7 +818,10 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
         versions.Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("state").GetString())).ShouldBe(
             [(4, "published"), (3, "draft"), (2, "superseded"), (1, "superseded")]);
         versions[0].GetProperty("restoredFrom").GetInt32().ShouldBe(1);
-        var four = await admin.GetFromJsonAsync<JsonElement>($"{path}/versions/4", Ct);
+        // Who published, in words: the name from the assistant's audit entries by that subject (admin design §5.7).
+        (versions[0].GetProperty("publishedBy").GetString(), versions[0].GetProperty("publishedByName").GetString()).ShouldBe(("test-user", "Test user"));
+        versions[1].GetProperty("createdByName").GetString().ShouldBe("Test user");
+        var four =await admin.GetFromJsonAsync<JsonElement>($"{path}/versions/4", Ct);
         (four.GetProperty("systemPrompt").GetString(), four.GetProperty("restoredFrom").GetInt32()).ShouldBe(("Första.", 1));
 
         // The kept draft asks for confirmation; the draft and the live version are not restorable; an unknown number is 404.

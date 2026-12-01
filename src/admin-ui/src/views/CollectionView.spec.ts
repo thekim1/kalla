@@ -198,6 +198,8 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     const wrapper = mount(CollectionView, { props: { id: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
     expect(wrapper.get('[data-test=used-by]').text()).toBe('Permits assistant, GK check (archived)')
+    // The comma stays with the name before it, so a wrapped line never starts with one.
+    expect(wrapper.get('[data-test=used-by] > span').text()).toBe('Permits assistant,')
     // Each name links to its assistant (§5.5.2), the archived one too.
     const usedBy = wrapper.get('[data-test=used-by]').element
     expect(wrapper.findAllComponents(RouterLinkStub).filter((l) => usedBy.contains(l.element)).map((l) => l.props('to'))).toEqual([
@@ -731,6 +733,9 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       const wrapper = mount(CollectionView, { props: { id: 'c1' } })
       await flushPromises()
       expect(wrapper.get('[data-test=tile-last-fetch] [data-test=summary-tile-value]').text()).toBe('–')
+      // The evaluation is read after the sources: until then Quality is a dash with no action, not "Not measured".
+      expect(wrapper.get('[data-test=tile-quality] [data-test=summary-tile-value]').text()).toBe('–')
+      expect(wrapper.find('[data-test=tile-quality] button').exists()).toBe(false)
       answer([])
       await flushPromises()
       expect(wrapper.get('[data-test=tile-last-fetch] [data-test=summary-tile-value]').text()).toBe(COLLECTION.tiles.never)

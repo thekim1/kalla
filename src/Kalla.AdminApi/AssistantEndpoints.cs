@@ -404,7 +404,8 @@ public static class AssistantEndpoints
                 _ = await LoadAsync(admin, id, ct, tracked: false);
                 var versions = await admin.Db.AssistantVersions.AsNoTracking().Where(v => v.AssistantId == id).OrderByDescending(v => v.Number).ToListAsync(ct);
                 var numbers = versions.ToDictionary(v => v.Id, v => v.Number);
-                return versions.Select(v => VersionSummary.Of(v, numbers)).ToList();
+                var names = await ActorNamesAsync(admin, id, ct);
+                return versions.Select(v => VersionSummary.Of(v, numbers, names)).ToList();
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListAssistantVersions").WithSummary("Every version, newest first: state, who and when, restored-from");
 
@@ -824,6 +825,27 @@ public static class AssistantEndpoints
         await (servable
             ? models.WarmAsync([(ceiling, assistant.GatewayKeyId, assistant.DepartmentId)], ct)
             : models.WarmKeyAsync(ceiling, assistant.GatewayKeyId, assistant.DepartmentId, ct));
+    }
+
+    /// <summary>
+    /// Each actor's name from the assistant's own audit entries (indexed by entity), the latest one that has a name: the
+    /// versions list shows who published in words, not the subject id.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, string>> ActorNamesAsync(AdminContext admin, Guid assistantId, CancellationToken ct)
+    {
+        var entityId = assistantId.ToString();
+        var rows = await admin.Db.AuditLog.AsNoTracking()
+            .Where(a => a.EntityType == AuditEntityTypes.Assistant && a.EntityId == entityId && a.ActorName != null)
+            .GroupBy(a => new { a.Actor, a.ActorName })
+            .Select(g => new { g.Key.Actor, g.Key.ActorName, Last = g.Max(a => a.Id) })
+            .ToListAsync(ct);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in rows.OrderByDescending(r => r.Last))
+        {
+            names.TryAdd(row.Actor, row.ActorName!);
+        }
+
+        return names;
     }
 
     internal static async Task<Assistant> LoadAsync(AdminContext admin, Guid id, CancellationToken ct, bool tracked = true) =>
@@ -1459,14 +1481,23 @@ public sealed record AudiencesRequest : AdminRequest
 }
 
 /// <summary>A version in the list: number, state, who and when, and the number it was restored from.</summary>
-public sealed record VersionSummary(int Number, string State, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? PublishedAt, string? PublishedBy, int? RestoredFrom)
+/// <remarks>
+/// <see cref="CreatedByName"/> and <see cref="PublishedByName"/> are the person's name from the assistant's latest audit entry
+/// by that actor (admin design §5.7: who did it, in words); null when the audit log has none, and the UI shows the actor.
+/// </remarks>
+public sealed record VersionSummary(
+    int Number, string State, DateTimeOffset CreatedAt, string? CreatedBy, string? CreatedByName, DateTimeOffset? PublishedAt, string? PublishedBy,
+    string? PublishedByName, int? RestoredFrom)
 {
-    public static VersionSummary Of(AssistantVersion v, IReadOnlyDictionary<Guid, int> numbers)
+    public static VersionSummary Of(AssistantVersion v, IReadOnlyDictionary<Guid, int> numbers, IReadOnlyDictionary<string, string> names)
     {
         ArgumentNullException.ThrowIfNull(v);
         ArgumentNullException.ThrowIfNull(numbers);
-        return new(v.Number, v.State, v.CreatedAt, v.CreatedBy, v.PublishedAt, v.PublishedBy,
+        ArgumentNullException.ThrowIfNull(names);
+        return new(v.Number, v.State, v.CreatedAt, v.CreatedBy, NameOf(v.CreatedBy), v.PublishedAt, v.PublishedBy, NameOf(v.PublishedBy),
             v.RestoredFromVersionId is { } from && numbers.TryGetValue(from, out var n) ? n : null);
+
+        string? NameOf(string? actor) => actor is not null && names.TryGetValue(actor, out var name) ? name : null;
     }
 }
 
