@@ -19,7 +19,8 @@ namespace Kalla.AdminApi;
 /// <c>GET/PUT /api/settings/{section}</c> (admin design §4.5, V30; platform admins): sections of the singleton
 /// <c>config."Settings"</c>. No row means the defaults in code (data-model §2.1); the first save creates the row. Every
 /// section carries the row's <c>version</c> (one <c>xmin</c> for the singleton), so two admins editing different sections
-/// at once get <c>concurrent_change</c> on the second save and reload. <c>tools</c> is P2 and not mapped.
+/// at once get <c>concurrent_change</c> on the second save and reload. <c>tools</c> is P2 and not mapped; <c>admin-assistant</c> is
+/// the admin assistant's (§18.6).
 /// </summary>
 public static class SettingsEndpoints
 {
@@ -80,6 +81,9 @@ public static class SettingsEndpoints
                 return PlatformModelRules.EnsureAsync(db, models,
                     [("Settings.Chat.CondenseModel", r.Value["condenseModel"] is JsonValue m && m.TryGetValue<string>(out var model) ? model : null)], ct);
             });
+        // Admin design §18.6: the admin assistant's model, ceiling, key and limits; on only with a model and a ceiling (V32, V30).
+        Section(settings, "admin-assistant", AdminAssistantSettings.Of, (AdminAssistantSettingsRequest r, PlatformSettings s) => s.AdminAssistant = r.ToConfig().ToJson(),
+            AdminAssistantRules.EnsureAsync);
         // Decisions "Role groups as a setting" (M-17 C10): which IdP groups grant which role, read at each sign-in.
         Section(settings, "identity", IdentitySettings.Of, (IdentitySettingsRequest r, PlatformSettings s) => s.IdentityRoleGroups = r.ToJson());
         // Identity design §19: kalla-admin's and Open WebUI's sign-in values with their sources. Read-only here: they change only in setup

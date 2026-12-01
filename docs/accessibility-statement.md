@@ -19,11 +19,11 @@ Verified automatically (Playwright against a running stack, `tests/e2e`, admin d
   **keyboard only** (Tab, Enter, Space and the arrow keys; tabs by the arrow keys as the ARIA tabs pattern says).
 - **axe** rules for WCAG 2.2 A/AA on every routed page (list pages, platform objects, one knowledge base, source, run and
   assistant page, the no-access and not-found pages) in the three themes light, dark and Lumen, and on the create and
-  add-source drawers.
+  add-source drawers; the user menu and its *Your access* dialog in the three themes at 1,440, 390 and 320 px.
 - **Target size** (2.5.8) on the same pages.
 - **Reflow** at 320 px and at 200 % text size on every page.
-- **Keyboard and focus**: one main landmark and the main menu, focus to the page heading after navigation, the theme
-  radio group by the arrow keys, the skip link on small screens.
+- **Keyboard and focus**: one main landmark and the main menu, focus to the page heading after navigation, the user
+  menu (a menu button: the arrow keys, Enter to choose a theme, Esc back to the button), the skip link on small screens.
 - **Forced colours and reduced motion** keep a visible focus indicator.
 - **No Content-Security-Policy violations** during the pilot journey and the page scans.
 

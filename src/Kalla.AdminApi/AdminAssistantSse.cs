@@ -1,0 +1,112 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http.Features;
+
+namespace Kalla.AdminApi;
+
+/// <summary>
+/// An event of a turn's stream (admin design §18.2): its SSE name and its payload, whose members are exactly those of §18.2's
+/// table.
+/// </summary>
+public abstract record AdminAssistantEvent([property: JsonIgnore] string Name);
+
+/// <summary><c>status</c>: one activity line, updated in place; <see cref="Description"/> is a fixed English sentence, never model output.</summary>
+public sealed record AdminAssistantStatus(string Step, string Description, bool Done) : AdminAssistantEvent("status");
+
+/// <summary><c>tool_read</c>: a tool that read something, a fixed summary, and the objects it read as admin routes.</summary>
+public sealed record AdminAssistantToolRead(string CallId, string Tool, string Summary, IReadOnlyList<AdminToolLink> Links) : AdminAssistantEvent("tool_read");
+
+/// <summary><c>delta</c>: text appended to the answer.</summary>
+public sealed record AdminAssistantDelta(string Text) : AdminAssistantEvent("delta");
+
+/// <summary>
+/// <c>done</c>: the end of the turn. <see cref="Outcome"/> is one of <see cref="AdminAssistantOutcomes"/>; <see cref="Residency"/>
+/// where the answer ran and <see cref="Ceiling"/> the conversation's ceiling after the turn (<c>Eu</c> or <c>OnPrem</c>);
+/// <see cref="CostUsd"/> null when a step's cost is unknown (no gateway cost and no price), <see cref="CostEstimated"/> true when
+/// any part of it is the mirror's estimate.
+/// </summary>
+public sealed record AdminAssistantDone(
+    Guid ConversationId, Guid TurnId, string Outcome, string Model, string Residency, string Ceiling, long InputTokens, long OutputTokens, decimal? CostUsd,
+    bool CostEstimated) : AdminAssistantEvent("done");
+
+/// <summary><c>error</c>: the turn ended without an answer; <see cref="Code"/> one of <see cref="AdminAssistantStreamCodes"/>, an English message.</summary>
+public sealed record AdminAssistantError(string Code, string Message) : AdminAssistantEvent("error")
+{
+    public static AdminAssistantError Of(AdminAssistantStreamCode code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        return new(code.Code, code.Message);
+    }
+}
+
+/// <summary><c>done.outcome</c>'s values (admin design §18.2).</summary>
+public static class AdminAssistantOutcomes
+{
+    /// <summary>The model answered within the limits.</summary>
+    public const string Answered = "answered";
+
+    /// <summary>A limit was reached and the final step (<c>tool_choice: none</c>) answered with what it had (§18.5).</summary>
+    public const string Limited = "limited";
+
+    public static IReadOnlyList<string> All { get; } = [Answered, Limited];
+}
+
+/// <summary>An <c>error</c> event's code and its English message.</summary>
+public sealed record AdminAssistantStreamCode(string Code, string Message);
+
+/// <summary>The stream's error codes (admin design §18.2, §18.7), each with its English message.</summary>
+public static class AdminAssistantStreamCodes
+{
+    /// <summary>The conversation is <c>OnPrem</c> and the model cannot be served there (§18.7: the sentence is the design's).</summary>
+    public static AdminAssistantStreamCode ResidencyNotMet { get; } =
+        new("residency_not_met", "This chat touched sensitive content, which needs an on-prem model. None is available.");
+
+    /// <summary>The gateway could not be reached, refused the call or broke off the answer.</summary>
+    public static AdminAssistantStreamCode GatewayUnavailable { get; } = new("gateway_unavailable", "The AI gateway could not be reached. Try again in a moment.");
+
+    /// <summary>The key's budget in the gateway is spent (as chat's <c>budget_exceeded</c>).</summary>
+    public static AdminAssistantStreamCode BudgetExceeded { get; } = new("budget_exceeded", "The AI gateway's budget for the assistant is used up. Try again later.");
+
+    /// <summary>Even the final step could not give an answer: it wrote nothing, or the conversation no longer fits the model.</summary>
+    public static AdminAssistantStreamCode LimitReached { get; } =
+        new("limit_reached", "The question needed more work than one answer may use. Ask something narrower, or start a new chat.");
+
+    public static IReadOnlyList<AdminAssistantStreamCode> All { get; } = [ResidencyNotMet, GatewayUnavailable, BudgetExceeded, LimitReached];
+}
+
+/// <summary>
+/// A turn's response as <c>text/event-stream</c> (admin design §18.2): <c>event: &lt;name&gt;\ndata: &lt;json&gt;\n\n</c>, one flush per
+/// event, camel-case members. The loop writes from its one flow only, never from a parallel tool call.
+/// </summary>
+public sealed class AdminAssistantSse(HttpResponse response)
+{
+    public const string ContentType = "text/event-stream; charset=utf-8";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public async Task StartAsync(CancellationToken ct)
+    {
+        response.HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        response.StatusCode = StatusCodes.Status200OK;
+        response.ContentType = ContentType;
+        response.Headers.CacheControl = "no-cache, no-store";
+        response.Headers["X-Accel-Buffering"] = "no";
+        await response.StartAsync(ct);
+    }
+
+    public async Task WriteAsync(AdminAssistantEvent item, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        await response.Body.WriteAsync(Encoding.UTF8.GetBytes(Format(item)), ct);
+        await response.Body.FlushAsync(ct);
+    }
+
+    /// <summary>One event as it goes on the wire.</summary>
+    public static string Format(AdminAssistantEvent item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return "event: " + item.Name + "\ndata: " + JsonSerializer.Serialize(item, item.GetType(), Json) + "\n\n";
+    }
+}
