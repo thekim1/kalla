@@ -40,43 +40,43 @@ describe('usePageWide (admin design §18.9)', () => {
   })
 
   it('takes the docked panel\'s width off the viewport, following its opening, its width and resizing', async () => {
-    const resize = windowOf(1440)
+    const resize = windowOf(1700)
     vi.spyOn(api.adminAssistant, 'capabilities').mockResolvedValue({ enabled: true, model: 'm', ceiling: 'Eu', tools: [] })
     const store = useAdminAssistantStore()
     await store.loadCapabilities()
-    const wide = pageWide(1024)
+    const wide = pageWide(1300)
     expect(wide.value).toBe(true)
     store.setOpen(true)
     await nextTick()
-    expect(wide.value).toBe(false) // 1,440 − 440 = 1,000
-    store.setWidth(400)
+    expect(wide.value).toBe(false) // 1,700 − 440 = 1,260
+    store.setWidth(360)
     await nextTick()
-    expect(wide.value).toBe(true) // 1,440 − 400 = 1,040
-    resize(1400)
-    expect(wide.value).toBe(false) // 1,400 − 400 = 1,000
+    expect(wide.value).toBe(true) // 1,700 − 360 = 1,340
+    resize(1640)
+    expect(wide.value).toBe(false) // 1,640 − 360 = 1,280
     store.setOpen(false)
     await nextTick()
     expect(wide.value).toBe(true)
   })
 
   it('takes the docked width the window allows, not more than the stored one', async () => {
-    const resize = windowOf(1280)
+    const resize = windowOf(1536)
     vi.spyOn(api.adminAssistant, 'capabilities').mockResolvedValue({ enabled: true, model: 'm', ceiling: 'Eu', tools: [] })
     const store = useAdminAssistantStore()
     await store.loadCapabilities()
     store.setOpen(true)
     store.setWidth(600)
-    const wide = pageWide(840)
+    const wide = pageWide(1096)
     expect(store.dockedWidth).toBe(440)
-    expect(wide.value).toBe(true) // 1,280 − 440 = 840, not 1,280 − 600
-    resize(1440)
+    expect(wide.value).toBe(true) // 1,536 − 440 = 1,096, not 1,536 − 600
+    resize(1696)
     await nextTick()
     expect(store.dockedWidth).toBe(600)
-    expect(wide.value).toBe(true) // 1,440 − 600 = 840
+    expect(wide.value).toBe(true) // 1,696 − 600 = 1,096
   })
 
-  it('ignores the open panel below 1,280 px, where it is a drawer over the page', async () => {
-    windowOf(1100)
+  it('ignores the open panel below 1,536 px, where it is a drawer over the page', async () => {
+    windowOf(1440)
     vi.spyOn(api.adminAssistant, 'capabilities').mockResolvedValue({ enabled: true, model: 'm', ceiling: 'Eu', tools: [] })
     const store = useAdminAssistantStore()
     await store.loadCapabilities()

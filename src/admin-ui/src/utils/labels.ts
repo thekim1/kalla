@@ -3140,6 +3140,8 @@ export const DELETE = {
  */
 export const ADMIN_ASSISTANT = {
   button: 'Assistant',
+  /** The shell's second skip link: opens the panel and puts focus in its input. */
+  skipLink: 'Open assistant',
   title: 'Assistant',
   /** The panel's accessible name, docked and as a drawer. */
   region: 'Admin assistant',
@@ -3169,7 +3171,7 @@ export const ADMIN_ASSISTANT = {
     failedDocuments: 'Why did the last sync have failed documents?',
     pausedSources: 'Which sources are paused or failing?',
     costs: 'Show our department’s costs this month',
-    explainAccess: 'Why can’t this person use the assistant?',
+    whoCanUse: 'Who can use this assistant, and why might someone be refused?',
   },
   /** The page-context chip: what the next question is sent with. */
   contextPage: (title: string) => `Context: ${title}`,

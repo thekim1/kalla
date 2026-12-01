@@ -20,8 +20,11 @@ import { useAuthStore } from './auth'
 /** The panel's open state and width, the only things of the assistant kept in the browser (admin design §18.9). */
 export const ASSISTANT_PANEL_STORAGE_KEY = 'ume-assistant-panel'
 export const PANEL_WIDTH = { min: 360, max: 600, initial: 440 } as const
-/** From this viewport width the panel is docked beside <main>; below it, a drawer over the page. */
-export const DOCKED_MIN_WIDTH = 1280
+/**
+ * From this viewport width (Tailwind's `2xl`) the panel is docked beside <main>; below it, a drawer over the page. Not
+ * from 1,280 px: pages built on `md:` breakpoints were squeezed beside a docked panel (user, 2026-12-01).
+ */
+export const DOCKED_MIN_WIDTH = 1536
 export const DOCKED_QUERY = `(min-width: ${DOCKED_MIN_WIDTH}px)`
 /** The side menu's width where the panel docks: the shell's `lg:w-sidebar` (`spacing.sidebar` in tailwind.config.cjs). */
 export const SIDE_MENU_WIDTH = 248
