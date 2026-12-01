@@ -310,6 +310,53 @@ public sealed class AdminAssistantTests(AdminDatabaseFixture database, AdminAssi
         host.Logs.GetSnapshot().Where(r => r.Id.Id == 6006).Last().Message.ShouldNotContain(fakegateway::Kalla.FakeGateway.FakeChatScripts.UnknownToolName);
     }
 
+    [Fact]
+    public async Task A_long_answer_streams_once_past_the_hold_back_and_a_short_one_arrives_whole()
+    {
+        // FakeGateway streams a text answer word by word; 60 words of eight characters are 539 characters.
+        var code = Code();
+        var answer = string.Join(' ', Enumerable.Range(0, 60).Select(i => "word" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture)));
+        await PrepareAsync(EuModel, "Eu");
+        Script($"long-{code}", $$$"""[[{"name":"get_overview","arguments":{}}],"{{{answer}}}"]""");
+        Script($"short-{code}", """[[{"name":"get_overview","arguments":{}}],"A short answer."]""");
+        using var client = await UserAsync(RagRoles.PlatformAdmin);
+
+        var turn = await ChatAsync(client, Question($"fake-tools:long-{code}"));
+
+        turn.Status.ShouldBe(HttpStatusCode.OK, turn.Body);
+        CallsOf($"long-{code}").Count.ShouldBe(2);
+        string[] deltas = [.. turn.Events.Where(e => e.Name == "delta").Select(e => e.Data.GetProperty("text").GetString()!)];
+        deltas.Length.ShouldBeGreaterThan(1);
+        deltas[0].Length.ShouldBeGreaterThan(AdminAgentLoop.HoldBackChars); // nothing went out before the 200th character was read
+        deltas[0].Length.ShouldBeLessThan(answer.Length);
+        string.Concat(deltas).ShouldBe(answer);
+        turn.Done.Data.GetProperty("outcome").GetString().ShouldBe("answered");
+
+        var shortTurn = await ChatAsync(client, Question($"fake-tools:short-{code}"));
+        shortTurn.Status.ShouldBe(HttpStatusCode.OK, shortTurn.Body);
+        shortTurn.Events.Where(e => e.Name == "delta").ShouldHaveSingleItem().Data.GetProperty("text").GetString().ShouldBe("A short answer.");
+    }
+
+    [Fact]
+    public async Task Text_a_step_writes_before_a_tool_call_is_kept_for_the_model_but_not_shown()
+    {
+        var code = Code();
+        await PrepareAsync(EuModel, "Eu");
+        Script($"pre-{code}", """[{"text":"Let me look at Home for you.","calls":[{"name":"get_overview","arguments":{}}]},"Nothing needs attention."]""");
+        using var client = await UserAsync(RagRoles.PlatformAdmin);
+
+        var turn = await ChatAsync(client, Question($"fake-tools:pre-{code}"));
+
+        turn.Status.ShouldBe(HttpStatusCode.OK, turn.Body);
+        turn.Events.Where(e => e.Name == "delta").ShouldHaveSingleItem().Data.GetProperty("text").GetString().ShouldBe("Nothing needs attention.");
+        turn.Body.ShouldNotContain("Let me look at Home");
+        var calls = CallsOf($"pre-{code}");
+        calls.Count.ShouldBe(2);
+        var assistant = Messages(calls[1]).Single(m => m.GetProperty("role").GetString() == "assistant");
+        assistant.GetProperty("content").GetString().ShouldBe("Let me look at Home for you.");
+        assistant.GetProperty("tool_calls").GetArrayLength().ShouldBe(1);
+    }
+
     // ---- Off and on --------------------------------------------------------------------------------------------------------
 
     [Fact]

@@ -41,8 +41,9 @@ public sealed record AdminTurn(
 /// <see cref="ResultNormaliser"/> as <c>untrusted</c> (5014 when a reserved tag is neutralised) within 48,000 characters a turn.
 /// The limits (<see cref="AgentLimits"/>: calls, the clock, the cost with the reserve, an unknown price failing closed, the third
 /// identical call) end in one final step with <c>tool_choice: none</c>. A <c>sensitive</c> result or page context sets the
-/// conversation to <c>OnPrem</c> before the next model call (§18.7). Text of a step that may still call tools is held back and
-/// shown only when the step ends as the answer; the final step streams as it comes. Nothing of a message, an argument or a
+/// conversation to <c>OnPrem</c> before the next model call (§18.7). Text of a step that may still call tools is held back
+/// (tools design §6.7) until it passes <see cref="HoldBackChars"/> characters, never shown after the step's first tool call, and
+/// a short answer goes out whole at the step's end; the final step streams as it comes. Nothing of a message, an argument or a
 /// result reaches a log, a trace or a metric.
 /// </summary>
 public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCeiling serviceCeiling, IServiceScopeFactory scopes, AdminAssistantMetrics metrics,
@@ -330,7 +331,11 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         return outcome;
     }
 
-    /// <summary>One streamed step: the final step's text goes out as it comes; any other step's is held until the step ends.</summary>
+    /// <summary>
+    /// One streamed step: the final step's text goes out as it comes; any other step's is held back (tools design §6.7) until it
+    /// has written more than <see cref="HoldBackChars"/> characters, and none of it once the step has made a tool call. Held text
+    /// stays in the step's transcript (the assistant message sent back with its calls) without being shown.
+    /// </summary>
     private async Task<StepRead> StepAsync(ToolStepRequest request, bool final, Func<AdminAssistantEvent, Task> emit, CancellationToken ct)
     {
         using var span = Source.StartActivity("admin_assistant.step");
