@@ -275,16 +275,56 @@ def _value(tokens: list, i: int, source: str, top: bool = False):
     return value, i
 
 
-def ts_export(tokens: list, name: str, source: str):
-    """The literal value of `export const <name> ... = <value>`."""
-    for i in range(len(tokens) - 2):
-        if tokens[i] == ("id", "export") and tokens[i + 1] == ("id", "const") and tokens[i + 2] == ("id", name):
-            j = i + 3
+def _declaration(tokens: list, name: str, source: str, exported: bool):
+    """The parsed initializer of `const <name> ... = <value>` (with `export` before it when `exported`), or None."""
+    for i in range(len(tokens) - 1):
+        if tokens[i] == ("id", "const") and tokens[i + 1] == ("id", name) and (
+                not exported or (i > 0 and tokens[i - 1] == ("id", "export"))):
+            j = i + 2
             while tokens[j] != ("p", "="):
                 j += 1
             value, _ = _value(tokens + [("p", ";")], j + 1, source, top=True)
             return value
-    raise SourceError(source, f"no 'export const {name}'")
+    return None
+
+
+def _reference(value) -> list[str] | None:
+    """`NAME` or `NAME.key.key` as a path of names, when an opaque value is only that."""
+    if not isinstance(value, Opaque) or not value.tokens or len(value.tokens) % 2 == 0:
+        return None
+    toks = value.tokens
+    if all(t[0] == "id" for t in toks[0::2]) and all(t == ("p", ".") for t in toks[1::2]):
+        return [t[1] for t in toks[0::2]]
+    return None
+
+
+def _resolve(value, tokens: list, source: str, seen: frozenset = frozenset()):
+    """The value with every member reference (`NAME.key`) or bare identifier that names a `const` of the same file
+    replaced by what it names, when that is a literal; anything else stays opaque, so a string map still fails on it."""
+    if isinstance(value, dict):
+        return {k: _resolve(v, tokens, source, seen) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_resolve(v, tokens, source, seen) for v in value]
+    path = _reference(value)
+    if not path or path[0] in seen:
+        return value
+    target = _declaration(tokens, path[0], source, exported=False)
+    if target is None:
+        return value
+    target = _resolve(target, tokens, source, seen | {path[0]})
+    for key in path[1:]:
+        if not isinstance(target, dict) or key not in target:
+            return value
+        target = target[key]
+    return target if isinstance(target, (str, dict, list)) else value
+
+
+def ts_export(tokens: list, name: str, source: str):
+    """The literal value of `export const <name> ... = <value>`, references to the file's other consts resolved."""
+    value = _declaration(tokens, name, source, exported=True)
+    if value is None:
+        raise SourceError(source, f"no 'export const {name}'")
+    return _resolve(value, tokens, source, frozenset({name}))
 
 
 def ts_strings(tokens: list) -> set[str]:
@@ -311,7 +351,8 @@ def string_map(value, source: str, name: str) -> dict[str, str]:
         raise SourceError(source, f"{name} is not a non-empty object literal")
     for k, v in value.items():
         if not isinstance(v, str):
-            raise SourceError(source, f"{name}.{k} is not a string literal")
+            shown = " ".join(t[1] for t in v.tokens if isinstance(t[1], str))[:80] if isinstance(v, Opaque) else type(v).__name__
+            raise SourceError(source, f"{name}.{k} is not a string literal, nor a const of the file that holds one ({shown})")
     return value
 
 
