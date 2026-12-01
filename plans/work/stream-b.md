@@ -570,6 +570,66 @@ the demo seed before the pull request. The Settings section and the docs are str
 - **Waits on:** B-109.
 - **Read:** admin §2.3, §5.2, §5.12, §10.1, §18.2, §18.9, §18.10; Decisions "Admin UI in English".
 
+## P2 wave 5: writes through the admin assistant (user, 2026-12-02; Decisions "Admin assistant")
+
+The model proposes a change on a card; the user's click runs it, as that user (admin §18.11 to §18.15; the record of
+why is `plans/proposals/admin-assistant/06-writes-as-the-signed-in-user.md`). **Adopted by the user on 2026-12-02**,
+to build now and ship off. Order: B-113, then B-114 and B-115 side by side, then stream a's A-59. No write tool ever
+runs in the loop, no model output appears on a card, and nothing of a message, an argument or a result goes into a
+log, a trace, a metric or browser storage. Show the card in a real browser before the pull request.
+
+### [ ] B-113 The confirmation protocol (admin §18.11, §18.14)
+- **Do:** the tier on `[AdminTool]`; `Settings.AdminAssistant.Writes` (`off` by default) with its V-rule, in
+  `capabilities` and on `GET/PUT /api/settings/admin-assistant`; the loop's write branch (the preview, the pending
+  action, `confirmation_required`, the fixed result and the final step with `tool_choice: none`, outcome `proposed`;
+  `one_change_at_a_time`; `confirm_with_user_first` in a turn that raised 5014); `config."PendingAdminActions"`, its
+  grants and its retention; `POST /api/admin-assistant/actions/{id}`; the one-turn lock in the conversation's row
+  (`TurnStartedAt`); `audit."AuditLog"."Origin"` through `AdminContext.WriteAsync` and the action's id in `Details`;
+  the stream contract and the error codes (`concurrent_change`, `action_gone`, `admin_assistant_writes_off`); the
+  frame's rules and its line on the last proposal; `rag.admin.assistant.actions{tool, outcome}`; 6006 on a
+  confirmation that fails ownership. One test-only write tool to drive it. FakeGateway: a script step that proposes.
+- **Paths:** `src/Kalla.AdminApi/**`, `src/Kalla.Infrastructure/**` (the table, the migration),
+  `deploy/postgres/app-roles.sql` and the regenerated `deploy/portainer/compose.portainer.yaml` (stream a's, so this
+  item goes on a `main-session/` branch), `contracts/admin/v1/**`, `src/Kalla.FakeGateway/**`, `tests/**` (b's).
+- **Done when:** admin §18.15's protocol tests pass: no write runs without an unconsumed, unexpired action of the
+  caller's own session and subject; a second confirmation, an expired one, another session's, another subject's and
+  one without the antiforgery header fail; a change since the preview is `concurrent_change`; with writes off no
+  write tool is listed and the route refuses; the audit row has the user as `Actor` and `Origin` `admin-assistant`; a
+  marker in stored arguments is in no log, trace or metric; two admin instances on one database confirm each other's
+  actions and share the one-turn lock. `sh deploy/portainer/build-stack.sh current --check` is current.
+- **Waits on:** nothing.
+- **Read:** admin §18.1 to §18.8, §18.11, §18.14, §18.15; tools §5.5, §17; data-model §2.1, §2.4, §8; Decisions
+  "Admin assistant".
+
+### [ ] B-114 The first five write tools (admin §18.12)
+- **Do:** `pause_source`, `resume_source`, `sync_source`, `cancel_run`, `save_assistant_draft`: for each, the route's
+  write moved into a method with `PreviewAsync` and `ExecuteAsync` that the route and the tool both call, with the
+  route's tests unchanged; the fixed card texts per tool and field (`AdminAssistantToolTexts`);
+  `save_assistant_draft` takes only the fields to change and fills the rest from the draft or the published version.
+- **Paths:** `src/Kalla.AdminApi/**`, `tests/**` (b's).
+- **Done when:** the policy table (every role and no role × every write tool) equals the routes'; for each tool, a
+  confirmed action and the same request through the route leave the same rows and the same audit entry apart from
+  `Origin` and the action's id; a preview saves nothing (the database is compared before and after);
+  `save_assistant_draft` leaves the published version untouched and cannot blank a field it was not given; another
+  department's object is `not_found` and gives no card; a route's refusal (`source_not_pausable`, a finished run) is
+  the preview's and gives no card.
+- **Waits on:** B-113.
+- **Read:** admin §18.3, §18.11, §18.12, §18.15; the write path and the five routes (admin §4.3, §4.4, §4.5).
+
+### [ ] B-115 The proposal card in the panel (admin §18.13)
+- **Do:** `components/assistant/ActionProposalCard.vue` and its states (waiting, applying, *Applied*, *Rejected*,
+  *Expired*, *Replaced*, *Changed by someone else*); the store's action state, in memory only; apply and reject; the
+  reload of the page behind and the notice on a view with unsaved edits; the Scope line with writes on; the card's
+  `target.route` in the link guard; labels and messages.
+- **Paths:** `src/admin-ui/**` (not `src/platform/**`), `src/admin-ui/src/utils/labels.ts`, `messages.ts`,
+  `tests/**` (b's).
+- **Done when:** Vitest for the card's states; the accessibility spec with a card in each state, in the three themes
+  at 1,600, 1,440, 390 and 320 px; shown in a real browser with the keyboard on a FakeGateway script that proposes:
+  *Apply* is never focused when a card appears, an expired and a replaced card cannot be applied, a page with unsaved
+  edits is not reloaded over.
+- **Waits on:** B-113 (the contract); B-114 for the real tools' cards.
+- **Read:** admin §5.12, §10.1, §18.9, §18.11, §18.13, §18.15; Decisions "Admin UI in English".
+
 ## Admin UI aligned with Fors (user, 2026-12-01; admin §5.2)
 
 ### [x] B-112 The user menu from the side menu's user card: theme, Your access, Sign out (as Fors #129)

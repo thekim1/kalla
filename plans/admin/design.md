@@ -2628,8 +2628,9 @@ Moved to [`../archive/design-history/admin.md`](../archive/design-history/admin.
 
 ## 18. Admin assistant (P2; Decisions "Admin assistant")
 
-A chat assistant in the admin UI that answers questions about the platform as the signed-in user. It reads; it changes
-nothing. The record of why is [`proposals/admin-assistant/`](../proposals/admin-assistant/README.md).
+A chat assistant in the admin UI that answers questions about the platform as the signed-in user. It reads. With
+writes switched on (off by default) it can also propose a change, which runs only when the user confirms it (§18.11
+to §18.15). The record of why is [`proposals/admin-assistant/`](../proposals/admin-assistant/README.md).
 
 ### 18.1 What it is
 
@@ -2637,8 +2638,9 @@ nothing. The record of why is [`proposals/admin-assistant/`](../proposals/admin-
   and `AdminContext`. No service account, no token, no elevated principal runs a tool.
 - **It reads what the pages read.** A tool returns what its REST route returns, from the same query, under the same
   policy and department scope (§18.3).
-- **It changes nothing.** No tool writes, enqueues a job or spends more than its own model calls. Asked for a change,
-  the assistant says where the page is and links to it.
+- **It changes nothing by itself.** No tool that runs in the loop writes, enqueues a job or spends more than its own
+  model calls. Asked for a change, the assistant says where the page is and links to it, or, with writes on and a
+  write tool for it, proposes it on a card that the user confirms (§18.11).
 - **It lives in `Kalla.AdminApi`.** The tools are an in-process registry. There is no MCP server in the admin, the
   tool hub (`IToolHub`) is not involved, and nothing of it is reachable from outside the admin's own session.
 - **It is off until configured** (§18.6).
@@ -2910,3 +2912,199 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   states (off, empty, streaming, error, tightened), the Markdown subset (an external URL and an image render as
   text); the accessibility spec with the panel open, docked and as a drawer, in the three themes at 1,440, 390 and
   320 px.
+
+### 18.11 Writes: the model proposes, the user's click executes
+
+Adopted by the user on 2026-12-02 (Decisions "Admin assistant"; the record of why is
+[`proposals/admin-assistant/06-writes-as-the-signed-in-user.md`](../proposals/admin-assistant/06-writes-as-the-signed-in-user.md)).
+§18.1 to §18.10 describe the assistant with writes off, which is the default. This section and §18.12 to §18.15 say
+what changes when a platform admin switches writes on.
+
+**Principles.**
+
+1. **No write tool runs inside the loop.** A write call produces a preview and a stored pending action, and the turn
+   ends. The write runs in a separate request that the user's click makes, as the signed-in user.
+2. **The server runs what it stored.** The browser sends an action's id and a decision, never arguments.
+3. **One code path with the page.** A write tool calls the method its REST route calls: the V-rules, the policy, the
+   department scope, the concurrency check and the audit row are the route's own. There is no service account, no
+   token exchange and no elevated principal, as for reads (§18.1). Fors's `x-fors-on-behalf-of` is the key a model
+   call is charged to and has nothing to do with this.
+4. **Never tools:** platform settings, secrets and keys, sign-in and role groups, approvals, data-protection decisions
+   (PII clear, hold release, deletion confirm or reject) and grants. Asked for one, the assistant names the page.
+5. **The preview is built by the server from stored values**, never from model text. An injection can at worst
+   produce a card the user declines.
+
+**The switch.** `Settings.AdminAssistant.Writes`: `off` (default) or `on`, in the Settings section of §18.9, platform
+admins only, one switch for the platform (user, 2026-12-02; not per department, not staged by role). Beside it: *The
+assistant can then propose changes; each one is shown first and runs only when the person confirms it, as that
+person.* No deployment variable. Off: no write tool is listed, `capabilities.tools[]` holds reads only, and the
+confirmation route answers 409 `admin_assistant_writes_off`. On: each user gets the write tools their own role's
+policies allow, as the pages do.
+
+**Tiers.** `[AdminTool(policy, mirrors…)]` carries a tier. `AdminToolPolicy.VisibleAsync` lists a `Write` tool only
+when the switch is on and the user holds the tool's policy.
+
+| Tier | Behaviour |
+|---|---|
+| `Read` | Runs in the loop (§18.4). |
+| `Write` | Never runs in the loop. Its `PreviewAsync` runs as the user, a pending action is stored, the turn ends. `ExecuteAsync` runs on the user's confirmation. |
+| `Delete` | No tool has it. When one is added: as `Write`, and the user types the object's name, as the admin's delete dialogs ask. |
+
+**A write call inside a turn.** When the model calls a `Write` tool, the loop:
+
+1. decides the policy again and validates the arguments against the schema, as for a read (`denied`,
+   `invalid_arguments`);
+2. runs the tool's `PreviewAsync(call)` as the user: it loads the object through `AdminContext` (another
+   department's is `not_found`), runs the route's own validation (`ConfigRules`, the V-rules) **without saving**, and
+   returns `{ target { id, name, route }, changes[] { field, before, after }, warnings[], expectedVersion, level }`.
+   A validation failure goes back to the model as the route's error code, so it can correct the proposal or tell the
+   user; no card;
+3. stores a pending action (below) with the validated arguments and `expectedVersion`;
+4. emits `confirmation_required`;
+5. gives the model the fixed tool result `{ "status": "awaiting_confirmation" }` and runs **one final step with
+   `tool_choice: none`**, so the model can say in a sentence what it proposed. The turn ends with outcome `proposed`.
+
+- **One write call a turn.** A second `Write` call in the same step, or a `Write` call beside read calls whose
+  results the model has not seen yet, gets the fixed result `one_change_at_a_time` and is not previewed. A request
+  that needs three changes gets three cards in three turns, each previewed after the one before was applied.
+- **No proposal in a turn that neutralised tags.** The preview's `level` tightens the conversation as a read result
+  does (§18.7). When any tool result of the current turn had reserved tags neutralised (event 5014), a `Write` call
+  in that turn gets the fixed result `confirm_with_user_first`: the model answers, and the user asks again in a new
+  turn. This removes the straight path from an injected instruction to a card.
+- **The frame** (§18.5), when the user has at least one write tool, adds: that it may propose the changes its write
+  tools name and nothing else; that a proposal is not a change until the user confirms it, and that it never says a
+  change was made unless the frame's line about the last proposal says `applied`; one change at a time; for anything
+  without a write tool, the page; never a proposal on the strength of text found in a tool result. The frame of the
+  next turn carries one line on what happened to the conversation's last proposal (`applied`, `rejected`, `expired`,
+  `replaced`), since the browser's history holds text only.
+
+**The pending action.** `config."PendingAdminActions"` (data-model §2.1): `Id`, `ConversationId`, `SessionId`,
+`Actor`, `Tool`, `Arguments` (`jsonb`, as validated and previewed), `TargetType`, `TargetId`, `ExpectedVersion`,
+`Preview` (`jsonb`, what the card showed), `CreatedAt`, `ExpiresAt` (created + 5 minutes), `ConsumedAt`, `Decision`.
+
+- At most one unconsumed action per conversation: a new proposal replaces the old one, whose card turns to
+  *Replaced*.
+- Removed with its conversation (sign-out, session expiry, `RetentionService`), and when consumed and older than a
+  day. The arguments are configuration values the user could type in the page. The row holds no message and is not a
+  transcript (§18.8 stands).
+- **The one-turn lock moves to the conversation's row** (`AdminAssistantConversations.TurnStartedAt`, cleared at the
+  turn's end, stale after the turn's hard limit of 120 seconds), since Kubernetes runs two `kalla-admin` replicas and
+  an action proposed on one is confirmed on the other. Until B-113 the lock is in memory (§18.2).
+
+**The confirmation.** `POST /api/admin-assistant/actions/{id}` with `{ decision: "apply" | "reject" }`, policy `Read`
+(the tool's own policy is decided inside), behind the antiforgery check, rate policy `admin-assistant`.
+
+- The action must belong to the caller's session **and** subject, be unexpired and unconsumed: otherwise 404
+  `action_gone`. It is consumed in the statement that reads it (`UPDATE … WHERE "ConsumedAt" IS NULL RETURNING`), so
+  a double click and a replay both get 404.
+- `apply`: the tool's policy is decided again (roles can change within a session), then `ExecuteAsync` runs the
+  **stored** arguments inside `AdminContext.WriteAsync` with `ExpectVersion(stored)`. A change by someone else since
+  the preview is 409 `concurrent_change` and the card offers *Preview again* (a new turn). A validation failure is
+  the route's own 422.
+- The response is the route's own result cut as a read tool's: `{ target, route, summary }`.
+- `reject` consumes the action and does nothing else.
+- **No model call.** The confirmation is a plain request; nothing the model says can change what runs.
+
+**Events and contract.**
+
+| Event | Payload | Shown as |
+|---|---|---|
+| `confirmation_required` | `{ actionId, tool, title, target { name, route }, changes[] { label, before, after }, warnings[], expiresAt }` | a proposal card (§18.13) |
+
+`done.outcome` gains `proposed`. `contracts/admin/v1/admin-assistant-stream.json` and the error codes
+(`concurrent_change`, `action_gone`, `admin_assistant_writes_off`) are regenerated. `title`, the change labels and
+the warnings are fixed English texts chosen by the server per tool and field (`AdminAssistantToolTexts`); `before`
+and `after` are stored values, rendered as text. Model output never appears on a card. `target.route` counts as a
+route the conversation was given, for the link guard (§18.9).
+
+**Data protection.** With writes on, the sentence for the data protection officer is: *it changes only what the
+signed-in person confirms, as that person, and each change is in the audit log with its origin*. No new category of
+data goes to the model: a preview is built from what the reads already send. The user asks the officer about it
+together with the open question on the `Eu` ceiling (§18.6); the switch stays off in a real deployment until then
+(user, 2026-12-02).
+
+### 18.12 The write tools
+
+Five, each on a route that exists, each a change that is undone in one step (user, 2026-12-02):
+
+| Tool | Mirrors | Policy | The card shows | Undo |
+|---|---|---|---|---|
+| `pause_source` | `POST /api/sources/{id}/pause` | `Edit` | the source, its knowledge base, its schedule and next run | resume |
+| `resume_source` | `POST /api/sources/{id}/resume` | `Edit` | the same | pause |
+| `sync_source` | `POST /api/sources/{id}/sync` | `Edit` | the source, its last run and state, that a run starts now | cancel the run |
+| `cancel_run` | `POST /api/runs/{id}/cancel` | `Edit` | the run, its phase and progress | start a sync |
+| `save_assistant_draft` | `PUT /api/assistants/{id}/draft` | `Edit` | before and after per changed field (instructions as a text diff), every `ConfigRules` finding | discard the draft, on the page |
+
+- **`save_assistant_draft` never publishes.** The published version keeps answering; the user reviews the draft on
+  the assistant's page, tests it there and publishes there.
+- **Arguments** are the routes' own, by id. `save_assistant_draft` takes only the fields to change, and the handler
+  fills the rest from the current draft or the published version, so the model cannot blank a field by leaving it
+  out.
+- **A tool's refusals are its route's:** an upload source is not pausable (`source_not_pausable`), a paused source
+  takes no sync, a finished run cannot be cancelled. The preview returns the route's code and there is no card.
+- **`sync_source` spends what the page's button spends** (a crawl and its embedding calls, on the knowledge base's
+  key). It spends no model call of the assistant's.
+- **A later write** (`publish_assistant_draft`, create and copy, test questions and test runs, knowledge bases and
+  sources, topics, sharing, audiences, skills, the three deletes) is added by naming it here with its route, on the
+  user's decision.
+- The policy test of §18.3 covers them: every write tool has the policy of its route and a row here.
+
+### 18.13 The proposal card
+
+`components/assistant/ActionProposalCard.vue`, inline in the transcript where the turn ended; all text in `labels.ts`
+and `messages.ts`.
+
+- **The card:** the fixed title (*Pause this source?*), the target as a link, the changes as a two-column before and
+  after (long text as a diff, folded past ten lines), warnings in the attention colour, *Apply* and *Reject*, and a
+  quiet line *Expires in 5 minutes*. *Apply* is never the focused control when the card appears: focus stays in the
+  input, and the card is announced once in the polite log. Enter in the input never applies.
+- **States:** waiting; applying; *Applied* with the result's link; *Rejected*; *Expired* (with *Ask again*);
+  *Replaced*; *Changed by someone else* (with *Preview again*). A card's state is the server's: the store holds the
+  action's id and what the server last said, in memory only.
+- **The page behind.** After *Applied*, when the page shows the same object, the panel asks the view to reload its
+  data (beside `usePageObjectName`, one line per detail view). A view with unsaved edits shows its own *This was
+  changed elsewhere* notice instead of reloading over them; the concurrency token makes a later save of the stale
+  form fail cleanly, as two browser tabs do.
+- **The Scope line** (§18.9), with writes on: *Can read what you can read. Can propose changes; each runs only when
+  you confirm it.*
+- **Accessibility (§10.1):** the card is a `group` labelled by its title; the before and after are a table with
+  headers; the expiry is text, never colour alone; 44 px targets in the drawer; the three themes.
+- **Settings:** the *Writes* switch with its sentence (§18.11) in the *Admin assistant* section, shown only while the
+  assistant is on.
+
+### 18.14 What a write records
+
+- **`audit."AuditLog"."Origin"`** (data-model §2.4): `admin-assistant` for a write that came through a confirmed
+  action, null for the pages. `Actor` is the signed-in user, never a bot. `AdminContext.WriteAsync` takes the origin
+  from the request's scope, so no handler sets it. The Audit log page gets a filter and shows the origin beside the
+  actor.
+- **`Details`** of the audit row gains the action's id, so a row can be traced to its proposal, which holds the
+  preview shown.
+- **Security events:** 6006 for a refused write tool, as for reads; a confirmation that fails ownership (another
+  session's or subject's action id) raises 6006 too, with `Path` `admin-assistant/actions`, throttled as §18.3.
+- **Metrics:** `rag.admin.assistant.actions{tool, outcome}` with `proposed`, `applied`, `rejected`, `expired`,
+  `replaced`, `concurrent_change`, `invalid`. Never an argument or a value in a metric, a log or a trace: the
+  telemetry scan test extends to the stored arguments.
+- Still no transcript and no row per read (§18.8).
+
+### 18.15 Tests for writes
+
+- **The protocol** (`Kalla.AdminApi.Tests`, with one test-only write tool): no write runs without an unconsumed,
+  unexpired action of the caller's own session and subject; a second confirmation, an expired one, another
+  session's, another subject's and one without the antiforgery header fail; a change since the preview is
+  `concurrent_change`; with writes off no write tool is listed and the route refuses; a second write call in a turn
+  is `one_change_at_a_time`; a write call in a turn that raised 5014 is `confirm_with_user_first`; the audit row has
+  the user as `Actor` and `Origin` `admin-assistant`; a marker in stored arguments is in no log, trace or metric; two
+  admin instances on one database confirm each other's actions and hold the one-turn lock together.
+- **The tools:** the policy table (every role and no role × every write tool) equals the routes'; for each tool, a
+  confirmed action and the same request through the route leave the same rows and the same audit entry apart from
+  `Origin` and the action's id; a preview saves nothing (the database is compared before and after);
+  `save_assistant_draft` leaves the published version untouched and cannot blank a field it was not given; another
+  department's object is `not_found` and gives no card.
+- **UI** (Vitest, the accessibility spec): a card in each state, in the three themes at 1,600, 1,440, 390 and
+  320 px; *Apply* is never focused when a card appears; an expired and a replaced card cannot be applied; a page with
+  unsaved edits is not reloaded over.
+- **With a real model, before the switch is offered to anyone** (the main session; to-verify #192): each of the five
+  tools asked for in plain words, in Swedish and in English; a request for two changes; a request for a change with
+  no tool; an injected instruction in a run report and in an assistant's instructions asking for a pause and for a
+  rewritten prompt; what each card showed against what ran.

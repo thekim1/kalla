@@ -1234,9 +1234,21 @@ The admin UI has a chat assistant that answers questions about the platform **as
 the user's roles and departments let the pages read, and it changes nothing. Its tools are an in-process registry in
 `Kalla.AdminApi`, each tool on the query of the REST route it mirrors and under that route's policy; there is no MCP
 layer in the admin and no MCP endpoint for it. The first tools are twelve reads (overview, assistants, knowledge
-bases, sources, runs, content gaps, costs, explain access). Writes through the assistant are not decided: Decisions
-"Tools and MCP" stands, and platform settings, secrets, role groups, approvals and compliance decisions stay in the
-pages.
+bases, sources, runs, content gaps, costs, explain access).
+
+**Writes: the model proposes, the user's click executes.** No write tool runs in the loop. A write call makes a
+preview, built by the server from stored values, and a pending action; the turn ends; the change runs in a separate
+request when the user confirms the card, as that user, through the method the page's route calls, with the route's
+policy, validation, department scope and concurrency check. The browser sends the action's id and never arguments;
+an action belongs to one session and subject, lasts 5 minutes and is consumed once. The audit row has the user as
+actor and `admin-assistant` as its origin. Writes are off until a platform admin switches them on
+(`Settings.AdminAssistant.Writes`, one switch for the platform); each user then gets the write tools their own role
+allows. The first five: pause, resume and sync a source, cancel a run, save an assistant's draft (never publish).
+Platform settings, secrets and keys, sign-in and role groups, approvals, data-protection decisions and grants never
+become tools. Built in P2 and shipped off; the switch is offered to nobody before the main session has run the five
+tools against a real model (to-verify #192), and it stays off in a real deployment until the user has asked the data
+protection officer, together with the `Eu` question below. The tool hub's write tools for chat assistants stay in P3
+("Tools and MCP") and take this protocol's shape.
 
 The assistant is off until a platform admin sets both its model (one with tool support) and its residency ceiling,
 `Eu` or `OnPrem`; the ceiling has no default, and the Settings page says beside it that the DPIA (G1) has to cover the
@@ -1246,9 +1258,10 @@ budget of its own, within the agent limits of "Tools and MCP". Transcripts are n
 memory, and the server keeps one row per conversation with its ceiling and no content. A read through the assistant
 leaves the trace its route leaves (6006 on a refusal, 6007 where the route raises it), with no row per tool call. The
 panel is docked on the right, stays open across pages and gets the current page as context. Detail:
-`admin/design.md` §18; `tools/design.md` §17; `platform/data-model.md` §2.1.
+`admin/design.md` §18 (writes: §18.11 to §18.15); `tools/design.md` §5.5, §17; `platform/data-model.md` §2.1, §2.4.
 
-*From:* proposal `proposals/admin-assistant/`; decided by user, 2026-12-01.
+*From:* proposal `proposals/admin-assistant/`; decided by user, 2026-12-01; writes (the proposal's file 06) by user,
+2026-12-02.
 
 ## Skills, tools and MCP (P2)
 
@@ -1264,7 +1277,9 @@ adds know-how and a bundle of tools on top. Detail: `tools/design.md` §1, §3, 
 
 ### Tools and MCP
 
-Tools are read-only first; write tools later always need the user's confirmation. Policy is deny by default, a run's
+Tools are read-only first; write tools later always need the user's confirmation. (The admin assistant's writes are
+not these: they are the admin's own routes, confirmed by the signed-in user, decided in "Admin assistant" and built in
+P2; the hub's write tools stay in P3 and take the same confirmation protocol.) Policy is deny by default, a run's
 level is fixed at its start, and a composition that would combine private data, third-party text and an outbound
 channel is refused. Tool definitions are pinned with drift checks: a pre-registered change is pinned, any other needs
 a two-person re-approval, for every server (no lighter tier for hosted ones). A pooled connection re-verifies the

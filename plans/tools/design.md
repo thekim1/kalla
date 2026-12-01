@@ -678,6 +678,13 @@ filter (chat §9.4).
   anonymous subjects; only clients with `ToolPolicy = confirm`; the loop pauses with
   `AnswerEvent.ConfirmationRequired(callId, tool, arguments as shown)`, the client confirms within 5 minutes, idempotency
   key `SHA-256(messageId ‖ callId)`; with `kalla-tools` and risk acceptance.
+- **The confirmation protocol is designed once, in admin §18.11** (Decisions "Admin assistant", 2026-12-02), where
+  the admin assistant's writes use it from P2: the model's write call makes a server-built preview and a stored
+  pending action, the turn ends, and a separate request from the user runs what was stored. P3's hub writes take that
+  shape (a stored action and its id in place of arguments echoed by the client; consumed once; 5 minutes; one write
+  a turn; none in a turn that neutralised tags) and add what the hub needs on top: the idempotency key towards the
+  tool server, the `ToolPolicy = confirm` clients, and the risk acceptance. The switches above are the hub's and do
+  not govern the admin assistant, whose tools never reach the hub (§17).
 
 ## 6. Agent loop (`AgentAnswerStrategy`)
 
@@ -1235,6 +1242,10 @@ parts below with `AgentAnswerStrategy`, so the two loops speak to the gateway an
 `ToolRegistrySnapshot`, definitions, approvals and drift, the lethal-trifecta check (the admin's tools are all reads
 of the platform's own data and none calls out), the prefetch, citations, `chat."ToolCalls"` and
 `audit."ToolCallEvents"` (admin §18.8).
+
+**Writes** (admin §18.11 to §18.15): a `Write` tool of the admin registry never runs in this loop. Its call ends
+the turn with a proposal (`confirmation_required`, outcome `proposed`) after one final step with `tool_choice: none`;
+the change runs in the confirmation route, without a model call.
 
 **Differences from §6:** the limits are `Settings.AdminAssistant.Limits` with the same defaults and hard caps (admin
 §18.5); the step header is `x-fors-step: admin-assistant-{n}`; the frame and the tool descriptions are English; every

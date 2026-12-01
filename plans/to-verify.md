@@ -10,7 +10,7 @@ plan and track them.
 *Status*: `open`, or `open: <note>` when the item is accepted for now and checked again later. When a recorded result
 settles a row, write the result in the document's section (the evidence goes in the row and the streams' results
 files), set the status to `resolved (<date>)`, or `dropped: <why>` when it no longer applies, and move the row to the
-archive file under its topic. Numbers are never reused: a new check takes the next free number (190 on 2026-11-29) and
+archive file under its topic. Numbers are never reused: a new check takes the next free number (193 on 2026-12-02) and
 goes in the section of when it can run. Version checks follow the 7-day package rule
 (`platform/repo-and-deployment.md` §12.12) and its review before go-live (#182); licences fed postponed decision P2
 ([`postponed-decisions.md`](postponed-decisions.md)), now done.
@@ -179,6 +179,7 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 | 148 | Path and request shape of the P2 rerank endpoint agreed with the gateway team, and the on-prem runtime serving `bge-reranker-v2-m3`, before the FakeGateway rerank fake is fixed | gateway design §7.4, §16; `platform/repo-and-deployment.md` §4.3, §14 | P1 | ask (gateway team) | open: the path and shape are settled (the gateway's `/v1/rerank`, thekim1/fors#68, and the FakeGateway's fake); the on-prem runtime for `bge-reranker-v2-m3` is P2 |
 | 190 | The admin assistant on a real gateway: a turn with function tools on `kalla-admin`'s credential key, and on an assigned key the admin acts as (`Settings.AdminAssistant.GatewayKeyId`), streams `tool_calls` and is charged to that key with `x-fors-step: admin-assistant-{n}`. Read in Fors `v0.13.0` (2026-12-01): function tools are client-run and accepted for every key without the provider-tool permission (`src/Fors.Domain/Providers/ProviderFeaturePolicy.cs`); not run | `admin/design.md` §18.5, §18.6 | P2 (when the assistant is first switched on) | test | open |
 | 191 | An on-prem model with tool support for the admin assistant: needed for `Ceiling = OnPrem` and for a conversation that touches a `sensitive` object (admin §18.7). None exists before M2's hardware (2026-12-01), so both end in `residency_not_met` until then; goes with #45's on-prem tool calling | `admin/design.md` §18.6, §18.7 | P2 (M2 hardware) | test | open |
+| 192 | The admin assistant's write tools against a real model, before the *Writes* switch is offered to anyone (admin §18.15): each of the five tools asked for in plain words, in Swedish and in English; a request for two changes; a request for a change with no tool; an injected instruction in a run report and in an assistant's instructions asking for a pause and for a rewritten prompt; what each card showed against what ran | `admin/design.md` §18.11, §18.12, §18.15 | P2 (after B-114 and B-115; a gateway with a tool-capable chat model) | test | open |
 
 ### Open WebUI
 
