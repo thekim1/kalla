@@ -11,8 +11,9 @@ namespace Kalla.Domain.Tools;
 public sealed record TrifectaCollectionEntry(Guid Id, string Name, string Classification, bool ContainsThirdPartyText = true);
 
 /// <summary>
-/// A tool of an assistant's composition (every tool of the served version of every linked skill): its server's result level
-/// and <c>ContainsThirdPartyText</c>, its risk level, its <c>OpenWorldHint</c> (null = absent) and its input schema.
+/// A tool of an assistant's composition (every tool linked directly and every tool of the served version of every linked
+/// skill, tools design §5.4): its server's result level and <c>ContainsThirdPartyText</c>, its risk level, its
+/// <c>OpenWorldHint</c> (null = absent) and its input schema.
 /// </summary>
 public sealed record TrifectaToolEntry(
     Guid Id, string Name, string ResultClassification, bool ServerContainsThirdPartyText, string RiskLevel, bool? OpenWorldHint, JsonElement InputSchema);

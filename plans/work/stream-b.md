@@ -143,7 +143,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-86.
 - **Read:** tools §3.1–§3.6, §3.10, §9.2; admin §3, §4.5, V4, V12, V18, V19; Decisions "Skills".
 
-### [ ] B-105 Direct tool links on assistants (tools §5.1, §5.4; data-model `AssistantVersions`)
+### [x] B-105 Direct tool links on assistants (tools §5.1, §5.4; data-model `AssistantVersions`)
 - **Do:** one migration: `AssistantVersions.Tools jsonb NOT NULL DEFAULT '[]'` (`[{ toolId }]`, ≤ 20) and the view
   `PublishedAssistantVersions` with it; the entity and the snapshot in kalla-api; `ToolPolicy` layers 2 and 3 with the
   direct link (§5.1: a direct link passes layer 3; layer 1 still applies); `LethalTrifecta`'s composition with the

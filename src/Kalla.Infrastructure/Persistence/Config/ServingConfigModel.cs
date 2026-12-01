@@ -66,6 +66,7 @@ internal static class ServingConfigModel
                 t.HasCheckConstraint("CK_AssistantVersions_CollectionLinks",
                     $"jsonb_array_length(\"CollectionLinks\") <= {AssistantVersion.MaxCollections}");
                 t.HasCheckConstraint("CK_AssistantVersions_Skills", $"jsonb_array_length(\"Skills\") <= {AssistantVersion.MaxSkills}");
+                t.HasCheckConstraint("CK_AssistantVersions_Tools", $"jsonb_array_length(\"Tools\") <= {AssistantVersion.MaxTools}");
                 // A version that was ever published has its model and its publish stamps; a draft may lack the model.
                 t.HasCheckConstraint("CK_AssistantVersions_Published",
                     "\"State\" = 'draft' OR (\"GatewayModel\" IS NOT NULL AND \"PublishedAt\" IS NOT NULL AND \"PublishedBy\" IS NOT NULL)");
@@ -82,6 +83,10 @@ internal static class ServingConfigModel
             e.Property(x => x.Skills).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
                 new ValueConverter<IReadOnlyList<SkillLink>, string>(v => SkillLink.Serialize(v), v => SkillLink.ParseList(v)),
                 new ValueComparer<IReadOnlyList<SkillLink>>((a, b) => a!.SequenceEqual(b!), v => v.Aggregate(0, (h, l) => HashCode.Combine(h, l)),
+                    v => v.ToArray()));
+            e.Property(x => x.Tools).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
+                new ValueConverter<IReadOnlyList<ToolLink>, string>(v => ToolLink.Serialize(v), v => ToolLink.ParseList(v)),
+                new ValueComparer<IReadOnlyList<ToolLink>>((a, b) => a!.SequenceEqual(b!), v => v.Aggregate(0, (h, l) => HashCode.Combine(h, l)),
                     v => v.ToArray()));
             e.Property(x => x.CreatedBy).HasMaxLength(200);
             e.Property(x => x.PublishedBy).HasMaxLength(200);

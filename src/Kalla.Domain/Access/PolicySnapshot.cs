@@ -19,6 +19,12 @@ public sealed record PublishedVersionEntry(Guid Id, int Number, string GatewayMo
 
     /// <summary>The linked skills in link order (<c>AssistantVersions.Skills</c>, P2; tools design §5.1 layer 3); empty: none.</summary>
     public IReadOnlyList<AssistantSkillLink> Skills { get; init; } = [];
+
+    /// <summary>
+    /// The tools linked directly, in link order (<c>AssistantVersions.Tools</c>, P2; tools design §5.1 layer 2, user 2026-11-30);
+    /// empty: none.
+    /// </summary>
+    public IReadOnlyList<Guid> ToolIds { get; init; } = [];
 }
 
 /// <summary>An audience row (<c>AssistantAudiences</c>): <c>client</c> (P1), <c>department</c>/<c>group</c> (P2).</summary>

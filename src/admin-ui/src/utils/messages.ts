@@ -119,6 +119,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   tool_result_level: 'A tool server returns data above the assistant’s level.',
   too_many_skills: 'An assistant can use at most 20 skills.',
   skill_not_shared: 'A skill belongs to another department and is not shared with this one.',
+  too_many_tools: 'An assistant can link at most 20 tools directly.',
+  tool_not_granted:
+    'A linked tool is not active or not available to the assistant’s department. Remove it, or ask a platform admin for a grant.',
   skill_bodies_too_long:
     'The skills’ instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000). Remove a skill or shorten one.',
   lethal_trifecta: 'The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.',

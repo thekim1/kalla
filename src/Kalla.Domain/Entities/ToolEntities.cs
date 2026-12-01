@@ -191,6 +191,22 @@ public sealed record SkillLink(Guid SkillId, IReadOnlyList<Guid> ExcludedToolIds
     }
 }
 
+/// <summary>
+/// A tool an assistant version links directly, without a skill (<c>AssistantVersions.Tools</c>, data-model §2.1; tools design
+/// §5.1 layer 2, user 2026-11-30): it passes layers 2 and 3, and layer 1 (usable, granted, levels) still applies.
+/// </summary>
+public sealed record ToolLink(Guid ToolId)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The stored form: <c>[{ "toolId": uuid }]</c>.</summary>
+    public static string Serialize(IEnumerable<ToolLink> links) => JsonSerializer.Serialize(links, Json);
+
+    public static IReadOnlyList<ToolLink> ParseList(string json) => JsonSerializer.Deserialize<ToolLink[]>(json, Json) ?? [];
+
+    public static IReadOnlyList<Guid> Ids(IEnumerable<ToolLink> links) => [.. links.Select(l => l.ToolId)];
+}
+
 /// <summary>Where a tool server runs (data-model §2.1); P2 has <c>hosted</c> only.</summary>
 public static class ToolServerHostings
 {
