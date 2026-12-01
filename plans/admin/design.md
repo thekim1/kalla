@@ -2831,9 +2831,10 @@ normaliser. It has no prefetch, no skills, no citations and no stored conversati
 
 Built to §5.12; all text in `labels.ts` and `messages.ts`.
 
-- **Where.** A button *Assistant* in the top bar beside search, present only when `capabilities` says `enabled`. The
-  search (Ctrl K) lists *Assistant* too. There is no shortcut of its own: Ctrl J, the proposal's, opens the browser's
-  downloads in Chrome and Firefox.
+- **Where.** A button *Assistant* at the right end of the top bar, directly above where the panel opens (user,
+  2026-12-01; first built beside search), present only when `capabilities` says `enabled`. The search (Ctrl K) lists
+  *Assistant* too. There is no shortcut of its own: Ctrl J, the proposal's, opens the browser's downloads in Chrome
+  and Firefox.
 - **Desktop (≥ 1,280 px):** docked on the right beside `<main>`, 440 px, resizable 360–600 px, the width and the open
   state kept in `localStorage`. Navigating keeps it open and the conversation intact.
 - **Below 1,280 px:** a drawer (`UiDrawer`) over the page, full width below 640 px; touch targets 44 × 44 px; no
