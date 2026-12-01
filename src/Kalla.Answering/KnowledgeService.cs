@@ -194,7 +194,7 @@ public sealed partial class KnowledgeService(
     {
         ArgumentNullException.ThrowIfNull(who);
         var (row, collection) = await VisibleAsync(who, documentId, ct);
-        return new DocumentInfo(Cite(who, row.Document, null, null, collection, null), row.Document.PageCount, collection.Id, collection.Slug);
+        return new DocumentInfo(Cite(who, row.Document, null, null, collection, null), row.Document.PageCount, collection.Id, collection.Slug, ContentServed(row.Document));
     }
 
     /// <summary>
@@ -205,7 +205,7 @@ public sealed partial class KnowledgeService(
     {
         ArgumentNullException.ThrowIfNull(grant);
         var (row, collection) = await GrantedAsync(grant, documentId, ct);
-        return new DocumentInfo(Cite(null, row.Document, null, null, collection, null), row.Document.PageCount, collection.Id, collection.Slug);
+        return new DocumentInfo(Cite(null, row.Document, null, null, collection, null), row.Document.PageCount, collection.Id, collection.Slug, ContentServed(row.Document));
     }
 
     /// <summary><c>GET /v1/documents/{id}/content</c> with a normal credential (§3.5): visible as for §3.4, then not a <c>url</c> document.</summary>
@@ -225,22 +225,45 @@ public sealed partial class KnowledgeService(
     }
 
     /// <summary>
-    /// The blob of a visible document; <c>url</c> documents answer 404 <c>content_not_served</c> after the access check
-    /// (their citation links the page; serving crawled HTML from our origin would be an XSS vector).
+    /// The blob of a visible document; a document whose stored original is not served answers 404 <c>content_not_served</c>
+    /// after the access check (<see cref="ContentServed"/>).
     /// </summary>
     private static DocumentContent Content(DocumentRow row)
     {
         var document = row.Document;
-        if (document.IdentityKind != IdentityKinds.Upload || row.ContentHash is not { Length: > 0 } hash ||
-            !row.CanonicalIdentity.StartsWith("upload:", StringComparison.Ordinal) || !Guid.TryParse(row.CanonicalIdentity.AsSpan("upload:".Length), out var slot))
+        if (!ContentServed(document) || row.ContentHash is not { Length: > 0 } hash)
+        {
+            throw new RetrievalDeniedException(404, KnowledgeCodes.ContentNotServed);
+        }
+
+        var hex = Convert.ToHexStringLower(hash);
+        if (document.IdentityKind == IdentityKinds.Attachment)
+        {
+            // An attachment's part is a raw blob under its hash (connectors §10): raw/{level}/{sha256}.
+            return new DocumentContent(document.Id, new BlobKey($"raw/{row.Level}/{hex}"), row.Level, document.MediaType, document.DisplayName, hash);
+        }
+
+        if (!row.CanonicalIdentity.StartsWith("upload:", StringComparison.Ordinal) || !Guid.TryParse(row.CanonicalIdentity.AsSpan("upload:".Length), out var slot))
         {
             throw new RetrievalDeniedException(404, KnowledgeCodes.ContentNotServed);
         }
 
         // The upload blob is the document's raw content (connectors §9.1): uploads/{sourceId}/{slot}/{sha256}.
-        var key = new BlobKey($"uploads/{document.SourceId:D}/{slot:D}/{Convert.ToHexStringLower(hash)}");
+        var key = new BlobKey($"uploads/{document.SourceId:D}/{slot:D}/{hex}");
         return new DocumentContent(document.Id, key, row.Level, document.MediaType, document.DisplayName, hash);
     }
+
+    /// <summary>
+    /// §3.5: the stored original is served for an upload and for an attachment of an uploaded e-mail (the e-mail at the top
+    /// of its chain, §10.3). Never for a crawled page or a crawled e-mail's attachment (their citation links the page; serving
+    /// crawled HTML from our origin would be an XSS vector), and never for a macro-enabled Office file, whatever its kind
+    /// (parser §3.1: the platform never serves a file that carries code).
+    /// </summary>
+    private static bool ContentServed(HydratedDocument document) =>
+        !MacroEnabledMediaTypes.Contains(document.MediaType) && TopIdentityKind(document) == IdentityKinds.Upload;
+
+    /// <summary>The identity kind of the document, or for an attachment of the e-mail at the top of its chain (§10.3).</summary>
+    private static string TopIdentityKind(HydratedDocument document) => document.Chain?.TopIdentityKind ?? document.IdentityKind;
 
     /// <summary>§3.4: the document has a live chunk set in a collection <paramref name="who"/> may search; else 404.</summary>
     private async Task<(DocumentRow, CollectionEntry)> VisibleAsync(RagPrincipal who, Guid documentId, CancellationToken ct)
@@ -352,20 +375,18 @@ public sealed partial class KnowledgeService(
         command.Parameters.Add(new NpgsqlParameter { Value = levels.ToArray() });
         command.Parameters.Add(new NpgsqlParameter { Value = sources });
         await using var reader = await command.ExecuteReaderAsync(ct);
+        const int Next = HydratedDocument.ColumnCount;
         return await reader.ReadAsync(ct)
-            ? new DocumentRow(ReadDocument(reader), reader.GetString(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetFieldValue<byte[]>(14))
+            ? new DocumentRow(HydratedDocument.Read(reader), reader.GetString(Next), reader.GetString(Next + 1),
+                reader.IsDBNull(Next + 2) ? null : reader.GetFieldValue<byte[]>(Next + 2))
             : null;
     }
 
     /// <summary>Statement D of §6.3 for one document, plus the content facts of §3.5.</summary>
-    private const string DocumentStatement = """
-        SELECT d."Id", d."Title", d."Url", d."IdentityKind", d."MediaType", d."Language", d."SourceModifiedAt",
-               d."FetchedAt", d."PageCount", d."SourceId", d."DisplayName",
-               d."SourceId" = ANY ($3)
-                 AND EXISTS (SELECT 1 FROM content."ChunkSets" cs
-                             WHERE cs."Id" = d."LiveChunkSetId" AND cs."State" = 'live') AS "Visible",
+    private const string DocumentStatement = $"""
+        SELECT {RetrievalStatements.DocumentColumns},
                d."Classification", d."CanonicalIdentity", d."ContentHash"
-        FROM content."Documents" d
+        {RetrievalStatements.DocumentChain}
         WHERE d."Id" = $1 AND d."Classification" = ANY ($2) AND d."DeletedAt" IS NULL
         """;
 
@@ -574,27 +595,33 @@ public sealed partial class KnowledgeService(
     }
 
     /// <summary>
-    /// §10.1, §10.2: the title rule per identity kind, the dates (<c>modified</c> by the source's own date, the upload time
-    /// for an upload; <c>checked</c> the last crawl that confirmed a crawled page), and the download link for uploads.
+    /// §10.1–§10.3: the title rule per identity kind, the dates (<c>modified</c> by the source's own date, the upload time
+    /// for a file; <c>checked</c> the last crawl that confirmed a crawled page), and the download link of a served file
+    /// (§3.5). An attachment is titled by its file name and carries its <c>parent</c>; its <c>url</c>, <c>download_url</c>
+    /// and <c>source_type</c> follow the e-mail at the top of its chain.
     /// </summary>
     private Citation Cite(RagPrincipal? who, HydratedDocument document, string? documentType, DateTimeOffset? chunkModified, CollectionEntry collection,
         Guid? assistantId, string? level = null)
     {
-        var upload = document.IdentityKind == "upload";
+        var upload = document.IdentityKind == IdentityKinds.Upload;
+        var named = upload || document.IdentityKind == IdentityKinds.Attachment;
         // An upload's display name is its relative path; the title is the file name, the citation keeps the path.
-        var title = (upload ? ContentHeaders.FileName(document.DisplayName) ?? document.Title : document.Title) is { Length: > 0 } t ? t : "Dokument utan titel";
-        var sourceType = document.IdentityKind switch { "url" => "web", "upload" => "file", var other => other };
-        var downloadUrl = document.IdentityKind == "url" || who is null ? null : links.For(who, document.Id, collection.Id, assistantId, level ?? collection.Classification);
-        var crawled = document.IdentityKind == "url";
-        return new Citation(document.Id, title, upload ? document.DisplayName : null, crawled ? document.Url : null, downloadUrl,
+        var title = Titled(named ? ContentHeaders.FileName(document.DisplayName) ?? document.Title : document.Title);
+        var top = TopIdentityKind(document);
+        var sourceType = top switch { IdentityKinds.Url => "web", IdentityKinds.Upload => "file", var other => other };
+        var downloadUrl = who is null || !ContentServed(document) ? null : links.For(who, document.Id, collection.Id, assistantId, level ?? collection.Classification);
+        var crawled = top == IdentityKinds.Url;
+        var url = !crawled ? null : document.Chain is { } chain ? chain.TopUrl : document.Url;
+        // The e-mail's title is its subject; an e-mail without one is named as its citation would be.
+        var parent = document.Chain is { } c
+            ? new CitationParent(c.ParentId, Titled(c.ParentTitle is { Length: > 0 } subject ? subject : ContentHeaders.FileName(c.ParentDisplayName)))
+            : null;
+        return new Citation(document.Id, title, upload ? document.DisplayName : null, url, downloadUrl,
             sourceType, documentType, document.MediaType, document.Language, chunkModified ?? document.SourceModifiedAt ?? (crawled ? null : document.FetchedAt),
-            crawled ? document.FetchedAt : null);
+            crawled ? document.FetchedAt : null, parent);
     }
 
-    private static HydratedDocument ReadDocument(NpgsqlDataReader r) => new(
-        r.GetGuid(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
-        r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6), r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7),
-        r.IsDBNull(8) ? null : r.GetInt32(8), r.GetGuid(9), r.IsDBNull(10) ? null : r.GetString(10), r.GetBoolean(11));
+    private static string Titled(string? title) => title is { Length: > 0 } t ? t : "Dokument utan titel";
 
     /// <summary>The settings resolved per collection (§12.1), rebuilt when the snapshot's version changes.</summary>
     /// <summary>The sources' compiled demote patterns, once per config version (knowledge design §6.5).</summary>

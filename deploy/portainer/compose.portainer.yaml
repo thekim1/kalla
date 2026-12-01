@@ -2120,14 +2120,15 @@ configs:
       GRANT INSERT ON content."BlobTombstones" TO kalla_admin;
       -- The api searches chunks and reads the documents' citation columns only (knowledge design §3.5); "Language" and
       -- "FetchedAt" for statement D and the citation fields (knowledge design §6.3, §10.1); "CanonicalIdentity" (the upload
-      -- slot) and "ContentHash" for the blob key and ETag of the document content route (knowledge design §3.5).
+      -- slot) and "ContentHash" for the blob key and ETag of the document content route (knowledge design §3.5);
+      -- "ParentDocumentId" for an e-mail's attachment, cited and served through its e-mail (knowledge design §10.3).
       GRANT SELECT ON content."ChunkSets", content."Chunks" TO kalla_api;
       -- The keyword stop list's statistics (knowledge design 6.2, #499): the worker keeps them, kalla-api and the admin read them.
       GRANT SELECT, INSERT, UPDATE, DELETE ON content."KeywordStatistics" TO kalla_worker;
       GRANT SELECT ON content."KeywordStatistics" TO kalla_api, kalla_admin;
       GRANT SELECT ("Id", "SourceId", "Classification", "IdentityKind", "IdentityHash", "Title", "Url", "MediaType",
         "DisplayName", "SourceModifiedAt", "PageCount", "LiveChunkSetId", "DeletedAt", "Language", "FetchedAt",
-        "CanonicalIdentity", "ContentHash")
+        "CanonicalIdentity", "ContentHash", "ParentDocumentId")
         ON content."Documents" TO kalla_api;
       -- Evaluation and retrieval counters (data-model §1.2, §12.2, §12.3): the worker writes them; the admin reads them and
       -- writes runs and results itself for the answer-level runs it executes (P2 kinds); the api counts retrievals only

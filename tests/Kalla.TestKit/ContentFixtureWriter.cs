@@ -67,13 +67,14 @@ public sealed class ContentFixtureWriter(string workerConnectionString, string a
         await using (var insert = new NpgsqlCommand("""
             INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash",
                 "ContentHashVersion", "Title", "Url", "MediaType", "Language", "DisplayName", "SourceModifiedAt", "FetchedAt", "PageCount",
-                "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
-            VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9, $10, $11, $12, $13, $14, 0, now(), now())
+                "ParentDocumentId", "AttachmentOrdinal", "Depth", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
+            VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 0, now(), now())
             """, connection))
         {
             AddValues(insert, documentId, sourceId, spec.Classification, spec.IdentityKind, canonical,
                 SHA256.HashData(Encoding.UTF8.GetBytes(canonical)), spec.Title, spec.Url, spec.MediaType, spec.Language, spec.DisplayName,
-                spec.SourceModifiedAt?.ToUniversalTime(), spec.FetchedAt?.ToUniversalTime(), spec.PageCount);
+                spec.SourceModifiedAt?.ToUniversalTime(), spec.FetchedAt?.ToUniversalTime(), spec.PageCount,
+                spec.Parent?.DocumentId, spec.Parent?.Ordinal, spec.Parent?.Depth ?? (short)0);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -343,6 +344,9 @@ public sealed record FixtureDocumentSpec
 
     public int? PageCount { get; init; }
 
+    /// <summary>An e-mail's attachment (connectors design §10): the e-mail, its place in it and its depth; null for any other document.</summary>
+    public FixtureParent? Parent { get; init; }
+
     /// <summary><c>live</c> (searchable), or <c>writing</c> / <c>held</c> (chunks deleted, no live set).</summary>
     public string SetState { get; init; } = "live";
 }
@@ -392,3 +396,6 @@ public sealed record FixtureDocument(
     string Classification,
     Guid? LiveChunkSetId,
     IReadOnlyList<Guid> ChunkIds);
+
+/// <summary>The e-mail an attachment fixture was attached to, its ordinal there and its depth (1, or 2 under an attached e-mail).</summary>
+public sealed record FixtureParent(Guid DocumentId, short Ordinal, short Depth = 1);
