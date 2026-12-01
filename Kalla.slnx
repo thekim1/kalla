@@ -21,6 +21,8 @@
     <Project Path="src/Kalla.Worker.Evaluation/Kalla.Worker.Evaluation.csproj" />
     <Project Path="src/Kalla.Mcp.Kommun/Kalla.Mcp.Kommun.csproj" />
     <Project Path="src/Kalla.Tools/Kalla.Tools.csproj" />
+    <Project Path="src/Kalla.Mcp.Hosting/Kalla.Mcp.Hosting.csproj" />
+    <Project Path="src/Kalla.Mcp.Testing/Kalla.Mcp.Testing.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kalla.AdminApi.Tests/Kalla.AdminApi.Tests.csproj" />

@@ -14,6 +14,14 @@ public abstract record GatewayStreamEvent
 {
     public sealed record Delta(string Text) : GatewayStreamEvent;
 
+    /// <summary>
+    /// One fragment of a streamed function call (tools design §6.4, §6.7), read only on a tool step
+    /// (<see cref="GatewayChatClient.ReadToolStepAsync"/>): the call's <paramref name="Index"/> in the model's order, and its id,
+    /// name and a piece of its arguments when the fragment carries them (the id and name usually in the first fragment only).
+    /// <see cref="ToolCallStreamParser"/> puts the fragments together.
+    /// </summary>
+    public sealed record ToolCallDelta(int Index, string? Id, string? Name, string? Arguments) : GatewayStreamEvent;
+
     /// <summary>The usage chunk's tokens (input, cached input, output; chat design §8.3).</summary>
     public sealed record Usage(GatewayTokens Tokens) : GatewayStreamEvent;
 
@@ -107,11 +115,56 @@ public sealed partial class GatewayChatClient(IHttpClientFactory clients, IOptio
             TimeSpan.FromSeconds(options.Value.GatewayHeadersTimeoutSeconds), ct);
 
     /// <summary>
+    /// Opens one streamed tool step (tools design §6.4, §17): the request's messages, its function <c>tools</c> and
+    /// <c>tool_choice</c>, never <c>parallel_tool_calls</c>, at the request's ceiling, with <c>x-fors-step</c> = its step,
+    /// <c>x-fors-run-id</c>, <c>x-fors-session</c> when given and <c>x-fors-stream-cost: 1</c>. The acting key comes from
+    /// <see cref="GatewayCallScope"/>, as on every call. As <see cref="OpenStreamAsync"/>, status, residency and the key echo are
+    /// checked when this returns, before a byte is read, and refusals are the same <see cref="ChatException"/>s; read the
+    /// stream with <see cref="ReadToolStepAsync"/>, and the deployment that answered with <see cref="AnsweringModel"/>.
+    /// </summary>
+    public Task<HttpResponseMessage> OpenToolStepAsync(ToolStepRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Messages);
+        ArgumentNullException.ThrowIfNull(request.Tools);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Step);
+        var body = new
+        {
+            model = request.Model,
+            messages = request.Messages.Select(ToolStepMessage.Wire),
+            tools = request.Tools.Count == 0 ? null : request.Tools.Select(t => new { type = "function", function = new { name = t.Name, description = t.Description, parameters = t.Parameters } }),
+            tool_choice = request.Tools.Count == 0 ? null : request.ToolChoice == ToolChoice.None ? "none" : "auto",
+            max_tokens = request.MaxTokens,
+            temperature = request.Temperature,
+            stream = true,
+            stream_options = new { include_usage = true },
+        };
+        return SendAsync(body, request.Ceiling, request.RunId, stream: true, request.Step, request.SessionId,
+            TimeSpan.FromSeconds(options.Value.GatewayHeadersTimeoutSeconds), ct);
+    }
+
+    /// <summary>The deployment that answered (<c>x-fors-model</c>), whose price costs the step (tools design §6.5); null when absent.</summary>
+    public static string? AnsweringModel(HttpResponseMessage response)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        return response.Headers.TryGetValues(GatewayHeaders.Model, out var values) && values.FirstOrDefault() is { Length: > 0 } model ? model : null;
+    }
+
+    /// <summary>
     /// The stream's events, read through <see cref="SseReader"/> (the cost comment is taken, never passed on), ending with
     /// <see cref="GatewayStreamEvent.End"/> and its cost; an idle gap over <c>Chat:StreamIdleTimeoutSeconds</c> or the total limit
     /// ends it with <c>stream_interrupted</c> instead.
     /// </summary>
-    public async IAsyncEnumerable<GatewayStreamEvent> ReadAsync(HttpResponseMessage response, [EnumeratorCancellation] CancellationToken ct)
+    public IAsyncEnumerable<GatewayStreamEvent> ReadAsync(HttpResponseMessage response, CancellationToken ct) => ReadAsync(response, toolCalls: false, ct);
+
+    /// <summary>
+    /// A tool step's events (<see cref="OpenToolStepAsync"/>): those of <see cref="ReadAsync(HttpResponseMessage, CancellationToken)"/>,
+    /// with the same limits, plus a <see cref="GatewayStreamEvent.ToolCallDelta"/> per streamed call fragment; a step that asks
+    /// for tools finishes with <c>tool_calls</c>.
+    /// </summary>
+    public IAsyncEnumerable<GatewayStreamEvent> ReadToolStepAsync(HttpResponseMessage response, CancellationToken ct) => ReadAsync(response, toolCalls: true, ct);
+
+    private async IAsyncEnumerable<GatewayStreamEvent> ReadAsync(HttpResponseMessage response, bool toolCalls, [EnumeratorCancellation] CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(response);
         using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -136,7 +189,7 @@ public sealed partial class GatewayChatClient(IHttpClientFactory clients, IOptio
                 throw new ChatException(502, "stream_interrupted", "The model stopped answering.") { TimedOut = true };
             }
 
-            if (line is null || !GatewayStreamLine.Read(line, events))
+            if (line is null || !GatewayStreamLine.Read(line, events, toolCalls))
             {
                 // The comment comes just before [DONE] (gateway-changes §5.4), so the cost is known here.
                 yield return new GatewayStreamEvent.End(reader.CostUsd);
@@ -152,26 +205,38 @@ public sealed partial class GatewayChatClient(IHttpClientFactory clients, IOptio
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string model, Residency ceiling, IReadOnlyList<ChatMessageIn> messages, int? maxTokens, double? temperature,
+    private Task<HttpResponseMessage> SendAsync(string model, Residency ceiling, IReadOnlyList<ChatMessageIn> messages, int? maxTokens, double? temperature,
         Guid runId, bool stream, string step, string? reasoningEffort, TimeSpan headersLimit, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messages);
+        var body = new
+        {
+            model,
+            messages = messages.Select(m => new { role = m.Role, content = m.Text }),
+            max_tokens = maxTokens,
+            temperature,
+            reasoning_effort = reasoningEffort,
+            stream,
+            stream_options = stream ? new { include_usage = true } : null,
+        };
+        return SendAsync(body, ceiling, runId, stream, step, session: null, headersLimit, ct);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync<TBody>(TBody body, Residency ceiling, Guid runId, bool stream, string step, Guid? session,
+        TimeSpan headersLimit, CancellationToken ct)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("v1/chat/completions", UriKind.Relative))
         {
-            Content = JsonContent.Create(new
-            {
-                model,
-                messages = messages.Select(m => new { role = m.Role, content = m.Text }),
-                max_tokens = maxTokens,
-                temperature,
-                reasoning_effort = reasoningEffort,
-                stream,
-                stream_options = stream ? new { include_usage = true } : null,
-            }, options: RequestJson),
+            Content = JsonContent.Create(body, options: RequestJson),
         }.WithMaxResidency(ceiling).WithCallTag(step, runId);
         if (stream)
         {
             request.WithStreamCost();
+        }
+
+        if (session is { } id)
+        {
+            request.Headers.Add(GatewayHeaders.Session, id.ToString());
         }
 
         using var headers = CancellationTokenSource.CreateLinkedTokenSource(ct);

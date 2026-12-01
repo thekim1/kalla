@@ -9,13 +9,10 @@
         "properties": {
           "area": {
             "description": "Verksamhetsområde att begränsa listan till, till exempel plan-och-bygg. Utelämna för alla områden.",
-            "type": [
-              "string",
-              "null"
-            ],
-            "default": null
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -127,23 +124,17 @@
           },
           "options": {
             "description": "Id för de tillval som ska ingå. Utelämna om inga tillval ska ingå.",
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "default": null
+              "type": "string"
+            }
           }
         },
         "required": [
           "fee_type",
           "quantity"
-        ]
+        ],
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",

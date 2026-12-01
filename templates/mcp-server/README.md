@@ -19,6 +19,10 @@ reaches it only from its in-process tool hub, with an app-only token; it is neve
   else is 401 or 403. `Mcp:Authority` is the identity provider (Keycloak: the realm URL).
 - **Tools:** one `[McpServerToolType]` class per area under `Tools/`, every tool `ReadOnly = true`, not destructive,
   idempotent, closed-world, with structured content (`ToolConventionTests` fails otherwise).
+- **Input schemas:** every object schema `"additionalProperties": false`, array items not nullable (`string[]`, not
+  `string?[]`), optional parameters omitted rather than `null`. `AddKallaMcpServer` closes what the SDK derives from
+  the parameters (`string? area = null` is advertised as an optional `"type": "string"`), and `ContractTests` checks
+  the advertised schemas: Källa counts an open object as free text (tools design §5.4).
 - **Descriptions:** Swedish, at most 600 characters, what the tool does and when to use it; no instructions about other
   tools, no URLs; a description on every parameter; enums for closed value sets (`ContractTests` lints them).
 - **Output:** a structured result and its text mirror, at most 64 KiB, no personal data; each result names its data
@@ -26,6 +30,14 @@ reaches it only from its in-process tool hub, with an app-only token; it is neve
   trace; schema-invalid arguments are refused before the tool runs (`ToolCallGuard`).
 - **Observability:** OpenTelemetry (set `OTEL_EXPORTER_OTLP_ENDPOINT`), `/health/live`, `/health/ready`, `/version`,
   JSON logs outside Development; tool arguments are never logged.
+
+## Källa's shared projects
+
+`src/Kalla.Mcp.Hosting` (`AddKallaMcpServer`, `MapKallaMcp`, the JWT check, `ToolCallGuard`, `ToolResults`, the service
+defaults) and `src/Kalla.Mcp.Testing` (the contract, auth, golden-file and convention test helpers; the golden check
+hashes with Källa's own `ToolDefinitionHash` and `CanonicalJson`, in `Domain/`) are copies of Källa's projects, from the
+release named in `KALLA_VERSION`. Leave them as they are: to move to a newer Källa, generate a server from that
+release's template and copy the two folders and `KALLA_VERSION` over.
 
 ## The golden file and a release
 

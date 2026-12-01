@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Kalla.Mcp.Testing (tools design §8.1, *Where the three live*): the contract, auth, golden-file and convention test
+    helpers of a hosted MCP server. A server's test project references it (and Microsoft.AspNetCore.Mvc.Testing itself,
+    whose build step the test project needs). The template kalla-mcp-server carries a copy; a test in
+    tests/Kalla.Mcp.Kommun.Tests keeps it equal.
+
+    The golden check hashes as the hub does, with Kalla.Domain's ToolDefinitionHash and CanonicalJson compiled in as
+    source, not referenced: in Källa they are linked from src/Kalla.Domain, in a server's own repository they are the
+    copies in Domain/ (the template's), so the copy builds where Kalla.Domain is not.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)../Kalla.Domain/Kalla.Domain.csproj')">
+    <Compile Include="../Kalla.Domain/Json/CanonicalJson.cs" Link="Domain/CanonicalJson.cs" />
+    <Compile Include="../Kalla.Domain/Tools/ToolDefinitionHash.cs" Link="Domain/ToolDefinitionHash.cs" />
+  </ItemGroup>
+</Project>
