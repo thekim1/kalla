@@ -5,6 +5,8 @@ import { api } from '@/api'
 import { useKeysetList } from '@/composables/useKeysetList'
 import { useTabQuery } from '@/composables/useTabQuery'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
+import { usePageObjectName } from '@/composables/useAssistantContext'
+import { usePageWide } from '@/composables/usePageWide'
 import type { Collection, CostQuery, CollectionRead, CollectionSetup, DocumentSummary, EvaluationOverview, Source, SourceListItem, SourceSummary } from '@/api/types'
 import CollectionSharing from '@/components/collections/CollectionSharing.vue'
 import DocumentFeedbackCard from '@/components/collections/DocumentFeedbackCard.vue'
@@ -56,6 +58,9 @@ const ui = useUiStore()
 const router = useRouter()
 const setup = ref<CollectionSetup | null>(null)
 const read = useLoadable<CollectionRead | null>(null)
+usePageObjectName('collection', () => props.id, () => read.data.value?.name)
+/** Four tiles in a row from 1,280 px of room (the viewport less a docked admin assistant panel), two by two below. */
+const tilesInRow = usePageWide(1280)
 /** The owner's detail; null for a shared knowledge base. */
 const collection = { data: computed<Collection | null>(() => (read.data.value && !read.data.value.shared ? read.data.value : null)) }
 const shared = computed(() => (read.data.value?.shared ? read.data.value : null))
@@ -389,7 +394,7 @@ onMounted(load)
       <div v-if="tab === 'overview'" id="collection-panel-overview" role="tabpanel" aria-labelledby="collection-tab-overview" class="grid gap-6">
         <p v-if="!collection.data.value.publishedAt" class="text-fg-2">{{ COLLECTIONS.notPublishedHint }}</p>
         <!-- Two by two on a phone (§5.12 On a phone), four in a row on a wide screen. -->
-        <div class="grid grid-cols-2 gap-4 xl:grid-cols-4" data-test="tiles">
+        <div class="grid gap-4" :class="tilesInRow ? 'grid-cols-4' : 'grid-cols-2'" data-test="tiles">
           <SummaryTile
             :title="COLLECTION.tiles.documents" :value="formatNumber(collection.data.value.documentCount)" :quiet="collection.data.value.documentCount === 0"
             :detail="collection.data.value.documentCount ? COLLECTION.tiles.searchable : COLLECTION.tiles.noneSearchable" data-test="tile-documents"

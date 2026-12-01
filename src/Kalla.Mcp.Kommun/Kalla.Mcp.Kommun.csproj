@@ -10,11 +10,13 @@
     <KallaServiceContainer>true</KallaServiceContainer>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ModelContextProtocol.AspNetCore" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- The tariff files are checked against their schema with the platform's validator (§8.5). -->
     <PackageReference Include="LateApexEarlySpeed.Json.Schema" />
   </ItemGroup>
   <ItemGroup>
+    <!-- /mcp, the JWT check and the tools/call guard (tools design §8.1, *Where the three live*). -->
+    <ProjectReference Include="..\Kalla.Mcp.Hosting\Kalla.Mcp.Hosting.csproj" />
+    <!-- The platform's telemetry, health, version and body limit, as Källa's other services. -->
     <ProjectReference Include="..\Kalla.ServiceDefaults\Kalla.ServiceDefaults.csproj" />
   </ItemGroup>
   <ItemGroup>

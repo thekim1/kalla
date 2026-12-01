@@ -31,6 +31,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<ApiKey> Keys => Set<ApiKey>();
     public DbSet<KeyLastUse> KeyLastUse => Set<KeyLastUse>();
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
+    public DbSet<AdminAssistantConversation> AdminAssistantConversations => Set<AdminAssistantConversation>();
     public DbSet<SetupSession> SetupSessions => Set<SetupSession>();
     public DbSet<SetupTest> SetupTests => Set<SetupTest>();
     public DbSet<Department> Departments => Set<Department>();
@@ -47,6 +48,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<EmbeddingProfile> EmbeddingProfiles => Set<EmbeddingProfile>();
     public DbSet<Collection> Collections => Set<Collection>();
     public DbSet<CollectionShare> CollectionShares => Set<CollectionShare>();
+    public DbSet<CollectionAudience> CollectionAudiences => Set<CollectionAudience>();
     public DbSet<Source> Sources => Set<Source>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();
     public DbSet<PipelineVersion> PipelineVersions => Set<PipelineVersion>();
@@ -249,6 +251,19 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
             e.ToTable("AdminSessions", ConfigSchema);
             e.HasKey(x => x.SessionId);
             e.Property(x => x.SessionId).HasMaxLength(64);
+            e.HasIndex(x => x.ExpiresAt);
+        });
+
+        // The admin assistant's conversations (admin design §18.7): no content, no outbox trigger (a turn bumps no config
+        // version); sign-out and the retention step delete them.
+        modelBuilder.Entity<AdminAssistantConversation>(e =>
+        {
+            e.ToTable("AdminAssistantConversations", ConfigSchema, t => t.HasCheckConstraint("CK_AdminAssistantConversations_Ceiling", "\"Ceiling\" IN ('Eu','OnPrem')"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.SessionId).HasMaxLength(64);
+            e.Property(x => x.Actor).HasMaxLength(200);
+            e.Property(x => x.Ceiling).HasMaxLength(10);
+            e.HasIndex(x => x.SessionId);
             e.HasIndex(x => x.ExpiresAt);
         });
 

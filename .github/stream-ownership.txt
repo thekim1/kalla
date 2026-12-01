@@ -5,6 +5,8 @@
 # directories. A path that matches no rule fails the check, so add a rule here first (main session). A PR from branch
 # a/* or b/* may touch only its own paths and shared paths (check: scripts/check-ownership.py, in verify.yml's guard
 # job "changes, ownership, doc-refs").
+# A generated file follows its sources (#1191): deploy/portainer/compose.portainer.yaml may change in a PR that also
+# changes one of its sources the stream owns (e.g. b's deploy/postgres/app-roles.sql); see scripts/check-ownership.py.
 # Work queues: plans/work/ (each stream owns its queue and results file). History: plans/archive/p0, p1, p1b.
 
 # Stream queues and results
@@ -81,6 +83,7 @@ tests/Kalla.Pipelines.Tests/**              a
 tests/Kalla.ContractTests/**                a
 tests/fixtures/**                             a
 benchmarks/**                                 a
+handbook/**                                   a
 docs/security-events.md                       b
 docs/accessibility-statement.md               b
 docs/**                                       a

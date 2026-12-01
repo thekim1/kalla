@@ -79,10 +79,10 @@ public sealed partial class KnowledgeService(
 
         var snapshot = snapshots.Current;
         var confirmed = snapshots.IsConfirmed;
-        var action = request.Purpose == RetrievalPurpose.Chat ? RagAction.Chat : RagAction.Search;
+        var action = ActionOf(request.Purpose);
         var (collections, effectiveLevel) = request.AssistantId is { } assistantId
             ? AssistantCollections(who, assistantId, request.CollectionIds, action, snapshot, confirmed)
-            : RequestedCollections(who, request.CollectionIds, snapshot, confirmed);
+            : RequestedCollections(who, request.CollectionIds, action, snapshot, confirmed);
         var allowedLevels = Levels.UpTo(Levels.Rank(effectiveLevel) <= Levels.Rank(who.Client.Ceiling) ? effectiveLevel : who.Client.Ceiling);
 
         // §4.2, chat §3.8 (Decisions "Topics per request"): a chat request's topics narrow the published links, never widen them; a
@@ -269,7 +269,7 @@ public sealed partial class KnowledgeService(
     private async Task<(DocumentRow, CollectionEntry)> VisibleAsync(RagPrincipal who, Guid documentId, CancellationToken ct)
     {
         var snapshot = snapshots.Current;
-        var visible = Searchable(who, snapshot, snapshots.IsConfirmed).ToList();
+        var visible = Searchable(who, RagAction.ReadDocument, snapshot, snapshots.IsConfirmed).ToList();
         var sources = visible.SelectMany(c => snapshot.SourcesByCollection.GetValueOrDefault(c.Id, [])).ToArray();
         if (sources.Length == 0 || await DocumentAsync(documentId, Levels.UpTo(who.Client.Ceiling), sources, ct) is not { Document.Visible: true } row)
         {
@@ -401,19 +401,34 @@ public sealed partial class KnowledgeService(
 
     private sealed record DocumentRow(HydratedDocument Document, string Level, string CanonicalIdentity, byte[]? ContentHash);
 
-    public Task<IReadOnlyList<CollectionInfo>> ListCollectionsAsync(RagPrincipal who, CancellationToken ct)
+    /// <summary>
+    /// The live collections <paramref name="who"/> may search (§3.3); <paramref name="purpose"/> <see cref="RetrievalPurpose.Mcp"/>
+    /// decides them as <see cref="RagAction.McpCall"/> (tools design §7.2), every other purpose as a search.
+    /// </summary>
+    public Task<IReadOnlyList<CollectionInfo>> ListCollectionsAsync(RagPrincipal who, CancellationToken ct, RetrievalPurpose purpose = RetrievalPurpose.Http)
     {
         ArgumentNullException.ThrowIfNull(who);
         var snapshot = snapshots.Current;
-        IReadOnlyList<CollectionInfo> list = [.. Searchable(who, snapshot, snapshots.IsConfirmed).OrderBy(c => c.Name, StringComparer.Ordinal)
+        IReadOnlyList<CollectionInfo> list = [.. Searchable(who, ActionOf(purpose), snapshot, snapshots.IsConfirmed).OrderBy(c => c.Name, StringComparer.Ordinal)
             .Select(c => new CollectionInfo(c.Id, c.Slug, c.Name, c.Classification, snapshot.DepartmentNames.GetValueOrDefault(c.DepartmentId), c.PublishedAt))];
         return Task.FromResult(list);
     }
 
     public void MarkCited(RetrievalResult result, IReadOnlyCollection<int> citedRanks) => counter.Cited(result, citedRanks);
 
+    /// <summary>
+    /// The policy action of a retrieval: chat's, <c>/mcp</c>'s (identity §4.3: <c>Mcp.Use</c>, <c>mcp-client</c> rows only),
+    /// else a knowledge search.
+    /// </summary>
+    private static RagAction ActionOf(RetrievalPurpose purpose) => purpose switch
+    {
+        RetrievalPurpose.Chat => RagAction.Chat,
+        RetrievalPurpose.Mcp => RagAction.McpCall,
+        _ => RagAction.Search,
+    };
+
     /// <summary>The live collections <paramref name="who"/> may search, silently (§3.3); an unconfirmed snapshot refuses.</summary>
-    private IEnumerable<CollectionEntry> Searchable(RagPrincipal who, PolicySnapshot snapshot, bool confirmed)
+    private IEnumerable<CollectionEntry> Searchable(RagPrincipal who, RagAction action, PolicySnapshot snapshot, bool confirmed)
     {
         if (!confirmed)
         {
@@ -421,7 +436,7 @@ public sealed partial class KnowledgeService(
         }
 
         var live = snapshot.Collections.Values.Where(c => c.IsLive).ToList();
-        var allowed = policy.Filter(who, live.Select(c => ResourceRef.Collection(c.Id)), RagAction.Search, snapshot, confirmed).Select(r => r.Id).ToHashSet();
+        var allowed = policy.Filter(who, live.Select(c => ResourceRef.Collection(c.Id)), action, snapshot, confirmed).Select(r => r.Id).ToHashSet();
         return live.Where(c => allowed.Contains(c.Id));
     }
 
@@ -499,22 +514,23 @@ public sealed partial class KnowledgeService(
     }
 
     /// <summary>§4.2 direct callers: each requested collection must be live and allowed (404 naming the first that is not); none = all searchable.</summary>
-    private (List<CollectionEntry>, string) RequestedCollections(RagPrincipal who, IReadOnlyList<Guid>? requested, PolicySnapshot snapshot, bool confirmed)
+    private (List<CollectionEntry>, string) RequestedCollections(RagPrincipal who, IReadOnlyList<Guid>? requested, RagAction action, PolicySnapshot snapshot,
+        bool confirmed)
     {
         List<CollectionEntry> collections;
         if (requested is not { Count: > 0 })
         {
-            collections = [.. Searchable(who, snapshot, confirmed).Take(MaxCollections)];
+            collections = [.. Searchable(who, action, snapshot, confirmed).Take(MaxCollections)];
         }
         else
         {
             collections = [];
             foreach (var id in requested)
             {
-                var decision = policy.Decide(who, ResourceRef.Collection(id), RagAction.Search, snapshot, confirmed);
+                var decision = policy.Decide(who, ResourceRef.Collection(id), action, snapshot, confirmed);
                 if (decision is { Allowed: false, HttpStatus: not 404 })
                 {
-                    throw Denied(decision, "collection", id, RagAction.Search);
+                    throw Denied(decision, "collection", id, action);
                 }
 
                 if (!decision.Allowed || !snapshot.Collections.TryGetValue(id, out var collection) || !collection.IsLive)
@@ -523,7 +539,7 @@ public sealed partial class KnowledgeService(
                     throw new RetrievalDeniedException(404, KnowledgeCodes.CollectionNotFound, id.ToString())
                     {
                         Reason = decision.Allowed ? "collection_not_live" : decision.Reason, Step = decision.Allowed ? null : decision.Step,
-                        ResourceType = "collection", ResourceId = id.ToString("D"), Action = nameof(RagAction.Search),
+                        ResourceType = "collection", ResourceId = id.ToString("D"), Action = action.ToString(),
                     };
                 }
 

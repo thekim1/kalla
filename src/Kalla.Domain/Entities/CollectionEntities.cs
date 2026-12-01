@@ -106,6 +106,12 @@ public sealed class PlatformSettings
     /// <summary>Chat defaults (<c>jsonb</c>, chat design §5, §9.4, §10.1).</summary>
     public string Chat { get; set; } = "{}";
 
+    /// <summary>
+    /// <c>Settings.AdminAssistant</c> (<c>jsonb</c>, admin design §18.6): <c>model</c>, <c>ceiling</c>, <c>gatewayKeyId</c>,
+    /// <c>limits</c>. Empty means the assistant is off.
+    /// </summary>
+    public string AdminAssistant { get; set; } = "{}";
+
     public DateTimeOffset UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
 
@@ -288,6 +294,34 @@ public static class CollectionSharingLevels
     public const string Municipality = "municipality";
 
     public static IReadOnlyList<string> All { get; } = [Department, Selected, Municipality];
+}
+
+/// <summary>The kinds of a <see cref="CollectionAudience"/> (data-model §2.1).</summary>
+public static class CollectionAudienceKinds
+{
+    public const string Client = "client";
+    public const string Department = "department";
+    public const string Group = "group";
+
+    public static IReadOnlyList<string> All { get; } = [Client, Department, Group];
+}
+
+/// <summary>
+/// Which token callers may search a collection over HTTP or MCP (<c>config."CollectionAudiences"</c>, P2; data-model
+/// §2.1, knowledge design §4.2): a client, a department or a group claim value. Chat reaches a collection through its
+/// assistant instead, and <c>internal</c> clients and download grants need no row.
+/// </summary>
+public sealed class CollectionAudience
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CollectionId { get; set; }
+    public string Kind { get; set; } = CollectionAudienceKinds.Client;
+
+    /// <summary>The client or department id; null for a group.</summary>
+    public Guid? SubjectId { get; set; }
+
+    /// <summary>The group claim value; set for a group only (identity design §2.2).</summary>
+    public string? GroupValue { get; set; }
 }
 
 /// <summary>

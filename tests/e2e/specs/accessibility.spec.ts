@@ -7,7 +7,7 @@ const themeStorageKey = 'ume-theme'
 /** Every page of src/admin-ui/src/router (and platform/routes.ts), plus the 404 page. Keep in sync with the router. */
 const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/feedback', '/audit', '/organisation',
   '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection',
-  '/plattform/settings/site-profiles', '/plattform/gateway-models', '/forbidden', '/no-such-page']
+  '/plattform/settings/site-profiles', '/plattform/settings/admin-assistant', '/plattform/gateway-models', '/forbidden', '/no-such-page']
 
 test.afterEach(async ({ page }) => { await page.close() })
 
@@ -108,6 +108,52 @@ test('the ⋯ menu passes axe open, as a menu on a desktop and as a sheet on a p
   }
 })
 
+test('the user menu and Your access pass axe in each theme at 1,440, 390 and 320 px, and the theme is in reach from 768 to 1,024 px (B-112)', async ({ page }) => {
+  await login(page, 'rag-department-admin')
+  const card = page.getByRole('button', { name: /account menu$/ })
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await ready(page, '/')
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      const label = `${theme} at ${width}px`
+      if (width === 1440) {
+        // The card at the bottom of the side menu opens the menu on its first item.
+        await card.click()
+        const menu = page.getByRole('menu', { name: 'Your account' })
+        await expect(menu).toBeVisible()
+        await expect(menu.getByRole('menuitemradio', { name: 'Light' })).toBeFocused()
+        await expect(menu.getByRole('menuitemradio', { checked: true })).toHaveAccessibleName(new RegExp(theme, 'i'))
+        await scan(page, `the user menu, ${label}`)
+        await menu.getByRole('menuitem', { name: 'Your access' }).click()
+      } else {
+        // On a phone the card is in the Menu sheet, and its menu is a sheet of its own with a Close button.
+        await page.getByRole('navigation', { name: 'Quick access' }).getByRole('button', { name: 'Menu' }).click()
+        await card.click()
+        const sheet = page.getByRole('dialog', { name: 'Your account' })
+        await expect(sheet).toBeVisible()
+        await expect(sheet.getByRole('button', { name: 'Close' })).toBeVisible()
+        await scan(page, `the user menu sheet, ${label}`)
+        await sheet.getByRole('button', { name: 'Your access' }).click()
+      }
+      const access = page.getByRole('dialog', { name: 'Your access' })
+      await expect(access).toBeVisible()
+      await scan(page, `Your access, ${label}`)
+      await page.keyboard.press('Escape')
+      await expect(access).toBeHidden()
+      await expect(card).toBeFocused()
+    }
+  }
+  // Between 768 and 1,024 px the side menu is icons only: the card still opens the menu, and a theme can be chosen there.
+  await page.setViewportSize({ width: 900, height: 900 })
+  await ready(page, '/')
+  await card.click()
+  await page.getByRole('menu', { name: 'Your account' }).getByRole('menuitemradio', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(card).toBeFocused()
+})
+
 test('the save bar passes axe, and a focused field is never hidden behind it (admin design §5.12, Saving)', async ({ page }) => {
   await login(page, 'rag-department-admin')
   const assistant = ((await getJson(page, '/api/assistants')).items ?? [])[0]
@@ -199,6 +245,65 @@ test('the filter rows pass axe with a filter set and the period picker open on a
   await scan(page, 'the filter row of /map with a chip set')
 })
 
+// The admin assistant (admin design §18.9, B-111). Its two routes come with B-109, which is not merged yet: until it is,
+// this test answers GET /api/admin-assistant/capabilities (on) and POST /api/admin-assistant/chat (one scripted answer
+// with a status, a tool read with a link, deltas with a table and a link, and done) itself with page.route. With B-109
+// in, drop the two routes and let the FakeGateway's scripted tool mode answer.
+const assistantAnswer = [
+  ['status', { step: 'admin-assistant-1', description: 'Checking assistants…', done: false }],
+  ['tool_read', { callId: 'call-1', tool: 'list_assistants', summary: 'Listed the assistants', links: [{ name: 'Support', route: '/assistants/00000000-0000-0000-0000-000000000001' }], routes: ['/assistants/00000000-0000-0000-0000-000000000001'] }],
+  ['delta', { text: 'Two need attention:\n\n| Assistant | Questions |\n|---|--:|\n' }],
+  ['delta', { text: '| Support | 12 |\n| Bygglov | 3 |\n\nOpen [Support](/assistants/00000000-0000-0000-0000-000000000001) to see why, not [Bygglov](/assistants/00000000-0000-0000-0000-00000000000f).' }],
+  ['done', { conversationId: '00000000-0000-0000-0000-0000000000c1', turnId: '00000000-0000-0000-0000-0000000000t1', outcome: 'answered', model: 'fors/chat-eu', residency: 'Eu', ceiling: 'Eu', inputTokens: 1200, outputTokens: 80, costUsd: 0.0021, costEstimated: true }],
+].map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
+
+test('the assistant panel passes axe open, docked at 1,600 px and as a drawer at 1,440, 390 and 320 px, in the three themes (admin design §18.9)', async ({ page }) => {
+  const csp = watchCsp(page)
+  await login(page, 'rag-department-admin')
+  await page.route('**/api/admin-assistant/capabilities', route => route.fulfill({ json: { enabled: true, model: 'fors/chat-eu', ceiling: 'Eu', tools: ['get_overview', 'list_assistants'] } }))
+  await page.route('**/api/admin-assistant/chat', route => route.fulfill({ status: 200, contentType: 'text/event-stream', body: assistantAnswer }))
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1600, 1440, 390, 320]) {
+      const docked = width >= 1536
+      await page.setViewportSize({ width, height: 900 })
+      await ready(page, '/assistants')
+      await page.getByRole('button', { name: 'Assistant', exact: true }).click()
+      const panel = docked ? page.getByRole('complementary', { name: 'Admin assistant' }) : page.getByRole('dialog', { name: 'Admin assistant' })
+      const input = panel.getByRole('textbox', { name: 'Ask the assistant' })
+      await expect(input).toBeFocused()
+      await scan(page, `the assistant panel, empty, ${theme} at ${width}px`)
+
+      await input.fill('What needs attention today?')
+      await input.press('Enter')
+      await expect(panel.getByRole('table')).toBeVisible()
+      await expect(panel.getByRole('link', { name: 'Support' })).toHaveAttribute('href', '/assistants/00000000-0000-0000-0000-000000000001')
+      // The link guard: a path no tool result gave is its label in text.
+      await expect(panel.getByRole('link', { name: 'Bygglov' })).toHaveCount(0)
+      await expect(panel.getByText(/fors\/chat-eu · EU · .* tokens/)).toBeVisible()
+      await panel.getByText('Checked 1 item').click()
+      await scan(page, `the assistant panel with an answer, ${theme} at ${width}px`)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+      expect.soft(overflow, `${theme} at ${width}px: no sideways scrolling with the panel open`).toBe(false)
+
+      // Scope is a disclosure: its line shows under the header, and Escape hides the line only.
+      const scope = panel.getByRole('button', { name: 'Scope' })
+      await scope.click()
+      await expect(scope).toHaveAttribute('aria-expanded', 'true')
+      await scan(page, `the assistant panel with the Scope line, ${theme} at ${width}px`)
+      await page.keyboard.press('Escape')
+      await expect(scope).toHaveAttribute('aria-expanded', 'false')
+      await expect(panel).toBeVisible()
+
+      // Escape closes the panel, docked or as a drawer, and focus is back on the top bar's button.
+      await page.keyboard.press('Escape')
+      await expect(panel).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Assistant', exact: true })).toBeFocused()
+    }
+  }
+  expect(csp, 'Content-Security-Policy violations').toEqual([])
+})
+
 test('all pages reflow at 320px and at 200 percent text size', async ({ page }) => {
   await login(page, 'rag-platform-admin')
   const pages = await allPages(page)
@@ -213,7 +318,7 @@ test('all pages reflow at 320px and at 200 percent text size', async ({ page }) 
   }
 })
 
-test('keyboard: landmarks, page heading focus after navigation, themes by arrow keys, skip link', async ({ page }) => {
+test('keyboard: landmarks, page heading focus after navigation, the user menu, skip link', async ({ page }) => {
   await login(page, 'rag-department-admin')
   await ready(page, '/')
   await expect(page.getByRole('main')).toHaveCount(1)
@@ -222,12 +327,32 @@ test('keyboard: landmarks, page heading focus after navigation, themes by arrow 
   await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Knowledge bases' }).click()
   await expect(page.locator('#page-title')).toBeFocused()
 
-  const group = page.getByRole('radiogroup', { name: 'Theme' })
-  await group.getByRole('radio', { checked: true }).focus()
+  // The user menu (B-112, as Fors #129): an APG menu button. Enter opens it on the first item, the arrows move, Enter
+  // chooses a theme and focus returns to the card; Esc closes it and returns focus too.
+  const card = page.getByRole('button', { name: /account menu$/ })
+  await expect(card).toHaveAttribute('aria-haspopup', 'menu')
+  await card.focus()
+  await page.keyboard.press('Enter')
+  const menu = page.getByRole('menu', { name: 'Your account' })
+  await expect(menu).toBeVisible()
+  await expect(card).toHaveAttribute('aria-expanded', 'true')
+  await expect(menu.getByRole('menuitemradio', { name: 'Light' })).toBeFocused()
   const before = await page.locator('html').getAttribute('data-theme')
-  await page.keyboard.press('ArrowRight')
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', before!)
-  await expect(group.getByRole('radio', { checked: true })).toBeFocused()
+  const next = before === 'dark' ? 'Lumen' : 'Dark'
+  await page.keyboard.press('ArrowDown')
+  if (next === 'Lumen') await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitemradio', { name: next })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toBeHidden()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', next.toLowerCase())
+  await expect(card).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitemradio', { name: next })).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('End')
+  await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(card).toBeFocused()
 
   await page.setViewportSize({ width: 390, height: 800 })
   await ready(page, '/')

@@ -60,6 +60,42 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_snapshot_holds_collection_audiences_and_the_clients_oauth_ids_for_mcp()
+    {
+        // B-95 (knowledge design §4.2, identity §8): /mcp finds its client by azp and decides collections by their audiences.
+        var seeded = await SeedAsync();
+        Guid mcpClient;
+        await using (var db = TestPostgres.Context(database.Connection(Admin)))
+        {
+            var client = new Client
+            {
+                Name = "VS Code " + Guid.NewGuid().ToString("N")[..6], Kind = ClientKinds.McpClient, OAuthClientId = "vscode-" + Guid.NewGuid().ToString("N"),
+                ClassificationCeiling = Classification.Public, UpdatedAt = DateTimeOffset.UtcNow,
+            };
+            db.Clients.Add(client);
+            await db.SaveChangesAsync(Ct);
+            mcpClient = client.Id;
+            db.CollectionAudiences.AddRange(
+                new CollectionAudience { CollectionId = seeded.CollectionId, Kind = CollectionAudienceKinds.Client, SubjectId = client.Id },
+                new CollectionAudience { CollectionId = seeded.CollectionId, Kind = CollectionAudienceKinds.Group, GroupValue = "bygg-handläggare" });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await using var dataSource = NpgsqlDataSource.Create(database.Connection(Api));
+        var snapshot = await Store(dataSource).LoadAsync(43, Ct);
+
+        snapshot.Clients[mcpClient].OAuthClientId.ShouldStartWith("vscode-");
+        snapshot.Clients[seeded.ClientId].OAuthClientId.ShouldBeNull();
+        snapshot.CollectionAudiences[seeded.CollectionId].ShouldBe(
+            [new AudienceEntry(CollectionAudienceKinds.Client, mcpClient, null), new AudienceEntry(CollectionAudienceKinds.Group, null, "bygg-handläggare")], ignoreOrder: true);
+        snapshot.CollectionAudiences.ShouldNotContainKey(seeded.UnpublishedCollectionId);
+        var who = new RagPrincipal(SubjectKind.EntraUser, "u", null, null, snapshot.Clients[mcpClient], CredentialKind.AccessToken, null,
+            new HashSet<string> { "Mcp.Use" }, MembershipFacts.None, snapshot.Version);
+        new AccessPolicy(AccessPolicy.DefaultKnowledgeClientKinds).Decide(who, ResourceRef.Collection(seeded.CollectionId), RagAction.McpCall, snapshot, true)
+            .Allowed.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task The_snapshot_carries_the_trusted_proxies_parsed()
     {
         await using var own = new RagDatabase(database); // its own: Settings is one row per database
@@ -163,6 +199,27 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
             Body().ShouldBe(body);
             version = next;
         }
+    }
+
+    [Fact]
+    public async Task A_direct_tool_link_reaches_the_snapshot_and_makes_the_assistant_use_tools()
+    {
+        // B-105 (data-model §2.1 AssistantVersions.Tools; tools design §5.1 layer 2): the view carries the published version's
+        // direct links, and the mode is derived from them with no skill linked.
+        var seeded = await SeedAsync();
+        var admin = database.Connection(Admin);
+        var toolId = Guid.CreateVersion7();
+        await Sql.ExecuteAsync(admin, $$"""
+            UPDATE config."AssistantVersions" SET "Tools" = '[{"toolId":"{{toolId}}"}]'
+                WHERE "Id" = (SELECT "PublishedVersionId" FROM config."Assistants" WHERE "Id" = '{{seeded.AssistantId}}');
+            """);
+        await using var dataSource = NpgsqlDataSource.Create(database.Connection(Api));
+        var store = Store(dataSource);
+        await store.ApplyAsync(new ConfigChange(-1, await ConfigVersionAsync(), FullReload: true, new HashSet<string>(), true), Ct);
+        var published = store.Current.Assistants[seeded.AssistantId].Published.ShouldNotBeNull();
+        published.ToolIds.ShouldBe([toolId]);
+        published.Skills.ShouldBeEmpty();
+        AssistantSkills.Mode(published, store.Current.ToolCatalog).ShouldBe(AssistantMode.Agent);
     }
 
     private Task<long> ConfigVersionAsync() => Sql.ScalarAsync<long>(database.Connection(Admin), """SELECT "Version" FROM config."ConfigVersion" WHERE "Id" = 1""");

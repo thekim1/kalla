@@ -27,40 +27,14 @@ public static class CollectionEndpoints
         ArgumentNullException.ThrowIfNull(api);
         var collections = api.MapGroup("/collections").WithTags("Collections");
 
-        collections.MapGet("", async ([AsParameters] PageQuery page, string? view, AdminContext admin, CancellationToken ct) =>
-            {
-                var departments = admin.Departments().Select(d => d.Id);
-                var query = (view ?? "mine") switch
-                {
-                    "mine" => Scoped(admin),
-                    "shared" => CollectionSharing.SharedWith(admin.Db, departments),
-                    "all" => CollectionSharing.Visible(admin),
-                    _ => throw AdminFaults.Field("view", AdminErrorCodes.InvalidValue),
-                };
-                if (!string.IsNullOrWhiteSpace(page.Q))
-                {
-                    var q = Like.Contains(page.Q.Trim());
-                    query = query.Where(c => EF.Functions.ILike(c.Name, q, Like.EscapeCharacter) || EF.Functions.ILike(c.Slug, q, Like.EscapeCharacter));
-                }
-
-                var total = await query.CountAsync(ct);
-                var items = await SummariesAsync(admin, query.OrderBy(c => c.Name).ThenBy(c => c.Id).Skip(page.Skip).Take(page.Take), ct);
-                return new PageDto<CollectionSummary>(items, total);
-            })
+        collections.MapGet("", ([AsParameters] PageQuery page, string? view, AdminContext admin, CancellationToken ct) => ListAsync(admin, page, view, ct))
             .RequireAuthorization(AdminPolicies.Read).WithName("ListCollections")
             .WithSummary("Collections of the caller's departments (view=mine), those shared with them (shared) or both (all)");
 
         collections.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                if (await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is { } collection)
-                {
-                    return Results.Ok(await DetailAsync(admin, collection, ct));
-                }
-
-                // A department it is shared with reads it as the shared summary (admin design §3.2, §5.5.2: read-only Overview and Topics).
-                var departments = admin.Departments().Select(d => d.Id);
-                var shared = await SummariesAsync(admin, CollectionSharing.SharedWith(admin.Db, departments).Where(c => c.Id == id), ct);
-                return shared.Count == 1 ? Results.Ok(shared[0]) : throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                var (detail, shared) = await ReadAsync(admin, id, ct);
+                return detail is not null ? Results.Ok(detail) : Results.Ok(shared);
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetCollection")
             .WithSummary("One collection with the assistants that link it; for a department it is shared with, the shared summary");
@@ -233,6 +207,50 @@ public static class CollectionEndpoints
             .RequireAuthorization(AdminPolicies.Edit).WithName("SetRetrievalSettings").WithSummary("Save retrieval settings (V16); starts an advisory evaluation run");
 
         return api;
+    }
+
+    /// <summary>
+    /// A page of the collections by name, <c>q</c> matching the name or the slug: the caller's departments' (<c>view=mine</c>,
+    /// the default), those shared with them (<c>shared</c>) or both (<c>all</c>). The query of <c>GET /api/collections</c> and of
+    /// the admin assistant's <c>list_collections</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<PageDto<CollectionSummary>> ListAsync(AdminContext admin, PageQuery page, string? view, CancellationToken ct)
+    {
+        var departments = admin.Departments().Select(d => d.Id);
+        var query = (view ?? "mine") switch
+        {
+            "mine" => Scoped(admin),
+            "shared" => CollectionSharing.SharedWith(admin.Db, departments),
+            "all" => CollectionSharing.Visible(admin),
+            _ => throw AdminFaults.Field("view", AdminErrorCodes.InvalidValue),
+        };
+        if (!string.IsNullOrWhiteSpace(page.Q))
+        {
+            var q = Like.Contains(page.Q.Trim());
+            query = query.Where(c => EF.Functions.ILike(c.Name, q, Like.EscapeCharacter) || EF.Functions.ILike(c.Slug, q, Like.EscapeCharacter));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await SummariesAsync(admin, query.OrderBy(c => c.Name).ThenBy(c => c.Id).Skip(page.Skip).Take(page.Take), ct);
+        return new PageDto<CollectionSummary>(items, total);
+    }
+
+    /// <summary>
+    /// One collection: the caller's own as its detail, one shared with the caller's departments as the shared summary only
+    /// (the other is null), else 404. The query of <c>GET /api/collections/{id}</c> and of the admin assistant's
+    /// <c>get_collection</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<(CollectionDto? Detail, CollectionSummary? Shared)> ReadAsync(AdminContext admin, Guid id, CancellationToken ct)
+    {
+        if (await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is { } collection)
+        {
+            return (await DetailAsync(admin, collection, ct), null);
+        }
+
+        // A department it is shared with reads it as the shared summary (admin design §3.2, §5.5.2: read-only Overview and Topics).
+        var departments = admin.Departments().Select(d => d.Id);
+        var shared = await SummariesAsync(admin, CollectionSharing.SharedWith(admin.Db, departments).Where(c => c.Id == id), ct);
+        return shared.Count == 1 ? (null, shared[0]) : throw AdminFaults.Of(AdminErrorCodes.NotFound);
     }
 
     /// <summary>The detail: the collection, its share list (when <c>selected</c>), its live document count and <c>usedBy</c>.</summary>

@@ -184,8 +184,22 @@ assistant in the admin UI that answers as the signed-in user, with twelve read t
 A-58. The registry and the tools (B-108, B-110) wait on nothing; the loop (B-109) waits on B-90 and B-92 for the
 parts both loops share (#1203). It needs no input to build on FakeGateway. To switch it on in
 a deployment a platform admin sets its model and its ceiling; before `Eu` is chosen the DPIA (G1) has to cover it
-(the user, with the data protection officer), and `OnPrem` waits on M2's hardware (to-verify #190, #191). Writes
-through the assistant (the proposal's phases 2 and 3) are not decided.
+(the user, with the data protection officer), and `OnPrem` waits on M2's hardware (to-verify #190, #191).
+
+**Wave 5: writes through the admin assistant** (user, 2026-12-02; Decisions "Admin assistant"). The model proposes a
+change on a card and the user's click runs it, as that user (admin §18.11 to §18.15). Five tools first: pause, resume
+and sync a source, cancel a run, save an assistant's draft. B-113 (the protocol), then B-114 (the tools) and B-115
+(the card) side by side, then A-59 (the switch, the audit page, the docs). Shipped off; before the switch is offered
+to anyone the main session runs the tools against a real model (M-23, to-verify #192), and in a real deployment it
+stays off until the user has asked the data protection officer.
+
+**Wave 6: the handbook** (user, 2026-12-02; Decisions "Handbook"). The documentation for the people who use the
+admin UI, written once and read three ways: Help pages in the admin, the website, and the admin assistant's
+thirteenth read tool `search_handbook` over a built-in knowledge base that each deployment ingests from its own
+release (admin §19). Handbook first: A-60 (layout, generator, checks), A-61 (page skeletons and the first area),
+A-62 (the other pages); then B-116 (the knowledge base and the sync), B-117 (the tool), B-118 (Help). The search is
+switched on in no release before every page file and the generated reference exist. M-24 (the evaluation set,
+to-verify #193) and M-25 (real models, #194) are the main session's.
 
 **The design answers of 2026-11-29** (user, twelve questions on #1135, each in the design it names): `kalla-tools`
 signs in to Keycloak with a client secret and `/mcp` is built on Keycloak now (tools §4.6, §8.1; identity §8, §11);

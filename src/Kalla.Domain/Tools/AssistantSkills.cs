@@ -16,10 +16,10 @@ public sealed record IncludedSkill(Guid SkillId, Guid VersionId, string Name, st
 /// <summary>How an assistant answers (tools design §1 row 21, §11.1): the RAG path or the agent loop.</summary>
 public enum AssistantMode
 {
-    /// <summary>No skill, skills without tools, or every tool excluded: chat §4.1's RAG path, skills included statically.</summary>
+    /// <summary>No direct tool and no skill, skills without tools, or every tool excluded: chat §4.1's RAG path, skills included statically.</summary>
     Rag,
 
-    /// <summary>A linked skill's served version links a tool the link does not exclude: the agent loop (tools §6, B-94).</summary>
+    /// <summary>A tool linked directly, or a linked skill's served version links a tool the link does not exclude: the agent loop (tools §6, B-94).</summary>
     Agent,
 }
 
@@ -46,14 +46,15 @@ public static class AssistantSkills
     }
 
     /// <summary>
-    /// Whether the assistant uses tools (data-model §2.1, admin design §4.5 <c>usesTools</c>): a linked skill's served version
-    /// links a tool the link does not exclude. Decided on the links alone, not on the tools' state, so a tool server going
-    /// down never switches an assistant between the RAG path and the agent loop.
+    /// Whether the assistant uses tools (data-model §2.1 <i>Mode</i>, admin design §4.5 <c>usesTools</c>): its version links a
+    /// tool directly (<c>AssistantVersions.Tools</c>), or a linked skill's served version links a tool the link does not
+    /// exclude. Decided on the links alone, not on the tools' state, so a tool server going down never switches an assistant
+    /// between the RAG path and the agent loop.
     /// </summary>
     public static bool UsesTools(PublishedVersionEntry? published, ToolCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        return Resolve(published, catalog).Any(l => l.Version.ToolIds.Any(t => !l.Link.ExcludedToolIds.Contains(t)));
+        return published?.ToolIds.Count > 0 || Resolve(published, catalog).Any(l => l.Version.ToolIds.Any(t => !l.Link.ExcludedToolIds.Contains(t)));
     }
 
     /// <summary>The mode of tools design §11.1: <see cref="AssistantMode.Agent"/> exactly when <see cref="UsesTools"/>.</summary>

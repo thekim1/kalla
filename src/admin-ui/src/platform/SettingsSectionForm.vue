@@ -7,6 +7,7 @@ import InlineError from '@/components/ui/InlineError.vue'
 import { useUiStore } from '@/stores/ui'
 import { COMMON, PLATFORM, SETTINGS_PAGE } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
+import AdminAssistantSettingsForm from './AdminAssistantSettingsForm.vue'
 import CrawlSettingsForm from './CrawlSettingsForm.vue'
 import GenericForm from './GenericForm.vue'
 import PiiSettingsForm from './PiiSettingsForm.vue'
@@ -16,7 +17,7 @@ import { needsModels, SETTINGS_MODEL_FIELDS, withSwitchCounts, type SettingsSect
 
 // One section of the platform settings on the Settings page (admin design §5.10, §4.8): its fields from the request schema of
 // `PUT /api/settings/{section}` (§5.8), the model fields as pickers over the gateway mirror at the platform ceiling (#466),
-// the crawl section's host politeness and the personal-data flag rules as tables. A save is that section alone, with the version read; Cancel goes
+// the crawl section's host politeness and the personal-data flag rules as tables, the admin assistant's section as a form of its own. A save is that section alone, with the version read; Cancel goes
 // back to the saved values.
 const props = defineProps<{ section: SettingsSectionName; label: string }>()
 /** Whether the section has unsaved changes (the save bar's count), for the page's leave guard. */
@@ -79,6 +80,9 @@ watch(() => props.section, load, { immediate: true })
       />
       <PiiSettingsForm
         v-else-if="section === 'pii'" :key="formKey" :initial="loaded.initial" :url="url()" @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)"
+      />
+      <AdminAssistantSettingsForm
+        v-else-if="section === 'admin-assistant'" :key="formKey" :initial="loaded.initial" @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)"
       />
       <GenericForm
         v-else :key="formKey" :form-id="`settings-${section}`" :fields="loaded.fields" :initial="loaded.initial" method="put" :url="url()"

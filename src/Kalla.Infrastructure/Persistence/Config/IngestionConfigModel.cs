@@ -54,6 +54,7 @@ internal static class IngestionConfigModel
             e.Property(x => x.EvaluationJudgeModel).HasMaxLength(200);
             e.Property(x => x.Retrieval).HasColumnType("jsonb");
             e.Property(x => x.Chat).HasColumnType("jsonb");
+            e.Property(x => x.AdminAssistant).HasColumnType("jsonb");
             ChangeStamps(e);
         });
 
@@ -130,6 +131,22 @@ internal static class IngestionConfigModel
             e.Property(x => x.SharedBy).HasMaxLength(200);
             e.HasOne<Collection>().WithMany().HasForeignKey(x => x.CollectionId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // P2 (data-model §2.1, knowledge design §4.2): which token callers may search a collection over HTTP or MCP, shaped
+        // as AssistantAudiences; the unique index on (collection, kind, subject or group value) is in the migration.
+        modelBuilder.Entity<CollectionAudience>(e =>
+        {
+            e.ToTable("CollectionAudiences", ConfigSchema, t =>
+            {
+                ValuesCheck(t, "CollectionAudiences", "Kind", CollectionAudienceKinds.All);
+                t.HasCheckConstraint("CK_CollectionAudiences_Subject",
+                    "(\"SubjectId\" IS NULL) <> (\"GroupValue\" IS NULL) AND (\"Kind\" = 'group') = (\"GroupValue\" IS NOT NULL)");
+            });
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.GroupValue).HasMaxLength(256);
+            e.HasOne<Collection>().WithMany().HasForeignKey(x => x.CollectionId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Source>(e =>

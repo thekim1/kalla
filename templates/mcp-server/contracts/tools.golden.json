@@ -18,7 +18,8 @@
         },
         "required": [
           "place"
-        ]
+        ],
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",

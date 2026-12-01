@@ -271,7 +271,7 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream a's paths. **Picked by the user on
 2026-12-01** as the wave after wave 3's tool items (the roadmap's *P2 Broaden*); both wait on stream b's items.
 
-### [ ] A-57 The Settings page's *Admin assistant* section (admin §18.9, §5.10)
+### [x] A-57 The Settings page's *Admin assistant* section (admin §18.9, §5.10)
 - **Do:** a section *Admin assistant* in the *Platform* group of the Settings page, on `GET/PUT
   /api/settings/admin-assistant`: the model (models with tool support that the key may use), the ceiling as two radio
   buttons with neither chosen at first, the gateway key (optional), the three limits as short number fields with
@@ -287,7 +287,7 @@ Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream
 - **Read:** admin §4.6 (V30, V32), §5.10, §5.12, §18.6, §18.9; Decisions "Admin assistant", "Model pickers show what
   the key may use", "Admin UI in English".
 
-### [ ] A-58 The admin assistant in the docs
+### [x] A-58 The admin assistant in the docs
 - **Do:** `docs/`: what the assistant is and is not (reads as the signed-in user, changes nothing, keeps no
   transcript); switching it on (the model, the ceiling and what each choice sends where, the DPIA condition, the
   optional assigned key and its budget in Fors); what a tightened chat is and why it can be refused before on-prem
@@ -298,6 +298,70 @@ Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream
   gives 0 misses.
 - **Waits on:** B-111, A-57.
 - **Read:** admin §18; Decisions "Admin assistant"; to-verify #190, #191.
+
+## P2 wave 5: writes through the admin assistant, the switch, the audit page and the docs (user, 2026-12-02)
+
+Stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11 to §18.15). **Adopted by the user
+on 2026-12-02.**
+
+### [ ] A-59 The *Writes* switch, the audit log's origin and the docs (admin §18.13, §18.14)
+- **Do:** the *Writes* switch in the Settings page's *Admin assistant* section, with its sentence, shown only while
+  the assistant is on; the Audit log page's origin filter and the origin beside the actor; `docs/`: what the
+  assistant may propose and what it never does, that nothing runs without the confirmation and that it runs as the
+  person who confirms, where the origin shows, the new metric and the 6006 case in the runbook, the sentence for the
+  data protection assessment in `production-setup.md`. No upgrade step: the switch is off by default and adds no
+  deployment value. The texts are in `labels.ts` and `messages.ts`, and the Audit log page is under
+  `src/admin-ui/src/views/`, both stream b's: this item goes on a `main-session/` branch.
+- **Paths:** `src/admin-ui/src/platform/**`, `docs/**`; `src/admin-ui/src/utils/labels.ts`, `messages.ts` and the
+  Audit log view (b's, see *Do*).
+- **Done when:** Vitest for the switch (absent while the assistant is off, off by default) and the origin filter; the
+  accessibility spec over both; shown in a browser on the FakeGateway stack: with the switch off the panel proposes
+  nothing, with it on a confirmed change shows in the Audit log with its origin; `python3 -I
+  scripts/check-doc-refs.py` gives 0 misses.
+- **Waits on:** B-113 (the setting and the column).
+- **Read:** admin §5.10, §9.1, §18.11, §18.13, §18.14; Decisions "Admin assistant".
+
+## P2 wave 6: the handbook (user, 2026-12-02; Decisions "Handbook")
+
+The handbook comes before the tool that searches it (admin §19; the record of why is
+`plans/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`). Stream b builds the knowledge base, the
+tool and Help (B-116 to B-118). A page is written against the running page in a browser, not from the code alone;
+the main session reads every file that way before it merges.
+
+### [ ] A-60 The handbook's layout, generator and checks (admin §19.2)
+- **Do:** `handbook/` with `README.md` (the rules of admin §19.2, for writers), the front matter, `manifest.json`;
+  `scripts/handbook/generate.py` with the generated reference files (error codes and messages, the V-rules, *Needs
+  attention* kinds, settings, roles × policies, run states and failure reasons, deny codes, security events,
+  metrics, the glossary from `labels.ts`) and `--check`; `scripts/handbook/check.py` (routes and page files, marked
+  labels, links, section length, headings, the manifest) in `verify.yml`'s guard job; the admin image carries
+  `handbook/`; `site/content.mjs` publishes it; the pull request template's *Handbook:* line (root `*.md` and
+  `.github/` are the main session's: ask in the pull request).
+- **Paths:** `handbook/**`, `scripts/handbook/**`, `site/**`, `.github/workflows/verify.yml`, the admin image's
+  Dockerfile.
+- **Done when:** `generate.py --check` and `check.py` pass in the guard job and fail on a stale reference file, a
+  marked label that is not in `labels.ts` and a broken link (shown by breaking each once); the reference files read
+  right against the code tables they come from; the site's build shows the handbook.
+- **Waits on:** nothing.
+- **Read:** admin §19.2; Decisions "Handbook", "Admin UI in English".
+
+### [ ] A-61 Page skeletons, and the assistants area written (admin §19.2)
+- **Do:** `generate.py` writes a skeleton per router route and tab (front matter, the fixed sections, one `###` per
+  form field and action found in the view's labels, each marked `TODO`); the assistants area (the list, the page's
+  five tabs, the test panel) written as the pattern for the rest.
+- **Paths:** `handbook/**`, `scripts/handbook/**`.
+- **Done when:** every route has a page file and `check.py`'s route check is on; the assistants pages have no `TODO`
+  and were read against the running pages (say which stack); the release check fails on a `TODO` in a page file.
+- **Waits on:** A-60.
+- **Read:** admin §19.2, §5 (the pages), §10.1.
+
+### [ ] A-62 The other areas' pages (admin §19.2)
+- **Do:** the page files of knowledge bases and sources, runs, costs and feedback, organisation and apps, and the
+  platform pages, one pull request per area, each written against the running pages.
+- **Paths:** `handbook/**`.
+- **Done when:** no page file holds a `TODO`; `check.py` passes; each area's pull request says which stack its
+  pages were read against.
+- **Waits on:** A-61.
+- **Read:** admin §19.2 and the area's sections of admin §5.
 
 ## Held (user, 2026-11-29; #1135): not in a wave, don't take
 

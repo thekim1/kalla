@@ -31,53 +31,65 @@ public static class GapEndpoints
 
         api.MapGet("/assistants/{id:guid}/gaps", async (Guid id, DateOnly? from, DateOnly? to, string? format, AdminContext admin, CancellationToken ct) =>
             {
-                var period = CostPeriod.Of(from, to, null, CostEndpoints.Today(admin));
-                var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
-                var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
-                var turns = await admin.Db.AssistantDailyTotals.AsNoTracking()
-                    .Where(t => t.AssistantId == id && t.Day >= period.From && t.Day <= period.To && departments.Contains(t.DepartmentId))
-                    .SumAsync(t => (long)t.Messages, ct);
-                var counts = await admin.Db.AssistantDailyGaps.AsNoTracking()
-                    .Where(g => g.AssistantId == id && g.Day >= period.From && g.Day <= period.To && departments.Contains(g.DepartmentId))
-                    .GroupBy(g => new { g.CollectionId, g.DocumentId })
-                    .Select(g => new
-                    {
-                        g.Key.CollectionId,
-                        g.Key.DocumentId,
-                        NotFound = g.Sum(x => x.Outcome == MessageOutcomes.NotFound ? (long)x.Turns : 0L),
-                        AnsweredGeneral = g.Sum(x => x.Outcome == MessageOutcomes.AnsweredGeneral ? (long)x.Turns : 0L),
-                    })
-                    .ToListAsync(ct);
-                var top = counts.OrderByDescending(c => c.NotFound + c.AnsweredGeneral).ThenByDescending(c => c.NotFound)
-                    .ThenBy(c => c.CollectionId).ThenBy(c => c.DocumentId).Take(MaxDocuments).ToList();
-
-                Guid[] collectionIds = [.. top.Select(c => c.CollectionId).Where(c => c != Guid.Empty).Distinct()];
-                Guid[] documentIds = [.. top.Select(c => c.DocumentId).Where(d => d != Guid.Empty).Distinct()];
-                var collections = await admin.Db.Collections.AsNoTracking().Where(c => collectionIds.Contains(c.Id) && c.DeletedAt == null)
-                    .Select(c => new { c.Id, c.Name }).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
-                var titles = await admin.Db.Documents.AsNoTracking().Where(d => documentIds.Contains(d.Id) && d.DeletedAt == null)
-                    .Select(d => new { d.Id, Title = d.Title ?? d.DisplayName ?? d.Url ?? "" }).ToDictionaryAsync(d => d.Id, d => d.Title, ct);
-                // The document opens in its knowledge base for those whose departments own it (§8.7).
-                var openable = (await CollectionEndpoints.Scoped(admin).AsNoTracking().Where(c => collectionIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct)).ToHashSet();
-                // Named while the assistant's department may link it today (its own, or shared with it) or the caller owns it.
-                var shown = await CollectionSharing.LinkableAsync(admin.Db, assistant.DepartmentId, collectionIds, ct);
-                shown.UnionWith(openable);
-
-                List<ContentGapRow> rows = [.. top.Select(c => ContentGapRow.Of(c.CollectionId, c.DocumentId, collections.GetValueOrDefault(c.CollectionId),
-                    titles.GetValueOrDefault(c.DocumentId), shown.Contains(c.CollectionId), openable.Contains(c.CollectionId), c.NotFound, c.AnsweredGeneral))];
+                var (_, report) = await ReportAsync(admin, id, from, to, ct);
                 if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
                 {
-                    var csv = Csv.Of(CsvHeaders, rows.Select(CsvRow), ';');
+                    var csv = Csv.Of(CsvHeaders, report.Documents.Select(CsvRow), ';');
                     return Results.File([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv)], "text/csv; charset=utf-8",
-                        $"content-gaps-{period.From:yyyy-MM-dd}-{period.To:yyyy-MM-dd}.csv");
+                        $"content-gaps-{report.From:yyyy-MM-dd}-{report.To:yyyy-MM-dd}.csv");
                 }
 
-                return Results.Ok(new ContentGapReport(period.From, period.To, turns, counts.Sum(c => c.NotFound), counts.Sum(c => c.AnsweredGeneral), rows));
+                return Results.Ok(report);
             })
             .RequireAuthorization(AdminPolicies.Read).WithTags("Content gaps").WithName("GetAssistantGaps")
             .WithSummary("An assistant's not-found and general-knowledge turns of a period per nearest document, most first (format=csv: one row each)");
 
         return api;
+    }
+
+    /// <summary>
+    /// The assistant <paramref name="id"/> of the caller's departments (404 otherwise) and its report for the period
+    /// (<see cref="CostPeriod.Of"/>: the last 30 days by default, 400 for <paramref name="from"/> after <paramref name="to"/> or a
+    /// period that is too long). The query of <c>GET /api/assistants/{id}/gaps</c> and of the admin assistant's
+    /// <c>get_content_gaps</c> (admin design §18.3).
+    /// </summary>
+    internal static async Task<(Assistant Assistant, ContentGapReport Report)> ReportAsync(AdminContext admin, Guid id, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        var period = CostPeriod.Of(from, to, null, CostEndpoints.Today(admin));
+        var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+        var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
+        var turns = await admin.Db.AssistantDailyTotals.AsNoTracking()
+            .Where(t => t.AssistantId == id && t.Day >= period.From && t.Day <= period.To && departments.Contains(t.DepartmentId))
+            .SumAsync(t => (long)t.Messages, ct);
+        var counts = await admin.Db.AssistantDailyGaps.AsNoTracking()
+            .Where(g => g.AssistantId == id && g.Day >= period.From && g.Day <= period.To && departments.Contains(g.DepartmentId))
+            .GroupBy(g => new { g.CollectionId, g.DocumentId })
+            .Select(g => new
+            {
+                g.Key.CollectionId,
+                g.Key.DocumentId,
+                NotFound = g.Sum(x => x.Outcome == MessageOutcomes.NotFound ? (long)x.Turns : 0L),
+                AnsweredGeneral = g.Sum(x => x.Outcome == MessageOutcomes.AnsweredGeneral ? (long)x.Turns : 0L),
+            })
+            .ToListAsync(ct);
+        var top = counts.OrderByDescending(c => c.NotFound + c.AnsweredGeneral).ThenByDescending(c => c.NotFound)
+            .ThenBy(c => c.CollectionId).ThenBy(c => c.DocumentId).Take(MaxDocuments).ToList();
+
+        Guid[] collectionIds = [.. top.Select(c => c.CollectionId).Where(c => c != Guid.Empty).Distinct()];
+        Guid[] documentIds = [.. top.Select(c => c.DocumentId).Where(d => d != Guid.Empty).Distinct()];
+        var collections = await admin.Db.Collections.AsNoTracking().Where(c => collectionIds.Contains(c.Id) && c.DeletedAt == null)
+            .Select(c => new { c.Id, c.Name }).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var titles = await admin.Db.Documents.AsNoTracking().Where(d => documentIds.Contains(d.Id) && d.DeletedAt == null)
+            .Select(d => new { d.Id, Title = d.Title ?? d.DisplayName ?? d.Url ?? "" }).ToDictionaryAsync(d => d.Id, d => d.Title, ct);
+        // The document opens in its knowledge base for those whose departments own it (§8.7).
+        var openable = (await CollectionEndpoints.Scoped(admin).AsNoTracking().Where(c => collectionIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+        // Named while the assistant's department may link it today (its own, or shared with it) or the caller owns it.
+        var shown = await CollectionSharing.LinkableAsync(admin.Db, assistant.DepartmentId, collectionIds, ct);
+        shown.UnionWith(openable);
+
+        List<ContentGapRow> rows = [.. top.Select(c => ContentGapRow.Of(c.CollectionId, c.DocumentId, collections.GetValueOrDefault(c.CollectionId),
+            titles.GetValueOrDefault(c.DocumentId), shown.Contains(c.CollectionId), openable.Contains(c.CollectionId), c.NotFound, c.AnsweredGeneral))];
+        return (assistant, new ContentGapReport(period.From, period.To, turns, counts.Sum(c => c.NotFound), counts.Sum(c => c.AnsweredGeneral), rows));
     }
 
     /// <summary>

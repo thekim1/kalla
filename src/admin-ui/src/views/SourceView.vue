@@ -29,6 +29,7 @@ import { formatDateTime, formatNumber } from '@/utils/format'
 import { DELETE, LEVEL_LABEL, MENU, PAGE, PII_ACTIONS, RUN_STATE_LABEL, SOURCE, SOURCE_EDIT, SOURCE_PAGE, SOURCE_TYPE_LABEL } from '@/utils/labels'
 import { useKeysetList } from '@/composables/useKeysetList'
 import { usePoll } from '@/composables/usePoll'
+import { usePageObjectName } from '@/composables/useAssistantContext'
 import { runProgressText, runStateTone } from '@/utils/runs'
 import { problemMessage } from '@/utils/problem'
 import { isApiError } from '@/api/client'
@@ -41,6 +42,7 @@ const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
 const ui = useUiStore()
 const source = useLoadable<Source | null>(null)
+usePageObjectName('source', () => props.id, () => source.data.value?.name)
 const runs = useKeysetList((after?: string) => api.sources.runs(props.id, after))
 const pii = ref<PiiReport | null>(null)
 const syncing = ref(false)
