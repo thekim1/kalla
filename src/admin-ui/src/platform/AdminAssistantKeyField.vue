@@ -9,7 +9,7 @@ import { ADMIN_ASSISTANT_SETTINGS as L, COMMON, GATEWAY_KEY } from '@/utils/labe
 
 // The admin assistant's gateway key (admin design §18.6), as the key picker (`GatewayKeyPicker`) shows a department's keys:
 // the assistant belongs to no department, so the picker lists the assigned keys of every department, each with its
-// department's name. Empty: the calls run as kalla-admin's own key. A key that cannot be chosen is listed, not selectable,
+// department's name, from one call. Empty: the calls run as kalla-admin's own key. A key that cannot be chosen is listed, not selectable,
 // with its reason; the chosen key's settings are shown read-only. V39's other checks (residency, models) run on save.
 const props = defineProps<{ id: string; modelValue: string; error?: string | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
@@ -21,10 +21,9 @@ const failed = ref(false)
 
 onMounted(async () => {
   try {
-    const departments = await api.organisation.departmentNames()
-    const lists = await Promise.all(departments.map(async (d) => ({ department: d.name, list: await api.gateway.keys(d.id) })))
-    adminUrl.value = lists.find((l) => l.list.adminUrl)?.list.adminUrl ?? null
-    keys.value = lists.flatMap((l) => l.list.keys.map((key) => ({ key, department: l.department })))
+    const list = await api.gateway.allKeys()
+    adminUrl.value = list.adminUrl
+    keys.value = list.departments.flatMap((d) => d.keys.map((key) => ({ key, department: d.name })))
   } catch {
     failed.value = true
   }

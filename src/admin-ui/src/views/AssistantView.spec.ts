@@ -100,6 +100,24 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     expect(await header(['rag-viewer'], { publishedVersion: 2 })).toEqual({ primary: [], compare: true, items: [] })
   })
 
+  it('names a linked knowledge base only once the list has come, with a busy line before it (never its id)', async () => {
+    signedInAs('rag-editor')
+    mocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, collectionLinks: [{ collectionId: 'c1', tags: [] }] })
+    let answer!: (p: { total: number; items: ReturnType<typeof collectionSummary>[] }) => void
+    vi.spyOn(api.collections, 'list').mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const wrapper = mount(AssistantView, { props: { id: 'a1' } })
+    await flushPromises()
+    const knowledge = () => wrapper.get('[data-test=knowledge]').text()
+    expect(wrapper.find('[data-test=knowledge-loading]').exists()).toBe(true)
+    expect(knowledge()).not.toContain('c1')
+    answer({ total: 1, items: [collectionSummary()] })
+    await flushPromises()
+    expect(wrapper.find('[data-test=knowledge-loading]').exists()).toBe(false)
+    expect(knowledge()).toContain('Bygglov')
+    wrapper.unmount()
+  })
+
   it('saves the draft with model, instructions and a knowledge base picked with a topic, and shows the V-rule warnings in plain words', async () => {
     signedInAs('rag-editor')
     mocks()
@@ -613,9 +631,9 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 3 })
     const versions = vi.spyOn(api.assistants, 'versions').mockResolvedValue([
-      { number: 4, state: 'draft', createdAt: '2026-11-01T12:00:00Z', createdBy: 'anna', publishedAt: null, publishedBy: null, restoredFrom: null },
-      { number: 3, state: 'published', createdAt: '2026-11-01T11:00:00Z', createdBy: 'anna', publishedAt: '2026-11-01T11:00:00Z', publishedBy: 'anna', restoredFrom: 1 },
-      { number: 2, state: 'superseded', createdAt: '2026-10-30T09:00:00Z', createdBy: 'bo', publishedAt: '2026-10-30T09:00:00Z', publishedBy: 'bo', restoredFrom: null },
+      { number: 4, state: 'draft', createdAt: '2026-11-01T12:00:00Z', createdBy: 'anna', createdByName: null, publishedAt: null, publishedBy: null, publishedByName: null, restoredFrom: null },
+      { number: 3, state: 'published', createdAt: '2026-11-01T11:00:00Z', createdBy: 'anna', createdByName: 'Anna Andersson', publishedAt: '2026-11-01T11:00:00Z', publishedBy: 'anna', publishedByName: 'Anna Andersson', restoredFrom: 1 },
+      { number: 2, state: 'superseded', createdAt: '2026-10-30T09:00:00Z', createdBy: 'bo', createdByName: null, publishedAt: '2026-10-30T09:00:00Z', publishedBy: 'bo', publishedByName: null, restoredFrom: null },
     ])
     const restore = vi.spyOn(api.assistants, 'restore').mockResolvedValue({ ...assistant, publishedVersion: 5, version: 'a9' })
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
@@ -626,6 +644,9 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     const table = wrapper.get('[data-test=versions]').text()
     expect(table).toContain('restored from version 1')
     expect(table).toContain('Earlier')
+    // Who published, in words when the audit log has a name, else the actor.
+    expect(table).toContain('Anna Andersson')
+    expect(table).toContain('bo')
     expect(wrapper.find('[data-test=version-menu-3]').exists()).toBe(false) // the live version
     expect(wrapper.find('[data-test=version-menu-4]').exists()).toBe(false) // the draft is published, not restored
 
@@ -647,8 +668,8 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 3 })
     vi.spyOn(api.assistants, 'versions').mockResolvedValue([
-      { number: 4, state: 'draft', createdAt: '2026-11-01T12:00:00Z', createdBy: 'anna', publishedAt: null, publishedBy: null, restoredFrom: null },
-      { number: 3, state: 'published', createdAt: '2026-11-01T11:00:00Z', createdBy: 'anna', publishedAt: '2026-11-01T11:00:00Z', publishedBy: 'anna', restoredFrom: null },
+      { number: 4, state: 'draft', createdAt: '2026-11-01T12:00:00Z', createdBy: 'anna', createdByName: null, publishedAt: null, publishedBy: null, publishedByName: null, restoredFrom: null },
+      { number: 3, state: 'published', createdAt: '2026-11-01T11:00:00Z', createdBy: 'anna', createdByName: null, publishedAt: '2026-11-01T11:00:00Z', publishedBy: 'anna', publishedByName: null, restoredFrom: null },
     ])
     const diff = vi.spyOn(api.assistants, 'diff').mockResolvedValue(versionDiff)
     const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })

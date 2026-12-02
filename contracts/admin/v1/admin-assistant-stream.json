@@ -14,6 +14,15 @@
       "links",
       "routes"
     ],
+    "confirmation_required": [
+      "actionId",
+      "tool",
+      "title",
+      "target",
+      "changes",
+      "warnings",
+      "expiresAt"
+    ],
     "delta": [
       "text"
     ],
@@ -34,9 +43,21 @@
       "message"
     ]
   },
+  "card": {
+    "target": [
+      "name",
+      "route"
+    ],
+    "change": [
+      "label",
+      "before",
+      "after"
+    ]
+  },
   "outcomes": [
     "answered",
-    "limited"
+    "limited",
+    "proposed"
   ],
   "errorCodes": [
     {

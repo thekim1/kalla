@@ -57,6 +57,58 @@ public sealed class AdminAssistantConversation
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>
+    /// The one-turn lock (admin design §18.11): set when a turn starts, cleared at its end, stale after the turn's hard limit, so
+    /// every kalla-admin instance on the database holds it together. Null: no turn runs.
+    /// </summary>
+    public DateTimeOffset? TurnStartedAt { get; set; }
+}
+
+/// <summary>
+/// A change the admin assistant proposed and the user has not yet confirmed (data-model §2.1 <c>PendingAdminActions</c>, admin
+/// design §18.11): what the confirmation route runs, bound to the conversation's session and subject, for five minutes, once.
+/// No message: <see cref="Arguments"/> are the validated configuration values a page would take, <see cref="Preview"/> what the
+/// card showed. Removed with its conversation, and by the retention step once consumed and older than a day.
+/// </summary>
+public sealed class PendingAdminAction
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid ConversationId { get; set; }
+    public required string SessionId { get; set; }
+    public required string Actor { get; set; }
+
+    /// <summary>The write tool's registered name.</summary>
+    public required string Tool { get; set; }
+
+    /// <summary>The arguments as validated and previewed (<c>jsonb</c>).</summary>
+    public required string Arguments { get; set; }
+
+    public required string TargetType { get; set; }
+    public Guid TargetId { get; set; }
+
+    /// <summary>The target's concurrency token at the preview; the write expects it.</summary>
+    public required string ExpectedVersion { get; set; }
+
+    /// <summary>What the card showed (<c>jsonb</c>): fixed texts and stored values, never model output.</summary>
+    public required string Preview { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? ConsumedAt { get; set; }
+
+    /// <summary>One of <see cref="PendingAdminActionDecisions"/>; null while unconsumed, or after an apply that did not go through.</summary>
+    public string? Decision { get; set; }
+}
+
+/// <summary><c>PendingAdminActions.Decision</c>'s values (data-model §2.1).</summary>
+public static class PendingAdminActionDecisions
+{
+    public const string Apply = "apply";
+    public const string Reject = "reject";
+    public const string Replaced = "replaced";
+
+    public static IReadOnlyList<string> All { get; } = [Apply, Reject, Replaced];
 }
 
 /// <summary>

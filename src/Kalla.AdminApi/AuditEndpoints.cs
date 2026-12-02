@@ -7,7 +7,8 @@ namespace Kalla.AdminApi;
 
 /// <summary>
 /// Granskningslogg (admin design §9.1, P1b item 9): the audit log by keyset, newest first, with the filters period, actor,
-/// action, entity type, entity id, department and service; an entry's detail with the stored before/after snapshot as text.
+/// action, entity type, entity id, department, service and origin (§18.14: <see cref="AuditOriginFilter.Pages"/> for the
+/// entries without one, or an <see cref="AuditOrigins"/> value); an entry's detail with the stored before/after snapshot as text.
 /// Platform admins see every entry, department admins their departments' entries (<c>AuditLog.DepartmentId</c>). Every
 /// successful read emits 6007 (<see cref="AdminActivityMiddleware"/>, identity §10).
 /// </summary>
@@ -19,9 +20,10 @@ public static class AuditEndpoints
         var audit = api.MapGroup("/audit").WithTags("Audit");
 
         audit.MapGet("", async (DateTimeOffset? from, DateTimeOffset? to, string? actor, string? action, string? entityType, string? entityId,
-                Guid? departmentId, string? service, long? after, int? limit, AdminContext admin, CancellationToken ct) =>
+                Guid? departmentId, string? service, string? origin, long? after, int? limit, AdminContext admin, CancellationToken ct) =>
             {
                 var take = Keyset.Take(limit);
+                var originFilter = AuditOriginFilter.Parse(origin);
                 var query = Scoped(admin);
                 if (from is { } start)
                 {
@@ -64,6 +66,11 @@ public static class AuditEndpoints
                     query = query.Where(a => a.Service == service.Trim());
                 }
 
+                if (originFilter is { } wanted)
+                {
+                    query = wanted == AuditOriginFilter.Pages ? query.Where(a => a.Origin == null) : query.Where(a => a.Origin == wanted);
+                }
+
                 if (after is { } last)
                 {
                     query = query.Where(a => a.Id < last);
@@ -71,13 +78,13 @@ public static class AuditEndpoints
 
                 var rows = await query.OrderByDescending(a => a.Id).Take(take + 1)
                     .Select(a => new AuditSummary(a.Id, a.Timestamp, a.Actor, a.ActorName, a.Action, a.EntityType, a.EntityId, null, null, a.Service,
-                        a.DepartmentId, a.Classification, a.ConfigVersion, a.Reason))
+                        a.DepartmentId, a.Classification, a.ConfigVersion, a.Reason, a.Origin))
                     .ToListAsync(ct);
                 var (page, next) = KeysetPage.From(rows, take, a => a.Id);
                 return new KeysetPage<AuditSummary, long?>(await NamedAsync(admin.Db, [.. page], ct), next);
             })
             .RequireAuthorization(AdminPolicies.Manage).WithName("ListAudit")
-            .WithSummary("The audit log, newest first (keyset; period, actor, action, entity, department, service)");
+            .WithSummary("The audit log, newest first (keyset; period, actor, action, entity, department, service, origin)");
 
         // No route constraint: a malformed id is 404 not_found after authorization, like an unknown one (as templates).
         audit.MapGet("/{id}", async (string id, AdminContext admin, CancellationToken ct) =>
@@ -86,7 +93,7 @@ public static class AuditEndpoints
                     : await Scoped(admin).Where(a => a.Id == entry)
                     .Select(a => new AuditDetail(a.Id, a.Timestamp, a.RecordedAt, a.Actor, a.ActorName, a.ActorRoles, a.ActorDepartments, a.Action,
                         a.EntityType, a.EntityId, a.Service, a.DepartmentId, a.Classification, a.ConfigVersion, a.Reason, a.Details, a.SourceAddress,
-                        a.RequestId, a.UserAgent))
+                        a.RequestId, a.UserAgent, a.Origin))
                     .SingleOrDefaultAsync(ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound))
             .RequireAuthorization(AdminPolicies.Manage).WithName("GetAuditEntry").WithSummary("An audit entry with its before/after snapshot (JSON text)");
 
@@ -193,12 +200,31 @@ public static class AuditEndpoints
 }
 
 /// <summary>
+/// The list's <c>origin</c> filter (admin design §18.14): <see cref="Pages"/> for the entries without an origin (a change made on
+/// the pages, or by a service), or one of <see cref="AuditOrigins"/>; anything else is <c>invalid_value</c>.
+/// </summary>
+public static class AuditOriginFilter
+{
+    public const string Pages = "pages";
+
+    /// <summary>The filter's value; null when none is given.</summary>
+    public static string? Parse(string? origin) => origin?.Trim() switch
+    {
+        null or "" => null,
+        Pages => Pages,
+        AuditOrigins.AdminAssistant => AuditOrigins.AdminAssistant,
+        _ => throw AdminFaults.Field("origin", AdminErrorCodes.InvalidValue),
+    };
+}
+
+/// <summary>
 /// An entry in the list. <see cref="EntityName"/> is the object's current name, else the name in the entry's snapshot, else null;
-/// <see cref="EntityExists"/> whether the object still exists, for the types the list looks up (null for the others).
+/// <see cref="EntityExists"/> whether the object still exists, for the types the list looks up (null for the others);
+/// <see cref="Origin"/> where the change came from (<see cref="AuditOrigins.AdminAssistant"/>, or null for the pages; §18.14).
 /// </summary>
 public sealed record AuditSummary(
     long Id, DateTimeOffset Timestamp, string Actor, string? ActorName, string Action, string EntityType, string? EntityId, string? EntityName,
-    bool? EntityExists, string? Service, Guid? DepartmentId, string? Classification, long? ConfigVersion, string? Reason);
+    bool? EntityExists, string? Service, Guid? DepartmentId, string? Classification, long? ConfigVersion, string? Reason, string? Origin);
 
 /// <summary>The name in an audit entry's snapshot (the SQL's columns).</summary>
 public sealed class AuditSnapshotName
@@ -207,8 +233,11 @@ public sealed class AuditSnapshotName
     public string? Name { get; init; }
 }
 
-/// <summary>An entry as stored: <see cref="Details"/> is the before/after snapshot JSON as text (admin design §9.1; the diff viewer is P2).</summary>
+/// <summary>
+/// An entry as stored: <see cref="Details"/> is the before/after snapshot JSON as text (admin design §9.1; the diff viewer is P2),
+/// <see cref="Origin"/> as in the list.
+/// </summary>
 public sealed record AuditDetail(
     long Id, DateTimeOffset Timestamp, DateTimeOffset RecordedAt, string Actor, string? ActorName, string? ActorRoles, string? ActorDepartments,
     string Action, string EntityType, string? EntityId, string? Service, Guid? DepartmentId, string? Classification, long? ConfigVersion, string? Reason,
-    string? Details, string? SourceAddress, string? RequestId, string? UserAgent);
+    string? Details, string? SourceAddress, string? RequestId, string? UserAgent, string? Origin);

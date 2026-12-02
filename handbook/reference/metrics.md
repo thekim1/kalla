@@ -21,6 +21,10 @@ The services export their metrics with OpenTelemetry to the collector the deploy
 
 The metric `rag.admin.answer_runs` is a counter. The code gives it no description.
 
+## rag.admin.assistant.actions
+
+The metric `rag.admin.assistant.actions` is a counter. Admin assistant proposed changes by tool and outcome.
+
 ## rag.admin.assistant.cost_usd
 
 The metric `rag.admin.assistant.cost_usd` is a counter, in US dollars. Admin assistant model cost (the gateway's, or estimated).

@@ -9,7 +9,7 @@
     {
       "path": "operations/how-it-works.md",
       "source": "docs/how-it-works.md",
-      "sha256": "e2bfd6e7df4a7315745a65ff589eef4e564cc1209301e299c71cbe1b07e546f6"
+      "sha256": "6ed87f3a3dfb2c5dea83a6063075d0f3aa182cd5fc844af7137377ff4298d0b4"
     },
     {
       "path": "operations/introduction.md",
@@ -44,17 +44,17 @@
     {
       "path": "operations/production-setup.md",
       "source": "docs/production-setup.md",
-      "sha256": "d69c85ae7823b0657995e74f09b715a9221135bb4bfcd187015bdbd9a1b22d12"
+      "sha256": "f095a11c930a746d4f9ba82a265d6e679f8bd34883ea7f96763b875d31f3043d"
     },
     {
       "path": "operations/runbook.md",
       "source": "docs/runbook.md",
-      "sha256": "a4c75b2417b4b6603ee6b3c262782a7dfee822ccabd44daae4033109ae895399"
+      "sha256": "796ad036b7dcfb507d0e01dd84f7df9e061ecfa538d51a2b21ef28f16d1ae299"
     },
     {
       "path": "operations/security-events.md",
       "source": "docs/security-events.md",
-      "sha256": "f29906c8f8ceb0673e5798f3ef5de413a503d3605db465d5b51d159a556ec72b"
+      "sha256": "fda9fc433e2edb355485cf367b569d22e441cb43fb8af4b489b3b36a028ece3a"
     },
     {
       "path": "operations/test-host.md",
@@ -72,6 +72,146 @@
       "sha256": "db02c25054c3bf6b6245a997af6429de0e6242f6d27ef95d19e6fabd84b6f9d8"
     },
     {
+      "path": "pages/assistant-access.md",
+      "source": "handbook/pages/assistant-access.md",
+      "sha256": "a193c1b29429c49c70a29eafc0d2b9db05b24236729e661065eeef63be5bbaa2"
+    },
+    {
+      "path": "pages/assistant-build.md",
+      "source": "handbook/pages/assistant-build.md",
+      "sha256": "de6e1867b06cd44b53c6ec3e0fbe420c41a3adcfddbe560865e466f1c8016d8b"
+    },
+    {
+      "path": "pages/assistant-quality.md",
+      "source": "handbook/pages/assistant-quality.md",
+      "sha256": "4e30fd3045cbc8603568500fa73a8c6f20f8ce5ab3ba62aa8b514e5e831982b0"
+    },
+    {
+      "path": "pages/assistant-test-panel.md",
+      "source": "handbook/pages/assistant-test-panel.md",
+      "sha256": "a51d413c0baf946b460f15133cd7874928e5f30019ac19863aa10df7baaa2b0a"
+    },
+    {
+      "path": "pages/assistant-usage.md",
+      "source": "handbook/pages/assistant-usage.md",
+      "sha256": "11d3679a36605307bb3a21fb7a2fe7ba44c8d678a7ecaae90c8a1705451aa4bb"
+    },
+    {
+      "path": "pages/assistant-versions.md",
+      "source": "handbook/pages/assistant-versions.md",
+      "sha256": "61bf1c4dc1fe68c3b084e4383503abf60b815465c3c2bcafa5c3fa846e0e5ae7"
+    },
+    {
+      "path": "pages/assistants.md",
+      "source": "handbook/pages/assistants.md",
+      "sha256": "4dc2745982fa9a06743f7f80970d01d9d6272d7145b285f6ffa90c6e972dd7b4"
+    },
+    {
+      "path": "pages/audit.md",
+      "source": "handbook/pages/audit.md",
+      "sha256": "c8268945d1c20ecb69bef38a19697e65aeecfdf32796f92675ce299e7e21b1f3"
+    },
+    {
+      "path": "pages/collection-content.md",
+      "source": "handbook/pages/collection-content.md",
+      "sha256": "a4e2d143c38252a2e43b0137ac2d26eb820a5a5c3e1003f4c895d628d4975d95"
+    },
+    {
+      "path": "pages/collection-documents.md",
+      "source": "handbook/pages/collection-documents.md",
+      "sha256": "cfab62da31a79334fce9b0a3d57063289cadbd8ec1ae65602c9310066357952d"
+    },
+    {
+      "path": "pages/collection-overview.md",
+      "source": "handbook/pages/collection-overview.md",
+      "sha256": "4573db7abf48daee85a835b4ad4de02593445df5fd1f58e42d1ed4a6298849d1"
+    },
+    {
+      "path": "pages/collection-quality.md",
+      "source": "handbook/pages/collection-quality.md",
+      "sha256": "b0b495fb3ed227bf932372bffca62f6606ec957699a64eef929f385d2ebabc57"
+    },
+    {
+      "path": "pages/collection-sharing.md",
+      "source": "handbook/pages/collection-sharing.md",
+      "sha256": "49144f94b62407dc1fd617e61cd5007009db2e20ddc581e9ee176b3c4f4fe04b"
+    },
+    {
+      "path": "pages/collection-topics.md",
+      "source": "handbook/pages/collection-topics.md",
+      "sha256": "9e084b53616794fc06f9aefe4554914e34a304942dfbe3aa88e8572394ef558b"
+    },
+    {
+      "path": "pages/collections.md",
+      "source": "handbook/pages/collections.md",
+      "sha256": "7bf895ec777122a55833207db812feaf4c1e1d993f2c12c08909dc1665be460b"
+    },
+    {
+      "path": "pages/costs.md",
+      "source": "handbook/pages/costs.md",
+      "sha256": "7279101b24888d8fec8e8cb099ef52b4fd18dae3825a4a0b053627f52a2a920f"
+    },
+    {
+      "path": "pages/feedback.md",
+      "source": "handbook/pages/feedback.md",
+      "sha256": "8f6e80966d02e88cc8d879ae9e5148cb462a9f5589404cd90864d749e5d385e4"
+    },
+    {
+      "path": "pages/map.md",
+      "source": "handbook/pages/map.md",
+      "sha256": "396d7377521de22e58b500ab1a569344c7afcaf97334522092cac4cd47610129"
+    },
+    {
+      "path": "pages/organisation.md",
+      "source": "handbook/pages/organisation.md",
+      "sha256": "2283ee2b113ed29c35eb80cabd17a65813e179d7e1ea4af238065747b719e430"
+    },
+    {
+      "path": "pages/overview.md",
+      "source": "handbook/pages/overview.md",
+      "sha256": "476a9f24ec6de48e2f978728f1f2f8727f3249e20ae1a1d60e8b70d0af0409e5"
+    },
+    {
+      "path": "pages/platform-clients-apps.md",
+      "source": "handbook/pages/platform-clients-apps.md",
+      "sha256": "10133639b8f2287b217104aa307b04156db73bacc14b9b3d2822552f93d8d504"
+    },
+    {
+      "path": "pages/platform-clients-keys.md",
+      "source": "handbook/pages/platform-clients-keys.md",
+      "sha256": "3d9d2c4f1a1e5d3ea62abe844b4fe44dec869201278625b209447beb5156c777"
+    },
+    {
+      "path": "pages/platform-models-embedding.md",
+      "source": "handbook/pages/platform-models-embedding.md",
+      "sha256": "fe04ed34a1e5e1a13ffadf938cfc7a3792ac0ddbb575673d1021d6177c55a994"
+    },
+    {
+      "path": "pages/platform-models-list.md",
+      "source": "handbook/pages/platform-models-list.md",
+      "sha256": "636d0149647af702ae2760aeab48b016d0a2faed09649338fcd955fea4546ed1"
+    },
+    {
+      "path": "pages/platform-settings.md",
+      "source": "handbook/pages/platform-settings.md",
+      "sha256": "74ed14251086763267d0de025cf8b88fb64639af3eb09aa461dc0100ebe215ad"
+    },
+    {
+      "path": "pages/publication.md",
+      "source": "handbook/pages/publication.md",
+      "sha256": "c0e14ed24b08bf413b601e6a5a2f7e3ac900b6afbf03cf52198dbe29c4bbd1c8"
+    },
+    {
+      "path": "pages/run.md",
+      "source": "handbook/pages/run.md",
+      "sha256": "01631333036428fa27529efbc21fe367fdc3bf74432e328bdf2eacfce8c3cb5d"
+    },
+    {
+      "path": "pages/source.md",
+      "source": "handbook/pages/source.md",
+      "sha256": "81f3819d212b3280f7ddaf6a0d1f4b03544e7bfa577fd58c392c64a1840bf2a9"
+    },
+    {
       "path": "reference/deny-codes.md",
       "source": "handbook/reference/deny-codes.md",
       "sha256": "c62e33403a6187cd845af16ffd36a8f774ecf4d86894b0589019ae4c2d718ac4"
@@ -79,7 +219,7 @@
     {
       "path": "reference/error-codes.md",
       "source": "handbook/reference/error-codes.md",
-      "sha256": "cb287bd19d5703567dc1f903ecdf7cb01a3338dc812887784bc617871ff84f14"
+      "sha256": "338accf6b13a94d2ed1c9ef4bd86f7262f980c8937ff066b89e3a581809ec510"
     },
     {
       "path": "reference/failure-reasons.md",
@@ -94,7 +234,7 @@
     {
       "path": "reference/metrics.md",
       "source": "handbook/reference/metrics.md",
-      "sha256": "d93877fb36bcd9ef5da89b82d76a5ffd935a4d47aba5af54070670bfd0880d62"
+      "sha256": "8b1e2fd521fbb03b7182eed8ff41e6e2dc68b6cb73993043ebdd5993ffecadf4"
     },
     {
       "path": "reference/needs-attention.md",
@@ -119,7 +259,7 @@
     {
       "path": "reference/settings.md",
       "source": "handbook/reference/settings.md",
-      "sha256": "566c422741862913dfe541ae4e9d58443daee1609b32fcc86571cd27155337a0"
+      "sha256": "1cd6b41a7fa681ca7cdffeca32151bd2fff34c82b24c0c22b8907ed1a769916b"
     },
     {
       "path": "reference/v-rules.md",

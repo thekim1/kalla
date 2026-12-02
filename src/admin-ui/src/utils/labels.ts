@@ -2466,6 +2466,12 @@ export const AUDIT = {
   moreFilters: 'More filters',
   /** The filter row's count (admin design §5.12 *Filters*). */
   shown: (n: number, more: boolean) => `${n} ${n === 1 ? 'event' : 'events'}${more ? ' shown, more below' : ''}`,
+  /** The origin filter (admin design §18.14): every entry, those made on the pages (no origin), or the admin assistant's. */
+  origin: 'Origin',
+  originAll: 'All',
+  originOptions: { pages: 'The pages', 'admin-assistant': 'The assistant' } as Record<string, string>,
+  /** Beside the actor, and in the detail, for an entry with an origin; an unknown origin shows its code. */
+  originMarks: { 'admin-assistant': 'via the assistant' } as Record<string, string>,
 } as const
 
 /**
@@ -2929,9 +2935,9 @@ export const SETTINGS_PAGE = {
     retention: 'How long runs, reports and other records are kept.',
     'deletion-guard': 'When a crawl that would remove many documents waits for a person to decide.',
     evaluation: 'The models and limits of test questions and their grading.',
-    network: 'The ports and addresses the crawler may reach.',
+    network: 'The reverse proxies in front of the admin whose forwarded client address is trusted.',
     identity: 'Which sign-in groups give which role. A change applies at each user’s next sign-in.',
-    'admin-assistant': 'The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads and changes nothing.',
+    'admin-assistant': 'The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads what that person may read and changes nothing, unless changes are switched on below: then it can propose them, and each runs only when the person confirms it.',
   } as Record<string, string>,
 } as const
 
@@ -3150,12 +3156,14 @@ export const ADMIN_ASSISTANT = {
   scope: 'Scope',
   /**
    * *Acting as Anna Andersson (editor, DoIT).* `roles` and `departments` as they read in the sentence; past three
-   * departments, the rest are counted (a platform administrator may have many).
+   * departments, the rest are counted (a platform administrator may have many). With `writes` on, the second sentence
+   * is §18.13's.
    */
-  scopeText: (name: string, roles: string[], departments: string[]) => {
+  scopeText: (name: string, roles: string[], departments: string[], writes = false) => {
     const named = departments.length > 3 ? [...departments.slice(0, 3), `${formatNumber(departments.length - 3)} more`] : departments
     const scope = [...roles, ...named].join(', ')
-    return `Acting as ${name}${scope ? ` (${scope})` : ''}. Can read what you can read. Cannot change anything.`
+    const can = writes ? 'Can propose changes; each runs only when you confirm it.' : 'Cannot change anything.'
+    return `Acting as ${name}${scope ? ` (${scope})` : ''}. Can read what you can read. ${can}`
   },
   newChat: 'New chat',
   close: 'Close the assistant',
@@ -3225,6 +3233,10 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   } as Record<string, string>,
   switchOff: 'Switch off',
   switchOffHint: 'Clears the model and the ceiling. Save to switch the assistant off.',
+  /** The *Writes* switch (admin design §18.11), shown while the assistant is on; off by default. */
+  writesGroup: 'Changes',
+  writes: 'Let the assistant propose changes',
+  writesNote: 'The assistant can then propose changes; each one is shown first and runs only when the person confirms it, as that person.',
   keyGroup: 'AI gateway key',
   keyGroupHint: 'Without a key the calls run as the admin service’s own key. A key of its own gives the assistant a budget and a rate limit in the AI gateway.',
   key: 'Key',
@@ -3249,4 +3261,57 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   /** The save bar's consequence (admin §5.12 rule 7). */
   switchesOn: 'The Assistant button appears in the top bar',
   switchesOff: 'The assistant switches off for everyone',
+  writesSwitchOn: 'The assistant can propose changes from the next question',
+  writesSwitchOff: 'The assistant stops proposing changes',
+} as const
+
+/**
+ * The admin assistant's proposal card (admin design §18.13). The title, the change labels and the warnings are the
+ * server's fixed texts; these are the card's own words around them.
+ */
+export const ADMIN_ASSISTANT_CARD = {
+  /** Before the target's link. */
+  target: 'Applies to',
+  /** The changes table's caption (read by screen readers) and its two column headers. */
+  changes: 'Proposed changes',
+  /** The caption, shown, of a card whose rows all keep their value. */
+  noChanges: 'Nothing here would change. The values as they are now:',
+  before: 'Before',
+  after: 'After',
+  /** A value that is empty before or after the change. */
+  empty: 'Not set',
+  /** A long text's diff: the sign before each line is shown, the word is read. */
+  removed: 'Removed:',
+  added: 'Added:',
+  unchanged: (n: number) => (n === 1 ? '1 unchanged line' : `${formatNumber(n)} unchanged lines`),
+  showAll: (n: number) => `Show all ${formatNumber(n)} lines`,
+  showFewer: 'Show fewer lines',
+  /** Read before each warning, which is never shown by its colour alone. */
+  warning: 'Warning:',
+  apply: 'Apply',
+  reject: 'Reject',
+  /** The quiet line while the card waits, from `expiresAt`. */
+  expiresIn: (minutes: number) => (minutes <= 1 ? 'Expires within a minute' : `Expires in ${formatNumber(minutes)} minutes`),
+  applying: 'Applying…',
+  rejecting: 'Rejecting…',
+  applied: 'Applied.',
+  rejected: 'Rejected. Nothing was changed.',
+  expired: 'Expired. Nothing was changed.',
+  replaced: 'Replaced by a newer proposal. Nothing was changed.',
+  changed: 'Changed by someone else since this was proposed. Nothing was changed.',
+  /** Before the refusal's sentence (messages.ts). */
+  notApplied: 'Not applied.',
+  previewAgain: 'Preview again',
+  /** The polite log's one announcement when a turn ends with a card; `title` is the server's (*Pause this source?*). */
+  announced: (title: string) => `The assistant proposes a change: ${title} Review it in the conversation, then apply or reject it.`,
+} as const
+
+/**
+ * A detail page whose object the assistant changed while the page has unsaved edits (admin design §18.13): the page keeps
+ * the edits and says so instead of loading over them.
+ */
+export const CHANGED_ELSEWHERE = {
+  title: 'This was changed elsewhere',
+  body: 'A change you applied through the assistant changed this page. Your unsaved changes are kept, but saving them will be refused until you reload.',
+  reload: 'Discard my changes and reload',
 } as const

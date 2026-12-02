@@ -27,14 +27,15 @@ const KEY: GatewayKey = {
 }
 
 const OFF: AdminAssistantSettings = {
-  model: null, ceiling: null, gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, enabled: false, version: '7',
+  model: null, ceiling: null, gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'off', enabled: false, version: '7',
 }
+const ON: AdminAssistantSettings = { ...OFF, model: 'fors/tools-eu', ceiling: 'Eu', enabled: true }
 
 beforeEach(() => {
   signedInAs('rag-platform-admin')
   vi.spyOn(api.gateway, 'models').mockResolvedValue(MODELS)
-  vi.spyOn(api.organisation, 'departmentNames').mockResolvedValue([{ id: 'd1', name: 'DoIT' }])
-  vi.spyOn(api.gateway, 'keys').mockResolvedValue({ adminUrl: null, keys: [KEY] })
+  vi.spyOn(api.gateway, 'allKeys').mockResolvedValue({ adminUrl: null, departments: [{ id: 'd1', name: 'DoIT', keys: [KEY] }] })
+  vi.spyOn(api.gateway, 'keys')
 })
 
 async function mountForm(initial: AdminAssistantSettings = OFF) {
@@ -94,10 +95,34 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     const wrapper = await mountForm()
     expect(api.gateway.models).toHaveBeenLastCalledWith(undefined, null)
     expect(optionsOf(wrapper, 'admin-assistant-key').map((o) => o.label)).toEqual([L.keyNone, 'assistant-key (DoIT)'])
+    // One call for every department's keys, not one per department.
+    expect(api.gateway.allKeys).toHaveBeenCalledTimes(1)
+    expect(api.gateway.keys).not.toHaveBeenCalled()
     await wrapper.get('#admin-assistant-key').setValue('k1')
     await flushPromises()
     expect(api.gateway.models).toHaveBeenLastCalledWith(undefined, 'k1')
     expect(wrapper.get('[data-test=key-settings]').text()).toContain(GATEWAY_KEY.settings)
+  })
+
+  it('lists each department\'s keys under its name from the one call, links the chosen key and marks a saved key that is gone', async () => {
+    vi.spyOn(api.gateway, 'allKeys').mockResolvedValue({
+      adminUrl: 'https://fors.example',
+      departments: [{ id: 'd1', name: 'DoIT', keys: [KEY] }, { id: 'd2', name: 'Skola', keys: [{ ...KEY, id: 'k2', name: 'school-key', departmentId: 'd2' }] }],
+    })
+    const wrapper = await mountForm({ ...OFF, gatewayKeyId: 'k1' })
+    expect(optionsOf(wrapper, 'admin-assistant-key').map((o) => o.label)).toEqual([L.keyNone, 'assistant-key (DoIT)', 'school-key (Skola)'])
+    expect(wrapper.get('[data-test=key-link]').attributes('href')).toBe('https://fors.example/keys')
+    wrapper.unmount()
+
+    const gone = await mountForm({ ...OFF, gatewayKeyId: 'revoked' })
+    expect(gone.find('[data-test=key-gone]').exists()).toBe(true)
+    expect(optionsOf(gone, 'admin-assistant-key')[1]).toEqual({ value: 'revoked', label: `revoked — ${GATEWAY_KEY.gone}`, disabled: true })
+  })
+
+  it('says no department has a key when the call lists none', async () => {
+    vi.spyOn(api.gateway, 'allKeys').mockResolvedValue({ adminUrl: null, departments: [] })
+    const wrapper = await mountForm()
+    expect(wrapper.get('[data-test=no-keys]').text()).toBe(L.noKeys)
   })
 
   it('sends the route\'s body with the version, and the store reads the capabilities again', async () => {
@@ -116,7 +141,7 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     await save(wrapper)
 
     expect(put).toHaveBeenCalledWith({
-      model: 'fors/tools-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 12, maxSeconds: 60, maxCostUsd: 0.1 }, version: '7',
+      model: 'fors/tools-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 12, maxSeconds: 60, maxCostUsd: 0.1 }, writes: 'off', version: '7',
     })
     expect(capabilities).toHaveBeenCalledTimes(2)
     expect(store.enabled).toBe(true)
@@ -133,7 +158,7 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     expect(wrapper.get('[data-test=save-bar-consequence]').text()).toContain(L.switchesOff)
     await save(wrapper)
     expect(put).toHaveBeenCalledWith({
-      model: '', ceiling: '', gatewayKeyId: 'k1', limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, version: '8',
+      model: '', ceiling: '', gatewayKeyId: 'k1', limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'off', version: '8',
     })
     expect(capabilities).toHaveBeenCalled()
   })
@@ -150,6 +175,67 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     expect(wrapper.text()).toContain(L.wholeNumber(120))
     expect(wrapper.text()).toContain(L.costRange)
     expect(wrapper.get('#admin-assistant-maxToolCalls').attributes('aria-invalid')).toBe('true')
+  })
+
+  const writesSwitch = (wrapper: VueWrapper) => wrapper.get('#admin-assistant-writes')
+
+  it('has no Writes switch while the assistant is off, and shows it, off, once a model and a ceiling are chosen', async () => {
+    const wrapper = await mountForm()
+    expect(wrapper.find('[data-test=admin-assistant-writes]').exists()).toBe(false)
+    expect(wrapper.find('#admin-assistant-writes').exists()).toBe(false)
+    await wrapper.get('#admin-assistant-model').setValue('fors/tools-eu')
+    expect(wrapper.find('#admin-assistant-writes').exists()).toBe(false) // a model alone is not on
+    await wrapper.get('#admin-assistant-ceiling-Eu').setValue(true)
+
+    const button = writesSwitch(wrapper)
+    expect(button.attributes('role')).toBe('switch')
+    expect(button.attributes('aria-checked')).toBe('false')
+    expect(wrapper.get(`#${button.attributes('aria-labelledby')}`).text()).toBe(L.writes)
+    expect(wrapper.get(`#${button.attributes('aria-describedby')}`).text())
+      .toBe('The assistant can then propose changes; each one is shown first and runs only when the person confirms it, as that person.')
+    expect(wrapper.get('[data-test=admin-assistant-writes-note]').text()).toBe(L.writesNote)
+  })
+
+  it('sends writes off when the switch is left off, and on when it is switched on', async () => {
+    const put = vi.spyOn(api.adminAssistant, 'saveSettings').mockResolvedValue({ ...ON, version: '9' })
+    vi.spyOn(api.adminAssistant, 'capabilities').mockResolvedValue({ enabled: true })
+
+    const left = await mountForm(ON)
+    expect(writesSwitch(left).attributes('aria-checked')).toBe('false')
+    await left.get('[data-test=admin-assistant-maxSeconds]').setValue('30')
+    await save(left)
+    expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ writes: 'off', limits: { maxToolCalls: 8, maxSeconds: 30, maxCostUsd: 0.05 } }))
+    left.unmount()
+
+    const switched = await mountForm(ON)
+    await writesSwitch(switched).trigger('click')
+    expect(writesSwitch(switched).attributes('aria-checked')).toBe('true')
+    expect(switched.get('[data-test=save-bar-consequence]').text()).toContain(L.writesSwitchOn)
+    await save(switched)
+    expect(put).toHaveBeenLastCalledWith({
+      model: 'fors/tools-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'on', version: '7',
+    })
+    switched.unmount()
+  })
+
+  it('shows writes on as saved, sends off when switched off, and never sends on while the assistant is switched off', async () => {
+    const put = vi.spyOn(api.adminAssistant, 'saveSettings').mockResolvedValue({ ...OFF, version: '9' })
+    vi.spyOn(api.adminAssistant, 'capabilities').mockResolvedValue({ enabled: false })
+
+    const off = await mountForm({ ...ON, writes: 'on' })
+    expect(writesSwitch(off).attributes('aria-checked')).toBe('true')
+    await writesSwitch(off).trigger('click')
+    expect(off.get('[data-test=save-bar-consequence]').text()).toContain(L.writesSwitchOff)
+    await save(off)
+    expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'fors/tools-eu', writes: 'off' }))
+    off.unmount()
+
+    const cleared = await mountForm({ ...ON, writes: 'on' })
+    await cleared.get('[data-test=admin-assistant-switch-off]').trigger('click')
+    expect(cleared.find('#admin-assistant-writes').exists()).toBe(false)
+    await save(cleared)
+    expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ model: '', ceiling: '', writes: 'off' }))
+    cleared.unmount()
   })
 
   const refused = (status: number, problem: Record<string, unknown>) => new ApiError(status, 'PUT', problem)
