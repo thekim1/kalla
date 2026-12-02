@@ -12,6 +12,7 @@ import HelpView from './HelpView.vue'
 
 const index: HandbookIndex = {
   available: true,
+  search: false,
   version: '0.14.0',
   files: [
     { path: 'images/map.png', source: 'handbook/images/map.png', title: null },
@@ -44,7 +45,7 @@ describe('Help (admin design §19.4)', () => {
   })
 
   it('says Help is not available in a deployment without the handbook, on the contents and on a page', async () => {
-    vi.spyOn(api.handbook, 'index').mockResolvedValue({ available: false, version: null, files: [] })
+    vi.spyOn(api.handbook, 'index').mockResolvedValue({ available: false, version: null, files: [], search: false })
     const pageCall = vi.spyOn(api.handbook, 'page')
     for (const path of ['/help', '/help/pages/assistants']) {
       const { wrapper } = await open(path)

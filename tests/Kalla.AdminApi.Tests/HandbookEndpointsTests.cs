@@ -75,6 +75,8 @@ public sealed class HandbookEndpointsTests(HandbookEndpointsTests.Host host) : I
 
         index.GetProperty("available").GetBoolean().ShouldBeTrue();
         index.GetProperty("version").GetString().ShouldBe("1.2.3");
+        // This database has no handbook knowledge base: Help shows no search box.
+        index.GetProperty("search").GetBoolean().ShouldBeFalse();
         var files = index.GetProperty("files").EnumerateArray().ToList();
         // pages/gone.md is listed but not in the bundle; the entries that leave it, and the text file, are refused.
         files.Select(f => f.GetProperty("path").GetString()).ShouldBe(["images/map.png", "operations/runbook.md", "pages/assistants.md"]);
@@ -165,6 +167,7 @@ public sealed class HandbookEndpointsTests(HandbookEndpointsTests.Host host) : I
             body.GetProperty("available").GetBoolean().ShouldBeFalse();
             body.GetProperty("version").ValueKind.ShouldBe(JsonValueKind.Null);
             body.GetProperty("files").GetArrayLength().ShouldBe(0);
+            body.GetProperty("search").GetBoolean().ShouldBeFalse();
             (await viewer.GetAsync("/api/handbook/files/pages/assistants.md", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
     }

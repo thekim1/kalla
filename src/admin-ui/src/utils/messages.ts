@@ -489,6 +489,8 @@ export const ADMIN_ASSISTANT_FAILURES = {
 export const HELP_MESSAGES = {
   unavailable: 'Help is not available in this deployment. The handbook comes with the release; ask the platform team to install a release that includes it.',
   unknownPage: 'There is no help page at this address. It may have been renamed: choose a page from the contents.',
+  noResults: 'The handbook has nothing on that. Try other words, or choose a page from the contents.',
+  weakResults: 'Nothing in the handbook answers that well. These sections come closest:',
 } as const
 
 export const STATUS_MESSAGES = {

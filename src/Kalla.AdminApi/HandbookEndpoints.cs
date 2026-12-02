@@ -147,8 +147,20 @@ public sealed class HandbookContents(string root, string version, IReadOnlyList<
 /// <summary>A file of the bundle: its path there, its path in the repository (links between pages are written to it), a page's title.</summary>
 public sealed record HandbookFile(string Path, string Source, string? Title);
 
-/// <summary>What Help reads first: whether the deployment has the handbook, its version and its files.</summary>
-public sealed record HandbookIndex(bool Available, string? Version, IReadOnlyList<HandbookFile> Files);
+/// <summary>
+/// What Help reads first: whether the deployment has the handbook, its version and its files, and whether Help's search box can
+/// search (<see cref="HandbookSearch.IsAvailableAsync"/>: the setting on, the knowledge base with a profile and live content).
+/// </summary>
+public sealed record HandbookIndex(bool Available, string? Version, IReadOnlyList<HandbookFile> Files, bool Search);
+
+/// <summary><c>POST /api/handbook/search</c>'s body: the words to look for (1 to <see cref="HandbookEndpoints.MaxQuery"/> characters) and the most sections.</summary>
+public sealed record HandbookSearchRequest(string? Q, int? Limit);
+
+/// <summary>One section Help's search found: its page's title, the section's heading, its Help address and its text (cut as the search cuts it).</summary>
+public sealed record HelpSearchHit(string Title, string Section, string Route, string Text);
+
+/// <summary>Help's search result: <see cref="Found"/> false when there is nothing, or nothing above the not-found threshold.</summary>
+public sealed record HelpSearchResult(bool Found, IReadOnlyList<HelpSearchHit> Hits);
 
 /// <summary>
 /// <c>GET /api/handbook</c> and <c>GET /api/handbook/files/{path}</c> (admin design §19.4): the bundle's index and its
@@ -157,18 +169,50 @@ public sealed record HandbookIndex(bool Available, string? Version, IReadOnlyLis
 /// <c>/api</c> group's rate limit and <c>no-store</c>; a static provider would serve whatever lies in the directory, and
 /// before authorization. Without a bundle the index says <c>available: false</c> (Help shows that it is not available),
 /// and every file is 404.
+/// <para>
+/// <c>POST /api/handbook/search</c> is Help's search box: <see cref="HandbookSearch"/>, the same retrieval as <c>search_handbook</c>
+/// without a model, <c>Read</c>. A POST with the words in the body, not a GET with them in the address, so a query reaches no access
+/// log, proxy log, trace or browser history (admin design §18.8, §19.3: nothing of a query is kept). A search here is not counted
+/// (the counts are the assistant's tool's). 404 <c>not_found</c> while the search is not available.
+/// </para>
 /// </summary>
 public static class HandbookEndpoints
 {
+    /// <summary>The most characters of Help's query.</summary>
+    public const int MaxQuery = 200;
+
     public static RouteGroupBuilder MapHandbook(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
         var handbook = api.MapGroup("/handbook").WithTags("Handbook");
 
-        handbook.MapGet("", async (HandbookBundle bundle) => await bundle.ContentsAsync() is { } contents
-                ? new HandbookIndex(true, contents.Version, contents.Files)
-                : new HandbookIndex(false, null, []))
+        handbook.MapGet("", async (HandbookBundle bundle, HandbookSearch search, CancellationToken ct) => await bundle.ContentsAsync() is { } contents
+                ? new HandbookIndex(true, contents.Version, contents.Files, await search.IsAvailableAsync(ct))
+                : new HandbookIndex(false, null, [], false))
             .RequireAuthorization(AdminPolicies.Read).WithName("GetHandbook").WithSummary("The handbook's version and files, or that this deployment has none");
+
+        handbook.MapPost("/search", async (HandbookSearchRequest request, HandbookSearch search, CancellationToken ct) =>
+            {
+                var query = request.Q?.Trim() ?? "";
+                if (query.Length is 0 or > MaxQuery)
+                {
+                    throw AdminFaults.Field("q", AdminErrorCodes.InvalidValue);
+                }
+
+                if (request.Limit is < 1 or > HandbookSearch.MaxLimit)
+                {
+                    throw AdminFaults.Field("limit", AdminErrorCodes.InvalidValue);
+                }
+
+                if (!await search.IsAvailableAsync(ct))
+                {
+                    throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                }
+
+                var result = await search.SearchAsync(query, request.Limit ?? HandbookSearch.DefaultLimit, ct);
+                return new HelpSearchResult(!result.Missed, [.. result.Hits.Select(h => new HelpSearchHit(h.Title, h.Section, h.Route, h.Text))]);
+            })
+            .RequireAuthorization(AdminPolicies.Read).WithName("SearchHandbook").WithSummary("Help's search: the handbook's best sections for some words");
 
         handbook.MapGet("/files/{**path}", async (string path, HandbookBundle bundle, HttpContext http) =>
             {

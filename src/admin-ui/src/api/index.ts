@@ -101,6 +101,7 @@ import type {
   PublicationStarted,
   TemplateDetail,
   HandbookIndex,
+  HelpSearchResult,
   PipelineSummary,
   PreviewOutput,
   PiiReport,
@@ -351,6 +352,8 @@ export const api = {
   handbook: {
     index: () => http.get<HandbookIndex>('/api/handbook'),
     page: (path: string) => http.get<string>(handbookFileUrl(path)),
+    /** The words go in the body, never in an address (no log, trace or history keeps them). Not counted. */
+    search: (q: string) => http.post<HelpSearchResult>('/api/handbook/search', { q }),
   },
   previews: {
     /** `document`: the document's id or its index in the result; `stage`: a stage, or `before`/`after` of the site profile. */

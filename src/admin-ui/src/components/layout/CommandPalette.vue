@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ADMIN_ASSISTANT, COMMON, NAV_GROUP, PALETTE } from '@/utils/labels'
+import { ADMIN_ASSISTANT, COMMON, HELP, NAV_GROUP, PAGE, PALETTE } from '@/utils/labels'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { api } from '@/api'
+import type { HandbookFile } from '@/api/types'
 import { focusSection } from '@/router'
 import { filterEntries, navGroups, searchEntries, type SearchEntry } from '@/router/nav'
 import { useAdminAssistantStore } from '@/stores/assistant'
 import { useAuthStore } from '@/stores/auth'
+import { HELP_ROUTE, helpLocation } from '@/utils/help'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import ModalDialog from '@/components/ui/ModalDialog.vue'
 
@@ -32,12 +35,37 @@ const assistantEntry: PaletteEntry = {
   open: () => assistant.setOpen(true),
 }
 
-/** The menu's pages and sections; while the assistant is on, its entry right after Home. */
+/**
+ * Help (admin design §19.4; user, 2026-12-02): its contents as an entry of its own, and each handbook page by its title under it,
+ * found by a query (as a page's sections are). The pages come from the handbook's index, read the first time the search opens; a
+ * deployment without the handbook has the contents' entry alone. A page matches by its title and its group's name.
+ */
+const handbookPages = ref<HandbookFile[]>([])
+let handbookRead = false
+function readHandbook(): void {
+  if (handbookRead) return
+  handbookRead = true
+  api.handbook.index().then((index) => {
+    if (index.available) handbookPages.value = index.files.filter((f) => f.path.endsWith('.md') && f.title)
+  }, () => (handbookRead = false))
+}
+const helpText = [PAGE.help.title, PAGE.help.description, ...HELP.paletteKeywords].join(' ').toLowerCase()
+const helpEntries = computed<PaletteEntry[]>(() => [
+  { id: 'help', label: PAGE.help.title, group: HELP.paletteGroup, icon: 'info', description: PAGE.help.description, to: { name: HELP_ROUTE }, text: helpText },
+  ...handbookPages.value.map((f) => ({
+    id: `help:${f.path}`, label: f.title!, parent: PAGE.help.title, group: HELP.paletteGroup, icon: 'info', to: helpLocation(f.path),
+    // By its own title and its group's name only: the Help words would match every page.
+    text: `${f.title} ${HELP.groups[f.path.split('/')[0] as keyof typeof HELP.groups] ?? ''}`.toLowerCase(),
+  })),
+])
+
+/** The menu's pages and sections; while the assistant is on, its entry right after Home; Help and its pages last. */
 const entries = computed<PaletteEntry[]>(() => {
   const pages: PaletteEntry[] = searchEntries(navGroups.map((g) => ({ ...g, items: g.items.filter((i) => auth.canOpen(i)) })))
-  if (!assistant.enabled) return pages
+  if (!assistant.enabled) return [...pages, ...helpEntries.value]
   const afterHome = pages.findIndex((e) => e.group !== NAV_GROUP.home)
-  return afterHome < 0 ? [...pages, assistantEntry] : [...pages.slice(0, afterHome), assistantEntry, ...pages.slice(afterHome)]
+  const withAssistant = afterHome < 0 ? [...pages, assistantEntry] : [...pages.slice(0, afterHome), assistantEntry, ...pages.slice(afterHome)]
+  return [...withAssistant, ...helpEntries.value]
 })
 const results = computed(() => filterEntries(entries.value, query.value))
 /** Without a query the list is the menu, so show its section headings. */
@@ -47,8 +75,9 @@ watch(() => props.open, (o) => {
   if (o) {
     query.value = ''
     active.value = 0
+    readHandbook()
   }
-})
+}, { immediate: true })
 watch(query, () => (active.value = 0))
 
 // On phones the panel fills the screen. The on-screen keyboard does not shrink 100dvh on iOS, so follow the visible

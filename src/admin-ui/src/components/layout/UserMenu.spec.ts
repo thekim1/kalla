@@ -58,7 +58,7 @@ describe('UserMenu', () => {
     wrapper.unmount()
   })
 
-  it('opens from the card with the three themes, Your access and Sign out', async () => {
+  it('opens from the card with the three themes, Your access, Help and Sign out', async () => {
     phone(false)
     signIn()
     useUiStore().setTheme('dark')
@@ -75,7 +75,7 @@ describe('UserMenu', () => {
       ['menu-dark', 'true'],
       ['menu-lumen', 'false'],
     ])
-    expect(menu.findAll('[role=menuitem]').map((i) => i.text())).toEqual(['badgeYour access', 'logoutSign out'])
+    expect(menu.findAll('[role=menuitem]').map((i) => i.text())).toEqual(['badgeYour access', 'infoHelp', 'logoutSign out'])
     expect(text()).toBe('Light')
     wrapper.unmount()
   })
@@ -105,6 +105,8 @@ describe('UserMenu', () => {
     await card(wrapper).trigger('keydown', { key: 'ArrowUp' })
     await flushPromises()
     expect(text()).toBe('logoutSign out')
+    await openMenu().trigger('keydown', { key: 'ArrowUp' })
+    expect(text()).toBe('infoHelp')
     await openMenu().trigger('keydown', { key: 'ArrowUp' })
     expect(text()).toBe('badgeYour access')
     await openMenu().trigger('keydown', { key: 'Home' })
@@ -160,6 +162,23 @@ describe('UserMenu', () => {
     await flushPromises()
     expect(document.body.querySelector('dialog')?.textContent).toContain('As a platform administrator you see all departments.')
     admin.unmount()
+  })
+
+  it('opens Help\'s contents from Help, in the menu and in the phone\'s sheet (admin design §19.4)', async () => {
+    for (const onPhone of [false, true]) {
+      phone(onPhone)
+      signIn()
+      const router = createRouter({ history: createMemoryHistory(), routes })
+      await router.push('/collections')
+      const wrapper = mount(UserMenu, { props: { place: onPhone ? 'sheet' : 'sidebar' }, global: { plugins: [router] }, attachTo: document.body })
+      await card(wrapper).trigger('click')
+      await flushPromises()
+      const help = onPhone ? document.body.querySelector('dialog [data-test=menu-help]') as HTMLButtonElement : openMenu().get('[data-test=menu-help]').element as HTMLButtonElement
+      expect(help.textContent).toContain('Help')
+      help.click()
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/help'))
+      wrapper.unmount()
+    }
   })
 
   it('emits sign-out, and keeps Sign out focusable but inactive while signing out', async () => {

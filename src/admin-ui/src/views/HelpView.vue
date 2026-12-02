@@ -5,6 +5,7 @@ import { api } from '@/api'
 import type { HandbookIndex } from '@/api/types'
 import { parseDocument, type DocumentBlock } from '@/components/assistant/markdown'
 import HelpDocument from '@/components/help/HelpDocument.vue'
+import HelpSearch from '@/components/help/HelpSearch.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -19,7 +20,8 @@ import { HELP_MESSAGES } from '@/utils/messages'
  * Help (admin design §19.4): `/help` lists the handbook's pages by group, `/help/<page>` shows one, from the bundle kalla-admin
  * serves (`/api/handbook`). A page has its title as the page heading, its sections in a table of contents (a labelled nav,
  * beside the text from 1,024 px and above it below), and the handbook's version at the foot. A deployment without the
- * bundle says that Help is not available there; an address that names no page says so, with the way to the contents.
+ * bundle says that Help is not available there; an address that names no page says so, with the way to the contents. The
+ * search box (HelpSearch) is on the contents and on each page while the handbook's search is available (the index's `search`).
  */
 const route = useRoute()
 const index = useLoadable<HandbookIndex | null>(null)
@@ -79,6 +81,10 @@ watch(() => route.fullPath, () => {
 watch(pageTitle, (t) => {
   if (t) settleFocus()
 })
+// Opened from another page: the contents, or a page's state, renders once the index has loaded.
+watch(() => index.loaded.value, (loaded) => {
+  if (loaded) settleFocus()
+})
 // Started before the first render, so the view opens on its loading state.
 loadIndex()
 </script>
@@ -92,6 +98,7 @@ loadIndex()
 
     <template v-else-if="!path">
       <PageHeader :title="PAGE.help.title" :description="PAGE.help.description" />
+      <HelpSearch v-if="handbook.search" />
       <div class="grid gap-6 lg:grid-cols-2" data-test="help-contents">
         <UiCard v-for="g in contents" :key="g.group" :title="HELP.groups[g.group]" :heading-id="`help-group-${g.group}`">
           <ul class="m-0 grid list-none gap-0.5 p-0">
@@ -116,6 +123,7 @@ loadIndex()
       <PageBreadcrumb :items="[{ label: PAGE.help.title, to: { name: HELP_ROUTE } }]" />
       <AsyncState :loading="page.loading.value" :error="page.error.value" :empty="page.data.value === null" :busy-label="HELP.loadingPage" @retry="loadPage">
         <PageHeader :title="title" />
+        <HelpSearch v-if="handbook.search" />
         <div class="grid gap-6 lg:grid-cols-[minmax(0,72ch)_240px] lg:items-start lg:gap-10">
           <nav v-if="sections.length" aria-labelledby="help-toc-title" class="rounded-card bg-sunken p-4 lg:sticky lg:top-6 lg:order-2" data-test="help-toc">
             <div class="flex items-center justify-between gap-2">

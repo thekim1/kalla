@@ -2780,6 +2780,15 @@ export const HELP = {
   },
   version: (version: string) => `Handbook version ${version}`,
   allPages: 'All help pages',
+  /** The search box (shown while the handbook's search is available). */
+  searchLabel: 'Search the handbook',
+  search: 'Search',
+  searching: 'Searching the handbook',
+  results: 'Search results',
+  found: (count: number) => `${count} ${count === 1 ? 'section' : 'sections'} found`,
+  /** The Ctrl K search's group for Help and the handbook's pages. */
+  paletteGroup: 'Help',
+  paletteKeywords: ['handbook', 'documentation', 'manual', 'guide'],
   loadingPage: 'Loading the page',
 } as const
 
