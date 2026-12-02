@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Kalla.Answering.Agent;
 using Kalla.Answering.Chat;
@@ -272,6 +273,211 @@ public sealed class AgentLoopTests
 
         (invalid.Calls.Single().Outcome, invalid.Calls.Single().Result, invalid.ToolCalls).ShouldBe((AgentCallOutcomes.InvalidArguments, AgentToolTexts.InvalidJson, 1));
         (unknown.Calls.Single().Outcome, unknown.Calls.Single().Result, unknown.ToolCalls).ShouldBe((AgentCallOutcomes.Denied, AgentToolTexts.Denied, 1));
+        // The next step's history carries the call cleaned: arguments that cannot run go back as {} (#1255 review, point 2).
+        var echoed = Body(gateway.Requests[1]).GetProperty("messages").EnumerateArray().Single(m => m.TryGetProperty("tool_calls", out var _))
+            .GetProperty("tool_calls")[0].GetProperty("function");
+        (echoed.GetProperty("name").GetString(), echoed.GetProperty("arguments").GetString()).ShouldBe(("get_overview", "{}"));
+    }
+
+    /// <summary>SSE of one step: optional text, then the given call fragments, finishing with <c>tool_calls</c>, or text alone.</summary>
+    private static string Sse(string? text, params object[] calls)
+    {
+        var sse = new StringBuilder("data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"}}]}\n\n");
+        if (text is not null)
+        {
+            sse.Append("data: ").Append(JsonSerializer.Serialize(new { choices = new[] { new { index = 0, delta = new { content = text } } } })).Append("\n\n");
+        }
+
+        foreach (var call in calls)
+        {
+            sse.Append("data: ").Append(JsonSerializer.Serialize(new { choices = new[] { new { index = 0, delta = new { tool_calls = new[] { call } } } } })).Append("\n\n");
+        }
+
+        sse.Append("data: ").Append(JsonSerializer.Serialize(new { choices = new[] { new { index = 0, delta = new { }, finish_reason = calls.Length > 0 ? "tool_calls" : "stop" } } }))
+            .Append("\n\n");
+        sse.Append("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}\n\ndata: [DONE]\n\n");
+        return sse.ToString();
+    }
+
+    /// <summary>A gateway that answers its <c>n</c>th call with <paramref name="steps"/>[n] (the last one repeats).</summary>
+    private static StubHandler Scripted(params string[] steps)
+    {
+        var n = 0;
+        return new StubHandler(_ =>
+        {
+            var body = steps[Math.Min(Interlocked.Increment(ref n) - 1, steps.Length - 1)];
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "text/event-stream") });
+        });
+    }
+
+    [Fact]
+    public async Task A_call_without_a_name_is_echoed_with_the_unknown_name_and_empty_arguments()
+    {
+        using var gateway = Scripted(Sse(null, new { index = 0, id = "call_a", type = "function", function = new { arguments = "{\"q\":" } }), Sse("Svar."));
+
+        var result = await new AgentLoop(Client(gateway)).RunAsync(Request("Fråga", [new Counting("get_overview")]), Ct);
+
+        (result.Calls.Single().Outcome, result.Calls.Single().Result).ShouldBe((AgentCallOutcomes.InvalidArguments, AgentToolTexts.InvalidJson));
+        var echoed = Body(gateway.Requests[1]).GetProperty("messages")[2].GetProperty("tool_calls")[0];
+        (echoed.GetProperty("id").GetString(), echoed.GetProperty("function").GetProperty("name").GetString(), echoed.GetProperty("function").GetProperty("arguments").GetString())
+            .ShouldBe(("call_a", AgentLoop.UnknownToolName, "{}"));
+    }
+
+    [Fact]
+    public async Task A_search_keeps_the_requests_topics_so_a_topic_limited_turn_stays_limited()
+    {
+        // Decisions "Topics per request": the prefetch searched with the asked topics; every search the model makes does too.
+        var asked = new List<RetrievalRequest>();
+        var search = new SearchKnowledgeTool((request, _) =>
+        {
+            lock (asked)
+            {
+                asked.Add(request);
+            }
+
+            return Task.FromResult(Result());
+        }, new RunSources([], null, "n", "d"), new Dictionary<string, Guid> { ["bygglov"] = Guid.NewGuid() }, Guid.NewGuid(), Guid.NewGuid())
+        {
+            Topics = ["altan"],
+        };
+        using var gateway = Scripted(
+            Sse(null, new { index = 0, id = "c1", type = "function", function = new { name = "search_knowledge", arguments = "{\"query\":\"plank\",\"collections\":[\"bygglov\"]}" } }),
+            Sse("Svar."));
+
+        await new AgentLoop(Client(gateway)).RunAsync(Request("Fråga", [search]), Ct);
+
+        asked.Single().Topics.ShouldBe(["altan"]);
+    }
+
+    [Fact]
+    public async Task A_refused_or_failing_tool_is_unavailable_logged_by_type_and_the_turn_goes_on()
+    {
+        var logs = new FakeLogCollector();
+        using var loggers = LoggerFactory.Create(b => b.AddProvider(new FakeLoggerProvider(logs)));
+        var search = new SearchKnowledgeTool((_, _) => throw new RetrievalDeniedException(503, "search_unavailable"), new RunSources([], null, "n", "d"),
+            new Dictionary<string, Guid>(), Guid.NewGuid(), Guid.NewGuid());
+        using var gateway = Scripted(
+            Sse(null, new { index = 0, id = "c1", type = "function", function = new { name = "search_knowledge", arguments = "{\"query\":\"hemligt\"}" } },
+                new { index = 1, id = "c2", type = "function", function = new { name = "get_broken", arguments = "{}" } }),
+            Sse("Svar utan underlag."));
+
+        var result = await new AgentLoop(Client(gateway), loggers.CreateLogger<AgentLoop>()).RunAsync(Request("Fråga", [search, new Throwing("get_broken")]), Ct);
+
+        result.Text.ShouldBe("Svar utan underlag.");
+        result.Calls.Select(c => (c.Outcome, c.Result)).ShouldBe([(AgentCallOutcomes.Unavailable, AgentToolTexts.Unavailable), (AgentCallOutcomes.Unavailable, AgentToolTexts.Unavailable)]);
+        var lines = logs.GetSnapshot().Select(l => l.Message).ToList();
+        lines.ShouldContain("An agent tool failed: search_knowledge, RetrievalDeniedException, step 1");
+        lines.ShouldContain("An agent tool failed: get_broken, InvalidOperationException, step 1");
+        lines.ShouldAllBe(l => !l.Contains("hemligt") && !l.Contains("secret detail"));
+    }
+
+    /// <summary>A tool that throws with a message that must never reach a log.</summary>
+    private sealed class Throwing(string name) : IAgentTool
+    {
+        public GatewayTool Definition { get; } = new(name, name, CurrentDateSchema);
+
+        public Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct) => throw new InvalidOperationException("secret detail");
+    }
+
+    /// <summary>A tool that returns <paramref name="length"/> characters in lines of 99 and a line break.</summary>
+    private sealed class Long(string name, int length) : IAgentTool
+    {
+        public GatewayTool Definition { get; } = new(name, name, CurrentDateSchema);
+
+        public Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct) =>
+            Task.FromResult<Func<string>>(() => string.Concat(Enumerable.Repeat(new string('x', 99) + "\n", length / 100)));
+    }
+
+    [Fact]
+    public async Task A_result_is_cut_at_16000_characters_and_the_run_keeps_48000()
+    {
+        // Four results of 20,000 characters: each cut to 16,000 (at a line, with the marker); 64,000 together, so the oldest goes.
+        var (gateway, fake) = Fake();
+        await using var _ = fake;
+
+        var result = await new AgentLoop(Client(gateway)).RunAsync(Request("fake-tools:parallel-4", [new Long("get_a", 20_000), new Long("get_b", 20_000)]), Ct);
+
+        result.Calls.ShouldAllBe(c => c.Result.Length <= AgentLoop.MaxResultChars && c.Result.EndsWith("\n" + AgentToolTexts.Cut, StringComparison.Ordinal));
+        var tools = Body(gateway.Requests[1]).GetProperty("messages").EnumerateArray().Where(m => m.GetProperty("role").GetString() == "tool")
+            .Select(m => m.GetProperty("content").GetString()!).ToList();
+        tools.Count.ShouldBe(4);
+        tools[0].ShouldBe(AgentToolTexts.Omitted);
+        tools.Skip(1).ShouldAllBe(t => t != AgentToolTexts.Omitted);
+        tools.Sum(t => t.Length).ShouldBeLessThanOrEqualTo(AgentLoop.MaxRunResultChars);
+    }
+
+    [Fact]
+    public void Fit_replaces_the_oldest_tool_results_then_drops_history_never_the_system_or_the_question()
+    {
+        var big = new string('x', 3_000); // ≈ 1,004 tokens each
+        List<ToolStepMessage> messages =
+        [
+            ToolStepMessage.System("system"), ToolStepMessage.User("history " + big), ToolStepMessage.Assistant("answer " + big), ToolStepMessage.User("question"),
+            ToolStepMessage.Assistant(null, [new ToolCallRequest("c1", "t", "{}")]), ToolStepMessage.Tool("c1", big),
+            ToolStepMessage.Assistant(null, [new ToolCallRequest("c2", "t", "{}")]), ToolStepMessage.Tool("c2", big),
+        ];
+
+        // Room for one big text: both results go first (the oldest first), then both history messages.
+        var question = AgentLoop.Fit(messages, 3, 1_000);
+        question.ShouldBe(1);
+        messages.Select(m => m.Role).ShouldBe(["system", "user", "assistant", "tool", "assistant", "tool"]);
+        messages[1].Text.ShouldBe("question");
+        messages.Where(m => m.Role == "tool").ShouldAllBe(m => m.Text == AgentToolTexts.Omitted);
+
+        // Enough room: nothing changes.
+        List<ToolStepMessage> small = [ToolStepMessage.System("s"), ToolStepMessage.User("q"), ToolStepMessage.Tool("c", "r")];
+        AgentLoop.Fit(small, 1, 1_000).ShouldBe(1);
+        small[2].Text.ShouldBe("r");
+    }
+
+    [Fact]
+    public async Task Cancelling_the_turn_cancels_a_running_tool_and_the_run()
+    {
+        var (gateway, fake) = Fake();
+        await using var _ = fake;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var tool = new Hanging("get_overview", cancel);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => new AgentLoop(Client(gateway)).RunAsync(Request("fake-tools:always", [tool]), cancel.Token));
+        tool.Cancelled.ShouldBeTrue();
+    }
+
+    /// <summary>A tool that cancels the turn once it runs and waits until it is cancelled.</summary>
+    private sealed class Hanging(string name, CancellationTokenSource turn) : IAgentTool
+    {
+        public bool Cancelled { get; private set; }
+
+        public GatewayTool Definition { get; } = new(name, name, CurrentDateSchema);
+
+        public async Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct)
+        {
+            await turn.CancelAsync();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled = true;
+                throw;
+            }
+
+            return () => "never";
+        }
+    }
+
+    [Fact]
+    public void A_search_result_stays_within_4000_estimated_tokens()
+    {
+        // Ten documents of 3,000 characters: whole documents while they fit in 12,000 characters (4,000 tokens × 3).
+        var sources = new RunSources([], null, "n", "d");
+        var chunks = Enumerable.Range(1, 10).Select(i => Chunk(i, Guid.NewGuid(), "Dokument" + i) with { Text = new string('y', 3_000) }).ToArray();
+
+        var block = sources.Add(Result(chunks), SearchKnowledgeTool.MaxResultTokens * PromptBuilder.CharsPerToken);
+
+        PromptBuilder.Tokens(block).ShouldBeLessThanOrEqualTo(SearchKnowledgeTool.MaxResultTokens + 100);
+        sources.Sources.Count.ShouldBe(3);
+        sources.Sources.Select(s => s.Number).ShouldBe([1, 2, 3]);
     }
 
     /// <summary>A gateway whose every step writes <paramref name="text"/> and then asks for a call, even with <c>tool_choice: "none"</c>.</summary>

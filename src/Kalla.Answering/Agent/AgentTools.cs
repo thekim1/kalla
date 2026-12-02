@@ -186,19 +186,20 @@ public sealed class SearchKnowledgeTool : IAgentTool
 
     public GatewayTool Definition { get; }
 
+    /// <summary>
+    /// The request's <c>kalla.topics</c> (chat design §3.8), passed to every search as the prefetch passes them: a request narrows
+    /// the assistant's links and never widens them (Decisions "Topics per request"). Null: none asked.
+    /// </summary>
+    public IReadOnlyList<string>? Topics { get; init; }
+
+    /// <summary>
+    /// The search and its block. A search that is refused or fails throws (<see cref="RetrievalDeniedException"/> and the
+    /// rest), so the loop answers the call <c>unavailable</c>, never <c>ok</c>.
+    /// </summary>
     public async Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct)
     {
         var request = Parse(arguments);
-        RetrievalResult result;
-        try
-        {
-            result = await _retrieve(request, ct);
-        }
-        catch (RetrievalDeniedException)
-        {
-            return () => AgentToolTexts.Unavailable;
-        }
-
+        var result = await _retrieve(request, ct);
         return () => _sources.Add(result, MaxResultTokens * PromptBuilder.CharsPerToken);
     }
 
@@ -261,6 +262,6 @@ public sealed class SearchKnowledgeTool : IAgentTool
 
         var filters = documentTypes is { Count: > 0 } || modifiedAfter is not null ? new RetrievalFilters(DocumentTypes: documentTypes, ModifiedAfter: modifiedAfter) : null;
         return new RetrievalRequest(query, _assistantId, collections is { Count: > 0 } ? collections : null, topK, RetrievalMode.Hybrid, filters, ExpandMode.Section,
-            RetrievalPurpose.Chat, AllowDegraded: true, RunId: _runId);
+            RetrievalPurpose.Chat, AllowDegraded: true, RunId: _runId, Topics: Topics is { Count: > 0 } ? Topics : null);
     }
 }

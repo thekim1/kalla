@@ -13,6 +13,12 @@ namespace Kalla.Answering.Agent;
 /// </summary>
 public sealed record AgentTurn(RagPrincipal Who, AgentLimits Limits, int ContextTokens, IReadOnlyDictionary<string, Guid> Collections, PolicySnapshot Snapshot)
 {
+    /// <summary>
+    /// The request's <c>kalla.topics</c> (chat design §3.8), or null: every search of the run is narrowed by them as the prefetch
+    /// was (Decisions "Topics per request": a request narrows, never widens).
+    /// </summary>
+    public IReadOnlyList<string>? Topics { get; init; }
+
     /// <summary><c>C</c> when neither the assistant nor the model sets it (§6.9).</summary>
     public const int DefaultContextTokens = 32_768;
 }
@@ -26,18 +32,19 @@ public sealed record AgentTurn(RagPrincipal Who, AgentLimits Limits, int Context
 /// transducer, the citations renumbered by first use, §6.8) over the run-wide sources; a final step that wrote nothing gives
 /// the fixed sentence with the contact links and outcome <c>error</c> (§6.10).
 /// </summary>
-public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatClient gateway, TimeProvider time, IMeterFactory? meters = null)
+public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatClient gateway, TimeProvider time, IMeterFactory? meters = null,
+    Microsoft.Extensions.Logging.ILogger? logger = null)
 {
     /// <summary>The fixed sentence of a run without an answer (§6.10).</summary>
     public const string NoAnswer = "Jag kunde inte ta fram ett svar just nu.";
 
-    private readonly AgentLoop _loop = new(gateway);
+    private readonly AgentLoop _loop = new(gateway, logger);
 
     private readonly Counter<long>? _costUnknown = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.agent.cost_unknown", description: "Agent steps costed at the hard cap because the model's price is unknown");
 
-    private readonly Counter<long>? _limitHits = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
-        .CreateCounter<long>("rag.agent.limit_hits", description: "Agent runs whose limits forced the final step");
+    private readonly Counter<long>? _builtIn = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
+        .CreateCounter<long>("rag.agent.builtin", description: "Agent calls of the built-in tools by tool and outcome");
 
     /// <summary>
     /// The fixed text of a run whose final answer has no visible text (§6.10): the sentence and the contact links (the assistant's,
@@ -58,7 +65,7 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
             {
                 case BuiltInTool.SearchKnowledge:
                     tools.Add(new SearchKnowledgeTool((request, ct) => knowledge.RetrieveAsync(turn.Who, request, usage.Add, ct), sources, turn.Collections,
-                        plan.Assistant.Id, plan.MessageId));
+                        plan.Assistant.Id, plan.MessageId) { Topics = turn.Topics });
                     break;
                 case BuiltInTool.CurrentDate:
                     tools.Add(new CurrentDateTool(time));
@@ -93,9 +100,11 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
             _costUnknown?.Add(1);
         }
 
-        if (result.LimitHit)
+        // Tools design §10: each built-in call by tool and outcome (a failing one is outcome unavailable); a name the model made up
+        // is never a tag.
+        foreach (var call in result.Calls.Where(c => BuiltInToolNames.IsBuiltIn(c.Name)))
         {
-            _limitHits?.Add(1);
+            _builtIn?.Add(1, new KeyValuePair<string, object?>("tool", call.Name), new KeyValuePair<string, object?>("outcome", call.Outcome));
         }
 
         var ran = plan with

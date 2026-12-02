@@ -31,7 +31,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
 
     private SnapshotChat? _resolved;
 
-    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters);
+    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters, logger);
 
     private readonly Counter<long>? _condense = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.chat.condense", description: "Condense calls and skips by kind and outcome");
@@ -155,7 +155,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
         var agent = AssistantSkills.Mode(assistant.Published, snapshot.ToolCatalog) == AssistantMode.Agent
             ? new Agent.AgentTurn(who, AgentLimits.Effective(AgentLimits.FromQuerySteps(assistant.Published.QuerySteps), AgentLimits.Defaults, AgentLimits.HardCaps),
                 settings.ContextTokens ?? snapshot.ModelLimits.GetValueOrDefault(assistant.Published.GatewayModel)?.ContextWindow ?? Agent.AgentTurn.DefaultContextTokens,
-                LiveCollections(assistant, snapshot), snapshot)
+                LiveCollections(assistant, snapshot), snapshot) { Topics = askedTopics }
             : null;
 
         ChatPlan Plan(string? fixedText, ChatOutcome outcome, BuiltPrompt? prompt, RetrievalResult? retrieval, bool degraded)

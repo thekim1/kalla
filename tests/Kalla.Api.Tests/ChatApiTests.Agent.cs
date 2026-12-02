@@ -1,3 +1,5 @@
+extern alias fakegateway;
+
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
@@ -21,7 +23,7 @@ namespace Kalla.Api.Tests;
 public sealed partial class ChatApiTests
 {
     /// <summary>The chat host on a snapshot whose assistant links a tool directly (so it uses tools) and whose model has a price.</summary>
-    private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls)
+    private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls, Func<HttpMessageHandler>? gateway = null)
     {
         var snapshot = Snapshot();
         var assistant = snapshot.Assistants[db.AssistantId];
@@ -40,7 +42,7 @@ public sealed partial class ChatApiTests
         {
             web.UseSetting("Rag:Roles", "knowledge,chat");
             web.ConfigureTestServices(services => services.UseGatewayCredentialCeiling().AddHttpClient(GatewayChatClient.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(db.Gateway.Server.CreateHandler(), calls)));
+                .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway?.Invoke() ?? db.Gateway.Server.CreateHandler(), calls)));
         });
     }
 
@@ -77,5 +79,54 @@ public sealed partial class ChatApiTests
         last.EnumerateArray().Count(m => m.GetProperty("role").GetString() == "tool").ShouldBe(2);
         last.EnumerateArray().First(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!.ShouldContain("\"time_zone\":\"Europe/Stockholm\"");
         text.ShouldContain("Scripted answer after 2 tool steps.");
+    }
+
+    [Fact]
+    public async Task A_run_whose_final_step_writes_nothing_ends_with_the_fixed_sentence_and_outcome_error()
+    {
+        // Tools design §6.10: a model that only ever asks for tools (even on the final step) gets the fixed sentence and the
+        // contact links; the turn's outcome is error.
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, () => new StubHandler(_ =>
+        {
+            var step = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"current_date","arguments":"{}"}}]}}]}""" +
+                    "\n\n" + """data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""" + "\n\n" +
+                    """data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}""" + "\n\ndata: [DONE]\n\n",
+                    System.Text.Encoding.UTF8, "text/event-stream"),
+            };
+            step.Headers.Add(GatewayHeaders.Residency, "Eu"); // the answer's residency, checked before a byte (chat §8.2)
+            return Task.FromResult(step);
+        }));
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await AskUme(client, "Behöver jag bygglov för en altan?", "{}");
+
+        var (body, kalla) = await KallaAnswerAsync(response);
+        body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()!.ShouldStartWith(Kalla.Answering.Agent.AgentAnswerStrategy.NoAnswer);
+        kalla.GetProperty("outcome").GetString().ShouldBe("error");
+        // Eight calls (the third identical one on is answered without running), then the final step with tool_choice none.
+        var steps = calls.Where(c => c.Header(GatewayHeaders.Step)?.StartsWith("agent-", StringComparison.Ordinal) == true).ToList();
+        steps.Count.ShouldBe(9);
+        JsonDocument.Parse(steps[8].Body).RootElement.GetProperty("tool_choice").GetString().ShouldBe("none");
+    }
+
+    [Fact]
+    public async Task Every_agent_step_runs_as_the_assistants_gateway_key()
+    {
+        await using var gateway = ActingFake();
+        await using var api = await ActingHostAsync(gateway, TurnKey, usesTools: true);
+        using var client = Client(api, db.IntegrationKey);
+        var usage = gateway.Services.GetRequiredService<fakegateway::Kalla.FakeGateway.FakeUsage>();
+        var before = usage.Records.Count;
+
+        using var response = await AskCost(client, "Behöver jag bygglov för en altan? fake-tools:steps-1", stream: false);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var records = usage.Records.Skip(before).ToList();
+        records.Where(r => r.Step?.StartsWith("agent-", StringComparison.Ordinal) == true).Select(r => r.Step).ShouldBe(["agent-1", "agent-2"]);
+        records.ShouldAllBe(r => r.KeyId == TurnKey && r.ViaKeyId != null);
     }
 }

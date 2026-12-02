@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Kalla.Answering.Chat;
 using Kalla.Domain;
 using Kalla.Domain.Access;
@@ -65,8 +66,14 @@ public sealed record AgentLoopResult(string Text, string FinishReason, int Steps
 /// calls it still asks for are ignored. Every step is buffered: nothing of a step is shown before the run has its answer
 /// (the hold-back and status events of §6.7 are B-94's).
 /// </summary>
-public sealed class AgentLoop(GatewayChatClient gateway)
+public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger = null)
 {
+    /// <summary>
+    /// The name a call without one is echoed with in the assistant message (as the admin loop's): a provider may refuse an empty
+    /// function name in the next step's history.
+    /// </summary>
+    public const string UnknownToolName = "unknown";
+
     /// <summary><c>R</c> of an intermediate step (§6.9).</summary>
     public const int StepMaxTokens = 1_024;
 
@@ -86,6 +93,9 @@ public sealed class AgentLoop(GatewayChatClient gateway)
         var questionIndex = messages.FindLastIndex(m => m.Role == "user");
         var tools = request.Tools.ToDictionary(t => t.Definition.Name, StringComparer.Ordinal);
         var definitions = request.Tools.Select(t => t.Definition).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
+        // §6.9, §6.5: the tools list is part of every step's prompt, so it counts in the context fit and in the cost estimate.
+        var toolChars = definitions.Sum(d => (long)d.Name.Length + d.Description.Length + d.Parameters.GetRawText().Length);
+        var toolTokens = (int)Math.Min(int.MaxValue, toolChars / PromptBuilder.CharsPerToken + definitions.Count * 4);
         var keys = new List<string>();
         var records = new List<AgentCallRecord>();
         var calls = 0;
@@ -100,8 +110,8 @@ public sealed class AgentLoop(GatewayChatClient gateway)
             var final = definitions.Count == 0;
             if (!final)
             {
-                questionIndex = Fit(messages, questionIndex, request.ContextTokens - StepMaxTokens);
-                var chars = Characters(messages);
+                questionIndex = Fit(messages, questionIndex, request.ContextTokens - StepMaxTokens - toolTokens);
+                var chars = Characters(messages) + toolChars;
                 var next = CostEstimate.Next(chars, StepMaxTokens, price);
                 var reserve = CostEstimate.Next(chars, request.FinalMaxTokens ?? StepMaxTokens, price);
                 if (!request.Limits.AllowsToolStep(calls, request.Elapsed(), request.StepTimeEstimate, spent, next, reserve, request.HardCapUsd))
@@ -115,7 +125,7 @@ public sealed class AgentLoop(GatewayChatClient gateway)
 
             if (final)
             {
-                questionIndex = Fit(messages, questionIndex, request.ContextTokens - (request.FinalMaxTokens ?? StepMaxTokens));
+                questionIndex = Fit(messages, questionIndex, request.ContextTokens - (request.FinalMaxTokens ?? StepMaxTokens) - toolTokens);
             }
 
             var read = await StepAsync(request, messages, definitions, step, final, ct);
@@ -134,7 +144,10 @@ public sealed class AgentLoop(GatewayChatClient gateway)
                     promptTokens, completionTokens, spent, limitHit, costUnknown, records);
             }
 
-            messages.Add(ToolStepMessage.Assistant(read.Parser.Text, [.. parsed.Select(c => new ToolCallRequest(c.Id, c.Name, c.Arguments))]));
+            // A malformed call goes back cleaned (§6.10): the unknown name for none, "{}" for arguments that cannot run; the tool
+            // message answers it as invalid all the same.
+            messages.Add(ToolStepMessage.Assistant(read.Parser.Text,
+                [.. parsed.Select(c => new ToolCallRequest(c.Id, c.Name.Length == 0 ? UnknownToolName : c.Name, c.Problem is null ? c.Arguments : "{}"))]));
             var results = await CallsAsync(request, tools, parsed, step, keys, records, request.Limits.MaxToolCalls - calls, ct);
             calls += results.Counted;
             messages.AddRange(results.Messages);
@@ -187,7 +200,7 @@ public sealed class AgentLoop(GatewayChatClient gateway)
     /// malformed call, a tool not offered or the third identical call answered without running; the rest run up to
     /// <c>maxParallelCalls</c> at once. Each result is cut to 16,000 characters. Results in the model's call order.
     /// </summary>
-    private static async Task<StepCalls> CallsAsync(AgentLoopRequest request, Dictionary<string, IAgentTool> tools, IReadOnlyList<ParsedToolCall> parsed,
+    private async Task<StepCalls> CallsAsync(AgentLoopRequest request, Dictionary<string, IAgentTool> tools, IReadOnlyList<ParsedToolCall> parsed,
         int step, List<string> keys, List<AgentCallRecord> records, int remaining, CancellationToken ct)
     {
         var answers = new (string Outcome, Task<Func<string>>? Run, string? Text)[parsed.Count];
@@ -245,6 +258,12 @@ public sealed class AgentLoop(GatewayChatClient gateway)
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
+                    // The type only: a message may carry what the tool was asked or found.
+                    if (logger is not null)
+                    {
+                        LogToolFailed(logger, parsed[i].Name, ex.GetType().Name, step);
+                    }
+
                     (outcome, text) = (AgentCallOutcomes.Unavailable, AgentToolTexts.Unavailable);
                 }
             }
@@ -291,7 +310,7 @@ public sealed class AgentLoop(GatewayChatClient gateway)
     /// replaced by the placeholder, then the oldest history message goes (never the system message with the skills, nor the
     /// question with its sources). Returns the question's index after it.
     /// </summary>
-    internal static int Fit(List<ToolStepMessage> messages, int questionIndex, int budget)
+    public static int Fit(List<ToolStepMessage> messages, int questionIndex, int budget)
     {
         while (Tokens(messages) > budget)
         {
@@ -335,4 +354,7 @@ public sealed class AgentLoop(GatewayChatClient gateway)
 
     private static int Tokens(IEnumerable<ToolStepMessage> messages) =>
         messages.Sum(m => PromptBuilder.Tokens((m.Text ?? "") + string.Concat(m.ToolCalls.Select(c => c.Name + c.Arguments))));
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "An agent tool failed: {Tool}, {ExceptionType}, step {Step}")]
+    private static partial void LogToolFailed(ILogger logger, string tool, string exceptionType, int step);
 }
