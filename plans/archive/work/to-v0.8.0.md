@@ -1,6 +1,6 @@
 # Finished queue items up to v0.8.0
 
-The ticked items of the work queues, moved here unchanged when `v0.8.0` was released (2026-11-18, session 48).
+The ticked items of the work queues, moved here unchanged when `v0.8.0` was released (2026-11-19, session 48).
 History: it does not bind. An item is found by its ID (`A-27`); the queues in `plans/work/` hold only open and waiting
 items.
 

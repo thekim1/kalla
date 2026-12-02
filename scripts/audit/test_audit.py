@@ -275,8 +275,10 @@ class NpmProductionTests(Temp):
         self.assertIn("GHSA-fc5q-39xc-vjpf: picomatch (high): excepted until 2026-12-18", result.stdout)
 
     def test_repository_exceptions_file_parses(self) -> None:
+        # The file may hold no exception (picomatch's went when its advisory was withdrawn): then the fixture's advisory
+        # fails, and what this shows is that no line of the file is malformed.
         result = run("npm-production", self.REPORT, "--modules", self.modules("vue-router"), "--today", "2026-11-18")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("expected", result.stderr)
 
 
 if __name__ == "__main__":
