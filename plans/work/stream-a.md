@@ -328,7 +328,7 @@ The handbook comes before the tool that searches it (admin §19; the record of w
 tool and Help (B-116 to B-118). A page is written against the running page in a browser, not from the code alone;
 the main session reads every file that way before it merges.
 
-### [ ] A-60 The handbook's layout, generator and checks (admin §19.2)
+### [x] A-60 The handbook's layout, generator and checks (admin §19.2) (#1254; the image and the template: this item's second pull request)
 - **Do:** `handbook/` with `README.md` (the rules of admin §19.2, for writers), the front matter, `manifest.json`;
   `scripts/handbook/generate.py` with the generated reference files (error codes and messages, the V-rules, *Needs
   attention* kinds, settings, roles × policies, run states and failure reasons, deny codes, security events,

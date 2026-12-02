@@ -159,7 +159,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | networkx | 3.7 | BSD-3-Clause | `LICENSE.txt` | runtime |
 | numpy | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | `LICENSE.txt`, `numpy/_core/include/numpy/libdivide/LICENSE.txt`, `numpy/_core/src/common/pythoncapi-compat/COPYING`, `numpy/_core/src/highway/LICENSE`, `numpy/_core/src/multiarray/dragon4_LICENSE.txt`, `numpy/_core/src/npysort/x86-simd-sort/LICENSE.md`, `numpy/_core/src/umath/svml/LICENSE`, `numpy/fft/pocketfft/LICENSE.md`, `numpy/linalg/lapack_lite/LICENSE.txt`, `numpy/ma/LICENSE`, `numpy/random/LICENSE.md`, `numpy/random/src/distributions/LICENSE.md`, `numpy/random/src/mt19937/LICENSE.md`, `numpy/random/src/pcg64/LICENSE.md`, `numpy/random/src/philox/LICENSE.md`, `numpy/random/src/sfc64/LICENSE.md`, `numpy/random/src/splitmix64/LICENSE.md` | runtime |
 | odfdo | 3.27.2 | Apache-2.0 | `LICENSE`, `NOTICE.txt` | runtime |
-| opencv-python-headless | 4.14.0.94 | Apache Software License | `LICENSE-3RD-PARTY.txt`, `LICENSE.txt` | runtime |
+| opencv-python-headless | 5.1.0.95 | Apache Software License | `LICENSE-3RD-PARTY.txt`, `LICENSE.txt` | runtime |
 | openpyxl | 3.1.5 | MIT License | `LICENCE.rst` | runtime |
 | opentelemetry-api | 1.45.2 | Apache-2.0 | `LICENSE` | runtime |
 | packageurl-python | 0.17.6 | MIT License | - | test |
