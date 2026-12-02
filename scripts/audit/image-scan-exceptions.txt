@@ -4,10 +4,15 @@
 # One line per exception: <vulnerability id> <image> <package> <last day, YYYY-MM-DD> <reason>.
 # After its last day it no longer applies, and the scan says so. Renew only after checking again for a fixed release.
 
-# #818: FFmpeg 8.1.2 bundled inside the opencv-python-headless 4.14.0.94 wheel (opencv_python_headless.libs), the
-# newest 4.x on PyPI. Docling's TableFormer needs cv2, but only for cv2.resize, cv2.dilate and border constants: FFmpeg
-# is reached only through cv2.VideoCapture/VideoWriter, which neither Docling nor ume_parser calls. The parser takes
-# document formats only and runs without egress.
+# #818: FFmpeg bundled inside the opencv-python-headless wheel (opencv_python_headless.libs). Docling needs cv2, but
+# only for image work (cv2.resize, cv2.dilate, cv2.cvtColor, cv2.imencode to PNG, border and interpolation constants):
+# FFmpeg is reached only through cv2.VideoCapture/VideoWriter, which neither Docling's document models nor ume_parser
+# calls. The parser takes document formats only and runs without egress.
+#
+# In the released 0.12.0 image (opencv-python-headless 4.14.0.94, FFmpeg 8.1.2), which audit.yml scans until the next
+# release. From the next release the wheel is 5.1.0.95 (FFmpeg 9.0.2), which has none of these nine, so they are not
+# renewed: they go with that release, or on their last day. The ninth (CVE-2026-137907) came with the scanner's
+# database of 2026-11-28.
 CVE-2026-107695 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture)
 CVE-2026-70628 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture)
 CVE-2026-70632 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture)
@@ -16,3 +21,20 @@ CVE-2026-125203 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreac
 CVE-2026-125209 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture)
 CVE-2026-125244 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture)
 CVE-2026-125267 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture)
+CVE-2026-137907 parser ffmpeg 2026-12-17 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); gone with 5.1.0.95
+
+# In both wheels: fixed only in FFmpeg 9.1, which no opencv-python-headless release bundles (5.1.0.95 of 2026-11-17 is
+# the newest and has 9.0.2; checked 2026-12-02; user, 2026-12-02). Before renewing: look for a newer wheel.
+CVE-2026-135706 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135709 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135722 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135723 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135725 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135734 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135736 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135737 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135738 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135739 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135740 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135742 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+CVE-2026-135743 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
