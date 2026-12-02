@@ -46,10 +46,12 @@ export const MANAGE_ROLES: Role[] = rolesFor('manage')
  * viewers; not the editor roles.
  */
 export const FEEDBACK_ROLES: Role[] = rolesFor('feedback')
+/** Skills (admin design §3.3's Skills row): every role but the pipeline editor. */
+export const SKILL_ROLES: Role[] = rolesFor('read-skills')
 
 /**
  * Grouped by what people do there (admin design §5.2, UX pass UX1 A), filtered by role: Home alone at the top with its
- * badge; Build (Knowledge bases, Assistants); Follow-up (Feedback, Costs, Map); Administration (the platform pages of
+ * badge; Build (Knowledge bases, Assistants, Skills); Follow-up (Feedback, Costs, Map); Administration (the platform pages of
  * §5.10: Apps and keys, Models, Settings; Organisation and the Audit log).
  */
 export const navGroups: NavGroup[] = [
@@ -91,6 +93,16 @@ export const navGroups: NavGroup[] = [
         keywords: [...NAV_KEYWORDS.assistants],
         roles: ALL_ROLES,
         children: ['assistant'],
+      },
+      {
+        // Skills in Build (admin design §5.2, §5.3; tools design §3.6).
+        name: 'skills',
+        label: PAGE.skills.title,
+        icon: 'fact_check',
+        description: PAGE.skills.description,
+        keywords: [...NAV_KEYWORDS.skills],
+        roles: SKILL_ROLES,
+        children: ['skill'],
       },
     ],
   },

@@ -29,6 +29,7 @@ A role is given at sign-in, and each role holds a set of policies; the admin API
 | `feedback-comments` | no | yes | no | yes | no | no | no |
 | `manage` | yes | yes | no | no | no | no | no |
 | `read` | yes | yes | yes | yes | yes | yes | yes |
+| `read-skills` | yes | yes | no | yes | yes | yes | yes |
 | `review` | no | no | no | yes | no | no | no |
 
 ## Policy admin
@@ -71,17 +72,21 @@ The policy `manage` is held by: *Platform administrator*, *Department administra
 
 The policy `read` is held by: *Platform administrator*, *Department administrator*, *Processing editor*, *Reviewer*, *Skill editor*, *Editor*, *Read access*. It covers: every rag-* role. A user without one gets 403 on every `/api` call.
 
+## Policy read-skills
+
+The policy `read-skills` is held by: *Platform administrator*, *Department administrator*, *Reviewer*, *Skill editor*, *Editor*, *Read access*. It covers: the Skills pages: every role but the pipeline editor. Combined from the policies those roles hold, so no role's own policies change.
+
 ## Policy review
 
 The policy `review` is held by: *Reviewer*. It covers: open a conversation for review. No administrative role grants conversation content.
 
 ## Platform administrator
 
-The role *Platform administrator* (`rag-platform-admin`) holds the policies `admin`, `edit`, `edit-or-edit-pipelines`, `edit-or-edit-skills`, `edit-pipelines`, `edit-skills`, `feedback`, `manage`, `read`.
+The role *Platform administrator* (`rag-platform-admin`) holds the policies `admin`, `edit`, `edit-or-edit-pipelines`, `edit-or-edit-skills`, `edit-pipelines`, `edit-skills`, `feedback`, `manage`, `read`, `read-skills`.
 
 ## Department administrator
 
-The role *Department administrator* (`rag-department-admin`) holds the policies `edit`, `edit-or-edit-pipelines`, `edit-or-edit-skills`, `edit-pipelines`, `edit-skills`, `feedback`, `feedback-comments`, `manage`, `read`.
+The role *Department administrator* (`rag-department-admin`) holds the policies `edit`, `edit-or-edit-pipelines`, `edit-or-edit-skills`, `edit-pipelines`, `edit-skills`, `feedback`, `feedback-comments`, `manage`, `read`, `read-skills`.
 
 ## Processing editor
 
@@ -89,16 +94,16 @@ The role *Processing editor* (`rag-pipeline-editor`) holds the policies `edit-or
 
 ## Reviewer
 
-The role *Reviewer* (`rag-reviewer`) holds the policies `feedback`, `feedback-comments`, `read`, `review`.
+The role *Reviewer* (`rag-reviewer`) holds the policies `feedback`, `feedback-comments`, `read`, `read-skills`, `review`.
 
 ## Skill editor
 
-The role *Skill editor* (`rag-skill-editor`) holds the policies `edit-or-edit-skills`, `edit-skills`, `read`.
+The role *Skill editor* (`rag-skill-editor`) holds the policies `edit-or-edit-skills`, `edit-skills`, `read`, `read-skills`.
 
 ## Editor
 
-The role *Editor* (`rag-editor`) holds the policies `edit`, `edit-or-edit-pipelines`, `edit-or-edit-skills`, `read`.
+The role *Editor* (`rag-editor`) holds the policies `edit`, `edit-or-edit-pipelines`, `edit-or-edit-skills`, `read`, `read-skills`.
 
 ## Read access
 
-The role *Read access* (`rag-viewer`) holds the policies `feedback`, `read`.
+The role *Read access* (`rag-viewer`) holds the policies `feedback`, `read`, `read-skills`.

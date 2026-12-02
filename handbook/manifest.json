@@ -207,6 +207,26 @@
       "sha256": "01631333036428fa27529efbc21fe367fdc3bf74432e328bdf2eacfce8c3cb5d"
     },
     {
+      "path": "pages/skill-draft.md",
+      "source": "handbook/pages/skill-draft.md",
+      "sha256": "59458f0ef75cb238627a9b7492a4ac09d72167a0586d90fbea1aee5cfc59c8ca"
+    },
+    {
+      "path": "pages/skill-sharing.md",
+      "source": "handbook/pages/skill-sharing.md",
+      "sha256": "7b7530ddcf719cd85ab4c312baecfe2da5f404c734d2a0e7eedae4020e75ae78"
+    },
+    {
+      "path": "pages/skill-versions.md",
+      "source": "handbook/pages/skill-versions.md",
+      "sha256": "18dc28af90a106d29e45f7be93dd3b8eb6d4b5cd441c7a95e265610b63a75844"
+    },
+    {
+      "path": "pages/skills.md",
+      "source": "handbook/pages/skills.md",
+      "sha256": "c0cdd631e45c13383858bd559332416525d9d8a6d59b97844c157b0db3214fe8"
+    },
+    {
       "path": "pages/source.md",
       "source": "handbook/pages/source.md",
       "sha256": "81f3819d212b3280f7ddaf6a0d1f4b03544e7bfa577fd58c392c64a1840bf2a9"
@@ -229,7 +249,7 @@
     {
       "path": "reference/glossary.md",
       "source": "handbook/reference/glossary.md",
-      "sha256": "321c75696082032577ce2615a48e59536524ef9c3b96a03f3ce3303c528e2745"
+      "sha256": "370b0fc246bcbd7f70cecea6a893d1aa64b7493556377e7b2977c304f66f721a"
     },
     {
       "path": "reference/metrics.md",
@@ -244,7 +264,7 @@
     {
       "path": "reference/roles-and-policies.md",
       "source": "handbook/reference/roles-and-policies.md",
-      "sha256": "3e3a661dcfe0871a410518ad258919a18b21178c70272ec4c481b98a91fd9b14"
+      "sha256": "d779f5649d4d6ccc4c2f76deb97c2d7511fcbd38ea7c3a6ec250a7a406456316"
     },
     {
       "path": "reference/run-states.md",
