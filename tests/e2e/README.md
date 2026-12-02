@@ -39,7 +39,9 @@ npx playwright test --project=setup
 pwsh scripts/Start-E2E.ps1 -Stop    # stops either stack and removes both test volumes
 ```
 
-The stack uses the dev stack's ports, so stop the dev stack first. `E2E:Enabled` (set by the script) starts the fixture
+The stack uses the dev stack's ports, so stop the dev stack first. Don't run Testcontainers suites or start other
+containers while the browser tests run: a new Docker network makes Chromium fail its requests in flight with
+`net::ERR_NETWORK_CHANGED`, and the specs load a page again only a few times. `E2E:Enabled` (set by the script) starts the fixture
 website, lets the worker reach `127.0.0.1` and ignores user secrets that point at real systems. The specs read the
 development password and the dev client key from the AppHost's user secrets, or from `E2E_PASSWORD` and `E2E_DEV_KEY`.
 The setup spec also reads the client secrets `oidc-client-secret` and `openwebui-client-secret` there (or
