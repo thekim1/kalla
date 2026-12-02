@@ -82,7 +82,7 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
         {
             _gateway = AdminGateway.Create(web => web.ConfigureAppConfiguration(c => c.Add(new FixedSource(Scripts))));
             var gateway = _gateway;
-            return database.HeaderFactory().WithWebHostBuilder(web => web.UseSetting("Admin:RequestsPerMinute", "10000"))
+            return database.HeaderFactory().WithWebHostBuilder(web => web.UseSetting("Admin:RequestsPerMinute", "10000").UseSetting(HandbookSyncBundle.PathKey, Bundle))
                 .AdminWith(gateway, [GatewayApi.HttpClientName], services =>
                 {
                     services.AddHttpClient(GatewayChatClient.HttpClientName)
@@ -91,6 +91,7 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
                     services.AddSingleton<TimeProvider>(Clock);
                     services.AddLogging(b => b.AddProvider(new FakeLoggerProvider(Logs)).SetMinimumLevel(LogLevel.Trace));
                     AddSeams(services);
+                    AddHandbookSeams(services, gateway);
                 });
         }
 
@@ -107,6 +108,7 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
             }
 
             await CleanupAsync();
+            Directory.Delete(Bundle, recursive: true);
             GC.SuppressFinalize(this);
         }
 
@@ -470,8 +472,10 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
         var on = await client.GetFromJsonAsync<JsonElement>("/api/admin-assistant/capabilities", Ct);
         (on.GetProperty("enabled").GetBoolean(), on.GetProperty("model").GetString(), on.GetProperty("ceiling").GetString()).ShouldBe((true, EuModel, "Eu"));
         string[] tools = [.. on.GetProperty("tools").EnumerateArray().Select(t => t.GetString()!)];
-        // A viewer's visible tools: every Read tool of the registry, by name (the registry grows with B-110).
-        tools.ShouldBe([.. AdminToolRegistry.Tools.Where(t => t.Policy == AdminPolicies.Read).Select(t => t.Name).Order(StringComparer.Ordinal)]);
+        // A viewer's visible tools: every Read tool of the registry, by name (the registry grows with B-110), but search_handbook, which
+        // waits for the handbook's live content (none in this class's database; HandbookSearchTests lists it).
+        tools.ShouldBe([.. AdminToolRegistry.Tools.Where(t => t.Policy == AdminPolicies.Read && t.Name != AdminToolRegistry.SearchHandbook).Select(t => t.Name)
+            .Order(StringComparer.Ordinal)]);
         tools.ShouldContain("get_overview");
     }
 

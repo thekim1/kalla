@@ -6,7 +6,7 @@ using Kalla.Domain.Entities;
 namespace Kalla.AdminApi;
 
 /// <summary>
-/// The tools (admin design §18.4). Each is a method with <see cref="AdminToolAttribute"/>, calls its route's query and cuts
+/// The tools (admin design §18.4, §19.3). Each is a method with <see cref="AdminToolAttribute"/>, calls its route's query and cuts
 /// the response for a model: at most <c>limit</c> rows with the total, long text cut at <see cref="MaxText"/> characters,
 /// <c>{ id, name, route }</c> for every object, the level of the objects returned and their links.
 /// </summary>
@@ -198,6 +198,7 @@ public sealed partial class AdminToolRegistry
             }
             """,
             ExplainAccessAsync),
+        HandbookTool(),
         AdminTool.Write("pause_source",
             "Proposes to pause one of the user's sources: its scheduled syncs stop until it is resumed, and a paused source takes no sync. The user sees the proposal on a card with the source, its knowledge base, its schedule and next run, and applies or rejects it there; nothing changes until the user applies it. An upload source has no schedule and cannot be paused. The source's id comes from list_sources or get_overview.",
             SourceIdSchema, PreviewPauseSourceAsync, PauseSourceAsync),

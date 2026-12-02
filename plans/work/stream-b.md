@@ -237,7 +237,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-89.
 - **Read:** tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10.
 
-### [ ] B-91 Tool servers in the admin API: register, discover, approve, grant, drift (tools §4.4, §4.5)
+### [x] B-91 Tool servers in the admin API: register, discover, approve, grant, drift (tools §4.4, §4.5)
 - **Do:** admin §4.5's `/api/tool-servers` (register with URL, slug, auth settings, clearance, result level, residency,
   `ContainsThirdPartyText`, owner team, system owners; update; connection test; discover through the admin's
   in-process client, every tool `pending-approval` with a `ToolDefinitions` row and the instructions' snapshot),
@@ -651,7 +651,7 @@ or a result goes into a log, a trace, a metric or a table.
 - **Waits on:** A-60 (the bundle and its manifest).
 - **Read:** admin §19.1, §19.5, §5.5.7; data-model §2.1; Decisions "Handbook".
 
-### [ ] B-117 `search_handbook` (admin §19.3)
+### [x] B-117 `search_handbook` (admin §19.3)
 - **Do:** the tool in the registry on `AdminRetrieval`, fixed to the handbook, at `Read`, with the policy test's one
   named exception; the result cut (`title`, `page`, `section`, `route`, `text`, `policy`, `version`); the cost
   counted against the turn; listed only with the setting on, an embedding profile and live content; the frame's

@@ -93,6 +93,9 @@ public sealed class FakeMcpServer : IAsyncDisposable
     /// <summary>With <see cref="FakeMcpMode.ChangedDefinition"/>: how many listings show the original definition.</summary>
     public int ChangeAfterLists { get; set; }
 
+    /// <summary>With <see cref="FakeMcpMode.ChangedDefinition"/>: the changed <c>calculate_fee</c> (null: <see cref="ChangedTools"/>' one).</summary>
+    public Tool? ChangedFee { get; set; }
+
     /// <summary>With <see cref="FakeMcpMode.Slow"/>: how long a call waits.</summary>
     public TimeSpan SlowDelay { get; set; } = TimeSpan.FromSeconds(35);
 
@@ -111,6 +114,9 @@ public sealed class FakeMcpServer : IAsyncDisposable
 
     /// <summary>The tools as the server lists them in <see cref="FakeMcpMode.Normal"/>.</summary>
     public static IReadOnlyList<Tool> NormalTools { get; } = [Fee(false), FeeTypes()];
+
+    /// <summary>The tools as the server lists them in <see cref="FakeMcpMode.ChangedDefinition"/> once changed (a golden pre-registration).</summary>
+    public static IReadOnlyList<Tool> ChangedTools { get; } = [Fee(true), FeeTypes()];
 
     /// <summary>A listed tool as JSON (what the hub hashes, tools design §4.4).</summary>
     public static JsonElement Json(Tool tool) => JsonSerializer.SerializeToElement(tool, McpJsonUtilities.DefaultOptions);
@@ -175,7 +181,7 @@ public sealed class FakeMcpServer : IAsyncDisposable
         var lists = Interlocked.Increment(ref _lists);
         List<Tool> tools = Mode switch
         {
-            FakeMcpMode.ChangedDefinition when lists > ChangeAfterLists => [Fee(true), FeeTypes()],
+            FakeMcpMode.ChangedDefinition when lists > ChangeAfterLists => [ChangedFee ?? Fee(true), FeeTypes()],
             FakeMcpMode.AddedTool => [Fee(false), FeeTypes(), new Tool
             {
                 Name = AddedToolName,

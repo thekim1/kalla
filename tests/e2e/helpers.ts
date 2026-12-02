@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import axe from 'axe-core'
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test'
 
 export type Role = 'rag-platform-admin' | 'rag-department-admin' | 'rag-viewer' | 'rag-no-role'
 
@@ -72,6 +72,49 @@ export function watchCsp(page: Page): string[] {
   return violations
 }
 
+/**
+ * Writes what the browser saw go wrong to the test's output: failed requests, answers of 400 and above from the admin UI's
+ * origin, uncaught page errors and console errors. The workflow keeps no trace or screenshot (they could hold secrets), so
+ * this is what shows why a page showed an error instead of its title. URLs only: no bodies, headers or typed values.
+ */
+export function watchBrowser(page: Page): void {
+  const origin = new URL(adminUiUrl).origin
+  const at = () => new Date().toISOString().slice(11, 23)
+  page.on('requestfailed', request => {
+    const reason = request.failure()?.errorText
+    if (reason === 'net::ERR_NETWORK_CHANGED') networkChanged.add(page)
+    console.log(`${at()} browser: ${request.method()} ${request.url()} failed: ${reason}`)
+  })
+  page.on('response', response => {
+    if (response.status() >= 400 && response.url().startsWith(origin)) console.log(`${at()} browser: ${response.request().method()} ${response.url()} answered ${response.status()}`)
+  })
+  page.on('pageerror', error => console.log(`${at()} browser: page error: ${error.message}`))
+  page.on('console', message => {
+    if (message.type() === 'error') console.log(`${at()} browser: console error: ${message.text()}`)
+  })
+}
+
+/** The pages (watched by watchBrowser) on which a request failed with net::ERR_NETWORK_CHANGED since their last load. */
+const networkChanged = new WeakSet<Page>()
+
+/**
+ * Loads a page and checks it, and loads it again only when it failed while a network change took a request away (see
+ * steadyGet): any other failure, a 500 on the first load or a race in the view, fails the test as it is.
+ */
+export async function loadSteadily(page: Page, load: () => Promise<unknown>, check: () => Promise<void>): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    networkChanged.delete(page)
+    try {
+      await load()
+      await check()
+      return
+    } catch (error) {
+      if (!networkChanged.has(page) || attempt === 4) throw error
+      console.log(`browser: a network change took the page away (attempt ${attempt}); loading it again`)
+    }
+  }
+}
+
 let nextAdminRequest = 0
 
 /** Keeps the single browser worker below the admin API's 120 requests a minute per user (Admin:RequestsPerMinute). */
@@ -81,13 +124,36 @@ async function paceAdminRequest(): Promise<void> {
   await new Promise(resolve => setTimeout(resolve, Math.max(0, slot - Date.now())))
 }
 
+/**
+ * The runners share one host, and the other runner's jobs create and remove Docker networks: Chromium then fails the
+ * requests it has in flight with net::ERR_NETWORK_CHANGED, and a page shows "The server cannot be reached" instead of its
+ * content (E2E run 46831864141). The admin UI's GETs (fetch and XHR, which change nothing) are therefore sent by
+ * Playwright, which no network change interrupts, and their answers handed to the page; everything else goes as is.
+ */
+async function steadyGet(route: Route): Promise<void> {
+  const request = route.request()
+  if (request.method() !== 'GET' || !['fetch', 'xhr'].includes(request.resourceType())) return route.continue()
+  let response
+  try {
+    response = await route.fetch({ maxRedirects: 0 })
+  } catch {
+    // The page went away (a reload or navigation) while the request waited for its turn.
+    return route.abort().catch(() => {})
+  }
+  await route.fulfill({ response }).catch(() => {})
+}
+
 export async function login(page: Page, role: Role): Promise<void> {
-  await page.route('**/api/**', async route => {
-    await paceAdminRequest()
-    await route.continue()
+  watchBrowser(page)
+  await page.route(url => url.origin === new URL(adminUiUrl).origin && (url.pathname.startsWith('/api/') || url.pathname === '/bff/user'), async route => {
+    if (route.request().url().includes('/api/')) await paceAdminRequest()
+    await steadyGet(route)
   })
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+  // The sign-in page and Keycloak's form are documents, which a network change can take away as well.
+  await loadSteadily(page, () => page.goto('/'), async () => {
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+    await expect(page.locator('#username')).toBeVisible()
+  })
   await page.locator('#username').fill(role)
   await typeSecret(page.locator('#password'), appHostSecret('dev-user-password', 'E2E_PASSWORD'))
   await page.locator('#kc-login').click()
@@ -113,6 +179,7 @@ async function send(page: Page, method: 'POST' | 'PUT' | 'DELETE', path: string,
 }
 
 export const post = (page: Page, path: string, body?: unknown) => send(page, 'POST', path, body)
+export const put = (page: Page, path: string, body?: unknown) => send(page, 'PUT', path, body)
 
 /** The E2E stack seeds the fixture site's port in Settings.Crawl.AllowedPorts (connectors §7). Platform admin only. */
 export async function expectFixturePortAllowed(page: Page): Promise<void> {
@@ -122,9 +189,7 @@ export async function expectFixturePortAllowed(page: Page): Promise<void> {
 }
 
 export async function ready(page: Page, path?: string): Promise<void> {
-  if (path) await page.goto(path)
-  else await page.reload()
-  await expect(page.locator('#page-title')).toBeVisible()
+  await loadSteadily(page, () => (path ? page.goto(path) : page.reload()), () => expect(page.locator('#page-title')).toBeVisible())
   await expect(page.locator('main .animate-spin')).toHaveCount(0)
   await expect(page.locator('main [role="alert"]').filter({ has: page.getByRole('button', { name: 'Try again' }) })).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)

@@ -6,8 +6,10 @@ using Kalla.Answering;
 using Kalla.Domain;
 using Kalla.Domain.Access;
 using Kalla.Domain.Admin;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Retrieval;
 using Kalla.Infrastructure.Gateway;
+using Kalla.Infrastructure.Persistence;
 using Kalla.Retrieval;
 using Kalla.Retrieval.Postgres;
 
@@ -76,12 +78,36 @@ public sealed class AdminRetrieval(NpgsqlDataSource dataSource, IHttpClientFacto
         // A read: for a platform admin also the built-in handbook (the core its search mirrors, admin design §19.3).
         var collection = await CollectionEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
             ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-        var profile = await admin.Db.EmbeddingProfiles.AsNoTracking().Where(p => p.Id == collection.EmbeddingProfileId)
+        var run = await SearchAsync(admin.Db, collection, request.Question, request.TopK, request.Mode, ct);
+        var candidates = run.Hits.Select((h, i) => new TestRetrievalCandidate(i + 1, h.Document.Id, h.Chunk.ChunkId, h.Document.Title ?? h.Document.DisplayName,
+                h.Document.Url, h.Document.DisplayName, h.Chunk.HeadingPath,
+                h.Chunk.Text.Length <= TestRetrievalEndpoints.TextLength ? h.Chunk.Text : h.Chunk.Text[..TestRetrievalEndpoints.TextLength],
+                h.Chunk.Text.Length > TestRetrievalEndpoints.TextLength, h.Hit.Scores.VectorDistance, h.Hit.Scores.VectorRank, h.Hit.Scores.KeywordScore,
+                h.Hit.Scores.KeywordRank, h.Hit.Scores.Fused, h.Hit.Score))
+            .ToList();
+        var search = run.Search;
+        return new TestRetrievalResult(new TestRetrievalTarget(id, collection.Name, collection.PublishedAt is not null), search.NormalizedQuery, search.Coverage,
+            search.Degraded, candidates, search.Timings);
+    }
+
+    /// <summary>
+    /// The search core (admin design §4.9), for a <paramref name="collection"/> the caller has already decided may be read: its embedding
+    /// profile and resolved settings, its sources' <c>demote</c> patterns, every level; the query embedding as the collection's gateway key
+    /// (B-42) at the profile's ceiling; the hits hydrated, a stale one dropped. Also the handbook search's (<see cref="HandbookSearch"/>,
+    /// §19.3), which is why it returns the gateway calls' usage. Throws the route's faults: <c>no_embedding_profile</c>,
+    /// <c>gateway_key_missing</c>, <c>search_unavailable</c>, and <c>invalid_value</c> on <c>question</c>.
+    /// </summary>
+    public async Task<AdminRetrievalRun> SearchAsync(RagDbContext db, Collection collection, string question, int topK, RetrievalMode mode, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(collection);
+        var id = collection.Id;
+        var profile = await db.EmbeddingProfiles.AsNoTracking().Where(p => p.Id == collection.EmbeddingProfileId)
             .Select(p => new EmbeddingProfileEntry(p.Id, p.Name, p.GatewayModel, p.Dimensions, p.MaxResidency, p.State, p.CanaryText, p.RequestDimensions))
             .SingleOrDefaultAsync(ct) ?? throw AdminFaults.Of(AdminErrorCodes.NoEmbeddingProfile);
-        var platform = RetrievalSettingsResolver.Platform(await admin.Db.Settings.AsNoTracking().Select(s => s.Retrieval).SingleOrDefaultAsync(ct));
+        var platform = RetrievalSettingsResolver.Platform(await db.Settings.AsNoTracking().Select(s => s.Retrieval).SingleOrDefaultAsync(ct));
         var settings = RetrievalSettingsResolver.Collection(platform, collection.RetrievalSettings);
-        var sources = await admin.Db.Sources.AsNoTracking().Where(s => s.CollectionId == id && s.DeletedAt == null)
+        var sources = await db.Sources.AsNoTracking().Where(s => s.CollectionId == id && s.DeletedAt == null)
             .Select(s => new { s.Id, s.DemoteRules }).ToListAsync(ct);
         var scope = new SearchScope(profile.Id, profile.Dimensions, [new CollectionInScope(id, settings)], Classification.All, platform)
         {
@@ -90,12 +116,18 @@ public sealed class AdminRetrieval(NpgsqlDataSource dataSource, IHttpClientFacto
         };
 
         SearchResult search;
+        GatewayCallUsage? embedding = null;
         // B-42 (cost-attribution §4.1): the query embedding runs as the collection's gateway key.
         using var acting = GatewayCallScope.Begin(new GatewayCall(collection.GatewayKeyId, CollectionId: collection.Id));
         try
         {
-            search = await _engine.SearchAsync(new SearchRequest(request.Question, scope, request.TopK, request.Mode,
-                Embed: request.Mode == RetrievalMode.Keyword ? null : async (query, token) => (await _embedder.EmbedAsync(profile, query, null, token)).Vector), ct);
+            search = await _engine.SearchAsync(new SearchRequest(question, scope, topK, mode,
+                Embed: mode == RetrievalMode.Keyword ? null : async (query, token) =>
+                {
+                    var embedded = await _embedder.EmbedAsync(profile, query, null, token);
+                    embedding = embedded.Usage;
+                    return embedded.Vector;
+                }), ct);
         }
         catch (GatewayKeyMissingException missing)
         {
@@ -116,23 +148,17 @@ public sealed class AdminRetrieval(NpgsqlDataSource dataSource, IHttpClientFacto
             [.. search.Hits.Select(h => h.Candidate.DocumentId).Distinct()], Classification.All, [id], [.. sources.Select(s => s.Id)]), ct);
         var chunks = hydration.Chunks.Where(c => c.ChunkId == c.HitId).ToDictionary(c => c.HitId);
         var documents = hydration.Documents.Where(d => d.Visible).ToDictionary(d => d.Id);
-        var candidates = new List<TestRetrievalCandidate>();
+        var hits = new List<AdminRetrievalHit>();
         foreach (var hit in search.Hits)
         {
             // A hit missing from the hydration is stale (swapped out or deleted meanwhile) and is dropped, as the knowledge role does.
-            if (!chunks.TryGetValue(hit.Candidate.ChunkId, out var chunk) || !documents.TryGetValue(hit.Candidate.DocumentId, out var document))
+            if (chunks.TryGetValue(hit.Candidate.ChunkId, out var chunk) && documents.TryGetValue(hit.Candidate.DocumentId, out var document))
             {
-                continue;
+                hits.Add(new AdminRetrievalHit(hit, chunk, document));
             }
-
-            candidates.Add(new TestRetrievalCandidate(candidates.Count + 1, document.Id, chunk.ChunkId, document.Title ?? document.DisplayName, document.Url,
-                document.DisplayName, chunk.HeadingPath, chunk.Text.Length <= TestRetrievalEndpoints.TextLength ? chunk.Text : chunk.Text[..TestRetrievalEndpoints.TextLength],
-                chunk.Text.Length > TestRetrievalEndpoints.TextLength, hit.Scores.VectorDistance, hit.Scores.VectorRank, hit.Scores.KeywordScore, hit.Scores.KeywordRank,
-                hit.Scores.Fused, hit.Score));
         }
 
-        return new TestRetrievalResult(new TestRetrievalTarget(id, collection.Name, collection.PublishedAt is not null), search.NormalizedQuery, search.Coverage,
-            search.Degraded, candidates, search.Timings);
+        return new AdminRetrievalRun(search, hits, [.. new[] { embedding, search.RerankUsage }.OfType<GatewayCallUsage>()]);
     }
 
     public void Dispose()
@@ -141,6 +167,15 @@ public sealed class AdminRetrieval(NpgsqlDataSource dataSource, IHttpClientFacto
         _embedder.Dispose();
     }
 }
+
+/// <summary>A hit of <see cref="AdminRetrieval.SearchAsync"/> in final order, hydrated: the engine's hit, its chunk and its document.</summary>
+public sealed record AdminRetrievalHit(SearchHit Hit, HydratedChunk Chunk, HydratedDocument Document);
+
+/// <summary>
+/// <see cref="AdminRetrieval.SearchAsync"/>'s result: the engine's search (query, coverage, degradation, timings), the hydrated hits, and
+/// the usage of the gateway calls this search made (the query embedding unless it came from the cache, the rerank when there was one).
+/// </summary>
+public sealed record AdminRetrievalRun(SearchResult Search, IReadOnlyList<AdminRetrievalHit> Hits, IReadOnlyList<GatewayCallUsage> Calls);
 
 public sealed record TestRetrievalRequest : AdminRequest
 {

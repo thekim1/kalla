@@ -461,6 +461,45 @@ public static class AdminErrorCodes
         "Earlier messages need the conversation they belong to. A new conversation starts with one message.");
 
     /// <summary>
+    /// V22: a tool server registration breaks a rule of tools design §4.2–§4.5, §5.3 (<c>{rule}</c>): the clearance its residency
+    /// cannot hold (<c>CK_ToolServers_Clearance</c>), a hosting other than <c>hosted</c>, a URL refused by the hosted-subnet check.
+    /// </summary>
+    public static AdminErrorCode ToolServerRule { get; } = new("toolserver_rule", 400, "The tool server breaks a platform rule: {rule}.");
+
+    /// <summary>V22: a new or drifted definition needs its two approvals from two different people (tools design §4.5).</summary>
+    public static AdminErrorCode SameApprover { get; } = new("same_approver", 409, "The two approvals must come from two different people.");
+
+    /// <summary>V22: the system-owner approval, a pre-registration and Check now are for the server's listed system owners (and Check now for platform admins).</summary>
+    public static AdminErrorCode NotSystemOwner { get; } = new("not_system_owner", 403, "Only a listed system owner of the tool server can do this.");
+
+    /// <summary>V22, tools design §5.5: write tools are off, so a tool that is not read-only and non-destructive cannot be approved by a platform admin or allowed.</summary>
+    public static AdminErrorCode WriteToolRefused { get; } = new("write_tool_refused", 409,
+        "Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed.");
+
+    /// <summary>A tool cannot be allowed before its definition has both approvals (tools design §4.4).</summary>
+    public static AdminErrorCode ToolNotApproved { get; } = new("tool_not_approved", 409, "The tool has no approved definition yet.");
+
+    /// <summary>
+    /// V5, V6, V12, V13 re-checked on a tool server edit, a tool's approval or a change of who may use a tool: assistants that
+    /// reach the tool would break; <c>affected</c> names them and <c>assistants</c> holds each one's new problems.
+    /// </summary>
+    public static AdminErrorCode ToolChangeBreaksAssistants { get; } = new("tool_change_breaks_assistants", 409, "Assistants that use the tool would break with this change.");
+
+    /// <summary>V12, V19: revoking a department's grant while its assistants or skills link the tool; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode ToolGrantInUse { get; } = new("tool_grant_in_use", 409,
+        "Assistants or skills of the department use the tool. Remove the tool from them first.");
+
+    /// <summary>Discovery could not list the server's tools (<c>{reason}</c>, a short code, never the server's text).</summary>
+    public static AdminErrorCode ToolServerUnreachable { get; } = new("toolserver_unreachable", 502, "The tool server could not be reached ({reason}).");
+
+    /// <summary>
+    /// Four eyes on every pin move (Decisions "Tools and MCP"): a definition older than the pinned one cannot be approved again;
+    /// approvals count only on the pinned definition and newer ones.
+    /// </summary>
+    public static AdminErrorCode ToolDefinitionSuperseded { get; } = new("tool_definition_superseded", 409,
+        "The definition is older than the approved one and cannot be approved again.");
+
+    /// <summary>
     /// A confirmation while <c>Settings.AdminAssistant.Writes</c> is off (or the assistant is off): nothing runs (admin design §18.11).
     /// </summary>
     public static AdminErrorCode AdminAssistantWritesOff { get; } = new("admin_assistant_writes_off", 409,
@@ -492,6 +531,7 @@ public static class AdminErrorCodes
             SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable,
             SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
             SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
-            SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired,
-            AdminAssistantWritesOff, ActionGone, CollectionBuiltIn, LimitAboveDefault, LimitAboveCap];
+            SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired, AdminAssistantWritesOff, ActionGone,
+            CollectionBuiltIn, ToolServerRule, SameApprover, NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants,
+            ToolGrantInUse, ToolServerUnreachable, ToolDefinitionSuperseded, LimitAboveDefault, LimitAboveCap];
 }

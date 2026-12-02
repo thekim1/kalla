@@ -9,7 +9,7 @@
     {
       "path": "operations/how-it-works.md",
       "source": "docs/how-it-works.md",
-      "sha256": "6ed87f3a3dfb2c5dea83a6063075d0f3aa182cd5fc844af7137377ff4298d0b4"
+      "sha256": "c1ffc56f2481b506d3c89a01b30cda3b228ddbdd0c3ac465f2d623ccebb216cc"
     },
     {
       "path": "operations/introduction.md",
@@ -49,7 +49,7 @@
     {
       "path": "operations/runbook.md",
       "source": "docs/runbook.md",
-      "sha256": "796ad036b7dcfb507d0e01dd84f7df9e061ecfa538d51a2b21ef28f16d1ae299"
+      "sha256": "964d060925ca728111dca44092e6c8414ee3956676c5032a9c680817fa2ef191"
     },
     {
       "path": "operations/security-events.md",
@@ -207,6 +207,26 @@
       "sha256": "01631333036428fa27529efbc21fe367fdc3bf74432e328bdf2eacfce8c3cb5d"
     },
     {
+      "path": "pages/skill-draft.md",
+      "source": "handbook/pages/skill-draft.md",
+      "sha256": "59458f0ef75cb238627a9b7492a4ac09d72167a0586d90fbea1aee5cfc59c8ca"
+    },
+    {
+      "path": "pages/skill-sharing.md",
+      "source": "handbook/pages/skill-sharing.md",
+      "sha256": "7b7530ddcf719cd85ab4c312baecfe2da5f404c734d2a0e7eedae4020e75ae78"
+    },
+    {
+      "path": "pages/skill-versions.md",
+      "source": "handbook/pages/skill-versions.md",
+      "sha256": "18dc28af90a106d29e45f7be93dd3b8eb6d4b5cd441c7a95e265610b63a75844"
+    },
+    {
+      "path": "pages/skills.md",
+      "source": "handbook/pages/skills.md",
+      "sha256": "c0cdd631e45c13383858bd559332416525d9d8a6d59b97844c157b0db3214fe8"
+    },
+    {
       "path": "pages/source.md",
       "source": "handbook/pages/source.md",
       "sha256": "81f3819d212b3280f7ddaf6a0d1f4b03544e7bfa577fd58c392c64a1840bf2a9"
@@ -219,7 +239,7 @@
     {
       "path": "reference/error-codes.md",
       "source": "handbook/reference/error-codes.md",
-      "sha256": "a33687f8f02f6d946a7dbc5e532ddad13a613885b27ed677136d577baaeb089b"
+      "sha256": "602091ede7bbc4f2d7bc9221bc655985e0719a593ecb1fc56c36851ea9d44b5e"
     },
     {
       "path": "reference/failure-reasons.md",
@@ -229,12 +249,12 @@
     {
       "path": "reference/glossary.md",
       "source": "handbook/reference/glossary.md",
-      "sha256": "321c75696082032577ce2615a48e59536524ef9c3b96a03f3ce3303c528e2745"
+      "sha256": "370b0fc246bcbd7f70cecea6a893d1aa64b7493556377e7b2977c304f66f721a"
     },
     {
       "path": "reference/metrics.md",
       "source": "handbook/reference/metrics.md",
-      "sha256": "702c0c748ce4ab1943d5ca094e73cfbf3fa78117d4f3612ef4808489ab13efd3"
+      "sha256": "8c9429aadc1e2f022b4a113b8c62361cd77288a9c881c787ff90fe83d249ce9f"
     },
     {
       "path": "reference/needs-attention.md",
@@ -244,7 +264,7 @@
     {
       "path": "reference/roles-and-policies.md",
       "source": "handbook/reference/roles-and-policies.md",
-      "sha256": "3e3a661dcfe0871a410518ad258919a18b21178c70272ec4c481b98a91fd9b14"
+      "sha256": "d779f5649d4d6ccc4c2f76deb97c2d7511fcbd38ea7c3a6ec250a7a406456316"
     },
     {
       "path": "reference/run-states.md",
@@ -264,7 +284,7 @@
     {
       "path": "reference/v-rules.md",
       "source": "handbook/reference/v-rules.md",
-      "sha256": "e6672cebb361009401826d6fc04290b54a91c8e82054a6ff979e508162e8a6f1"
+      "sha256": "f4df9063e92b86ec9b0adacd752b69a89085654e6ac7b50e5c5727b16d448b0c"
     }
   ]
 }

@@ -2938,6 +2938,22 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kalla.Domain.Entities.HandbookSearchDay", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Found")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Missed")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("HandbookSearchDays", "config");
+                });
+
             modelBuilder.Entity("Kalla.Domain.Entities.Job", b =>
                 {
                     b.Property<Guid>("Id")

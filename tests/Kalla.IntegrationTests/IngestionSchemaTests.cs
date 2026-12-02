@@ -58,12 +58,12 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
         }
 
         // Every config table has the trigger except the ones §5 names (AssistantTemplates, B-54, and AssistantTestQuestions, B-57, are admin-only;
-        // AdminAssistantConversations, B-109, and PendingAdminActions, B-113, hold no configuration).
+        // AdminAssistantConversations, B-109, PendingAdminActions, B-113, and HandbookSearchDays, B-117, hold no configuration).
         (await Sql.ListAsync(database.Connection(null), """
             SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'config' AND c.relkind = 'r'
-              AND c.relname NOT IN ('KeyLastUse', 'DataProtectionKeys', 'AdminSessions', 'AdminAssistantConversations', 'PendingAdminActions', 'SetupSessions', 'SetupTests', 'ConfigVersion',
-                                'ConfigOutbox', '__EFMigrationsHistory', 'AssistantTemplates', 'AssistantTestQuestions')
+              AND c.relname NOT IN ('KeyLastUse', 'DataProtectionKeys', 'AdminSessions', 'AdminAssistantConversations', 'PendingAdminActions', 'HandbookSearchDays', 'SetupSessions',
+                                'SetupTests', 'ConfigVersion', 'ConfigOutbox', '__EFMigrationsHistory', 'AssistantTemplates', 'AssistantTestQuestions')
               AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgfoid = 'config.rag_config_changed'::regproc)
             """)).ShouldBeEmpty();
 

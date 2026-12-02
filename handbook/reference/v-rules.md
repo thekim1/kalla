@@ -145,6 +145,13 @@ Cross-rule V19, “Skill tool grants”, is checked on: skill draft; grant revok
 
 - [`tool_grant_missing`](error-codes.md#tool_grant_missing) (HTTP 409): “A linked tool is not available to the department. Ask the platform team for a grant, or remove the tool.”
 
+## V22: Tool server registration
+
+Cross-rule V22, “Tool server registration”, is checked on: server save; approval; pre-registration. When it fails, the admin UI shows:
+
+- [`toolserver_rule`](error-codes.md#toolserver_rule) (HTTP 400): “The tool server breaks a platform rule: {rule}.”
+- [`same_approver`](error-codes.md#same_approver) (HTTP 409): “The two approvals must come from two different people. Ask someone else to give the other one.”
+
 ## V23: Keys and their scopes
 
 Cross-rule V23, “Keys and their scopes”, is checked on: key save; assistant level raised (lists `pk` keys). When it fails, the admin UI shows:

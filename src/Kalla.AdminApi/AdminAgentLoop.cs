@@ -28,11 +28,11 @@ public sealed record AdminFrameUser(string Name, IReadOnlyList<string> Roles, IR
 /// <summary>
 /// One user message for <see cref="AdminAgentLoop"/>: the request it runs in (its user, its services), the settings, the
 /// conversation (its id, its ceiling and how to tighten it), the messages (the last the new question), the page context as one
-/// line with its level, and the user for the frame.
+/// line with its level and its route (the admin path, for the frame's handbook page), and the user for the frame.
 /// </summary>
 public sealed record AdminTurn(
     HttpContext Http, AdminAssistantConfig Settings, Guid ConversationId, Residency Ceiling, Func<Task> TightenAsync, IReadOnlyList<AdminTurnMessage> Messages,
-    string? PageLine, string PageLevel, AdminFrameUser User);
+    string? PageLine, string PageLevel, AdminFrameUser User, string? PageRoute = null);
 
 /// <summary>
 /// The admin assistant's loop (admin design §18.5, tools design §17): a second agent loop beside <c>AgentAnswerStrategy</c>,
@@ -131,6 +131,12 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// </summary>
     internal const string WritePageGuide = "An assistant's draft is tested and published on its page; who may use it is under ?tab=access. A knowledge base's sources are under ?tab=content and its sharing under ?tab=sharing. A source's crawl settings are changed on the source's page. A run is continued on the run's page.";
 
+    /// <summary>
+    /// The frame's rule while <c>search_handbook</c> is listed (admin design §19.3): the handbook for how the platform works, the other
+    /// tools for what is true of this deployment, never general knowledge about other products as Källa's.
+    /// </summary>
+    public const string HandbookRule = "- For how the platform works, what a setting, field, message or word means, or how to do something, search the handbook with search_handbook before you answer, answer from what it returned, and say so when it has nothing on it. For what is true of this deployment (its assistants, knowledge bases, sources, runs, costs, access), use the other tools. Never present what you know of other products as how Källa works. A handbook section's `policy` says who can do what it describes: when the user lacks it, say who can.";
+
     /// <summary>The system note of the final step after a proposal (admin design §18.11), in English.</summary>
     public const string ProposalNote = "The change is shown to the user on a card and is not made until the user applies it. Say in one or two sentences what you proposed.";
 
@@ -189,12 +195,21 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         }
 
         // §18.11: write tools are listed only with writes on, and then only those of the user's own policies.
-        var visible = await turn.Http.RequestServices.GetRequiredService<AdminToolRegistry>().VisibleAsync(turn.Http.User, turn.Settings.WritesOn);
+        var visible = await turn.Http.RequestServices.GetRequiredService<AdminToolRegistry>().VisibleAsync(turn.Http.User, turn.Settings.WritesOn, ct);
         List<GatewayTool> tools = [.. visible.Select(t => new GatewayTool(t.Name, t.Description, t.Parameters))];
         var toolsChars = tools.Sum(t => t.Name.Length + t.Description.Length + t.Parameters.GetRawText().Length);
         var stepTokens = Math.Min(AnswerTokens, state.ModelRow?.MaxOutputTokens ?? AnswerTokens);
         var lastProposal = await turn.Http.RequestServices.GetRequiredService<AdminAssistantActions>().LastProposalLineAsync(turn.ConversationId, ct);
-        var frame = Frame(turn, time, visible.Any(t => t.Tier != AdminToolTier.Read), lastProposal);
+        IReadOnlyList<string>? handbook = null;
+        if (visible.Any(t => t.Name == AdminToolRegistry.SearchHandbook))
+        {
+            // §19.3: with a page context, the frame names that page's handbook files among the bundle's.
+            var manifest = turn.PageRoute is null ? null
+                : await HandbookSyncBundle.ReadManifestAsync(HandbookSyncBundle.Root(turn.Http.RequestServices.GetRequiredService<IConfiguration>()), ct);
+            handbook = manifest is null ? [] : HandbookPages.Of(turn.PageRoute!, manifest.Files.Select(f => f.Path));
+        }
+
+        var frame = Frame(turn, time, visible.Any(t => t.Tier != AdminToolTier.Read), lastProposal, handbook);
         var messages = new List<ToolStepMessage> { ToolStepMessage.System(frame) };
         messages.AddRange(History(turn.Messages, state.ModelRow?.ContextWindow ?? DefaultContextTokens, stepTokens, frame.Length + toolsChars + FinalStepNote.Length));
         var price = Price(state.ModelRow);
@@ -368,6 +383,11 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
             var registered = catalog.Find(call.Name) is not null ? call.Name : UnknownTool;
             var outcomeName = call.Kind ?? call.Outcome!.Error ?? "ok";
             metrics.ToolCall(registered, outcomeName);
+            if (running.Contains(call) && call.Outcome?.Result.Cost is { } spent)
+            {
+                Spend(state, spent);
+            }
+
             // The turn's results together stay within 48,000 characters: a result is cut to what is left, and once nothing is
             // left the call is answered with the fixed text instead.
             var remaining = MaxTurnResultChars - state.ResultChars - WrapperAllowance;
@@ -561,6 +581,26 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         }
     }
 
+    /// <summary>
+    /// A tool's own model calls (admin design §18.4, §19.3): its cost counts against the turn's limit and in the caption, as a step's does;
+    /// an unknown one costs the hard cap, so no further tool step is allowed (fails closed, tools design §6.5).
+    /// </summary>
+    private void Spend(TurnState state, AdminToolCost spent)
+    {
+        state.CostEstimated |= spent.Estimated;
+        if (spent.Usd is { } usd)
+        {
+            state.CostUsd += usd;
+            state.SpentUsd += usd;
+            metrics.Cost(usd);
+        }
+        else
+        {
+            state.CostKnown = false;
+            state.SpentUsd += AgentLimits.HardCaps.MaxCostUsd;
+        }
+    }
+
     private static async Task TightenAsync(TurnState state)
     {
         if (state.Ceiling != Residency.OnPrem)
@@ -610,8 +650,10 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// <remarks>
     /// With <paramref name="writes"/> (the user has a write tool, §18.11) the rules on changes are <see cref="WriteRules"/>;
     /// <paramref name="lastProposal"/> is the line on what happened to the conversation's last proposal, when it has one.
+    /// <paramref name="handbook"/> is non-null while <c>search_handbook</c> is listed (§19.3): <see cref="HandbookRule"/> is added, and
+    /// the handbook files of the page context's route are named when there are any.
     /// </remarks>
-    internal static string Frame(AdminTurn turn, TimeProvider clock, bool writes, string? lastProposal)
+    internal static string Frame(AdminTurn turn, TimeProvider clock, bool writes, string? lastProposal, IReadOnlyList<string>? handbook = null)
     {
         var text = new StringBuilder();
         text.Append("You are the assistant in the admin of Källa, the municipality's platform for AI assistants and knowledge bases. ")
@@ -623,6 +665,12 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
             text.Append(page).Append('\n');
         }
 
+        if (handbook is { Count: > 0 } files)
+        {
+            text.Append(files.Count == 1 ? "The handbook's file for that page: " : "The handbook's files for that page, one per tab or part: ")
+                .Append(string.Join(", ", files)).Append("; search_handbook finds their sections.\n");
+        }
+
         text.Append(CultureInfo.InvariantCulture, $"You have at most {turn.Settings.Limits.Effective().MaxToolCalls} tool calls for one question: ask for independent things in the same step and never repeat a call.\n");
         if (lastProposal is not null)
         {
@@ -630,6 +678,11 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         }
 
         text.Append(writes ? Rules.Replace(ReadOnlyChangeRule, WriteRules, StringComparison.Ordinal) : Rules);
+        if (handbook is not null)
+        {
+            text.Append('\n').Append(HandbookRule);
+        }
+
         return text.ToString();
     }
 
@@ -726,6 +779,7 @@ public static class AdminAssistantToolTexts
         "get_object_costs" => "Checking costs…",
         "get_cost_report" => "Reading the cost report…",
         "explain_access" => "Checking access…",
+        AdminToolRegistry.SearchHandbook => "Searching the handbook…",
         _ when AdminToolRegistry.Tools.Any(t => t.Name == tool && t.Tier != AdminToolTier.Read) => "Preparing a proposal…",
         _ => "Looking something up…",
     };
@@ -857,6 +911,7 @@ public static class AdminAssistantToolTexts
         "get_object_costs" => "Costs",
         "get_cost_report" => "The cost report",
         "explain_access" => "Access",
+        AdminToolRegistry.SearchHandbook => "The handbook",
         _ => "Read",
     };
 }

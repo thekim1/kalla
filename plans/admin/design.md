@@ -3421,6 +3421,15 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   with `found` and `missed` (the best hit under the not-found threshold), and one row per day in
   `config."HandbookSearchDays"` with the two counts. No query text, no page and no user is stored: §18.8 stands.
 
+- **As built (B-117).** The search is one service, `HandbookSearch`, that the tool and Help's search box share; it
+  counts nothing, and only the tool counts its searches. It runs the retrieval test's core (hybrid, no reranker: the
+  core never reranks and the handbook has no assistant to pick one), as kalla-admin's credential key (the handbook has
+  no assigned key), and its cost goes into the turn's limit; a call with no known price counts as the hard cap, as an
+  unpriced step does. *Missed* is no hit or low coverage. The page context carries a path without its tab, so the frame
+  names every handbook file of that route (`pages/<route>.md` and each `pages/<route>-*.md` the bundle lists) from a
+  copy of the router's path table in `HandbookPages`, which changes with the router. Short reference sections that the
+  chunker packs together carry their page's route without a section anchor.
+
 ### 19.4 Help in the admin UI
 
 - **`/help` and `/help/:page`** render the handbook from the same bundle (static files served by `kalla-admin`;
