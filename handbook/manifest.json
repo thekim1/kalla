@@ -114,37 +114,37 @@
     {
       "path": "pages/collection-content.md",
       "source": "handbook/pages/collection-content.md",
-      "sha256": "ff92911819c713876a362055d052127446ae5df1cff60042b33c02ab05c734e8"
+      "sha256": "a4e2d143c38252a2e43b0137ac2d26eb820a5a5c3e1003f4c895d628d4975d95"
     },
     {
       "path": "pages/collection-documents.md",
       "source": "handbook/pages/collection-documents.md",
-      "sha256": "42592cebd1eef036f77d5ac568f0174633fe5da2db3a1499185256cfe4578dd6"
+      "sha256": "cfab62da31a79334fce9b0a3d57063289cadbd8ec1ae65602c9310066357952d"
     },
     {
       "path": "pages/collection-overview.md",
       "source": "handbook/pages/collection-overview.md",
-      "sha256": "daebdf1c0f9b0a82760ecb91789ec2ea80e39b5d5c36d3a6c9ff5f6a8d3e079d"
+      "sha256": "4573db7abf48daee85a835b4ad4de02593445df5fd1f58e42d1ed4a6298849d1"
     },
     {
       "path": "pages/collection-quality.md",
       "source": "handbook/pages/collection-quality.md",
-      "sha256": "fd4a5ae10636fe0684cc1d7199dd87dbf69f1e732eca5395c5acdaebded4782b"
+      "sha256": "b0b495fb3ed227bf932372bffca62f6606ec957699a64eef929f385d2ebabc57"
     },
     {
       "path": "pages/collection-sharing.md",
       "source": "handbook/pages/collection-sharing.md",
-      "sha256": "f582ed4b3819f7da493fbd50a2c434533669b519be6f3b4279a0643d933736c3"
+      "sha256": "49144f94b62407dc1fd617e61cd5007009db2e20ddc581e9ee176b3c4f4fe04b"
     },
     {
       "path": "pages/collection-topics.md",
       "source": "handbook/pages/collection-topics.md",
-      "sha256": "177e5b9285f4a11a7320e06385bdd0232c99805afabf5b47fef52b8f61c0b7d7"
+      "sha256": "9e084b53616794fc06f9aefe4554914e34a304942dfbe3aa88e8572394ef558b"
     },
     {
       "path": "pages/collections.md",
       "source": "handbook/pages/collections.md",
-      "sha256": "cddfc5621adcd4c55b42a924f0f9381d0f2ce7f8cbb56260b0dfbdc189d826cd"
+      "sha256": "7bf895ec777122a55833207db812feaf4c1e1d993f2c12c08909dc1665be460b"
     },
     {
       "path": "pages/costs.md",
@@ -199,7 +199,7 @@
     {
       "path": "pages/publication.md",
       "source": "handbook/pages/publication.md",
-      "sha256": "3ffa67201de05b35f6e00051dbda70bf0b3b51b74dc8d975d77c255640b8daeb"
+      "sha256": "c0e14ed24b08bf413b601e6a5a2f7e3ac900b6afbf03cf52198dbe29c4bbd1c8"
     },
     {
       "path": "pages/run.md",
@@ -209,7 +209,7 @@
     {
       "path": "pages/source.md",
       "source": "handbook/pages/source.md",
-      "sha256": "5277f25fc8daf6509ac41287d656a862a76ba5ddd0cf25a6abe8f07bf7c0c78f"
+      "sha256": "81f3819d212b3280f7ddaf6a0d1f4b03544e7bfa577fd58c392c64a1840bf2a9"
     },
     {
       "path": "reference/deny-codes.md",
