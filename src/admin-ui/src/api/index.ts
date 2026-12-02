@@ -62,6 +62,7 @@ import type {
   KeyRotated,
   KeyRotationMode,
   GatewayKeyList,
+  GatewayKeysByDepartment,
   GatewayModel,
   GeneralKnowledge,
   AccessExplanation,
@@ -320,6 +321,8 @@ export const api = {
       http.get<GatewayModel[]>('/api/gateway/models', { ...(level ? { level } : {}), ...(gatewayKeyId ? { gatewayKeyId } : {}) }),
     /** The department's assigned gateway keys for the key picker (B-36). */
     keys: (departmentId: string) => http.get<GatewayKeyList>('/api/gateway/keys', { departmentId }),
+    /** Every department's assigned gateway keys in one call, for the admin assistant's key picker (platform admin, §18.9). */
+    allKeys: () => http.get<GatewayKeysByDepartment>('/api/gateway/keys/all'),
     /** A key's budgets from the gateway's Integration API (B-45); null without the read-back. */
     keyBudget: (id: string) => http.get<KeyBudget[] | null>(`/api/gateway/keys/${id}/budget`),
     /** A key's usage per period and step as the gateway counted it (B-45); null without the read-back. */
