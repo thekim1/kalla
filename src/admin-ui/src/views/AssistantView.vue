@@ -6,7 +6,7 @@ import { useDirty } from '@/composables/useDirty'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { useMedia } from '@/composables/useMedia'
 import { useTabQuery } from '@/composables/useTabQuery'
-import { usePageObjectName } from '@/composables/useAssistantContext'
+import { usePageObjectName, usePageObjectReload } from '@/composables/useAssistantContext'
 import { usePageWide } from '@/composables/usePageWide'
 import { ApiError } from '@/api/client'
 import type {
@@ -53,7 +53,7 @@ import CostCard from '@/components/costs/CostCard.vue'
 import KeyBudgetStatus from '@/components/gateway/KeyBudgetStatus.vue'
 import KeyUnavailableBadge from '@/components/gateway/KeyUnavailableBadge.vue'
 import { actorText, formatDateTime, formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_TESTS, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_TESTS, CHANGED_ELSEWHERE, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
@@ -70,6 +70,7 @@ const ui = useUiStore()
 const router = useRouter()
 const assistant = useLoadable<Assistant | null>(null)
 usePageObjectName('assistant', () => props.id, () => assistant.data.value?.name)
+const { changedElsewhere, reloadNow: reloadChanged } = usePageObjectReload(() => props.id, load, () => draftDirty.dirty.value || audienceDirty.dirty.value || storageDirty.dirty.value)
 /** The tab is kept in `?tab=`, so a reload or a link opens it. */
 const TABS: [Tab, ...Tab[]] = ['build', 'quality', 'versions', 'access', 'usage']
 // The seven tabs' old values open the tab their content moved to (bookmarks keep working).
@@ -629,6 +630,13 @@ watch(() => props.id, () => {
       </PageHeader>
       <KeyBudgetStatus class="mb-4" :gateway-key-id="assistant.data.value.gatewayKeyId" />
       <InlineError v-if="error" :message="problemMessage(error)" class="mb-4" />
+      <!-- The assistant changed this assistant while the page has unsaved edits (admin design §18.13): kept, not loaded over. -->
+      <InlineError
+        v-if="changedElsewhere" tone="warn" :title="CHANGED_ELSEWHERE.title" :message="CHANGED_ELSEWHERE.body" class="mb-4"
+        data-test="changed-elsewhere"
+      >
+        <UiButton size="sm" class="mt-2" data-test="changed-elsewhere-reload" @click="reloadChanged">{{ CHANGED_ELSEWHERE.reload }}</UiButton>
+      </InlineError>
       <UiTabs id="assistant" :model-value="tab" :tabs="tabs" :label="ASSISTANT.tabsLabel" class="mb-6" @update:model-value="switchTab($event as Tab)" />
 
       <!-- Build (§5.5.4): the draft form and, beside it from 1,280 px of room, the test panel, sticky; below that the panel folds under

@@ -2004,6 +2004,8 @@ export interface AdminAssistantCapabilities {
   model?: string
   /** The configured ceiling, `Eu` or `OnPrem`. */
   ceiling?: string
+  /** Whether a platform administrator has switched writes on (§18.11): the assistant can then propose changes. */
+  writes?: boolean
   /** The caller's visible tools, by name. */
   tools?: string[]
 }
@@ -2069,6 +2071,38 @@ export interface AdminAssistantDoneEvent {
 export interface AdminAssistantErrorEvent {
   code: string
   message: string
+}
+
+/** One row of a proposal card: a fixed label of the server's, and the stored values before and after, as text. */
+export interface AdminAssistantCardChange {
+  label: string
+  before: string | null
+  after: string | null
+}
+
+/**
+ * `confirmation_required` (admin design §18.11): a proposal card. `title`, the labels and the warnings are fixed server
+ * texts; the target's name and the values are stored values. Nothing on it is the model's.
+ */
+export interface AdminAssistantConfirmationEvent {
+  actionId: string
+  tool: string
+  title: string
+  /** The object the change is for; `route` is an admin UI path. */
+  target: { name: string; route: string }
+  changes: AdminAssistantCardChange[]
+  warnings: string[]
+  /** When the proposal can no longer be confirmed (ISO 8601). */
+  expiresAt: string
+}
+
+export type AdminAssistantDecision = 'apply' | 'reject'
+
+/** `POST /api/admin-assistant/actions/{id}` with `apply`: the object changed, the page to show now and a fixed sentence. */
+export interface AdminAssistantActionResult {
+  target: { id: string | null; name: string; route: string | null }
+  route: string
+  summary: string
 }
 
 /** The admin assistant's ceilings (admin design §18.6): never `External`, and no default. */

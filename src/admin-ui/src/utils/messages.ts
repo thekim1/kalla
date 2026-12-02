@@ -597,3 +597,13 @@ export const OPENWEBUI_CHECK_MESSAGES: Record<string, string> = {
 export function openWebUiCheckMessage(reason: string): string {
   return OPENWEBUI_CHECK_MESSAGES[reason] ?? SETUP_TEST_MESSAGES[reason] ?? setupCompleteMessage(reason)
 }
+
+/**
+ * The proposal card's sentences for a choice that did not go through and has no code of its own (admin design §18.13):
+ * the confirmation route's 403 (the user's role no longer allows the change). `action_gone`,
+ * `admin_assistant_writes_off` and a route's validation codes are in ERROR_MESSAGES; a choice that never reached the
+ * server is STATUS_MESSAGES' by status.
+ */
+export const ADMIN_ASSISTANT_ACTION_MESSAGES = {
+  forbidden: 'Your role no longer allows this change.',
+} as const
