@@ -32,7 +32,8 @@ public sealed record VerificationResult(
 /// </list>
 /// Pages of <c>tools/list</c> are followed up to 500 tools, then <c>too_many_tools</c>.
 /// </summary>
-public sealed partial class DefinitionVerifier(ToolDisableList disabled, IToolObservationWriter observations, ILoggerFactory loggers, TimeProvider time)
+public sealed partial class DefinitionVerifier(
+    ToolDisableList disabled, IToolObservationWriter observations, ILoggerFactory loggers, TimeProvider time, ToolMetrics? metrics = null)
 {
     /// <summary>The most tools a server may list (tools design §4.2).</summary>
     public const int MaxTools = 500;
@@ -46,7 +47,18 @@ public sealed partial class DefinitionVerifier(ToolDisableList disabled, IToolOb
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(registry);
-        var listed = await ListAsync(client, cancellationToken);
+        IReadOnlyList<ListedTool> listed;
+        try
+        {
+            listed = await ListAsync(client, cancellationToken);
+            metrics?.McpRequest("tools/list", "ok");
+        }
+        catch
+        {
+            metrics?.McpRequest("tools/list", "error");
+            throw;
+        }
+
         var byName = new Dictionary<string, ListedTool>(StringComparer.Ordinal);
         foreach (var tool in listed)
         {
@@ -153,6 +165,7 @@ public sealed partial class DefinitionVerifier(ToolDisableList disabled, IToolOb
             return;
         }
 
+        metrics?.Drift(kind);
         SecurityEvents.ToolDefinitionChanged(_security, server.Id, toolId, toolName is null ? null : SecurityEvents.Printable(toolName), kind,
             pinnedHash is null ? null : Convert.ToHexStringLower(pinnedHash), observedHash is null ? null : Convert.ToHexStringLower(observedHash));
         try

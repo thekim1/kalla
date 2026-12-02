@@ -5,13 +5,12 @@ runner for every pull request"). This page lists what that machine needs on a fr
 install .NET (`actions/setup-dotnet`), Node (`actions/setup-node`), the Aspire CLI, PowerShell (as a .NET tool) and the
 Playwright browser themselves, so they are not installed by hand.
 
-The browser tests (`e2e.yml`) run by hand from the Actions tab, or from `release.yml` when asked: set the repository
-variable `RELEASE_E2E` to `true` for tag releases, or tick `e2e` on a dry run (Decisions "E2E optional on release").
+The browser tests run **locally before a push**, not in CI (Decisions "E2E runs locally"): no pull request, push,
+release or schedule runs them. `e2e.yml` remains for a run by hand from the Actions tab.
 
-Run them **alone**: dispatch `e2e.yml` only when no other workflow is running (`gh run list --status in_progress`).
+If you do dispatch it, run it **alone**: only when no other workflow is running (`gh run list --status in_progress`).
 With `verify.yml`'s backend and renderer jobs on the other runner at the same time, the admin UI's requests failed in
-the browser ("The server cannot be reached") although the same commit passed alone. `release.yml` starts them after
-`verify`, `parser` and `build` for that reason (`build` runs beside `verify` and `parser`).
+the browser ("The server cannot be reached") although the same commit passed alone.
 
 ## Working with the workflows
 
@@ -20,11 +19,11 @@ the browser ("The server cannot be reached") although the same commit passed alo
   with nothing merged in between. A dry run of the release branch doesn't count: the squash merge is a new commit.
 
   ```bash
-  gh workflow run release.yml --ref main -f version=X.Y.Z-dryrun -f e2e=true
+  gh workflow run release.yml --ref main -f version=X.Y.Z-dryrun
   git fetch && git rev-parse origin/main   # the commit the dry run runs on: tag this one once the run is green
   ```
 
-  About 13 minutes with `e2e=false`, about 30 with `e2e=true`. Once it is green, the tag run of the same commit skips `verify.yml` and `parser.yml` (and `e2e.yml` when the dry run had `-f e2e=true`): its
+  About 13 minutes. Once it is green, the tag run of the same commit skips `verify.yml` and `parser.yml`: its
   `gate` job finds the dry run and says so in a notice. It still builds, boot-tests and publishes the images; without a
   green dry run of that commit it runs everything (#1084). The dry run is the only way to run the
   bundle's smoke test (`deploy/tests/release-smoke.sh`) and the Portainer stack's boot test

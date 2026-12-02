@@ -32,6 +32,7 @@ public sealed partial class McpClientPool : IAsyncDisposable
     private readonly ToolDisableList _disabled;
     private readonly DefinitionVerifier _verifier;
     private readonly ILoggerFactory _loggers;
+    private readonly ILoggerFactory _sdkLoggers;
     private readonly ILogger _logger;
     private readonly TimeProvider _time;
     private readonly Lock _gate = new();
@@ -49,6 +50,7 @@ public sealed partial class McpClientPool : IAsyncDisposable
         _disabled = disabled;
         _verifier = verifier;
         _loggers = loggers;
+        _sdkLoggers = new SdkLoggerFactory(loggers);
         _logger = loggers.CreateLogger<McpClientPool>();
         _time = time;
         _sweeper = time.CreateTimer(_ => Sweep(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
@@ -326,7 +328,11 @@ public sealed partial class McpClientPool : IAsyncDisposable
             MaxResponseHeadersLength = 32,
             ConnectCallback = _guard.ConnectAsync,
         };
-        var http = new HttpClient(new ToolAuthHandler(server, _resolver, _refusals, _disabled, _time) { InnerHandler = sockets })
+        // The response cap of a tools/call (§4.7 step 5) sees the final response; outside a call it passes everything.
+        var http = new HttpClient(new Execution.ResponseCapHandler
+        {
+            InnerHandler = new ToolAuthHandler(server, _resolver, _refusals, _disabled, _time) { InnerHandler = sockets },
+        })
         {
             // Each call has its own deadline (§4.7); the client's is only a backstop.
             Timeout = TimeSpan.FromSeconds(60),
@@ -338,7 +344,7 @@ public sealed partial class McpClientPool : IAsyncDisposable
             Name = server.Slug,
             EnableStandaloneGetStream = false,
             OwnsSession = true,
-        }, http, _loggers, ownsHttpClient: true);
+        }, http, _sdkLoggers, ownsHttpClient: true);
 
         McpClient? client = null;
         try
@@ -349,7 +355,7 @@ public sealed partial class McpClientPool : IAsyncDisposable
                 DiscoverProbeTimeout = TimeSpan.FromSeconds(2),
                 InitializationTimeout = TimeSpan.FromSeconds(5),
                 Capabilities = new(),
-            }, _loggers, timeout.Token);
+            }, _sdkLoggers, timeout.Token);
             await _verifier.VerifyAsync(client, server, registry, timeout.Token);
             lock (_gate)
             {
@@ -441,6 +447,41 @@ public sealed partial class McpClientPool : IAsyncDisposable
             catch
             {
                 // A connection that failed has nothing to close.
+            }
+        }
+    }
+}
+
+/// <summary>
+/// The loggers the MCP SDK gets: Error and above only. At Debug and Trace the SDK logs every JSON-RPC message with its
+/// arguments and results (<c>"sending method 'tools/call' request. Request: …"</c>); at Information and Warning it logs
+/// text a server wrote (a JSON-RPC <c>error.message</c>, <c>ServerInfo</c>, a cancellation's reason), which can echo
+/// arguments. None of that may reach a log (tools design §10), whatever level an operator sets; the hub logs the
+/// outcomes itself.
+/// </summary>
+internal sealed class SdkLoggerFactory(ILoggerFactory inner) : ILoggerFactory
+{
+    public ILogger CreateLogger(string categoryName) => new Capped(inner.CreateLogger(categoryName));
+
+    public void AddProvider(ILoggerProvider provider) => inner.AddProvider(provider);
+
+    public void Dispose()
+    {
+        // The inner factory belongs to the host.
+    }
+
+    private sealed class Capped(ILogger inner) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => inner.BeginScope(state);
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error && inner.IsEnabled(logLevel);
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Error)
+            {
+                inner.Log(logLevel, eventId, state, exception, formatter);
             }
         }
     }

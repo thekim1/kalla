@@ -57,11 +57,19 @@ public sealed record ToolServerEntry(
 
 /// <summary>
 /// A tool (<c>Tools</c>): its server, MCP name, approved title, state, risk level, <c>IsAllowed</c>, the department grants
-/// (<c>ToolDepartmentGrants</c>, or <see cref="AllDepartments"/>) and the pinned definition.
+/// (<c>ToolDepartmentGrants</c>, or <see cref="AllDepartments"/>), the pinned definition, and its two rate limits
+/// (tools design §4.9).
 /// </summary>
 public sealed record ToolEntry(
     Guid Id, Guid ServerId, string Name, string Title, string State, string RiskLevel, bool IsAllowed, bool AllDepartments,
-    IReadOnlySet<Guid> GrantedDepartments, Guid? PinnedDefinitionId);
+    IReadOnlySet<Guid> GrantedDepartments, Guid? PinnedDefinitionId)
+{
+    /// <summary><c>Tools.CallsPerMinute</c>: calls of this tool a minute over every user (protects the wrapped system).</summary>
+    public int CallsPerMinute { get; init; } = Tool.DefaultCallsPerMinute;
+
+    /// <summary><c>Tools.CallsPerMinutePerUser</c>: calls of this tool a minute by one subject.</summary>
+    public int CallsPerMinutePerUser { get; init; } = Tool.DefaultCallsPerMinutePerUser;
+}
 
 /// <summary>
 /// A definition (<c>ToolDefinitions</c>): what the model sees of a tool (description and input schema, tools design §6.4),

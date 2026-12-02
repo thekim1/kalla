@@ -32,7 +32,7 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
   switch described to anyone as ready.
 - **Waits on:** B-114, B-115.
 
-### [ ] M-26 The admin design follows the pages (user, 2026-12-02)
+### [x] M-26 The admin design follows the pages (user, 2026-12-02)
 - **Do:** rewrite, as built, the passages of `plans/admin/design.md` that describe what the running pages do not
   have, and keep the dropped ideas as a short *not built* list in `plans/archive/design-history/admin.md` for the
   user to pick from. Found by A-62's writers (#1271 has them with the pages): Home's department picker, *Get started*

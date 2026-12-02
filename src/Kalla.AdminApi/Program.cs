@@ -104,7 +104,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<OrganisationSync>(
 builder.Services.AddHealthChecks().AddCheck<OrganisationSync>("organisation-sync");
 // The in-process tool hub (tools design §2.1, §4): discovery, connection tests and drift polling reach tool servers
 // through it; its registry is read at the current config version, since the admin applies no outbox.
-Kalla.Tools.ToolsServiceCollectionExtensions.AddKallaToolHub(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
+Kalla.Tools.ToolsServiceCollectionExtensions.AddKallaToolHub(builder.Services, builder.Configuration, builder.Environment.IsDevelopment(),
+    Kalla.Tools.ToolHubProcess.Admin);
 builder.Services.AddSingleton<Kalla.Tools.IToolRegistrySource, Kalla.Tools.DatabaseToolRegistrySource>();
 // The gateway client of item 13: the model mirror, canary embeddings and checks, V8's /v1/models check and the key status.
 builder.AddGatewayClient(GatewayApi.HttpClientName);
