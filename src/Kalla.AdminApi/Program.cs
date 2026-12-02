@@ -142,6 +142,11 @@ builder.Services.AddSingleton<AnswerEvaluationService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AnswerEvaluationService>());
 builder.Services.AddHostedService<RetentionService>();
 builder.Services.AddHostedService<PublishReportLinker>();
+// B-91 (tools design §4.4): discovery, the connection test and drift polling on short-lived connections, and the drift leader.
+builder.Services.AddSingleton<Kalla.Tools.Connections.ToolServerProbe>();
+builder.Services.AddOptions<ToolDriftOptions>().BindConfiguration(Kalla.Tools.ToolsOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddSingleton<DefinitionDriftMonitor>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DefinitionDriftMonitor>());
 // The handbook's built-in knowledge base kept in step with the bundle the image carries (admin design §19.1).
 builder.Services.AddSingleton<HandbookSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HandbookSync>());
@@ -213,6 +218,7 @@ api.MapSiteProfiles();
 api.MapAssistants();
 api.MapAssistantTemplates();
 api.MapSkills();
+api.MapToolServers();
 api.MapSources();
 api.MapRuns();
 api.MapPiiReport();

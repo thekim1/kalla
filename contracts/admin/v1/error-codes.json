@@ -660,6 +660,51 @@
       "code": "collection_built_in",
       "status": 409,
       "message": "The handbook\u0027s knowledge base is built in and read-only. Each release brings its content."
+    },
+    {
+      "code": "toolserver_rule",
+      "status": 400,
+      "message": "The tool server breaks a platform rule: {rule}."
+    },
+    {
+      "code": "same_approver",
+      "status": 409,
+      "message": "The two approvals must come from two different people."
+    },
+    {
+      "code": "not_system_owner",
+      "status": 403,
+      "message": "Only a listed system owner of the tool server can do this."
+    },
+    {
+      "code": "write_tool_refused",
+      "status": 409,
+      "message": "Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed."
+    },
+    {
+      "code": "tool_not_approved",
+      "status": 409,
+      "message": "The tool has no approved definition yet."
+    },
+    {
+      "code": "tool_change_breaks_assistants",
+      "status": 409,
+      "message": "Assistants that use the tool would break with this change."
+    },
+    {
+      "code": "tool_grant_in_use",
+      "status": 409,
+      "message": "Assistants or skills of the department use the tool. Remove the tool from them first."
+    },
+    {
+      "code": "toolserver_unreachable",
+      "status": 502,
+      "message": "The tool server could not be reached ({reason})."
+    },
+    {
+      "code": "tool_definition_superseded",
+      "status": 409,
+      "message": "The definition is older than the approved one and cannot be approved again."
     }
   ]
 }
