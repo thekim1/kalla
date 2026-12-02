@@ -80,23 +80,25 @@ public sealed partial class AdminToolRegistry
         SetSourceStateAsync(call, SourceStates.Active, expectedVersion, ct);
 
     /// <summary>
-    /// The card of a pause or resume: the state before and after, the knowledge base, the schedule in force, and the next scheduled
-    /// run now and after the change (none while paused). Already in that state: the warning, and the route would only write its audit
-    /// entry.
+    /// The card of a pause or resume: the state before and after, the knowledge base, the schedule in force (the cron text, as the
+    /// server has no words for it; marked when it is the platform default, as the source page marks it), and the next scheduled
+    /// fetch now and after the change (none while paused, in the page's words). Already in that state: the warning, and the route
+    /// would only write its audit entry.
     /// </summary>
     private static async Task<AdminToolPreview> PreviewSourceStateAsync(AdminToolCall call, string state, CancellationToken ct)
     {
         var admin = call.Admin;
         var source = await SourceEndpoints.CheckStateAsync(admin, call.Id("id"), state, ct);
         var collection = await admin.Db.Collections.AsNoTracking().Where(c => c.Id == source.CollectionId).Select(c => new { c.Name, c.Classification }).SingleAsync(ct);
-        var (schedule, next) = await SourceDto.ScheduleAsync(admin, source, source.State, ct);
+        var (inForce, next) = await SourceDto.ScheduleAsync(admin, source, source.State, ct);
         var (_, nextAfter) = await SourceDto.ScheduleAsync(admin, source, state, ct);
+        var schedule = inForce is not null && source.Schedule is null ? AdminAssistantToolTexts.PlatformDefault(inForce) : inForce;
         List<string> warnings = source.State != state ? []
             : [state == SourceStates.Paused ? AdminWriteWarnings.SourceAlreadyPaused : AdminWriteWarnings.SourceAlreadyActive];
         return new AdminToolPreview(SourceTarget(source),
             [
                 new(AdminWriteFields.State, source.State, state), new(AdminWriteFields.Collection, collection.Name, collection.Name),
-                new(AdminWriteFields.Schedule, schedule, schedule), new(AdminWriteFields.NextRun, CardTime(next), CardTime(nextAfter)),
+                new(AdminWriteFields.Schedule, schedule, schedule), new(AdminWriteFields.NextRun, NextFetch(source.State, next), NextFetch(state, nextAfter)),
             ],
             warnings, source.Version.ToString(CultureInfo.InvariantCulture), Highest([source.Classification, collection.Classification]));
     }
@@ -155,12 +157,12 @@ public sealed partial class AdminToolRegistry
         var run = await RunEndpoints.CheckCancelAsync(admin, call.Id("id"), ct);
         var owner = await RunSourceAsync(admin, run.SourceId, ct);
         var live = await RunLive.WithProgressAsync(admin, RunSummary.Of(run), run.Classification, run.SourceId, ct);
-        var progress = live.Progress is not { } p ? null
-            : p.Admitted is { } admitted ? string.Create(CultureInfo.InvariantCulture, $"{p.Processed} of {admitted}")
-            : p.Processed.ToString(CultureInfo.InvariantCulture);
+        var progress = live.Progress is { } p ? AdminAssistantToolTexts.Progress(p.Processed, p.Admitted) : null;
+        // The phase is a running run's, as the run page shows it only while the run goes.
+        var phase = run.State == RunStates.Running ? run.Phase : null;
         return new AdminToolPreview(new AdminToolTarget(AuditEntityTypes.Run, run.Id, owner.Name, AdminRoutes.Run(run.Id)),
             [
-                new(AdminWriteFields.State, run.State, RunStates.Cancelled), new(AdminWriteFields.Phase, run.Phase, run.Phase),
+                new(AdminWriteFields.State, run.State, RunStates.Cancelled), new(AdminWriteFields.Phase, phase, phase),
                 new(AdminWriteFields.Progress, progress, progress), new(AdminWriteFields.Started, CardTime(run.StartedAt), CardTime(run.StartedAt)),
             ],
             [], run.State, Highest([run.Classification, owner.Classification, owner.CollectionClassification]));
@@ -277,9 +279,13 @@ public sealed partial class AdminToolRegistry
 
     private static AdminToolTarget SourceTarget(Source source) => new(AuditEntityTypes.Source, source.Id, source.Name, AdminRoutes.Source(source.Id));
 
-    /// <summary>A time on a card: Europe/Stockholm, to the minute; null stays null.</summary>
-    private static string? CardTime(DateTimeOffset? at) =>
-        at is { } time ? TimeZoneInfo.ConvertTime(time, StockholmTime.Zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : null;
+    /// <summary>A time on a card as the admin pages write one (<c>formatDateTime</c>: <c>5 Dec 2026, 01:10</c>, Europe/Stockholm); null stays null.</summary>
+    public static string? CardTime(DateTimeOffset? at) =>
+        at is { } time ? TimeZoneInfo.ConvertTime(time, StockholmTime.Zone).ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture) : null;
+
+    /// <summary>The next scheduled fetch of a source in <paramref name="state"/>: the source page's words while paused, else its time.</summary>
+    private static string? NextFetch(string state, DateTimeOffset? next) =>
+        state == SourceStates.Paused ? AdminAssistantToolTexts.NoFetchWhilePaused : CardTime(next);
 }
 
 /// <summary>The fields of the write tools' cards (admin design §18.12), each with a fixed label in <see cref="AdminAssistantToolTexts.Label"/>.</summary>

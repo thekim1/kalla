@@ -167,7 +167,13 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
 
         // pause_source: confirmed, then resumed and paused again through the route; the two pauses are alike.
         var paused = await ProposeAsync(client, "pause_source", seed.Source, seed);
-        AssertCard(paused, "pause_source", ["State", "Knowledge base", "Schedule", "Next scheduled run"]);
+        AssertCard(paused, "pause_source", ["State", "Knowledge base", "Fetched again", "Next scheduled fetch"]);
+        // The values in the page's words: the states, the schedule, the next fetch (none once paused) as the page writes a time.
+        var rows = Rows(paused);
+        rows[0].ShouldBe(("State", "Active", "Paused"));
+        rows[2].ShouldBe(("Fetched again", Schedule, Schedule));
+        rows[3].Before.ShouldNotBeNull().ShouldMatch(PageTime);
+        rows[3].After.ShouldBe(AdminAssistantToolTexts.NoFetchWhilePaused);
         var byTool = await ApplyAsync(client, paused, AuditEntityTypes.Source, seed.Source);
         var toolRow = await SourceRowAsync(seed.Source);
         await RouteAsync(client, HttpMethod.Post, $"/api/sources/{seed.Source}/resume", new { version = await SourceVersionAsync(client, seed.Source) });
@@ -179,7 +185,8 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
 
         // resume_source: the same from the paused state.
         var resumed = await ProposeAsync(client, "resume_source", seed.Source, seed);
-        AssertCard(resumed, "resume_source", ["State", "Knowledge base", "Schedule", "Next scheduled run"]);
+        AssertCard(resumed, "resume_source", ["State", "Knowledge base", "Fetched again", "Next scheduled fetch"]);
+        Rows(resumed)[0].ShouldBe(("State", "Paused", "Active"));
         byTool = await ApplyAsync(client, resumed, AuditEntityTypes.Source, seed.Source);
         toolRow = await SourceRowAsync(seed.Source);
         await RouteAsync(client, HttpMethod.Post, $"/api/sources/{seed.Source}/pause", new { version = await SourceVersionAsync(client, seed.Source) });
@@ -199,7 +206,10 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
 
         // sync_source: the tool's job, removed, then the route's; the jobs and the entries are alike but for the job's id.
         var sync = await ProposeAsync(client, "sync_source", seed.Synced, seed);
-        AssertCard(sync, "sync_source", ["Knowledge base", "Last run", "Last run's state", "Sync"]);
+        AssertCard(sync, "sync_source", ["Knowledge base", "Last fetch", "State of the last fetch", "Fetch now"]);
+        var rows = Rows(sync);
+        rows[1].Before.ShouldNotBeNull().ShouldMatch(PageTime);
+        (rows[2], rows[3]).ShouldBe((("State of the last fetch", "Done", "Done"), ("Fetch now", (string?)null, "Waiting")));
         var byTool = await ApplyAsync(client, sync, AuditEntityTypes.Source, seed.Synced);
         var toolJob = await TakeJobAsync(JobDedupKeys.Sync(seed.Synced));
         var routeAudit = await RouteAsync(client, HttpMethod.Post, $"/api/sources/{seed.Synced}/sync", null, AuditEntityTypes.Source, seed.Synced);
@@ -210,7 +220,11 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
 
         // cancel_run: the same with the command job; the run stays as it is until the worker cancels it.
         var cancel = await ProposeAsync(client, "cancel_run", seed.Running, seed);
-        AssertCard(cancel, "cancel_run", ["Run state", "Phase", "Pages processed", "Started"]);
+        AssertCard(cancel, "cancel_run", ["State", "Progress", "Documents in the run", "Started"]);
+        rows = Rows(cancel);
+        (rows[0], rows[1]).ShouldBe((("State", "Running", "Cancelled"), ("Progress", "Fetching and processing pages", "Fetching and processing pages")));
+        rows[2].Before.ShouldNotBeNull().ShouldEndWith(" handled");
+        rows[3].Before.ShouldNotBeNull().ShouldMatch(PageTime);
         byTool = await ApplyAsync(client, cancel, AuditEntityTypes.Run, seed.Running);
         toolJob = await TakeJobAsync($"cancel:{seed.Running}");
         routeAudit = await RouteAsync(client, HttpMethod.Post, $"/api/runs/{seed.Running}/cancel", null, AuditEntityTypes.Run, seed.Running);
@@ -324,12 +338,15 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
             .ShouldBe([(AdminWriteFields.State, SourceStates.Active), (AdminWriteFields.Collection, seed.CollectionName), (AdminWriteFields.Schedule, Schedule)]);
         pause.Changes.Select(c => c.After).Take(3).ShouldBe([SourceStates.Paused, seed.CollectionName, Schedule]);
         var next = pause.Changes[3];
-        (next.Field, next.Before is not null, next.After).ShouldBe((AdminWriteFields.NextRun, true, (string?)null));
+        (next.Field, next.Before is not null, next.After).ShouldBe((AdminWriteFields.NextRun, true, AdminAssistantToolTexts.NoFetchWhilePaused));
         pause.Warnings.ShouldBeEmpty();
         pause.Level.ShouldBe(Classification.Internal);
 
         resume.Changes[0].ShouldBe(new AdminToolChange(AdminWriteFields.State, SourceStates.Paused, SourceStates.Active));
-        (resume.Changes[3].Before, resume.Changes[3].After is not null).ShouldBe(((string?)null, true));
+        resume.Changes[3].Before.ShouldBe(AdminAssistantToolTexts.NoFetchWhilePaused);
+        resume.Changes[3].After.ShouldNotBeNull().ShouldMatch(PageTime);
+        // The paused source has no schedule of its own: the platform default, marked as the page marks it.
+        resume.Changes[2].Before.ShouldNotBeNull().ShouldEndWith(" (the platform default)");
 
         var finished = await db.Runs.AsNoTracking().SingleAsync(r => r.Id == seed.Finished, Ct);
         sync.Changes.ShouldBe(
@@ -358,6 +375,38 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
         published.Changes.ShouldBe([new AdminToolChange(AdminWriteFields.Model, PublishedModel, Model)]);
         published.ExpectedVersion.ShouldBe(DraftProposal.AssistantPrefix + assistant.Version.ToString(CultureInfo.InvariantCulture));
         assistant.DraftVersionId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Every_state_and_phase_a_card_can_show_has_the_admin_UIs_word_and_an_unknown_code_is_shown_as_it_is()
+    {
+        foreach (var state in SourceStates.All)
+        {
+            AdminAssistantToolTexts.Value(AdminWriteFields.State, state).ShouldNotBe(state, state);
+        }
+
+        foreach (var state in RunStates.All)
+        {
+            AdminAssistantToolTexts.Value(AdminWriteFields.State, state).ShouldNotBe(state, state);
+            AdminAssistantToolTexts.Value(AdminWriteFields.LastRunState, state).ShouldNotBe(state, state);
+        }
+
+        // The Fetch now row holds a running run's state or a queued sync job's; a job is no other state while it holds the dedup key.
+        AdminAssistantToolTexts.Value(AdminWriteFields.NewRun, RunStates.Running).ShouldBe("Running");
+        AdminAssistantToolTexts.Value(AdminWriteFields.NewRun, JobStates.Queued).ShouldBe("Waiting");
+        // A running run's phases; done is not shown (the phase row holds a running run's only until it ends) and has no word.
+        foreach (var phase in RunPhases.All.Where(p => p != RunPhases.Done))
+        {
+            AdminAssistantToolTexts.Value(AdminWriteFields.Phase, phase).ShouldNotBe(phase, phase);
+        }
+
+        (AdminAssistantToolTexts.Value(AdminWriteFields.State, SourceStates.Paused), AdminAssistantToolTexts.Value(AdminWriteFields.State, RunStates.Degraded),
+                AdminAssistantToolTexts.Value(AdminWriteFields.Phase, RunPhases.Reconcile))
+            .ShouldBe(("Paused", "Done with remarks", "Finishing up"));
+        (AdminAssistantToolTexts.Value(AdminWriteFields.State, "new-state"), AdminAssistantToolTexts.Value(AdminWriteFields.Instructions, "active"),
+                AdminAssistantToolTexts.Value(AdminWriteFields.State, null))
+            .ShouldBe(("new-state", "active", (string?)null));
+        AdminToolRegistry.CardTime(new DateTimeOffset(2026, 12, 5, 0, 10, 0, TimeSpan.Zero)).ShouldBe("5 Dec 2026, 01:10");
     }
 
     // ---- Refusals ----------------------------------------------------------------------------------------------------------
@@ -441,7 +490,14 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
 
     private static string Links(AssistantVersion version) => string.Join(";", version.CollectionLinks.Select(l => $"{l.CollectionId}:{string.Join(",", l.Tags)}"));
 
-    private static string? Time(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, StockholmTime.Zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    /// <summary>A time as the admin pages write it (<c>formatDateTime</c>): <c>5 Dec 2026, 01:10</c>.</summary>
+    private const string PageTime = @"^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}, \d{2}:\d{2}$";
+
+    private static string? Time(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, StockholmTime.Zone).ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>A card's rows as shown: label, before, after.</summary>
+    private static List<(string Label, string? Before, string? After)> Rows(TurnResult turn) =>
+        [.. turn.Card!.Data.GetProperty("changes").EnumerateArray().Select(c => (c.GetProperty("label").GetString()!, c.GetProperty("before").GetString(), c.GetProperty("after").GetString()))];
 
     /// <summary>A proposal of <paramref name="tool"/> for <paramref name="id"/> by FakeGateway's propose mode; the turn ends with a card.</summary>
     private async Task<TurnResult> ProposeAsync(HttpClient client, string tool, Guid id, Seed seed)
@@ -766,7 +822,7 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
         Source Src(Collection kb, string name, string type = SourceTypes.UrlList, string state = SourceStates.Active) => new()
         {
             CollectionId = kb.Id, Type = type, Name = name, Classification = Classification.Internal, PipelineId = pipeline.Id, State = state,
-            Schedule = type == SourceTypes.Upload ? null : Schedule, UpdatedAt = now,
+            Schedule = type == SourceTypes.Upload || state == SourceStates.Paused ? null : Schedule, UpdatedAt = now,
         };
         var source = Src(collection, "Sidor " + code);
         var synced = Src(collection, "Synkad " + code);

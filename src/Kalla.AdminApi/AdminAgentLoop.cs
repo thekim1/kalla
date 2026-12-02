@@ -729,12 +729,18 @@ public static class AdminAssistantToolTexts
         _ => "Looking something up…",
     };
 
+    // The cards' words are the admin UI's own (src/admin-ui/src/utils/labels.ts), so a card beside a page says what the page says:
+    // a run is fetched (SOURCE_PAGE, RUN_STATE_LABEL, RUN_PROGRESS, CANCEL_RUN). Change them together.
+
+    /// <summary>The source page's next scheduled fetch of a paused source (<c>SOURCE_PAGE.nextRunPaused</c>).</summary>
+    public const string NoFetchWhilePaused = "None: the source is paused";
+
     /// <summary>A proposal card's title (§18.11, §18.13): a question about the change, chosen per write tool.</summary>
     public static string Title(string tool) => tool switch
     {
         "pause_source" => "Pause this source?",
         "resume_source" => "Resume this source?",
-        "sync_source" => "Sync this source now?",
+        "sync_source" => "Fetch this source now?",
         "cancel_run" => "Cancel this run?",
         "save_assistant_draft" => "Save these changes to the draft?",
         _ => "Apply this change?",
@@ -744,22 +750,64 @@ public static class AdminAssistantToolTexts
     public static string Label(string tool, string field) => (tool, field) switch
     {
         (_, "name") => "Name",
-        ("cancel_run", AdminWriteFields.State) => "Run state",
         (_, AdminWriteFields.State) => "State",
         (_, AdminWriteFields.Collection) => "Knowledge base",
-        (_, AdminWriteFields.Schedule) => "Schedule",
-        (_, AdminWriteFields.NextRun) => "Next scheduled run",
-        (_, AdminWriteFields.LastRun) => "Last run",
-        (_, AdminWriteFields.LastRunState) => "Last run's state",
-        (_, AdminWriteFields.NewRun) => "Sync",
-        (_, AdminWriteFields.Phase) => "Phase",
-        (_, AdminWriteFields.Progress) => "Pages processed",
+        (_, AdminWriteFields.Schedule) => "Fetched again",
+        (_, AdminWriteFields.NextRun) => "Next scheduled fetch",
+        (_, AdminWriteFields.LastRun) => "Last fetch",
+        (_, AdminWriteFields.LastRunState) => "State of the last fetch",
+        (_, AdminWriteFields.NewRun) => "Fetch now",
+        (_, AdminWriteFields.Phase) => "Progress",
+        (_, AdminWriteFields.Progress) => "Documents in the run",
         (_, AdminWriteFields.Started) => "Started",
         (_, AdminWriteFields.Instructions) => "Instructions",
         (_, AdminWriteFields.Model) => "Model",
         (_, AdminWriteFields.KnowledgeBases) => "Knowledge bases",
         _ => "Value",
     };
+
+    /// <summary>
+    /// A card row's value in the admin UI's words for the codes a field holds: a source's and a run's state (<c>sourceStates</c>,
+    /// <c>RUN_STATE_LABEL</c>), a queued fetch (<c>Waiting</c>, the job queue's word), a running run's phase (<c>RUN_PROGRESS.phase</c>).
+    /// Any other value, and a code without a word, is shown as it is.
+    /// </summary>
+    public static string? Value(string field, string? value) => (field, value) switch
+    {
+        (_, null) => null,
+        (AdminWriteFields.State or AdminWriteFields.LastRunState or AdminWriteFields.NewRun, _) when States.TryGetValue(value, out var word) => word,
+        (AdminWriteFields.NewRun, JobStates.Queued) => "Waiting",
+        (AdminWriteFields.Phase, _) when Phases.TryGetValue(value, out var word) => word,
+        _ => value,
+    };
+
+    /// <summary>The words of the source and run states (<c>sourceStates</c>, <c>RUN_STATE_LABEL</c>); the two sets share no code.</summary>
+    internal static IReadOnlyDictionary<string, string> States { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [SourceStates.Active] = "Active",
+        [SourceStates.Paused] = "Paused",
+        [RunStates.Running] = "Running",
+        [RunStates.Succeeded] = "Done",
+        [RunStates.Degraded] = "Done with remarks",
+        [RunStates.Failed] = "Failed",
+        [RunStates.AwaitingDeletionConfirmation] = "Waiting for a deletion decision",
+        [RunStates.Cancelled] = "Cancelled",
+    };
+
+    /// <summary>A running run's phases (<c>RUN_PROGRESS.phase</c>); <c>done</c> has no word in the UI and is shown as it is.</summary>
+    internal static IReadOnlyDictionary<string, string> Phases { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [RunPhases.List] = "Finding pages",
+        [RunPhases.Fetch] = "Fetching and processing pages",
+        [RunPhases.Reconcile] = "Finishing up",
+    };
+
+    /// <summary>A running run's documents in the run page's words (<c>RUN_PROGRESS.handled</c>, <c>found</c>).</summary>
+    public static string Progress(int handled, int? found) => found is { } admitted
+        ? string.Create(CultureInfo.InvariantCulture, $"{handled} handled, {admitted} found")
+        : string.Create(CultureInfo.InvariantCulture, $"{handled} handled");
+
+    /// <summary>A schedule that is the platform default, as the source page marks it (<c>SOURCE_PAGE.scheduleDefault</c>).</summary>
+    public static string PlatformDefault(string schedule) => $"{schedule} (the platform default)";
 
     /// <summary>
     /// A card's warning for a code a preview returns: the write tools' own (<see cref="AdminWriteWarnings"/>), the V-rules' with a text
@@ -769,7 +817,7 @@ public static class AdminAssistantToolTexts
     {
         AdminWriteWarnings.SourceAlreadyPaused => "The source is already paused; applying this changes nothing.",
         AdminWriteWarnings.SourceAlreadyActive => "The source is already active; applying this changes nothing.",
-        AdminWriteWarnings.SyncAlreadyRunning => "A sync of this source is already running or queued; applying this starts no second one.",
+        AdminWriteWarnings.SyncAlreadyRunning => "A fetch of this source is already running or waiting; applying this starts no second one.",
         AdminWriteWarnings.InstructionsWereCut => "The current instructions are longer than the assistant could read; check that nothing at their end is lost.",
         "assistant_below_collection" => "The assistant's level is below that of a knowledge base it links.",
         "version_link_missing" => "The draft refers to something that is missing, or lacks a model or a knowledge base it needs to be published.",
@@ -782,13 +830,13 @@ public static class AdminAssistantToolTexts
         _ => "Check this change on its page before you apply it.",
     };
 
-    /// <summary>The sentence of an applied change (the confirmation's response), per write tool.</summary>
+    /// <summary>The sentence of an applied change (the confirmation's response), per write tool, as the pages say it.</summary>
     public static string Applied(string tool) => tool switch
     {
         "pause_source" => "The source is paused.",
-        "resume_source" => "The source is active again and syncs on its schedule.",
-        "sync_source" => "A sync of the source is queued or running.",
-        "cancel_run" => "The run is being cancelled.",
+        "resume_source" => "The source runs on schedule again.",
+        "sync_source" => "Fetching has started.",
+        "cancel_run" => "The run was cancelled.",
         "save_assistant_draft" => "The draft was saved. The published version is unchanged: test and publish the draft on the assistant's page.",
         _ => "The change was made.",
     };
