@@ -34,7 +34,7 @@ beside it since `v0.9.0`** (user, 2026-11-20; Decisions "P2 starts before go-liv
 
 Decided by the user, 2026-11-13 (Decisions "Test chatbot before the umea.se pilot"): a test chatbot on **DoIT's support
 documents**, uploaded, for a **small test group** in Open WebUI, on the user's own deployment of Källa and the
-gateway (the VM, on `v0.5.0` today). It shows how well uploaded documents answer real questions before the umea.se pilot. Case plan:
+gateway (the VM, first deployed at `v0.5.0`; T1's row has its upgrade). It shows how well uploaded documents answer real questions before the umea.se pilot. Case plan:
 [`cases/support-assistant/`](cases/support-assistant/README.md) (`07-rollout.md` §0b and §1).
 **The user's team sets up and runs the test chatbot themselves** (user, 2026-11-14): the agents don't plan or prepare
 T2–T6; they fix what the team reports and answer questions.
@@ -77,7 +77,8 @@ table says "user".
 
 ## Meanwhile: work that needs no input
 
-P2 wave 1 (*P2 Broaden* below) is the code work. Beside it, what is open without an input:
+The code work is P2's waves (*P2 Broaden* below): wave 3 is in progress, waves 5 and 6 are queued. Beside them, what
+is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results-main.md`](work/results-main.md)) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
@@ -164,7 +165,7 @@ chatbot's assistant (T4) once it exists; until then FakeGateway and the demo see
 | B-68 | Unused assistants: the attention item with *Archive* and *Keep* | admin §4.5 (`…/keep`), §5.5.1; data-model `Assistants.UnusedKeptUntil` |
 | B-69 | The evaluation trend chart (`TimeSeriesChart`, copied from the gateway) | admin §7.1 |
 
-**Status (2026-11-26):** done: B-67, B-68 and B-69 are on `main` (with B-64, B-65, B-71), unreleased.
+**Status:** done and released in `v0.12.0` (2026-11-28): B-67, B-68 and B-69, with B-64, B-65 and B-71.
 
 **Wave 3: tools, and ingestion breadth** (user, 2026-11-26). Stream b builds **Tools and MCP** (P2: read-only tools under
 Källa's own identity, `client-credentials`; per-user tools stay P3, identity §9); stream a builds **Ingestion breadth**,
@@ -185,6 +186,9 @@ A-58. The registry and the tools (B-108, B-110) wait on nothing; the loop (B-109
 parts both loops share (#1203). It needs no input to build on FakeGateway. To switch it on in
 a deployment a platform admin sets its model and its ceiling; before `Eu` is chosen the DPIA (G1) has to cover it
 (the user, with the data protection officer), and `OnPrem` waits on M2's hardware (to-verify #190, #191).
+
+**Status:** built and on `main` since 2026-12-01 (B-108 to B-112, A-57, A-58 and the follow-ups #1235 to #1240),
+unreleased.
 
 **Wave 5: writes through the admin assistant** (user, 2026-12-02; Decisions "Admin assistant"). The model proposes a
 change on a card and the user's click runs it, as that user (admin §18.11 to §18.15). Five tools first: pause, resume
