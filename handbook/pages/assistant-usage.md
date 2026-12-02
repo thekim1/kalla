@@ -72,9 +72,9 @@ With no model calls in the period it says "No model calls in this period."
 ### By step
 
 *By step*, on the *Cost* card of the *Usage* tab, is a table of the cost per step of answering, such as *Answer*,
-*Condense*, *Rerank* or *Query embedding*, with the number of *Calls*, the *Tokens* and the *Cost* of each. When the
-platform can read the AI gateway's own figures for the assistant's key, a *Gateway* column shows the gateway's cost per
-step beside it, and a line under the tables gives the gateway's total for the key.
+*Query embedding* or *Assistant test* (the test questions' answers), with the number of *Calls*, the *Tokens* and the
+*Cost* of each. When the platform can read the AI gateway's own figures for the assistant's key, a *Gateway* column
+shows the gateway's cost per step beside it, and a line under the tables gives the gateway's total for the key.
 
 ### By client
 

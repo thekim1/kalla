@@ -103,11 +103,11 @@ tab with unsaved changes asks first, and the changes stay for when you come back
 
 *Check access: why someone can or cannot use it*, folded at the end of the *Access* tab, opens the *Check access* card;
 it is shown to the *Platform administrator* and *Department administrator* roles while the platform has apps. Choose the
-*Client* (the app), under *Who* whether it is an organisation account, an application with a key, or a chat service user
-when the platform runs Open WebUI, and enter the id the field asks for (for example *Key id* or *Object id (oid)*); for
-an organisation account, the *Department ids* and *Groups* to check with, one per line. *Check access* then answers
-*Allowed*, or *Refused* with the reason in plain words and the step of the check that failed. Nothing is opened or
-logged as access. [Deny codes](../reference/deny-codes.md) explains each reason.
+*Client* (the app), under *Who* whether it is an organisation account, an application with a key (chosen at first), or a
+chat service user when the platform runs Open WebUI, and enter the id the field asks for (for example *Key id* or
+*Object id (oid)*); for an organisation account, the *Department ids* and *Groups* to check with, one per line.
+*Check access* then answers *Allowed*, or *Refused* with the reason in plain words and the step of the check that
+failed. Nothing is opened or logged as access. [Deny codes](../reference/deny-codes.md) explains each reason.
 
 ## What you can do here
 

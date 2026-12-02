@@ -42,7 +42,7 @@ others the admin API refuses the question. Each row of the table is one role and
 | *Skill editor* | Asks questions; cannot save a test question. |
 | *Processing editor* | Sees the panel; the question is refused. |
 | *Reviewer* | Sees the panel; the question is refused. |
-| *Read access* | Sees the panel; the question is refused. |
+| *Read access* | Sees the panel; the question is refused with "You do not have permission to do that." |
 
 Each person may ask at most 20 test questions a minute. [Roles and policies](../reference/roles-and-policies.md) lists
 the policies behind each role.
@@ -93,9 +93,9 @@ with the outcome.
 *Answer*, in the test panel, is the answer as the people using an app would see it, with a badge for how it went:
 *Answered*, *Answered from general knowledge*, *Found nothing* or *The search was not available*. Under it come the
 general-knowledge level the answer used, the language model with where it runs and the time in milliseconds, the answer
-length that was sent to the model, and the cost, for example "Cost: 0,0012 USD (estimated)". A cost below 0,0001 USD
-shows as less than that, never as nothing. When the answer was cut off, the line
-*The answer stopped at the length limit.* shows; a longer limit is set under the draft's advanced settings.
+length that was sent to the model, and the cost, for example "Cost: 0,0003 USD", with "(estimated)" after it when part
+of it is an estimate. A cost below 0,0001 USD shows as less than that, never as nothing. When the answer was cut off,
+the line *The answer stopped at the length limit.* shows; a longer limit is set under the draft's advanced settings.
 
 ### Answer from the model before filtering
 

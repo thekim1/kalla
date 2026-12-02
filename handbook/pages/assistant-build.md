@@ -44,8 +44,9 @@ differs. Each row of the table is one role and what it can do on the tab.
 | *Reviewer* | Reads the draft; cannot save, publish, use the ⋯ menu or ask the test panel. |
 | *Read access* | Reads the draft; cannot save, publish, use the ⋯ menu or ask the test panel. |
 
-For a role that cannot save, the knowledge base buttons and the general-knowledge choice are greyed out and no save bar
-appears. [Roles and policies](../reference/roles-and-policies.md) lists the policies behind each role.
+For a role that cannot save, the knowledge base buttons are hidden, the general-knowledge choice is greyed out, and no
+save bar appears, so nothing typed into the draft can be saved. [Roles and policies](../reference/roles-and-policies.md)
+lists the policies behind each role.
 
 ## What is on it
 
@@ -59,10 +60,9 @@ The header of an assistant's page shows the assistant's name and badges. The fir
 as *Internal*. *Published: version* with a number names the version the apps use now; it is missing while the assistant
 has never been published. *Archived* means the assistant is hidden from every app. *General knowledge* means the
 published version may answer from the language model's general knowledge. *Unavailable*, in red, with a reason beside
-it, means the assistant's AI gateway key cannot be used right now (missing, disabled, expired, or its budget is used
-up), so the apps get no answers from the assistant. While the assistant is published and not archived, an *Open in*
-button for each app that offers it and has a web address opens the assistant in that app. When the key has budgets in
-the AI gateway, *Budgets in the AI gateway* under the header shows their spending, with *Used up* on one that is spent.
+it, means the assistant's AI gateway key cannot be used right now, so the apps get no answers from the assistant. While
+the assistant is published and not archived, an *Open in* button for each app that offers it and has a web address opens
+the assistant in that app. Before the first publish the header shows only the information class.
 
 ### Publish draft
 
@@ -70,8 +70,8 @@ the AI gateway, *Budgets in the AI gateway* under the header shows their spendin
 version the apps use. It is shown to the *Platform administrator*, *Department administrator* and *Editor* roles, and
 only while the assistant has a draft: after a publish it is gone until the next saved change. It is greyed out while the
 draft form has unsaved changes, with the line *Save or discard the draft's changes before you publish.* under it,
-because the dialog publishes what is saved. Publishing can be refused; the dialog lists why before anything is
-published.
+because the dialog publishes what is saved. Publishing can be refused: the dialog lists what it already knows will stop
+the publish, and a refusal found only when *Publish* is pressed shows as an error in the dialog.
 
 ### Compare with published
 
@@ -133,10 +133,12 @@ most 20 topics, each of lower case letters, digits and hyphens, at most 50 chara
 ### Add knowledge base
 
 *Add knowledge base*, on the *Build* tab, opens the side panel *Add a knowledge base*, with three tabs: *Ours* (the
-knowledge bases of the assistant's own department, not yours), *Shared with us* (other departments' knowledge bases
-shared with the assistant's department) and *All*. Each knowledge base shows its owning department, information class,
-number of documents and topics, and *not published* when it is not published yet. *Add knowledge base* on a row adds it
-to the draft with all its topics. A knowledge base already in the draft is not offered.
+knowledge bases of the assistant's own department, not yours), *Shared with us* (knowledge bases of other departments)
+and *All*. A knowledge base of another department works only when it is shared with the assistant's department; one that
+is not gives the warning of [collection_not_shared](../reference/error-codes.md#collection_not_shared) after the save.
+Each knowledge base shows its owning department, information class, number of documents and topics, and *not published*
+when it is not published yet. *Add knowledge base* on a row adds it to the draft with all its topics. A knowledge base
+already in the draft is not offered.
 
 ### General knowledge
 
@@ -366,7 +368,10 @@ base ([version_link_missing](../reference/error-codes.md#version_link_missing)),
 information class ([assistant_below_collection](../reference/error-codes.md#assistant_below_collection)), and an app
 that may not show the assistant ([audience_above_ceiling](../reference/error-codes.md#audience_above_ceiling)). The
 description and the contact are changed with *Edit name and contact*; the rest on the *Build* tab and the *Access* tab.
-Lines under *Worth knowing* are notes that do not stop the publish.
+Lines under *Worth knowing* are notes that do not stop the publish. Some refusals are found only when *Publish* is
+pressed, such as a gateway key that does not allow the knowledge base's embedding model
+([gateway_key_embedding_residency](../reference/error-codes.md#gateway_key_embedding_residency)): the message then shows
+in the dialog, and the fix is another key under *Edit name and contact*.
 
 ### Why does publishing ask about a draft based on an older version?
 

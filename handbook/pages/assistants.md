@@ -126,9 +126,9 @@ from it. When another assistant already has that model name, creating is refused
 
 *Department*, in the *Create assistant* drawer, is the department that owns the new assistant. Only that department's
 people, and platform administrators, see and work on it. It is chosen for you when you belong to a single department;
-otherwise choose one from *Choose a department*. A department that is not one of yours is refused with the message of
-[not_in_scope](../reference/error-codes.md#not_in_scope). A *Platform administrator* can move an assistant to another
-department later with *Change department*.
+otherwise choose one from *Choose a department*. A *Platform administrator* can choose any department. A department that
+is not one of yours is refused with the message of [not_in_scope](../reference/error-codes.md#not_in_scope). A
+*Platform administrator* can move an assistant to another department later with *Change department*.
 
 ### Information class of a new assistant
 
@@ -147,9 +147,9 @@ publish." ([assistant_contact_missing](../reference/error-codes.md#assistant_con
 ### Contact person and email
 
 *Contact person* and *Contact person’s email*, in the *Create assistant* drawer, name who answers for the assistant. The
-name can be at most 200 characters; the email can be at most 254 characters and must be an email address, or the field
-is refused with the message of [invalid_value](../reference/error-codes.md#invalid_value). Both may wait until later,
-but publishing needs both, and the description, set. They are changed later with *Edit name and contact* on the
+name can be at most 200 characters; the email can be at most 254 characters and must be an email address; otherwise
+creating is refused and the drawer says "The request was refused. Check what you have filled in." Both may wait until
+later, but publishing needs both, and the description, set. They are changed later with *Edit name and contact* on the
 assistant's page.
 
 ## What you can do here

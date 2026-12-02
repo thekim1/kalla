@@ -65,9 +65,10 @@ were found, the judge's verdict and the *Answer* itself. *About the test questio
 
 *Keep* and *Restore version*, with the number of the version before, appear in the *Latest report* card on the *Quality*
 tab when the latest run is of a version just published and has a version before it to compare with. Read the changed
-questions first. *Keep* leaves the published version as it is and hides the choice. *Restore version* asks once
-("Version … is published again as a new version. Your draft is kept.") and then publishes the version before again, as a
-new version. Both are shown to the *Platform administrator*, *Department administrator* and *Editor* roles.
+questions first. *Keep* leaves the published version as it is and hides the choice until the tab is opened again.
+*Restore version* asks once ("Version … is published again as a new version. Your draft is kept.") and then publishes
+the version before again, as a new version. Both are shown to the *Platform administrator*, *Department administrator*
+and *Editor* roles.
 
 ### Run test questions
 

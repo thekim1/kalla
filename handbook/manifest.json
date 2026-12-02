@@ -74,27 +74,27 @@
     {
       "path": "pages/assistant-access.md",
       "source": "handbook/pages/assistant-access.md",
-      "sha256": "c8d06f729633e02f022ce8a058a56cf4c1c4453c9dff2d2521448075c2acbb3a"
+      "sha256": "a193c1b29429c49c70a29eafc0d2b9db05b24236729e661065eeef63be5bbaa2"
     },
     {
       "path": "pages/assistant-build.md",
       "source": "handbook/pages/assistant-build.md",
-      "sha256": "d77ac5345ef72f39c884945045b037f7e02ef68630f36f66694e80fbe305265c"
+      "sha256": "de6e1867b06cd44b53c6ec3e0fbe420c41a3adcfddbe560865e466f1c8016d8b"
     },
     {
       "path": "pages/assistant-quality.md",
       "source": "handbook/pages/assistant-quality.md",
-      "sha256": "3b9e02a49d531f2e805da99208ba112845949568aa327a295823f70b33a66751"
+      "sha256": "4e30fd3045cbc8603568500fa73a8c6f20f8ce5ab3ba62aa8b514e5e831982b0"
     },
     {
       "path": "pages/assistant-test-panel.md",
       "source": "handbook/pages/assistant-test-panel.md",
-      "sha256": "8d4faf354be2d0029ce6b7a56c8b50ab5e10db68ae65b04743a87f71fae497e4"
+      "sha256": "a51d413c0baf946b460f15133cd7874928e5f30019ac19863aa10df7baaa2b0a"
     },
     {
       "path": "pages/assistant-usage.md",
       "source": "handbook/pages/assistant-usage.md",
-      "sha256": "67420018ea094b3ca9afb22addddcb167eda0ea02cc031b27c2503ebd7fb3003"
+      "sha256": "11d3679a36605307bb3a21fb7a2fe7ba44c8d678a7ecaae90c8a1705451aa4bb"
     },
     {
       "path": "pages/assistant-versions.md",
@@ -104,7 +104,7 @@
     {
       "path": "pages/assistants.md",
       "source": "handbook/pages/assistants.md",
-      "sha256": "6b5121014ea9abaac7885d4fb2197aae64c299e9e221b5b16ed24697992fea2d"
+      "sha256": "4dc2745982fa9a06743f7f80970d01d9d6272d7145b285f6ffa90c6e972dd7b4"
     },
     {
       "path": "pages/audit.md",
