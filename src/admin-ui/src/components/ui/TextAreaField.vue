@@ -3,7 +3,7 @@ import FormField from './FormField.vue'
 import { NO_PASSWORD_MANAGER } from './noAutofill'
 
 /** Multi-line text field; `mono` for code such as JSON. */
-defineProps<{ label: string; modelValue: string; id?: string; hint?: string; error?: string | null; placeholder?: string; rows?: number; mono?: boolean }>()
+defineProps<{ label: string; modelValue: string; id?: string; hint?: string; error?: string | null; placeholder?: string; rows?: number; mono?: boolean; disabled?: boolean }>()
 defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 </script>
 
@@ -15,6 +15,7 @@ defineEmits<{ (e: 'update:modelValue', value: string): void }>()
       :value="modelValue"
       :rows="rows ?? 3"
       :placeholder="placeholder"
+      :disabled="disabled"
       autocomplete="off"
       v-bind="NO_PASSWORD_MANAGER"
       :spellcheck="mono ? 'false' : undefined"

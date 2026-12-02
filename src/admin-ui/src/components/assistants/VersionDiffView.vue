@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { TextDiff, VersionDiff } from '@/api/types'
 import { VERSION_DIFF as L } from '@/utils/labels'
 
-// The structured diff of two versions (admin design §4.5, §5.5.4; B-56): settings by name, knowledge bases added or removed,
+// The structured diff of two versions (admin design §4.5, §5.5.4; B-56): settings by name, knowledge bases and skills added or removed,
 // and a line diff of the texts. Added and removed lines are <ins> and <del> with a sign, so the change is not told by colour alone.
 const props = defineProps<{ diff: VersionDiff }>()
 
@@ -15,6 +15,12 @@ const knowledge = computed(() => [
   ...props.diff.collectionsAdded.map((c) => L.added(c.name ?? L.unknownCollection)),
   ...props.diff.collectionsRemoved.map((c) => L.removed(c.name ?? L.unknownCollection)),
   ...props.diff.topicsChanged.map((c) => L.topics(c.name ?? L.unknownCollection, topics(c.from), topics(c.to))),
+])
+
+const skills = computed(() => [
+  ...(props.diff.skillsAdded ?? []).map((s) => L.added(s.name ?? L.unknownSkill)),
+  ...(props.diff.skillsRemoved ?? []).map((s) => L.removed(s.name ?? L.unknownSkill)),
+  ...(props.diff.excludedToolsChanged ?? []).map((s) => L.excludedTools(s.name ?? L.unknownSkill, s.from.length, s.to.length)),
 ])
 
 function topics(tags: string[]): string {
@@ -49,6 +55,12 @@ function value(v: unknown): string {
       <h3 class="mb-2 font-medium">{{ L.knowledge }}</h3>
       <ul class="grid gap-1">
         <li v-for="line in knowledge" :key="line">{{ line }}</li>
+      </ul>
+    </section>
+    <section v-if="skills.length" data-test="diff-skills">
+      <h3 class="mb-2 font-medium">{{ L.skills }}</h3>
+      <ul class="grid gap-1">
+        <li v-for="line in skills" :key="line">{{ line }}</li>
       </ul>
     </section>
     <section v-for="[title, text] in texts" :key="title" :data-test="`diff-text-${title}`">

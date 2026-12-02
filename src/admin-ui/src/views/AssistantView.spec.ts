@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
-import type { Assistant, AssistantDraft, ClientSummary, VersionDiff } from '@/api/types'
+import type { Assistant, AssistantDraft, ClientSummary, SkillSummary, SkillVersion, VersionDiff } from '@/api/types'
 import { collectionSummary } from '@/test/fixtures'
 import { button, openMenu, signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
-import { ASSISTANT, MODEL_AVAILABILITY, UNSAVED } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_SKILLS, MODEL_AVAILABILITY, UNSAVED } from '@/utils/labels'
 import AssistantView from './AssistantView.vue'
 
 // `?tab=` through a route the tests set; tab changes go to router.replace.
@@ -53,6 +53,7 @@ function mocks() {
   vi.spyOn(api.clients, 'list').mockResolvedValue([{ id: 'k1', name: 'Open WebUI (pilot)', kind: 'open-webui', classificationCeiling: 'internal', isEnabled: true, isManagedByDeployment: false, activeKeys: 1, lastUsedAt: null }])
   vi.spyOn(api.assistantTests, 'questions').mockResolvedValue([])
   vi.spyOn(api.assistants, 'diff').mockResolvedValue(versionDiff)
+  vi.spyOn(api.skills, 'list').mockResolvedValue({ total: 0, items: [] })
 }
 
 /** Publish draft opens its dialog (B-82); this presses its Publish, after ticking V36's confirmation when asked. */
@@ -176,7 +177,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     await flushPromises()
 
     expect(save).toHaveBeenCalledWith('a1', {
-      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort.', collectionLinks: [{ collectionId: 'c1', tags: ['bygglov'] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, version: 'd7',
+      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort.', collectionLinks: [{ collectionId: 'c1', tags: ['bygglov'] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, skills: [], version: 'd7',
     })
     expect(wrapper.find('[data-test=warnings]').exists()).toBe(false)
     wrapper.unmount()
@@ -470,7 +471,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     await wrapper.get('[data-test=save-bar-save]').trigger('click')
     await flushPromises()
     expect(save).toHaveBeenCalledWith('a1', {
-      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort och tydligt.', collectionLinks: [{ collectionId: 'c1', tags: [] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, version: null,
+      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort och tydligt.', collectionLinks: [{ collectionId: 'c1', tags: [] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, skills: [], version: null,
     })
   })
 
@@ -1222,6 +1223,93 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
     const panel = wrapper.get('#assistant-panel-usage').element
     expect(panel.firstElementChild?.getAttribute('data-test')).toBe('usage-card')
     expect(panel.querySelector('[data-test=cost-card]')).not.toBeNull()
+    wrapper.unmount()
+  })
+})
+
+describe('Assistant: skills on Build (admin design §5.5.4; tools design §3.9, §5.1 layer 3)', () => {
+  const summary = (id: string, name: string, servedVersion: string | null, overrides: Partial<SkillSummary> = {}): SkillSummary => ({
+    id, slug: id, name, departmentId: 'd1', classification: 'internal', servedVersion, hasDraft: false, shared: false, updatedAt: '2026-11-30T10:00:00Z', ...overrides,
+  })
+  const version = (tokens: number, toolIds: string[]) => ({ label: '1.0.0', tokens, toolIds } as SkillVersion)
+
+  function skillMocks() {
+    vi.spyOn(api.skills, 'list').mockResolvedValue({ total: 4, items: [
+      summary('s1', 'Avgifter', '1.0.0'), summary('s2', 'Bygglov', '2.1.0', { shared: true, departmentId: 'd2' }),
+      summary('s3', 'Klarspråk', '1.0.0', { departmentId: null }), summary('s4', 'Utkast', null),
+      // Another department of the user's, not shared: the assistant's department may not use it.
+      summary('s5', 'Annans', '1.0.0', { departmentId: 'd2' }),
+    ] })
+    vi.spyOn(api.skills, 'version').mockImplementation(async (id: string) =>
+      id === 's1' ? version(1_500, ['t1', 't2']) : id === 's2' ? version(3_000, []) : version(300, []))
+  }
+
+  it('lists the linked skills in order with version, size and tools, says Uses tools and which inclusion applies, and saves the links', async () => {
+    signedInAs('rag-editor')
+    mocks()
+    skillMocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, skills: [{ skillId: 's1', excludedToolIds: ['t2'] }, { skillId: 's2', excludedToolIds: [] }] })
+    const save = vi.spyOn(api.assistants, 'saveDraft').mockResolvedValue({ ...draft, warnings: [], version: 'd8' })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+
+    const rows = wrapper.findAll('[data-test=skills] li')
+    expect(rows.map((r) => r.get('.font-medium').text())).toEqual(['Avgifter', 'Bygglov'])
+    expect(wrapper.get('[data-test=skill-s1] [data-test=skill-details]').text()).toBe(
+      `${ASSISTANT_SKILLS.served('1.0.0')} · Internal · ${ASSISTANT_SKILLS.tokens(formatNumber(1_500))} · ${ASSISTANT_SKILLS.tools(1, 2)} (${ASSISTANT_SKILLS.excluded(1)})`)
+    expect(wrapper.get('[data-test=skill-s2]').text()).toContain(`(${ASSISTANT_SKILLS.shared})`)
+    expect(wrapper.find('[data-test=skill-s1] [data-test=skill-uses-tools]').exists()).toBe(true)
+    expect(wrapper.find('[data-test=skill-s2] [data-test=skill-uses-tools]').exists()).toBe(false)
+    // 1,500 + 3,000 estimated tokens: above the 4,000 budget, so progressive.
+    expect(wrapper.get('[data-test=skill-mode]').text()).toContain(ASSISTANT_SKILLS.usesToolsHint)
+    expect(wrapper.get('[data-test=skill-mode]').text()).toContain(ASSISTANT_SKILLS.modeProgressive(formatNumber(4_500)))
+
+    // Remove Bygglov from its row menu: static; add Klarspråk from the picker (served skills not linked yet).
+    await wrapper.get('[data-test=skill-s2] [data-test=menu-button]').trigger('click')
+    ;[...document.body.querySelectorAll<HTMLElement>('[data-test=menu] [role=menuitem]')].find((i) => i.textContent?.includes(ASSISTANT_SKILLS.remove))!.click()
+    await flushPromises()
+    expect(wrapper.get('[data-test=skill-mode]').text()).toContain(ASSISTANT_SKILLS.modeStatic)
+    await wrapper.get('[data-test=add-skill]').trigger('click')
+    await flushPromises()
+    const picker = [...document.body.querySelectorAll('[data-test=skill-picker] li')].map((li) => li.querySelector('.font-medium')!.textContent)
+    expect(picker).toEqual(['Bygglov', 'Klarspråk'])
+    document.body.querySelector<HTMLButtonElement>(`[aria-label="${ASSISTANT_SKILLS.pickerAdd('Klarspråk')}"]`)!.click()
+    await flushPromises()
+
+    await wrapper.get('[data-test=save-bar-save]').trigger('click')
+    await flushPromises()
+    expect(save.mock.calls[0]![1].skills).toEqual([{ skillId: 's1', excludedToolIds: ['t2'] }, { skillId: 's3', excludedToolIds: [] }])
+    wrapper.unmount()
+  })
+
+  it('counts tools linked directly for Uses tools and the inclusion mode (B-105), and names a skill the user cannot see', async () => {
+    signedInAs('rag-editor')
+    mocks()
+    skillMocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, tools: [{ toolId: 't9' }], skills: [{ skillId: 's2', excludedToolIds: [] }, { skillId: 'gone', excludedToolIds: [] }] })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    const mode = wrapper.get('[data-test=skill-mode]').text()
+    expect(mode).toContain(ASSISTANT_SKILLS.directTools(1))
+    expect(mode).toContain(ASSISTANT_SKILLS.modeStatic)
+    expect(wrapper.get('[data-test=skill-gone]').text()).toContain(ASSISTANT_SKILLS.unknownSkill)
+    wrapper.unmount()
+  })
+
+  it('without tools says every skill is included, at most 6,000 tokens; the header says Uses tools from the published version', async () => {
+    signedInAs('rag-viewer')
+    mocks()
+    skillMocks()
+    vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, usesTools: true })
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, skills: [{ skillId: 's2', excludedToolIds: [] }, { skillId: 's4', excludedToolIds: [] }] })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=uses-tools]').text()).toBe(ASSISTANT_SKILLS.usesTools)
+    expect(wrapper.get('[data-test=skill-mode]').text()).toBe(ASSISTANT_SKILLS.modeRag)
+    expect(wrapper.get('[data-test=skill-s4]').text()).toContain(ASSISTANT_SKILLS.notServed)
+    // Read only: no picker, no row menu.
+    expect(wrapper.find('[data-test=add-skill]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=skill-s2] [data-test=menu-button]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

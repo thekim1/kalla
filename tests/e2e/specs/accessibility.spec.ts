@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getJson, login, ready, scan, watchCsp } from '../helpers'
+import { getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
 
 const themes = ['light', 'dark', 'lumen'] as const
 const themeStorageKey = 'ume-theme'
 
 /** Every page of src/admin-ui/src/router (and platform/routes.ts), plus the 404 page. Keep in sync with the router. */
-const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/feedback', '/audit', '/organisation',
+const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/feedback', '/audit', '/organisation',
   '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection',
   '/plattform/settings/site-profiles', '/plattform/settings/admin-assistant', '/plattform/gateway-models', '/forbidden', '/no-such-page']
 
@@ -29,6 +29,9 @@ async function allPages(page: Page): Promise<string[]> {
   const assistant = await first('/api/assistants')
   if (assistant) pages.push(`/assistants/${assistant.id}`)
   expect(pages.slice(listPages.length), 'detail pages to scan: knowledge base and its Quality, source, run, assistant (the pilot journey makes them)').toHaveLength(5)
+  // A skill's tabs when one exists (the skills test below makes one).
+  const skill = await first('/api/skills')
+  if (skill) pages.push(`/skills/${skill.id}`, `/skills/${skill.id}?tab=versions`, `/skills/${skill.id}?tab=sharing`)
   return pages
 }
 
@@ -591,4 +594,117 @@ test('forced colours and reduced motion keep a visible focus indicator', async (
     return getComputedStyle(element).outlineStyle
   })
   expect(outline).not.toBe('none')
+})
+
+/**
+ * A department skill of the signed-in department admin's first department with versions 1.0.0, 1.1.0 (served) and 1.2.0 and a draft,
+ * so the Versions tab offers Serve, Roll back and Retire; made once (B-97).
+ */
+async function aSkill(page: Page): Promise<{ id: string }> {
+  const mine = ((await getJson(page, '/api/skills')).items ?? []).find((s: { slug: string }) => s.slug.startsWith('a11y-'))
+  if (mine) return mine
+  const department = (await getJson(page, '/api/organisation/departments'))[0]
+  const created = await post(page, '/api/skills', {
+    name: 'Tillgänglighetstest', slug: `a11y-${Date.now()}`, departmentId: department.id, classification: 'internal',
+    description: 'Svarar på frågor om bygglov. Används i tillgänglighetstestet.',
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const skill = await created.json()
+  const evals = ['Behöver jag bygglov för en altan?', 'Vad kostar bygglov?', 'Hur lång är handläggningstiden?', 'Behövs startbesked?', 'När töms soptunnorna?']
+    .map((prompt, i) => ({ id: i + 1, prompt, kalla: { expect_skill: i < 4 } }))
+  for (const label of ['1.0.0', '1.1.0', '1.2.0', null]) {
+    const draft = await getJson(page, `/api/skills/${skill.id}/draft`)
+    const saved = await put(page, `/api/skills/${skill.id}/draft`, {
+      version: draft.version, description: draft.description, instructions: `# Bygglov ${label ?? 'utkast'}\nSvara utifrån plan- och bygglagen.`, license: null,
+      classification: 'internal', files: [], toolIds: [], testQuestions: { evals }, manifest: draft.manifest,
+    })
+    expect(saved.status(), await saved.text()).toBe(200)
+    // The last round leaves a draft, so Publish draft shows.
+    if (label === null) break
+    const published = await post(page, `/api/skills/${skill.id}/draft/publish`, { versionLabel: label, version: (await saved.json()).version })
+    expect(published.status(), await published.text()).toBe(200)
+    if (label === '1.1.0') {
+      const served = await post(page, `/api/skills/${skill.id}/serve`, { versionLabel: label, version: (await getJson(page, `/api/skills/${skill.id}`)).version })
+      expect(served.status(), await served.text()).toBe(200)
+    }
+  }
+  return skill
+}
+
+test('the skill pages pass axe in the three themes and at three widths, and work with the keyboard (B-97)', async ({ page }) => {
+  await login(page, 'rag-department-admin')
+  const skill = await aSkill(page)
+  const assistant = ((await getJson(page, '/api/assistants')).items ?? []).find((a: { state: string }) => a.state !== 'archived')
+  /** Opens a dialog or drawer, scans it, and closes it with Esc (nothing is changed). */
+  const scanDialog = async (label: string, open: () => Promise<void>) => {
+    await open()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await scan(page, label)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const tab of ['', '?tab=versions', '?tab=sharing']) {
+        await ready(page, `/skills/${skill.id}${tab}`)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await scan(page, `skill ${theme} ${width}px ${tab || 'draft'}`)
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+        expect.soft(overflow, `${width}px: skill ${tab || 'draft'}`).toBe(false)
+      }
+    }
+    // The dialogs, the row menu, the save bar with Discard, Create skill and the assistant's Add a skill, in each theme.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await ready(page, `/skills/${skill.id}`)
+    await page.getByRole('button', { name: 'Add test question' }).click()
+    await page.getByRole('textbox', { name: /^Question \d+: Question$/ }).last().fill('Behöver jag bygglov för ett plank?')
+    await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeVisible()
+    await scan(page, `skill draft with unsaved changes ${theme}`)
+    await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await scan(page, `skill discard dialog ${theme}`)
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+    await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0)
+    await scanDialog(`skill publish dialog ${theme}`, () => page.getByRole('main').getByRole('button', { name: 'Publish draft' }).click())
+    await ready(page, `/skills/${skill.id}?tab=versions`)
+    await scanDialog(`skill serve dialog ${theme}`, () => page.getByRole('button', { name: 'Serve', exact: true }).click())
+    await scanDialog(`skill roll back dialog ${theme}`, () => page.getByRole('button', { name: 'Roll back', exact: true }).click())
+    const rowMenu = page.getByRole('button', { name: 'Actions for version 1.0.0' })
+    await rowMenu.click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await scan(page, `skill version row menu ${theme}`)
+    await page.keyboard.press('Escape')
+    await expect(rowMenu).toBeFocused()
+    await scanDialog(`skill retire dialog ${theme}`, async () => {
+      await rowMenu.click()
+      await page.getByRole('menuitem', { name: 'Retire' }).click()
+    })
+    await ready(page, '/skills')
+    await scanDialog(`create skill drawer ${theme}`, () => page.getByRole('main').getByRole('button', { name: 'Create skill' }).click())
+    if (assistant) {
+      await ready(page, `/assistants/${assistant.id}`)
+      await scanDialog(`add a skill drawer ${theme}`, () => page.getByRole('button', { name: 'Add skill' }).click())
+    }
+  }
+  // The keyboard: the tabs by arrow keys, a test question added and typed, the save bar's Discard.
+  await ready(page, `/skills/${skill.id}`)
+  const draftTab = page.getByRole('tab', { name: 'Draft' })
+  await draftTab.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Versions' })).toBeFocused()
+  await expect(page.getByRole('tab', { name: 'Versions' })).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowLeft')
+  await expect(draftTab).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: 'Add test question' }).focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('textbox', { name: /^Question \d+: Question$/ }).last().focus()
+  await page.keyboard.type('Behöver jag bygglov för en altan?')
+  await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeVisible()
+  await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard' }).focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0)
 })

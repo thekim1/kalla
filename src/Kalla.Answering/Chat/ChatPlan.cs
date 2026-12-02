@@ -6,7 +6,8 @@ namespace Kalla.Answering.Chat;
 
 /// <summary>
 /// The outcome of a turn (chat design §6.2): an answer, a general-knowledge answer without sources (§10.4), the fixed
-/// not-found text, or the unavailable text.
+/// not-found text, the unavailable text, or an agent run that ended without an answer (tools design §6.10: the final step
+/// wrote nothing).
 /// </summary>
 public enum ChatOutcome
 {
@@ -14,6 +15,7 @@ public enum ChatOutcome
     AnsweredGeneral,
     NotFound,
     Unavailable,
+    Error,
 }
 
 /// <summary>The stored and reported names of <see cref="ChatOutcome"/> (<c>Messages.Outcome</c>, <c>rag.chat.requests{outcome}</c>).</summary>
@@ -24,6 +26,7 @@ public static class ChatOutcomes
         ChatOutcome.AnsweredGeneral => "answered-general",
         ChatOutcome.NotFound => "not-found",
         ChatOutcome.Unavailable => "unavailable",
+        ChatOutcome.Error => "error",
         _ => "answered",
     };
 }
@@ -62,6 +65,15 @@ public sealed record ChatPlan(Guid MessageId, string Model, DateTimeOffset Creat
     /// (no retrieval). The follow-up call reads it (§9.8); it is never stored or logged.
     /// </summary>
     public string? Query { get; init; }
+
+    /// <summary>
+    /// The agent loop's part of the turn (tools design §6), or null for an assistant on the RAG path (§1 row 21: it uses no
+    /// tool). <see cref="ChatService.OpenAnswerAsync"/> runs the loop for a plan that has it and no fixed text.
+    /// </summary>
+    public Agent.AgentTurn? Agent { get; init; }
+
+    /// <summary>The agent run once it has ended (its steps, calls and spend); null on the RAG path and before the run.</summary>
+    public Agent.AgentLoopResult? AgentResult { get; init; }
 
     /// <summary>The skills the prompt includes, at their served versions in link order (tools design §3.9); empty: none.</summary>
     public IReadOnlyList<Kalla.Domain.Tools.IncludedSkill> Skills { get; init; } = [];

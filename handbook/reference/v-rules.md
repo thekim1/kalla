@@ -111,6 +111,8 @@ Cross-rule V14, “Assistants that use tools”, is checked on: publish; skill s
 
 - [`model_no_tools`](error-codes.md#model_no_tools) (HTTP 409): “The model {model} cannot use tools. Choose a model that can.”
 - [`price_unknown`](error-codes.md#price_unknown) (HTTP 409): “The model {model} has no known price, so the cost of tool calls cannot be limited. Ask the platform team.”
+- [`limit_above_default`](error-codes.md#limit_above_default) (HTTP 403): “Only a platform admin can raise {field} above the default.”
+- [`limit_above_cap`](error-codes.md#limit_above_cap) (HTTP 409): “{field} is above the platform’s hard cap.”
 
 ## V15: Not-found texts and links
 
@@ -142,6 +144,13 @@ Cross-rule V18, “Skill versions and serving”, is checked on: skill publish/s
 Cross-rule V19, “Skill tool grants”, is checked on: skill draft; grant revoked (lists skills); share list widened. When it fails, the admin UI shows:
 
 - [`tool_grant_missing`](error-codes.md#tool_grant_missing) (HTTP 409): “A linked tool is not available to the department. Ask the platform team for a grant, or remove the tool.”
+
+## V22: Tool server registration
+
+Cross-rule V22, “Tool server registration”, is checked on: server save; approval; pre-registration. When it fails, the admin UI shows:
+
+- [`toolserver_rule`](error-codes.md#toolserver_rule) (HTTP 400): “The tool server breaks a platform rule: {rule}.”
+- [`same_approver`](error-codes.md#same_approver) (HTTP 409): “The two approvals must come from two different people. Ask someone else to give the other one.”
 
 ## V23: Keys and their scopes
 

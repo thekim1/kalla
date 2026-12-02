@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { appHostSecret, ready, scan, setupCode, typeSecret } from '../helpers'
+import { appHostSecret, ready, scan, setupCode, loadSteadily, typeSecret, watchBrowser } from '../helpers'
 
 // The setup wizard (admin design §5.11, identity design §19) end to end on the stack of `scripts/Start-E2E.ps1 -Setup`: a fresh
 // database with Setup:Try, so kalla-admin starts without a sign-in and the wizard opens. Finishing closes setup, so the tests
@@ -63,6 +63,7 @@ test.describe.serial('setup wizard', () => {
   test.beforeAll(async ({ browser }) => {
     context = await browser.newContext()
     page = await context.newPage()
+    watchBrowser(page)
     const user = await (await page.request.get('/bff/user')).json()
     test.skip(user.setup?.open !== true,
       'Setup is not open on this stack (/bff/user setup.open is false): start a fresh one with scripts/Start-E2E.ps1 -Setup, then run --project=setup.')
@@ -71,8 +72,8 @@ test.describe.serial('setup wizard', () => {
   test.afterAll(async () => { await context?.close() })
 
   test('before a session: the sign-in page offers setup and step 1 says where the code is', async () => {
-    await page.goto('/')
-    await expect(hook('setup-open')).toBeVisible()
+    // The sign-in page waits for /bff/user; loaded again only when a network change took a request away (helpers.ts).
+    await loadSteadily(page, () => page.goto('/'), () => expect(hook('setup-open')).toBeVisible())
     await expect(page.getByRole('link', { name: 'Set up sign-in' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0)
     await scan(page, 'sign-in page while setup is open')

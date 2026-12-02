@@ -53,14 +53,21 @@ public static class AdminPolicies
     /// <summary>"Edit, EditSkills" in admin design §4.5/§4.9: either suffices (#283), for the assistant test panel.</summary>
     public const string EditOrEditSkills = "edit-or-edit-skills";
 
+    /// <summary>
+    /// The Skills pages (admin design §3.3's Skills row): every role but the pipeline editor. Combined from the policies
+    /// those roles hold, so no role's own policies change.
+    /// </summary>
+    public const string ReadSkills = "read-skills";
+
     /// <summary>The combined policies and the policies any one of which grants them.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> AnyOf { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
     {
         [EditOrEditPipelines] = [Edit, EditPipelines],
         [EditOrEditSkills] = [Edit, EditSkills],
+        [ReadSkills] = [Feedback, Edit, EditSkills],
     };
 
-    public static IReadOnlyList<string> All { get; } = [Admin, Manage, EditPipelines, EditSkills, Edit, Review, Feedback, FeedbackComments, Read, EditOrEditPipelines, EditOrEditSkills];
+    public static IReadOnlyList<string> All { get; } = [Admin, Manage, EditPipelines, EditSkills, Edit, Review, Feedback, FeedbackComments, Read, EditOrEditPipelines, EditOrEditSkills, ReadSkills];
 }
 
 /// <summary>

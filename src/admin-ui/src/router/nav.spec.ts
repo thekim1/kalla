@@ -65,14 +65,14 @@ describe('search', () => {
 
   it('lists only pages without a query', () => {
     expect(filterEntries(entries, '').map((e) => e.id)).toEqual([
-      'overview', 'collections', 'assistants', 'feedback', 'costs', 'map', 'platform-clients', 'platform-models', 'platform-settings', 'organisation', 'audit',
+      'overview', 'collections', 'assistants', 'skills', 'feedback', 'costs', 'map', 'platform-clients', 'platform-models', 'platform-settings', 'organisation', 'audit',
     ])
   })
 
   it('has Home alone at the top, then Build, Follow-up with the Map, and Administration (admin design §5.2, §5.10; B-81)', () => {
     expect(navGroups.map((g) => [g.label, g.hideLabel ?? false, g.items.map((i) => i.label)])).toEqual([
       ['Home', true, ['Home']],
-      ['Build', false, ['Knowledge bases', 'Assistants']],
+      ['Build', false, ['Knowledge bases', 'Assistants', 'Skills']],
       ['Follow-up', false, ['Feedback', 'Costs', 'Map']],
       ['Administration', false, ['Apps and keys', 'Models', 'Settings', 'Organisation', 'Audit log']],
     ])
@@ -89,16 +89,18 @@ describe('search', () => {
       return navGroups.map((g) => [g.label, g.items.filter((i) => auth.canOpen(i)).map((i) => i.label)] as const).filter(([, items]) => items.length)
     }
     expect(groupsFor(['rag-platform-admin'])).toEqual([
-      ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants']], ['Follow-up', ['Feedback', 'Costs', 'Map']],
+      ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants', 'Skills']], ['Follow-up', ['Feedback', 'Costs', 'Map']],
       ['Administration', ['Apps and keys', 'Models', 'Settings', 'Organisation', 'Audit log']],
     ])
     expect(groupsFor(['rag-department-admin'])).toEqual([
-      ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants']], ['Follow-up', ['Feedback', 'Costs', 'Map']],
+      ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants', 'Skills']], ['Follow-up', ['Feedback', 'Costs', 'Map']],
       ['Administration', ['Organisation', 'Audit log']],
     ])
+    // A pipeline editor does not see Skills (admin design §3.3).
+    expect(groupsFor(['rag-pipeline-editor']).find(([g]) => g === 'Build')?.[1]).toEqual(['Knowledge bases', 'Assistants'])
     // An editor has no Feedback policy and no Manage: Follow-up keeps the Map only.
     expect(groupsFor(['rag-editor'])).toEqual([
-      ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants']], ['Follow-up', ['Map']], ['Administration', ['Organisation']],
+      ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants', 'Skills']], ['Follow-up', ['Map']], ['Administration', ['Organisation']],
     ])
   })
 })

@@ -237,7 +237,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-89.
 - **Read:** tools §4.7–§4.11, §9, §10, §11.1, §11.2; data-model §2.4; identity §10.
 
-### [ ] B-91 Tool servers in the admin API: register, discover, approve, grant, drift (tools §4.4, §4.5)
+### [x] B-91 Tool servers in the admin API: register, discover, approve, grant, drift (tools §4.4, §4.5)
 - **Do:** admin §4.5's `/api/tool-servers` (register with URL, slug, auth settings, clearance, result level, residency,
   `ContainsThirdPartyText`, owner team, system owners; update; connection test; discover through the admin's
   in-process client, every tool `pending-approval` with a `ToolDefinitions` row and the instructions' snapshot),
@@ -262,7 +262,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-89, B-105.
 - **Read:** tools §4.4, §4.5, §5.3–§5.5, §9.2; admin §3, §4.5, V5, V6, V13, V14, V19, V22.
 
-### [ ] B-92 The agent loop, part 1: steps, built-ins, limits (tools §6.1–§6.6, §6.8–§6.10)
+### [x] B-92 The agent loop, part 1: steps, built-ins, limits (tools §6.1–§6.6, §6.8–§6.10) (#1255)
 - **Do:** `AgentAnswerStrategy` beside the RAG strategy in `Kalla.Answering`: the prefetch (step 9), the prompt and
   frame of §6.2, the loop with `tools = ToolPolicy.Visible(...)` and `tool_choice` (`none` on the final step), the
   built-ins `search_knowledge` (run-wide numbers, §6.8) and `current_date`, `ToolCallStreamParser`, the limits and the

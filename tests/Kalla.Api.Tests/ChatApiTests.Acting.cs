@@ -40,10 +40,10 @@ public sealed partial class ChatApiTests
     /// read once before the turn so the features are current.
     /// </summary>
     private async Task<WebApplicationFactory<Program>> ActingHostAsync(WebApplicationFactory<fakegateway::Program> gateway, Guid? key, bool requireEcho = true,
-        GatewayKeyEntry? keyRow = null)
+        GatewayKeyEntry? keyRow = null, bool usesTools = false)
     {
         var calls = new ConcurrentQueue<CostCall>();
-        var host = CostHost(calls, gateway, gatewayKeyId: key, keyRow: keyRow).WithWebHostBuilder(web =>
+        var host = CostHost(calls, gateway, gatewayKeyId: key, keyRow: keyRow, usesTools: usesTools).WithWebHostBuilder(web =>
         {
             web.UseSetting("Gateway:RequireDelegationEcho", requireEcho ? "true" : "false");
             web.ConfigureTestServices(services =>

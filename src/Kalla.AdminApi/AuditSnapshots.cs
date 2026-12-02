@@ -27,6 +27,12 @@ public static class AuditEntityTypes
     public const string GatewayModel = "gateway-model";
     public const string Skill = "skill";
 
+    /// <summary>A tool server (tools design §9.2: <c>toolserver.create</c>, <c>.update</c>, <c>.discover</c>, <c>.check</c>).</summary>
+    public const string ToolServer = "toolserver";
+
+    /// <summary>A tool (tools design §9.2: <c>tool.preregister</c>, <c>.approve</c>, <c>.approval.withdraw</c>, <c>.reapprove</c>, <c>.repin</c>, <c>.grant</c>, <c>.revoke</c>, <c>.allow</c>).</summary>
+    public const string Tool = "tool";
+
     /// <summary>The worker's HNSW reindex entries (<c>CheckHnswIndexHandler</c>) name the embedding profile this way.</summary>
     public const string EmbeddingProfileIndex = "embeddingprofile";
 }
