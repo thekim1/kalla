@@ -23,7 +23,8 @@ namespace Kalla.Answering.Chat;
 /// <paramref name="meters"/> (the admin test panel) the condense and follow-up calls are not counted.
 /// </summary>
 public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccessPolicy policy, KnowledgeService knowledge, GatewayChatClient gateway,
-    IOptions<ChatOptions> options, GatewayCeiling serviceCeiling, TimeProvider time, ILogger<ChatService> logger, IMeterFactory? meters = null)
+    IOptions<ChatOptions> options, GatewayCeiling serviceCeiling, TimeProvider time, ILogger<ChatService> logger, IMeterFactory? meters = null,
+    Agent.AgentToolServices? agentTools = null)
 {
     /// <summary>The <c>kind</c> of <c>rag.chat.condense</c> (§17).</summary>
     private const string FollowUpKind = "follow-up";
@@ -31,7 +32,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
 
     private SnapshotChat? _resolved;
 
-    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters, logger);
+    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters, logger, agentTools);
 
     private readonly Counter<long>? _condense = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.chat.condense", description: "Condense calls and skips by kind and outcome");
@@ -155,7 +156,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
         var agent = AssistantSkills.Mode(assistant.Published, snapshot.ToolCatalog) == AssistantMode.Agent
             ? new Agent.AgentTurn(who, AgentLimits.Effective(AgentLimits.FromQuerySteps(assistant.Published.QuerySteps), AgentLimits.Defaults, AgentLimits.HardCaps),
                 settings.ContextTokens ?? snapshot.ModelLimits.GetValueOrDefault(assistant.Published.GatewayModel)?.ContextWindow ?? Agent.AgentTurn.DefaultContextTokens,
-                LiveCollections(assistant, snapshot), snapshot) { Topics = askedTopics }
+                LiveCollections(assistant, snapshot), snapshot) { Topics = askedTopics, Inclusion = AssistantSkills.Inclusion(skills) }
             : null;
 
         ChatPlan Plan(string? fixedText, ChatOutcome outcome, BuiltPrompt? prompt, RetrievalResult? retrieval, bool degraded)
@@ -164,7 +165,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
             {
                 // §6.2: the agent frame replaces the RAG frame; history, the question and the prefetched sources stay as built.
                 var system = Agent.AgentPrompt.System(assistant.Name, assistant.Published.SystemPrompt, language, settings.AlwaysSwedish,
-                    FixedTexts.NotFound(assistant.Published.NotFound, platform.NotFound, language), skills);
+                    FixedTexts.NotFound(assistant.Published.NotFound, platform.NotFound, language), skills, agent.Inclusion);
                 prompt = prompt with { Messages = [new ChatMessageIn("system", system), .. prompt.Messages.Skip(1)] };
             }
 

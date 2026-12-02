@@ -19,6 +19,54 @@ public interface IAgentTool
     GatewayTool Definition { get; }
 
     Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct);
+
+    /// <summary>
+    /// One call with its id and run-wide index (tools design §6.11): a server tool passes them to the hub and reports the
+    /// hub's outcome; a built-in runs <see cref="RunAsync"/> and is <c>ok</c> unless it throws.
+    /// </summary>
+    async Task<AgentToolRun> CallAsync(AgentToolCall call, CancellationToken ct) => new(await RunAsync(call.Arguments, ct));
+}
+
+/// <summary>One call as the loop hands it to a tool: the model's call id, its index within the run (all steps) and the arguments.</summary>
+public sealed record AgentToolCall(string Id, int Index, JsonElement Arguments);
+
+/// <summary>
+/// What a call came to: the function that gives the <c>tool</c> message's text (called in the model's call order, §6.6), the
+/// outcome (<see cref="AgentCallOutcomes"/> or the hub's, §4.11) and, for a server tool, what <c>chat."ToolCalls"</c> records
+/// of it (§6.11).
+/// </summary>
+public sealed record AgentToolRun(Func<string> Text, string Outcome = AgentCallOutcomes.Ok)
+{
+    public Guid? ToolId { get; init; }
+
+    public Guid? DefinitionId { get; init; }
+
+    public Guid? SkillVersionId { get; init; }
+
+    public int? DurationMs { get; init; }
+
+    public int? ResultBytes { get; init; }
+}
+
+/// <summary>
+/// The tools of a run, step by step (tools design §5.2, §6.1 step 11): the list a step offers, decided from the state the step
+/// starts with, and the end of a step, when the step's <c>load_skill</c> calls take effect (§3.8: from the next call).
+/// </summary>
+public interface IAgentToolSet
+{
+    IReadOnlyList<IAgentTool> ForStep();
+
+    void StepEnded();
+}
+
+/// <summary>The same tools on every step (a run without skills to load).</summary>
+public sealed class FixedToolSet(IReadOnlyList<IAgentTool> tools) : IAgentToolSet
+{
+    public IReadOnlyList<IAgentTool> ForStep() => tools;
+
+    public void StepEnded()
+    {
+    }
 }
 
 /// <summary>Arguments a tool refuses (tools design §4.11 <c>invalid_arguments</c>); the message goes to the model as written.</summary>

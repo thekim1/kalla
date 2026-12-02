@@ -202,6 +202,45 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_snapshot_carries_a_served_skills_description_and_file_list_and_the_api_reads_a_file()
+    {
+        // B-94 (tools design §3.3, §3.8): the catalogue's description and read_skill_file's paths come from the snapshot; the file's
+        // content is read on demand by kalla_api with one primary-key SELECT.
+        var seeded = await SeedAsync();
+        var admin = database.Connection(Admin);
+        var skillId = Guid.CreateVersion7();
+        var versionId = Guid.CreateVersion7();
+        var links = $$"""[{"skillId":"{{skillId}}","excludedToolIds":[]}]""";
+        await Sql.ExecuteAsync(admin, $"""
+            INSERT INTO config."Skills" ("Id", "Slug", "Name", "Classification", "UpdatedAt") VALUES ('{skillId}', 'avgifter-{skillId:N}', 'Avgifter', 'public', now());
+            INSERT INTO config."SkillVersions" ("Id", "SkillId", "Description", "Instructions", "Metadata", "Manifest", "TestQuestions", "State", "Version",
+                "VersionMajor", "VersionMinor", "VersionPatch", "ContentHash", "CreatedAt", "UpdatedAt", "PublishedAt", "PublishedBy")
+            VALUES ('{versionId}', '{skillId}', 'Besvarar frågor om avgifter.', 'Använd taxan.', '{"{}"}', '{"{}"}', '{"{}"}', 'published', '1.0.0', 1, 0, 0,
+                sha256('a'), now(), now(), now(), 'editor');
+            INSERT INTO config."SkillVersionFiles" ("SkillVersionId", "Path", "MediaType", "Content", "Bytes", "Sha256")
+            VALUES ('{versionId}', 'references/taxa.md', 'text/markdown', 'Timtaxa 1 400 kr.', 17, sha256('Timtaxa 1 400 kr.'::bytea)),
+                   ('{versionId}', 'assets/mall.txt', 'text/plain', 'Mall.', 5, sha256('Mall.'::bytea));
+            UPDATE config."Skills" SET "ServedVersionId" = '{versionId}' WHERE "Id" = '{skillId}';
+            UPDATE config."AssistantVersions" SET "Skills" = '{links}'
+                WHERE "Id" = (SELECT "PublishedVersionId" FROM config."Assistants" WHERE "Id" = '{seeded.AssistantId}');
+            """);
+        await using var dataSource = NpgsqlDataSource.Create(database.Connection(Api));
+        var store = Store(dataSource);
+        await store.ApplyAsync(new ConfigChange(-1, await ConfigVersionAsync(), FullReload: true, new HashSet<string>(), true), Ct);
+
+        var skill = AssistantSkills.Served(store.Current.Assistants[seeded.AssistantId].Published, store.Current.ToolCatalog).ShouldHaveSingleItem();
+        skill.Description.ShouldBe("Besvarar frågor om avgifter.");
+        skill.Files.Select(f => f.Path).ShouldBe(["assets/mall.txt", "references/taxa.md"]);
+        var taxa = skill.Files[1];
+        taxa.Sha256.ShouldBe(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("Timtaxa 1 400 kr."u8.ToArray())));
+        store.Current.ToolCatalog.SkillVersions[versionId].HasFiles.ShouldBeTrue();
+
+        var reader = new Kalla.Infrastructure.Access.SkillFileReader(dataSource);
+        (await reader.ReadAsync(versionId, taxa, Ct)).ShouldBe("Timtaxa 1 400 kr.");
+        (await reader.ReadAsync(versionId, taxa with { Path = "references/saknas.md", Sha256 = "00" }, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_direct_tool_link_reaches_the_snapshot_and_makes_the_assistant_use_tools()
     {
         // B-105 (data-model §2.1 AssistantVersions.Tools; tools design §5.1 layer 2): the view carries the published version's
