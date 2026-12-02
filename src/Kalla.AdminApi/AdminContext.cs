@@ -190,14 +190,19 @@ public sealed class AdminContext(RagDbContext db, IJobQueue jobs, TimeProvider t
         Db.Entry(entity).Property("Version").OriginalValue = expected;
     }
 
+    /// <summary>
+    /// The entry of <paramref name="change"/>, with the request's <see cref="AdminWriteOrigin"/> when there is one (admin design
+    /// §18.14): its origin, and the proposal's id in <c>Details</c>. No handler sets either.
+    /// </summary>
     private AuditLogEntry Audit<T>(AdminActor actor, AdminChange<T> change, long version)
     {
+        var origin = AdminWriteOrigin.Of(http.HttpContext);
         var entry = new AuditLogEntry
         {
             Timestamp = Now, Actor = actor.Subject, Action = change.Action, EntityType = change.EntityType, EntityId = change.EntityId?.ToString(),
-            Details = JsonSerializer.Serialize(new AuditDetails(change.Before, change.After), AuditJson.Options),
+            Details = JsonSerializer.Serialize(new AuditDetails(change.Before, change.After) { ActionId = origin?.ActionId }, AuditJson.Options),
             Service = ServiceName, ConfigVersion = version, DepartmentId = change.DepartmentId, Classification = change.Classification,
-            Reason = change.Reason,
+            Reason = change.Reason, Origin = origin?.Origin,
         };
         actor.Stamp(entry);
         return entry;
@@ -211,6 +216,24 @@ public sealed class AdminContext(RagDbContext db, IJobQueue jobs, TimeProvider t
         var version = current?.TryGetValue<uint>("Version", out var v) == true ? v.ToString(CultureInfo.InvariantCulture) : null;
         return AdminFaults.Of(AdminErrorCodes.ConcurrentChange, extensions: version is null ? null : new Dictionary<string, object?> { ["version"] = version });
     }
+}
+
+/// <summary>
+/// Where the writes of the current request come from (admin design §18.14): set on the request by the admin assistant's confirmation
+/// route before it runs a write, read by <see cref="AdminContext"/> for every audit entry of the request. Absent for the pages.
+/// </summary>
+public sealed record AdminWriteOrigin(string Origin, Guid ActionId)
+{
+    private const string ItemKey = "kalla.writeOrigin";
+
+    public static void Set(HttpContext http, AdminWriteOrigin origin)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        http.Items[ItemKey] = origin;
+    }
+
+    /// <summary>The request's origin; null for a request that set none, or outside a request.</summary>
+    public static AdminWriteOrigin? Of(HttpContext? http) => http?.Items.TryGetValue(ItemKey, out var origin) == true ? origin as AdminWriteOrigin : null;
 }
 
 /// <summary>Problem responses with an admin error code (admin design §4.1, §4.2).</summary>
@@ -292,6 +315,18 @@ public sealed class AdminValidationFilter : IEndpointFilter
                 ["errorCodes"] = errors.ToDictionary(e => e.Key, _ => new[] { new ErrorCodeEntry(AdminErrorCodes.InvalidValue.Code, null) }),
             })
             : await next(context);
+    }
+
+    /// <summary>
+    /// The field errors of <paramref name="request"/> as this filter finds them, by field: for a body a route's method builds
+    /// itself (the admin assistant's write tools, admin design §18.12), so it is checked as the route's own body is.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string[]> Errors(AdminRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Validate(request, "", errors);
+        return errors;
     }
 
     private static void Validate(AdminRequest argument, string prefix, Dictionary<string, string[]> errors)

@@ -460,6 +460,18 @@ public static class AdminErrorCodes
     public static AdminErrorCode ConversationRequired { get; } = new("conversation_required", 400,
         "Earlier messages need the conversation they belong to. A new conversation starts with one message.");
 
+    /// <summary>
+    /// A confirmation while <c>Settings.AdminAssistant.Writes</c> is off (or the assistant is off): nothing runs (admin design §18.11).
+    /// </summary>
+    public static AdminErrorCode AdminAssistantWritesOff { get; } = new("admin_assistant_writes_off", 409,
+        "The admin assistant cannot make changes now. A platform admin turns its changes on under Settings.");
+
+    /// <summary>
+    /// A proposed change that is not the caller's to confirm any more: confirmed or rejected already, expired after five minutes,
+    /// replaced by a newer proposal, or of another session or user (admin design §18.11).
+    /// </summary>
+    public static AdminErrorCode ActionGone { get; } = new("action_gone", 404, "This proposal can no longer be applied. Ask the assistant again.");
+
     public static IReadOnlyList<AdminErrorCode> All { get; } =
         [InvalidValue, PlatformRule, NotFound, ConcurrentChange, AlreadyExists, InUse, ConfigBusy, SyncOff, SyncFailed, ModelResidency, ModelNotListed,
             GatewayUnavailable, GatewayKeyMissing, PolicyRule, NotInScope, NoEmbeddingProfile, CollectionInUse, CollectionLevelConflict, AssistantBelowCollection,
@@ -473,5 +485,6 @@ public static class AdminErrorCodes
             SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable,
             SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
             SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
-            SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired, LimitAboveDefault, LimitAboveCap];
+            SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired,
+            AdminAssistantWritesOff, ActionGone, LimitAboveDefault, LimitAboveCap];
 }

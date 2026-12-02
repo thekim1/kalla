@@ -1329,8 +1329,11 @@ export interface AssistantVersionSummary {
   state: 'draft' | 'published' | 'superseded' | string
   createdAt: IsoDateTime
   createdBy: string | null
+  /** The person's name from the audit log, when it has one. */
+  createdByName: string | null
   publishedAt: IsoDateTime | null
   publishedBy: string | null
+  publishedByName: string | null
   restoredFrom: number | null
 }
 
@@ -1594,6 +1597,12 @@ export interface GatewayKeyList {
   keys: GatewayKey[]
 }
 
+/** Every department that has assigned keys, by name, each with its keys as the key picker lists them (admin design §18.9). */
+export interface GatewayKeysByDepartment {
+  adminUrl: string | null
+  departments: { id: string; name: string; keys: GatewayKey[] }[]
+}
+
 export interface GatewayModel {
   name: string
   /** `model` (a deployment) or `route` (a manual route alias). */
@@ -1759,7 +1768,12 @@ export interface AuditSummary {
   classification: string | null
   configVersion: number | null
   reason: string | null
+  /** Where the change came from (admin design §18.14): `admin-assistant` for a change confirmed on the assistant's card, null for the pages. */
+  origin: string | null
 }
+
+/** `GET /api/audit`'s `origin` filter: the entries without an origin (`pages`) or the assistant's. */
+export type AuditOriginFilter = 'pages' | 'admin-assistant'
 
 /** `GET /api/audit/{id}`: the entry with its before/after snapshot as JSON text (without the list's object name). */
 export interface AuditDetail extends Omit<AuditSummary, 'entityName' | 'entityExists'> {
@@ -2004,6 +2018,8 @@ export interface AdminAssistantCapabilities {
   model?: string
   /** The configured ceiling, `Eu` or `OnPrem`. */
   ceiling?: string
+  /** Whether a platform administrator has switched writes on (§18.11): the assistant can then propose changes. */
+  writes?: boolean
   /** The caller's visible tools, by name. */
   tools?: string[]
 }
@@ -2071,6 +2087,38 @@ export interface AdminAssistantErrorEvent {
   message: string
 }
 
+/** One row of a proposal card: a fixed label of the server's, and the stored values before and after, as text. */
+export interface AdminAssistantCardChange {
+  label: string
+  before: string | null
+  after: string | null
+}
+
+/**
+ * `confirmation_required` (admin design §18.11): a proposal card. `title`, the labels and the warnings are fixed server
+ * texts; the target's name and the values are stored values. Nothing on it is the model's.
+ */
+export interface AdminAssistantConfirmationEvent {
+  actionId: string
+  tool: string
+  title: string
+  /** The object the change is for; `route` is an admin UI path. */
+  target: { name: string; route: string }
+  changes: AdminAssistantCardChange[]
+  warnings: string[]
+  /** When the proposal can no longer be confirmed (ISO 8601). */
+  expiresAt: string
+}
+
+export type AdminAssistantDecision = 'apply' | 'reject'
+
+/** `POST /api/admin-assistant/actions/{id}` with `apply`: the object changed, the page to show now and a fixed sentence. */
+export interface AdminAssistantActionResult {
+  target: { id: string | null; name: string; route: string | null }
+  route: string
+  summary: string
+}
+
 /** The admin assistant's ceilings (admin design §18.6): never `External`, and no default. */
 export type AdminAssistantCeiling = 'Eu' | 'OnPrem'
 
@@ -2088,15 +2136,25 @@ export interface AdminAssistantSettings {
   /** Empty: the calls run as kalla-admin's credential key. */
   gatewayKeyId?: string | null
   limits: AdminAssistantLimits
+  /** Whether the assistant may propose changes (admin design §18.11); off by default. */
+  writes: AdminAssistantWrites
   enabled: boolean
   version: string
 }
 
-/** `PUT /api/settings/admin-assistant`: an empty model or ceiling unsets it, which switches the assistant off. */
+/** `Settings.AdminAssistant.Writes` (admin design §18.11). */
+export type AdminAssistantWrites = 'off' | 'on'
+
+
+/**
+ * `PUT /api/settings/admin-assistant`: an empty model or ceiling unsets it, which switches the assistant off. `writes` is always
+ * sent: the route reads a missing one as `off`.
+ */
 export interface AdminAssistantSettingsRequest {
   model: string
   ceiling: AdminAssistantCeiling | ''
   gatewayKeyId: string | null
   limits: AdminAssistantLimits
+  writes: AdminAssistantWrites
   version: string
 }

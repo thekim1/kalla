@@ -6,7 +6,7 @@ import { useDirty } from '@/composables/useDirty'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import { useMedia } from '@/composables/useMedia'
 import { useTabQuery } from '@/composables/useTabQuery'
-import { usePageObjectName } from '@/composables/useAssistantContext'
+import { usePageObjectName, usePageObjectReload } from '@/composables/useAssistantContext'
 import { usePageWide } from '@/composables/usePageWide'
 import { ApiError } from '@/api/client'
 import type {
@@ -53,7 +53,7 @@ import CostCard from '@/components/costs/CostCard.vue'
 import KeyBudgetStatus from '@/components/gateway/KeyBudgetStatus.vue'
 import KeyUnavailableBadge from '@/components/gateway/KeyUnavailableBadge.vue'
 import { actorText, formatDateTime, formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_TESTS, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_TESTS, CHANGED_ELSEWHERE, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
@@ -70,6 +70,7 @@ const ui = useUiStore()
 const router = useRouter()
 const assistant = useLoadable<Assistant | null>(null)
 usePageObjectName('assistant', () => props.id, () => assistant.data.value?.name)
+const { changedElsewhere, reloadNow: reloadChanged } = usePageObjectReload(() => props.id, load, () => draftDirty.dirty.value || audienceDirty.dirty.value || storageDirty.dirty.value)
 /** The tab is kept in `?tab=`, so a reload or a link opens it. */
 const TABS: [Tab, ...Tab[]] = ['build', 'quality', 'versions', 'access', 'usage']
 // The seven tabs' old values open the tab their content moved to (bookmarks keep working).
@@ -81,6 +82,8 @@ const assistantCosts = (query: CostQuery) => api.costs.assistant(props.id, query
 const draft = ref<AssistantDraft | null>(null)
 const models = ref<GatewayModel[]>([])
 const collections = ref<CollectionSummary[]>([])
+/** The knowledge base list has been read (or failed): until then the draft's links show a busy line, not ids. */
+const collectionsLoaded = ref(false)
 const clients = ref<ClientSummary[]>([])
 const model = ref('')
 const prompt = ref('')
@@ -390,6 +393,7 @@ async function load(): Promise<void> {
     api.collections.list({ pageSize: 200, view: 'all' }).then((p) => p.items).catch(() => []),
     api.clients.list().catch(() => []),
   ])
+  collectionsLoaded.value = true
   // Opened on Versions or Access (a link or a reload): the tab watch fires only on a change.
   openTab(tab.value)
 }
@@ -629,6 +633,13 @@ watch(() => props.id, () => {
       </PageHeader>
       <KeyBudgetStatus class="mb-4" :gateway-key-id="assistant.data.value.gatewayKeyId" />
       <InlineError v-if="error" :message="problemMessage(error)" class="mb-4" />
+      <!-- The assistant changed this assistant while the page has unsaved edits (admin design §18.13): kept, not loaded over. -->
+      <InlineError
+        v-if="changedElsewhere" tone="warn" :title="CHANGED_ELSEWHERE.title" :message="CHANGED_ELSEWHERE.body" class="mb-4"
+        data-test="changed-elsewhere"
+      >
+        <UiButton size="sm" class="mt-2" data-test="changed-elsewhere-reload" @click="reloadChanged">{{ CHANGED_ELSEWHERE.reload }}</UiButton>
+      </InlineError>
       <UiTabs id="assistant" :model-value="tab" :tabs="tabs" :label="ASSISTANT.tabsLabel" class="mb-6" @update:model-value="switchTab($event as Tab)" />
 
       <!-- Build (§5.5.4): the draft form and, beside it from 1,280 px of room, the test panel, sticky; below that the panel folds under
@@ -643,7 +654,7 @@ watch(() => props.id, () => {
             <ul class="ml-5 list-disc text-warn"><li v-for="w in warnings" :key="w">{{ w }}</li></ul>
           </UiCard>
           <TextAreaField id="assistant-prompt" v-model="prompt" :label="ASSISTANT.prompt" :hint="ASSISTANT.promptHint" :rows="8" />
-          <KnowledgeLinks v-model="links" :collections="collections" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" />
+          <KnowledgeLinks v-model="links" :collections="collections" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" :loading="!collectionsLoaded" />
           <!-- One scale of four (§5.5.4, UX pass UX3 C): the chosen level's line of help under it, tied to the group. -->
           <fieldset class="grid gap-2" data-test="general-knowledge" aria-describedby="assistant-general-knowledge-help">
             <legend class="mb-1 font-medium">{{ ASSISTANT.generalKnowledge }}</legend>
@@ -746,10 +757,12 @@ watch(() => props.id, () => {
           <template #cell-state="{ row }">
             <UiBadge :tone="row.state === 'published' ? 'ok' : 'neutral'" :label="ASSISTANT.versionStates[row.state] ?? row.state" />
           </template>
-          <template #cell-by="{ row }">{{ actorText(row.publishedBy ?? row.createdBy) }}</template>
+          <template #cell-by="{ row }">{{ row.publishedBy ? actorText(row.publishedBy, row.publishedByName) : actorText(row.createdBy, row.createdByName) }}</template>
           <template #cell-when="{ row }"><span class="tabular text-fg-2">{{ formatDateTime(row.publishedAt ?? row.createdAt) }}</span></template>
           <template #cell-actions="{ row }">
-            <UiButton v-if="comparable(row as AssistantVersionSummary)" size="sm" class="mr-2" :data-test="`compare-${row.number}`" @click="compare(row.number)">
+            <!-- Compare and the ⋯ menu on one line, right-aligned, whichever of them the row has. -->
+            <div class="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+            <UiButton v-if="comparable(row as AssistantVersionSummary)" size="sm" :data-test="`compare-${row.number}`" @click="compare(row.number)">
               {{ ASSISTANT.compare }}
             </UiButton>
             <!-- Restore is rare: in the row's ⋯ menu, Compare beside it (admin design §5.5.4). -->
@@ -757,6 +770,7 @@ watch(() => props.id, () => {
               v-if="canEdit && restorable(row as AssistantVersionSummary)" size="sm" :label="ASSISTANT.versionMenu(row.number)"
               :items="[{ key: 'restore', label: ASSISTANT.restore, icon: 'history' }]" :data-test="`version-menu-${row.number}`" @select="restoring = row.number"
             />
+            </div>
           </template>
         </DataTable>
       </div>

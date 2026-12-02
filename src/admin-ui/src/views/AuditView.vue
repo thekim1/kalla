@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { api } from '@/api'
-import type { AuditDetail, AuditSummary } from '@/api/types'
+import type { AuditDetail, AuditOriginFilter, AuditSummary } from '@/api/types'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
@@ -29,14 +29,19 @@ import { problemMessage } from '@/utils/problem'
 // object and service; the detail shows the stored before/after snapshot as JSON text (the diff viewer is P2). Entries are
 // readable: the event in plain words (the code as its title), the object by name, linked to its page while it exists.
 // Manage: department admins see their departments' entries (the API scopes them). Each read emits 6007 server-side.
-// The filters are one row of chips kept in the address (§5.12 *Filters*): the period, *Who* and *Type of object*; the
-// event, the service and the object id are under *More filters*.
+// The filters are one row of chips kept in the address (§5.12 *Filters*): the period, *Who*, *Type of object* and *Origin*
+// (the pages or the admin assistant, §18.14, also shown beside the actor); the event, the service and the object id are
+// under *More filters*.
+/** The origin filter's values, as the API takes them. */
+const ORIGIN_FILTERS: readonly AuditOriginFilter[] = ['pages', 'admin-assistant']
+const originOptions: SelectOption[] = ORIGIN_FILTERS.map((value) => ({ value, label: AUDIT.originOptions[value] ?? value }))
 const entries = useKeysetList((after?: number) => api.audit.list({ ...query.value, after, limit: 50 }))
 /** `event` is an `AUDIT_EVENTS` key (`entityType.action`); picking one sets the type of object to its type. */
 const { filters, active, clear } = useQueryFilters({
-  period: '30d', from: '', to: '', actor: '', entityType: '', event: '', service: '', entityId: '',
+  period: '30d', from: '', to: '', actor: '', entityType: '', event: '', service: '', entityId: '', origin: '',
 }, {
   period: ONE_OF(PERIODS), from: IS_DAY, to: IS_DAY, entityType: ONE_OF(Object.keys(AUDIT_OBJECT_TYPES)), event: ONE_OF(Object.keys(AUDIT_EVENTS)),
+  origin: ONE_OF(ORIGIN_FILTERS),
 })
 const filterRow = ref<HTMLElement | null>(null)
 const range = computed(() => periodRange(filters.period, filters.from, filters.to))
@@ -99,7 +104,13 @@ const query = computed(() => ({
   from: day(range.value.from), to: day(range.value.to, true), actor: filters.actor.trim() || undefined,
   action: filters.event ? filters.event.slice(typeOf(filters.event).length + 1) : undefined, entityType: filters.entityType || undefined,
   entityId: filters.entityId.trim() || undefined, service: filters.service.trim() || undefined,
+  origin: (filters.origin || undefined) as AuditOriginFilter | undefined,
 }))
+
+/** An entry's origin in words (*via the assistant*); null for the pages. */
+function originMark(origin: string | null): string | null {
+  return origin ? (AUDIT.originMarks[origin] ?? origin) : null
+}
 
 function settingsSection(entry: AuditSummary): SettingsSectionName | null {
   const id = entry.entityId
@@ -169,6 +180,7 @@ onMounted(() => entries.reload())
       <PeriodPicker v-model:period="filters.period" v-model:from="filters.from" v-model:to="filters.to" id-prefix="audit" />
       <FilterTextChip v-model="filters.actor" :label="AUDIT.actor" :any="AUDIT.actorHint" />
       <FilterChip v-model="filters.entityType" :label="AUDIT.entityType" :options="typeOptions" :any="AUDIT.any" />
+      <FilterChip v-model="filters.origin" :label="AUDIT.origin" :options="originOptions" :any="AUDIT.originAll" />
       <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear" @click="clearAll">{{ FILTERS.clear }}</UiButton>
       <p class="ml-auto text-small text-fg-2" aria-live="polite" data-test="filter-count">
         {{ entries.loaded.value ? AUDIT.shown(entries.items.value.length, !!entries.next.value) : '' }}
@@ -192,6 +204,7 @@ onMounted(() => entries.reload())
       <template #cell-time="{ row }"><span class="tabular whitespace-nowrap">{{ formatDateTime(row.timestamp, true) }}</span></template>
       <template #cell-actor="{ row }">
         <span class="font-medium">{{ actorText(row.actor, row.actorName) }}</span>
+        <span v-if="originMark(row.origin)" class="block text-small text-fg-2" data-test="origin">{{ originMark(row.origin) }}</span>
         <span v-if="row.service" class="block font-mono text-small text-fg-3">{{ row.service }}</span>
       </template>
       <template #cell-action="{ row }"><span :title="code(row)" data-test="event">{{ eventLabel(row) }}</span></template>
@@ -223,6 +236,7 @@ onMounted(() => entries.reload())
       <dl class="m-0">
         <DetailRow :label="AUDIT.time">{{ formatDateTime(selected.timestamp, true) }}</DetailRow>
         <DetailRow :label="AUDIT.actor">{{ actorText(selected.actor, selected.actorName) === selected.actor ? selected.actor : `${actorText(selected.actor, selected.actorName)} (${selected.actor})` }}</DetailRow>
+        <DetailRow v-if="originMark(selected.origin)" :label="AUDIT.origin"><span data-test="detail-origin">{{ originMark(selected.origin) }}</span></DetailRow>
         <DetailRow v-if="selected.actorRoles" :label="AUDIT.roles"><span class="font-mono text-small">{{ selected.actorRoles }}</span></DetailRow>
         <DetailRow :label="AUDIT.action">
           {{ eventLabel(selected) }} <span class="font-mono text-small text-fg-3" data-test="detail-code">{{ code(selected) }}</span>

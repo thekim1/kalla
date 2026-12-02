@@ -84,6 +84,27 @@ describe('Overview: your access (P0 checklist #9)', () => {
     expect(wrapper.text()).toContain('You have no role in Källa yet.')
   })
 
+  it('says it is loading until the overview has come, and offers Try again when it fails', async () => {
+    signIn({ roles: ['rag-editor'], departmentCodes: ['1000'], departmentSources: [{ code: '1000', source: 'claim' }] })
+    let answer!: (o: Overview) => void
+    const overview = vi.spyOn(api, 'overview').mockReturnValue(new Promise<Overview>((resolve) => { answer = resolve }))
+    const wrapper = mount(OverviewView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    // Not a page with only the greeting: a busy line until the data is there.
+    expect(wrapper.get('[role=status]').text()).toContain('Loading')
+    expect(wrapper.find('[data-test=health]').exists()).toBe(false)
+    answer(overviewOf())
+    await flushPromises()
+    expect(wrapper.find('[role=status]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=health]').exists()).toBe(true)
+
+    overview.mockRejectedValue(new Error('down'))
+    const failed = mount(OverviewView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(failed.find('[role=status]').exists()).toBe(false)
+    expect(failed.get('[role=alert]').text()).toContain('Try again')
+  })
+
   it('shows Get started for each unfinished collection, and the empty state with Create knowledge base', async () => {
     signIn({ roles: ['rag-editor'], departmentCodes: ['1000'], departmentSources: [{ code: '1000', source: 'claim' }] })
     const overview = vi.spyOn(api, 'overview').mockResolvedValue(overviewOf({ setup: [setupOf({})] }))

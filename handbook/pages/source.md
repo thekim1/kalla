@@ -1,0 +1,472 @@
+---
+title: Source
+kind: page
+route: source
+policy: read
+topics: [sources, knowledge-bases, processing]
+also: [source page, website, address list, upload source, fetch now, pause a source, schedule, crawl, processing, källa, källor, webbplats, adresslista, hämta nu, pausa källa, schema, webbkrypning, bearbetning, körning, karantän]
+since: 0.13.0
+generated: false
+---
+
+# Source
+
+The *Source* page in the admin UI shows one source of a knowledge base: what it fetches and when, how its documents are
+processed, its runs and files, and what is held back.
+
+## What it is for
+
+A source is where a knowledge base's documents come from: a *Website* followed from its start addresses, an
+*Address list* of exact pages, or *Files* that people upload. A source's page opens from its row on the knowledge base's
+*Content* or *Overview* tab, and its breadcrumb leads back to the knowledge base.
+
+The page reads from the top down. The header has the source's actions: *Fetch now* and *Pause* for a website or an
+address list, *Upload files* for an upload source, and *Delete…* in the ⋯ menu. *Settings* says what a website or an
+address list fetches and when it is fetched again. *Processing* names how the documents are turned into searchable
+passages, with *Edit processing*. *Runs* lists every fetch, newest first, each a link to the run's page with its
+documents and failures. An upload source then has its *Files* card. *Personal data* reports the documents the
+personal-data check flagged, and *Held and quarantined* lists documents kept from removal and files in which the virus
+scan found malware.
+
+While a run is going, a line under the header shows its progress, as a link to the run, and the *Runs* list updates by
+itself.
+
+## Who sees it
+
+Every role of the admin UI opens the *Source* page of the sources of its departments; the sources of a knowledge base
+shared by another department are not opened. Each row of the table is one role and what it can do on the page.
+
+| Role | On the Source page |
+|---|---|
+| *Platform administrator* | Fetches, pauses, edits and deletes the source, edits its processing, uploads files, clears personal data, releases kept documents, restores removed files. |
+| *Department administrator* | Fetches, pauses, edits and deletes the source, edits its processing, uploads files, clears personal data, releases kept documents. |
+| *Editor* | Fetches, pauses, continues, cancels runs, edits the source and uploads files; cannot delete, edit processing or clear. |
+| *Processing editor* | Edits the processing; otherwise reads the page. |
+| *Reviewer* | Reads the page. |
+| *Skill editor* | Reads the page. |
+| *Read access* | Reads the page. |
+
+The *Platform administrator* and *Department administrator* roles also continue and cancel runs. [Roles and
+policies](../reference/roles-and-policies.md) lists the policies behind each role.
+
+## What is on it
+
+The *Source* page shows the header with its badges and buttons, the paused banner when it applies, and the cards
+*Settings* (not for an upload source), *Processing*, *Runs*, *Files* (only for an upload source), *Personal data* and
+*Held and quarantined*. Each part has a section below; the drawers and dialogs the page opens follow their buttons.
+
+### Badges in the header
+
+The header of a *Source* page shows the source's name and badges with its type (*Website*, *Address list* or *Files*) and
+its information class, such as *Public*. A source's class is never higher than its knowledge base's. *Paused* is added
+while the source's scheduled fetches are stopped.
+
+### Paused
+
+*Paused*, a yellow badge in the header of a *Source* page, means the source is not fetched on schedule. A banner under
+the header says "The source is paused: it is not fetched on schedule until you resume it. A fetch that is already running
+finishes." While paused, *Fetch now* and *Continue* are not offered, since the admin API refuses both
+([source_paused](../reference/error-codes.md#source_paused)), and *Resume* is the header's main button. The source's
+documents stay searchable.
+
+### Resume
+
+*Resume*, in the header of a paused *Source* page, puts the source back on its schedule; the notice "The source runs on
+schedule again." shows. It is shown to the *Platform administrator*, *Department administrator* and *Editor* roles. When
+someone else changed the source meanwhile, the page reloads it and says "Someone else changed the source. It has been
+reloaded; try again."
+
+### Fetch now
+
+*Fetch now*, in the header of a website's or an address list's *Source* page, starts a fetch at once, whatever the
+schedule; the notice "Fetching has started." shows and the run appears under *Runs*. "A fetch is already running." means
+one was going; no second one starts. It is shown to the *Platform administrator*, *Department administrator* and
+*Editor* roles while the source is not paused.
+
+### Pause
+
+*Pause*, beside *Fetch now* in the header of a *Source* page, stops the source's scheduled fetches, at once and without a
+dialog; the notice "The source is paused." shows. A fetch already running finishes. It is shown to the
+*Platform administrator*, *Department administrator* and *Editor* roles for a website or an address list; an upload
+source has no schedule and cannot be paused
+([source_not_pausable](../reference/error-codes.md#source_not_pausable)).
+
+### Upload files
+
+*Upload files*, in the header of an upload source's *Source* page, opens the file picker of the *Files* card, the same
+as *Choose files* there. It is shown to the *Platform administrator*, *Department administrator* and *Editor* roles.
+The chosen files are listed in the card and sent with its *Upload* button.
+
+### Continue
+
+*Continue*, in the header of a website's *Source* page, goes on with the latest run from the pages it left open or failed,
+and follows their links, without starting again from the start addresses. It shows only when that run ended with pages
+left, for example at the page limit, when no run is going and the source is not paused. "The run is being continued."
+confirms it ([run_not_continuable](../reference/error-codes.md#run_not_continuable)). It is shown to the
+*Platform administrator*, *Department administrator* and *Editor* roles.
+
+### Cancel run
+
+*Cancel run*, in the header of a *Source* page while a run is going or waits for a deletion decision, stops that run. The
+dialog *Cancel this run?* says that its queued and running jobs are cancelled, that a document in progress is not saved,
+that what it already saved stays, and that the next scheduled run or *Fetch now* starts a new one. *Keep running* closes
+the dialog. After *Cancel run* the button reads "Cancelling the run…" and then "The run was cancelled." shows. A run that
+has ended meanwhile gives [run_not_active](../reference/error-codes.md#run_not_active). It is shown to the
+*Platform administrator*, *Department administrator* and *Editor* roles.
+
+### Delete
+
+*Delete…*, in the ⋯ menu of a *Source* page, deletes the source; the ⋯ menu is shown only to the *Platform administrator*
+and *Department administrator* roles, and the source can be deleted at any time.
+
+### Delete the source?
+
+*Delete the source?* is the dialog *Delete…* opens on a *Source* page. It says that the source's documents leave the
+search at once and are then removed for good, with their number, and that this cannot be undone. *Delete* is greyed out
+until the source's name is typed in the field the dialog asks for. After it, the notice "The source … has been deleted."
+shows and the knowledge base's page opens. *Cancel* closes the dialog.
+
+### Settings
+
+*Settings*, the first card of a website's or an address list's *Source* page, shows what the source fetches:
+*Start addresses* (a website) or *Addresses* (an address list), and the fields described below. An upload source has no
+*Settings* card. *Edit*, at the bottom of the card, opens the *Edit source* drawer for the
+*Platform administrator*, *Department administrator* and *Editor* roles.
+
+### Sitemaps
+
+*Sitemaps*, in the *Settings* card of a website's *Source* page, lists the sitemap addresses added to the source. It
+shows only when there are some; the website's robots.txt and /sitemap.xml are always tried as well.
+
+### Fetch pages with
+
+*Fetch pages with*, in the *Settings* card of a *Source* page, shows *HTTP* or *A browser (JavaScript)*. A browser is
+slower and is for websites that build their pages with JavaScript.
+
+### Maximum number of pages
+
+*Maximum number of pages*, in the *Settings* card of a website's *Source* page, is how many pages one fetch may take in;
+a fetch that reaches it stops adding pages, and *Continue* can go on from there. It is changed with *Edit*, as a whole
+number from 1 to 1,000,000.
+
+### Fetched again
+
+*Fetched again*, in the *Settings* card of a *Source* page, says when the source is fetched on schedule, in Swedish time,
+such as *Every night at 02:00*. "(the platform default)" after it means the source follows the platform's default for its
+type, which a platform administrator sets, also when that changes later.
+
+### Next scheduled fetch
+
+*Next scheduled fetch*, in the *Settings* card of a *Source* page, gives the date and time of the next scheduled fetch;
+each source starts a fixed while after the scheduled time. "Due now" means it is about to start, and "None: the source is
+paused" that no fetch is scheduled.
+
+### Demoted
+
+*Demoted*, in the *Settings* card of a website's *Source* page, lists the patterns whose pages rank lower in the search,
+each with its factor, as in www.example.org/archive/** ×0,5. It shows only when there are some, and they are set with
+*Demote* in the *Edit source* drawer.
+
+### Edit
+
+*Edit*, at the bottom of the *Settings* card of a *Source* page, opens the *Edit source* drawer with the source's name,
+information class, addresses, *Fetch pages with*, *Fetch again* and, for a website, *Sitemaps*, *Only include*, *Skip*,
+*Demote*, *Maximum number of pages* and *Maximum number of link steps from a start address*. Each takes the same values
+as when the source was added. It is shown to the *Platform administrator*, *Department administrator* and *Editor*
+roles.
+
+### Name of the source
+
+*Name of the source*, in the *Edit source* drawer, is the source's name; it is required ("Enter a name for the source.")
+and can be at most 200 characters.
+
+### Information class
+
+*Information class*, in the *Edit source* drawer, offers the knowledge base's class and the lower ones: "At most the same
+as the knowledge base." A higher class is refused
+([source_above_collection](../reference/error-codes.md#source_above_collection)).
+
+### Only include
+
+*Only include*, in the *Edit source* drawer of a website, limits the website to the pages that match its patterns, one
+per line; empty means the whole website. A changed pattern changes which documents the source holds, so saving shows its
+impact first.
+
+### Skip
+
+*Skip*, in the *Edit source* drawer of a website, leaves out the pages that match its patterns, one per line; *Skip* wins
+over *Only include*. Like *Only include*, a change shows its impact before it is saved.
+
+### Demote
+
+*Demote*, in the *Edit source* drawer of a website, makes the pages that match a pattern rank lower in the search without
+removing them. Write one pattern per line, such as www.example.org/building/**/archive/**, and after a space a factor
+between 0 and 1; without a factor 0,5 applies. A wrong line gives "Enter one pattern per line, optionally followed by a
+factor between 0 and 1, for example 0,5." A change only affects ranking, so it needs no impact confirmation.
+
+### Maximum number of link steps from a start address
+
+*Maximum number of link steps from a start address*, in the *Edit source* drawer of a website, is how many links away
+from a start address a page may be, a whole number from 0 to 50; 10 by default.
+
+### If a document may contain personal data
+
+*If a document may contain personal data*, in the *Edit source* drawer, appears only for a source in a *Public*
+knowledge base. *Keep it out of the search until someone has looked at it* holds a flagged document back until it is
+cleared; *Make it searchable and show it in the report (personal identity numbers are always kept out)* lets it into the
+search and lists it in the *Personal data* card. A change applies as each document is next processed.
+
+### Save and Save anyway
+
+*Save*, at the bottom of the *Edit source* drawer, first works out what the change does. A change to the addresses or the
+scope shows *The change affects what is fetched*: how many searchable documents may end up outside and be removed at the
+next fetch, whether addresses are recognised in a new way, whether every page is fetched again, and which assistants are
+affected. The button then reads *Save anyway*, which saves. Otherwise the change is saved at once. Either way the notice
+"The source has been saved. The change applies from the next fetch." shows. A scope change saved without its impact is
+refused ([impact_not_confirmed](../reference/error-codes.md#impact_not_confirmed)); a refused value shows under its field
+([source_settings_invalid](../reference/error-codes.md#source_settings_invalid)).
+
+### Cancel
+
+*Cancel*, at the bottom of the *Edit source* and *Edit processing* drawers, closes the drawer without saving anything.
+
+### Processing
+
+*Processing*, a card of the *Source* page, names the processing the source's documents go through and its
+*Published version*. *Draft: version* and a number after it means a change is planned but not confirmed. The card lists
+the processing's settings, such as *Passage length (tokens)*, *Overlap between passages (percent)*,
+*Text recognition in scanned documents* and *Tables*. A processing can be shared by several sources, and a change applies
+to all of them.
+
+### Published version
+
+*Published version*, in the *Processing* card of a *Source* page, is the number of the processing's version that the
+documents are processed with now. Each confirmed change publishes a new version; an earlier one can be restored from the
+change's *Publication* page.
+
+### Topics
+
+*Topics*, in the *Processing* card of a *Source* page, lists the processing's topic rules in words, each after its
+topics, or "No topics". It is read-only: *Edit on the Topics tab* opens the knowledge base's *Topics* tab, where topics are
+added and removed.
+
+### Edit processing
+
+*Edit processing*, in the *Processing* card of a *Source* page, opens a drawer with the processing's settings: "The change
+applies to every source that uses the processing. You see the plan before anything is processed again." Number fields
+give their range, such as "From 200 to 800." for *Passage length (tokens)* and "From 0 to 30." for the overlap; other
+fields are choices, such as *Automatic*, *Always* or *Off*. When the processing is the platform's shared one and you are
+not a platform administrator, publishing gives the knowledge base its own copy. It is shown to the
+*Platform administrator*, *Department administrator* and *Processing editor* roles.
+
+### Publish
+
+*Publish…*, at the bottom of the *Edit processing* drawer, works out a plan for the change and opens its *Publication*
+page, where the plan shows how many documents are processed again, what it takes and costs, and where it is confirmed.
+Nothing is processed before *Confirm* there. A value that does not fit gives "Enter a whole number." or the reason
+([pipeline_params_invalid](../reference/error-codes.md#pipeline_params_invalid)).
+
+### Runs
+
+*Runs*, a card of the *Source* page, lists the source's runs, newest first, each a link to its run page. Before the first
+it says "No run yet. Choose Fetch now." *Show more* loads older runs.
+
+### Started
+
+The *Started* column of the *Runs* card on a *Source* page shows when each run started.
+
+### State
+
+The *State* column of the *Runs* card on a *Source* page shows each run's state: *Running*, *Done*, *Done with remarks*,
+*Failed*, *Waiting for a deletion decision* or *Cancelled*. [Run states](../reference/run-states.md) explains each; a run
+waiting for a deletion decision is decided on its run page.
+
+### Result
+
+The *Result* column of the *Runs* card on a *Source* page counts what each run did, as "13 added, 0 changed, 0 removed",
+and in red how many documents failed, as a link to the run's page, where each failure has its reason.
+
+### Files
+
+*Files*, a card of an upload source's *Source* page, is the source's file list, the same card as on the knowledge base's
+*Content* tab: the upload area, the summary, and the list with search, sort, filters and the row menus.
+
+### Search by name or folder
+
+*Search by name or folder*, in the *Files* card of an upload source's page, narrows the list to the files whose name or
+folder contains the text. "No files match." means none does.
+
+### Sort by
+
+*Sort by*, in the *Files* card of an upload source's page, orders the files by *Name* (grouped under their folders, the
+default) or *Newest*.
+
+### Select all
+
+*Select all*, in the *Files* card of an upload source's page, ticks every file loaded so far, so that they can be removed
+together. It is shown to the *Platform administrator*, *Department administrator* and *Editor* roles.
+
+### Retry failed
+
+*Retry failed*, in the *Files* card of an upload source's page, processes every failed file again and shows "The failed
+files are being processed again." It is shown to the roles that may upload while a file has failed.
+
+### Show removed
+
+*Show removed*, in the *Files* card of an upload source's page, switches the list to the removed files and back. Every role
+sees it; only a *Platform administrator* can restore.
+
+### Restore
+
+*Restore*, on a removed file's row in the *Files* card, brings the file back within 14 days of its removal, after the
+dialog "Restore …?"; a fetch starts and the document returns to the search. Only a *Platform administrator* sees it
+([file_not_restorable](../reference/error-codes.md#file_not_restorable)).
+
+### Show more
+
+*Show more*, under a list of the *Source* page (runs, files, kept documents or quarantined files), loads the next part of
+that list. It is shown while the list has more.
+
+### Personal data
+
+*Personal data*, a card of the *Source* page, reports the source's documents flagged by the personal-data check. It lists
+documents only for a source in a *Public* knowledge base whose setting is *Make it searchable and show it in the report (personal identity numbers are always kept out)*;
+otherwise it says "Applies only to public knowledge bases.", also for a source in a *Public* knowledge base that keeps
+flagged documents out of the search; such documents are found on the *Documents* tab instead. With nothing flagged it
+says "No documents with personal data." With documents it is folded, titled with the counts, as in "Personal data (50
+documents, 4 flagged)", flagged documents first.
+
+### Document
+
+The *Document* column of the *Personal data* card on a *Source* page shows each reported document's title, or its file
+name or address. There is no document page, so the names are plain text.
+
+### Flagged for
+
+The *Flagged for* column of the *Personal data* card on a *Source* page names the kinds of personal data that made the
+document flagged, such as *Personal identity numbers* or *Phone numbers*. It is empty for a document listed without a
+flag.
+
+### Personal data found
+
+The *Personal data found* column of the *Personal data* card on a *Source* page counts each kind of personal data found
+in the document, as "Phone numbers: 2". It never shows the data itself; *Show highlights* does, for the roles that may
+clear.
+
+### Cleared
+
+*Cleared*, a badge in the *State* column of the *Personal data* card, marks a document whose personal data someone cleared
+with a reason. The column otherwise shows *Searchable*, or *Kept out of the search* for a document held back, which a
+personal identity number or a coordination number always causes. A cleared document is held again when a later version
+holds more personal data.
+
+### Clear
+
+*Show highlights* and *Clear*, on a row of the *Personal data* card that is held back or flagged and not cleared, work as
+on the knowledge base's *Documents* tab: the first shows the text with each finding marked, and the second clears the
+document with a reason. Both are shown to the *Platform administrator* and *Department administrator* roles.
+
+### Show highlights
+
+*Show highlights*, on a row of the *Personal data* card, opens a side panel with the document's text and each finding
+marked with its kind. Opening it is recorded in the audit log.
+
+### Why may it be shown?
+
+*Why may it be shown?*, in the dialog *Clear* opens, is the reason for clearing, at least 10 characters ("Write at least
+10 characters."); it is recorded in the audit log ([reason_too_short](../reference/error-codes.md#reason_too_short)).
+
+### Held and quarantined
+
+*Held and quarantined*, the last card of the *Source* page, has two parts. *Kept documents* lists documents that were
+kept when a removal was stopped: "They are not removed even if they are not found." Each shows when and by whom it was
+kept and when it was last seen; "No kept documents." when there are none. *Quarantine* lists files in which the virus
+scan found malware, kept for 30 days and never downloadable, with the *Finding*, when it was *Detected* and the date it is
+*Deleted on*; "No files in quarantine." when there are none.
+
+### Release all
+
+*Release all*, under *Kept documents* on a *Source* page, releases every kept document. The dialog
+*Release the kept documents?* says that documents that are not found are proposed for removal again at the next run;
+after *Release all* the notice "The documents have been released and are checked again at the next run." shows. It is
+shown to the *Platform administrator* and *Department administrator* roles while there are kept documents.
+
+## What you can do here
+
+The tasks below are done on a source's page. Fetching, pausing and editing need the *Platform administrator*,
+*Department administrator* or *Editor* role.
+
+### Fetch a website now
+
+1. Select *Fetch now* in the header. The notice "Fetching has started." shows.
+2. Follow the progress line under the header, or select the new row under *Runs*. The run page opens.
+
+### Pause and resume a source
+
+1. Select *Pause* in the header. The notice "The source is paused." shows, with the badge *Paused* and the banner.
+2. To start the schedule again, select *Resume*. The notice "The source runs on schedule again." shows.
+
+### Change what a website fetches
+
+1. Select *Edit* in the *Settings* card. The *Edit source* drawer opens.
+2. Change the addresses, *Only include*, *Skip* or the limits.
+3. Select *Save*. If *The change affects what is fetched* appears, read how many documents may be removed and which
+   assistants are affected.
+4. Select *Save anyway*. The notice "The source has been saved. The change applies from the next fetch." shows.
+
+### Change the processing
+
+Changing the processing needs the *Platform administrator*, *Department administrator* or *Processing editor* role.
+
+1. Select *Edit processing* in the *Processing* card. The drawer opens.
+2. Change the settings.
+3. Select *Publish…*. The *Publication* page opens with the plan; confirm it there.
+
+### Delete a source
+
+Deleting needs the *Platform administrator* or *Department administrator* role, and cannot be undone.
+
+1. Select the ⋯ button in the header, then *Delete…*. The dialog *Delete the source?* opens.
+2. Type the source's name in the field. *Delete* is no longer greyed out.
+3. Select *Delete*. The notice "The source … has been deleted." shows and the knowledge base's page opens.
+
+## When something looks wrong
+
+The questions below are the ones people ask about a source's page. Each error message also has its own section in
+[Error codes and messages](../reference/error-codes.md).
+
+### Why is there no Fetch now button?
+
+*Fetch now* is shown only to the *Platform administrator*, *Department administrator* and *Editor* roles, only for a
+website or an address list, and not while the source is paused: select *Resume* first. An upload source is fetched each
+time files are uploaded, and has *Upload files* instead.
+
+### Why did the last fetch fail?
+
+A run marked *Failed* under *Runs* has its reasons on its run page: select the row. Common reasons are a website that
+does not answer, addresses outside the source's scope, and pages that robots.txt does not allow. Each reason is explained
+in [Failure reasons](../reference/failure-reasons.md). Three failed runs in a row also raise an item on *Home*.
+
+### Why does a run wait for a deletion decision?
+
+A run in the state *Waiting for a deletion decision* found that many of the source's documents are gone, more than the
+platform removes without asking. Nothing is removed until someone decides on the run's page: keep the documents, which
+then show under *Kept documents*, or remove them. The decision needs the *Platform administrator* or
+*Department administrator* role.
+
+### Why does saving ask me to confirm the impact?
+
+*The change affects what is fetched* appears when a change to the addresses, *Only include*, *Skip* or the limits changes
+which documents the source holds, or the way pages are fetched. Documents that end up outside are removed at the next
+fetch, and the assistants listed lose them. Select *Save anyway* to save, or *Cancel* to keep the source as it is.
+
+## Related
+
+- [Knowledge base, Content tab](collection-content.md): the sources and the uploaded files.
+- [Knowledge base, Overview tab](collection-overview.md): adding a source and its fields.
+- [Knowledge base, Documents tab](collection-documents.md): every document and its personal-data state.
+- [Publication](publication.md): the plan and confirmation of a processing change.
+- [Run states](../reference/run-states.md) and [Failure reasons](../reference/failure-reasons.md).
+- [Cross-rules: V25](../reference/v-rules.md#v25-source-settings) and
+  [V28](../reference/v-rules.md#v28-deletion-decisions).
+- [Error codes and messages](../reference/error-codes.md).

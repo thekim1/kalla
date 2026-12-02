@@ -11,9 +11,10 @@ using Kalla.Domain.Admin;
 namespace Kalla.AdminApi;
 
 /// <summary>
-/// The admin assistant's routes (admin design §18.2), policy <c>Read</c>, the chat route behind the antiforgery check as every
-/// unsafe route: <c>GET /api/admin-assistant/capabilities</c> (no model call) and <c>POST /api/admin-assistant/chat</c>, one turn
-/// as <c>text/event-stream</c> (<see cref="AdminAssistantSse"/>), rate policy <see cref="RatePolicy"/>.
+/// The admin assistant's routes (admin design §18.2, §18.11), policy <c>Read</c>, the unsafe ones behind the antiforgery check as
+/// every unsafe route: <c>GET /api/admin-assistant/capabilities</c> (no model call), <c>POST /api/admin-assistant/chat</c>, one turn
+/// as <c>text/event-stream</c> (<see cref="AdminAssistantSse"/>), and <c>POST /api/admin-assistant/actions/{id}</c>, a proposal's
+/// confirmation (<see cref="AdminAssistantActionEndpoints"/>); the last two under rate policy <see cref="RatePolicy"/>.
 /// </summary>
 public static class AdminAssistantEndpoints
 {
@@ -30,14 +31,15 @@ public static class AdminAssistantEndpoints
             {
                 var settings = await SettingsAsync(admin, ct);
                 return settings.Enabled
-                    ? new AdminAssistantCapabilities(true, settings.Model, settings.Ceiling, [.. (await registry.VisibleAsync(admin.User)).Select(t => t.Name)])
+                    ? new AdminAssistantCapabilities(true, settings.Model, settings.Ceiling, settings.WritesOn,
+                        [.. (await registry.VisibleAsync(admin.User, settings.WritesOn)).Select(t => t.Name)])
                     : AdminAssistantCapabilities.Off;
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetAdminAssistantCapabilities")
-            .WithSummary("Whether the admin assistant is on, its model and ceiling, and the caller's tools; off: { enabled: false } only");
+            .WithSummary("Whether the admin assistant is on, its model and ceiling, whether it may propose changes, and the caller's tools; off: { enabled: false } only");
 
         group.MapPost("/chat", async (AdminAssistantChatRequest request, HttpContext http, AdminContext admin, AdminAssistantConversations conversations,
-                AdminAssistantTurns turns, AdminAgentLoop loop, IAuthorizationService authorization, IOptions<AdminOptions> options, CancellationToken ct) =>
+                AdminAgentLoop loop, IAuthorizationService authorization, IOptions<AdminOptions> options, CancellationToken ct) =>
             {
                 var settings = await SettingsAsync(admin, ct);
                 if (!settings.Enabled)
@@ -68,15 +70,17 @@ public static class AdminAssistantEndpoints
                     conversation = await conversations.CreateAsync(session, admin.Actor, settings.Ceiling!, await SessionEndAsync(http, admin.Now, options.Value), ct);
                 }
 
-                var hold = turns.TryBegin(conversation.Id) ?? throw AdminFaults.Of(AdminErrorCodes.TurnInProgress);
+                // One turn at a time, in the conversation's row, so every instance holds it together (§18.11).
+                var hold = await conversations.TryBeginTurnAsync(conversation.Id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.TurnInProgress);
                 var turn = new AdminTurn(http, settings, conversation.Id, AdminAssistantCeilings.Parse(conversation.Ceiling) ?? Residency.OnPrem,
                     () => conversations.TightenAsync(conversation.Id), [.. request.Messages.Select(m => new AdminTurnMessage(m.Role, m.Content))], pageLine, pageLevel, user);
                 IResult result = new AdminAssistantTurnResult(loop, turn, hold);
                 return result;
             })
             .RequireAuthorization(AdminPolicies.Read).RequireRateLimiting(RatePolicy).WithName("AdminAssistantChat")
-            .WithSummary("One turn of the admin assistant as text/event-stream (status, tool_read, delta, done, error); nothing is stored but the conversation's row")
+            .WithSummary("One turn of the admin assistant as text/event-stream (status, tool_read, confirmation_required, delta, done, error); nothing is stored but the conversation's row and a proposed change")
             .Produces(StatusCodes.Status200OK, contentType: AdminAssistantSse.ContentType);
+        group.MapAdminAssistantActions();
         return api;
     }
 
@@ -158,13 +162,13 @@ public static class AdminAssistantEndpoints
     }
 }
 
-/// <summary>The turn as the response: the stream, the loop, and the conversation's hold released at the end.</summary>
-public sealed partial class AdminAssistantTurnResult(AdminAgentLoop loop, AdminTurn turn, IDisposable hold) : IResult
+/// <summary>The turn as the response: the stream, the loop, and the conversation's one-turn lock released at the end.</summary>
+public sealed partial class AdminAssistantTurnResult(AdminAgentLoop loop, AdminTurn turn, IAsyncDisposable hold) : IResult
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
-        using (hold)
+        await using (hold)
         {
             var ct = httpContext.RequestAborted;
             var stream = new AdminAssistantSse(httpContext.Response);
@@ -191,16 +195,17 @@ public sealed partial class AdminAssistantTurnResult(AdminAgentLoop loop, AdminT
 }
 
 /// <summary>
-/// <c>GET /api/admin-assistant/capabilities</c> (§18.2): on, the model's name, the configured ceiling and the caller's visible
-/// tools by name; off, <c>{ "enabled": false }</c> and nothing else.
+/// <c>GET /api/admin-assistant/capabilities</c> (§18.2, §18.11): on, the model's name, the configured ceiling, whether writes are on,
+/// and the caller's visible tools by name (write tools only with writes on); off, <c>{ "enabled": false }</c> and nothing else.
 /// </summary>
 public sealed record AdminAssistantCapabilities(
     bool Enabled,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ceiling,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Writes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Tools)
 {
-    public static AdminAssistantCapabilities Off { get; } = new(false, null, null, null);
+    public static AdminAssistantCapabilities Off { get; } = new(false, null, null, null, null);
 }
 
 /// <summary>

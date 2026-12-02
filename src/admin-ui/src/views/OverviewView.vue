@@ -5,6 +5,7 @@ import { api } from '@/api'
 import type { Department, Overview, Role, SyncHealth } from '@/api/types'
 import SetupChecklist from '@/components/collections/SetupChecklist.vue'
 import AccessDetails from '@/components/layout/AccessDetails.vue'
+import AsyncState from '@/components/ui/AsyncState.vue'
 import DeploymentNotices from '@/components/overview/DeploymentNotices.vue'
 import NeedsAttention from '@/components/overview/NeedsAttention.vue'
 import SecretExpiryNotices from '@/components/overview/SecretExpiryNotices.vue'
@@ -139,6 +140,11 @@ function showHidden(): void {
   </PageHeader>
   <!-- Without a Källa role there is nothing else on the page: say so here, not only in Your access. -->
   <p v-if="!hasRole" class="mb-6" data-test="no-role">{{ OVERVIEW.noRoles }}</p>
+  <!-- Until the overview has loaded, a busy line (not a page with only the greeting); a failed load says so with Try again. -->
+  <AsyncState
+    v-if="hasRole" :loading="!overview.loaded.value && !overview.error.value" :error="overview.error.value" :empty="!overview.data.value"
+    data-test="overview-state" @retry="loadOverview"
+  >
   <template v-if="overview.data.value">
     <SecretExpiryNotices v-if="auth.isPlatformAdmin && overview.data.value.secretExpiry.length" :entries="overview.data.value.secretExpiry" class="mb-6" />
     <DeploymentNotices v-if="auth.isPlatformAdmin && overview.data.value.deploymentNotices.length" :notices="overview.data.value.deploymentNotices" class="mb-6" />
@@ -213,6 +219,7 @@ function showHidden(): void {
       </details>
     </section>
   </template>
+  </AsyncState>
 
   <!-- Your access (§5.5.1 item 1): the roles and departments the sign-in gave, and where each came from. -->
   <UiDrawer v-model:open="accessOpen" :title="OVERVIEW.access" data-test="access-drawer">

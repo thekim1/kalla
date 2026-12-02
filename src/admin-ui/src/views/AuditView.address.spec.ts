@@ -38,6 +38,20 @@ describe('Audit log: an event from the address (#1063)', () => {
     wrapper.unmount()
   })
 
+  it('reads the origin from the address and writes it back, and ignores one the API does not take', async () => {
+    const { wrapper, list } = await open({ origin: 'admin-assistant' })
+    expect(list.mock.calls[0]![0]).toEqual(expect.objectContaining({ origin: 'admin-assistant' }))
+    expect((wrapper.get('[data-test="chip-Origin"] select').element as HTMLSelectElement).value).toBe('admin-assistant')
+    await wrapper.get('[data-test="chip-Origin"] select').setValue('pages')
+    await flushPromises()
+    expect(replace).toHaveBeenLastCalledWith({ query: { origin: 'pages' } })
+    wrapper.unmount()
+
+    const other = await open({ origin: 'robot' })
+    expect(other.list.mock.lastCall![0].origin).toBeUndefined()
+    other.wrapper.unmount()
+  })
+
   it('folds More filters again on Clear filters', async () => {
     const { wrapper } = await open({ service: 'kalla-worker' })
     const more = () => (wrapper.get('[data-test=more-filters]').element as HTMLDetailsElement).open

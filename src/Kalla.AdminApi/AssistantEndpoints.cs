@@ -240,53 +240,7 @@ public static class AssistantEndpoints
 
         assistants.MapPut("/{id:guid}/draft", async (Guid id, DraftRequest request, AdminContext admin, CancellationToken ct) =>
             {
-                var (assistant, draft) = await admin.WriteAsync(async attempt =>
-                {
-                    var assistant = await LoadAsync(admin, id, attempt);
-                    // V12: at most 20 tools linked directly; the column's check holds no more, so a draft cannot keep them either.
-                    if (request.Tools?.Where(l => l is not null).Select(l => l.ToolId).Distinct().Count() > AssistantVersion.MaxTools)
-                    {
-                        throw AdminFaults.Field("tools", AdminErrorCodes.TooManyTools);
-                    }
-
-                    AssistantVersion draft;
-                    if (assistant.DraftVersionId is { } existing)
-                    {
-                        draft = await admin.Db.AssistantVersions.SingleAsync(v => v.Id == existing, attempt);
-                        if (request.Version is null)
-                        {
-                            throw AdminFaults.Field("version", AdminErrorCodes.InvalidValue);
-                        }
-
-                        admin.ExpectVersion(draft, request.Version);
-                    }
-                    else
-                    {
-                        // The first edit after a publish: a copy of the published version with the next number.
-                        var published = assistant.PublishedVersionId is { } p ? await admin.Db.AssistantVersions.AsNoTracking().SingleAsync(v => v.Id == p, attempt) : null;
-                        var next = await admin.Db.AssistantVersions.AsNoTracking().Where(v => v.AssistantId == id).MaxAsync(v => (int?)v.Number, attempt) ?? 0;
-                        draft = new AssistantVersion
-                        {
-                            AssistantId = id, Number = next + 1, GatewayModel = published?.GatewayModel, SystemPrompt = published?.SystemPrompt ?? "",
-                            QuerySteps = published?.QuerySteps ?? "{}", NotFound = published?.NotFound ?? "{}", CollectionLinks = published?.CollectionLinks ?? [],
-                            Skills = published?.Skills ?? [], Tools = published?.Tools ?? [],
-                            CreatedBy = admin.Actor, CreatedAt = admin.Now,
-                        };
-                        admin.Db.AssistantVersions.Add(draft);
-                        await admin.Db.SaveChangesAsync(attempt);
-                        assistant.DraftVersionId = draft.Id;
-                        assistant.UpdatedAt = admin.Now;
-                        assistant.UpdatedBy = admin.Actor;
-                    }
-
-                    request.ApplyTo(draft);
-                    draft.UpdatedAt = admin.Now;
-                    draft.UpdatedBy = admin.Actor;
-                    return new AdminChange<(Assistant, AssistantVersion)>((assistant, draft), "draft", AuditEntityTypes.Assistant, assistant.Id, null, DraftAudit.Of(draft))
-                    {
-                        DepartmentId = assistant.DepartmentId, Classification = assistant.Classification,
-                    };
-                }, ct);
+                var (assistant, draft) = await SaveDraftAsync(admin, id, request, ct);
                 return DraftDto.Of(draft, await WarningsAsync(admin, assistant, draft, ct));
             })
             .RequireAuthorization(AdminPolicies.Edit).WithName("SaveAssistantDraft").WithSummary("Save the draft (created on the first edit); V-rules come back as warnings");
@@ -404,7 +358,8 @@ public static class AssistantEndpoints
                 _ = await LoadAsync(admin, id, ct, tracked: false);
                 var versions = await admin.Db.AssistantVersions.AsNoTracking().Where(v => v.AssistantId == id).OrderByDescending(v => v.Number).ToListAsync(ct);
                 var numbers = versions.ToDictionary(v => v.Id, v => v.Number);
-                return versions.Select(v => VersionSummary.Of(v, numbers)).ToList();
+                var names = await ActorNamesAsync(admin, id, ct);
+                return versions.Select(v => VersionSummary.Of(v, numbers, names)).ToList();
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListAssistantVersions").WithSummary("Every version, newest first: state, who and when, restored-from");
 
@@ -865,6 +820,139 @@ public static class AssistantEndpoints
             : models.WarmKeyAsync(ceiling, assistant.GatewayKeyId, assistant.DepartmentId, ct));
     }
 
+    /// <summary>
+    /// Each actor's name from the assistant's own audit entries (indexed by entity), the latest one that has a name: the
+    /// versions list shows who published in words, not the subject id.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, string>> ActorNamesAsync(AdminContext admin, Guid assistantId, CancellationToken ct)
+    {
+        var entityId = assistantId.ToString();
+        var rows = await admin.Db.AuditLog.AsNoTracking()
+            .Where(a => a.EntityType == AuditEntityTypes.Assistant && a.EntityId == entityId && a.ActorName != null)
+            .GroupBy(a => new { a.Actor, a.ActorName })
+            .Select(g => new { g.Key.Actor, g.Key.ActorName, Last = g.Max(a => a.Id) })
+            .ToListAsync(ct);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in rows.OrderByDescending(r => r.Last))
+        {
+            names.TryAdd(row.Actor, row.ActorName!);
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Saves the draft (created on the first edit after a publish, as a copy of the published version with the next number): the
+    /// write of <c>PUT /api/assistants/{id}/draft</c> and the change of the admin assistant's <c>save_assistant_draft</c> (admin
+    /// design §18.12). It never publishes. <paramref name="expected"/> is the tool's <see cref="DraftProposal.ExpectedVersion"/>
+    /// (null for the route, whose <see cref="DraftRequest.Version"/> is the draft's): a draft that came or went since the preview
+    /// is <c>concurrent_change</c>, and without a draft the assistant's version is expected.
+    /// </summary>
+    internal static Task<(Assistant Assistant, AssistantVersion Draft)> SaveDraftAsync(AdminContext admin, Guid id, DraftRequest request, CancellationToken ct,
+        string? expected = null) =>
+        admin.WriteAsync(async attempt =>
+        {
+            var assistant = await LoadAsync(admin, id, attempt);
+            CheckDraft(request);
+            AssistantVersion draft;
+            if (assistant.DraftVersionId is { } existing)
+            {
+                if (expected is not null && !expected.StartsWith(DraftProposal.DraftPrefix, StringComparison.Ordinal))
+                {
+                    throw AdminFaults.Of(AdminErrorCodes.ConcurrentChange);
+                }
+
+                draft = await admin.Db.AssistantVersions.SingleAsync(v => v.Id == existing, attempt);
+                if (request.Version is null)
+                {
+                    throw AdminFaults.Field("version", AdminErrorCodes.InvalidValue);
+                }
+
+                admin.ExpectVersion(draft, request.Version);
+            }
+            else
+            {
+                if (expected is not null && !expected.StartsWith(DraftProposal.AssistantPrefix, StringComparison.Ordinal))
+                {
+                    throw AdminFaults.Of(AdminErrorCodes.ConcurrentChange);
+                }
+
+                draft = await NewDraftAsync(admin, assistant, attempt);
+                admin.Db.AssistantVersions.Add(draft);
+                await admin.Db.SaveChangesAsync(attempt);
+                if (expected is not null)
+                {
+                    admin.ExpectVersion(assistant, expected[DraftProposal.AssistantPrefix.Length..]);
+                }
+
+                assistant.DraftVersionId = draft.Id;
+                assistant.UpdatedAt = admin.Now;
+                assistant.UpdatedBy = admin.Actor;
+            }
+
+            request.ApplyTo(draft);
+            draft.UpdatedAt = admin.Now;
+            draft.UpdatedBy = admin.Actor;
+            return new AdminChange<(Assistant, AssistantVersion)>((assistant, draft), "draft", AuditEntityTypes.Assistant, assistant.Id, null, DraftAudit.Of(draft))
+            {
+                DepartmentId = assistant.DepartmentId, Classification = assistant.Classification,
+            };
+        }, ct);
+
+    /// <summary>
+    /// What a draft save would leave, without saving (the preview half of <see cref="SaveDraftAsync"/>, admin design §18.12): the
+    /// caller's assistant <paramref name="id"/> (404 outside the caller's departments), its draft or, without one, the copy of the
+    /// published version a save would start from; <paramref name="request"/> made from that draft, checked as the route checks
+    /// its body and the draft (the request's field rules, V12's cap); the draft it would leave, and every V-rule finding on it.
+    /// </summary>
+    internal static async Task<DraftProposal> ProposeDraftAsync(AdminContext admin, Guid id, Func<AssistantVersion, DraftRequest> request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var assistant = await LoadAsync(admin, id, ct, tracked: false);
+        var current = assistant.DraftVersionId is { } existing ? await admin.Db.AssistantVersions.AsNoTracking().SingleAsync(v => v.Id == existing, ct) : null;
+        var from = current ?? await NewDraftAsync(admin, assistant, ct);
+        var made = request(from) with { Version = current?.Version.ToString(CultureInfo.InvariantCulture) };
+        if (AdminValidationFilter.Errors(made).FirstOrDefault() is { Key: { } field })
+        {
+            throw AdminFaults.Field(field, AdminErrorCodes.InvalidValue);
+        }
+
+        CheckDraft(made);
+        var proposed = new AssistantVersion
+        {
+            Id = from.Id, AssistantId = from.AssistantId, Number = from.Number, State = from.State, GatewayModel = from.GatewayModel, SystemPrompt = from.SystemPrompt,
+            QuerySteps = from.QuerySteps, NotFound = from.NotFound, CollectionLinks = from.CollectionLinks, Skills = from.Skills, Tools = from.Tools,
+        };
+        made.ApplyTo(proposed);
+        var expected = current is null
+            ? DraftProposal.AssistantPrefix + assistant.Version.ToString(CultureInfo.InvariantCulture)
+            : DraftProposal.DraftPrefix + current.Version.ToString(CultureInfo.InvariantCulture);
+        return new DraftProposal(assistant, from, made, proposed, await WarningsAsync(admin, assistant, proposed, ct), expected);
+    }
+
+    /// <summary>V12: at most 20 tools linked directly; the column's check holds no more, so a draft cannot keep them either.</summary>
+    private static void CheckDraft(DraftRequest request)
+    {
+        if (request.Tools?.Where(l => l is not null).Select(l => l.ToolId).Distinct().Count() > AssistantVersion.MaxTools)
+        {
+            throw AdminFaults.Field("tools", AdminErrorCodes.TooManyTools);
+        }
+    }
+
+    /// <summary>The first edit after a publish: a copy of the published version (none: an empty draft) with the next number, not added.</summary>
+    private static async Task<AssistantVersion> NewDraftAsync(AdminContext admin, Assistant assistant, CancellationToken ct)
+    {
+        var published = assistant.PublishedVersionId is { } p ? await admin.Db.AssistantVersions.AsNoTracking().SingleAsync(v => v.Id == p, ct) : null;
+        var next = await admin.Db.AssistantVersions.AsNoTracking().Where(v => v.AssistantId == assistant.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0;
+        return new AssistantVersion
+        {
+            AssistantId = assistant.Id, Number = next + 1, GatewayModel = published?.GatewayModel, SystemPrompt = published?.SystemPrompt ?? "",
+            QuerySteps = published?.QuerySteps ?? "{}", NotFound = published?.NotFound ?? "{}", CollectionLinks = published?.CollectionLinks ?? [],
+            Skills = published?.Skills ?? [], Tools = published?.Tools ?? [],
+            CreatedBy = admin.Actor, CreatedAt = admin.Now,
+        };
+    }
+
     internal static async Task<Assistant> LoadAsync(AdminContext admin, Guid id, CancellationToken ct, bool tracked = true) =>
         await (tracked ? Scoped(admin) : Scoped(admin).AsNoTracking()).SingleOrDefaultAsync(a => a.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
 
@@ -882,7 +970,7 @@ public static class AssistantEndpoints
         return admin.Db.Clients.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct);
     }
 
-    private static async Task<IReadOnlyList<RuleProblem>> WarningsAsync(AdminContext admin, Assistant assistant, AssistantVersion draft, CancellationToken ct) =>
+    internal static async Task<IReadOnlyList<RuleProblem>> WarningsAsync(AdminContext admin, Assistant assistant, AssistantVersion draft, CancellationToken ct) =>
     [
         .. await AssistantRules.CheckAsync(admin, assistant, draft, await AudienceClientsAsync(admin, assistant.Id, ct), ct, publishing: true),
         .. await GatewayKeyRules.WarningsAsync(admin, assistant.GatewayKeyId, ct), // V39's warnings: no key, a key with a system prompt
@@ -1254,6 +1342,19 @@ public sealed record AssistantDto(
     string? UpdatedBy, string Version, string? GeneralKnowledge, IReadOnlyList<string> Rerankers, int? MaxAnswerTokens = null, Guid? GatewayKeyId = null,
     bool UsesTools = false);
 
+/// <summary>
+/// A draft save previewed (<see cref="AssistantEndpoints.ProposeDraftAsync"/>): the assistant, the draft as it is (<see cref="From"/>; without
+/// a draft the copy of the published version a save starts from), the request, the draft it would leave, every V-rule finding on that
+/// draft, and the version a confirmed save expects: <c>draft:</c> and the draft's when there is one, else <c>assistant:</c> and the
+/// assistant's (a save without a draft creates one and changes the assistant).
+/// </summary>
+public sealed record DraftProposal(Assistant Assistant, AssistantVersion From, DraftRequest Request, AssistantVersion Proposed, IReadOnlyList<RuleProblem> Warnings,
+    string ExpectedVersion)
+{
+    public const string DraftPrefix = "draft:";
+    public const string AssistantPrefix = "assistant:";
+}
+
 public sealed record DraftDto(int Number, string? GatewayModel, string SystemPrompt, JsonElement QuerySteps, JsonElement NotFound, IReadOnlyList<CollectionLink> CollectionLinks,
     IReadOnlyList<SkillLink> Skills, IReadOnlyList<ToolLink> Tools, IReadOnlyList<object> Warnings, DateTimeOffset UpdatedAt, string Version)
 {
@@ -1523,14 +1624,23 @@ public sealed record AudiencesRequest : AdminRequest
 }
 
 /// <summary>A version in the list: number, state, who and when, and the number it was restored from.</summary>
-public sealed record VersionSummary(int Number, string State, DateTimeOffset CreatedAt, string? CreatedBy, DateTimeOffset? PublishedAt, string? PublishedBy, int? RestoredFrom)
+/// <remarks>
+/// <see cref="CreatedByName"/> and <see cref="PublishedByName"/> are the person's name from the assistant's latest audit entry
+/// by that actor (admin design §5.7: who did it, in words); null when the audit log has none, and the UI shows the actor.
+/// </remarks>
+public sealed record VersionSummary(
+    int Number, string State, DateTimeOffset CreatedAt, string? CreatedBy, string? CreatedByName, DateTimeOffset? PublishedAt, string? PublishedBy,
+    string? PublishedByName, int? RestoredFrom)
 {
-    public static VersionSummary Of(AssistantVersion v, IReadOnlyDictionary<Guid, int> numbers)
+    public static VersionSummary Of(AssistantVersion v, IReadOnlyDictionary<Guid, int> numbers, IReadOnlyDictionary<string, string> names)
     {
         ArgumentNullException.ThrowIfNull(v);
         ArgumentNullException.ThrowIfNull(numbers);
-        return new(v.Number, v.State, v.CreatedAt, v.CreatedBy, v.PublishedAt, v.PublishedBy,
+        ArgumentNullException.ThrowIfNull(names);
+        return new(v.Number, v.State, v.CreatedAt, v.CreatedBy, NameOf(v.CreatedBy), v.PublishedAt, v.PublishedBy, NameOf(v.PublishedBy),
             v.RestoredFromVersionId is { } from && numbers.TryGetValue(from, out var n) ? n : null);
+
+        string? NameOf(string? actor) => actor is not null && names.TryGetValue(actor, out var name) ? name : null;
     }
 }
 

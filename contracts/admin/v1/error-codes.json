@@ -647,6 +647,16 @@
       "message": "Earlier messages need the conversation they belong to. A new conversation starts with one message."
     },
     {
+      "code": "admin_assistant_writes_off",
+      "status": 409,
+      "message": "The admin assistant cannot make changes now. A platform admin turns its changes on under Settings."
+    },
+    {
+      "code": "action_gone",
+      "status": 404,
+      "message": "This proposal can no longer be applied. Ask the assistant again."
+    },
+    {
       "code": "limit_above_default",
       "status": 403,
       "message": "Only a platform admin can raise {field} above the default."

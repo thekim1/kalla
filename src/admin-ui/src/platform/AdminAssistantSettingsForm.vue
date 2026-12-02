@@ -8,6 +8,7 @@ import InlineError from '@/components/ui/InlineError.vue'
 import SaveBar from '@/components/ui/SaveBar.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import { NO_PASSWORD_MANAGER } from '@/components/ui/noAutofill'
 import { useDirty } from '@/composables/useDirty'
 import { useFormErrors } from '@/composables/useFormErrors'
@@ -16,14 +17,16 @@ import { ADMIN_ASSISTANT, ADMIN_ASSISTANT_SETTINGS as L } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
 import AdminAssistantKeyField from './AdminAssistantKeyField.vue'
 import {
-  ADMIN_ASSISTANT_CEILINGS, LIMIT_DEFAULTS, adminAssistantForm, adminAssistantRequest, assistantModelHint, assistantModelOptions, refusalField,
+  ADMIN_ASSISTANT_CEILINGS, LIMIT_DEFAULTS, adminAssistantForm, adminAssistantRequest, assistantModelHint, assistantModelOptions, assistantOn, refusalField,
   type AdminAssistantField,
 } from './adminAssistantSettings'
 
 // The Admin assistant section of the Settings page (admin design §18.6, §18.9): the model (chat models with tool support that
 // the key may use), the ceiling as two radio cards with neither chosen until one is saved, the optional gateway key and the
-// limits per question. Above the form, while the saved model or ceiling is unset, the line that the assistant is off. After a
-// save the panel's store reads the capabilities again, so the top-bar button appears or goes without a reload.
+// limits per question. Above the form, while the saved model or ceiling is unset, the line that the assistant is off. The
+// *Writes* switch (§18.11, §18.13) shows only while the form has the assistant on, off by default, with its sentence beside it;
+// the save always sends it. After a save the panel's store reads the capabilities again, so the top-bar button and the
+// write tools appear or go without a reload.
 // The save bar (admin §5.12 rule 7): Discard emits `cancel`, so the parent mounts the form again from the values loaded.
 const props = defineProps<{ initial: Record<string, unknown> }>()
 const emit = defineEmits<{ (e: 'saved', response: unknown): void; (e: 'cancel'): void; (e: 'dirty', dirty: boolean): void }>()
@@ -75,11 +78,13 @@ const limits = [
   { field: 'limits.maxCostUsd', key: 'maxCostUsd', label: L.maxCostUsd, unit: L.maxCostUsdUnit, hint: L.maxCostUsdHint, inputmode: 'decimal' },
 ] as const
 
-/** Whether the form, as filled in, switches the assistant on or off when saved: the save bar's consequence. */
+const on = computed(() => assistantOn(form))
+
+/** Whether the form, as filled in, switches the assistant, or its proposals, on or off when saved: the save bar's consequence. */
 const consequence = computed(() => {
-  const on = !!form.model.trim() && !!form.ceiling
-  if (on === saved.enabled) return undefined
-  return on ? L.switchesOn : L.switchesOff
+  if (on.value !== saved.enabled) return on.value ? L.switchesOn : L.switchesOff
+  if (!on.value || form.writes === (saved.writes === 'on')) return undefined
+  return form.writes ? L.writesSwitchOn : L.writesSwitchOff
 })
 
 function switchOff(): void {
@@ -140,6 +145,17 @@ async function save(): Promise<void> {
       <div v-if="form.model || form.ceiling" class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <UiButton data-test="admin-assistant-switch-off" aria-describedby="admin-assistant-switch-off-hint" @click="switchOff">{{ L.switchOff }}</UiButton>
         <span id="admin-assistant-switch-off-hint" class="text-small text-fg-3">{{ L.switchOffHint }}</span>
+      </div>
+    </FieldGroup>
+
+    <!-- Only while the assistant is on (admin §18.13): the switch, named by its visible label, with §18.11's sentence beside it. -->
+    <FieldGroup v-if="on" :legend="L.writesGroup" data-test="admin-assistant-writes">
+      <div class="grid gap-1">
+        <div class="flex items-center gap-3">
+          <UiSwitch id="admin-assistant-writes" v-model="form.writes" labelledby="admin-assistant-writes-label" describedby="admin-assistant-writes-note" />
+          <span id="admin-assistant-writes-label" class="font-medium">{{ L.writes }}</span>
+        </div>
+        <p id="admin-assistant-writes-note" class="text-small text-fg-3" data-test="admin-assistant-writes-note">{{ L.writesNote }}</p>
       </div>
     </FieldGroup>
 

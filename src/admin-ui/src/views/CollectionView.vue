@@ -132,6 +132,8 @@ const attention = computed<Partial<Record<Tab, boolean>>>(() => ({
   quality: (collection.data.value?.documentCount ?? 0) > 0 && evaluationLoaded.value && (!quality.value || qualityWorse.value),
 }))
 const evaluationLoaded = ref(false)
+/** The evaluation has been asked for (read or failed): until then the Quality tile shows a dash, not "Not measured". */
+const evaluationRead = ref(false)
 /** Content when an upload is the only source (§5.5.2): straight onto the file list, the source on one line above it. */
 const uploadOnly = computed(() => sources.data.value.length === 1 && sources.data.value[0]!.type === 'upload')
 /** The Overview's Cost card (admin design §8.6). */
@@ -234,6 +236,7 @@ async function load(): Promise<void> {
   pickFileSource()
   evaluation.value = await api.collections.evaluation(props.id).catch(() => null)
   evaluationLoaded.value = evaluation.value !== null
+  evaluationRead.value = true
   // Kom igång (§5.4): computed by the API; hidden once done or when it can't be read.
   setup.value = await api.collections.setup(props.id).catch(() => null)
   // Opened on Documents (a link or a reload): the tab watch below fires only on a change.
@@ -409,11 +412,13 @@ onMounted(load)
             <RouterLink v-if="lastRun" :to="{ name: 'run', params: { id: lastRun.id } }" class="text-accent-ink underline">{{ COLLECTION.tiles.openRun }}</RouterLink>
           </SummaryTile>
           <SummaryTile
-            :title="COLLECTION.tiles.quality(quality?.k ?? 10)" :value="quality ? formatDecimal(quality.recallAtK!, 2, 2) : COLLECTION.tiles.notMeasured"
-            :quiet="!quality" :detail="quality ? formatDateTime(quality.finishedAt) : undefined"
+            :title="COLLECTION.tiles.quality(quality?.k ?? 10)"
+            :value="!evaluationRead ? '–' : quality ? formatDecimal(quality.recallAtK!, 2, 2) : COLLECTION.tiles.notMeasured"
+            :quiet="!quality"
+            :detail="quality ? formatDateTime(quality.finishedAt) : evaluationRead && !evaluationLoaded ? COLLECTION.tiles.unread : undefined"
             :attention="qualityWorse ? COLLECTION.tiles.qualityWorse : null" data-test="tile-quality"
           >
-            <button v-if="!quality && canEdit" type="button" class="text-accent-ink underline" :data-test="hasQuestions ? 'run-evaluation' : 'create-questions'" @click="switchTab('quality')">
+            <button v-if="evaluationLoaded && !quality && canEdit" type="button" class="text-accent-ink underline" :data-test="hasQuestions ? 'run-evaluation' : 'create-questions'" @click="switchTab('quality')">
               {{ hasQuestions ? COLLECTION.tiles.runEvaluation : COLLECTION.tiles.createQuestions }}
             </button>
           </SummaryTile>
@@ -421,12 +426,12 @@ onMounted(load)
             :title="COLLECTION.tiles.usedBy" :value="COLLECTION.tiles.assistants(users.length)" :quiet="users.length === 0"
             :detail="users.length ? COLLECTION.tiles.departments(userDepartments) : COLLECTION.notUsed" data-test="tile-used-by"
           >
-            <span v-if="users.length" data-test="used-by">
-              <template v-for="(u, i) in users" :key="u.id">
-                <template v-if="i > 0">, </template>
+            <!-- One assistant per line: a wrapped name never leaves a comma at the start or the edge of a line. -->
+            <ul v-if="users.length" class="grid gap-0.5" data-test="used-by">
+              <li v-for="u in users" :key="u.id">
                 <RouterLink :to="{ name: 'assistant', params: { id: u.id } }" class="inline-flex min-h-6 items-center text-accent-ink underline" :data-test="`used-by-${u.id}`">{{ u.label }}</RouterLink>
-              </template>
-            </span>
+              </li>
+            </ul>
           </SummaryTile>
         </div>
         <p data-test="contact-line">

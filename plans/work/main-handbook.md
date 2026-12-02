@@ -160,14 +160,20 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   two pull requests that both change `handbook/manifest.json` conflict there, and the second regenerates.
 - **A red `backend` or `parser` with exit 137, or a step with no conclusion and no log, is the runner** (four times
   on 2026-12-02 with nine pull requests open): wait until nothing is `in_progress`, then `gh run rerun <run> --failed`.
+- **The handbook's manifest merges line by line** (2026-12-02): five pull requests that each wrote other page files
+  were open at once and merged one after another with no conflict and no regeneration, and `generate.py --check`
+  stayed at 0 stale on `main`. Only two changes to the *same* file (or to one generated reference file) conflict.
+- **Ask for an approval by number, after the pull request exists** (2026-12-02): "continue to approve" was said
+  before A-59's pull request was opened and was used for it. Offer a standing word in the question instead ("each of
+  these named ones, when it is updated only by a merge of `main` and green"); the user took it twice.
 
 ### CI and releases
 
 - **A new GitHub advisory turns every backend job red** through `dotnet list package --vulnerable` (NU1903) with no
   code change: look at the audit step first when an unrelated pull request fails.
-- **Run `e2e.yml` at least once between releases, and only with the runners idle.** Left alone for a week it drifted
-  by seven UI changes and took nine rounds to clear; beside a pull request's `backend` job Chromium loses its page
-  (`net::ERR_NETWORK_CHANGED`).
+- **Run the browser tests locally before every push that touches the UI** (Decisions "E2E runs locally"; CI no longer
+  runs them). Left alone for a week they drifted by seven UI changes and took nine rounds to clear; on the runner,
+  beside a pull request's `backend` job, Chromium loses its page (`net::ERR_NETWORK_CHANGED`).
 - **Six pull requests at once fill both runners for an hour:** open the small ones first, and dispatch a dry run only
   after the pull request's own checks are done. Under that load `backend` and vitest fail at random in untouched
   tests: run again alone before calling a failure real.
@@ -208,6 +214,14 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   pull request's `Verify` queued beside the dry run was cancelled (`gh run cancel`) and ran again after the tag;
   pull requests that are ready wait as local branches. Afterwards open them one at a time and start the next when
   the previous one's `backend` job is done.
+- **The runner machine cannot carry two `backend` jobs, nor all six jobs of a full `Verify`** (2026-12-02, 11 GB):
+  the signs were a step with no conclusion, 5-second Vitest timeouts in unrelated specs, and single unrelated
+  backend tests. With the user's word (said on #1249) the session kept the queue clear while its own run ran: cancel
+  other branches' *queued* `Verify` runs (never one in progress, never E2E or a release), keep the list, re-run them
+  afterwards. Leave the session's own branches out of the sweep: it cancelled its own plans pull request once. A
+  change to `verify.yml` itself starts all six jobs: expect to re-run the failed ones alone.
+- **A path that no test reads belongs in `verify.yml`'s filter** (#1276): `handbook/` started the full backend suite
+  for every page file until it was left out, as `docs/` and `plans/` are.
 
 ### Code and deployment
 

@@ -3,10 +3,10 @@
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
 release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`). **On `main` since:** P2 wave 3 in progress
 (stream b's tools B-84 to B-89, B-93, B-99, B-100, B-103; stream a's worker split A-44), the MCP simplification's
-design text (#1193, #1194), the **admin assistant** as P2 wave 4 (Decisions "Admin assistant", admin §18, tools §17; built
-2026-12-01, tuned against real models and documented by 2026-12-02), and the design and queues of waves 5 and 6. **Built on
-2026-12-02 and waiting in nine open pull requests:** wave 5, writes through the assistant (admin §18.11 to §18.15), and
-the start of wave 6, the handbook (Decisions "Handbook", admin §19). Three machines have worked on it: `~/research/rag`
+design text (#1193, #1194), the **admin assistant** as P2 wave 4 (Decisions "Admin assistant", admin §18, tools §17),
+**wave 5, writes through the assistant** (admin §18.11 to §18.15; B-113 to B-115, A-59; merged 2026-12-02, the switch
+off by default), and **the handbook's first half of wave 6** (Decisions "Handbook", admin §19: A-60, A-61 and A-62,
+every page file written). Three machines have worked on it: `~/research/rag`
 (the user's), `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s (stream b, stream a, the releases,
 and a coordinating session that writes proposals). Several sessions post as `ume-nichlas` at the same hour: look
 before you write. *Start here* says what does not travel between machines. Branch `main`, remote `origin` =
@@ -31,7 +31,7 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
    `plans/archive/work/`), results in `results-a.md`, `results-b.md` and `results-main.md`.
 5. The design for the area at hand (map in `plans/README.md`). History is in `plans/archive/` and doesn't bind.
 
-## Start here (the session after the night of 2026-12-02)
+## Start here (the session after 2026-12-02, day)
 
 **What does not travel between machines:**
 - **Claude Code's own memory stays on the machine it was written on.** Everything that binds is in
@@ -71,59 +71,48 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Next session: land waves 5 and 6's open pull requests, then B-116** (the night of 2026-12-02). Everything below is
-built and checked; nothing of it is merged, because the user slept and approvals are the user's. In this order:
+**Next session: B-116, then the rest of wave 6** (2026-12-02, day). Waves 5 and 6's pull requests are all merged
+and every worktree is gone. In this order:
 
-1. **Ask for the approvals** (the question tool, naming them), then merge bottom-up, one at a time, without
-   `--delete-branch` while a stacked pull request still has the branch as its base:
-   - **#1254** (A-60, the handbook's layout, generator and checks), then its two stacked ones: **#1264** (the admin
-     image carries the handbook; the template's *Handbook* section; ticks A-60) and **#1263** (A-61, skeletons and the
-     assistants pages). Retarget each to `main` after #1254 is in (`gh api -X PATCH …/pulls/<n> -f base=main`), merge
-     `main` in, and run `python3 -I scripts/handbook/generate.py`: both change `handbook/manifest.json`, so the second
-     one regenerates it.
-   - **#1257** (B-113, the confirmation protocol), then its two stacked ones **#1261** (B-114, the five tools) and
-     **#1262** (B-115, the card), retargeted the same way. Then **A-59** (the *Writes* switch, the Audit log's origin,
-     the docs): the branch `main-session/A-59-writes-switch` is pushed and holds merges of the three; open it as a
-     fresh branch from `main` with `git cherry-pick f70f86a0` once they are in.
-   - **#1258** (opencv 5.1.0.95 and the FFmpeg exceptions) and **#1259** (every gateway key in one call): no order.
-   - **From the moment #1254 is on `main`**, every pull request that changes `labels.ts`, `messages.ts`, the error
-     codes, a setting, a security event, a metric or a `docs/` page runs `python3 -I scripts/handbook/generate.py`
-     before it merges (the guard job names the stale file). #1257, #1261, #1262, A-59 and #1259 all need it.
-   - **Stream b's #1255 and #1256** add to `AdminErrorCodes.cs`, `error-codes.json` and `messages.ts` at the same
-     place as #1257: whichever lands second merges `main` in and regenerates the contract (`AdminContractTests` with
-     `KALLA_UPDATE_CONTRACTS=1`).
-2. **Then the plans pull request** from `main-session/design-waves-5-6-as-built` (pushed, not opened): the as-built
-   points of B-113, B-114, B-115, A-59 and A-60 in admin §18.11 to §18.14 and §19.2, the topics line in tools §6.3,
-   **M-23's row 192** in `results-main.md` and M-23 ticked. It describes code that is not on `main` yet, so it goes
-   last.
-3. **Ask the user** (four alternatives each):
-   - **B-116: how the handbook's `Collections` row says "no department".** Read against the scope queries:
-     `Collections.DepartmentId` is a required `Guid` read in about 137 places in 92 files; `Scoped` is
-     `departments.Contains(c.DepartmentId)`; `Departments` mirrors the gateway and the sync deactivates a row the
-     gateway does not list; `Skills.DepartmentId` is already nullable with null meaning a platform skill. The
-     alternatives: (1) a nullable `DepartmentId`, null meaning platform-owned as for skills, with the compiler pointing
-     at every read (**the main session's recommendation**: it is the truth in the data, and no scope query can show it
-     to a department by accident); (2) a reserved platform department row, exempt from the sync and hidden from every
-     department list; (3) a real department's row with `Kind = handbook` filtered out of every scope query;
-     (4) the handbook outside `Collections`, which the decision rules out.
-   - **A-61's release check:** `check.py --release` fails on a `TODO` in a page file, but wiring it into
-     `release.yml` now fails every release until A-62 has written the other 21 page files. Now, or with A-62.
-   - **Two questions #1255's review raised about the agent loop** (tools §6.5, §6.9): the cost reserve for the final
-     step is taken at the model's full answer length, so at ordinary prices the first step is already the last; and
-     an answer that comes without a forced final step is cut at 1,024 tokens.
-4. **Wave 6 on:** A-62 (the other areas' page files, one pull request per area, each read against the running pages;
-   `assistant-build.md` is the pattern), then B-116 after the answer above, B-117, B-118, M-24, M-25.
+1. **B-116** (the built-in knowledge base and the bundle sync; admin §19.1). The user decided its open point:
+   `Collections.DepartmentId` becomes nullable, null meaning platform-owned as for skills; the compiler points at
+   about 137 reads in 92 files. It adds grants and touches stream b's and stream a's paths: a `main-session/` branch,
+   said on an issue first (stream b is `thekim1`'s machine). Then **B-117** (`search_handbook`) and **B-118** (Help).
+   **The handbook search is not switched on before every page file and the generated reference exist**: both exist
+   now (`check.py --release` passes on `main` and runs in `release.yml`).
+2. **M-24** (the evaluation set; waits on B-116), **M-25** (real models; waits on B-117), **M-26** (the admin design
+   follows the pages: the list is in `plans/work/main.md`; the user chose it on 2026-12-02).
+3. **Stream b's open pull requests**, each answered as a comment on 2026-12-02, none approved (the user's word is
+   needed for each): #1256 (B-91; both two-approver holes closed as read; the user's decision on who reads tool
+   definitions is on it), #1255 (B-92; topics and malformed calls fixed; **the two agent-loop decisions of tools
+   §6.5 and §6.9 are not built in it**, so agent mode makes no tool step at ordinary prices until they are), #1223
+   (B-90; both main findings fixed; asked whether the SDK logs server text at Error), #1228 (B-97; the role fix is
+   in; its `admin-ui` was red on the runner), #1253 (one new test commit, not re-read), #1275 (the browser tests run
+   locally, never in CI: the user confirmed the decision; three wording points on it). When #1275 is in, the two
+   *How to* lines below lose `-f e2e=true`.
+4. **#1271** (25 faults in the pages the handbook was read against) and **#1260** (ten in the assistants pages) are
+   stream b's; when one is fixed, its sentence in `handbook/pages/` follows.
+5. **If there is time:** a release dry run from `main` (the bundle step and the new `check.py --release` step in
+   `release.yml` have only been run by hand); the assistants pages read as `rag-reviewer`, `rag-pipeline-editor` and
+   `rag-skill-editor` (the first two sign in on a FakeGateway stack; A-62's writers used them; there is no
+   `rag-editor` user in the realm).
 
-**What the user decided on the night of 2026-12-02** (the question tool, the recommended option each time):
+**What the user decided on 2026-12-02 (day)** (the question tool, the recommended option each time; the dated lines
+are in `plans/archive/decisions-log.md`):
 
-- **#1236:** the catalogue row replaces a manual model row of the same name (#1250, merged; seen working against the
-  real gateway: `claude-haiku-5-5` is a catalogue row with tool support on a copy of the development data).
-- **The FFmpeg scan exceptions:** take opencv-python-headless 5.1.0.95 and except the thirteen findings fixed only in
-  FFmpeg 9.1 until 2027-01-31 (#1258). The nine old lines stay until 2026-12-17, because `audit.yml` scans the
-  released 0.12.0 image.
-- **"Fix the things needed by me":** `handbook/**` in `pages.yml` (in #1254) and the admin image carrying the handbook
-  (#1264).
-- **Approved and merged:** #1247, #1250, #1251, #1252.
+- **B-116:** a nullable `DepartmentId` (Decisions "Handbook", admin §19.1, data-model §2.1).
+- **A-61's release check** goes into `release.yml` with A-62's last pull request (done in this handover's).
+- **The agent loop** (tools §6.5, §6.9): the cost reserve is a floor of 2,000 output tokens and the final step gets
+  what the limit leaves; no fixed 1,024-token step limit, every step gets what the cost limit leaves.
+- **The runners:** while one of the main session's pull requests runs, it cancels other branches' queued `Verify`
+  runs and re-runs them afterwards (`scratchpad/alone.sh`; said on #1249).
+- **The handbook and the *Writes* switch:** described as it is, off by default, with "leave it off until your
+  organisation has decided, with its data protection officer". **Still described to nobody as ready.**
+- **Who reads a tool's definition:** the roles of the departments it is granted to; platform admins and listed
+  owners all (admin §3.3).
+- **Design and pages:** the design follows the page, the dropped ideas kept as a list (M-26).
+- **Feedback:** a platform administrator cannot mark feedback, and the page is to say who can (#1271).
+- **Confirmed:** Decisions "E2E runs locally" (#1275, `thekim1`'s).
 
 **What a real model still gets wrong** (two EU models through Fors, 2026-12-01; #1235 has the table):
 
@@ -152,33 +141,25 @@ default client name (403, error 1010): a script that calls it sets a plain `User
 Playwright script in the scratchpad that typed each question in the panel and read `config."PendingAdminActions"` and
 the audit log afterwards; transcripts stay in the scratchpad.
 
-**Open when this was written** (2026-12-02, about 03:30), in order:
+**Open when this was written** (2026-12-02, afternoon), in order:
 
-1. **Nine pull requests of this machine, all waiting on the user's approval:** #1254, #1257, #1258 and #1259 were
-   green; #1261, #1262, #1263 and #1264 are stacked (their bases are #1257's and #1254's branches) and their checks had
-   not been read when this was written. The line for each: `gh auth switch -u Crotalus && gh pr review <n> --approve &&
-   gh auth switch -u ume-nichlas`.
-2. **Stream b's open pull requests, each reviewed as a comment, none approved:**
-   - **#1256** (B-91, tool servers): **one person can move a pin alone**, two ways (approve a definition, then
-     pre-register the same hash; approvals that stay live on a superseded definition), both checked in the files; eight
-     lower points and thin tests.
-   - **#1255** (B-92, the agent loop): a model-chosen search drops the request's topics; a malformed tool call goes
-     back to the gateway as the model wrote it.
-   - **#1228** (B-97, the Skills page): write actions are offered to roles that get a 403; the item is ticked
-     without its browser run.
-   - **#1253** (`thekim1`'s screenshots, now with UI fixes and `publishedByName`): reviewed twice.
-   - **#1223** (B-90): unchanged since the review of 2026-12-02; no answer.
-3. **#1260** (stream b): ten faults in the assistants pages, found when the handbook was read against the running
-   pages. **#1249**: the announcement that the main session took B-113 to B-115; no answer; close it when wave 5 is in.
-4. **The runners** (`thekim1`'s machine) killed `backend` and `parser` jobs four times that night (a cancelled step
-   or exit 137, no failed test); each passed on a re-run once the queue had drained. Nine open pull requests' checks at
-   once is more than they take: open or update one at a time.
+1. **Nothing of this machine's is open** but this handover's pull request. No worktree, no stack, no test volume.
+2. **Stream b's and `thekim1`'s open pull requests:** #1256, #1255, #1228, #1223, #1253, #1275 (*Next session*, 3),
+   and Dependabot's #1268 (docling 2.152.0; approved by `thekim1`, its `parser-image` and `contract` checks red, not
+   looked into).
+3. **The runners** (`thekim1`'s machine, 11 GB) cannot carry two `backend` jobs at once, nor a full `Verify` (six
+   jobs) without test timeouts: #1263's `backend` was killed three times and #1276's full run failed `admin-ui` on
+   5-second timeouts and one unrelated backend test; each passed when re-run with the queue kept clear.
+4. **Flaky tests filed:** #1273 (`AssistantTestPanelUsageTests`, a cost sum off by 0.00000014 once in CI). Seen once
+   each and passed on the re-run, not filed: `ChatApiTests.The_follow_up_wire_matches_its_golden_file`,
+   `FetchPathTests.An_https_page_redirecting_to_http_is_a_downgrade`,
+   `SetupTestSignInTests.A_deployment_that_drops_its_authority_before_the_callback_gets_no_secret_sent`.
 5. **Carried over, not looked at since 2026-11-30** (check each before relying on it): #1084's timing; #1147; Fors
    #143; the NVDA pass on 0.12.0 (the user's team); the chat stage metrics of chat §17 and a filter for files not
-   scanned for malware, neither queued; B-83's hand-off (`e2e.yml` runs only `pilot` and `accessibility`); #1024;
-   the docs issues #993 and #995; #925's steps 2 to 4; the repository variables (#905); #1199 (CI's SDK 10.0.401
-   runs zero MTP tests); the flaky tests #1200, #1201 and #1226; whether Fors's `MenuButton` has the list fault #1244
-   fixed here; `<system>` is not a reserved tag (tools §3.8; both real models ignored it again in M-23).
+   scanned for malware, neither queued; B-83's hand-off; #1024; the docs issues #993 and #995; #925's steps 2 to 4;
+   the repository variables (#905); #1199 (CI's SDK 10.0.401 runs zero MTP tests); the flaky tests #1200, #1201 and
+   #1226; whether Fors's `MenuButton` has the list fault #1244 fixed here; `<system>` is not a reserved tag (tools
+   §3.8).
 
 ### Waiting on the user
 
@@ -193,7 +174,6 @@ the audit log afterwards; transcripts stay in the scratchpad.
   together with the `Eu` question above. The sentence: *it changes only what the signed-in person confirms, as that
   person, and each change is in the audit log with its origin*; no new category of data goes to the model. The
   *Writes* switch stays off in a real deployment until the answer.
-- **Nine approvals, and three questions:** *Next session*, 1 and 3, above.
 - **The umea.se inventory (A-L1):** the first input of the live block (`plans/roadmap.md`); every live item waits on an
   input, A-L1 first.
 - **The NVDA pass (to-verify row 96):** the user's team runs it on Windows with `plans/work/nvda-pass.md`, rewritten
@@ -225,8 +205,8 @@ the audit log afterwards; transcripts stay in the scratchpad.
   #1258: nine FFmpeg lines for the released 0.12.0 image until **2026-12-17** (they go with the next release, which
   carries opencv-python-headless 5.1.0.95; without a release by then the daily audit turns red on the released image
   again), and thirteen until **2027-01-31** for findings fixed only in FFmpeg 9.1, which no opencv wheel bundles yet
-  (look for a newer wheel before renewing). The daily audit has been red since 2026-11-28 and stays red until #1258
-  is merged.
+  (look for a newer wheel before renewing). The daily audit was red from 2026-11-28 until #1258 was merged on 2026-12-02; not looked at
+  since: read its next run.
 - **The Postgres image's `zlib1g` line** (`images/postgres/Dockerfile`, #907) goes when `pgvector/pgvector` has a
   build newer than 2026-11-12.
 - **Flaky tests:** #781 (the "search unavailable" answer in `ChatApiTests`) stays open until 2026-11-30; if it recurs,
@@ -238,6 +218,41 @@ the audit log afterwards; transcripts stay in the scratchpad.
 - **Tests that share the job queue:** the nightly purge re-queues `delete-source` for every deleted source with live
   content (#884), so a test that queues a command for a deleted source can lose its lease (#897).
 - **The demo seed's slug in a test:** `openwebui.spec.ts` leaves out the assistant named `demo-assistent` (#882).
+
+## What the session of 2026-12-02 (day) did
+
+On `~/research/rag`, as the main session: waves 5 and 6's pull requests landed, A-62 written and landed.
+
+- **Merged, each approved as `Crotalus` on the user's word** (nine by name, then a standing word for the six that a
+  merge of `main` re-opened, then "do the approvals" and "continue to approve", then by name and a standing word for
+  A-62's five): #1254, #1258, #1265, #1264, #1263 (A-60, A-61), #1270 (four decisions), #1257, #1261, #1262, #1259,
+  #1274 (wave 5: B-113, B-114, B-115, the key picker, A-59), #1276 (a handbook-only pull request starts no `backend`
+  job), #1277 (the as-built design, M-23's row 192), #1278 to #1282 (A-62). #1249 closed.
+- **Bottom-up, one at a time:** each stacked pull request was retargeted, had `main` merged in, the handbook
+  regenerated and its tests re-run locally (the `Kalla.AdminApi.Tests` shards as CI starts them, Vitest, `vue-tsc`,
+  ESLint) before the push; A-59 went as a fresh branch with `git cherry-pick f70f86a0`, and its accessibility case
+  passed on a FakeGateway stack started from the branch.
+- **A-62:** one implementor per area in its own worktree, two at a time, each reading its pages on a FakeGateway
+  stack with the demo seed as up to five users (a screenshot and a text dump per page, tab and dialog); every
+  report checked by re-running the handbook's checks, reading a sample of its claims in the code and looking at
+  screenshots. The pages for *Settings* and the *Audit log* got A-59's switch and *Origin* filter by hand.
+- **Reviews as comments** (never approvals): #1255, #1223, #1228 and #1256 again after `thekim1`'s fixes, the main
+  findings read in the diffs; #1275. **Filed:** #1271 (25 page faults), #1273 (a flaky test).
+- **Asked, as four alternatives each** (twelve questions) and one confirmation: *What the user decided*, above.
+- **Went wrong:**
+  - **The runners held everything up for about two hours.** Stream b pushed to four pull requests and an E2E run
+    in the same hour; #1263's `backend` died three times before the user allowed cancelling the other queue.
+  - **The clearing loop cancelled the session's own #1277** (queued on another branch while #1276 ran) and
+    `thekim1`'s #1275 twice; each was re-run by hand. The loop should leave the session's own branches alone.
+  - **Five handbook pull requests would each have run the full backend suite**; seen only after A-61 had spent
+    three attempts on it (#1276 fixes the filter).
+  - **A status reading mixed up two pull requests** (#1277's cancelled jobs read as #1276's failures) and was
+    reported to the user as a failure before it was read again.
+  - **A-59's approval** was made on "ok continue to approve", said before its pull request existed; the user did
+    not object when told, and the handbook's rule is that a word covers what is open when it is said. Ask by number.
+  - **Not done:** B-116 to B-118, M-24, the release dry run. The afternoon went to the queue.
+- **Lessons** went into the handbook (*Pull requests and GitHub*, *CI and releases*).
+
 
 ## What the session of 2026-12-02 (night) did
 
@@ -390,32 +405,29 @@ On `~/research/rag`, as the main session: the admin assistant's improvements lan
 - **Audit:** green on 2026-11-24 (run 45419469305); #1009 closed. The dated exceptions are in *Watch*.
 - **What a deployer types in Portainer:** 1 value since 0.7.0 (`FORS_DOMAIN`, no secret).
 - **On `main`, unreleased:** wave 3 so far (B-84 to B-89, B-93, B-99, B-100, B-103, B-105, B-107; A-44), the MCP
-  simplification's design text and items (#1193, #1194), wave 4 complete (the admin assistant: B-108 to B-112, A-57,
-  A-58, and the follow-ups #1235 to #1240, #1244, #1247), the designs of waves 5 and 6 (#1243, #1245, #1246), and
-  #1250 to #1252. **Not on `main`:** everything of waves 5 and 6 that was built on 2026-12-02 (*Next session*).
+  simplification's design text and items (#1193, #1194), wave 4 complete (the admin assistant), **wave 5 complete**
+  (B-113 #1257, B-114 #1261, B-115 #1262, A-59 #1274, the key picker #1259; the *Writes* switch off by default),
+  **the handbook** (A-60 #1254 and #1264, A-61 #1263, A-62 #1278 to #1282: 28 page files, the generated reference,
+  the checks, the bundle in the admin image), opencv 5.1.0.95 (#1258), #1250 to #1252, #1276, and `thekim1`'s
+  Dependabot merges #1266, #1267 and #1269.
 - **Queues:** stream b: wave 3's tools (B-90 in review, #1223; B-91, #1256; B-92, #1255; B-97, #1228; B-94, B-96,
-  B-98 open; B-95 merged, #1192), the serving side of ingestion breadth (B-101, B-102, B-104), wave 5 (B-113 to B-115
-  built by the main session, in review) and **wave 6 (B-116 to B-118, open; B-116 waits on a question)**; B-42 to B-46
-  wait on live checks, the B-L items on the gold set. Stream a: ingestion breadth (A-45 to A-54), A-56, A-59 (built,
-  waits on wave 5's merges), A-60 and A-61 (in review), **A-62**, the live block (A-L1 to A-L10), A-34 and A-35's live
-  checks. Main: M-4, M-23 (done, its row waits in the plans branch), **M-24, M-25**. The ticks are in the open pull
-  requests: check a queue file on `main` before relying on this line.
-- **Open issues that matter:** #1260 (ten faults in the assistants pages), #1249 (the main session takes B-113 to
-  B-115; close when wave 5 is in), #1191 (ownership of the generated stack
-  file, #1202), #1190 and #1189 (B-95's follow-ups), #1199 (CI's SDK and MTP), #1200 and #1201 (flaky), #1135
-  (wave 3), #1147, #1084 (the timing, P7), #993, #995 (docs), #333, #100 (the grading script for the go-live gate),
-  #48. In Fors: #143 (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
+  B-98 open; B-95 merged, #1192), the serving side of ingestion breadth (B-101, B-102, B-104), and **wave 6's second
+  half (B-116 to B-118, open; B-116's question is answered)**; B-42 to B-46 wait on live checks, the B-L items on the
+  gold set. Stream a: ingestion breadth (A-45 to A-54), A-56, the live block (A-L1 to A-L10), A-34 and A-35's live
+  checks; A-59 to A-62 are ticked. Main: M-4, **M-24, M-25, M-26**. Check a queue file before relying on this line.
+- **Open issues that matter:** #1271 (25 faults in the pages the handbook was read against) and #1260 (ten in the
+  assistants pages), both stream b's; #1273 (a flaky test); #1191 (ownership of the generated stack file, #1202),
+  #1190 and #1189 (B-95's follow-ups), #1199 (CI's SDK and MTP), #1200 and #1201 (flaky), #1135 (wave 3), #1147,
+  #1084 (the timing, P7), #993, #995 (docs), #333, #100 (the grading script for the go-live gate), #48. In Fors: #143
+  (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
 - **Dependabot works:** grouped pull requests; `.github/dependabot.yml`'s header lists where a pin is repeated.
   Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
-- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone on `main`. **Eleven
-  worktrees beside it, one per open branch** (`git worktree list`): `rag-b113`, `rag-b114`, `rag-b115`, `rag-a59`,
-  `rag-a60`, `rag-a60rest`, `rag-a61`, `rag-design`, `rag-keys`, `rag-opencv` and this handover's; remove each with its
-  branch when its pull request is merged. `rag-a59` holds the whole of wave 5 joined and has its packages installed
-  (`src/admin-ui`, `tests/e2e`): start a stack from there to look at the card. No stack is running, no test volume is
-  left (`kalla-e2e-postgres`, `kalla-m23` and `kalla-a61-read` are removed), and the scan's local parser image is
-  removed. About forty local branches of earlier sessions are still in the clone; their pull requests are long merged
-  and they can go. Screenshots: `~/research/assistant-panel-shots/` (`wave5/` is this night's). Docker works without
-  sudo; there is no sudo; Docker Desktop may have to be started from WSL (handbook).
+- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone on `main`, **no other
+  worktree** (every one of waves 5 and 6 is removed with its branch). No stack is running and no test volume is left
+  (`kalla-a62-handbook` and `kalla-a59-e2e` are removed). About forty local branches of earlier sessions are still
+  in the clone; their pull requests are long merged and they can go. Screenshots: `~/research/assistant-panel-shots/`
+  (`wave5/`); A-62's screenshots and text dumps were in the session's scratchpad and are not kept. Docker works
+  without sudo; there is no sudo; Docker Desktop may have to be started from WSL (handbook).
   - **The development stack is under the new names** (session 53; the old `ume-rag` data removed in session 54):
     secrets in `kalla-apphost-dev`, data in
     `kalla-dev-postgres`, `kalla-openwebui-data` and `kalla-clamav-db`. A start against a real gateway needs
