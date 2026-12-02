@@ -61,6 +61,10 @@ The security event 5013, `rag.tool.upstream_refused`, is logged at level Warning
 
 The security event 5014, `rag.content.tag_neutralised`, is logged at level Information. It is written for: reserved tags were neutralised in untrusted text before a model read it (`SourceKind` such as `tool_result`; `ResourceId` the caller's id of what carried it). Never the text. Its log line reads “Reserved tags neutralised in {SourceKind} {ResourceId}, x{Count}”, each word in braces an attribute of the record.
 
+## 5015 rag.tool.result_refused
+
+The security event 5015, `rag.tool.result_refused`, is logged at level Warning. It is written for: a tool result refused (`too_large`, `level_refused`, `protocol_error`). Never the result. Its log line reads “Tool result refused: {Reason} from tool {ToolId} on tool server {ToolServerId} ({ResultBytes} bytes, result level {ResultLevel}, effective level {EffectiveLevel})”, each word in braces an attribute of the record.
+
 ## 5101 rag.egress.blocked
 
 The security event 5101, `rag.egress.blocked`, is logged at level Warning. It is written for: a fetch refused by the egress guard, at most once a minute per (source, reason) with the count. hostHash is the hex HMAC of the host name under `Security:CrawlKeyPepper`; host is set only for `public` sources. Its log line reads “Egress blocked: {Reason} ({AddressClass}) for {Purpose} of source {SourceId} run {RunId} ({Classification}) host {HostHash} {Host}, x{Count}”, each word in braces an attribute of the record.

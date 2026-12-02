@@ -173,6 +173,10 @@ The metric `rag.jobs.reclaimed` is a counter. Jobs the reaper took back from an 
 
 The metric `rag.jobs.requeued` is a counter. Jobs put back without using an attempt, by class and reason.
 
+## rag.mcp.requests
+
+The metric `rag.mcp.requests` is a counter. MCP requests sent to tool servers by method and outcome.
+
 ## rag.partitions.default_rows
 
 The metric `rag.partitions.default_rows` is a gauge. Run items left in RunItems_default after partition maintenance; above 0 means maintenance lagged.
@@ -204,6 +208,38 @@ The metric `rag.retrieval.rerank_unavailable` is a counter. Searches that asked 
 ## rag.retrieval.search_unavailable
 
 The metric `rag.retrieval.search_unavailable` is a counter. Searches refused for want of a slot or a statement that timed out, by reason.
+
+## rag.tools.audit.dropped
+
+The metric `rag.tools.audit.dropped` is a counter. Tool-call audit rows dropped.
+
+## rag.tools.bulkhead.rejected
+
+The metric `rag.tools.bulkhead.rejected` is a counter. Tool calls refused by a full bulkhead.
+
+## rag.tools.call.duration
+
+The metric `rag.tools.call.duration` is a histogram, in milliseconds. Tool hub call duration by outcome.
+
+## rag.tools.calls
+
+The metric `rag.tools.calls` is a counter. Tool hub calls by outcome and process.
+
+## rag.tools.circuit.open
+
+The metric `rag.tools.circuit.open` is a counter. Tool server circuits opened.
+
+## rag.tools.drift
+
+The metric `rag.tools.drift` is a counter. Tool definition observations by kind.
+
+## rag.tools.rate_limited
+
+The metric `rag.tools.rate_limited` is a counter. Tool calls refused by a rate limit, by scope.
+
+## rag.tools.result.bytes
+
+The metric `rag.tools.result.bytes` is a histogram, in bytes. Size of tool responses.
 
 ## rag.worker.render.duration
 

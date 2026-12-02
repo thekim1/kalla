@@ -54,7 +54,7 @@
     {
       "path": "operations/security-events.md",
       "source": "docs/security-events.md",
-      "sha256": "3a7e3421765c4906d2d093885f24b62d4cc142c5e205d8377506790d87cdf91c"
+      "sha256": "f29906c8f8ceb0673e5798f3ef5de413a503d3605db465d5b51d159a556ec72b"
     },
     {
       "path": "operations/test-host.md",
@@ -94,7 +94,7 @@
     {
       "path": "reference/metrics.md",
       "source": "handbook/reference/metrics.md",
-      "sha256": "491fa66cf49bddabac09f5139c2d02fac8d5110ae9e20a2877bf9fb73a4c2a0d"
+      "sha256": "d93877fb36bcd9ef5da89b82d76a5ffd935a4d47aba5af54070670bfd0880d62"
     },
     {
       "path": "reference/needs-attention.md",
@@ -114,7 +114,7 @@
     {
       "path": "reference/security-events.md",
       "source": "handbook/reference/security-events.md",
-      "sha256": "e3ff1ca980b227b4bc8f97100d290012fc787c2622c438c5551e239c50622da8"
+      "sha256": "24c89249ba8ca05846bceceacddac4986db3354ec929cd7e03e19dbf56095104"
     },
     {
       "path": "reference/settings.md",
