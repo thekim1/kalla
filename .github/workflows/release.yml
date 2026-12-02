@@ -317,6 +317,12 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Write the handbook's bundle
+        # admin design §19.1: the admin image carries handbook/ with manifest.json (the release's version, and per file
+        # its path and SHA-256). The admin publish below adds it with -p:PublishAdminUi=true and fails without it.
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 -I scripts/handbook/generate.py --bundle src/Kalla.AdminApi/obj/handbook --version "$VERSION"
       - name: .NET service images and their SBOMs
         env:
           VERSION: ${{ steps.version.outputs.version }}
