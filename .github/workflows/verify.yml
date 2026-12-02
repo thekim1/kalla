@@ -12,7 +12,7 @@ name: Verify
 # backend and admin-ui jobs (scripts/audit/) also run daily against main in audit.yml.
 # Lean pull requests (user, 2026-11-05, 2026-11-17): backend skips a change that touches only paths it never reads (docs,
 # deploy, admin UI, parser, renderer image, infra, other workflows, scripts it does not run); images, renderer and
-# the evaluation smoke (inside backend) run only when their paths changed; a dispatch and release.yml run every job. The browser tests (e2e.yml) run only before a release (called by release.yml) or by hand.
+# the evaluation smoke (inside backend) run only when their paths changed; a dispatch and release.yml run every job. The browser tests run locally before a push, never in CI (e2e.yml only by hand).
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -76,12 +76,13 @@ jobs:
           # The backend job: anything besides what its build and tests never read, plus the files of those paths that
           # they do read (the Postgres init and role scripts and postgresql.conf, the Keycloak realm files,
           # docs/security-events.md, docs/openapi/, the test runner script, the dev seed SQL, the audit script, this
-          # workflow). Left out: the design documents, docs/, deploy/ (deploy-checks), the admin UI and the browser
+          # workflow). Left out: the design documents, docs/, the handbook's Markdown (handbook/: the guards above check
+          # it, and no test reads it), deploy/ (deploy-checks), the admin UI and the browser
           # tests (admin-ui; contracts/admin/ stays here), the parser (parser.yml; its fixtures and contract stay
           # here), the renderer image (renderer), infra/ (entra.yml), the other workflows and .github files,
           # unreleased change notes, benchmarks/ and the other scripts. A dispatch and release.yml run everything.
           changed="$(git diff --name-only "$range")"
-          code="$(grep -vE '^(plans/|platforms/|docs/|deploy/|src/admin-ui/|tests/e2e/|src/parser/|images/renderer/|infra/|\.github/|changes/|benchmarks/|scripts/)|^[^/]+\.md$|^(LICENSE|NOTICE)$' <<< "$changed" || true)"
+          code="$(grep -vE '^(plans/|platforms/|docs/|handbook/|deploy/|src/admin-ui/|tests/e2e/|src/parser/|images/renderer/|infra/|\.github/|changes/|benchmarks/|scripts/)|^[^/]+\.md$|^(LICENSE|NOTICE)$' <<< "$changed" || true)"
           code="$code$(grep -E '^(deploy/postgres/|deploy/keycloak/|docs/security-events\.md$|docs/openapi/|scripts/ci/backend-tests\.sh$|scripts/dev/|scripts/audit/|\.github/workflows/verify\.yml$)' <<< "$changed" || true)"
           # The production Compose files and init-deployment.sh, or this workflow.
           deploy="$(git diff --name-only "$range" | grep -E '^(deploy/|\.github/workflows/verify\.yml$)' || true)"

@@ -327,6 +327,11 @@ def ts_export(tokens: list, name: str, source: str):
     return _resolve(value, tokens, source, frozenset({name}))
 
 
+def ts_const(tokens: list, name: str, source: str):
+    """The literal value of `const <name> ... = <value>`, exported or not (a view's own constants), or None."""
+    return _declaration(tokens, name, source, exported=False)
+
+
 def ts_strings(tokens: list) -> set[str]:
     """Every string literal of the file, and every static part of a template literal, nested ones included."""
     out = set()

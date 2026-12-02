@@ -1042,10 +1042,9 @@ self-hosted runner for every pull request", "Merge on local evidence, then check
 Pull requests stay lean (user, 2026-11-05): `backend` runs unless the pull request changes only design documents, `docs/`, `deploy/`, the admin UI's sources (`src/admin-ui/`) and the browser tests (`tests/e2e/`), where it still runs for the files its tests read (`deploy/postgres/`, `deploy/keycloak/`, `docs/security-events.md`, `docs/openapi/`); `backend` runs its tests through `scripts/ci/backend-tests.sh`: every test project as a process of its own, all at once, and `Kalla.AdminApi.Tests` as five processes (the classes of its database collections `admin-db-N` by collection, the rest in a fifth), because its collections wait for one another inside one process (measured 2026-11-15: 234–259 s as one process, 148 s as two); `images` runs only when `images/postgres/`, `images/clamav/` or
 `deploy/postgres/` changed, the evaluation smoke (inside `backend`, after `backend-tests.sh`, on the same build, #1084) only when the code on its path (worker, retrieval, answering, api,
 infrastructure, pipelines, domain), `tests/evaluation/`, the Postgres image or the package and build files changed, and
-the parser jobs only when the parser changed; `e2e` runs only by hand (dispatch) or from `release.yml` when asked
-(the repository variable `RELEASE_E2E` is `true` for a tag push, or the dry run's `e2e` input); never on a pull request or
-push, no schedule (Decisions "E2E only on release or by hand", "E2E optional on release"). A dispatch and `release.yml`
-run every other job. Locally, a change runs the test projects it touches; the full suite is CI's.
+the parser jobs only when the parser changed; `e2e` is never run by CI (a pull request, a push, a release or a
+schedule): the browser tests run locally before a push, and `e2e.yml` only by hand (Decisions "E2E runs locally"). A
+dispatch and `release.yml` run every other job. Locally, a change runs the test projects it touches; the full suite is CI's.
 
 | Job | Steps | Source of the pattern |
 |---|---|---|

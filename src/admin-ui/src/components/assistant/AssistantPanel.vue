@@ -7,7 +7,7 @@ import { useAssistantContext } from '@/composables/useAssistantContext'
 import { MAX_QUESTION_LENGTH, PANEL_WIDTH, useAdminAssistantStore } from '@/stores/assistant'
 import { useAuthStore } from '@/stores/auth'
 import { formatNumber } from '@/utils/format'
-import { ADMIN_ASSISTANT, ROLE_LABEL } from '@/utils/labels'
+import { ADMIN_ASSISTANT, ADMIN_ASSISTANT_CARD, ROLE_LABEL } from '@/utils/labels'
 import AssistantMessage from './AssistantMessage.vue'
 import AssistantStarterPrompts from './AssistantStarterPrompts.vue'
 
@@ -18,7 +18,9 @@ import AssistantStarterPrompts from './AssistantStarterPrompts.vue'
  * from its left edge; as a drawer (ModalDialog, `titleId` names it) its targets are 44 px. Escape hides an open Scope
  * line first, then closes the panel either way, and focus goes back to the top bar's button. The conversation and the
  * draft are the store's, so closing and reopening the panel, or its moving between the two, loses neither. A finished
- * answer is announced once in a polite log, as the test panel does; the transcript itself is not a live region.
+ * answer is announced once in a polite log, as the test panel does, and a turn that ends with a proposal card announces
+ * the card instead (§18.13); the transcript itself is not a live region. A card never takes focus: it stays in the
+ * input, and Enter there only ever sends a question.
  */
 const props = withDefaults(defineProps<{ docked?: boolean; titleId?: string }>(), { docked: false, titleId: undefined })
 
@@ -38,6 +40,7 @@ const scopeText = computed(() => ADMIN_ASSISTANT.scopeText(
   auth.user?.name ?? auth.user?.email ?? '',
   auth.roles.map((r) => ROLE_LABEL[r as Role]).filter(Boolean).map((r) => r.toLowerCase()),
   auth.departmentCodes.map((code) => store.departmentNames?.[code] ?? code),
+  store.writes,
 ))
 
 /** A disclosure: the sentence shows as a line under the header, pushing the transcript down; a second click hides it. */
@@ -72,7 +75,11 @@ watch(() => store.messages, () => {
 const announcements = ref<string[]>([])
 watch(() => store.streaming, (now, before) => {
   const last = store.messages[store.messages.length - 1]
-  if (before && !now && last?.role === 'assistant' && last.done && !last.error) announcements.value = [...announcements.value, ADMIN_ASSISTANT.answerReady]
+  if (!before || now || last?.role !== 'assistant') return
+  const announcement = last.proposal?.state === 'waiting'
+    ? ADMIN_ASSISTANT_CARD.announced(last.proposal.card.title)
+    : last.done && !last.error ? ADMIN_ASSISTANT.answerReady : null
+  if (announcement) announcements.value = [...announcements.value, announcement]
 })
 
 function ask(question: string): void {
@@ -253,7 +260,15 @@ onBeforeUnmount(() => {
     >
       <AssistantStarterPrompts v-if="!store.messages.length" :entity-type="store.activeContext?.entityType" :touch="touch" @ask="ask" />
       <div v-else class="grid gap-6">
-        <AssistantMessage v-for="m in store.messages" :key="m.id" :message="m" :routes="store.routes" :touch="touch" @ask-again="ask" />
+        <AssistantMessage
+          v-for="m in store.messages"
+          :key="m.id"
+          :message="m"
+          :routes="store.routes"
+          :touch="touch"
+          @ask-again="ask"
+          @decide="(actionId, decision) => void store.decide(actionId, decision)"
+        />
       </div>
     </div>
     <div role="log" aria-live="polite" class="sr-only" data-test="assistant-log"><p v-for="(a, i) in announcements" :key="i">{{ a }}</p></div>

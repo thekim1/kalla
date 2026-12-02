@@ -128,8 +128,8 @@ relative to `deploy/`: the renderer's seccomp profile `images/renderer/seccomp.j
 `images/clamav/clamd.conf` and `freshclam.conf`.
 
 **From a clone (between releases, or to build the images yourself):** check out the commit and build the images on the
-host. The admin UI is built first and published into the admin image with `-p:PublishAdminUi=true`, as `release.yml`
-does:
+host. The admin UI is built first and the handbook's bundle written, and both are published into the admin image with
+`-p:PublishAdminUi=true`, as `release.yml` does (the publish stops with a message when either is missing):
 
 ```bash
 docker build -f images/postgres/Dockerfile -t kalla/postgres:latest .
@@ -137,6 +137,7 @@ docker build -t kalla/clamav:latest images/clamav
 docker build -t kalla/renderer:latest images/renderer
 docker build -t kalla/parser:latest src/parser
 (cd src/admin-ui && npm ci && npm run build)
+python3 -I scripts/handbook/generate.py --bundle src/Kalla.AdminApi/obj/handbook --version "$(git describe --tags --always)"
 for p in Api Worker MigrationService; do dotnet publish src/Kalla.$p -c Release -t:PublishContainer; done
 dotnet publish src/Kalla.AdminApi -c Release -t:PublishContainer -p:PublishAdminUi=true
 ```
@@ -631,6 +632,37 @@ admin assistant. The form says so beside the ceiling: *The assistant sends names
 this model. Choose EU only when your data protection assessment covers it.* `OnPrem` needs an on-prem model with tool
 support, which no deployment has before the on-prem hardware: until then every question at `OnPrem`, and every
 tightened chat, ends with `residency_not_met`.
+
+**Proposed changes (off by default).** While the assistant is on, the section has a switch *Let the assistant propose
+changes* (`Settings.AdminAssistant.Writes`: `off`, the default, or `on`), one for the whole platform. It is a run-time
+setting like the rest of the section: it adds no deployment value and no upgrade step, and *Switch off* (or clearing the
+model or the ceiling) saves it off. Beside it: *The assistant can then propose changes; each one is shown first and runs
+only when the person confirms it, as that person.*
+
+With it on, the assistant may propose these five changes, and no other:
+
+- pause a source's scheduled fetching;
+- resume a paused source;
+- fetch a source now, which spends what *Fetch now* on the source's page spends (a crawl and its embedding calls, on the
+  knowledge base's key);
+- cancel a running run;
+- save a change to an assistant's draft: its instructions, its answer model or the knowledge bases it links. It never
+  publishes: the published version keeps answering until someone publishes the draft on the assistant's page.
+
+It never proposes a change to the platform settings, secrets or keys, sign-in or the role groups, an approval, a data
+protection decision (clearing personal data, releasing a hold, confirming or rejecting a deletion) or a grant, and it
+never publishes or deletes anything: none of those is one of its tools, and it is told to name the page instead.
+
+**Nothing runs without the person's confirmation.** A proposal is a card in the panel with the change's before and
+after, built by kalla-admin from the stored values, never from the model's text. The change runs only when the person
+selects *Apply*, as that person, with that person's roles and departments: the same check, validation and audit entry as
+the page's own button. The assistant offers a person only the changes that person's role may make on the page. A card
+lasts five minutes, belongs to that person's own session and runs at most once; *Reject* changes nothing.
+
+**For the data protection assessment.** With proposals on, the sentence is: *it changes only what the signed-in person
+confirms, as that person, and each change is in the audit log with its origin*. No new category of data goes to the
+model: a proposal is built from what the lookups already send (above). The origin is the mark *via the assistant*
+beside the person in the *Audit log*, which can be filtered by it (the runbook's *The admin assistant*).
 
 Where the cost shows (the gateway, not Källa's *Costs* page) and what to check when questions fail: the runbook's
 *The admin assistant*.

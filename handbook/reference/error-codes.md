@@ -646,3 +646,11 @@ The error code `turn_in_progress` comes with HTTP status 409. The admin UI shows
 ## conversation_required
 
 The error code `conversation_required` comes with HTTP status 400. The admin UI shows “This chat can no longer go on. Start a new chat.” The admin API's own text is “Earlier messages need the conversation they belong to. A new conversation starts with one message.”
+
+## admin_assistant_writes_off
+
+The error code `admin_assistant_writes_off` comes with HTTP status 409. The admin UI shows “The assistant cannot make changes now. A platform administrator turns them on under Settings.” The admin API's own text is “The admin assistant cannot make changes now. A platform admin turns its changes on under Settings.”
+
+## action_gone
+
+The error code `action_gone` comes with HTTP status 404. The admin UI shows “This proposal can no longer be applied. Ask the assistant again.” The admin API's own text is “This proposal can no longer be applied. Ask the assistant again.”

@@ -22,7 +22,7 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
 - **Done when:** the go-live gate is met, G1 is finished and the pilot is live; to-verify #182–#185 recorded, and
   #103, #105, #136 and #154 from the pilot weeks' questions; the roadmap moves P1b to Done.
 
-### [ ] M-23 The admin assistant's writes against a real model (to-verify #192)
+### [x] M-23 The admin assistant's writes against a real model (to-verify #192)
 - **Do:** as the read-only assistant was run on 2026-12-01: a copy of the development data, a gateway with a
   tool-capable chat model, the worker stopped, *Writes* on. Each of the five tools asked for in plain words, in
   Swedish and in English; a request for two changes; a request for a change with no tool; an injected instruction in
@@ -31,6 +31,20 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
 - **Done when:** the result is in `results-main.md` (row 192) and what it found is fixed or filed; only then is the
   switch described to anyone as ready.
 - **Waits on:** B-114, B-115.
+
+### [x] M-26 The admin design follows the pages (user, 2026-12-02)
+- **Do:** rewrite, as built, the passages of `plans/admin/design.md` that describe what the running pages do not
+  have, and keep the dropped ideas as a short *not built* list in `plans/archive/design-history/admin.md` for the
+  user to pick from. Found by A-62's writers (#1271 has them with the pages): Home's department picker, *Get started*
+  shown until its steps are done, *Keep* in *Needs attention*, the *Queue* dot; Costs' granularity picker and where
+  its department filter sits; the source page as cards with no tabs, site profile or *Preview*, and where a removal
+  is decided; the Overview's *Sources* table without "Next" and per-row buttons, the gateway key card's sentences;
+  Feedback's *Export*, *Read comment* and "Reason" column; *Apps and keys*' "enabled" column, "created", *Show key*
+  and *Not published*; where the sync-failure banner is and what it says; *Website fetching* as JSON plus the host
+  table; no sync row action and no manual rows on *Models*; generic forms' grouping, units and placeholders (§5.8,
+  §5.10, §5.12).
+- **Done when:** each passage says what the page does, the list exists, and `scripts/check-doc-refs.py` passes.
+- **Waits on:** nothing.
 
 ### [ ] M-24 The handbook's evaluation set (to-verify #193)
 - **Do:** about 120 questions in Swedish and English, each with the handbook section that answers it, written as the

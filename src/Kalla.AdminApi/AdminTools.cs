@@ -198,6 +198,21 @@ public sealed partial class AdminToolRegistry
             }
             """,
             ExplainAccessAsync),
+        AdminTool.Write("pause_source",
+            "Proposes to pause one of the user's sources: its scheduled syncs stop until it is resumed, and a paused source takes no sync. The user sees the proposal on a card with the source, its knowledge base, its schedule and next run, and applies or rejects it there; nothing changes until the user applies it. An upload source has no schedule and cannot be paused. The source's id comes from list_sources or get_overview.",
+            SourceIdSchema, PreviewPauseSourceAsync, PauseSourceAsync),
+        AdminTool.Write("resume_source",
+            "Proposes to resume one of the user's paused sources, so that it syncs on its schedule again. The user sees the proposal on a card with the source, its knowledge base, its schedule and next run, and applies or rejects it there; nothing changes until the user applies it. The source's id comes from list_sources.",
+            SourceIdSchema, PreviewResumeSourceAsync, ResumeSourceAsync),
+        AdminTool.Write("sync_source",
+            "Proposes to sync one of the user's sources now: a run fetches its content again and updates the knowledge base, spending what the page's Sync now button spends. When a run of the source is already running or queued, no second one starts. A paused source takes no sync: propose resume_source first. The user sees the proposal on a card with the source's last run and its state, and applies or rejects it there; nothing starts until the user applies it. The source's id comes from list_sources or get_overview.",
+            SourceIdSchema, PreviewSyncSourceAsync, SyncSourceAsync),
+        AdminTool.Write("cancel_run",
+            "Proposes to cancel one of the user's runs that is still running or waiting for its deletion decision; a run that has ended cannot be cancelled. The user sees the proposal on a card with the run, its phase and progress, and applies or rejects it there; nothing changes until the user applies it. The run's id comes from list_runs, list_sources (`lastRun`) or get_overview.",
+            RunIdSchema, PreviewCancelRunAsync, CancelRunAsync),
+        AdminTool.Write("save_assistant_draft",
+            "Proposes changes to the draft of one of the user's assistants: its instructions (`systemPrompt`), its answer model (`gatewayModel`) or its knowledge bases (`collectionLinks`). It never publishes: the published version keeps answering until the user tests and publishes the draft on the assistant's page. Give only the fields to change; a field left out keeps its value from the draft, or from the published version when there is no draft. `systemPrompt` replaces the whole instructions, so read them with get_assistant first and give the full new text; `collectionLinks` replaces the whole list. The user sees each changed field before and after on a card, with what the platform's rules find in the draft, and applies or rejects it there; nothing changes until the user applies it.",
+            DraftSchema, PreviewSaveAssistantDraftAsync, SaveAssistantDraftAsync),
     ];
 
     [AdminTool(AdminPolicies.Read, "GetOverview")]
