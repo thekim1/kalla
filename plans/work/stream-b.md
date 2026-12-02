@@ -601,7 +601,7 @@ log, a trace, a metric or browser storage. Show the card in a real browser befor
 - **Read:** admin §18.1 to §18.8, §18.11, §18.14, §18.15; tools §5.5, §17; data-model §2.1, §2.4, §8; Decisions
   "Admin assistant".
 
-### [ ] B-114 The first five write tools (admin §18.12)
+### [x] B-114 The first five write tools (admin §18.12) (main session, #1249)
 - **Do:** `pause_source`, `resume_source`, `sync_source`, `cancel_run`, `save_assistant_draft`: for each, the route's
   write moved into a method with `PreviewAsync` and `ExecuteAsync` that the route and the tool both call, with the
   route's tests unchanged; the fixed card texts per tool and field (`AdminAssistantToolTexts`);
