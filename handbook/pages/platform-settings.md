@@ -286,6 +286,18 @@ everyone". A model without tool support, or not offered at the ceiling, is refus
 ([gateway_key_invalid](../reference/error-codes.md#gateway_key_invalid)). Its cost is charged to the key in the AI
 gateway, not on the *Costs* page.
 
+### Let the assistant propose changes
+
+*Let the assistant propose changes*, under *Changes* in the *Admin assistant* section of *Settings*, is one switch for
+the whole platform. It is shown only while a *Model* and a *Ceiling* are chosen, and it is off by default: with it off
+the assistant reads and changes nothing. Leave it off until your organisation has decided, with its data protection
+officer, that the assistant may change things. With it on, the assistant can propose a change, and the note beside the
+switch says how: "The assistant can then propose changes; each one is shown first and runs only when the person
+confirms it, as that person." Nothing runs without that confirmation, a person can only confirm what their own role
+allows, and each change is in the *Audit log* marked *via the assistant*. *Switch off*, or clearing the model or the
+ceiling, saves the switch off too. The save bar says "The assistant can propose changes from the next question" or
+"The assistant stops proposing changes".
+
 ## What you can do here
 
 The tasks below are done on the *Settings* page and need the *Platform administrator* role.
