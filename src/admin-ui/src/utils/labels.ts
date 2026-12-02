@@ -2767,6 +2767,9 @@ export const MENU = {
 export const HELP = {
   /** The table of contents of a page: its sections. */
   onThisPage: 'On this page',
+  /** Below 1,024 px the table of contents is folded behind these. */
+  showSections: (count: number) => `Show ${count} sections`,
+  hideSections: 'Hide',
   groups: {
     pages: 'Pages of the admin',
     tasks: 'Tasks',

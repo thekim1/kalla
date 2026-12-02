@@ -1,26 +1,17 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Kalla.Domain.Admin;
 
 namespace Kalla.AdminApi;
 
 /// <summary>
-/// The handbook's bundle as the admin image carries it (admin design §19.1, §19.4): <c>handbook/</c> beside the binaries,
-/// with <c>manifest.json</c> (<c>{ version, files[] { path, source, sha256 } }</c>, written by
-/// <c>scripts/handbook/generate.py --bundle</c>). The directory is the deployment knob <see cref="PathKey"/>, by default
-/// <see cref="DefaultPath"/>; the handbook's sync reads the same key. Read once, on first use: the bundle is part of the
-/// image and does not change while the process runs. Only the files the manifest lists are ever served, each at a path
-/// that stays inside the directory; a deployment without the bundle (a development host, a test host) has none, and Help
-/// says so.
+/// The handbook's bundle as Help serves it (admin design §19.4), read through the one reader the sync uses too
+/// (<see cref="HandbookSyncBundle"/>: the folder under <c>Handbook:Path</c>, the manifest, which paths stay inside the folder).
+/// Read once, on first use: the bundle is part of the image and does not change while the process runs. Only the files the
+/// manifest lists, of a type Help shows, that are in the folder, are ever served; a deployment without the bundle has none,
+/// and Help says so.
 /// </summary>
 public sealed partial class HandbookBundle(IConfiguration configuration, ILogger<HandbookBundle> logger)
 {
-    /// <summary>The bundle's directory (<c>Section:Key</c>, a deployment knob).</summary>
-    public const string PathKey = "Handbook:Path";
-
-    /// <summary>The image's bundle, beside the binaries (Kalla.AdminApi.csproj copies it there at publish).</summary>
-    public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, "handbook");
-
     /// <summary>The file types Help shows: its pages and the images they show.</summary>
     private static readonly Dictionary<string, string> ContentTypes = new(StringComparer.Ordinal)
     {
@@ -33,80 +24,66 @@ public sealed partial class HandbookBundle(IConfiguration configuration, ILogger
         [".svg"] = "image/svg+xml",
     };
 
-    private readonly Lazy<HandbookContents?> _contents = new(() => Load(configuration, logger), LazyThreadSafetyMode.ExecutionAndPublication);
+    private readonly Lazy<Task<HandbookContents?>> _contents = new(() => LoadAsync(configuration, logger), LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>The bundle's version and files; null when there is no bundle or its manifest cannot be read.</summary>
-    public HandbookContents? Contents => _contents.Value;
+    public Task<HandbookContents?> ContentsAsync() => _contents.Value;
 
     /// <summary>The full path and content type of a listed file that exists; null for any other path.</summary>
-    public (string FullPath, string ContentType)? Find(string path)
+    public async Task<(string FullPath, string ContentType)?> FindAsync(string path)
     {
-        if (Contents is not { } contents || !contents.ByPath.TryGetValue(path, out var file))
+        if (await ContentsAsync() is not { } contents || !contents.ByPath.TryGetValue(path, out var file) ||
+            HandbookSyncBundle.Resolve(contents.Root, file.Path) is not { } full)
         {
             return null;
         }
 
-        var full = Path.GetFullPath(Path.Combine(contents.Root, file.Path));
-        var info = new FileInfo(full);
         // A listed path was checked when the manifest was read; this is the second fence, and a link is never followed out.
-        return Inside(contents.Root, full) && info.Exists && info.LinkTarget is null ? (full, ContentTypes[Path.GetExtension(full)]) : null;
+        var info = new FileInfo(full);
+        return info.Exists && info.LinkTarget is null ? (full, ContentTypes[Path.GetExtension(full)]) : null;
     }
 
-    private static HandbookContents? Load(IConfiguration configuration, ILogger logger)
+    private static async Task<HandbookContents?> LoadAsync(IConfiguration configuration, ILogger logger)
     {
-        var configured = configuration[PathKey];
-        var root = Path.GetFullPath(string.IsNullOrWhiteSpace(configured) ? DefaultPath : configured);
-        var manifest = Path.Combine(root, "manifest.json");
-        if (!File.Exists(manifest))
+        var root = HandbookSyncBundle.Root(configuration);
+        HandbookManifest? manifest;
+        try
+        {
+            manifest = await HandbookSyncBundle.ReadManifestAsync(root, CancellationToken.None);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            LogUnreadable(logger, root, e.Message);
+            return null;
+        }
+
+        if (manifest is null)
         {
             LogNoBundle(logger, root);
             return null;
         }
 
-        try
+        var files = new List<HandbookFile>();
+        foreach (var entry in manifest.Files)
         {
-            var read = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifest), JsonSerializerOptions.Web);
-            if (read is not { Version: { Length: > 0 } version, Files: { } entries })
+            if (entry.Path is not { } path || !ContentTypes.ContainsKey(Path.GetExtension(path)) || HandbookSyncBundle.Resolve(root, path) is not { } full)
             {
-                LogUnreadable(logger, manifest, "no version or files");
-                return null;
+                LogEntryRefused(logger, entry.Path ?? "");
+                continue;
             }
 
-            var files = new List<HandbookFile>();
-            foreach (var entry in entries)
+            // A listed file that is not there is left out.
+            if (!File.Exists(full))
             {
-                if (entry.Path is not { } path || !Listable(root, path))
-                {
-                    LogEntryRefused(logger, entry.Path ?? "");
-                    continue;
-                }
-
-                // A listed file that is not there (the repository's handbook/ as a development bundle has no operations/) is left out.
-                if (!File.Exists(Path.Combine(root, path)))
-                {
-                    LogEntryMissing(logger, path);
-                    continue;
-                }
-
-                files.Add(new HandbookFile(path, entry.Source ?? path, path.EndsWith(".md", StringComparison.Ordinal) ? Title(Path.Combine(root, path)) : null));
+                LogEntryMissing(logger, path);
+                continue;
             }
 
-            return new HandbookContents(root, version, files);
+            files.Add(new HandbookFile(path, entry.Source ?? path, path.EndsWith(".md", StringComparison.Ordinal) ? Title(full) : null));
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
-        {
-            LogUnreadable(logger, manifest, e.Message);
-            return null;
-        }
+
+        return new HandbookContents(root, manifest.Version, files);
     }
-
-    /// <summary>A relative path of plain segments, of a type Help shows, that resolves inside the bundle.</summary>
-    private static bool Listable(string root, string path) =>
-        SafePath().IsMatch(path) && path.Split('/').All(s => s is not ("." or "..")) && ContentTypes.ContainsKey(Path.GetExtension(path)) &&
-        Inside(root, Path.GetFullPath(Path.Combine(root, path)));
-
-    private static bool Inside(string root, string full) =>
-        full.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
     /// <summary>A page's title for Help's contents: its front matter's <c>title</c>, else its first <c>#</c> heading.</summary>
     private static string? Title(string file)
@@ -142,18 +119,11 @@ public sealed partial class HandbookBundle(IConfiguration configuration, ILogger
         return null;
     }
 
-    [GeneratedRegex("^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")]
-    private static partial Regex SafePath();
-
-    private sealed record Manifest(string? Version, List<ManifestEntry>? Files);
-
-    private sealed record ManifestEntry(string? Path, string? Source);
-
     [LoggerMessage(Level = LogLevel.Information, Message = "No handbook bundle at {Root}; Help says it is not available in this deployment")]
     private static partial void LogNoBundle(ILogger logger, string root);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The handbook's manifest {Manifest} cannot be read ({Reason}); Help says it is not available")]
-    private static partial void LogUnreadable(ILogger logger, string manifest, string reason);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The handbook's manifest in {Root} cannot be read ({Reason}); Help says it is not available")]
+    private static partial void LogUnreadable(ILogger logger, string root, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The handbook's manifest lists {Path}, which is not a file Help serves; it is left out")]
     private static partial void LogEntryRefused(ILogger logger, string path);
@@ -195,14 +165,14 @@ public static class HandbookEndpoints
         ArgumentNullException.ThrowIfNull(api);
         var handbook = api.MapGroup("/handbook").WithTags("Handbook");
 
-        handbook.MapGet("", (HandbookBundle bundle) => bundle.Contents is { } contents
+        handbook.MapGet("", async (HandbookBundle bundle) => await bundle.ContentsAsync() is { } contents
                 ? new HandbookIndex(true, contents.Version, contents.Files)
                 : new HandbookIndex(false, null, []))
             .RequireAuthorization(AdminPolicies.Read).WithName("GetHandbook").WithSummary("The handbook's version and files, or that this deployment has none");
 
-        handbook.MapGet("/files/{**path}", (string path, HandbookBundle bundle, HttpContext http) =>
+        handbook.MapGet("/files/{**path}", async (string path, HandbookBundle bundle, HttpContext http) =>
             {
-                if (bundle.Find(path) is not { } file)
+                if (await bundle.FindAsync(path) is not { } file)
                 {
                     throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Kalla.Domain.Admin;
 using Kalla.TestKit;
 
@@ -56,7 +57,7 @@ public sealed class HandbookEndpointsTests(HandbookEndpointsTests.Host host) : I
                     new { path = "pages/notes.txt", source = "handbook/pages/notes.txt", sha256 = "0" },
                 },
             }));
-            return host.WithWebHostBuilder(web => web.UseSetting(HandbookBundle.PathKey, Bundle));
+            return host.WithWebHostBuilder(web => web.UseSetting(HandbookSyncBundle.PathKey, Bundle));
         }
 
         protected override ValueTask CleanupAsync()
@@ -155,7 +156,7 @@ public sealed class HandbookEndpointsTests(HandbookEndpointsTests.Host host) : I
                  })
         {
             var dir = setup(Path.Combine(host.Outer, "other-" + Guid.NewGuid().ToString("N")));
-            await using var factory = host.Factory.WithWebHostBuilder(web => web.UseSetting(HandbookBundle.PathKey, dir));
+            await using var factory = host.Factory.WithWebHostBuilder(web => web.UseSetting(HandbookSyncBundle.PathKey, dir));
             using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, "1000");
 
             using var index = await viewer.GetAsync("/api/handbook", Ct);
@@ -169,9 +170,18 @@ public sealed class HandbookEndpointsTests(HandbookEndpointsTests.Host host) : I
     }
 
     [Fact]
-    public void The_bundle_is_beside_the_binaries_unless_configured()
+    public void Help_and_the_sync_read_one_bundle_beside_the_binaries_unless_configured()
     {
-        HandbookBundle.PathKey.ShouldBe("Handbook:Path");
-        HandbookBundle.DefaultPath.ShouldBe(Path.Combine(AppContext.BaseDirectory, "handbook"));
+        HandbookSyncBundle.PathKey.ShouldBe("Handbook:Path");
+        HandbookSyncBundle.Root(new ConfigurationBuilder().Build()).ShouldBe(Path.Combine(AppContext.BaseDirectory, "handbook"));
+        HandbookSyncBundle.Root(new ConfigurationBuilder().AddInMemoryCollection([new(HandbookSyncBundle.PathKey, host.Bundle)]).Build()).ShouldBe(host.Bundle);
+        // The containment both apply: plain relative segments only.
+        foreach (var path in new[] { "../secret.md", "pages/../../secret.md", "/etc/passwd.md", "pages\\a.md", "pages//a.md", "./a.md", "" })
+        {
+            HandbookSyncBundle.Contained(path).ShouldBeFalse(path);
+            HandbookSyncBundle.Resolve(host.Bundle, path).ShouldBeNull(path);
+        }
+
+        HandbookSyncBundle.Resolve(host.Bundle, "pages/assistants.md").ShouldBe(Path.Combine(host.Bundle, "pages", "assistants.md"));
     }
 }

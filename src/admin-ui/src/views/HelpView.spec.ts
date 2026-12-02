@@ -87,6 +87,14 @@ describe('Help (admin design §19.4)', () => {
       ['What it is for', '/help/pages/assistants#what-it-is-for'],
       ['Related', '/help/pages/assistants#related'],
     ])
+    // Folded below 1,024 px behind a disclosure button; the list is in the page either way.
+    const toggle = toc.get('[data-test=help-toc-toggle]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.text()).toBe(HELP.showSections(2))
+    expect(toc.get('#help-toc-list').classes()).toContain('max-lg:hidden')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toc.get('#help-toc-list').classes()).not.toContain('max-lg:hidden')
     expect(wrapper.get('#what-it-is-for').element.tagName).toBe('H2')
     expect(wrapper.get('#search').element.tagName).toBe('H3')
     const article = wrapper.get('article')
@@ -110,6 +118,30 @@ describe('Help (admin design §19.4)', () => {
     expect(wrapper.get('h1').text()).toBe('Error codes')
     expect(wrapper.get('#not_found').text()).toBe('not_found')
     expect(api.handbook.index).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves the focus from main or nowhere to the page heading once the page it moved to has rendered', async () => {
+    vi.spyOn(api.handbook, 'index').mockResolvedValue(index)
+    vi.spyOn(api.handbook, 'page').mockResolvedValue(page)
+    const main = document.createElement('main')
+    main.id = 'main'
+    main.tabIndex = -1
+    document.body.append(main)
+    signedInAs('rag-viewer')
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/help')
+    mount(HelpView, { global: { plugins: [router] }, attachTo: main })
+    await flushPromises()
+    // The router has moved focus to main while the page still loads (focusPageHeading's fallback).
+    await router.push('/help/pages/assistants')
+    main.focus()
+    await flushPromises()
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('page-title'))
+    // Back to the contents: the heading the router focused was the page's, gone now; focus is on nothing.
+    await router.push('/help')
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    await flushPromises()
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(PAGE.help.title))
   })
 
   it('says so for an address that names no page, with the way to the contents', async () => {

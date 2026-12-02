@@ -86,5 +86,7 @@ Blocks.props = ['blocks']
 </script>
 
 <template>
-  <div class="min-w-0 break-words" data-test="help-document"><Blocks :blocks="blocks" /></div>
+  <!-- 24 px lines: a reading measure, and a link in a sentence that wraps keeps a 24 px target spacing to the line under it
+       (WCAG 2.5.8, as the accessibility spec measures it). -->
+  <div class="min-w-0 break-words leading-6" data-test="help-document"><Blocks :blocks="blocks" /></div>
 </template>
