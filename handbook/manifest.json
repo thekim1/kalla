@@ -184,17 +184,17 @@
     {
       "path": "pages/platform-models-embedding.md",
       "source": "handbook/pages/platform-models-embedding.md",
-      "sha256": "13b694281a48bb95fdb73f586d5a2ac1fcd934253a00d3d268d7625b15dfc27b"
+      "sha256": "fe04ed34a1e5e1a13ffadf938cfc7a3792ac0ddbb575673d1021d6177c55a994"
     },
     {
       "path": "pages/platform-models-list.md",
       "source": "handbook/pages/platform-models-list.md",
-      "sha256": "c88388ae6b54aafa25bd64a86aef04836b45dcdbd30f30823d4fdb532c8a6f91"
+      "sha256": "636d0149647af702ae2760aeab48b016d0a2faed09649338fcd955fea4546ed1"
     },
     {
       "path": "pages/platform-settings.md",
       "source": "handbook/pages/platform-settings.md",
-      "sha256": "43531685e6d6dae4996c11d52b3449ca9b793abda1bce5dcb74b7d157a1cd2e5"
+      "sha256": "74ed14251086763267d0de025cf8b88fb64639af3eb09aa461dc0100ebe215ad"
     },
     {
       "path": "pages/publication.md",
