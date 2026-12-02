@@ -44,7 +44,7 @@
     {
       "path": "operations/production-setup.md",
       "source": "docs/production-setup.md",
-      "sha256": "7f11f02a535668821dc178103f54798fd316c1d113878778c1463f4f7ee0ae7a"
+      "sha256": "d69c85ae7823b0657995e74f09b715a9221135bb4bfcd187015bdbd9a1b22d12"
     },
     {
       "path": "operations/runbook.md",
