@@ -14,12 +14,12 @@ namespace Kalla.Answering.Agent;
 /// One agent run's inputs in plain values (tools design §6.1 step 11, §17): the model and the ceiling, the run id
 /// (<c>x-fors-run-id</c>) and the conversation (<c>x-fors-session</c>), the first prompt (system, history, the question with
 /// the prefetched sources), the tools offered (built-ins and, from B-94, server tools), the limits, the context <c>C</c> and
-/// the final step's output limit (chat design §6.3; null: left out), the price of a deployment by name (null: unknown) and
-/// the clock since the turn was received. The acting key is <see cref="GatewayCallScope"/>'s.
+/// every step's output limit <c>R</c> (§6.9, chat design §6.3; null: left out), the price of a deployment by name (null:
+/// unknown) and the clock since the turn was received. The acting key is <see cref="GatewayCallScope"/>'s.
 /// </summary>
 public sealed record AgentLoopRequest(
     string Model, Residency Ceiling, Guid RunId, IReadOnlyList<ToolStepMessage> Messages, IReadOnlyList<IAgentTool> Tools, AgentLimits Limits,
-    int ContextTokens, int? FinalMaxTokens, Func<string, ModelPricesEntry?> Price, Func<TimeSpan> Elapsed)
+    int ContextTokens, int? OutputLimit, Func<string, ModelPricesEntry?> Price, Func<TimeSpan> Elapsed)
 {
     public Guid? SessionId { get; init; }
 
@@ -27,6 +27,12 @@ public sealed record AgentLoopRequest(
 
     /// <summary><c>Agent:StepTimeEstimate</c> (§6.5).</summary>
     public TimeSpan StepTimeEstimate { get; init; } = AgentLimits.DefaultStepTimeEstimate;
+
+    /// <summary><c>Agent:FinalReserveTokens</c> (§6.5): the final answer's floor.</summary>
+    public int FinalReserveTokens { get; init; } = AgentLimits.DefaultFinalReserveTokens;
+
+    /// <summary><c>Agent:StepMinTokens</c> (§6.5): what a tool step must still buy after the floor.</summary>
+    public int StepMinTokens { get; init; } = AgentLimits.DefaultStepMinTokens;
 
     /// <summary>What an unknown price costs a step (§6.5: <c>AgentHardCaps.maxCostUsd</c>), so no further tool step is allowed.</summary>
     public decimal HardCapUsd { get; init; } = AgentLimits.HardCaps.MaxCostUsd;
@@ -75,9 +81,6 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
     /// </summary>
     public const string UnknownToolName = "unknown";
 
-    /// <summary><c>R</c> of an intermediate step (§6.9).</summary>
-    public const int StepMaxTokens = 1_024;
-
     /// <summary>A tool result's characters at most (§4.8 <c>Tools:MaxResultChars</c>).</summary>
     public const int MaxResultChars = 16_000;
 
@@ -109,27 +112,27 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
         {
             ct.ThrowIfCancellationRequested();
             var final = definitions.Count == 0;
+            var maxTokens = request.OutputLimit;
+            // §6.9: the prompt fits C − R (R left out: the final answer's floor).
+            var budget = request.ContextTokens - (request.OutputLimit ?? request.FinalReserveTokens) - toolTokens;
+            questionIndex = Fit(messages, questionIndex, budget);
             if (!final)
             {
-                questionIndex = Fit(messages, questionIndex, request.ContextTokens - StepMaxTokens - toolTokens);
-                var chars = Characters(messages) + toolChars;
-                var next = CostEstimate.Next(chars, StepMaxTokens, price);
-                var reserve = CostEstimate.Next(chars, request.FinalMaxTokens ?? StepMaxTokens, price);
-                if (!request.Limits.AllowsToolStep(calls, request.Elapsed(), request.StepTimeEstimate, spent, next, reserve, request.HardCapUsd))
+                // §6.5: every step gets what the cost limit leaves, at most R; the final answer never less than the floor.
+                var plan = request.Limits.PlanStep(calls, request.Elapsed(), request.StepTimeEstimate, spent, Characters(messages) + toolChars, price,
+                    request.OutputLimit, request.FinalReserveTokens, request.StepMinTokens);
+                maxTokens = plan.MaxTokens;
+                if (!plan.ToolStep)
                 {
                     final = true;
                     limitHit = true;
-                    costUnknown |= next is null;
+                    costUnknown |= plan.CostUnknown;
                     messages.Add(ToolStepMessage.System(AgentLimits.FinalStepNote));
+                    questionIndex = Fit(messages, questionIndex, budget);
                 }
             }
 
-            if (final)
-            {
-                questionIndex = Fit(messages, questionIndex, request.ContextTokens - (request.FinalMaxTokens ?? StepMaxTokens) - toolTokens);
-            }
-
-            var read = await StepAsync(request, messages, definitions, step, final, ct);
+            var read = await StepAsync(request, messages, definitions, step, final, maxTokens, ct);
             promptTokens += read.Tokens.InputTokens;
             completionTokens += read.Tokens.OutputTokens;
             var answered = request.Price(read.Model);
@@ -159,13 +162,13 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
     private sealed record StepRead(ToolCallStreamParser Parser, GatewayTokens Tokens, string Model);
 
     private async Task<StepRead> StepAsync(AgentLoopRequest request, List<ToolStepMessage> messages, IReadOnlyList<GatewayTool> tools, int step, bool final,
-        CancellationToken ct)
+        int? maxTokens, CancellationToken ct)
     {
         var name = StepName(step);
         var call = new ToolStepRequest(request.Model, request.Ceiling, [.. messages], tools, final ? ToolChoice.None : ToolChoice.Auto, name, request.RunId)
         {
             SessionId = request.SessionId,
-            MaxTokens = final ? request.FinalMaxTokens : StepMaxTokens,
+            MaxTokens = maxTokens,
             Temperature = request.Temperature,
         };
         using var response = await gateway.OpenToolStepAsync(call, ct);
