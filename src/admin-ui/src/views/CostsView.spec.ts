@@ -67,6 +67,22 @@ describe('Costs (admin design §8.6; B-41)', () => {
     expect(wrapper.get('[data-test=costs-gateway-note]').text()).toBe(COST_MESSAGES.gatewayRecord)
   })
 
+  it('names the group of the platform-owned handbook Platform, in its heading and its total (admin design §19.1)', async () => {
+    vi.spyOn(api.costs, 'report').mockResolvedValue(report([
+      row({ departmentId: null, departmentName: null, kind: 'collection', objectId: 'hb', objectName: 'Källa handbook', step: 'embed', clientId: null, clientName: null, costUsd: 0.0052 }),
+      row({ costUsd: 0.001 }),
+    ]))
+    vi.spyOn(api.organisation, 'departments').mockResolvedValue([{ id: 'd1', name: 'Bygg' }] as never)
+    const wrapper = await mountView()
+
+    const departments = wrapper.findAll('[data-test=costs-department]')
+    expect(departments).toHaveLength(2)
+    const platform = departments[0]!
+    expect(platform.text()).toContain(COSTS.platform)
+    expect(platform.get('[data-test=costs-department-total]').text()).toContain(COSTS.departmentTotal(COSTS.platform))
+    expect(wrapper.text()).not.toContain('null')
+  })
+
   it('takes the department from the link, asks again on a filter change, and Export carries the filters', async () => {
     const get = vi.spyOn(api.costs, 'report').mockResolvedValue(report([]))
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([{ id: '00000000-0000-4000-8000-0000000000d1', name: 'Bygg' }] as never)

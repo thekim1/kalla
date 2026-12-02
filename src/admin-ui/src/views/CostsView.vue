@@ -81,10 +81,11 @@ function objectName(row: DepartmentCostRow): string {
 const groups = computed<DepartmentGroup[]>(() => {
   const byDepartment = new Map<string, { rows: DepartmentCostRow[]; objects: Map<string, DepartmentCostRow[]> }>()
   for (const r of report.data.value?.rows ?? []) {
-    let department = byDepartment.get(r.departmentId)
+    const departmentKey = r.departmentId ?? ''
+    let department = byDepartment.get(departmentKey)
     if (!department) {
       department = { rows: [], objects: new Map() }
-      byDepartment.set(r.departmentId, department)
+      byDepartment.set(departmentKey, department)
     }
     department.rows.push(r)
     const key = `${r.kind}:${r.objectId}`
@@ -103,7 +104,8 @@ const groups = computed<DepartmentGroup[]>(() => {
           }
         })
         .sort((a, b) => totalCost(b.totals) - totalCost(a.totals) || a.key.localeCompare(b.key))
-      return { id, name: d.rows[0]?.departmentName ?? id, totals: sumTotals(d.rows), objects }
+      const name = id === '' ? COSTS.platform : (d.rows[0]?.departmentName ?? id)
+      return { id, name, totals: sumTotals(d.rows), objects }
     })
     .sort((a, b) => totalCost(b.totals) - totalCost(a.totals) || a.name.localeCompare(b.name))
 })

@@ -1959,7 +1959,8 @@ export interface DocumentFeedbackReport {
 /** A row of `GET /api/costs`: per period, department, object, step and client; `deleted` when the object is gone. */
 export interface DepartmentCostRow extends CostTotals {
   period: string
-  departmentId: string
+  /** Null for the platform-owned handbook (admin design §19.1), shown only on the platform-wide report. */
+  departmentId: string | null
   departmentName: string | null
   kind: 'assistant' | 'collection'
   objectId: string
