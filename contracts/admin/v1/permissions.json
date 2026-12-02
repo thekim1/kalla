@@ -54,6 +54,14 @@
       "rag-skill-editor",
       "rag-viewer"
     ],
+    "read-skills": [
+      "rag-department-admin",
+      "rag-editor",
+      "rag-platform-admin",
+      "rag-reviewer",
+      "rag-skill-editor",
+      "rag-viewer"
+    ],
     "review": [
       "rag-reviewer"
     ]
