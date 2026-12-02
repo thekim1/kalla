@@ -156,14 +156,23 @@ export function setupState(overrides: Partial<SetupState> = {}, now: number = Da
   }
 }
 
-/** A `confirmation_required` event of the admin assistant (admin design §18.11): pausing a source, expiring in five minutes. */
+/**
+ * A `confirmation_required` event of the admin assistant (admin design §18.11): pausing a source, expiring in five
+ * minutes. As pause_source sends it, the one change comes with facts about the source whose value stays the same, and
+ * the next run that goes away.
+ */
 export function confirmationEvent(overrides: Partial<AdminAssistantConfirmationEvent> = {}, now: number = Date.now()): AdminAssistantConfirmationEvent {
   return {
     actionId: '00000000-0000-0000-0000-0000000000a1',
     tool: 'pause_source',
     title: 'Pause this source?',
     target: { name: 'www.umea.se', route: '/sources/00000000-0000-0000-0000-000000000005' },
-    changes: [{ label: 'State', before: 'Active', after: 'Paused' }],
+    changes: [
+      { label: 'State', before: 'Active', after: 'Paused' },
+      { label: 'Knowledge base', before: 'Bygglov', after: 'Bygglov' },
+      { label: 'Schedule', before: 'Every Saturday at 01:00', after: 'Every Saturday at 01:00' },
+      { label: 'Next scheduled run', before: '6 Dec 2026, 01:00', after: null },
+    ],
     warnings: [],
     expiresAt: new Date(now + 5 * 60_000).toISOString(),
     ...overrides,

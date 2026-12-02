@@ -63,6 +63,54 @@ describe('the proposal card (admin design §18.13)', () => {
     expect((await cardFor(proposalOf(), false)).get('[data-test=proposal-apply]').classes()).toContain('h-ctl-sm')
   })
 
+  it('shows a row that keeps its value as a fact once, read with its label only, among the changes in the server\'s order', async () => {
+    // As pause_source sends it: the one change, then facts about the source.
+    const wrapper = await cardFor(proposalOf({}, confirmationEvent({
+      changes: [
+        { label: 'State', before: 'Active', after: 'Paused' },
+        { label: 'Knowledge base', before: 'Bygglov', after: 'Bygglov' },
+        { label: 'Schedule', before: 'Every Saturday at 01:00', after: 'Every Saturday at 01:00' },
+        { label: 'Next scheduled run', before: '6 Dec 2026, 01:00', after: null },
+        { label: 'Contact', before: null, after: '' },
+      ],
+    })))
+    const groups = wrapper.findAll('[data-test=proposal-change]')
+    expect(groups.map((g) => g.get('th').text())).toEqual(['State', 'Knowledge base', 'Schedule', 'Next scheduled run', 'Contact'])
+    expect(groups.map((g) => g.find('[data-test=proposal-context]').exists())).toEqual([false, true, true, false, true])
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual([CARD.before, CARD.after])
+    expect(wrapper.get('caption').classes()).toContain('sr-only')
+    const fact = groups[1]!.get('[data-test=proposal-context] td')
+    expect(fact.attributes('colspan')).toBe('2')
+    expect(fact.attributes('headers')).toBe(groups[1]!.get('th').attributes('id'))
+    expect(fact.text()).toBe('Bygglov')
+    expect(fact.classes()).toContain('text-fg-2')
+    expect(groups[4]!.get('[data-test=proposal-context] td').text()).toBe(CARD.empty)
+    // A value that goes away is a change, with Before and After.
+    expect(groups[3]!.get('[data-test=proposal-before]').text()).toBe('6 Dec 2026, 01:00')
+    expect(groups[3]!.get('[data-test=proposal-after]').text()).toBe(CARD.empty)
+  })
+
+  it('says so when no row changes, without Before and After headers', async () => {
+    const wrapper = await cardFor(proposalOf({}, confirmationEvent({
+      changes: [{ label: 'State', before: 'Paused', after: 'Paused' }, { label: 'Knowledge base', before: 'Bygglov', after: 'Bygglov' }],
+      warnings: ['The source is already paused.'],
+    })))
+    expect(wrapper.find('thead').exists()).toBe(false)
+    const caption = wrapper.get('caption')
+    expect(caption.text()).toBe(CARD.noChanges)
+    expect(caption.classes()).not.toContain('sr-only')
+    expect(wrapper.findAll('[data-test=proposal-context]')).toHaveLength(2)
+  })
+
+  it('heads a long change and facts with their labels only, without Before and After', async () => {
+    const wrapper = await cardFor(proposalOf({}, confirmationEvent({
+      changes: [{ label: 'Instructions', before: 'a\nb', after: 'a\nc' }, { label: 'Model', before: 'fors/chat-eu', after: 'fors/chat-eu' }],
+    })))
+    expect(wrapper.find('thead').exists()).toBe(false)
+    expect(wrapper.get('caption').text()).toBe(CARD.changes)
+    expect(wrapper.find('[data-test=proposal-diff]').exists()).toBe(true)
+  })
+
   it('shows the values as plain text: no Markdown, no HTML, no links made from them', async () => {
     const value = '**bold** <b>tag</b> [a link](/sources/00000000-0000-0000-0000-000000000005) https://example.org'
     const wrapper = await cardFor(proposalOf({}, confirmationEvent({ changes: [{ label: 'Name', before: null, after: value }] })))

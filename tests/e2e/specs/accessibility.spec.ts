@@ -308,8 +308,10 @@ test('the assistant panel passes axe open, docked at 1,600 px and as a drawer at
 // proposes anything, so this test answers the capabilities (writes on), the chat (one scripted turn per question, each
 // ending in confirmation_required) and the confirmation route (one scripted answer per action) itself with page.route.
 // The turns leave one card in each state in the transcript: replaced, rejected, changed by someone else, refused (writes
-// off, 403, a validation refusal), gone, expired and applied; the first card, while it waits, carries a long text diff
-// and a warning. With B-114 in, the chat can be the FakeGateway's `fake-tools:propose <tool> <id>` instead.
+// off, 403, a validation refusal), gone, expired, one that changes nothing (rejected) and applied; the first card, while
+// it waits, carries a long text diff and a warning. As the real tools send them, each card's rows mix the change with
+// facts whose value stays the same (shown once). The titles are the server's; the row labels are the script's own and
+// are not asserted. With B-114 in, the chat can be the FakeGateway's `fake-tools:propose <tool> <id>` instead.
 const sse = (events: [string, unknown][]) => events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('')
 const proposalDone = { conversationId: '00000000-0000-0000-0000-0000000000c2', turnId: '00000000-0000-0000-0000-0000000000t2', outcome: 'proposed', model: 'fors/chat-eu', residency: 'Eu', ceiling: 'Eu', inputTokens: 900, outputTokens: 40, costUsd: 0.0012, costEstimated: true }
 const supportRoute = '/assistants/00000000-0000-0000-0000-000000000001'
@@ -329,20 +331,35 @@ interface CardStep {
   /** The card's state at the end. */
   state: string
 }
-const pauseChange = [{ label: 'State', before: 'Active', after: 'Paused' }]
+const sourceFacts = [
+  { label: 'Knowledge base', before: 'Bygglov', after: 'Bygglov' },
+  { label: 'Schedule', before: 'Every Saturday at 01:00', after: 'Every Saturday at 01:00' },
+]
+const pauseChange = [{ label: 'State', before: 'Active', after: 'Paused' }, ...sourceFacts, { label: 'Next scheduled run', before: '6 Dec 2026, 01:00', after: null }]
+const resumeChange = [{ label: 'State', before: 'Paused', after: 'Active' }, ...sourceFacts, { label: 'Next scheduled run', before: null, after: '6 Dec 2026, 01:00' }]
 const cardSteps: CardStep[] = [
   {
     question: 'Tighten the instructions of Support', title: 'Save these changes to the draft?', route: supportRoute,
-    changes: [{ label: 'Instructions', before: instructionsBefore.join('\n'), after: instructionsAfter.join('\n') }, { label: 'Model', before: 'fors/chat-eu', after: 'fors/chat' }],
+    changes: [
+      { label: 'Instructions', before: instructionsBefore.join('\n'), after: instructionsAfter.join('\n') },
+      { label: 'Model', before: 'fors/chat-eu', after: 'fors/chat' },
+      { label: 'Knowledge bases', before: 'Bygglov, Detaljplaner', after: 'Bygglov, Detaljplaner' },
+    ],
     warnings: ['Check this change on its page before you apply it.'], state: 'replaced',
   },
   { question: 'Pause www.umea.se instead', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'reject', status: 204 }, state: 'rejected' },
   { question: 'Pause it after all', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'apply', status: 409, json: { status: 409, code: 'concurrent_change' } }, state: 'changed' },
   { question: 'Pause it again', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'apply', status: 409, json: { status: 409, code: 'admin_assistant_writes_off' } }, state: 'refused' },
-  { question: 'Cancel the running sync', title: 'Cancel this run?', route: sourceRoute, changes: [{ label: 'State', before: 'Running', after: 'Cancelled' }], decide: { decision: 'apply', status: 403 }, state: 'refused' },
+  { question: 'Cancel the running sync', title: 'Cancel this run?', route: sourceRoute, changes: [{ label: 'State', before: 'Running', after: 'Cancelled' }, { label: 'Phase', before: 'Crawling', after: 'Crawling' }, { label: 'Progress', before: '120 of 400 pages', after: '120 of 400 pages' }], decide: { decision: 'apply', status: 403 }, state: 'refused' },
   { question: 'Pause the uploads', title: 'Pause this source?', route: sourceRoute, changes: pauseChange, decide: { decision: 'apply', status: 422, json: { status: 422, code: 'source_not_pausable' } }, state: 'refused' },
-  { question: 'Resume www.umea.se', title: 'Resume this source?', route: sourceRoute, changes: [{ label: 'State', before: 'Paused', after: 'Active' }], decide: { decision: 'apply', status: 404, json: { status: 404, code: 'action_gone' } }, state: 'gone' },
-  { question: 'Sync it now', title: 'Sync this source now?', route: sourceRoute, changes: [{ label: 'Next run', before: null, after: 'Now' }], expiresIn: -1, state: 'expired' },
+  { question: 'Resume www.umea.se', title: 'Resume this source?', route: sourceRoute, changes: resumeChange, decide: { decision: 'apply', status: 404, json: { status: 404, code: 'action_gone' } }, state: 'gone' },
+  { question: 'Sync it now', title: 'Sync this source now?', route: sourceRoute, changes: [{ label: 'Next run', before: null, after: 'Now' }, ...sourceFacts], expiresIn: -1, state: 'expired' },
+  {
+    // A card that changes nothing: every row keeps its value.
+    question: 'Pause it once more', title: 'Pause this source?', route: sourceRoute,
+    changes: [{ label: 'State', before: 'Paused', after: 'Paused' }, ...sourceFacts], warnings: ['The source is already paused.'],
+    decide: { decision: 'reject', status: 204 }, state: 'rejected',
+  },
   {
     question: 'Pause www.umea.se', title: 'Pause this source?', route: sourceRoute, changes: pauseChange,
     decide: { decision: 'apply', status: 200, json: { target: { id: '00000000-0000-0000-0000-000000000005', name: 'www.umea.se', route: sourceRoute }, route: sourceRoute, summary: 'The source is paused.' } },
@@ -435,7 +452,11 @@ test('the proposal card passes axe in each state, docked at 1,600 px and as a dr
       await expect(cards.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0)
       await expect(cards.nth(2).getByRole('button', { name: 'Preview again' })).toBeVisible()
       await expect(cards.nth(7).getByRole('button', { name: 'Ask again' })).toBeVisible()
-      await expect(cards.nth(8).locator('[data-test=proposal-result]')).toHaveAttribute('href', sourceRoute)
+      // A fact is shown once, across both columns; a card of facts alone has no Before and After and says it changes nothing.
+      await expect(cards.nth(1).locator('[data-test=proposal-context]')).toHaveCount(2)
+      await expect(cards.nth(8).locator('thead')).toHaveCount(0)
+      await expect(cards.nth(8).locator('caption')).toBeVisible()
+      await expect(cards.nth(9).locator('[data-test=proposal-result]')).toHaveAttribute('href', sourceRoute)
       await scan(page, `the proposal cards in every state, ${where}`)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
       expect.soft(overflow, `${where}: no sideways scrolling with the cards`).toBe(false)

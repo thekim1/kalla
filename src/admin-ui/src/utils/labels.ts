@@ -3262,6 +3262,8 @@ export const ADMIN_ASSISTANT_CARD = {
   target: 'Applies to',
   /** The changes table's caption (read by screen readers) and its two column headers. */
   changes: 'Proposed changes',
+  /** The caption, shown, of a card whose rows all keep their value. */
+  noChanges: 'Nothing here would change. The values as they are now:',
   before: 'Before',
   after: 'After',
   /** A value that is empty before or after the change. */

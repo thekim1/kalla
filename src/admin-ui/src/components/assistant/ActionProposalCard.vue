@@ -35,14 +35,23 @@ const targetTo = computed(() => adminRoute(router, card.value.target.route))
 const result = computed(() => props.proposal.result)
 const resultTo = computed(() => (result.value ? adminRoute(router, result.value.route) : null))
 
-/** Each change: a short one side by side, a long one as its diff with unchanged runs folded. */
+/**
+ * Each row in the server's order: one whose value stays the same (empty and null alike) is a fact about the object,
+ * shown once; a short change side by side; a long one as its diff with unchanged runs folded.
+ */
 const changes = computed(() =>
-  card.value.changes.map((c) => ({
-    ...c,
-    diff: isLongText(c.before) || isLongText(c.after) ? withContext(lineDiff(c.before, c.after)) : null,
-  })),
+  card.value.changes.map((c) => {
+    const context = (c.before ?? '') === (c.after ?? '')
+    return {
+      ...c,
+      context,
+      diff: !context && (isLongText(c.before) || isLongText(c.after)) ? withContext(lineDiff(c.before, c.after)) : null,
+    }
+  }),
 )
-const hasShort = computed(() => changes.value.some((c) => !c.diff))
+/** The Before and After headers head the short changes only; a card of facts alone changes nothing and says so. */
+const hasShort = computed(() => changes.value.some((c) => !c.context && !c.diff))
+const changesNothing = computed(() => changes.value.every((c) => c.context))
 const FOLD = 10
 const unfolded = ref(new Set<number>())
 function shown(rows: DiffRow[], index: number): DiffRow[] {
@@ -114,7 +123,9 @@ const VALUE = 'whitespace-pre-wrap break-words'
     </p>
 
     <table v-if="changes.length" class="w-full table-fixed text-small" data-test="proposal-changes">
-      <caption class="sr-only">{{ CARD.changes }}</caption>
+      <caption :class="changesNothing ? 'pb-1 text-left text-small text-fg-2' : 'sr-only'" data-test="proposal-caption">
+        {{ changesNothing ? CARD.noChanges : CARD.changes }}
+      </caption>
       <thead v-if="hasShort">
         <tr>
           <th :id="`${id}-before`" scope="col" class="border-b border-border-strong py-1.5 pr-2 text-left align-bottom font-semibold">{{ CARD.before }}</th>
@@ -125,7 +136,14 @@ const VALUE = 'whitespace-pre-wrap break-words'
         <tr>
           <th :id="`${id}-c${i}`" colspan="2" scope="rowgroup" class="pt-2 text-left text-caption text-fg-2">{{ change.label }}</th>
         </tr>
-        <tr v-if="!change.diff" class="border-b border-border">
+        <!-- A fact about the object: its value once, across both columns, quieter than a change; read with its label only. -->
+        <tr v-if="change.context" class="border-b border-border" data-test="proposal-context">
+          <td :headers="`${id}-c${i}`" colspan="2" :class="VALUE" class="py-1.5 align-top text-fg-2">
+            <template v-if="change.before">{{ change.before }}</template>
+            <span v-else class="text-fg-3">{{ CARD.empty }}</span>
+          </td>
+        </tr>
+        <tr v-else-if="!change.diff" class="border-b border-border">
           <td :headers="`${id}-c${i} ${id}-before`" :class="VALUE" class="py-1.5 pr-2 align-top" data-test="proposal-before">
             <template v-if="change.before !== null && change.before !== ''">{{ change.before }}</template>
             <span v-else class="text-fg-3">{{ CARD.empty }}</span>
