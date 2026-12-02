@@ -249,6 +249,11 @@ schema-driven form (§5.8).
 | Skills | P2 | W (platform skills) | W | – | R | W | R (link only) | R |
 | Tool servers | P2 | W (register, approve, grant) | R | – | – | R | – | – |
 
+**Who reads a tool's definition** (user, 2026-12-02; #1256's review): every role reads the name, description and input
+schema of the tools granted to one of its departments (the ones it can link); platform admins and a server's listed
+owners read every tool's. The server's instructions snapshot is for platform admins and listed owners, its
+observations for platform admins.
+
 A system owner of a tool server (any `rag-*` role, tools §4.5) sees that server's approval and pre-registration page
 regardless of the matrix; the API checks `ToolServers.SystemOwnerSubjects` (`oid`). Departments ask for a tool server
 or a grant through the platform team's normal intake; there is no request flow in the admin.
