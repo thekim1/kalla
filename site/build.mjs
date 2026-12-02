@@ -1,5 +1,5 @@
 // Builds the static website into site/dist: the product page, Getting started and every Markdown page in content.mjs
-// DOCS rendered as documentation. No framework; one dependency (marked). The gateway's site build (thekim1/fors,
+// DOCS and HANDBOOK rendered as documentation. No framework; one dependency (marked). The gateway's site build (thekim1/fors,
 // site/build.mjs), adapted: its pages, brand and links.
 //
 //   node build.mjs                 build for https://<host>/        (SITE_BASE=/kalla-platform/ for GitHub Pages)
@@ -7,7 +7,7 @@
 //
 // The build fails on a link to a documentation page or heading that does not exist.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, extname, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,7 +29,31 @@ const nf = n => n.toLocaleString('sv-SE').replace(/ /g, ' ')
 
 // ---------- Markdown ----------
 
-const docs = C.DOCS.flatMap(g => g.items.map(d => ({ ...d, group: g.group, href: url(d.slug ? `docs/${d.slug}/` : 'docs/') })))
+/** A Markdown file's front matter (handbook/README.md: one `key: value` per line) and the text after it. */
+function splitFrontMatter(md) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(md)
+  if (!m) return { meta: {}, body: md }
+  const meta = Object.fromEntries(m[1].split('\n').map(l => /^([a-z]+): (.*)$/.exec(l)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"(.*)"$/, '$1')]))
+  return { meta, body: md.slice(m[0].length) }
+}
+
+/** The handbook's sidebar groups (content.mjs HANDBOOK), from the files of its folders. */
+function handbookGroups() {
+  return C.HANDBOOK.groups.map(({ folder, group }) => {
+    const dir = join(repo, C.HANDBOOK.dir, folder)
+    const files = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.md')).sort() : []
+    const items = files.map(f => {
+      const source = `${C.HANDBOOK.dir}/${folder}/${f}`
+      const { meta } = splitFrontMatter(readFileSync(join(repo, source), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'))
+      if (!meta.title) errors.push(`${source}: no title in the front matter`)
+      return { slug: `handbook/${folder}/${f.replace(/\.md$/, '')}`, title: meta.title ?? f, source, lead: '' }
+    })
+    return { group, items }
+  }).filter(g => g.items.length)
+}
+
+const groups = [...C.DOCS, ...handbookGroups()]
+const docs = groups.flatMap(g => g.items.map(d => ({ ...d, group: g.group, href: url(d.slug ? `docs/${d.slug}/` : 'docs/') })))
 const bySource = new Map(docs.map(d => [d.source, d]))
 
 /** GitHub's heading anchors, so links written for the repository keep working on the site. */
@@ -98,7 +122,7 @@ function renderMarkdown(source) {
       },
     },
   })
-  const md = readFileSync(join(repo, source), 'utf8').replace(/^﻿/, '')
+  const { body: md } = splitFrontMatter(readFileSync(join(repo, source), 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n'))
   const html = marked.parse(md)
   anchors.set(source, ids)
   return { html, toc }
@@ -287,7 +311,7 @@ function startPage() {
 function docPage(d, rendered) {
   const i = docs.indexOf(d)
   const prev = docs[i - 1], next = docs[i + 1]
-  const links = C.DOCS.map(g => `<div class="side-g"><span class="side-h">${g.group}</span>${g.items.map(x => { const dx = docs.find(y => y.source === x.source); return `<a href="${dx.href}"${dx === d ? ' aria-current="page"' : ''}>${x.title}</a>` }).join('')}</div>`).join('')
+  const links = groups.map(g => `<div class="side-g"><span class="side-h">${g.group}</span>${g.items.map(x => { const dx = docs.find(y => y.source === x.source); return `<a href="${dx.href}"${dx === d ? ' aria-current="page"' : ''}>${x.title}</a>` }).join('')}</div>`).join('')
   // Phones and tablets get the same menu and "On this page" as collapsibles above the page, so they work without JavaScript.
   const menu = `<details class="doc-menu"><summary><span class="k">${d.group}</span><span class="b">${esc(d.title)}</span>${icon('expand_more', 'chev')}<span class="sr"> – all documentation pages</span></summary><nav aria-label="Documentation">${links}</nav></details>`
   const toc = rendered.toc.length > 1 ? `<aside class="toc" aria-label="On this page"><span class="b">On this page</span>${rendered.toc.map(t => `<a href="#${t.id}">${esc(t.label)}</a>`).join('')}</aside>` : ''
@@ -302,7 +326,7 @@ function docPage(d, rendered) {
     ${menu}
     <nav aria-label="Breadcrumb" class="crumbs"><a href="${url('docs/')}">Docs</a><span aria-hidden="true">/</span><span>${d.group}</span></nav>
     <h1>${esc(d.title)}</h1>
-    <p class="doc-lead">${esc(d.lead)}</p>
+    ${d.lead ? `<p class="doc-lead">${esc(d.lead)}</p>` : ''}
     <div class="doc-meta"><span>${icon('description')}${d.source}</span><a href="${C.GH}/edit/main/${d.source}">${icon('edit')}Edit on GitHub</a></div>
     ${tocInline}
     <div class="md">${rendered.html}</div>

@@ -36,6 +36,32 @@ public sealed record AdminAssistantDone(
     Guid ConversationId, Guid TurnId, string Outcome, string Model, string Residency, string Ceiling, long InputTokens, long OutputTokens, decimal? CostUsd,
     bool CostEstimated) : AdminAssistantEvent("done");
 
+/// <summary>
+/// <c>confirmation_required</c> (admin design §18.11): a proposal card. <see cref="Title"/>, the changes' labels and
+/// <see cref="Warnings"/> are fixed English texts the server chooses per tool and field (<see cref="AdminAssistantToolTexts"/>);
+/// <see cref="Target"/>'s name and the changes' before and after are stored values, shown as text. Model output never appears on
+/// it. <see cref="Target"/>'s route counts as a route the conversation was given, for the panel's link guard (§18.9).
+/// </summary>
+public sealed record AdminAssistantConfirmation(
+    Guid ActionId, string Tool, string Title, AdminAssistantCardTarget Target, IReadOnlyList<AdminAssistantCardChange> Changes, IReadOnlyList<string> Warnings,
+    DateTimeOffset ExpiresAt) : AdminAssistantEvent("confirmation_required")
+{
+    /// <summary>The card of <paramref name="tool"/>'s <paramref name="preview"/> for action <paramref name="actionId"/>, all texts the server's.</summary>
+    public static AdminAssistantConfirmation Of(Guid actionId, string tool, AdminToolPreview preview, DateTimeOffset expiresAt)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        return new(actionId, tool, AdminAssistantToolTexts.Title(tool), new AdminAssistantCardTarget(preview.Target.Name, preview.Target.Route),
+            [.. preview.Changes.Select(c => new AdminAssistantCardChange(AdminAssistantToolTexts.Label(tool, c.Field), c.Before, c.After))],
+            [.. preview.Warnings.Select(AdminAssistantToolTexts.Warning).Distinct(StringComparer.Ordinal)], expiresAt);
+    }
+}
+
+/// <summary>A card's target: the object's stored name and its admin UI path.</summary>
+public sealed record AdminAssistantCardTarget(string Name, string Route);
+
+/// <summary>One row of a card: a fixed label, and the stored values before and after.</summary>
+public sealed record AdminAssistantCardChange(string Label, string? Before, string? After);
+
 /// <summary><c>error</c>: the turn ended without an answer; <see cref="Code"/> one of <see cref="AdminAssistantStreamCodes"/>, an English message.</summary>
 public sealed record AdminAssistantError(string Code, string Message) : AdminAssistantEvent("error")
 {
@@ -55,7 +81,10 @@ public static class AdminAssistantOutcomes
     /// <summary>A limit was reached and the final step (<c>tool_choice: none</c>) answered with what it had (§18.5).</summary>
     public const string Limited = "limited";
 
-    public static IReadOnlyList<string> All { get; } = [Answered, Limited];
+    /// <summary>A write call stored a proposal (<c>confirmation_required</c>) and the final step said what it proposed (§18.11).</summary>
+    public const string Proposed = "proposed";
+
+    public static IReadOnlyList<string> All { get; } = [Answered, Limited, Proposed];
 }
 
 /// <summary>An <c>error</c> event's code and its English message.</summary>
@@ -112,6 +141,13 @@ public sealed class AdminAssistantSse(HttpResponse response)
     public static string Format(AdminAssistantEvent item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return "event: " + item.Name + "\ndata: " + JsonSerializer.Serialize(item, item.GetType(), Json) + "\n\n";
+        return "event: " + item.Name + "\ndata: " + Payload(item) + "\n\n";
+    }
+
+    /// <summary>An event's payload as the stream writes it (a card is stored this way, as it was shown).</summary>
+    public static string Payload(AdminAssistantEvent item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return JsonSerializer.Serialize(item, item.GetType(), Json);
     }
 }

@@ -578,7 +578,7 @@ to build now and ship off. Order: B-113, then B-114 and B-115 side by side, then
 runs in the loop, no model output appears on a card, and nothing of a message, an argument or a result goes into a
 log, a trace, a metric or browser storage. Show the card in a real browser before the pull request.
 
-### [ ] B-113 The confirmation protocol (admin §18.11, §18.14)
+### [x] B-113 The confirmation protocol (admin §18.11, §18.14) (main session, #1249)
 - **Do:** the tier on `[AdminTool]`; `Settings.AdminAssistant.Writes` (`off` by default) with its V-rule, in
   `capabilities` and on `GET/PUT /api/settings/admin-assistant`; the loop's write branch (the preview, the pending
   action, `confirmation_required`, the fixed result and the final step with `tool_choice: none`, outcome `proposed`;
@@ -637,8 +637,9 @@ Stream a writes the handbook (A-60 to A-62; admin §19.2). These three make it s
 or a result goes into a log, a trace, a metric or a table.
 
 ### [ ] B-116 The built-in knowledge base and the bundle sync (admin §19.1)
-- **Do:** the handbook's `Collections` row (fixed id, `Kind = handbook`, `public`, no department's scope: settle how
-  against the scope queries and say it in the pull request for data-model §2.1) and its system-managed `upload`
+- **Do:** the handbook's `Collections` row (fixed id, `Kind = handbook`, `public`, `DepartmentId` null = platform-owned
+  (user, 2026-12-02; data-model §2.1): the column becomes nullable, every read the compiler points at is settled, and
+  a create or an edit without a department is still refused) and its system-managed `upload`
   source; the sync in `kalla-admin` on start (manifest diff, an upload batch for changed files, removal of files no
   longer listed); front matter to topics and chunk metadata (`kind`, `policy`, `route`); read-only in the API and
   the UI (no edit, pause, delete, share, publish or link); `Settings.AdminAssistant.Handbook`.
