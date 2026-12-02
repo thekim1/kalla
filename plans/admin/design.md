@@ -3439,6 +3439,16 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   without a page file fails CI (§19.2).
 - Built to §5.12 and §10.1; all text in `labels.ts` and `messages.ts`. The website publishes the same files.
 
+- **As built (B-118).** A page's address is its bundle path without `.md` (`/help/pages/assistants#…`,
+  `/help/operations/runbook`): a flat name cannot hold `reference/` and `operations/` files of the same name. The
+  bundle is served by two `Read` routes (`GET /api/handbook`, `GET /api/handbook/files/{path}`) that serve only files
+  the manifest lists, through the one reader the sync uses. **Help's search is `POST /api/handbook/search`**, so a
+  query reaches no address, request log, trace tag, proxy log or browser history; it counts nothing (the counts are
+  `search_handbook`'s), and the page keeps no query in its address or storage. The box shows while the search is
+  available (the setting on and live content) and searches on submit. **The way to the contents** (user, 2026-12-02):
+  *Help* in the user menu (on phones the same sheet) and in the Ctrl K search, with each handbook page by its title;
+  each page's ⋯ menu opens that page's handbook page. The table of contents lists `##` sections and folds on phones.
+
 ### 19.5 Tests
 
 - **The sync:** a first start ingests every file of the manifest; a second start with the same manifest enqueues

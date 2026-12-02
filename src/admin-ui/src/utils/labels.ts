@@ -383,6 +383,7 @@ export const PAGE = {
   forbidden: { title: 'No access' },
   notFound: { title: 'Page not found' },
   setup: { title: 'Set up sign-in' },
+  help: { title: 'Help', description: 'The handbook: what each page is for, what is on it and what to do when something looks wrong' },
 } as const
 
 export const FORBIDDEN = {
@@ -2761,8 +2762,39 @@ export const FILTERS = {
 /** The ⋯ menu of a header or a row (admin design §5.12 rule 1); its name says whose actions they are. */
 export const MENU = {
   more: (name: string) => `More actions for ${name}`,
+  /** Every page header's ⋯ menu (admin design §19.4): the route's handbook page. */
+  help: 'Help',
   editNameAndContact: 'Edit name and contact',
   delete: 'Delete…',
+} as const
+
+/** Help, the handbook in the admin UI (admin design §19.4). */
+export const HELP = {
+  /** The table of contents of a page: its sections. */
+  onThisPage: 'On this page',
+  /** Below 1,024 px the table of contents is folded behind these. */
+  showSections: (count: number) => `Show ${count} sections`,
+  hideSections: 'Hide',
+  groups: {
+    pages: 'Pages of the admin',
+    tasks: 'Tasks',
+    concepts: 'Concepts',
+    troubleshooting: 'Troubleshooting',
+    reference: 'Reference',
+    operations: 'Running the platform',
+  },
+  version: (version: string) => `Handbook version ${version}`,
+  allPages: 'All help pages',
+  /** The search box (shown while the handbook's search is available). */
+  searchLabel: 'Search the handbook',
+  search: 'Search',
+  searching: 'Searching the handbook',
+  results: 'Search results',
+  found: (count: number) => `${count} ${count === 1 ? 'section' : 'sections'} found`,
+  /** The Ctrl K search's group for Help and the handbook's pages. */
+  paletteGroup: 'Help',
+  paletteKeywords: ['handbook', 'documentation', 'manual', 'guide'],
+  loadingPage: 'Loading the page',
 } as const
 
 /** The edit drawers of a knowledge base and an assistant: their own fields, the level included (#446). */

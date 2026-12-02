@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Kalla.Domain;
@@ -22,23 +23,46 @@ public sealed record HandbookManifest(string Version, IReadOnlyList<HandbookMani
 public sealed record HandbookManifestFile(string Path, string? Source, string Sha256);
 
 /// <summary>
-/// The handbook bundle as the sync reads it (admin design §19.1): <c>Handbook:Path</c> (deployment knob; default <c>handbook/</c> beside the
-/// binaries, where the publish puts it), holding <c>manifest.json</c> and the files it lists. Help serves its pages from the same folder
-/// and key.
+/// The handbook bundle (admin design §19.1, §19.4), the one reader of it that the sync and Help (<see cref="HandbookBundle"/>) share:
+/// <c>Handbook:Path</c> (deployment knob; default <c>handbook/</c> beside the binaries, where the publish puts it), holding
+/// <c>manifest.json</c> and the files it lists. A listed path is used only when it stays inside the folder (<see cref="Contained"/>,
+/// <see cref="Resolve"/>).
 /// </summary>
-public static class HandbookSyncBundle
+public static partial class HandbookSyncBundle
 {
     public const string PathKey = "Handbook:Path";
     public const string ManifestName = "manifest.json";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>The bundle's folder: <c>Handbook:Path</c>, else <c>handbook</c> beside the binaries.</summary>
+    /// <summary>The bundle's folder, as a full path: <c>Handbook:Path</c>, else <c>handbook</c> beside the binaries.</summary>
     public static string Root(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return configuration[PathKey] is { Length: > 0 } path ? path : System.IO.Path.Combine(AppContext.BaseDirectory, "handbook");
+        return System.IO.Path.GetFullPath(configuration[PathKey] is { Length: > 0 } path ? path : System.IO.Path.Combine(AppContext.BaseDirectory, "handbook"));
     }
+
+    /// <summary>
+    /// A manifest path that stays inside the bundle whatever the folder: relative, of plain segments (letters, digits, <c>.</c>,
+    /// <c>_</c>, <c>-</c>; none empty, <c>.</c> or <c>..</c>), <c>/</c> between them and no backslash.
+    /// </summary>
+    public static bool Contained(string path) =>
+        SafePath().IsMatch(path) && path.Split('/').All(s => s is not ("." or ".."));
+
+    /// <summary>The full path of a contained manifest path in the bundle at <paramref name="root"/>; null for any other path.</summary>
+    public static string? Resolve(string root, string path)
+    {
+        if (!Contained(path))
+        {
+            return null;
+        }
+
+        var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, path));
+        return full.StartsWith(System.IO.Path.TrimEndingDirectorySeparator(root) + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal) ? full : null;
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")]
+    private static partial Regex SafePath();
 
     /// <summary>The manifest of the bundle at <paramref name="root"/>; null when there is no folder or no manifest.</summary>
     public static async Task<HandbookManifest?> ReadManifestAsync(string root, CancellationToken ct)
@@ -55,12 +79,12 @@ public static class HandbookSyncBundle
     }
 
     /// <summary>
-    /// A bundle path the knowledge base takes: a Markdown file of at most 10 segments, none of them empty, <c>.</c> or <c>..</c> (the upload
-    /// name rules, admin design §4.5). The bundle's images are Help's, not search content.
+    /// A bundle path the knowledge base takes: a contained Markdown file of at most 10 segments (the upload name rules, admin design §4.5).
+    /// The bundle's images are Help's, not search content.
     /// </summary>
     public static bool Ingested(string path) =>
-        path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && path.Length <= UploadEndpoints.MaxFileNameLength && !path.Contains('\\', StringComparison.Ordinal)
-        && path.Split('/') is { Length: <= UploadEndpoints.MaxPathSegments } segments && segments.All(s => s.Length > 0 && s is not "." and not "..");
+        path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && path.Length <= UploadEndpoints.MaxFileNameLength && Contained(path)
+        && path.Split('/').Length <= UploadEndpoints.MaxPathSegments;
 }
 
 /// <summary>What one sync did (<see cref="HandbookSync.SyncAsync"/>).</summary>

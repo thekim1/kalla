@@ -6,7 +6,7 @@ import AuditView from './AuditView.vue'
 // The filters as read from the address (admin design §5.12 *Filters*; #1063): a route the tests set.
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 const replace = vi.hoisted(() => vi.fn())
-vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn(), replace }) }))
+vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRoute: () => route, useRouter: () => ({ push: vi.fn(), replace }) }))
 
 afterEach(() => {
   vi.restoreAllMocks()

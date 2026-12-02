@@ -9,7 +9,7 @@ import MapView from './MapView.vue'
 // `?department=` and `?show=` through a route the tests set; filter changes go to router.replace.
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 const replace = vi.hoisted(() => vi.fn())
-vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn(), replace }) }))
+vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRoute: () => route, useRouter: () => ({ push: vi.fn(), replace }) }))
 
 const own: MapRow = {
   collection: {

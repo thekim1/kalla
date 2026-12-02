@@ -959,6 +959,35 @@ export interface TemplateDetail {
   paramsSchema: { properties?: Record<string, Record<string, unknown>> }
 }
 
+/** A file of the handbook's bundle (admin design §19.4): its path there, its path in the repository, a page's title. */
+export interface HandbookFile {
+  path: string
+  source: string
+  title: string | null
+}
+
+/** `GET /api/handbook`: whether this deployment has the handbook, its version and its files, and whether Help can search it. */
+export interface HandbookIndex {
+  available: boolean
+  version: string | null
+  files: HandbookFile[]
+  search: boolean
+}
+
+/** One section Help's search found: its page's title, its heading, its Help address (`/help/<path>#<section>`), its text. */
+export interface HelpSearchHit {
+  title: string
+  section: string
+  route: string
+  text: string
+}
+
+/** `POST /api/handbook/search`: `found` false when nothing in the handbook answers it well (the closest sections may still come). */
+export interface HelpSearchResult {
+  found: boolean
+  hits: HelpSearchHit[]
+}
+
 export type PreviewStage = 'fetch' | 'scan' | 'detect' | 'parse' | 'clean' | 'chunk' | 'personal-data' | 'embed' | 'index'
 
 /** contracts/jobs/v1/preview.stage-preview.result.schema.json */

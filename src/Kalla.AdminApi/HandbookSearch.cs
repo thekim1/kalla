@@ -178,7 +178,7 @@ public static class HandbookPages
     public static IReadOnlyList<(string Path, string Name)> RouteNames { get; } =
     [
         ("/", "overview"), ("/map", "map"), ("/collections", "collections"), ("/collections/*", "collection"), ("/assistants", "assistants"),
-        ("/assistants/*", "assistant"), ("/sources/*", "source"), ("/publications/*", "publication"), ("/runs/*", "run"), ("/feedback", "feedback"),
+        ("/assistants/*", "assistant"), ("/skills", "skills"), ("/skills/*", "skill"), ("/sources/*", "source"), ("/publications/*", "publication"), ("/runs/*", "run"), ("/feedback", "feedback"),
         ("/costs", "costs"), ("/audit", "audit"), ("/organisation", "organisation"), ("/plattform/clients", "platform-clients"),
         ("/plattform/gateway-models", "platform-models"), ("/plattform/settings", "platform-settings"), ("/plattform/settings/*", "platform-settings"),
     ];

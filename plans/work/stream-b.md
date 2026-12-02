@@ -664,7 +664,7 @@ or a result goes into a log, a trace, a metric or a table.
 - **Waits on:** B-116, A-61 (text worth finding). **Not released switched on before A-62.**
 - **Read:** admin §18.3 to §18.5, §18.9, §19.3, §19.5; tools §17.
 
-### [ ] B-118 Help in the admin UI (admin §19.4)
+### [x] B-118 Help in the admin UI (admin §19.4)
 - **Do:** `/help` and `/help/:page` from the bundle (the panel's Markdown subset with headings, code blocks and the
   bundle's images), a table of contents, the search box, the version in the footer; the *Help* link in every page
   header's ⋯ menu by route name; labels and messages.

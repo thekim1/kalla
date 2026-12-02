@@ -754,6 +754,7 @@ RESOURCES = f"{ADMIN_UI}/platform/resources.ts"
 # A redirect has no route name of its own, so it is not a route here.
 ROUTES_WITHOUT_PAGE = {
     "forbidden": "the no-access page that an address the role may not open leads to; it says what happened itself",
+    "help": "Help shows the handbook itself, its contents and each of its files",
     "not-found": "the page an unknown address shows",
     "setup": "the sign-in setup wizard, opened before anyone can sign in and outside the menu; the operations pages "
              "describe setting up sign-in",

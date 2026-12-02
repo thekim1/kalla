@@ -17,7 +17,6 @@ import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
-import MenuButton from '@/components/ui/MenuButton.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -245,7 +244,7 @@ async function reloadPii(): Promise<void> {
   <AsyncState :loading="source.loading.value && !source.data.value" :error="source.error.value" @retry="load">
     <template v-if="source.data.value">
       <PageBreadcrumb :items="crumbs" />
-      <PageHeader :title="source.data.value.name">
+      <PageHeader :title="source.data.value.name" :menu="canDelete ? [{ key: 'delete', label: MENU.delete, icon: 'delete', danger: true }] : []" @select="openDelete">
         <UiBadge :label="SOURCE_TYPE_LABEL[source.data.value.type]" />
         <UiBadge :label="LEVEL_LABEL[source.data.value.classification]" />
         <UiBadge v-if="paused" tone="warn" :label="SOURCE_PAGE.pausedBadge" data-test="paused" />
@@ -263,10 +262,6 @@ async function reloadPii(): Promise<void> {
         </template>
         <ContinueRunButton v-if="continuable && !activeRun && !paused && !builtIn" :run-id="continuable" can-continue @started="loadRuns()" />
         <CancelRunButton v-if="activeRun && !builtIn" :run-id="activeRun.id" :state="activeRun.state" @cancelled="loadRuns()" />
-        <MenuButton
-          v-if="canDelete" :label="MENU.more(source.data.value.name)" :items="[{ key: 'delete', label: MENU.delete, icon: 'delete', danger: true }]"
-          @select="openDelete"
-        />
       </PageHeader>
       <p v-if="builtIn" class="mb-4 text-fg-2" data-test="built-in-note">{{ SOURCE.builtInNote }}</p>
       <p v-if="paused" role="status" class="mb-4 rounded-card bg-warn-soft p-4 text-warn" data-test="paused-banner">{{ SOURCE_PAGE.paused }}</p>
