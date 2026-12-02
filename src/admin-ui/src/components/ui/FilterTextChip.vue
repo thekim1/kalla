@@ -22,18 +22,18 @@ function remove(): void {
 
 <template>
   <span
-    class="inline-flex h-ctl items-center rounded-full text-small max-md:h-11"
+    class="inline-flex h-ctl items-center rounded-full text-small max-md:h-11 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-(--focus) has-[input:focus-visible]:outline-solid"
     :class="set ? 'bg-accent-soft text-accent-ink shadow-inset-selected' : 'bg-surface text-fg shadow-inset-input'"
     :data-test="`chip-${label}`"
   >
     <label :for="id" class="cursor-pointer pl-3 font-medium">{{ label }}:</label>
     <input
       :id="id" ref="input" :value="modelValue" type="text" :name="id" :placeholder="any" :title="hint" autocomplete="off" v-bind="NO_PASSWORD_MANAGER"
-      class="h-full w-36 rounded-full bg-transparent px-1 text-small" :class="set ? '' : 'mr-2'" data-test="chip-input"
+      class="h-full w-36 rounded-full bg-transparent px-1 text-small focus-visible:outline-none" :class="set ? '' : 'mr-2'" data-test="chip-input"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
     <button
-      v-if="set" type="button" class="mr-1 grid size-7 place-items-center rounded-full hover:bg-hover max-md:size-11"
+      v-if="set" type="button" class="mr-1 grid size-7 place-items-center rounded-full hover:bg-hover focus-visible:-outline-offset-2 max-md:size-11"
       :aria-label="FILTERS.remove(label)" data-test="chip-remove" @click="remove"
     >
       <span aria-hidden="true">×</span>

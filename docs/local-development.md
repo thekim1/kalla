@@ -94,6 +94,14 @@ and passes `KeyProvider__Directory` to the worker, the api and the admin (#165);
 configuration wins. Keep the file as long as the development blobs: without it their `internal` blobs cannot be read.
 An earlier manual key in the same place is used as it is.
 
+**The handbook.** A Debug build of the AppHost writes the handbook's bundle to `src/Kalla.AppHost/obj/handbook` with
+`python3 -I scripts/handbook/generate.py --bundle … --version 0.0.0-local`, as the release does for the admin image, and
+the AppHost passes that folder to the admin API as `Handbook__Path`. On start the admin API creates the built-in
+*Källa handbook* knowledge base (platform admins see it under *Knowledge bases*, read-only) once an embedding profile
+exists, and ingests the bundle's Markdown files through the worker; a later start ingests only the files that changed.
+Without `python3` nothing is written: the admin API logs that it found no bundle, and the stack runs without the
+handbook. Another bundle: set `Handbook:Path` in the admin API's user secrets (`kalla-adminapi`).
+
 **Trying the setup wizard.** With `Setup:Try=true` the admin API prints the setup code in its console log: the
 dashboard's `adminapi` resource, or `aspire logs adminapi` when the stack runs under `aspire start`; the wizard is the admin UI's `/setup`. A database whose setup is already done (any earlier run signed in with the AppHost's
 values) stays closed: also set `Setup:Reopen` to a new value, which the AppHost passes on. In the wizard the values to

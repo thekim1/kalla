@@ -81,6 +81,12 @@ public sealed class HostedEndpointGuard(IOptions<ToolsOptions> options, IToolDns
                 socket.Dispose();
                 last = e;
             }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The 3 s connect bound passed: that address did not accept the connection either.
+                socket.Dispose();
+                last = new SocketException((int)SocketError.TimedOut);
+            }
             catch
             {
                 socket.Dispose();

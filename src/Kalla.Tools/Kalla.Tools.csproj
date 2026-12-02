@@ -8,6 +8,10 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" />
+    <!-- The arguments validator (tools design §4.7 step 2; postponed V1): the platform's JSON Schema 2020-12 validator. -->
+    <PackageReference Include="LateApexEarlySpeed.Json.Schema" />
+    <!-- The rate limits in Redis when ConnectionStrings:redis is set (tools design §4.9; data-model §11). -->
+    <PackageReference Include="Aspire.StackExchange.Redis" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Kalla.Domain\Kalla.Domain.csproj" />

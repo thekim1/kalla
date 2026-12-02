@@ -38,6 +38,8 @@ public sealed class AdminDatabaseFixture : RagDatabase, IAsyncLifetime
         web.UseSetting("Oidc:Authority", "https://idp.invalid/realms/fors");
         web.UseSetting("Oidc:ClientSecret", "test-secret");
         web.UseSetting("Gateway:ListModelsTimeout", ListModelsTimeout);
+        // No handbook bundle (admin design §19.1): the sync finds none and makes no knowledge base; HandbookTests gives its host one.
+        web.UseSetting("Handbook:Path", Path.Combine(Path.GetTempPath(), "kalla-tests-no-handbook"));
         // The shared database's mirror is seeded by the tests: the gateway syncs, which start with any host that has a
         // gateway key, stay off here (OrganisationSyncTests and GatewayModelSyncTests run them on databases of their own).
         web.ConfigureTestServices(services => services.RemoveGatewaySyncs());

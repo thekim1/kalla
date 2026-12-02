@@ -18,16 +18,33 @@ public sealed record MetadataInput(string MediaType)
     public DateTimeOffset? ReliableLastmod { get; init; }
 
     public DateTimeOffset? HttpLastModified { get; init; }
+
+    /// <summary>
+    /// A handbook file's Help address, <c>/help/&lt;bundle path without .md&gt;</c> (admin design §19.3, §19.4); null for every other
+    /// document.
+    /// </summary>
+    public string? HelpPage { get; init; }
+
+    /// <summary>A handbook file's front matter (admin design §19.2); null for every other document.</summary>
+    public Text.FrontMatter? FrontMatter { get; init; }
 }
 
-/// <summary>The metadata every chunk of the set carries.</summary>
-public sealed record DocumentMetadata(IReadOnlyList<string> Tags, string DocumentType, DateOnly? SourceModifiedAt);
+/// <summary>
+/// The metadata every chunk of the set carries; <see cref="Page"/> is a handbook file's chunk metadata, whose route each chunk completes
+/// with its heading's anchor.
+/// </summary>
+public sealed record DocumentMetadata(IReadOnlyList<string> Tags, string DocumentType, DateOnly? SourceModifiedAt)
+{
+    public ChunkMetadata? Page { get; init; }
+}
 
 /// <summary>
 /// <c>Metadata</c> (processing design §7, part of <c>chunk</c>): every path rule that matches (<see cref="PathRules"/>,
 /// shared with the admin's Topics tab) adds its tags, the first match sets <c>documentType</c> and <c>date</c>; tags are
 /// lower case, NFC, <c>[\p{L}\p{N}-]{1,50}</c>, at most 20. The date is the first of: the visible date, a path-rule date,
-/// a reliable sitemap <c>lastmod</c>, the document's own date, HTTP <c>Last-Modified</c>.
+/// a reliable sitemap <c>lastmod</c>, the document's own date, HTTP <c>Last-Modified</c>. A handbook file (admin design §19.2) adds its
+/// front matter's <c>topics</c> to the tags and carries <c>kind</c>, <c>policy</c> and its admin <c>route</c> as chunk metadata (a file of
+/// <c>operations/</c> has no front matter: its kind is <c>operations</c>).
 /// </summary>
 public static class Metadata
 {
@@ -55,12 +72,30 @@ public static class Metadata
             }
         }
 
+        foreach (var topic in input.HelpPage is null ? [] : input.FrontMatter?.Topics ?? [])
+        {
+            if (Domain.Entities.TopicTags.IsValid(topic) && !tags.Contains(topic, StringComparer.Ordinal) && tags.Count < PathRules.MaxTags)
+            {
+                tags.Add(topic);
+            }
+        }
+
         var when = input.VisibleDate ?? first?.Date
             ?? (input.ReliableLastmod is { } lastmod ? DateOnly.FromDateTime(lastmod.UtcDateTime) : (DateOnly?)null)
             ?? input.DocumentDate
             ?? (input.HttpLastModified is { } modified ? DateOnly.FromDateTime(modified.UtcDateTime) : (DateOnly?)null);
-        return new DocumentMetadata(tags, first?.DocumentType ?? DefaultDocumentType(input.MediaType), when);
+        return new DocumentMetadata(tags, first?.DocumentType ?? DefaultDocumentType(input.MediaType), when) { Page = Page(input) };
     }
+
+    /// <summary>The bundle folder of the operations pages, which have no front matter (<c>handbook/README.md</c>).</summary>
+    private const string OperationsPrefix = "/help/operations/";
+
+    private static ChunkMetadata? Page(MetadataInput input) => input.HelpPage is not { } page ? null : new ChunkMetadata(page)
+    {
+        Kind = input.FrontMatter?.Kind ?? (page.StartsWith(OperationsPrefix, StringComparison.Ordinal) ? "operations" : null),
+        Policy = input.FrontMatter?.Policy,
+        AdminRoute = input.FrontMatter?.Route,
+    };
 
     /// <summary>The default <c>DocumentType</c> from the media type (processing design §6.5).</summary>
     public static string DefaultDocumentType(string mediaType) => mediaType switch

@@ -29,6 +29,7 @@ public static class CollectionSharing
                 {
                     var collection = await CollectionEndpoints.LoadAsync(admin, id, attempt);
                     admin.ExpectVersion(collection, request.Version);
+                    var owner = CollectionEndpoints.DepartmentOf(collection);
                     var shares = await admin.Db.CollectionShares.Where(s => s.CollectionId == id).ToListAsync(attempt);
                     var requested = request.DepartmentIds.Distinct().ToList();
                     if (request.SharedWith != CollectionSharingLevels.Selected && requested.Count > 0)
@@ -39,7 +40,7 @@ public static class CollectionSharing
                     if (request.SharedWith == CollectionSharingLevels.Selected)
                     {
                         // Active departments other than the owner, at least one.
-                        var active = await admin.Db.Departments.AsNoTracking().Where(d => requested.Contains(d.Id) && d.IsActive && d.Id != collection.DepartmentId)
+                        var active = await admin.Db.Departments.AsNoTracking().Where(d => requested.Contains(d.Id) && d.IsActive && d.Id != owner)
                             .CountAsync(attempt);
                         if (requested.Count == 0 || active != requested.Count)
                         {
@@ -48,8 +49,8 @@ public static class CollectionSharing
                     }
 
                     // V35: a department that loses access must have no published assistant that links the collection.
-                    var before = await ReachAsync(admin.Db, collection.DepartmentId, collection.SharedWith, shares.Select(s => s.DepartmentId), attempt);
-                    var after = await ReachAsync(admin.Db, collection.DepartmentId, request.SharedWith, requested, attempt);
+                    var before = await ReachAsync(admin.Db, owner, collection.SharedWith, shares.Select(s => s.DepartmentId), attempt);
+                    var after = await ReachAsync(admin.Db, owner, request.SharedWith, requested, attempt);
                     var losing = before.Except(after).ToList();
                     if (losing.Count > 0)
                     {
@@ -131,22 +132,26 @@ public static class CollectionSharing
 
     /// <summary>
     /// Collections of other departments shared with one of <paramref name="departments"/>: <c>municipality</c> (when one of
-    /// them is active) or <c>selected</c> with a share row for one of them. Not deleted.
+    /// them is active) or <c>selected</c> with a share row for one of them. Not deleted. A platform-owned collection (the handbook) is no
+    /// department's and never shared (admin design §19.1).
     /// </summary>
     public static IQueryable<Collection> SharedWith(RagDbContext db, IQueryable<Guid> departments)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return db.Collections.Where(c => c.DeletedAt == null && !departments.Contains(c.DepartmentId) &&
+        return db.Collections.Where(c => c.DeletedAt == null && c.DepartmentId != null && !departments.Contains(c.DepartmentId.Value) &&
             ((c.SharedWith == CollectionSharingLevels.Municipality && db.Departments.Any(d => d.IsActive && departments.Contains(d.Id))) ||
              (c.SharedWith == CollectionSharingLevels.Selected && db.CollectionShares.Any(s => s.CollectionId == c.Id && departments.Contains(s.DepartmentId)))));
     }
 
-    /// <summary>The caller's own collections and those shared with one of the caller's departments.</summary>
+    /// <summary>
+    /// The caller's own collections (for a platform admin with the built-in handbook, <see cref="CollectionEndpoints.Readable"/>) and those
+    /// shared with one of the caller's departments: what the caller may read.
+    /// </summary>
     public static IQueryable<Collection> Visible(AdminContext admin)
     {
         ArgumentNullException.ThrowIfNull(admin);
         var departments = admin.Departments().Select(d => d.Id);
-        return CollectionEndpoints.Scoped(admin).Union(SharedWith(admin.Db, departments));
+        return CollectionEndpoints.Readable(admin).Union(SharedWith(admin.Db, departments));
     }
 
     /// <summary>The departments other than the owner that may link a collection at <paramref name="level"/>.</summary>

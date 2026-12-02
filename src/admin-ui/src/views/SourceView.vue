@@ -52,7 +52,9 @@ const editing = ref(false)
 const router = useRouter()
 // Delete (Decisions "Deleting knowledge bases, sources and assistants"; admin §5.5): Manage, at any time, the name typed;
 // the dialog says how many documents leave the search (the collection's source list carries the count).
-const canDelete = computed(() => auth.can('manage'))
+/** The built-in handbook's source (admin design §19.1): read-only for everyone, every change absent. */
+const builtIn = computed(() => source.data.value?.builtIn === true)
+const canDelete = computed(() => auth.can('manage') && !builtIn.value)
 const deleting = ref(false)
 const documentCount = ref<number | null>(null)
 async function openDelete(): Promise<void> {
@@ -96,8 +98,8 @@ const piiColumns: Column[] = [
   { key: 'actions', label: PII_ACTIONS.clear, hideLabel: true, align: 'right' },
 ]
 // B-63: a flagged document's highlights and Clear are Manage's (V26; the API checks the source's department).
-const canManage = computed(() => auth.can('manage'))
-const canEdit = computed(() => auth.can('edit'))
+const canManage = computed(() => auth.can('manage') && !builtIn.value)
+const canEdit = computed(() => auth.can('edit') && !builtIn.value)
 // The run Cancel run stops (#488 part 3): the newest one still running or waiting for the deletion decision.
 const activeRun = computed(() => runs.items.value.find((r) => r.state === 'running' || r.state === 'awaiting-deletion-confirmation'))
 const activeProgress = computed(() => runProgressText(activeRun.value))
@@ -259,13 +261,14 @@ async function reloadPii(): Promise<void> {
           <UiButton v-else variant="primary" icon="upload_file" data-test="upload-files" @click="filesPanel?.upload()">{{ SOURCE_PAGE.uploadFiles }}</UiButton>
           <UiButton v-if="pausable" :loading="pausing" data-test="pause" @click="togglePause">{{ SOURCE_PAGE.pause }}</UiButton>
         </template>
-        <ContinueRunButton v-if="continuable && !activeRun && !paused" :run-id="continuable" can-continue @started="loadRuns()" />
-        <CancelRunButton v-if="activeRun" :run-id="activeRun.id" :state="activeRun.state" @cancelled="loadRuns()" />
+        <ContinueRunButton v-if="continuable && !activeRun && !paused && !builtIn" :run-id="continuable" can-continue @started="loadRuns()" />
+        <CancelRunButton v-if="activeRun && !builtIn" :run-id="activeRun.id" :state="activeRun.state" @cancelled="loadRuns()" />
         <MenuButton
           v-if="canDelete" :label="MENU.more(source.data.value.name)" :items="[{ key: 'delete', label: MENU.delete, icon: 'delete', danger: true }]"
           @select="openDelete"
         />
       </PageHeader>
+      <p v-if="builtIn" class="mb-4 text-fg-2" data-test="built-in-note">{{ SOURCE.builtInNote }}</p>
       <p v-if="paused" role="status" class="mb-4 rounded-card bg-warn-soft p-4 text-warn" data-test="paused-banner">{{ SOURCE_PAGE.paused }}</p>
       <InlineError v-if="syncError" :message="problemMessage(syncError)" class="mb-4" />
       <p v-if="activeProgress && activeRun" class="mb-4 tabular" aria-live="polite" data-test="run-progress">

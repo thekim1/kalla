@@ -11,7 +11,7 @@ using Kalla.Worker.Jobs;
 namespace Kalla.Worker.Engine;
 
 /// <summary>A source as the scheduler sees it.</summary>
-internal sealed record ScheduledSource(Guid SourceId, string Type, string Classification, Guid DepartmentId, string? Schedule, DateTimeOffset CreatedAt,
+internal sealed record ScheduledSource(Guid SourceId, string Type, string Classification, Guid? DepartmentId, string? Schedule, DateTimeOffset CreatedAt,
     DateTimeOffset? LastScheduledFor, bool Running);
 
 /// <summary>
@@ -80,7 +80,7 @@ internal sealed partial class SyncScheduler(
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                sources.Add(new ScheduledSource(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3), Db.String(reader, 4),
+                sources.Add(new ScheduledSource(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), Db.Nullable<Guid>(reader, 3), Db.String(reader, 4),
                     reader.GetFieldValue<DateTimeOffset>(5), Db.Nullable<DateTimeOffset>(reader, 6), reader.GetBoolean(7)));
             }
         }

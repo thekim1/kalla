@@ -25,11 +25,11 @@ namespace Kalla.IntegrationTests;
 public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
 {
     /// <summary>
-    /// The migration before <c>RemoveWorkerConcurrency</c>, which stops the admin (0.6.0). The last migration after it that
-    /// stops a role is <c>DropMessageParentId</c> (the api and the admin), so that is the fence of both.
+    /// The migration before <c>HandbookKnowledgeBase</c>, which stops the api, the admin and the worker (B-116), and is the last
+    /// migration that stops a role: the fence of all three.
     /// </summary>
-    private const string BeforeFence = "20261114021122_ClientManagedByDeployment";
-    private const string Fence = "20261116231057_DropMessageParentId";
+    private const string BeforeFence = "20261201223410_PendingAdminActions";
+    private const string Fence = "20261202105136_HandbookKnowledgeBase";
     private const string ReadSettings = """SELECT count(*) FROM config."Settings" """;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -61,7 +61,8 @@ public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
         await using var database = await DatabaseBeforeFenceAsync();
         await using (var db = TestPostgres.Context(database.Connection(Migrator)))
         {
-            (await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct)).ShouldBe([new ServiceFence(Admin, Fence), new ServiceFence(Api, Fence)]);
+            (await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct))
+                .ShouldBe([new ServiceFence(Admin, Fence), new ServiceFence(Api, Fence), new ServiceFence(Worker, Fence)]);
         }
 
         var build = CurrentBuild(database);
@@ -70,7 +71,7 @@ public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
         denied.MessageText.ShouldBe("permission denied for schema config");
         await Sql.ShouldBeDeniedAsync(database.Connection(Admin), """SELECT count(*) FROM content."Jobs" """);
         await Sql.ShouldBeDeniedAsync(database.Connection(Api), ReadSettings);
-        await Sql.ExecuteAsync(database.Connection(Worker), ReadSettings);
+        await Sql.ShouldBeDeniedAsync(database.Connection(Worker), ReadSettings);
         // What admission gives back: the schemas app-roles.sql granted the admin.
         (await Sql.ListAsync(database.Connection(Migrator), "SELECT unnest(schemas) FROM public.kalla_service_fences WHERE role = 'kalla_admin'"))
             .ShouldBe(["audit", "chat", "config", "content"]);
@@ -86,6 +87,10 @@ public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
         // A role admits only itself (session_user), and no service role reads or writes the fences.
         await Sql.ExecuteAsync(database.Connection(Api), $"SELECT public.kalla_admit('{build}')");
         await Sql.ExecuteAsync(database.Connection(Api), ReadSettings);
+        await Sql.ShouldBeDeniedAsync(database.Connection(Admin), ReadSettings);
+        await Sql.ShouldBeDeniedAsync(database.Connection(Worker), ReadSettings);
+        await Sql.ExecuteAsync(database.Connection(Worker), $"SELECT public.kalla_admit('{build}')");
+        await Sql.ExecuteAsync(database.Connection(Worker), ReadSettings);
         await Sql.ShouldBeDeniedAsync(database.Connection(Admin), ReadSettings);
         foreach (var role in new[] { Api, Admin, Worker })
         {
@@ -134,9 +139,10 @@ public sealed class ServiceAdmissionTests(RagDatabaseFixture container)
 
         await Sql.ExecuteAsync(database.Connection(Admin), ReadSettings);
 
-        // A fence beyond every migration of this build: the worker's start fails with one Critical line.
+        // A fence beyond every migration of this build: the worker's start fails with one Critical line. The upgrade above fenced the
+        // worker too, so its row moves ahead.
         await Sql.ExecuteAsync(database.Connection(Migrator),
-            "INSERT INTO public.kalla_service_fences (role, fence) VALUES ('kalla_worker', '99991231235959_FromALaterRelease')");
+            "UPDATE public.kalla_service_fences SET fence = '99991231235959_FromALaterRelease', admitted = NULL WHERE role = 'kalla_worker'");
         var logs = new FakeLogCollector();
         using (var worker = ServiceHost(database.Connection(Worker), logs))
         {

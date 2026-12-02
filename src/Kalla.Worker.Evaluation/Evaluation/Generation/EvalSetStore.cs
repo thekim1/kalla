@@ -13,7 +13,7 @@ namespace Kalla.Worker.Evaluation.Generation;
 /// The collection a round is for: its level, embedding profile, department and gateway key (the owner of the round's model
 /// calls, which run as the key; engine design §7.7).
 /// </summary>
-internal sealed record EvalTarget(Guid Id, string Classification, Guid EmbeddingProfileId, Guid DepartmentId, Guid? GatewayKeyId)
+internal sealed record EvalTarget(Guid Id, string Classification, Guid EmbeddingProfileId, Guid? DepartmentId, Guid? GatewayKeyId)
 {
     /// <summary>The knowledge base the round's model calls are counted under and run as.</summary>
     public UsageOwner UsageOwner => new(Id, Classification, DepartmentId, GatewayKeyId);
@@ -147,7 +147,7 @@ internal sealed class EvalSetStore(JobDatabase database, IJobQueue queue, Worker
         await using var command = new NpgsqlCommand(CollectionSql, connection) { Parameters = { Db.P(collectionId) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? new EvalTarget(collectionId, reader.GetString(0), reader.GetGuid(1), reader.GetGuid(2), Db.Nullable<Guid>(reader, 3))
+            ? new EvalTarget(collectionId, reader.GetString(0), reader.GetGuid(1), Db.Nullable<Guid>(reader, 2), Db.Nullable<Guid>(reader, 3))
             : null;
     }
 

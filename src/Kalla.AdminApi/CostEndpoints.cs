@@ -40,6 +40,9 @@ public static class CostEndpoints
 
     private static readonly CultureInfo Swedish = CultureInfo.GetCultureInfo("sv-SE");
 
+    /// <summary>The CSV's department of a row of no department (the platform-owned handbook's usage, admin design §19.1).</summary>
+    public const string PlatformColumn = "platform";
+
     public static RouteGroupBuilder MapCosts(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
@@ -105,10 +108,11 @@ public static class CostEndpoints
     {
         var period = CostPeriod.Of(from, to, granularity, Today(admin));
         var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
-        // The owning department only: a department the knowledge base is shared with sees no cost (§3.2, §8.6).
-        var collection = await CollectionEndpoints.Scoped(admin).AsNoTracking().Where(c => c.Id == id).SingleOrDefaultAsync(ct)
+        // The owning department only: a department the knowledge base is shared with sees no cost (§3.2, §8.6). A platform admin also
+        // reads the handbook's, whose rows have no department (admin design §19.1).
+        var collection = await CollectionEndpoints.Readable(admin).AsNoTracking().Where(c => c.Id == id).SingleOrDefaultAsync(ct)
             ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
-        var rows = await CollectionUsageAsync(admin, period, departments, [id], ct);
+        var rows = await CollectionUsageAsync(admin, period, departments, admin.IsPlatformAdmin, [id], ct);
         return (collection, ObjectCosts.Of(period, [.. rows.OrderBy(r => r.Period).ThenBy(r => r.Step, StringComparer.Ordinal).Select(r => CostRow.Of(r, null, null))]));
     }
 
@@ -134,6 +138,9 @@ public static class CostEndpoints
 
         Guid[] departments = [.. scope.Select(d => d.Id).Where(d => departmentId is null || d == departmentId)];
         var departmentNames = scope.ToDictionary(d => d.Id, d => d.Name);
+        string? NameOf(Guid? department) => department is { } d ? departmentNames.GetValueOrDefault(d) : null;
+        // The platform-wide report (a platform admin, no department chosen) also holds the usage of no department: the handbook's.
+        var platform = admin.IsPlatformAdmin && departmentId is null;
         var rows = new List<DepartmentCostRow>();
         if (kind is null or AssistantKind)
         {
@@ -141,18 +148,18 @@ public static class CostEndpoints
             Guid[] ids = [.. usage.Select(u => u.ObjectId).Distinct()];
             var names = await admin.Db.Assistants.AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.Name }).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
             var clients = await ClientNamesAsync(admin, usage.Select(u => u.ClientId), ct);
-            rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, AssistantKind, departmentNames.GetValueOrDefault(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
+            rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, AssistantKind, NameOf(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
                 u.ClientId is { } c ? clients.GetValueOrDefault(c) : null)));
         }
 
         if (kind is null or CollectionKind)
         {
-            var usage = await CollectionUsageAsync(admin, period, departments, null, ct);
+            var usage = await CollectionUsageAsync(admin, period, departments, platform, null, ct);
             Guid[] ids = [.. usage.Select(u => u.ObjectId).Distinct()];
             // A deleted knowledge base (DeletedAt set) shows as deleted, as one whose row is gone.
             var names = await admin.Db.Collections.AsNoTracking().Where(c => ids.Contains(c.Id) && c.DeletedAt == null).Select(c => new { c.Id, c.Name })
                 .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
-            rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, CollectionKind, departmentNames.GetValueOrDefault(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
+            rows.AddRange(usage.Select(u => DepartmentCostRow.Of(u, CollectionKind, NameOf(u.DepartmentId), names.GetValueOrDefault(u.ObjectId),
                 null)));
         }
 
@@ -194,15 +201,19 @@ public static class CostEndpoints
             GROUP BY 1, 2, 3
             """).ToListAsync(ct);
 
-    /// <summary><c>CollectionDailyUsage</c> summed as <see cref="AssistantUsageAsync"/>, without a client.</summary>
-    private static Task<List<UsageAggregate>> CollectionUsageAsync(AdminContext admin, CostPeriod period, Guid[] departments, Guid[]? objects, CancellationToken ct) =>
+    /// <summary>
+    /// <c>CollectionDailyUsage</c> summed as <see cref="AssistantUsageAsync"/>, without a client; with <paramref name="platform"/> also the rows
+    /// of no department (the platform-owned handbook's, admin design §19.1), which no department's report holds.
+    /// </summary>
+    private static Task<List<UsageAggregate>> CollectionUsageAsync(AdminContext admin, CostPeriod period, Guid[] departments, bool platform, Guid[]? objects,
+        CancellationToken ct) =>
         admin.Db.Database.SqlQuery<UsageAggregate>($"""
             SELECT date_trunc({period.Granularity}, u."Day")::date AS "Period", u."CollectionId" AS "ObjectId", u."DepartmentId", u."Step", NULL::uuid AS "ClientId",
                 sum(u."Calls")::bigint AS "Calls", sum(u."InputTokens")::bigint AS "InputTokens", sum(u."CachedInputTokens")::bigint AS "CachedInputTokens",
                 sum(u."OutputTokens")::bigint AS "OutputTokens", sum(u."CostUsd") AS "CostUsd", sum(u."EstimatedCostUsd") AS "EstimatedCostUsd",
                 sum(u."EstimatedCalls")::bigint AS "EstimatedCalls"
             FROM content."CollectionDailyUsage" u
-            WHERE u."Day" BETWEEN {period.From} AND {period.To} AND u."DepartmentId" = ANY({departments})
+            WHERE u."Day" BETWEEN {period.From} AND {period.To} AND (u."DepartmentId" = ANY({departments}) OR ({platform} AND u."DepartmentId" IS NULL))
                 AND ({objects is null} OR u."CollectionId" = ANY({objects ?? []}))
             GROUP BY 1, 2, 3, 4, 5
             """).ToListAsync(ct);
@@ -220,7 +231,7 @@ public static class CostEndpoints
     private static string?[] CsvRow(DepartmentCostRow r, string granularity) =>
     [
         granularity == Month ? r.Period.ToString("yyyy-MM", CultureInfo.InvariantCulture) : r.Period.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        r.DepartmentName ?? r.DepartmentId.ToString(), r.Kind, r.ObjectName ?? $"{r.ObjectId} (deleted)", r.Step, r.ClientName ?? "",
+        r.DepartmentName ?? r.DepartmentId?.ToString() ?? PlatformColumn, r.Kind, r.ObjectName ?? $"{r.ObjectId} (deleted)", r.Step, r.ClientName ?? "",
         Invariant(r.Calls), Invariant(r.InputTokens), Invariant(r.CachedInputTokens), Invariant(r.OutputTokens), r.CostUsd.ToString(Swedish),
         r.EstimatedCostUsd.ToString(Swedish), Invariant(r.EstimatedCalls),
     ];
@@ -264,7 +275,10 @@ public sealed class UsageAggregate
 {
     public DateOnly Period { get; init; }
     public Guid ObjectId { get; init; }
-    public Guid DepartmentId { get; init; }
+
+    /// <summary>The row's department; null for the platform-owned handbook's usage (admin design §19.1), in platform-wide totals only.</summary>
+    public Guid? DepartmentId { get; init; }
+
     public string Step { get; init; } = "";
     public Guid? ClientId { get; init; }
     public long Calls { get; init; }
@@ -361,7 +375,7 @@ public sealed record AssistantCosts(DateOnly From, DateOnly To, string Granulari
 /// name null and <see cref="Deleted"/> true when it is gone or deleted), the step and the client (assistants only).
 /// </summary>
 public sealed record DepartmentCostRow(
-    DateOnly Period, Guid DepartmentId, string? DepartmentName, string Kind, Guid ObjectId, string? ObjectName, bool Deleted, string Step, Guid? ClientId,
+    DateOnly Period, Guid? DepartmentId, string? DepartmentName, string Kind, Guid ObjectId, string? ObjectName, bool Deleted, string Step, Guid? ClientId,
     string? ClientName, long Calls, long InputTokens, long CachedInputTokens, long OutputTokens, decimal CostUsd, decimal EstimatedCostUsd, long EstimatedCalls)
 {
     [System.Text.Json.Serialization.JsonIgnore]

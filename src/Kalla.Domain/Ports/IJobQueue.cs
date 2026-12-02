@@ -63,8 +63,12 @@ public interface IJobQueue
     Task<int> CancelRunAsync(Guid runId, string reason, Guid? exceptJobId, CancellationToken cancellationToken);
 }
 
-/// <summary>A job to enqueue (data-model §4.1). The payload is ids and parameters only (≤ 4 KB JSON), never content.</summary>
-public sealed record JobRequest(string Class, Guid DepartmentId, string Classification, string Payload)
+/// <summary>
+/// A job to enqueue (data-model §4.1). The payload is ids and parameters only (≤ 4 KB JSON), never content. <see cref="DepartmentId"/> is
+/// the fairness key: the object's department, or null for a platform-owned object (the handbook's knowledge base, admin design §19.1),
+/// whose jobs share one bucket of their own.
+/// </summary>
+public sealed record JobRequest(string Class, Guid? DepartmentId, string Classification, string Payload)
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
 
@@ -82,8 +86,8 @@ public sealed record JobRequest(string Class, Guid DepartmentId, string Classifi
     public short? MaxAttempts { get; init; }
 }
 
-/// <summary>A department with ready jobs of a class: its best priority and its oldest ready job.</summary>
-public sealed record ReadyDepartment(Guid DepartmentId, short MaxPriority, DateTimeOffset OldestAvailableAt);
+/// <summary>A department with ready jobs of a class (null: the platform-owned objects' bucket): its best priority and its oldest ready job.</summary>
+public sealed record ReadyDepartment(Guid? DepartmentId, short MaxPriority, DateTimeOffset OldestAvailableAt);
 
 /// <summary>
 /// The ready departments of a class, and how long until its next queued job that is not ready yet becomes ready, on the
@@ -92,7 +96,7 @@ public sealed record ReadyDepartment(Guid DepartmentId, short MaxPriority, DateT
 public sealed record ReadyDepartments(IReadOnlyList<ReadyDepartment> Departments, TimeSpan? NextReadyIn);
 
 /// <summary>What to lease: one job of <see cref="Class"/> and <see cref="DepartmentId"/> for <see cref="Owner"/>.</summary>
-public sealed record DequeueRequest(string Class, Guid DepartmentId, Guid Owner, TimeSpan Lease);
+public sealed record DequeueRequest(string Class, Guid? DepartmentId, Guid Owner, TimeSpan Lease);
 
 /// <summary>A running job and the lease length its heartbeat renews.</summary>
 public readonly record struct JobLease(Guid JobId, TimeSpan Lease);
@@ -102,7 +106,7 @@ public sealed record LeasedJob(
     Guid Id,
     string Class,
     short Priority,
-    Guid DepartmentId,
+    Guid? DepartmentId,
     Guid? TeamId,
     string Classification,
     string? DedupKey,

@@ -657,6 +657,11 @@
       "message": "This proposal can no longer be applied. Ask the assistant again."
     },
     {
+      "code": "collection_built_in",
+      "status": 409,
+      "message": "The handbook\u0027s knowledge base is built in and read-only. Each release brings its content."
+    },
+    {
       "code": "toolserver_rule",
       "status": 400,
       "message": "The tool server breaks a platform rule: {rule}."

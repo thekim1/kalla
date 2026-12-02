@@ -258,6 +258,21 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
+  it('shows the built-in handbook’s source read-only even to a platform admin: no upload, no delete, the note why (§19.1)', async () => {
+    signedInAs('rag-platform-admin')
+    vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, type: 'upload', name: 'Handbook', settings: {}, scheduleInForce: null, nextRunAt: null, builtIn: true })
+    vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+    vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+    const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub, FilesPanel: true } } })
+    await flushPromises()
+    const header = wrapper.get('header')
+    expect(header.find('[data-test=upload-files]').exists()).toBe(false)
+    expect(header.find('[data-test=sync]').exists()).toBe(false)
+    expect(header.find('[data-test=menu-button]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=built-in-note]').text()).toBe('The handbook’s files come with each release. Nobody uploads, replaces or deletes them here.')
+    expect(wrapper.findComponent({ name: 'FilesPanel' }).props('canEdit')).toBe(false)
+  })
+
   it('offers no Pause on an upload source, which has no schedule (#1007)', async () => {
     signedInAs('rag-editor')
     vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, type: 'upload', settings: {}, scheduleInForce: null, nextRunAt: null })

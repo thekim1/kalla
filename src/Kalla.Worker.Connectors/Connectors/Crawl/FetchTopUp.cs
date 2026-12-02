@@ -25,7 +25,7 @@ namespace Kalla.Worker.Connectors.Crawl;
 /// sitemap URLs are fetched, links are expanded only from changed pages, the traversal is never complete. Kept only when
 /// every scope host's site profile marks <c>lastmod</c> reliable (<see cref="CrawlTraversal.StartAsync"/>).
 /// </param>
-public sealed record CrawlRunContext(CrawlRunKey Run, Guid DepartmentId, SyncKind Kind, RunTrigger Trigger, JsonElement Settings, bool Revalidate, bool Incremental = false)
+public sealed record CrawlRunContext(CrawlRunKey Run, Guid? DepartmentId, SyncKind Kind, RunTrigger Trigger, JsonElement Settings, bool Revalidate, bool Incremental = false)
 {
     public FetchContext FetchContext => new(Run.SourceId, Run.Classification, Run.RunId, Settings, Revalidate);
 }

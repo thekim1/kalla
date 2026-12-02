@@ -58,7 +58,7 @@ public sealed partial class ParseRuleCatalog(JobDatabase database, ConfigVersion
     /// The candidates of a document that belongs to no source yet (a preview of a URL against a collection), with
     /// <paramref name="departmentId"/> for department-scoped rules; otherwise as the overload for a source's document.
     /// </summary>
-    public async Task<IReadOnlyList<ParseRule>> CandidatesForDepartmentAsync(string classification, Guid departmentId, string? url, string mediaType,
+    public async Task<IReadOnlyList<ParseRule>> CandidatesForDepartmentAsync(string classification, Guid? departmentId, string? url, string mediaType,
         CancellationToken cancellationToken)
     {
         var snapshot = await SnapshotAsync(cancellationToken);

@@ -502,6 +502,13 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode ActionGone { get; } = new("action_gone", 404, "This proposal can no longer be applied. Ask the assistant again.");
 
+    /// <summary>
+    /// A change to the built-in handbook's knowledge base or its source (admin design §19.1): it is platform-owned and read-only; the
+    /// handbook sync alone fills it from the bundle the release carries.
+    /// </summary>
+    public static AdminErrorCode CollectionBuiltIn { get; } = new("collection_built_in", 409,
+        "The handbook's knowledge base is built in and read-only. Each release brings its content.");
+
     public static IReadOnlyList<AdminErrorCode> All { get; } =
         [InvalidValue, PlatformRule, NotFound, ConcurrentChange, AlreadyExists, InUse, ConfigBusy, SyncOff, SyncFailed, ModelResidency, ModelNotListed,
             GatewayUnavailable, GatewayKeyMissing, PolicyRule, NotInScope, NoEmbeddingProfile, CollectionInUse, CollectionLevelConflict, AssistantBelowCollection,
@@ -516,6 +523,6 @@ public static class AdminErrorCodes
             SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
             SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
             SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired, AdminAssistantWritesOff, ActionGone,
-            ToolServerRule, SameApprover, NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants, ToolGrantInUse,
-            ToolServerUnreachable, ToolDefinitionSuperseded];
+            CollectionBuiltIn, ToolServerRule, SameApprover, NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants,
+            ToolGrantInUse, ToolServerUnreachable, ToolDefinitionSuperseded];
 }

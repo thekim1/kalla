@@ -50,7 +50,8 @@ import PiiActions from '@/components/documents/PiiActions.vue'
 // straight onto the file list when an upload is the only source), Documents with the personal-data filter (§4.5),
 // Topics, Quality (the test questions and the evaluation, then Tune the search, §7.1) and Sharing (§3.2). A dot marks a
 // tab that needs action. A department the knowledge base is shared with opens it read-only: Overview (owner, contact,
-// level, document count) and Topics.
+// level, document count) and Topics. The built-in handbook (§19.1, platform admins only) opens read-only: every change is absent,
+// Sharing is not a tab, and Content shows its file list without upload, replace or delete.
 type Tab = 'overview' | 'content' | 'documents' | 'topics' | 'quality' | 'sharing'
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
@@ -64,6 +65,8 @@ const tilesInRow = usePageWide(1280)
 /** The owner's detail; null for a shared knowledge base. */
 const collection = { data: computed<Collection | null>(() => (read.data.value && !read.data.value.shared ? read.data.value : null)) }
 const shared = computed(() => (read.data.value?.shared ? read.data.value : null))
+/** The built-in handbook: read-only for everyone (admin design §19.1). */
+const builtIn = computed(() => collection.data.value?.kind === 'handbook')
 const sources = useLoadable<SourceListItem[]>([])
 const evaluation = ref<EvaluationOverview | null>(null)
 // `?pii=flagged` (Home's personal-data item, B-59) opens the Documents tab with the flagged filter on.
@@ -129,7 +132,8 @@ const userDepartments = computed(() => new Set((collection.data.value?.usedBy ??
 /** The tabs that need action (§5.5.2): a failed fetch on Content, a worse or missing evaluation on Quality. */
 const attention = computed<Partial<Record<Tab, boolean>>>(() => ({
   content: sources.data.value.some((s) => s.lastRun?.state === 'failed'),
-  quality: (collection.data.value?.documentCount ?? 0) > 0 && evaluationLoaded.value && (!quality.value || qualityWorse.value),
+  // The handbook's test questions come with the release (M-24): no evaluation is asked of a reader there.
+  quality: !builtIn.value && (collection.data.value?.documentCount ?? 0) > 0 && evaluationLoaded.value && (!quality.value || qualityWorse.value),
 }))
 const evaluationLoaded = ref(false)
 /** The evaluation has been asked for (read or failed): until then the Quality tile shows a dash, not "Not measured". */
@@ -138,8 +142,8 @@ const evaluationRead = ref(false)
 const uploadOnly = computed(() => sources.data.value.length === 1 && sources.data.value[0]!.type === 'upload')
 /** The Overview's Cost card (admin design §8.6). */
 const collectionCosts = (query: CostQuery) => api.costs.collection(collection.data.value!.id, query)
-const canPublish = computed(() => auth.can('manage'))
-const canEdit = computed(() => auth.can('edit'))
+const canPublish = computed(() => auth.can('manage') && !builtIn.value)
+const canEdit = computed(() => auth.can('edit') && !builtIn.value)
 const adding = ref(false)
 const uploadSources = computed(() => sources.data.value.filter((s) => s.type === 'upload'))
 const fileSourceId = ref('')
@@ -151,14 +155,14 @@ const noFilesSource = ref(false)
 // Edit (§5.5.2, #446): the own fields, the level included.
 const editing = ref(false)
 // Change department (#811): platform admins only, on the owner's view.
-const canMove = computed(() => auth.can('admin'))
+const canMove = computed(() => auth.can('admin') && !builtIn.value)
 const moving = ref(false)
 // Delete (Decisions "Deleting knowledge bases, sources and assistants"; admin §5.5): Manage, the name typed; while an
 // assistant links it or it has a source, the dialog names them and has no delete button (the API refuses with
 // collection_in_use).
-const canDelete = computed(() => auth.can('manage'))
+const canDelete = computed(() => auth.can('manage') && !builtIn.value)
 // B-63: a flagged document's highlights and Clear are Manage's (V26; the API checks the source's department).
-const canManage = computed(() => auth.can('manage') && !shared.value)
+const canManage = computed(() => auth.can('manage') && !shared.value && !builtIn.value)
 /** A document whose personal-data actions apply: flagged and not cleared, or held again after a clearance (processing §9.5). */
 const needsPiiDecision = (row: DocumentSummary) => row.piiHeld || (row.piiFlagged && !row.piiCleared)
 const deleting = ref(false)
@@ -199,7 +203,7 @@ const tabs = computed(() => shared.value ? [
   { value: 'documents' as const, label: `${COLLECTION.tabs.documents} (${formatNumber(collection.data.value?.documentCount ?? 0)})` },
   { value: 'topics' as const, label: COLLECTION.tabs.topics },
   { value: 'quality' as const, label: COLLECTION.tabs.quality, ...(attention.value.quality ? { icon: DOT } : {}) },
-  { value: 'sharing' as const, label: COLLECTION.tabs.sharing },
+  ...(builtIn.value ? [] : [{ value: 'sharing' as const, label: COLLECTION.tabs.sharing }]),
 ])
 // UiTabs (Fors, unchanged) renders an icon hidden from assistive technology: the tab's name says what the dot means. A
 // directive on the tab list sets it whenever the list mounts or updates (it renders once the knowledge base has loaded).
@@ -237,8 +241,9 @@ async function load(): Promise<void> {
   evaluation.value = await api.collections.evaluation(props.id).catch(() => null)
   evaluationLoaded.value = evaluation.value !== null
   evaluationRead.value = true
-  // Kom igång (§5.4): computed by the API; hidden once done or when it can't be read.
-  setup.value = await api.collections.setup(props.id).catch(() => null)
+  if (builtIn.value && tab.value === 'sharing') tab.value = 'overview'
+  // Kom igång (§5.4): computed by the API; hidden once done or when it can't be read. The handbook has none: nothing to set up.
+  setup.value = builtIn.value ? null : await api.collections.setup(props.id).catch(() => null)
   // Opened on Documents (a link or a reload): the tab watch below fires only on a change.
   if (tab.value === 'documents' && !documents.loaded.value) void documents.reload()
 }
@@ -376,7 +381,9 @@ onMounted(load)
       <PageBreadcrumb :items="[{ label: PAGE.collections.title, to: { name: 'collections' } }]" />
       <PageHeader :title="collection.data.value.name">
         <UiBadge :label="LEVEL_LABEL[collection.data.value.classification]" />
+        <UiBadge v-if="builtIn" :label="COLLECTIONS.builtIn" data-test="built-in" />
         <UiBadge
+          v-else
           :tone="collection.data.value.publishedAt ? 'ok' : 'neutral'"
           :label="collection.data.value.publishedAt ? COLLECTIONS.published : COLLECTIONS.notPublished"
           data-test="state"
@@ -395,7 +402,8 @@ onMounted(load)
       <!-- Overview (§5.5.2): four summary tiles, then Get started while unpublished, the sources, and the Gateway key, Cost
            and Feedback on documents cards. A tile that needs action has a coloured border and says so. -->
       <div v-if="tab === 'overview'" id="collection-panel-overview" role="tabpanel" aria-labelledby="collection-tab-overview" class="grid gap-6">
-        <p v-if="!collection.data.value.publishedAt" class="text-fg-2">{{ COLLECTIONS.notPublishedHint }}</p>
+        <p v-if="builtIn" class="text-fg-2" data-test="built-in-note">{{ COLLECTION.builtInNote }}</p>
+        <p v-else-if="!collection.data.value.publishedAt" class="text-fg-2">{{ COLLECTIONS.notPublishedHint }}</p>
         <!-- Two by two on a phone (§5.12 On a phone), four in a row on a wide screen. -->
         <div class="grid gap-4" :class="tilesInRow ? 'grid-cols-4' : 'grid-cols-2'" data-test="tiles">
           <SummaryTile
@@ -434,7 +442,7 @@ onMounted(load)
             </ul>
           </SummaryTile>
         </div>
-        <p data-test="contact-line">
+        <p v-if="!builtIn" data-test="contact-line">
           <span class="text-fg-2">{{ COLLECTION.contact }}: </span>
           <span v-if="collection.data.value.contactName || collection.data.value.contactEmail" data-test="contact">
             {{ [collection.data.value.contactName, collection.data.value.contactEmail].filter(Boolean).join(', ') }}
@@ -460,12 +468,15 @@ onMounted(load)
             <template #cell-state="{ row }">{{ COLLECTION.sourceStates[row.state] ?? row.state }}</template>
           </DataTable>
         </section>
-        <CollectionKeyCard :gateway-key-id="collection.data.value.gatewayKeyId" :department-id="collection.data.value.departmentId" />
-        <!-- Admin §8.6: indexing and evaluation of the last 30 days; this panel is the owning department's (a shared one sees no cost). -->
-        <CostCard
-          kind="collection" :source="collectionCosts" :gateway-key-id="collection.data.value.gatewayKeyId" :department-id="collection.data.value.departmentId"
-          :costs-link="canPublish ? { name: 'costs', query: { departmentId: collection.data.value.departmentId } } : null"
-        />
+        <!-- The handbook has no department, so no gateway key of one and no department's costs (admin §19.1); its cost is in the platform's totals. -->
+        <template v-if="collection.data.value.departmentId">
+          <CollectionKeyCard :gateway-key-id="collection.data.value.gatewayKeyId" :department-id="collection.data.value.departmentId" />
+          <!-- Admin §8.6: indexing and evaluation of the last 30 days; this panel is the owning department's (a shared one sees no cost). -->
+          <CostCard
+            kind="collection" :source="collectionCosts" :gateway-key-id="collection.data.value.gatewayKeyId" :department-id="collection.data.value.departmentId"
+            :costs-link="canPublish ? { name: 'costs', query: { departmentId: collection.data.value.departmentId } } : null"
+          />
+        </template>
         <!-- Admin §8.8: the ratings of the answers that cited its documents, over every assistant; the owning department's only. -->
         <DocumentFeedbackCard :collection-id="collection.data.value.id" />
       </div>
@@ -525,7 +536,8 @@ onMounted(load)
       </div>
 
       <div v-else-if="tab === 'topics'" id="collection-panel-topics" role="tabpanel" aria-labelledby="collection-tab-topics">
-        <CollectionTopics :collection-id="collection.data.value.id" :sources="sources.data.value" />
+        <!-- The handbook's topics come from its files' front matter: shown as a reader sees them, without rules (§19.2). -->
+        <CollectionTopics :collection-id="collection.data.value.id" :sources="builtIn ? undefined : sources.data.value" />
       </div>
 
       <div v-else-if="tab === 'sharing'" id="collection-panel-sharing" role="tabpanel" aria-labelledby="collection-tab-sharing">
@@ -575,7 +587,7 @@ onMounted(load)
       <SourceDrawer v-model:open="adding" :collection="collection.data.value" @saved="sourceSaved" />
       <CollectionEditDrawer v-if="canEdit" v-model:open="editing" :collection="collection.data.value" @saved="edited" />
       <MoveDepartmentDrawer
-        v-if="canMove && !shared" :id="collection.data.value.id" v-model:open="moving" kind="collection"
+        v-if="canMove && !shared && collection.data.value.departmentId" :id="collection.data.value.id" v-model:open="moving" kind="collection"
         :department-id="collection.data.value.departmentId" :version="collection.data.value.version" @moved-collection="moved"
       />
       <template v-if="canDelete && !shared">

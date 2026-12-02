@@ -53,13 +53,19 @@ public static partial class ToolCatalogReader
 
         var tools = new Dictionary<Guid, ToolEntry>();
         await PolicySnapshotStore.ReadAsync(connection, transaction, """
-            SELECT "Id", "ToolServerId", "Name", "Title", "State", "RiskLevel", "IsAllowed", "AllDepartments", "PinnedDefinitionId" FROM config."Tools"
+            SELECT "Id", "ToolServerId", "Name", "Title", "State", "RiskLevel", "IsAllowed", "AllDepartments", "PinnedDefinitionId", "CallsPerMinute",
+                   "CallsPerMinutePerUser"
+            FROM config."Tools"
             """, r =>
         {
             var id = r.GetGuid(0);
             var name = r.GetString(2);
             tools[id] = new ToolEntry(id, r.GetGuid(1), name, r.IsDBNull(3) ? name : r.GetString(3), r.GetString(4), r.GetString(5), r.GetBoolean(6),
-                r.GetBoolean(7), grants.TryGetValue(id, out var set) ? set : new HashSet<Guid>(), r.IsDBNull(8) ? null : r.GetGuid(8));
+                r.GetBoolean(7), grants.TryGetValue(id, out var set) ? set : new HashSet<Guid>(), r.IsDBNull(8) ? null : r.GetGuid(8))
+            {
+                CallsPerMinute = r.GetInt32(9),
+                CallsPerMinutePerUser = r.GetInt32(10),
+            };
         }, cancellationToken);
 
         var approvals = new Dictionary<Guid, List<ToolApprovalEntry>>();

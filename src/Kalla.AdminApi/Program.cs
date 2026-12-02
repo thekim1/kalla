@@ -104,7 +104,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<OrganisationSync>(
 builder.Services.AddHealthChecks().AddCheck<OrganisationSync>("organisation-sync");
 // The in-process tool hub (tools design §2.1, §4): discovery, connection tests and drift polling reach tool servers
 // through it; its registry is read at the current config version, since the admin applies no outbox.
-Kalla.Tools.ToolsServiceCollectionExtensions.AddKallaToolHub(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
+Kalla.Tools.ToolsServiceCollectionExtensions.AddKallaToolHub(builder.Services, builder.Configuration, builder.Environment.IsDevelopment(),
+    Kalla.Tools.ToolHubProcess.Admin);
 builder.Services.AddSingleton<Kalla.Tools.IToolRegistrySource, Kalla.Tools.DatabaseToolRegistrySource>();
 // The gateway client of item 13: the model mirror, canary embeddings and checks, V8's /v1/models check and the key status.
 builder.AddGatewayClient(GatewayApi.HttpClientName);
@@ -146,6 +147,9 @@ builder.Services.AddSingleton<Kalla.Tools.Connections.ToolServerProbe>();
 builder.Services.AddOptions<ToolDriftOptions>().BindConfiguration(Kalla.Tools.ToolsOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddSingleton<DefinitionDriftMonitor>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DefinitionDriftMonitor>());
+// The handbook's built-in knowledge base kept in step with the bundle the image carries (admin design §19.1).
+builder.Services.AddSingleton<HandbookSync>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<HandbookSync>());
 builder.Services.AddRateLimiter(o =>
 {
     o.AddPolicy(AdminRateLimits.PerUser, http => RateLimitPartition.GetFixedWindowLimiter(
@@ -189,6 +193,8 @@ app.UseRateLimiter();
 // Before antiforgery: /bff/setup answers 404 to everything while setup is closed.
 app.UseMiddleware<SetupGateMiddleware>();
 app.UseMiddleware<AdminAntiforgeryMiddleware>();
+// After authorization and antiforgery: a change to the built-in handbook's knowledge base is refused in one place (admin design §19.1).
+app.UseMiddleware<HandbookGuard>();
 app.MapDefaultEndpoints();
 app.MapAdminAuthentication();
 app.MapGatewayBranding();

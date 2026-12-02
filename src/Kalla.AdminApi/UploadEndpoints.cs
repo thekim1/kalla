@@ -81,7 +81,7 @@ public static class UploadEndpoints
         api.MapGet("/sources/{id:guid}/files", async (Guid id, bool? deleted, string? q, string? state, string? sort, string? after, int? limit, AdminContext admin,
                 CancellationToken ct) =>
             {
-                _ = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                _ = await SourceEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 var take = Keyset.Take(limit);
                 var order = sort is null or "" ? FileSorts.Name : FileSorts.All.Contains(sort) ? sort : throw AdminFaults.Field("sort", AdminErrorCodes.InvalidValue);
                 var query = Files(admin, id, deleted == true);
@@ -134,7 +134,7 @@ public static class UploadEndpoints
 
         api.MapGet("/sources/{id:guid}/files/summary", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                _ = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                _ = await SourceEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 var groups = await Files(admin, id, deleted: false).GroupBy(f => f.Upload.State)
                     .Select(g => new { State = g.Key, Count = g.Count(), Bytes = g.Sum(f => f.Upload.Bytes), Last = g.Max(f => (DateTimeOffset?)f.Upload.UploadedAt) })
                     .ToListAsync(ct);
@@ -150,7 +150,7 @@ public static class UploadEndpoints
 
         api.MapGet("/sources/{id:guid}/quarantine", async (Guid id, Guid? after, int? limit, AdminContext admin, CancellationToken ct) =>
             {
-                _ = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                _ = await SourceEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 var take = Keyset.Take(limit);
                 var query = admin.Db.QuarantinedFiles.AsNoTracking().Where(q => q.SourceId == id);
                 if (after is { } last)
@@ -188,7 +188,7 @@ public static class UploadEndpoints
                 {
                     var slot = slots.SingleOrDefault(s => s.Id == uploadId) ?? throw AdminFaults.Field("uploadIds", AdminErrorCodes.NotFound);
                     if (slot.DeletedAt is not { } deletedAt || deletedAt < since ||
-                        !await blobs.ExistsAsync(new BlobKey($"uploads/{source.Id:D}/{slot.Id:D}/{Convert.ToHexStringLower(slot.Sha256)}"), ct))
+                        !await blobs.ExistsAsync(SlotKey(source.Id, slot.Id, Convert.ToHexStringLower(slot.Sha256)), ct))
                     {
                         throw AdminFaults.Of(AdminErrorCodes.FileNotRestorable, new Dictionary<string, string> { ["name"] = slot.FileName });
                     }
@@ -210,17 +210,11 @@ public static class UploadEndpoints
                         }),
                     ],
                 };
-                await blobs.PutAsync(new BlobKey($"uploads/{source.Id:D}/batches/{batchId:D}.json"),
-                    new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest, ContractJson.Options)), null, ct);
+                await blobs.PutAsync(ManifestKey(source.Id, batchId), new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest, ContractJson.Options)), null, ct);
                 return await admin.WriteAsync(async attempt =>
                 {
                     var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
-                    var job = new JobRequest(JobClasses.Sync, collection.DepartmentId, source.Classification,
-                        JsonSerializer.Serialize(new SyncPayload { SourceId = source.Id, Kind = SyncKind.Sync, Trigger = RunTrigger.Upload, BatchId = batchId }, ContractJson.Options))
-                    {
-                        DedupKey = JobDedupKeys.SyncUpload(batchId),
-                        TeamId = collection.OwnerTeamId,
-                    };
+                    var job = SyncJob(collection, source, batchId);
                     return new AdminChange<UploadCommitted>(new UploadCommitted(batchId, job.Id, manifest.Entries.Count), "upload-restore", AuditEntityTypes.Source, source.Id,
                         null, new { batchId, entries = manifest.Entries.Select(e => new { e.UploadId, e.FileName, e.Bytes, e.Sha256 }) })
                     {
@@ -339,7 +333,7 @@ public static class UploadEndpoints
                 // Promote each staged file to its slot's key (write-once; a retried commit finds them in place).
                 foreach (var file in files)
                 {
-                    var target = new BlobKey($"uploads/{source.Id:D}/{file.UploadId:D}/{file.Sha256}");
+                    var target = SlotKey(source.Id, file.UploadId, file.Sha256);
                     if (!await blobs.ExistsAsync(target, ct))
                     {
                         await blobs.PromoteAsync(new BlobKey(file.Staged), target, ct);
@@ -361,7 +355,7 @@ public static class UploadEndpoints
                         .. deletes.Select(d => new UploadManifestEntry { Operation = UploadOperation.Delete, UploadId = d }),
                     ],
                 };
-                var manifestKey = new BlobKey($"uploads/{source.Id:D}/batches/{batchId:D}.json");
+                var manifestKey = ManifestKey(source.Id, batchId);
                 if (await blobs.PutAsync(manifestKey, new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest, ContractJson.Options)), null, ct)
                     == BlobWriteResult.AlreadyExisted)
                 {
@@ -376,12 +370,7 @@ public static class UploadEndpoints
                 var result = await admin.WriteAsync(async attempt =>
                 {
                     var collection = await admin.Db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, attempt);
-                    var job = new JobRequest(JobClasses.Sync, collection.DepartmentId, source.Classification,
-                        JsonSerializer.Serialize(new SyncPayload { SourceId = source.Id, Kind = SyncKind.Sync, Trigger = RunTrigger.Upload, BatchId = batchId }, ContractJson.Options))
-                    {
-                        DedupKey = JobDedupKeys.SyncUpload(batchId),
-                        TeamId = collection.OwnerTeamId,
-                    };
+                    var job = SyncJob(collection, source, batchId);
                     return new AdminChange<UploadCommitted>(new UploadCommitted(batchId, job.Id, manifest.Entries.Count), "upload-commit", AuditEntityTypes.Source, source.Id,
                         null, new { batchId, entries = manifest.Entries.Select(e => new { operation = e.Operation.ToString().ToLowerInvariant(), e.UploadId, e.FileName, e.Bytes, e.Sha256 }) })
                     {
@@ -460,6 +449,24 @@ public static class UploadEndpoints
                 : throw AdminFaults.Field("after", AdminErrorCodes.InvalidValue);
         }
     }
+
+    /// <summary>
+    /// The <c>sync</c> of a committed batch (connectors design §9.1): <c>trigger</c> <c>upload</c>, dedup <c>sync-upload:{batchId}</c>, the
+    /// knowledge base's department as the fairness key (none for the handbook's, admin design §19.1). Shared with the handbook sync.
+    /// </summary>
+    internal static JobRequest SyncJob(Collection collection, Source source, Guid batchId) =>
+        new(JobClasses.Sync, collection.DepartmentId, source.Classification,
+            JsonSerializer.Serialize(new SyncPayload { SourceId = source.Id, Kind = SyncKind.Sync, Trigger = RunTrigger.Upload, BatchId = batchId }, ContractJson.Options))
+        {
+            DedupKey = JobDedupKeys.SyncUpload(batchId),
+            TeamId = collection.OwnerTeamId,
+        };
+
+    /// <summary>A batch's manifest, which the worker's sync reads (connectors design §9.1).</summary>
+    public static BlobKey ManifestKey(Guid sourceId, Guid batchId) => new($"uploads/{sourceId:D}/batches/{batchId:D}.json");
+
+    /// <summary>An upload slot's bytes: write-once per hash (connectors design §9.1).</summary>
+    public static BlobKey SlotKey(Guid sourceId, Guid uploadId, string sha256) => new($"uploads/{sourceId:D}/{uploadId:D}/{sha256}");
 
     private static BlobKey BatchKey(Guid batchId) => new($"tmp/upload-batches/{batchId:D}/batch.json");
 

@@ -73,7 +73,7 @@ internal static class HnswCheckTriggers
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            jobs.Add(Job(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), HnswCheckTrigger.Nightly));
+            jobs.Add(Job(reader.GetGuid(0), Db.Nullable<Guid>(reader, 1), reader.GetString(2), HnswCheckTrigger.Nightly));
         }
 
         return jobs;
@@ -85,7 +85,7 @@ internal static class HnswCheckTriggers
     /// transaction.
     /// </summary>
     public static async Task<IReadOnlyList<JobRequest>> AfterRunAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid runId, Guid sourceId,
-        Guid departmentId, string classification, CancellationToken cancellationToken)
+        Guid? departmentId, string classification, CancellationToken cancellationToken)
     {
         var jobs = new List<JobRequest>();
         await using var command = new NpgsqlCommand(AfterRunSql, connection, transaction)
@@ -101,7 +101,7 @@ internal static class HnswCheckTriggers
         return jobs;
     }
 
-    private static JobRequest Job(Guid profileId, Guid departmentId, string classification, HnswCheckTrigger trigger) =>
+    private static JobRequest Job(Guid profileId, Guid? departmentId, string classification, HnswCheckTrigger trigger) =>
         new(JobClasses.Command, departmentId, classification,
             ContractJson.Serialize(new CheckHnswIndexCommand { EmbeddingProfileId = profileId, Trigger = trigger }))
         {

@@ -59,7 +59,7 @@ public sealed record CollectionListContent(int Total, int Page, string View, IRe
 /// A knowledge base's list row (admin design §5.5.2) with its route. For one of another department (<see cref="Shared"/>) it is
 /// the shared summary of §3.2, so <see cref="LastRun"/> and <see cref="LatestEvaluation"/> are null, as on the route.
 /// </summary>
-public sealed record CollectionRow(Guid Id, string Name, string Route, string Slug, bool Shared, Guid DepartmentId, string DepartmentName, string Classification,
+public sealed record CollectionRow(Guid Id, string Name, string Route, string Slug, bool Shared, Guid? DepartmentId, string DepartmentName, string Classification,
     DateTimeOffset? PublishedAt, string SharedWith, string? ContactName, string? ContactEmail, int DocumentCount, IReadOnlyList<string> Topics, CollectionRunRow? LastRun,
     CollectionEvaluation? LatestEvaluation)
 {
@@ -80,7 +80,7 @@ public sealed record CollectionRunRow(Guid Id, string Route, Guid SourceId, stri
 /// concurrency token, with the assistants that link it as objects, at most <c>limit</c> of them with their total.
 /// </summary>
 public sealed record CollectionContent(
-    Guid Id, string Name, string Route, string Slug, bool Shared, Guid DepartmentId, Guid? OwnerTeamId, string Classification, Guid EmbeddingProfileId,
+    Guid Id, string Name, string Route, string Slug, bool Shared, Guid? DepartmentId, Guid? OwnerTeamId, string Classification, Guid EmbeddingProfileId,
     JsonElement RetrievalSettings, DateTimeOffset? PublishedAt, string SharedWith, IReadOnlyList<Guid> SharedWithDepartmentIds, string? ContactName, string? ContactEmail,
     int DocumentCount, AdminToolRows<CollectionUserRow> UsedBy, DateTimeOffset UpdatedAt, string? UpdatedBy, Guid? GatewayKeyId);
 

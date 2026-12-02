@@ -82,7 +82,7 @@ async function save(): Promise<void> {
           <span><span class="block font-medium">{{ LEVEL_LABEL[l] }}</span><span class="block text-small text-fg-2">{{ LEVEL_HELP[l] }}</span></span>
         </label>
       </fieldset>
-      <GatewayKeyPicker id="collection-edit-key" v-model="gatewayKeyId" :department-id="collection.departmentId" :hint="GATEWAY_KEY.collectionHint" />
+      <GatewayKeyPicker v-if="collection.departmentId" id="collection-edit-key" v-model="gatewayKeyId" :department-id="collection.departmentId" :hint="GATEWAY_KEY.collectionHint" />
       <div v-if="refusals.length" ref="refusalBox" role="alert" class="rounded-card border border-danger p-3 text-small text-danger" data-test="refusals">
         <p class="font-medium">{{ EDIT_DRAWER.refused }}</p>
         <ul class="ml-5 list-disc"><li v-for="r in refusals" :key="r">{{ r }}</li></ul>

@@ -41,6 +41,8 @@ var toolsClientSecret = Secret("tools-client-secret", 48);
 // The knowledge role's query-embedding cache key and the download-grant signing key (knowledge design §4.6, §5.4).
 var cacheKeyPepper = Secret("cache-key-pepper", 48);
 var downloadGrantKey = Secret("download-grant-key", 48);
+// The tool hub's audit key (tools design §9.1): ArgumentsHmac of every tool call, in api and adminapi.
+var toolAuditKey = Secret("tool-audit-key", 48);
 
 // The image is Postgres 17 (PGDATA /var/lib/postgresql/data); Aspire 13's WithDataVolume mounts at /var/lib/postgresql,
 // the Postgres 18 layout, so the data went to the image's anonymous volume and was lost on restart (#168). The volume is
@@ -235,6 +237,7 @@ var api = builder.AddProject<Projects.Kalla_Api>("api", o => o.LaunchProfileName
     .WithEnvironment("Rag__Roles", "knowledge,chat,mcp")
     .WithEnvironment("Security__CacheKeyPepper", cacheKeyPepper)
     .WithEnvironment("Security__DownloadGrantKeys__dev", downloadGrantKey)
+    .WithEnvironment("Security__ToolAuditKey", toolAuditKey)
     .WaitFor(database)
     .WaitForCompletion(migrations)
     .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https")
@@ -284,6 +287,10 @@ var adminApi = builder.AddProject<Projects.Kalla_AdminApi>("adminapi", o => o.La
     .WithReference(database)
     .WithEnvironment("Security__KeyPepper", pepper)
     .WithEnvironment("Oidc__ClientId", "kalla-admin")
+    // The handbook's bundle (admin design §19.1, §19.4): the image carries handbook/; a development stack reads the one this
+    // project's Debug build writes (WriteDevelopmentHandbook in Kalla.AppHost.csproj; docs/local-development.md).
+    .WithEnvironment("Handbook__Path", Path.Combine(builder.AppHostDirectory, "obj", "handbook"))
+    .WithEnvironment("Security__ToolAuditKey", toolAuditKey)
     .WaitFor(database)
     .WaitForCompletion(migrations)
     .WithHttpHealthCheck(HealthEndpoints.ReadyPath, endpointName: "https");

@@ -182,7 +182,9 @@ public static class AttentionList
         public required string Name { get; init; }
         public Guid CollectionId { get; init; }
         public required string CollectionName { get; init; }
-        public Guid DepartmentId { get; init; }
+
+        /// <summary>Always set: <see cref="CollectionEndpoints.Scoped"/> holds department collections only (never the handbook).</summary>
+        public Guid? DepartmentId { get; init; }
     }
 
     private static async Task<List<AttentionItem>> DeletionWaitingAsync(AdminContext admin, CancellationToken ct)
@@ -395,7 +397,7 @@ public static class AttentionList
         _ => "unknown",
     };
 
-    private sealed record KeyUser(string ObjectType, Guid Id, string Name, Guid DepartmentId, Residency Ceiling, Guid KeyId, string? Model);
+    private sealed record KeyUser(string ObjectType, Guid Id, string Name, Guid? DepartmentId, Residency Ceiling, Guid KeyId, string? Model);
 
     /// <summary>
     /// Each pipeline in scope (a department's own; a platform pipeline for platform admins) whose published version a source
