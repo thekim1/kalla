@@ -100,6 +100,7 @@ import type {
   Publication,
   PublicationStarted,
   TemplateDetail,
+  HandbookIndex,
   PipelineSummary,
   PreviewOutput,
   PiiReport,
@@ -125,6 +126,7 @@ import type {
   PathRuleJson,
   SyncStarted,
 } from './types'
+import { handbookFileUrl } from '@/utils/help'
 import { encodeFileName } from '@/utils/uploads'
 
 /** The admin API, one function per endpoint (adapted from the gateway's api/index.ts). */
@@ -344,6 +346,11 @@ export const api = {
   },
   templates: {
     get: (id: string, version: number) => http.get<TemplateDetail>(`/api/templates/${id}/versions/${version}`),
+  },
+  /** Help (admin design §19.4): the handbook's index, and a page's Markdown by its path in the bundle. */
+  handbook: {
+    index: () => http.get<HandbookIndex>('/api/handbook'),
+    page: (path: string) => http.get<string>(handbookFileUrl(path)),
   },
   previews: {
     /** `document`: the document's id or its index in the result; `stage`: a stage, or `before`/`after` of the site profile. */

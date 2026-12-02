@@ -6,6 +6,10 @@ import type { Router } from 'vue-router'
  * images, headings (their text, bold) and fenced code (as preformatted text). A link becomes a link only when
  * `adminRoute` accepts its target and `linkGiven` finds its path among those the conversation was given; the renderer
  * decides that, so the parser only parses.
+ *
+ * Help's handbook pages (admin design §19.4) are the same subset as a document (`parseDocument`): headings stay headings,
+ * each with the anchor the handbook's checks and the website give it (`headingSlug`), a quote is a quote and a rule a
+ * rule. Help's renderer decides which links and images are shown as such.
  */
 
 export type Inline =
@@ -35,6 +39,13 @@ export type Block =
   | { t: 'pre'; v: string }
   | ListBlock
   | { t: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
+
+/** A handbook page's blocks: an answer's, and a heading with its anchor (unique in the document), a quote, a thematic break. */
+export type DocumentBlock =
+  | Block
+  | { t: 'heading'; level: number; c: Inline[]; text: string; id: string }
+  | { t: 'quote'; blocks: DocumentBlock[] }
+  | { t: 'rule' }
 
 // ---------- Inline ----------
 
@@ -137,7 +148,9 @@ export function parseInline(text: string): Inline[] {
 const LIST_ITEM = /^( *)([-*+]|\d{1,9}[.)])\s+(.*)$/
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 const FENCE = /^\s*(```|~~~)/
-const HEADING = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/
+const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
+const QUOTE = /^\s{0,3}>\s?(.*)$/
+const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/
 
 function cells(line: string): string[] {
   let row = line.trim()
@@ -193,7 +206,42 @@ function buildList(lines: ListLine[]): ListBlock {
  * not arrived, are left out until they are complete, so they do not show as a paragraph for a moment.
  */
 export function parseMarkdown(source: string, streaming = false): Block[] {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  // Without a slug counter the parser makes no document block.
+  return parseBlocks(source.replace(/\r\n?/g, '\n').split('\n'), streaming, null) as Block[]
+}
+
+/**
+ * A handbook page's blocks (admin design §19.4), its front matter already removed: the answer's subset with headings,
+ * quotes and rules. Each heading's `id` is its `headingSlug`, with `-1`, `-2` … after the first of the same slug, as the
+ * handbook's checks (`scripts/handbook/check.py`) and GitHub count them, so `/help/<page>#<section>` lands on it.
+ */
+export function parseDocument(source: string): DocumentBlock[] {
+  return parseBlocks(source.replace(/\r\n?/g, '\n').split('\n'), false, new Map())
+}
+
+/**
+ * A heading's anchor as the handbook's checks (`scripts/handbook/sources.py`, `slug`), GitHub and the website make it:
+ * tags and link targets out, backticks and asterisks out, lower case, every character but letters, digits, spaces,
+ * hyphens and underscores out, then each space a hyphen.
+ */
+export function headingSlug(text: string): string {
+  return text
+    .replace(/<[^>]+>/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, '')
+    .trim()
+    .replace(/ /g, '-')
+}
+
+/** Inline nodes as plain text: a heading's text for its anchor and the table of contents. */
+export function inlineText(nodes: Inline[]): string {
+  return nodes.map((n) => (n.t === 'text' || n.t === 'code' ? n.v : n.t === 'link' ? n.label : inlineText(n.c))).join('')
+}
+
+/** `slugs` counts the anchors given so far in a document; null for an answer, whose headings stay bold text. */
+function parseBlocks(lines: string[], streaming: boolean, slugs: Map<string, number> | null): DocumentBlock[] {
   if (streaming) {
     const row = (n: number) => (lines[n] ?? '').trim().startsWith('|')
     if (row(lines.length - 1)) lines.pop()
@@ -201,7 +249,7 @@ export function parseMarkdown(source: string, streaming = false): Block[] {
     const last = lines[lines.length - 1] === '' ? lines.length - 2 : lines.length - 1
     if (row(last) && !row(last - 1)) lines.splice(last)
   }
-  const blocks: Block[] = []
+  const blocks: DocumentBlock[] = []
   let paragraph: Inline[][] = []
   const endParagraph = () => {
     if (paragraph.length) blocks.push({ t: 'paragraph', lines: paragraph })
@@ -240,6 +288,19 @@ export function parseMarkdown(source: string, streaming = false): Block[] {
       blocks.push({ t: 'table', align: head.map((_, c) => align[c] ?? null), head: head.map((h) => parseInline(h)), rows })
       continue
     }
+    if (slugs && RULE.test(line)) {
+      endParagraph()
+      blocks.push({ t: 'rule' })
+      i++
+      continue
+    }
+    if (slugs && QUOTE.test(line)) {
+      endParagraph()
+      const body: string[] = []
+      while (i < lines.length && QUOTE.test(lines[i]!)) body.push(QUOTE.exec(lines[i++]!)![1]!)
+      blocks.push({ t: 'quote', blocks: parseBlocks(body, false, slugs) })
+      continue
+    }
     if (listLine(line)) {
       endParagraph()
       const items: ListLine[] = []
@@ -259,7 +320,13 @@ export function parseMarkdown(source: string, streaming = false): Block[] {
     const heading = HEADING.exec(line)
     if (heading) {
       endParagraph()
-      blocks.push({ t: 'paragraph', lines: [[{ t: 'strong', c: parseInline(heading[1]!) }]] })
+      const c = parseInline(heading[2]!)
+      if (slugs) {
+        const slug = headingSlug(heading[2]!)
+        const seen = slugs.get(slug) ?? 0
+        slugs.set(slug, seen + 1)
+        blocks.push({ t: 'heading', level: heading[1]!.length, c, text: inlineText(c), id: seen ? `${slug}-${seen}` : slug })
+      } else blocks.push({ t: 'paragraph', lines: [[{ t: 'strong', c }]] })
       i++
       continue
     }

@@ -485,6 +485,12 @@ export const ADMIN_ASSISTANT_FAILURES = {
 } as const
 
 /** When the problem has no code we know: by status. */
+/** Help's states (admin design §19.4): a deployment without the handbook, an address that names no page of it. */
+export const HELP_MESSAGES = {
+  unavailable: 'Help is not available in this deployment. The handbook comes with the release; ask the platform team to install a release that includes it.',
+  unknownPage: 'There is no help page at this address. It may have been renamed: choose a page from the contents.',
+} as const
+
 export const STATUS_MESSAGES = {
   offline: 'The server cannot be reached. Check your connection and try again.',
   unknown: 'Something went wrong. Try again.',

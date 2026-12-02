@@ -98,3 +98,4 @@ The admin UI's pages are in its side menu. Each row is one page, by the name the
 | *Audit log* | Who changed what, and when |
 | *Feedback* | Thumbs up and down on the answers of your assistants |
 | *Costs* | What assistants and knowledge bases cost, per department and step |
+| *Help* | The handbook: what each page is for, what is on it and what to do when something looks wrong |

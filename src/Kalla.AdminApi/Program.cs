@@ -144,6 +144,8 @@ builder.Services.AddHostedService<PublishReportLinker>();
 // The handbook's built-in knowledge base kept in step with the bundle the image carries (admin design §19.1).
 builder.Services.AddSingleton<HandbookSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HandbookSync>());
+// Help's handbook (admin design §19.4): the bundle under Handbook:Path, read once, only its listed files served.
+builder.Services.AddSingleton<HandbookBundle>();
 builder.Services.AddRateLimiter(o =>
 {
     o.AddPolicy(AdminRateLimits.PerUser, http => RateLimitPartition.GetFixedWindowLimiter(
@@ -236,6 +238,7 @@ api.MapCosts();
 api.MapGaps();
 api.MapDocumentFeedback();
 api.MapEmbeddingProfiles();
+api.MapHandbook();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

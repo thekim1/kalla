@@ -38,6 +38,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/audit', name: 'audit', component: () => import('@/views/AuditView.vue'), meta: { title: PAGE.audit.title, roles: MANAGE_ROLES } },
   { path: '/organisation', name: 'organisation', component: () => import('@/views/OrganisationView.vue'), meta: { title: PAGE.organisation.title, roles: ALL_ROLES } },
   ...platformRoutes,
+  // Help (admin design §19.4): the handbook's contents at /help, a page at its bundle path without .md (/help/pages/assistants).
+  { path: '/help/:page(.*)*', name: 'help', component: () => import('@/views/HelpView.vue'), meta: { title: PAGE.help.title, roles: ALL_ROLES } },
   // Setup mode (admin design §5.11): before sign-in, outside the shell. `?test=done` is where the test sign-in's window ends.
   { path: '/setup', name: 'setup', component: () => import('@/setup/SetupView.vue'), meta: { title: PAGE.setup.title, public: true } },
   { path: '/forbidden', name: 'forbidden', component: () => import('@/views/ForbiddenView.vue'), meta: { title: PAGE.forbidden.title } },

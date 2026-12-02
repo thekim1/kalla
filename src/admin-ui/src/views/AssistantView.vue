@@ -599,7 +599,7 @@ watch(() => props.id, () => {
   <AsyncState :loading="assistant.loading.value && !assistant.data.value" :error="assistant.error.value" @retry="load">
     <template v-if="assistant.data.value">
       <PageBreadcrumb :items="[{ label: PAGE.assistants.title, to: { name: 'assistants' } }]" />
-      <PageHeader :title="assistant.data.value.name">
+      <PageHeader :title="assistant.data.value.name" :menu="headerMenu" :help-tab="tab" @select="onHeaderMenu">
         <UiBadge :label="LEVEL_LABEL[assistant.data.value.classification]" />
         <UiBadge v-if="assistant.data.value.publishedVersion" tone="ok" :label="ASSISTANT.publishedVersion(assistant.data.value.publishedVersion)" data-test="published" />
         <UiBadge v-if="archived" tone="warn" :label="ASSISTANT.archived" data-test="archived" />
@@ -629,7 +629,6 @@ watch(() => props.id, () => {
         <p v-if="canEdit && assistant.data.value.draft && draftDirty.dirty.value" id="publish-unsaved" class="basis-full text-small text-fg-2 md:text-right" data-test="publish-unsaved">
           {{ UNSAVED.publishFirst }}
         </p>
-        <MenuButton v-if="headerMenu.length" :label="MENU.more(assistant.data.value.name)" :items="headerMenu" @select="onHeaderMenu" />
       </PageHeader>
       <KeyBudgetStatus class="mb-4" :gateway-key-id="assistant.data.value.gatewayKeyId" />
       <InlineError v-if="error" :message="problemMessage(error)" class="mb-4" />
