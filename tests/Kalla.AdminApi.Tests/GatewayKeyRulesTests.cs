@@ -111,6 +111,55 @@ public sealed class GatewayKeyRulesTests(AdminDatabaseFixture database, AdminHos
     }
 
     [Fact]
+    public async Task A_platform_admin_lists_every_departments_keys_in_one_call_as_each_departments_list()
+    {
+        // Admin design §18.9: the admin assistant's key picker, one call instead of one per department.
+        var seed = await SeedAsync();
+        var homeless = Guid.CreateVersion7();
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.GatewayKeys.Add(new GatewayKey
+            {
+                Id = homeless, Name = "No department " + seed.Code, TeamId = Guid.CreateVersion7(), Status = "Active", OwnerActive = true, Usable = true,
+                PiiPolicy = "Off", ContentGuardPolicy = "Off", SyncedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var platform = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.PlatformAdmin);
+        var all = await platform.GetFromJsonAsync<JsonElement>("/api/gateway/keys/all", Ct);
+        var departments = all.GetProperty("departments").EnumerateArray().ToList();
+        var listed = departments.SelectMany(d => d.GetProperty("keys").EnumerateArray()).ToList();
+        listed.Select(k => k.GetProperty("id").GetGuid()).ShouldNotContain(homeless); // a key of no department is in no department's list
+        listed.Any(k => k.TryGetProperty("secret", out _)).ShouldBeFalse();
+
+        var home = departments.Single(d => d.GetProperty("id").GetGuid() == seed.Department);
+        home.GetProperty("name").GetString().ShouldBe("Keys " + seed.Code);
+        var other = departments.Single(d => d.GetProperty("name").GetString() == "Other " + seed.Code);
+        other.GetProperty("keys").EnumerateArray().Select(k => k.GetProperty("id").GetGuid()).ShouldBe([seed.Foreign]);
+
+        // Each department's keys are exactly what the per-department route returns for it.
+        var single = await platform.GetFromJsonAsync<JsonElement>($"/api/gateway/keys?departmentId={seed.Department}", Ct);
+        single.GetProperty("keys").GetArrayLength().ShouldBe(7);
+        home.GetProperty("keys").GetRawText().ShouldBe(single.GetProperty("keys").GetRawText());
+        all.GetProperty("adminUrl").ValueKind.ShouldBe(single.GetProperty("adminUrl").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_department_admin_cannot_list_every_departments_keys()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+        using var response = await admin.GetAsync("/api/gateway/keys/all", Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldNotContain(seed.Foreign.ToString());
+
+        // Their own department's list is unchanged: its seven keys, not the other department's.
+        (await admin.GetFromJsonAsync<JsonElement>($"/api/gateway/keys?departmentId={seed.Department}", Ct)).GetProperty("keys").EnumerateArray()
+            .Select(k => k.GetProperty("id").GetGuid()).ShouldNotContain(seed.Foreign);
+    }
+
+    [Fact]
     public async Task The_picker_counts_the_assistants_and_live_knowledge_bases_that_hold_each_key()
     {
         var seed = await SeedAsync();

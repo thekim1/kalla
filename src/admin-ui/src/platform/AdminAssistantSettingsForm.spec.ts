@@ -34,8 +34,8 @@ const ON: AdminAssistantSettings = { ...OFF, model: 'fors/tools-eu', ceiling: 'E
 beforeEach(() => {
   signedInAs('rag-platform-admin')
   vi.spyOn(api.gateway, 'models').mockResolvedValue(MODELS)
-  vi.spyOn(api.organisation, 'departmentNames').mockResolvedValue([{ id: 'd1', name: 'DoIT' }])
-  vi.spyOn(api.gateway, 'keys').mockResolvedValue({ adminUrl: null, keys: [KEY] })
+  vi.spyOn(api.gateway, 'allKeys').mockResolvedValue({ adminUrl: null, departments: [{ id: 'd1', name: 'DoIT', keys: [KEY] }] })
+  vi.spyOn(api.gateway, 'keys')
 })
 
 async function mountForm(initial: AdminAssistantSettings = OFF) {
@@ -95,10 +95,34 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     const wrapper = await mountForm()
     expect(api.gateway.models).toHaveBeenLastCalledWith(undefined, null)
     expect(optionsOf(wrapper, 'admin-assistant-key').map((o) => o.label)).toEqual([L.keyNone, 'assistant-key (DoIT)'])
+    // One call for every department's keys, not one per department.
+    expect(api.gateway.allKeys).toHaveBeenCalledTimes(1)
+    expect(api.gateway.keys).not.toHaveBeenCalled()
     await wrapper.get('#admin-assistant-key').setValue('k1')
     await flushPromises()
     expect(api.gateway.models).toHaveBeenLastCalledWith(undefined, 'k1')
     expect(wrapper.get('[data-test=key-settings]').text()).toContain(GATEWAY_KEY.settings)
+  })
+
+  it('lists each department\'s keys under its name from the one call, links the chosen key and marks a saved key that is gone', async () => {
+    vi.spyOn(api.gateway, 'allKeys').mockResolvedValue({
+      adminUrl: 'https://fors.example',
+      departments: [{ id: 'd1', name: 'DoIT', keys: [KEY] }, { id: 'd2', name: 'Skola', keys: [{ ...KEY, id: 'k2', name: 'school-key', departmentId: 'd2' }] }],
+    })
+    const wrapper = await mountForm({ ...OFF, gatewayKeyId: 'k1' })
+    expect(optionsOf(wrapper, 'admin-assistant-key').map((o) => o.label)).toEqual([L.keyNone, 'assistant-key (DoIT)', 'school-key (Skola)'])
+    expect(wrapper.get('[data-test=key-link]').attributes('href')).toBe('https://fors.example/keys')
+    wrapper.unmount()
+
+    const gone = await mountForm({ ...OFF, gatewayKeyId: 'revoked' })
+    expect(gone.find('[data-test=key-gone]').exists()).toBe(true)
+    expect(optionsOf(gone, 'admin-assistant-key')[1]).toEqual({ value: 'revoked', label: `revoked — ${GATEWAY_KEY.gone}`, disabled: true })
+  })
+
+  it('says no department has a key when the call lists none', async () => {
+    vi.spyOn(api.gateway, 'allKeys').mockResolvedValue({ adminUrl: null, departments: [] })
+    const wrapper = await mountForm()
+    expect(wrapper.get('[data-test=no-keys]').text()).toBe(L.noKeys)
   })
 
   it('sends the route\'s body with the version, and the store reads the capabilities again', async () => {
