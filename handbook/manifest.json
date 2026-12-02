@@ -109,7 +109,7 @@
     {
       "path": "pages/audit.md",
       "source": "handbook/pages/audit.md",
-      "sha256": "66be06935cdf9a1e4c1f3de0f337e013060ce99d47abe666da8af29670889a0f"
+      "sha256": "c8268945d1c20ecb69bef38a19697e65aeecfdf32796f92675ce299e7e21b1f3"
     },
     {
       "path": "pages/collection-content.md",
@@ -164,7 +164,7 @@
     {
       "path": "pages/organisation.md",
       "source": "handbook/pages/organisation.md",
-      "sha256": "51f6228844acf5020e4c4dbfb237d367c3bc48bc3e192a8a59abba46d954dfe9"
+      "sha256": "2283ee2b113ed29c35eb80cabd17a65813e179d7e1ea4af238065747b719e430"
     },
     {
       "path": "pages/overview.md",
@@ -174,12 +174,12 @@
     {
       "path": "pages/platform-clients-apps.md",
       "source": "handbook/pages/platform-clients-apps.md",
-      "sha256": "65470abae9da8099c9c1775eb410c8d428d913e3ea9609e6ba9a8a552ba4e599"
+      "sha256": "10133639b8f2287b217104aa307b04156db73bacc14b9b3d2822552f93d8d504"
     },
     {
       "path": "pages/platform-clients-keys.md",
       "source": "handbook/pages/platform-clients-keys.md",
-      "sha256": "0e647d3de33f89c5ada2c3e019faf0406eda76625cdfe781dd8857fb80c8888a"
+      "sha256": "3d9d2c4f1a1e5d3ea62abe844b4fe44dec869201278625b209447beb5156c777"
     },
     {
       "path": "pages/platform-models-embedding.md",
