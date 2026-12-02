@@ -5,7 +5,7 @@
 # Nothing is downloaded at run time: the venv, the models and the Debian packages are all in the image.
 
 # uv 0.13.9 (released 2026-11-17).
-FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 
 # Python 3.12.16 on Debian 13 (trixie), built 2026-11-05. The same base for both stages, so the venv's interpreter
 # links resolve in the runtime stage.

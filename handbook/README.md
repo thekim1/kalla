@@ -81,7 +81,7 @@ Every file but this README starts with front matter between two `---` lines:
 |---|---|
 | `title` | the file's title, as its `#` heading says it |
 | `kind` | `page`, `task`, `concept`, `reference` or `troubleshooting`, as its folder says |
-| `route` | a page file's admin route by name, with its tab as `?tab=`: `assistant?tab=tests` |
+| `route` | a page file's admin route by name, with its tab as `?tab=`: `assistant?tab=quality` |
 | `policy` | the least policy that sees or can do what the file describes, a policy of `contracts/admin/v1/permissions.json` |
 | `topics` | the knowledge base's topics: lower case letters, digits and hyphens |
 | `also` | synonyms, the Swedish ones included |
@@ -98,7 +98,21 @@ with `: ` or ` #` in it in double quotes. The pipeline maps `topics` to the know
 A page file has these `##` sections, in this order, and ends with the last: What it is for · Who sees it · What is on
 it · What you can do here · When something looks wrong · Related. What is on it has one `###` per field, button or
 state: what it means, its default, its limits and the validation code it can raise. A skeleton's open points are
-marked `TODO`; a `TODO` fails the release check, not the pull request.
+marked `TODO`; a `TODO` fails the release check, not the pull request. The assistants' page files
+(`pages/assistants.md` and `pages/assistant-*.md`) are the pattern for the others.
+
+## Where does a page file come from?
+
+A page file starts as a skeleton that `generate.py --pages` writes, one per admin route, or one per tab of a route
+whose page has tabs: `pages/<route>.md` with the route `<route>`, or `pages/<route>-<tab>.md` with the route
+`<route>?tab=<tab>`. A part of a tab that people ask about by name gets a file of its own, `pages/<route>-<part>.md`,
+listed in `PAGE_PARTS` (the assistant's test panel). The skeleton holds the front matter, the fixed sections and one
+`###` per field, button, column and state the page's view and its own components show, each a `TODO`.
+
+The generator writes a skeleton only where no page file exists, so it never overwrites a person's text; from then on the
+file is the writer's, front matter included, and `generate.py --check` does not compare it with anything. A new route or
+tab fails `check.py` until its page file exists: run `generate.py --pages`, then `generate.py` for the manifest. The
+routes that need no page file, each with its reason, are `ROUTES_WITHOUT_PAGE` in `generate.py`.
 
 ## How is the reference generated?
 
@@ -114,7 +128,8 @@ code table or the generator, never the file.
 this repository and the SHA-256 of its content with LF line ends. The committed manifest carries the repository's
 placeholder version (`Directory.Build.props`); the release writes the bundle with its own:
 `generate.py --bundle <dir> --version X.Y.Z`. On start, `kalla-admin` compares the manifest with what it stored and
-ingests the files whose hash changed.
+ingests the files whose hash changed. A changed page file therefore changes the manifest too: run the generator after
+editing one.
 
 ## What do the checks enforce?
 
@@ -130,8 +145,8 @@ The check fails on a page file's route that the router does not have, a marked l
 link that does not resolve or leaves the bundle, a section above 600 words (above 350 is a warning), a second `#`
 heading or a skipped heading level, a section that starts with "above", "below" or "this page", front matter that is
 missing or wrong, a page file without its sections, and a stale generated file or manifest. `--release` adds a
-`TODO` in a page file. `--every-route` adds a page file for every router route; it is on by default once every route
-has one (`EVERY_ROUTE_HAS_A_PAGE`).
+`TODO` in a page file. Every router route and tab must have a page file, and a page file's route must name a route
+and, where the page has tabs, one of its tabs (`EVERY_ROUTE_HAS_A_PAGE`; `--every-route` forces it when it is off).
 
 ## Why is this README not in the bundle?
 
