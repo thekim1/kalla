@@ -354,7 +354,7 @@ the main session reads every file that way before it merges.
 - **Waits on:** A-60.
 - **Read:** admin §19.2, §5 (the pages), §10.1.
 
-### [ ] A-62 The other areas' pages (admin §19.2)
+### [x] A-62 The other areas' pages (admin §19.2) (#1278 to #1282; the release check: the main session's handover pull request of 2026-12-02)
 - **Do:** the page files of knowledge bases and sources, runs, costs and feedback, organisation and apps, and the
   platform pages, one pull request per area, each written against the running pages. The last area's pull request
   adds `check.py --release` to `release.yml` (user, 2026-12-02; `.github/` is the main session's, so that pull

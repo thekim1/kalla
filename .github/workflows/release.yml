@@ -317,6 +317,9 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Every handbook page file is written
+        # admin design §19.2 (user, 2026-12-02): a TODO left in a page file fails the release, not the pull request.
+        run: python3 -I scripts/handbook/check.py --release
       - name: Write the handbook's bundle
         # admin design §19.1: the admin image carries handbook/ with manifest.json (the release's version, and per file
         # its path and SHA-256). The admin publish below adds it with -p:PublishAdminUi=true and fails without it.
