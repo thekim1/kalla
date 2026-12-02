@@ -142,6 +142,9 @@ builder.Services.AddSingleton<AnswerEvaluationService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AnswerEvaluationService>());
 builder.Services.AddHostedService<RetentionService>();
 builder.Services.AddHostedService<PublishReportLinker>();
+// The handbook's built-in knowledge base kept in step with the bundle the image carries (admin design §19.1).
+builder.Services.AddSingleton<HandbookSync>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<HandbookSync>());
 builder.Services.AddRateLimiter(o =>
 {
     o.AddPolicy(AdminRateLimits.PerUser, http => RateLimitPartition.GetFixedWindowLimiter(
@@ -185,6 +188,8 @@ app.UseRateLimiter();
 // Before antiforgery: /bff/setup answers 404 to everything while setup is closed.
 app.UseMiddleware<SetupGateMiddleware>();
 app.UseMiddleware<AdminAntiforgeryMiddleware>();
+// After authorization and antiforgery: a change to the built-in handbook's knowledge base is refused in one place (admin design §19.1).
+app.UseMiddleware<HandbookGuard>();
 app.MapDefaultEndpoints();
 app.MapAdminAuthentication();
 app.MapGatewayBranding();

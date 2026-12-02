@@ -257,8 +257,11 @@ public sealed class CollectionDailyUsage
     /// <summary>The <c>x-fors-step</c> the calls sent: <c>embed</c>, <c>query-embed</c>, <c>rerank</c>, <c>eval-generate</c>, <c>eval-judge</c>, <c>eval-dedup</c>.</summary>
     public required string Step { get; set; }
 
-    /// <summary>The collection's department at the time of the calls.</summary>
-    public Guid DepartmentId { get; set; }
+    /// <summary>
+    /// The collection's department at the time of the calls; null for the platform-owned handbook (admin design §19.1), whose cost is
+    /// in the platform-wide totals only, never in a department's.
+    /// </summary>
+    public Guid? DepartmentId { get; set; }
 
     public int Calls { get; set; }
     public long InputTokens { get; set; }

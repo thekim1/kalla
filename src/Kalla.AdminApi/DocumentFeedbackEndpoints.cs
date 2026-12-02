@@ -29,7 +29,7 @@ public static class DocumentFeedbackEndpoints
             {
                 var period = CostPeriod.Of(from, to, null, CostEndpoints.Today(admin));
                 // The owning department only: a department the knowledge base is shared with sees no feedback (§8.8), as the cost report.
-                _ = await CollectionEndpoints.Scoped(admin).AsNoTracking().Where(c => c.Id == id).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(ct)
+                _ = await CollectionEndpoints.Readable(admin).AsNoTracking().Where(c => c.Id == id).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(ct)
                     ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 var counts = await admin.Db.DocumentDailyFeedback.AsNoTracking()
                     .Where(f => f.CollectionId == id && f.Day >= period.From && f.Day <= period.To && (f.ThumbsDown > 0 || f.ThumbsUp > 0))

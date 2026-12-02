@@ -11,8 +11,8 @@ namespace Kalla.Worker.Processing.Text;
 
 /// <summary>
 /// <c>plain-text</c> (processing design §3.7): charset by BOM, strict UTF-8, Windows-1252; Markdown through Markdig
-/// (headings <c>level_source: markdown</c>, lists with depth, pipe tables, fenced code); plain text as paragraphs split
-/// on blank lines.
+/// (headings <c>level_source: markdown</c>, lists with depth, pipe tables, fenced code; front matter is taken off the text and kept
+/// as <see cref="ParsedDocument.FrontMatter"/>, admin design §19.2); plain text as paragraphs split on blank lines.
 /// </summary>
 internal static partial class PlainTextParser
 {
@@ -41,8 +41,9 @@ internal static partial class PlainTextParser
         };
     }
 
-    private static ParsedDocument Markdown(string text)
+    private static ParsedDocument Markdown(string source)
     {
+        var (frontMatter, text) = FrontMatter.Split(source);
         var document = Markdig.Markdown.Parse(text, Pipeline);
         var blocks = new List<DocBlock>();
         var tables = new List<DocTable>();
@@ -55,6 +56,7 @@ internal static partial class PlainTextParser
             Tables = tables,
             Language = LanguageDetector.Detect(text),
             Strategy = StrategyString.Worker("text", "markdown"),
+            FrontMatter = frontMatter,
         };
     }
 

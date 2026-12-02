@@ -609,6 +609,12 @@ public sealed class Chunk
     public string? DocumentType { get; set; }
     public DateTimeOffset? SourceModifiedAt { get; set; }
 
+    /// <summary>
+    /// The document's front matter fields <c>kind</c>, <c>policy</c> and <c>route</c> as a JSON object (<c>jsonb</c>; admin design §19.2:
+    /// the handbook's Markdown files); null for a document without front matter.
+    /// </summary>
+    public string? Metadata { get; set; }
+
     /// <summary>Children only.</summary>
     public Guid? EmbeddingProfileId { get; set; }
 

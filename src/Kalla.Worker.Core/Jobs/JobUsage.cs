@@ -8,9 +8,10 @@ namespace Kalla.Worker.Jobs;
 /// <summary>
 /// The knowledge base a worker call is counted under and runs as (engine design §7.7, §10.6; data-model §2.2
 /// <c>CollectionDailyUsage</c>; cost-attribution §4.1): the collection, its level, its department and its assigned gateway key
-/// (<c>Collections.GatewayKeyId</c>; null: the call runs as the worker's credential key) at the time of the call.
+/// (<c>Collections.GatewayKeyId</c>; null: the call runs as the worker's credential key) at the time of the call. The department is
+/// null for the platform-owned handbook (admin design §19.1): its rows have none and count in the platform-wide totals only.
 /// </summary>
-public sealed record UsageOwner(Guid CollectionId, string Classification, Guid DepartmentId, Guid? GatewayKeyId)
+public sealed record UsageOwner(Guid CollectionId, string Classification, Guid? DepartmentId, Guid? GatewayKeyId)
 {
     /// <summary>
     /// What a call of <paramref name="step"/> for this knowledge base is made for: <see cref="ResidencyCeilingHandler"/> sends
@@ -243,6 +244,6 @@ public sealed class JobUsage(IGatewayModelPrices prices, TimeProvider time, Acti
 
     private sealed record Entry(DateOnly Day, UsageOwner Owner, UsageRecord Record);
 
-    private sealed record Row(DateOnly Day, Guid CollectionId, string Classification, string Step, Guid DepartmentId, int Calls, long InputTokens,
+    private sealed record Row(DateOnly Day, Guid CollectionId, string Classification, string Step, Guid? DepartmentId, int Calls, long InputTokens,
         long CachedInputTokens, long OutputTokens, decimal CostUsd, int EstimatedCalls, decimal EstimatedCostUsd);
 }

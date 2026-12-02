@@ -121,14 +121,14 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
             if (departments.Count > 0)
             {
                 // The knowledge bases of the injection test, with their sources, runs, documents and content gaps.
-                var collections = db.Collections.Where(c => departments.Contains(c.DepartmentId)).Select(c => c.Id);
+                var collections = db.Collections.Where(c => (c.DepartmentId != null && departments.Contains(c.DepartmentId.Value))).Select(c => c.Id);
                 var sources = db.Sources.Where(s => collections.Contains(s.CollectionId));
                 List<Guid> pipelines = await sources.Select(s => s.PipelineId).Distinct().ToListAsync();
                 await db.AssistantDailyGaps.Where(g => departments.Contains(g.DepartmentId)).ExecuteDeleteAsync();
                 await db.Documents.Where(d => sources.Select(s => s.Id).Contains(d.SourceId)).ExecuteDeleteAsync();
                 await db.Runs.Where(r => sources.Select(s => s.Id).Contains(r.SourceId)).ExecuteDeleteAsync();
                 await sources.ExecuteDeleteAsync();
-                await db.Collections.Where(c => departments.Contains(c.DepartmentId)).ExecuteDeleteAsync();
+                await db.Collections.Where(c => (c.DepartmentId != null && departments.Contains(c.DepartmentId.Value))).ExecuteDeleteAsync();
                 await db.Pipelines.Where(p => pipelines.Contains(p.Id)).ExecuteDeleteAsync();
                 var assistants = db.Assistants.Where(a => departments.Contains(a.DepartmentId));
                 await assistants.ExecuteUpdateAsync(u => u.SetProperty(a => a.DraftVersionId, (Guid?)null).SetProperty(a => a.PublishedVersionId, (Guid?)null));

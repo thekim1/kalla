@@ -254,6 +254,7 @@ internal sealed class ProcessingSegment(
             DeclaredMediaType = input.DeclaredMediaType,
             Url = document.Url is { } url ? new Uri(url) : null,
             DisplayName = document.DisplayName,
+            Handbook = Domain.Entities.HandbookKnowledgeBase.SourceId == document.SourceId,
             HttpLastModified = input.HttpLastModified,
             Salt = stage => StageBypass.Covers(input.BypassFrom, stage) ? salt : null,
             DetectKey = detectKey,

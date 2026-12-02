@@ -250,7 +250,16 @@ public sealed class Collection
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public required string Slug { get; set; }
     public required string Name { get; set; }
-    public Guid DepartmentId { get; set; }
+
+    /// <summary>
+    /// The owning department; null = platform-owned, which only the handbook's row is (<see cref="HandbookKnowledgeBase"/>; data-model
+    /// §2.1, admin design §19.1). A department scope (<c>departments.Contains(c.DepartmentId)</c>) never matches null.
+    /// </summary>
+    public Guid? DepartmentId { get; set; }
+
+    /// <summary><see cref="CollectionKinds"/>: <c>standard</c>, or <c>handbook</c> for the built-in one (admin design §19.1).</summary>
+    public string Kind { get; set; } = CollectionKinds.Standard;
+
     public Guid? OwnerTeamId { get; set; }
 
     /// <summary>
@@ -279,6 +288,38 @@ public sealed class Collection
     public DateTimeOffset UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
     public uint Version { get; set; }
+}
+
+/// <summary>A collection's kind (<c>Collections.Kind</c>; admin design §19.1).</summary>
+public static class CollectionKinds
+{
+    /// <summary>Every knowledge base a department makes; it has a department.</summary>
+    public const string Standard = "standard";
+
+    /// <summary>The built-in handbook (<see cref="HandbookKnowledgeBase"/>): platform-owned, no department, read-only.</summary>
+    public const string Handbook = "handbook";
+
+    public static IReadOnlyList<string> All { get; } = [Standard, Handbook];
+}
+
+/// <summary>
+/// The handbook's built-in knowledge base (admin design §19.1; data-model §2.1): one <see cref="Collection"/> with these fixed
+/// values and one system-managed <c>upload</c> source, created and filled by kalla-admin's handbook sync from the bundle the image
+/// carries. Nobody edits, shares, publishes or links it; only the handbook search reads it.
+/// </summary>
+public static class HandbookKnowledgeBase
+{
+    public static readonly Guid Id = new("0193f5a0-6b00-7000-8000-00000000b116");
+
+    /// <summary>The id of its one <c>upload</c> source.</summary>
+    public static readonly Guid SourceId = new("0193f5a0-6b00-7000-8000-00000001b116");
+
+    public const string Slug = "kalla-handbook";
+    public const string Name = "Källa handbook";
+    public const string SourceName = "Handbook";
+
+    /// <summary>True for the handbook's collection id.</summary>
+    public static bool Is(Guid collectionId) => collectionId == Id;
 }
 
 /// <summary>A collection's sharing level (data-model §2.1 <c>Collections.SharedWith</c>).</summary>

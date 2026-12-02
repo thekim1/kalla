@@ -252,6 +252,8 @@ public sealed class SkillsAndToolsMigrationTests(RagDatabaseFixture container)
 
         await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct);
         (await db.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        // The upgrade crosses HandbookKnowledgeBase, which stops the services (data-model §10): out until the current build is admitted.
+        await ServiceFences.AdmitCurrentBuildAsync(database, Api);
         (await Sql.ScalarAsync<string>(database.Connection(Api), $"""
             SELECT "Skills"::text FROM config."PublishedAssistantVersions" WHERE "AssistantId" = '{assistantId}'
             """)).ShouldBe("[]");

@@ -40,7 +40,7 @@ public static class PreviewEndpoints
                     }
 
                     var settings = SampleUrls(SourceRules.Settings(request.Type, request.Settings));
-                    var job = PreviewJobs.PreflightJob(collection.Id, request.Type, settings, collection.DepartmentId, collection.Classification);
+                    var job = PreviewJobs.PreflightJob(collection.Id, request.Type, settings, CollectionEndpoints.DepartmentOf(collection), collection.Classification);
                     return new AdminChange<CommandStarted>(new CommandStarted(job.Id), "preflight", AuditEntityTypes.Collection, collection.Id, null,
                         new { jobId = job.Id, sourceType = request.Type })
                     {
@@ -99,7 +99,7 @@ public static class PreviewEndpoints
     private static async Task<Job> ScopedJobAsync(AdminContext admin, Guid id, CancellationToken ct)
     {
         var departments = admin.Departments().Select(d => d.Id);
-        return await admin.Db.Jobs.AsNoTracking().SingleOrDefaultAsync(j => j.Id == id && departments.Contains(j.DepartmentId), ct)
+        return await admin.Db.Jobs.AsNoTracking().SingleOrDefaultAsync(j => j.Id == id && j.DepartmentId != null && departments.Contains(j.DepartmentId.Value), ct)
             ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
     }
 
@@ -195,12 +195,12 @@ public static class PreviewEndpoints
 /// <summary>The admin's <c>preview</c> jobs (admin design §4.7; <c>contracts/jobs/v1/preview.*.payload.schema.json</c>).</summary>
 public static class PreviewJobs
 {
-    public static JobRequest PreflightJob(Guid collectionId, string sourceType, JsonObject settings, Guid departmentId, string classification) =>
+    public static JobRequest PreflightJob(Guid collectionId, string sourceType, JsonObject settings, Guid? departmentId, string classification) =>
         new(JobClasses.Preview, departmentId, classification,
             new JsonObject { ["kind"] = "preflight", ["collectionId"] = collectionId, ["sourceType"] = sourceType, ["settings"] = settings }.ToJsonString());
 
     /// <summary>A document's PII highlights: <c>stage-preview</c> up to <c>personal-data</c> with spans; dedup <c>pii-preview:{documentId}</c>.</summary>
-    public static JobRequest PiiPreviewJob(Guid documentId, Guid sourceId, Guid pipelineVersionId, Guid collectionId, Guid departmentId, string classification) =>
+    public static JobRequest PiiPreviewJob(Guid documentId, Guid sourceId, Guid pipelineVersionId, Guid collectionId, Guid? departmentId, string classification) =>
         new(JobClasses.Preview, departmentId, classification, JsonSerializer.Serialize(new
         {
             kind = "stage-preview", pipelineVersionId, collectionId, sourceId, documentIds = new[] { documentId }, untilStage = "personal-data", piiSpans = true,

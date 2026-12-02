@@ -119,7 +119,7 @@ internal static partial class SettingsEffects
             }
 
             var payload = new SyncPayload { SourceId = sourceId, Kind = SyncKind.Sync, Trigger = RunTrigger.ConfigChange };
-            jobs.Add(new JobRequest(JobClasses.Sync, reader.GetGuid(3), reader.GetString(2), ContractJson.Serialize(payload))
+            jobs.Add(new JobRequest(JobClasses.Sync, Db.Nullable<Guid>(reader, 3), reader.GetString(2), ContractJson.Serialize(payload))
             {
                 DedupKey = JobDedupKeys.Sync(sourceId),
             });

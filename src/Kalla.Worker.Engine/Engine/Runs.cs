@@ -350,7 +350,7 @@ internal sealed partial class RunFinalizer(
             while (await reader.ReadAsync(cancellationToken))
             {
                 idle.Add(new IdleRun(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
-                    Db.String(reader, 5), reader.GetString(6), reader.GetGuid(7), reader.GetBoolean(8), Db.String(reader, 9), Db.String(reader, 10),
+                    Db.String(reader, 5), reader.GetString(6), Db.Nullable<Guid>(reader, 7), reader.GetBoolean(8), Db.String(reader, 9), Db.String(reader, 10),
                     reader.GetGuid(11), reader.GetString(12), Db.Nullable<Guid>(reader, 13)));
             }
         }
@@ -459,7 +459,7 @@ internal sealed partial class RunFinalizer(
 
     internal sealed record Counters(long Added, long Updated, long Unchanged, long Deleted, long Failed, long Malware, decimal Cost, bool SyncFailed, long Proposed);
 
-    private sealed record IdleRun(Guid Id, Guid SourceId, string Classification, string Kind, string Trigger, string? Phase, string SourceType, Guid DepartmentId,
+    private sealed record IdleRun(Guid Id, Guid SourceId, string Classification, string Kind, string Trigger, string? Phase, string SourceType, Guid? DepartmentId,
         bool OpenFrontier, string? CrawlFailure, string? CrawlDegradation, Guid CollectionId, string CollectionClassification, Guid? PipelineVersionId);
 
     [LoggerMessage(LogLevel.Information, "Run {RunId} finished {State}: {Added} added, {Updated} updated, {Unchanged} unchanged, {Deleted} deleted, {Failed} failed")]

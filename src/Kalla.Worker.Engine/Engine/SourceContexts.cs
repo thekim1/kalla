@@ -21,7 +21,7 @@ public sealed record SourceContext(
     bool Active,
     Guid CollectionId,
     string CollectionClassification,
-    Guid DepartmentId,
+    Guid? DepartmentId,
     Guid EmbeddingProfileId,
     Guid PipelineId,
     Guid? PublishedVersionId,
@@ -108,7 +108,7 @@ public sealed class SourceContexts(JobDatabase database, ILoggerFactory loggers)
 
         using var settings = JsonDocument.Parse(reader.GetString(3));
         return new SourceContext(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), settings.RootElement.Clone(), reader.GetBoolean(4),
-            reader.GetGuid(5), reader.GetString(6), reader.GetGuid(7), reader.GetGuid(8), reader.GetGuid(9), Db.Nullable<Guid>(reader, 10),
+            reader.GetGuid(5), reader.GetString(6), Db.Nullable<Guid>(reader, 7), reader.GetGuid(8), reader.GetGuid(9), Db.Nullable<Guid>(reader, 10),
             Db.Nullable<Guid>(reader, 11));
     }
 

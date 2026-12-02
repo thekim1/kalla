@@ -655,6 +655,11 @@
       "code": "action_gone",
       "status": 404,
       "message": "This proposal can no longer be applied. Ask the assistant again."
+    },
+    {
+      "code": "collection_built_in",
+      "status": 409,
+      "message": "The handbook\u0027s knowledge base is built in and read-only. Each release brings its content."
     }
   ]
 }

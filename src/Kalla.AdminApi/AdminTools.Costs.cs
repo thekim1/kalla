@@ -96,7 +96,7 @@ public sealed record CostReportContent(string Route, DateOnly From, DateOnly To,
 /// knowledge base where its cost is shown (null when it is deleted or gone).
 /// </summary>
 public sealed record CostReportRow(
-    DateOnly Period, Guid DepartmentId, string? DepartmentName, string Kind, Guid ObjectId, string? ObjectName, string? ObjectRoute, bool Deleted, string Step, Guid? ClientId,
+    DateOnly Period, Guid? DepartmentId, string? DepartmentName, string Kind, Guid ObjectId, string? ObjectName, string? ObjectRoute, bool Deleted, string Step, Guid? ClientId,
     string? ClientName, long Calls, long InputTokens, long CachedInputTokens, long OutputTokens, decimal CostUsd, decimal EstimatedCostUsd, long EstimatedCalls)
 {
     public static CostReportRow Of(DepartmentCostRow r)

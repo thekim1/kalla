@@ -39,7 +39,7 @@ public static class EvaluationEndpoints
 
         evaluation.MapGet("", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                _ = await Collection(admin, id, ct);
+                _ = await ReadableCollection(admin, id, ct);
                 var sets = admin.Db.EvaluationSets.AsNoTracking().Where(s => s.CollectionId == id).Select(s => s.Id);
                 var counts = await admin.Db.EvaluationQuestions.AsNoTracking().Where(q => sets.Contains(q.SetId)).GroupBy(q => new { q.Layer, q.State })
                     .Select(g => new QuestionCount(g.Key.Layer, g.Key.State, g.Count())).ToListAsync(ct);
@@ -56,7 +56,7 @@ public static class EvaluationEndpoints
         // `Hit` is set for those), the human layer first.
         evaluation.MapGet("/trend", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                _ = await Collection(admin, id, ct);
+                _ = await ReadableCollection(admin, id, ct);
                 var sets = admin.Db.EvaluationSets.AsNoTracking().Where(s => s.CollectionId == id).Select(s => s.Id);
                 var runs = await admin.Db.EvaluationRuns.AsNoTracking()
                     .Where(r => r.SetId != null && sets.Contains(r.SetId.Value) && r.FinishedAt != null && !r.Candidate)
@@ -88,7 +88,7 @@ public static class EvaluationEndpoints
 
         evaluation.MapGet("/questions", async (Guid id, string? layer, string? state, string? q, Guid? after, int? limit, AdminContext admin, CancellationToken ct) =>
             {
-                _ = await Collection(admin, id, ct);
+                _ = await ReadableCollection(admin, id, ct);
                 var sets = admin.Db.EvaluationSets.AsNoTracking().Where(s => s.CollectionId == id).Select(s => s.Id);
                 var query = admin.Db.EvaluationQuestions.AsNoTracking().Where(x => sets.Contains(x.SetId));
                 if (!string.IsNullOrWhiteSpace(layer))
@@ -144,7 +144,8 @@ public static class EvaluationEndpoints
 
                 return Results.Accepted(value: await admin.WriteAsync(async attempt =>
                 {
-                    var collection = await Collection(admin, id, attempt);
+                    // A run reads the knowledge base and writes only run rows, so a platform admin also runs the handbook's (admin design §19.5).
+                    var collection = await ReadableCollection(admin, id, attempt);
                     if (!await admin.Db.EvaluationSets.AsNoTracking().AnyAsync(s => s.CollectionId == id, attempt))
                     {
                         throw AdminFaults.Of(AdminErrorCodes.NoEvaluationSet);
@@ -167,11 +168,12 @@ public static class EvaluationEndpoints
                     };
                 }, ct));
             })
-            .RequireAuthorization(AdminPolicies.Edit).WithName("RunEvaluation")
+            // A run reads the knowledge base and writes only its run rows: the handbook is evaluated too (admin design §19.5; M-24).
+            .RequireAuthorization(AdminPolicies.Edit).WithName("RunEvaluation").WithMetadata(new AllowsBuiltInHandbookAttribute())
             .WithSummary("Run the evaluation now (eval on-demand; variants hybrid, vector, hybrid-no-decompounder; optional candidateSettings compared with the saved ones)");
 
         evaluation.MapGet("/generate", async (Guid id, AdminContext admin, CancellationToken ct) =>
-                await ForecastAsync(admin, await Collection(admin, id, ct), ct))
+                await ForecastAsync(admin, await ReadableCollection(admin, id, ct), ct))
             .RequireAuthorization(AdminPolicies.Read).WithName("ForecastEvaluationGeneration")
             .WithSummary("What generating test questions would do now: generate-set or top-up-set, target size, model calls, tokens and cost");
 
@@ -235,12 +237,17 @@ public static class EvaluationEndpoints
         return api;
     }
 
+    /// <summary>A collection in the caller's scope of change (never the handbook), or 404: the set's edits.</summary>
     private static async Task<Collection> Collection(AdminContext admin, Guid id, CancellationToken ct) =>
         await CollectionEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
 
+    /// <summary>A collection the caller may read (for a platform admin also the handbook), or 404: the reads and a run.</summary>
+    private static async Task<Collection> ReadableCollection(AdminContext admin, Guid id, CancellationToken ct) =>
+        await CollectionEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+
     private static async Task<EvaluationRun> RunAsync(AdminContext admin, Guid runId, CancellationToken ct)
     {
-        var collections = CollectionEndpoints.Scoped(admin).Select(c => c.Id);
+        var collections = CollectionEndpoints.Readable(admin).Select(c => c.Id);
         var sets = admin.Db.EvaluationSets.Where(s => collections.Contains(s.CollectionId)).Select(s => s.Id);
         return await admin.Db.EvaluationRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == runId && r.SetId != null && sets.Contains(r.SetId.Value), ct)
             ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);

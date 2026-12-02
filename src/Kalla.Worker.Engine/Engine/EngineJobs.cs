@@ -30,7 +30,7 @@ public static class SyncJobs
         JsonSerializer.Deserialize<TEnum>(JsonSerializer.Serialize(text), ContractJson.Options);
 
     /// <summary>A run's own <c>sync</c> continuation in <paramref name="phase"/>; a forced <c>reprocess</c> carries its bypass on (<paramref name="bypassFrom"/>).</summary>
-    public static JobRequest Continuation(Guid sourceId, Guid runId, Guid departmentId, string classification, string kind, string trigger, SyncPhase phase,
+    public static JobRequest Continuation(Guid sourceId, Guid runId, Guid? departmentId, string classification, string kind, string trigger, SyncPhase phase,
         bool resumeFromCheckpoint = false, string? bypassFrom = null) =>
         new(JobClasses.Sync, departmentId, classification, ContractJson.Serialize(new SyncPayload
         {
@@ -52,7 +52,7 @@ public static class SyncJobs
     /// The <c>eval</c> <c>publish-report</c> of a finished <c>reprocess</c> run of a publish or rollback (engine design §10.4,
     /// §12.1 step 6), on the source's collection at its level; one per run (dedup <c>eval-report:{runId}</c>).
     /// </summary>
-    public static JobRequest PublishReport(Guid collectionId, string collectionClassification, Guid departmentId, Guid runId, Guid pipelineVersionId) =>
+    public static JobRequest PublishReport(Guid collectionId, string collectionClassification, Guid? departmentId, Guid runId, Guid pipelineVersionId) =>
         new(JobClasses.Eval, departmentId, collectionClassification, ContractJson.Serialize(new EvalPublishReportPayload
         {
             CollectionId = collectionId,

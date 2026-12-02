@@ -127,11 +127,14 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
             assistants[id] = entry;
         }, cancellationToken);
 
+        // Department collections only: the platform-owned handbook (no department, admin design §19.1) is read by kalla-admin's handbook
+        // search alone, so no chat turn, Knowledge API or MCP caller can reach it.
         var collections = new Dictionary<Guid, CollectionEntry>();
         await ReadAsync(connection, transaction, """
             SELECT "Id", "Slug", "Name", "DepartmentId", "Classification", "EmbeddingProfileId", "RetrievalSettings"::text, "PublishedAt",
                    "DeletedAt" IS NOT NULL, "GatewayKeyId"
             FROM config."Collections"
+            WHERE "DepartmentId" IS NOT NULL
             """, r =>
         {
             var entry = new CollectionEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetGuid(5), r.GetString(6),

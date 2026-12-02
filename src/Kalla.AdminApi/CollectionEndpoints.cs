@@ -92,14 +92,14 @@ public static class CollectionEndpoints
                 if (await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is { } current
                     && (request.GatewayKeyId != current.GatewayKeyId || request.Classification != current.Classification))
                 {
-                    await models.WarmKeyAsync(ResidencyCeiling.ForLevel(request.Classification), request.GatewayKeyId, current.DepartmentId, ct); // as on create
+                    await models.WarmKeyAsync(ResidencyCeiling.ForLevel(request.Classification), request.GatewayKeyId, DepartmentOf(current), ct); // as on create
                 }
 
                 var saved = await admin.WriteAsync(async attempt =>
                 {
                     var collection = await LoadAsync(admin, id, attempt);
                     admin.ExpectVersion(collection, request.Version);
-                    await CheckDepartmentAsync(admin, collection.DepartmentId, request.OwnerTeamId, attempt);
+                    await CheckDepartmentAsync(admin, DepartmentOf(collection), request.OwnerTeamId, attempt);
                     var before = CollectionAudit.Of(collection);
                     if (request.Classification != collection.Classification)
                     {
@@ -219,7 +219,7 @@ public static class CollectionEndpoints
         var departments = admin.Departments().Select(d => d.Id);
         var query = (view ?? "mine") switch
         {
-            "mine" => Scoped(admin),
+            "mine" => Readable(admin),
             "shared" => CollectionSharing.SharedWith(admin.Db, departments),
             "all" => CollectionSharing.Visible(admin),
             _ => throw AdminFaults.Field("view", AdminErrorCodes.InvalidValue),
@@ -242,7 +242,7 @@ public static class CollectionEndpoints
     /// </summary>
     internal static async Task<(CollectionDto? Detail, CollectionSummary? Shared)> ReadAsync(AdminContext admin, Guid id, CancellationToken ct)
     {
-        if (await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is { } collection)
+        if (await Readable(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is { } collection)
         {
             return (await DetailAsync(admin, collection, ct), null);
         }
@@ -283,19 +283,25 @@ public static class CollectionEndpoints
     /// </summary>
     private static async Task<List<CollectionSummary>> SummariesAsync(AdminContext admin, IQueryable<Collection> query, CancellationToken ct)
     {
-        var rows = await query.Select(c => new { c.Id, c.Slug, c.Name, c.DepartmentId, c.Classification, c.PublishedAt, c.SharedWith, c.ContactName, c.ContactEmail })
+        var rows = await query.Select(c => new { c.Id, c.Slug, c.Name, c.DepartmentId, c.Kind, c.Classification, c.PublishedAt, c.SharedWith, c.ContactName, c.ContactEmail })
             .ToListAsync(ct);
         var ids = rows.Select(r => r.Id).ToArray();
-        var owners = rows.Select(r => r.DepartmentId).Distinct().ToList();
+        var owners = rows.Select(r => r.DepartmentId).OfType<Guid>().Distinct().ToList();
         var own = (await admin.Departments().Select(d => d.Id).ToListAsync(ct)).ToHashSet();
         var names = await admin.Db.Departments.AsNoTracking().Where(d => owners.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Name, ct);
         var documents = await LiveDocumentCountsAsync(admin, ids, ct);
         var topics = await CollectionSharing.TopicCountsAsync(admin.Db, ids, ct);
-        var ownIds = rows.Where(r => own.Contains(r.DepartmentId)).Select(r => r.Id).ToArray();
+        // The caller's own rows: their departments', and the platform-owned handbook, which only a platform admin's query holds (Readable).
+        bool Own(Guid? department) => department is not { } d || own.Contains(d);
+        var ownIds = rows.Where(r => Own(r.DepartmentId)).Select(r => r.Id).ToArray();
         var latest = await LatestAsync(admin, ownIds, ct);
-        return [.. rows.Select(r => new CollectionSummary(r.Id, r.Slug, r.Name, r.DepartmentId, names.GetValueOrDefault(r.DepartmentId) ?? "", r.Classification,
-            r.PublishedAt, r.SharedWith, !own.Contains(r.DepartmentId), r.ContactName, r.ContactEmail, documents.GetValueOrDefault(r.Id),
-            [.. topics.Where(t => t.CollectionId == r.Id).Select(t => t.Tag)], latest.GetValueOrDefault(r.Id).LastRun, latest.GetValueOrDefault(r.Id).LatestEvaluation))];
+        return [.. rows.Select(r => new CollectionSummary(r.Id, r.Slug, r.Name, r.DepartmentId,
+            r.DepartmentId is { } department ? names.GetValueOrDefault(department) ?? "" : "", r.Classification,
+            r.PublishedAt, r.SharedWith, !Own(r.DepartmentId), r.ContactName, r.ContactEmail, documents.GetValueOrDefault(r.Id),
+            [.. topics.Where(t => t.CollectionId == r.Id).Select(t => t.Tag)], latest.GetValueOrDefault(r.Id).LastRun, latest.GetValueOrDefault(r.Id).LatestEvaluation)
+        {
+            Kind = r.Kind,
+        })];
     }
 
     /// <summary>
@@ -332,17 +338,44 @@ public static class CollectionEndpoints
 
     private static string? Contact(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    /// <summary>The caller's collections that are not deleted (department scope, admin design §3.2).</summary>
+    /// <summary>
+    /// The caller's collections that are not deleted (department scope, admin design §3.2): the scope of every change. The handbook's
+    /// row has no department, so it is in nobody's scope, a platform admin's included (admin design §19.1): a write that loads its target
+    /// here cannot reach it. Reads that show it to a platform admin use <see cref="Readable"/>.
+    /// </summary>
     public static IQueryable<Collection> Scoped(AdminContext admin)
     {
         ArgumentNullException.ThrowIfNull(admin);
         var departments = admin.Departments().Select(d => d.Id);
-        return admin.Db.Collections.Where(c => c.DeletedAt == null && departments.Contains(c.DepartmentId));
+        return admin.Db.Collections.Where(c => c.DeletedAt == null && c.DepartmentId != null && departments.Contains(c.DepartmentId.Value));
+    }
+
+    /// <summary>
+    /// What the caller may read as their own: <see cref="Scoped"/>, and for a platform admin also the built-in handbook (admin design
+    /// §19.1: listed on <i>Knowledge bases</i>, read-only). Never the scope of a change.
+    /// </summary>
+    public static IQueryable<Collection> Readable(AdminContext admin)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        var departments = admin.Departments().Select(d => d.Id);
+        var platform = admin.IsPlatformAdmin;
+        return admin.Db.Collections.Where(c => c.DeletedAt == null
+            && ((c.DepartmentId != null && departments.Contains(c.DepartmentId.Value)) || (platform && c.Kind == CollectionKinds.Handbook)));
     }
 
     /// <summary>A tracked collection in scope, or 404.</summary>
     public static async Task<Collection> LoadAsync(AdminContext admin, Guid id, CancellationToken ct) =>
         await Scoped(admin).SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+
+    /// <summary>
+    /// The owning department of a collection that a department-bound path works on (V39's key, the creator's team, a move, a share):
+    /// every ordinary collection has one; the handbook, which has none, is refused with <c>collection_built_in</c> (admin design §19.1).
+    /// </summary>
+    public static Guid DepartmentOf(Collection collection)
+    {
+        ArgumentNullException.ThrowIfNull(collection);
+        return collection.DepartmentId ?? throw AdminFaults.Of(AdminErrorCodes.CollectionBuiltIn);
+    }
 
     /// <summary>
     /// The assistants whose published version or draft links the collection (admin design §4.5), of every department (a
@@ -368,7 +401,7 @@ public static class CollectionEndpoints
     /// <summary>The department must be one of the caller's; the owner team, when given, one of that department's.</summary>
     /// <summary>V39 (admin design §4.6): the collection's gateway key against its models at its level's ceiling.</summary>
     internal static async Task CheckGatewayKeyAsync(AdminContext admin, Collection collection, GatewayModelCheck models, CancellationToken ct) =>
-        AssistantEndpoints.Refuse(await GatewayKeyRules.CheckAsync(admin, collection.GatewayKeyId, collection.DepartmentId,
+        AssistantEndpoints.Refuse(await GatewayKeyRules.CheckAsync(admin, collection.GatewayKeyId, DepartmentOf(collection),
             ResidencyCeiling.ForLevel(collection.Classification), await GatewayKeyRules.CollectionModelsAsync(admin, collection, ct), ct, models));
 
     private static async Task CheckDepartmentAsync(AdminContext admin, Guid departmentId, Guid? ownerTeamId, CancellationToken ct)
@@ -600,8 +633,12 @@ public static class Slugs
 /// <see cref="LatestEvaluation"/> are null.
 /// </summary>
 public sealed record CollectionSummary(
-    Guid Id, string Slug, string Name, Guid DepartmentId, string DepartmentName, string Classification, DateTimeOffset? PublishedAt, string SharedWith, bool Shared,
-    string? ContactName, string? ContactEmail, int DocumentCount, IReadOnlyList<string> Topics, CollectionLastRun? LastRun, CollectionEvaluation? LatestEvaluation);
+    Guid Id, string Slug, string Name, Guid? DepartmentId, string DepartmentName, string Classification, DateTimeOffset? PublishedAt, string SharedWith, bool Shared,
+    string? ContactName, string? ContactEmail, int DocumentCount, IReadOnlyList<string> Topics, CollectionLastRun? LastRun, CollectionEvaluation? LatestEvaluation)
+{
+    /// <summary><see cref="CollectionKinds"/>: <c>handbook</c> marks the built-in, read-only one (no department; admin design §19.1).</summary>
+    public string Kind { get; init; } = CollectionKinds.Standard;
+}
 
 /// <summary>The latest run of any of a collection's sources (the list's Last fetch, admin design §5.5.2).</summary>
 public sealed record CollectionLastRun(Guid Id, Guid SourceId, string State, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
@@ -622,12 +659,15 @@ public sealed record CollectionUser(
 /// <see cref="DocumentCount"/>: the live documents, as on the list row.
 /// </summary>
 public sealed record CollectionDto(
-    Guid Id, string Slug, string Name, Guid DepartmentId, Guid? OwnerTeamId, string Classification, Guid EmbeddingProfileId, JsonElement RetrievalSettings,
+    Guid Id, string Slug, string Name, Guid? DepartmentId, Guid? OwnerTeamId, string Classification, Guid EmbeddingProfileId, JsonElement RetrievalSettings,
     DateTimeOffset? PublishedAt, string SharedWith, IReadOnlyList<Guid> SharedWithDepartmentIds, string? ContactName, string? ContactEmail, int DocumentCount,
     IReadOnlyList<CollectionUser> UsedBy, DateTimeOffset UpdatedAt, string? UpdatedBy, string Version, Guid? GatewayKeyId)
 {
     /// <summary>Always false: the detail is the owner's; a department it is shared with gets the <see cref="CollectionSummary"/> (<c>shared: true</c>).</summary>
     public bool Shared => false;
+
+    /// <summary><see cref="CollectionKinds"/>: <c>handbook</c> is the built-in one, read-only for everyone (admin design §19.1).</summary>
+    public string Kind { get; init; } = CollectionKinds.Standard;
 
     public static CollectionDto Of(Collection c, IReadOnlyList<Guid> shares, int documentCount, IReadOnlyList<CollectionUser> usedBy)
     {
@@ -635,12 +675,15 @@ public sealed record CollectionDto(
         using var settings = JsonDocument.Parse(c.RetrievalSettings);
         return new(c.Id, c.Slug, c.Name, c.DepartmentId, c.OwnerTeamId, c.Classification, c.EmbeddingProfileId, settings.RootElement.Clone(), c.PublishedAt,
             c.SharedWith, shares, c.ContactName, c.ContactEmail, documentCount, usedBy, c.UpdatedAt, c.UpdatedBy, c.Version.ToString(CultureInfo.InvariantCulture),
-            c.GatewayKeyId);
+            c.GatewayKeyId)
+        {
+            Kind = c.Kind,
+        };
     }
 }
 
 public sealed record CollectionAudit(
-    Guid Id, string Slug, string Name, Guid DepartmentId, Guid? OwnerTeamId, string Classification, Guid EmbeddingProfileId, string RetrievalSettings,
+    Guid Id, string Slug, string Name, Guid? DepartmentId, Guid? OwnerTeamId, string Classification, Guid EmbeddingProfileId, string RetrievalSettings,
     DateTimeOffset? PublishedAt, string SharedWith, string? ContactName, string? ContactEmail, Guid? GatewayKeyId)
 {
     public static CollectionAudit Of(Collection c) => new(c.Id, c.Slug, c.Name, c.DepartmentId, c.OwnerTeamId, c.Classification, c.EmbeddingProfileId,

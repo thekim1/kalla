@@ -142,6 +142,9 @@ public sealed record ParsedDocument
 
     /// <summary>Facts of the stages so far (<c>clean.*</c>, <c>quality.*</c>, <c>html.*</c>), numbers and short codes only.</summary>
     public IReadOnlyDictionary<string, double> Facts { get; init; } = new SortedDictionary<string, double>(StringComparer.Ordinal);
+
+    /// <summary>A Markdown file's front matter (admin design §19.2); null for every other document and a Markdown file without one.</summary>
+    public Text.FrontMatter? FrontMatter { get; init; }
 }
 
 /// <summary>One chunk of the <c>Chunks</c> stage value (processing design §6.5): what the index writer stores per row.</summary>
@@ -186,9 +189,34 @@ public sealed record ChunkDraft
     /// <summary><c>Chunks."LargeTable"</c> (#129): the second or a later row group of a table over <see cref="Chunking.ChunkOptions.LargeTableRows"/> rows.</summary>
     public bool LargeTable { get; init; }
 
+    /// <summary><c>Chunks."Metadata"</c>: a handbook chunk's page facts (admin design §19.2, §19.3); null for every other chunk.</summary>
+    public ChunkMetadata? Metadata { get; init; }
+
     /// <summary>The string sent to the embedding model: <c>prefix + "\n\n" + Text</c>, NFC.</summary>
     [JsonIgnore]
     public string EmbeddedText => Chunking.ChunkText.Embedded(Prefix, Text);
+}
+
+/// <summary>
+/// A handbook chunk's <c>Chunks."Metadata"</c> (admin design §19.2, §19.3): the file's front matter <c>kind</c> and <c>policy</c>, its
+/// <c>route</c> field (the admin route a page file describes) as <see cref="AdminRoute"/>, and <see cref="Route"/>, the chunk's Help address
+/// <c>/help/&lt;bundle path without .md&gt;#&lt;heading anchor&gt;</c> (without the anchor before the file's first heading below its title).
+/// </summary>
+public sealed record ChunkMetadata(string Route)
+{
+    public string? Kind { get; init; }
+
+    public string? Policy { get; init; }
+
+    public string? AdminRoute { get; init; }
+
+    /// <summary>The <c>jsonb</c> as written: camelCase, nulls left out.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    /// <summary>The stored value read back; null for none.</summary>
+    public static ChunkMetadata? Parse(string? json) => json is null ? null : JsonSerializer.Deserialize<ChunkMetadata>(json, Json);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 }
 
 /// <summary>The <c>Chunks</c> stage value: the chunk set's chunks with the facts the chunk stage computed.</summary>

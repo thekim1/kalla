@@ -121,6 +121,8 @@ public sealed class CrawlClaimsMigrationTests(RagDatabaseFixture container)
 
         await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct);
         (await db.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        // The upgrade crosses HandbookKnowledgeBase, which stops the services (data-model §10): out until the current build is admitted.
+        await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
         // The frontier is untouched (A-50 re-keys it) and the worker writes claims.
         (await Sql.ScalarAsync<bool>(database.Connection(Worker), $"""
             SELECT "RemovalCheck" FROM content."CrawlFrontier" WHERE "SourceId" = '{sourceId}'

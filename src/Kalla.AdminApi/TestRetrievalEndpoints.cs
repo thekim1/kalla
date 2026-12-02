@@ -31,7 +31,8 @@ public static class TestRetrievalEndpoints
         api.MapPost("/collections/{id:guid}/test-retrieval", async (Guid id, TestRetrievalRequest request, AdminContext admin, AdminRetrieval retrieval,
                     CancellationToken ct) =>
                 await retrieval.RunAsync(admin, id, request, ct))
-            .WithTags("Collections").RequireAuthorization(AdminPolicies.EditOrEditPipelines).WithName("TestRetrieval")
+            // Nothing is stored: a platform admin also tests the handbook's search (admin design §19.3 mirrors this core).
+            .WithTags("Collections").RequireAuthorization(AdminPolicies.EditOrEditPipelines).WithName("TestRetrieval").WithMetadata(new AllowsBuiltInHandbookAttribute())
             .WithSummary("Search one collection (also unpublished) as the knowledge role does; nothing is stored");
         return api;
     }
@@ -72,7 +73,8 @@ public sealed class AdminRetrieval(NpgsqlDataSource dataSource, IHttpClientFacto
     {
         ArgumentNullException.ThrowIfNull(admin);
         ArgumentNullException.ThrowIfNull(request);
-        var collection = await CollectionEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
+        // A read: for a platform admin also the built-in handbook (the core its search mirrors, admin design §19.3).
+        var collection = await CollectionEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
             ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
         var profile = await admin.Db.EmbeddingProfiles.AsNoTracking().Where(p => p.Id == collection.EmbeddingProfileId)
             .Select(p => new EmbeddingProfileEntry(p.Id, p.Name, p.GatewayModel, p.Dimensions, p.MaxResidency, p.State, p.CanaryText, p.RequestDimensions))

@@ -103,8 +103,9 @@ public static class DepartmentMap
 
         var linkedIds = links.SelectMany(l => l.Links.Select(x => x.Link.CollectionId)).Distinct().ToList();
         var collections = await db.Collections.AsNoTracking()
-            .Where(c => c.DeletedAt == null && (c.DepartmentId == department.Id || linkedIds.Contains(c.Id))).ToDictionaryAsync(c => c.Id, ct);
-        var owners = collections.Values.Select(c => c.DepartmentId).Distinct().ToList();
+            .Where(c => c.DeletedAt == null && c.DepartmentId != null && (c.DepartmentId == department.Id || linkedIds.Contains(c.Id))).ToDictionaryAsync(c => c.Id, ct);
+        // Department collections only (the platform-owned handbook is linked by no assistant, admin design §19.1), so each has its owner.
+        var owners = collections.Values.Select(CollectionEndpoints.DepartmentOf).Distinct().ToList();
         var names = await db.Departments.AsNoTracking().Where(d => owners.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Name, ct);
         // The drawing's first column (B-67): the sources of the department's own knowledge bases; a shared one's are its owner's.
         var ownIds = collections.Values.Where(c => c.DepartmentId == department.Id).Select(c => c.Id).ToList();
@@ -112,8 +113,12 @@ public static class DepartmentMap
                 .Select(s => new { s.CollectionId, Source = new MapSourceDto(s.Id, s.Name, s.Type) }).ToListAsync(ct))
             .ToLookup(x => x.CollectionId, x => x.Source);
 
-        MapCollectionDto Collection(Collection c) => new(c.Id, c.Name, c.DepartmentId, names.GetValueOrDefault(c.DepartmentId) ?? "", c.DepartmentId != department.Id,
-            c.SharedWith, c.Classification, c.PublishedAt is not null, c.ContactName, c.ContactEmail, [.. sources[c.Id]]);
+        MapCollectionDto Collection(Collection c)
+        {
+            var owner = CollectionEndpoints.DepartmentOf(c);
+            return new(c.Id, c.Name, owner, names.GetValueOrDefault(owner) ?? "", owner != department.Id,
+                c.SharedWith, c.Classification, c.PublishedAt is not null, c.ContactName, c.ContactEmail, [.. sources[c.Id]]);
+        }
 
         var rows = new List<MapRowDto>();
         foreach (var (assistant, number, assistantLinks) in links)
