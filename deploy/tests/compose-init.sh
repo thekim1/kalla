@@ -123,7 +123,7 @@ rm "$env"; refused "The gateway's URL (https://...) is required" --domain exampl
 ok "a retired variable, a parser key, a bad domain, a proxy's host name, s3:// without credentials, an unknown profile and a missing gateway"
 
 echo "== the host firewall's subnets are compose.hardened.yaml's"
-init --domain example.se --gateway-url https://llm.example.se --backup-target local --hardened --profiles clamav,render --yes
+init --domain example.se --gateway-url https://llm.example.se --backup-target local --hardened --profiles clamav,render,mcp --yes
 json | jq -r '.networks | to_entries[] | "\(.key) \(.value.ipam.config[0].subnet)"' | sort > "$work/subnets"
 bash "$d/host/docker-user-firewall.sh" --print-subnets | sort | diff -u "$work/subnets" - || fail "the subnets differ"
 ok "every network of the hardened stack has the firewall's subnet"

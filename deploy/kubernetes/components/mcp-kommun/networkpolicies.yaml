@@ -1,0 +1,40 @@
+# kalla-mcp-kommun's NetworkPolicies, added to the base's (default deny), as the Compose network mcp allows: only the tool
+# hub of kalla-api and kalla-admin reaches it, never the worker. They come with the component.
+
+# kalla-mcp-kommun: in from kalla-api and kalla-admin on 8443; out to the sign-in provider for its keys (Compose:
+# mcp-kommun-egress), on 443 at any address, as kalla-api and kalla-admin. Another port (the OTLP collector's 4317) is
+# added in the overlay. It wraps no system yet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kalla-mcp-kommun
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: kalla, app.kubernetes.io/component: kalla-mcp-kommun}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: kalla}
+            matchExpressions:
+              - {key: app.kubernetes.io/component, operator: In, values: [kalla-api, kalla-admin]}
+      ports: [{protocol: TCP, port: 8443}]
+  egress:
+    - ports: [{protocol: TCP, port: 443}]
+---
+# kalla-api and kalla-admin: out to kalla-mcp-kommun (Compose: the internal network mcp).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kalla-tool-hub-mcp-kommun
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: kalla}
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [kalla-api, kalla-admin]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: kalla, app.kubernetes.io/component: kalla-mcp-kommun}
+      ports: [{protocol: TCP, port: 8443}]

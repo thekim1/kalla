@@ -15,6 +15,9 @@
 #     and Open WebUI carry the names derived from FORS_DOMAIN
 #   - retired variables (Decisions "Deployment values across releases"): one the stack still sets is on the checklist
 #     with what replaced it and in admin/Deployment__RetiredVariables for kalla-admin; an empty one and none are not
+#   - the tool hub (A-56, tools design §4.6, §9.1): the tool-call audit key is generated for kalla-api and kalla-admin (one
+#     key), also into a deployment that predates it; KALLA_TOOLS_CLIENT_SECRET becomes Tools__ClientSecret of kalla-api and
+#     kalla-admin and never the worker's, and unset there is none; kalla-mcp-kommun's certificate is its user's
 #
 # No image but kalla-bootstrap's (alpine/openssl) is pulled and nothing else starts: the gateway's fors-certs volume is
 # faked with a CA certificate only, and integration-secrets with one key file.
@@ -69,7 +72,8 @@ snapshot() {
       secrets/api/Security__ConversationIdKeys__k1 secrets/admin/Setup__Secret \
       secrets/worker/Security__CrawlKeyPepper secrets/.render-ws-path \
       secrets/.openwebui-jwt-secret secrets/openwebui/webui_secret_key secrets/openwebui/admin-password \
-      secrets/.openwebui-rag-api-key secrets/keys/rag-blob-internal
+      secrets/.openwebui-rag-api-key secrets/keys/rag-blob-internal \
+      secrets/.tool-audit-key secrets/api/Security__ToolAuditKey secrets/admin/Security__ToolAuditKey
     find certs secrets -exec stat -c "%a %u:%g %n" {} + | sort -k3'
 }
 
@@ -103,6 +107,8 @@ expect "700 1000:1000" secrets/openwebui
 expect "600 999:999" secrets/postgres/api_password
 expect "600 10001:10001" certs/parser/parser.key
 expect "600 10002:10002" secrets/renderer/ws-path
+expect "600 1654:1654" certs/mcp-kommun/mcp-kommun.key
+expect "600 1654:1654" secrets/api/Security__ToolAuditKey
 for d in api admin worker migrations; do expect "700 1654:1654" "secrets/$d"; done
 expect "600 0:0" certs/ca.key
 ok "owners and modes as the services expect"
@@ -163,3 +169,40 @@ sed -i '/^KALLA_CLAMAV_MODE=/d; /^KALLA_EMBEDDING_MODEL=/d' "$work/stack.env"
 run_bootstrap 5
 [ "$(retired_file)" = '<none>' ] || fail "the retired-variables file stays after the variables are removed"
 ok "a retired variable the stack still sets is on the checklist and in kalla-admin's file; without one there is neither"
+
+echo "== the tool hub's audit key and client secret (A-56)"
+in_secrets() { in_helper -v "${project}_kalla-secrets:/s" "$helper" -c "$1"; }
+tool_files() { in_secrets 'cd /s && for f in api/Tools__ClientSecret admin/Tools__ClientSecret worker/Tools__ClientSecret; do
+  [ -e "$f" ] && echo "$f=$(cat "$f")"; done; true'; }
+# Unset (the example sets none): no service has a client secret, and the checklist says nothing of tools without mcp.
+[ -z "$(tool_files)" ] || fail "a client secret without KALLA_TOOLS_CLIENT_SECRET: $(tool_files)"
+grep -q 'KALLA_TOOLS_CLIENT_SECRET' "$work/bootstrap-5.log" && fail "the checklist names KALLA_TOOLS_CLIENT_SECRET without the profile mcp"
+key_api="$(in_secrets 'cat /s/api/Security__ToolAuditKey')"
+[ "${#key_api}" -ge 32 ] && [ "$key_api" = "$(in_secrets 'cat /s/admin/Security__ToolAuditKey')" ] \
+  || fail "kalla-api and kalla-admin have no common tool audit key of 32 characters or more"
+in_secrets '[ ! -e /s/worker/Security__ToolAuditKey ]' || fail "the worker has a tool audit key"
+# Set, with the profile mcp and no sign-in provider: api and admin get it, the worker never, and the checklist names
+# the provider kalla-mcp-kommun needs.
+sed -i '/^COMPOSE_PROFILES=/d' "$work/stack.env"
+{ echo "COMPOSE_PROFILES=clamav,mcp"; echo "KALLA_TOOLS_CLIENT_SECRET=tools-secret"; } >> "$work/stack.env"
+run_bootstrap 6
+[ "$(tool_files | tr '\n' ' ')" = "api/Tools__ClientSecret=tools-secret admin/Tools__ClientSecret=tools-secret " ] \
+  || fail "KALLA_TOOLS_CLIENT_SECRET gave: $(tool_files | tr '\n' ' ')"
+grep -q 'KALLA_OIDC_AUTHORITY: the profile mcp needs the sign-in provider declared' "$work/bootstrap-6.log" \
+  || fail "the checklist does not name the sign-in provider the profile mcp needs"
+grep -q 'KALLA_TOOLS_CLIENT_SECRET:' "$work/bootstrap-6.log" && fail "the checklist names a client secret that is set"
+# Unset again: removed, and with the profile on, the missing credential is on the checklist.
+sed -i '/^KALLA_TOOLS_CLIENT_SECRET=/d' "$work/stack.env"
+run_bootstrap 7
+[ -z "$(tool_files)" ] || fail "Tools__ClientSecret stays after KALLA_TOOLS_CLIENT_SECRET is removed: $(tool_files)"
+grep -q 'KALLA_TOOLS_CLIENT_SECRET: the profile mcp runs kalla-mcp-kommun, but the tool identity kalla-tools has no credential' \
+  "$work/bootstrap-7.log" || fail "the checklist does not name the tool identity's missing credential"
+# A deployment from before A-56: no audit key anywhere. The next run generates one, and it is kept from then on.
+in_secrets 'rm -f /s/.tool-audit-key /s/api/Security__ToolAuditKey /s/admin/Security__ToolAuditKey'
+run_bootstrap 8
+upgraded="$(in_secrets 'cat /s/api/Security__ToolAuditKey')"
+[ "${#upgraded}" -ge 32 ] && [ "$upgraded" != "$key_api" ] && [ "$upgraded" = "$(in_secrets 'cat /s/admin/Security__ToolAuditKey')" ] \
+  || fail "an upgraded deployment got no new common tool audit key"
+run_bootstrap 9
+[ "$(in_secrets 'cat /s/api/Security__ToolAuditKey')" = "$upgraded" ] || fail "the upgraded deployment's tool audit key changed on a re-run"
+ok "the audit key is generated for kalla-api and kalla-admin, also on an upgrade, and kept; the client secret follows its variable, never for the worker"

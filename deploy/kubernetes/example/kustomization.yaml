@@ -19,6 +19,9 @@ components:
   - ../components/clamav
   # The renderer for JavaScript-rendered pages (copy its seccomp profile to the nodes first; docs/kubernetes.md).
   # - ../components/renderer
+  # The hosted MCP server kalla-mcp-kommun for tools (create-secrets.sh --mcp-kommun; docs/kubernetes.md, Tools): with it,
+  # set Mcp__Authority and Tools__HostedNetworks__0 below.
+  # - ../components/mcp-kommun
   # The Ingress controller's way in to kalla-api and kalla-admin (the base's NetworkPolicies deny any other). It admits
   # the namespace ingress-nginx; change: for another controller, see the NetworkPolicy patches below.
   - ../components/ingress-controller
@@ -33,6 +36,7 @@ images:
   - {name: kalla/clamav, newName: ghcr.io/thekim1/kalla/clamav, newTag: "latest"}
   - {name: kalla/renderer, newName: ghcr.io/thekim1/kalla/renderer, newTag: "latest"}
   - {name: kalla/postgres, newName: ghcr.io/thekim1/kalla/postgres, newTag: "latest"}
+  - {name: kalla/mcp-kommun, newName: ghcr.io/thekim1/kalla/mcp-kommun, newTag: "latest"}
 configMapGenerator:
   - name: kalla-config
     behavior: merge
@@ -46,6 +50,11 @@ configMapGenerator:
     literals:
       # change: the public address of kalla-api (citation links are absolute).
       - Knowledge__PublicBaseUrl=https://rag.example.se
+      # With ../components/mcp-kommun: change: the cluster's Service CIDR (kubeadm 10.96.0.0/12, k3s 10.43.0.0/16). The
+      # tool hub calls a hosted MCP server only at an address inside it; the NetworkPolicies decide which Service.
+      # - Tools__HostedNetworks__0=10.96.0.0/12
+      # On Entra: the application id of the registration kalla-tools (default kalla-tools, the Keycloak client).
+      # - Tools__ClientId=00000000-0000-0000-0000-000000000000
   - name: kalla-admin-config
     behavior: merge
     literals:
@@ -67,6 +76,17 @@ configMapGenerator:
       # change: kalla-api's public address again (Knowledge__PublicBaseUrl above), shown to a platform admin who connects
       # an app.
       - Admin__ApiPublicUrl=https://rag.example.se
+      # With ../components/mcp-kommun: the same two as kalla-api-config above.
+      # - Tools__HostedNetworks__0=10.96.0.0/12
+      # - Tools__ClientId=00000000-0000-0000-0000-000000000000
+  - name: kalla-mcp-kommun-config
+    behavior: merge
+    literals:
+      # With ../components/mcp-kommun: change: the sign-in provider (Oidc__Authority above). On Entra also the
+      # registration kalla-mcp-kommun's application id as Mcp__Audience, and Mcp__TenantId.
+      # - Mcp__Authority=https://idp.example.se/realms/fors
+      # - Mcp__Audience=00000000-0000-0000-0000-000000000000
+      # - Mcp__TenantId=<Entra tenant id>
   - name: kalla-worker-config
     behavior: merge
     literals:

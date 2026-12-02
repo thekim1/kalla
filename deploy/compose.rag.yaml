@@ -89,6 +89,9 @@ services:
       FORS_DOMAIN: ${FORS_DOMAIN:-}
       KALLA_OPENWEBUI_HOST: ${KALLA_OPENWEBUI_HOST:-${FORS_DOMAIN:+chat.}${FORS_DOMAIN:-}}
       KALLA_OPENWEBUI_OIDC_CLIENT_SECRET: ${KALLA_OPENWEBUI_OIDC_CLIENT_SECRET:-}
+      # The tool identity kalla-tools' client secret on Keycloak (tools design §4.6): the secret file Tools__ClientSecret of
+      # kalla-api and kalla-admin, never the worker's; the same value as in the realm additions rag-additions.tools.json.
+      KALLA_TOOLS_CLIENT_SECRET: ${KALLA_TOOLS_CLIENT_SECRET:-}
       # The retired variables this stack still sets (Decisions "Deployment values across releases"): each name whose
       # variable has a value, for kalla-bootstrap's checklist and Home's notice in the admin UI. No service reads their
       # values. A variable that is no longer read is added here and to bootstrap.sh's retired list in the same change.
@@ -268,6 +271,15 @@ services:
       OpenWebUi__Oidc__ProviderUrl: ${KALLA_OPENWEBUI_OIDC_PROVIDER_URL:-}
       OpenWebUi__Oidc__ClientId: ${KALLA_OPENWEBUI_OIDC_CLIENT_ID:-}
       OpenWebUi__Oidc__ProviderName: ${KALLA_OPENWEBUI_OIDC_PROVIDER_NAME:-}
+      # The scope an MCP client asks for on /mcp (tools design §7.3): empty is Mcp.Use (Keycloak); on Entra
+      # api://<kalla-api app id>/Mcp.Use.
+      RagApi__McpScope: ${KALLA_API_MCP_SCOPE:-}
+      # The in-process tool hub (tools design §2.2, §4.6): a hosted MCP server is called only at an address in the mcp
+      # network (Tools:HostedNetworks, its subnet below), as the tool identity Tools:ClientId (Keycloak: the client
+      # kalla-tools; Entra: the application id of the registration kalla-tools). The credential is the secret file
+      # Tools__ClientSecret (KALLA_TOOLS_CLIENT_SECRET) or, on Entra, the certificate kalla-tools-entra.pfx in /run/certs.
+      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-172.30.17.0/24}
+      Tools__ClientId: ${KALLA_TOOLS_CLIENT_ID:-kalla-tools}
     volumes:
       - {<<: *kalla-certs-mount, volume: {subpath: api}}
       - {<<: *kalla-secrets-mount, volume: {subpath: api}}
@@ -282,6 +294,8 @@ services:
       kalla-edge: {}
       kalla-data: {}
       llm: {gw_priority: 1}
+      # The hosted MCP servers (profile mcp), for the tool hub; never the worker's.
+      mcp: {}
     healthcheck:
       test: [CMD, dotnet, Kalla.Api.dll, --health-check]
       interval: 30s        # a .NET process start each (~80 ms CPU, B-27 / #504)
@@ -350,6 +364,12 @@ services:
       Admin__GatewayAdminUrl: ${FORS_ADMIN_PUBLIC_URL:-${FORS_ADMIN_HOST:+https://}${FORS_ADMIN_HOST:-${FORS_DOMAIN:+https://llm-admin.}${FORS_DOMAIN:-}}}
       SSL_CERT_FILE: /run/certs/ca.pem
       DOTNET_SHUTDOWNTIMEOUTSECONDS: "50"
+      # The in-process tool hub (tools design §2.2, §4.6): a hosted MCP server is called only at an address in the mcp
+      # network (Tools:HostedNetworks, its subnet below), as the tool identity Tools:ClientId (Keycloak: the client
+      # kalla-tools; Entra: the application id of the registration kalla-tools). The credential is the secret file
+      # Tools__ClientSecret (KALLA_TOOLS_CLIENT_SECRET) or, on Entra, the certificate kalla-tools-entra.pfx in /run/certs.
+      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-172.30.17.0/24}
+      Tools__ClientId: ${KALLA_TOOLS_CLIENT_ID:-kalla-tools}
     volumes:
       - {<<: *kalla-certs-mount, volume: {subpath: admin}}
       - {<<: *kalla-secrets-mount, volume: {subpath: admin}}
@@ -362,6 +382,8 @@ services:
       kalla-edge: {}
       kalla-data: {}
       llm: {gw_priority: 1}
+      # The hosted MCP servers (profile mcp): discovery, connection tests, drift polling, the skill gate's tool calls.
+      mcp: {}
       #@joined # The gateway's adminapi, for its Integration API (https://adminapi:8443/integration/v1, FORS_INTEGRATION_API_URL).
       #@joined edge: {}
     healthcheck:
@@ -648,6 +670,58 @@ services:
       kalla-openwebui: {condition: service_started}
     networks: [kalla-edge]
 
+  # The hosted MCP server kalla-mcp-kommun (tools design §8.1, §8.5; the mock fee calculator, sample data only), for the
+  # tool hub in kalla-api and kalla-admin. Off by default: add mcp to COMPOSE_PROFILES. It is on the internal mcp network
+  # with those two only (never the worker) and accepts only the tool identity's tokens for its own audience with the
+  # role Tools.Invoke (the realm additions rag-additions.tools.json on Keycloak, identity design §11.2; the Entra
+  # registrations of infra/entra/tools.bicep). Its other network, mcp-kommun-egress, reaches only the sign-in provider's
+  # keys (KALLA_OIDC_AUTHORITY, which it needs set) and the OTLP endpoint; it wraps no system. A platform admin
+  # registers it as https://kalla-mcp-kommun:8443/mcp (docs/runbook.md, "Hosted MCP servers").
+  kalla-mcp-kommun:
+    <<: *hardened
+    profiles: [mcp]
+    # Released from 0.13.0 on: until a release pins it here (release.yml's pull request), the default is a placeholder
+    # that pulls nothing, so set KALLA_MCP_KOMMUN_IMAGE to an image you built (docs/production-setup.md).
+    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:unreleased@sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    user: "1654:1654"
+    restart: unless-stopped
+    # Zone tools-hosted (repo-and-deployment §6.2).
+    cpus: 0.5
+    cpu_shares: 256
+    mem_limit: 384m
+    pids_limit: 128
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_GCHeapHardLimitPercent: "0x4B"
+      Kestrel__Endpoints__Https__Url: https://+:8443
+      Kestrel__Endpoints__Https__Certificate__Path: /run/certs/mcp-kommun.crt
+      Kestrel__Endpoints__Https__Certificate__KeyPath: /run/certs/mcp-kommun.key
+      # The tokens it accepts (Kalla.Mcp.Hosting, Mcp:*): issued by the deployment's sign-in provider, for its own
+      # audience (Keycloak: the client kalla-mcp-kommun; Entra: the application id of the registration kalla-mcp-kommun,
+      # KALLA_MCP_KOMMUN_AUDIENCE), with the tenant checked on Entra.
+      Mcp__Authority: ${KALLA_OIDC_AUTHORITY:-${FORS_OIDC_AUTHORITY:-}}
+      Mcp__Audience: ${KALLA_MCP_KOMMUN_AUDIENCE:-kalla-mcp-kommun}
+      Mcp__TenantId: ${KALLA_OIDC_TENANT_ID:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
+      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
+      OTEL_SERVICE_NAME: kalla-mcp-kommun
+      SSL_CERT_FILE: /run/certs/ca.pem
+    volumes:
+      - {<<: *kalla-certs-mount, volume: {subpath: mcp-kommun}}
+    depends_on:
+      kalla-bootstrap: {condition: service_completed_successfully}
+    networks:
+      mcp: {}
+      mcp-kommun-egress: {gw_priority: 1}
+    healthcheck:
+      test: [CMD, dotnet, Kalla.Mcp.Kommun.dll, --health-check]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      start_interval: 5s
+      retries: 3
+
 configs:
   kalla-bootstrap-script:
     file: ./portainer/bootstrap.sh
@@ -676,6 +750,16 @@ networks:
   kalla-render: {driver: bridge, internal: true}
   kalla-crawl: {driver: bridge}
   kalla-mirror: {driver: bridge}
+  # The tool hub's way to the hosted MCP servers (tools design §2.2, §8.3): kalla-api, kalla-admin and the servers of the
+  # profile mcp, never the worker. Its subnet is fixed because the hub calls a server only at an address inside it
+  # (Tools:HostedNetworks above); KALLA_MCP_SUBNET moves it when the range is taken on the host.
+  mcp:
+    driver: bridge
+    internal: true
+    ipam: {config: [{subnet: "${KALLA_MCP_SUBNET:-172.30.17.0/24}"}]}
+  # kalla-mcp-kommun's egress (profile mcp): the sign-in provider's keys and the OTLP endpoint (the host firewall's
+  # allow-list with compose.hardened.yaml). It wraps no system yet; one it wraps is added to the allow-list.
+  mcp-kommun-egress: {driver: bridge}
   # The gateway's network in the Portainer stack; here Källa's own, which holds the default route of kalla-api and  #@alone
   # kalla-admin: they reach the gateway (KALLA_GATEWAY_URL) and the sign-in provider through it.  #@alone
   llm: {driver: bridge}  #@alone

@@ -4,7 +4,7 @@
 #
 #   - the second run keeps every secret, owner and mode, and issues no certificate again
 #   - the gateway's inputs from host directories (a fake gateway on this host): its CA is in the trust store of kalla-api,
-#     kalla-admin and kalla-worker, the manifest's keys reach each service, and a key set by hand wins
+#     kalla-admin, kalla-worker and kalla-mcp-kommun, the manifest's keys reach each service, and a key set by hand wins
 #   - without the gateway in the stack the TLS proxy (profile proxy) has no gateway blocks and the checklist names none;
 #     the log ends at the setup wizard, https://rag-admin.<domain>/setup
 #   - the overlays' inputs: the backup target's repo.conf and passphrase (compose.backup.yaml), the repository and the
@@ -84,7 +84,7 @@ cat_in() { in_helper -v "${project}_$1:/v:ro" "$helper" -c "cat /v/$2 2>/dev/nul
 [ "$(cat_in kalla-secrets api/Gateway__Key)" = api-key-from-manifest ] || fail "kalla-api's key is not the manifest's"
 [ "$(cat_in kalla-secrets admin/Gateway__Key)" = admin-key-from-manifest ] || fail "kalla-admin's key is not the manifest's"
 [ "$(cat_in kalla-secrets worker/Gateway__Key)" = worker-key-by-hand ] || fail "kalla-worker's key is not the one set by hand"
-for svc in api admin worker; do
+for svc in api admin worker mcp-kommun; do
   cat_in kalla-certs "$svc/ca.pem" | grep -qF "$(sed -n 2p "$work/gw-certs/ca.pem")" || fail "kalla-$svc does not trust the gateway's CA"
 done
 ok "the gateway's CA is trusted and its manifest's keys reach the services; a key set by hand wins"
