@@ -12,7 +12,7 @@ name: Verify
 # backend and admin-ui jobs (scripts/audit/) also run daily against main in audit.yml.
 # Lean pull requests (user, 2026-11-05, 2026-11-17): backend skips a change that touches only paths it never reads (docs,
 # deploy, admin UI, parser, renderer image, infra, other workflows, scripts it does not run); images, renderer and
-# the evaluation smoke (inside backend) run only when their paths changed; a dispatch and release.yml run every job. The browser tests (e2e.yml) run only before a release (called by release.yml) or by hand.
+# the evaluation smoke (inside backend) run only when their paths changed; a dispatch and release.yml run every job. The browser tests run locally before a push, never in CI (e2e.yml only by hand).
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

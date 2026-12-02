@@ -118,7 +118,7 @@ hand, not on a push to `main`. Its jobs are filtered by the paths a pull request
 `parser.yml` runs the `parser`, `parser-image` and `contract` jobs only when the parser or its contract changed.
 `audit.yml` checks the dependencies of `main` for known vulnerabilities every night, the one workflow on a schedule.
 `release.yml` builds, tests, pins and publishes a release on a `v*.*.*` tag (dispatch: a dry run that pushes nothing).
-`e2e.yml` runs the browser tests, by hand or from `release.yml` when asked. `perf.yml` (the R1 release test) and
+The browser tests run locally before a push (`tests/e2e/README.md`); `e2e.yml` only runs them by hand. `perf.yml` (the R1 release test) and
 `evaluation.yml` (the evaluation on the test deployment) run by hand; their schedules are off.
 `entra.yml` plans the Entra registrations. `pages.yml` publishes the website (`site/`, with `docs/` and the changelog)
 on a push to `main` that changes them.

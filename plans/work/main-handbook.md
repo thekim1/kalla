@@ -165,9 +165,9 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 
 - **A new GitHub advisory turns every backend job red** through `dotnet list package --vulnerable` (NU1903) with no
   code change: look at the audit step first when an unrelated pull request fails.
-- **Run `e2e.yml` at least once between releases, and only with the runners idle.** Left alone for a week it drifted
-  by seven UI changes and took nine rounds to clear; beside a pull request's `backend` job Chromium loses its page
-  (`net::ERR_NETWORK_CHANGED`).
+- **Run the browser tests locally before every push that touches the UI** (Decisions "E2E runs locally"; CI no longer
+  runs them). Left alone for a week they drifted by seven UI changes and took nine rounds to clear; on the runner,
+  beside a pull request's `backend` job, Chromium loses its page (`net::ERR_NETWORK_CHANGED`).
 - **Six pull requests at once fill both runners for an hour:** open the small ones first, and dispatch a dry run only
   after the pull request's own checks are done. Under that load `backend` and vitest fail at random in untouched
   tests: run again alone before calling a failure real.
