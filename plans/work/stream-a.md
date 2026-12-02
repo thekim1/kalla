@@ -304,7 +304,7 @@ Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream
 Stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11 to §18.15). **Adopted by the user
 on 2026-12-02.**
 
-### [ ] A-59 The *Writes* switch, the audit log's origin and the docs (admin §18.13, §18.14)
+### [x] A-59 The *Writes* switch, the audit log's origin and the docs (admin §18.13, §18.14)
 - **Do:** the *Writes* switch in the Settings page's *Admin assistant* section, with its sentence, shown only while
   the assistant is on; the Audit log page's origin filter and the origin beside the actor; `docs/`: what the
   assistant may propose and what it never does, that nothing runs without the confirmation and that it runs as the
