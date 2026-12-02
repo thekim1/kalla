@@ -4,9 +4,12 @@ import { api } from '@/api'
 import { isApiError } from '@/api/client'
 import type { StreamEvent } from '@/api/stream'
 import type {
+  AdminAssistantActionResult,
   AdminAssistantCapabilities,
   AdminAssistantChatMessage,
   AdminAssistantChatRequest,
+  AdminAssistantConfirmationEvent,
+  AdminAssistantDecision,
   AdminAssistantDoneEvent,
   AdminAssistantErrorEvent,
   AdminAssistantPageContext,
@@ -14,7 +17,8 @@ import type {
   AdminAssistantToolReadEvent,
 } from '@/api/types'
 import { linkPath } from '@/components/assistant/markdown'
-import { ADMIN_ASSISTANT_FAILURES, ADMIN_ASSISTANT_MESSAGES } from '@/utils/messages'
+import { pageObjectChanged } from '@/composables/useAssistantContext'
+import { ADMIN_ASSISTANT_ACTION_MESSAGES, ADMIN_ASSISTANT_FAILURES, ADMIN_ASSISTANT_MESSAGES, ERROR_MESSAGES } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
 import { useAuthStore } from './auth'
 
@@ -43,6 +47,27 @@ export function dockedMaxWidth(viewport: number): number {
 export const MAX_MESSAGES = 40
 export const MAX_QUESTION_LENGTH = 4000
 export const MAX_ANSWER_LENGTH = 16000
+/** How long a proposal can be confirmed (admin design §18.11): a card never waits longer than this after it arrived. */
+export const PROPOSAL_LIFETIME_MS = 5 * 60 * 1000
+
+/**
+ * A proposal card's state (admin design §18.13): waiting for the user; a decision on its way; or what the server last
+ * said (applied, rejected, changed by someone else, gone, refused), or what the card knows without asking (expired, or
+ * replaced by a newer proposal in the conversation). Only `waiting` takes a decision.
+ */
+export type ProposalState = 'waiting' | 'applying' | 'rejecting' | 'applied' | 'rejected' | 'expired' | 'replaced' | 'changed' | 'gone' | 'refused'
+
+/** A proposal card: the event as the server sent it, and the action's state; in memory only. */
+export interface Proposal {
+  card: AdminAssistantConfirmationEvent
+  /** When the card turns *Expired* (ms since the epoch): `expiresAt`, and never later than the lifetime after it arrived. */
+  deadline: number
+  state: ProposalState
+  /** What an applied change changed, as the server answered. */
+  result: AdminAssistantActionResult | null
+  /** The sentence of a refusal, or of a choice that did not reach the server (the card then waits again). */
+  message: string | null
+}
 
 export interface UserMessage {
   id: number
@@ -63,6 +88,8 @@ export interface AnswerMessage {
   error: string | null
   stopped: boolean
   streaming: boolean
+  /** The change the turn proposed (`confirmation_required`), shown as a card where the turn ended. */
+  proposal?: Proposal
 }
 
 export type PanelMessage = UserMessage | AnswerMessage
@@ -103,11 +130,54 @@ export function assistantErrorMessage(error: unknown, hadConversation: boolean):
 
 const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
+const stringOf = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+/** The event's fields as the card shows them, or null when it lacks one the card needs. Nothing else of it is kept. */
+function cardOf(data: Record<string, unknown>): AdminAssistantConfirmationEvent | null {
+  const target = data.target && typeof data.target === 'object' ? (data.target as Record<string, unknown>) : null
+  const actionId = stringOf(data.actionId)
+  const title = stringOf(data.title)
+  const name = stringOf(target?.name)
+  const route = stringOf(target?.route)
+  const expiresAt = stringOf(data.expiresAt)
+  if (!actionId || !title || name === null || route === null || !expiresAt) return null
+  const changes = Array.isArray(data.changes) ? data.changes : []
+  return {
+    actionId,
+    tool: stringOf(data.tool) ?? '',
+    title,
+    target: { name, route },
+    changes: changes.flatMap((c: unknown) => {
+      const change = c && typeof c === 'object' ? (c as Record<string, unknown>) : null
+      const label = stringOf(change?.label)
+      return label === null ? [] : [{ label, before: stringOf(change?.before), after: stringOf(change?.after) }]
+    }),
+    warnings: Array.isArray(data.warnings) ? data.warnings.filter((w): w is string => typeof w === 'string') : [],
+    expiresAt,
+  }
+}
+
+/**
+ * What a refused decision leaves on the card (admin design §18.11): a change since the preview is *Changed by someone
+ * else*; an action that is gone (expired on the server, replaced, used, not this session's) cannot be applied; the
+ * route's 403, writes switched off and a validation refusal are refusals with their sentence. A choice that did not
+ * reach the server or found it busy (no answer, 429, 5xx) leaves the card waiting with the sentence, to try again.
+ */
+function refusalOf(error: unknown): Pick<Proposal, 'state' | 'message'> {
+  if (!isApiError(error) || error.status === 0 || error.status === 429 || error.status >= 500) return { state: 'waiting', message: problemMessage(error) }
+  const code = error.problem?.code
+  if (code === 'concurrent_change') return { state: 'changed', message: null }
+  if (error.status === 404) return { state: 'gone', message: ERROR_MESSAGES.action_gone ?? null }
+  if (error.status === 403) return { state: 'refused', message: ADMIN_ASSISTANT_ACTION_MESSAGES.forbidden }
+  return { state: 'refused', message: problemMessage(error) }
+}
+
 /**
  * The admin assistant's panel (admin design §18.9): whether the assistant is on, the panel's open state and width, and
- * the conversation. The messages, the conversation's id, the routes it was given and the page context live in memory
- * only; they are gone on a reload, at sign-out and on a 401. Each request holds the text of the finished turns and the
- * new question (§18.2): exactly one message until the server has named the conversation in `done`, at most 40 after.
+ * the conversation. The messages, the proposal cards and their actions' states, the conversation's id, the routes it was
+ * given and the page context live in memory only; they are gone on a reload, at sign-out and on a 401. Each request
+ * holds the text of the finished turns and the new question (§18.2): exactly one message until the server has named the
+ * conversation in `done`, at most 40 after.
  */
 export const useAdminAssistantStore = defineStore('adminAssistant', () => {
   const auth = useAuthStore()
@@ -140,11 +210,15 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
   const departmentNames = ref<Record<string, string> | null>(null)
 
   let controller: AbortController | null = null
+  /** Each waiting card's expiry timer, by action id. */
+  const expiries = new Map<string, ReturnType<typeof setTimeout>>()
   let capabilitiesRead: Promise<void> | null = null
   let departmentsRead: Promise<void> | null = null
   let nextId = 1
 
   const enabled = computed(() => capabilities.value?.enabled === true)
+  /** Writes are on (§18.11): the assistant can propose changes, and the Scope line says so. */
+  const writes = computed(() => capabilities.value?.writes === true)
   const streaming = computed(() => messages.value.some((m) => m.role === 'assistant' && m.streaming))
   /** The page context the next question is sent with: none once the user has removed it for this object. */
   const activeContext = computed(() =>
@@ -214,6 +288,82 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
     if (pageContext.value) dismissedContext.value = contextKey(pageContext.value)
   }
 
+  function clearExpiry(actionId: string): void {
+    clearTimeout(expiries.get(actionId))
+    expiries.delete(actionId)
+  }
+
+  function proposals(): Proposal[] {
+    return messages.value.flatMap((m) => (m.role === 'assistant' && m.proposal ? [m.proposal] : []))
+  }
+
+  /** A waiting card past its deadline turns *Expired* here, without a call: the server refuses it by then. */
+  function expire(actionId: string): void {
+    clearExpiry(actionId)
+    const proposal = proposals().find((p) => p.card.actionId === actionId)
+    if (proposal?.state === 'waiting') {
+      proposal.state = 'expired'
+      proposal.message = null
+    }
+  }
+
+  /**
+   * A new card: the conversation's waiting cards turn *Replaced* (the server keeps one unconsumed action per
+   * conversation), its target becomes a route the conversation was given (§18.11), and it expires by itself.
+   */
+  function propose(answer: AnswerMessage, card: AdminAssistantConfirmationEvent): void {
+    for (const earlier of proposals()) {
+      if (earlier.state !== 'waiting') continue
+      earlier.state = 'replaced'
+      earlier.message = null
+      clearExpiry(earlier.card.actionId)
+    }
+    const arrived = Date.now()
+    const expires = Date.parse(card.expiresAt)
+    const deadline = Math.min(Number.isNaN(expires) ? Infinity : expires, arrived + PROPOSAL_LIFETIME_MS)
+    answer.proposal = { card, deadline, state: 'waiting', result: null, message: null }
+    routes.value.add(linkPath(card.target.route))
+    expiries.set(card.actionId, setTimeout(() => expire(card.actionId), Math.max(0, deadline - arrived)))
+  }
+
+  /**
+   * The user's click on a card (admin design §18.11): sends the action's id and the decision, once, and only while the
+   * card waits and has not expired; a click on a card in any other state sends nothing. The card then shows what the
+   * server said. After *Applied*, the page behind reloads when it shows the object changed.
+   */
+  async function decide(actionId: string, decision: AdminAssistantDecision): Promise<void> {
+    const proposal = proposals().find((p) => p.card.actionId === actionId)
+    if (proposal?.state !== 'waiting') return
+    if (Date.now() >= proposal.deadline) {
+      expire(actionId)
+      return
+    }
+    proposal.state = decision === 'apply' ? 'applying' : 'rejecting'
+    proposal.message = null
+    try {
+      const result = await api.adminAssistant.decide(actionId, decision)
+      clearExpiry(actionId)
+      if (decision === 'reject') {
+        proposal.state = 'rejected'
+        return
+      }
+      proposal.state = 'applied'
+      proposal.result = result ?? null
+      if (result?.route) routes.value.add(linkPath(result.route))
+      if (result?.target?.id) pageObjectChanged(result.target.id)
+    } catch (error) {
+      const refusal = refusalOf(error)
+      Object.assign(proposal, refusal)
+      if (refusal.state === 'waiting') {
+        // Not sent, or not taken: the card waits again until its deadline, which may have passed meanwhile.
+        if (Date.now() >= proposal.deadline) expire(actionId)
+        return
+      }
+      clearExpiry(actionId)
+      if (isApiError(error) && error.problem?.code === 'admin_assistant_writes_off') void reloadCapabilities()
+    }
+  }
+
   /** The text of the turns that ended with `done`, oldest first; a stopped or failed turn is not part of the history. */
   function history(): AdminAssistantChatMessage[] {
     return messages.value.flatMap((m) =>
@@ -236,6 +386,11 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
         const given = Array.isArray(read.routes) ? read.routes.filter((r): r is string => typeof r === 'string') : []
         for (const route of given) routes.value.add(linkPath(route))
         answer.tools.push({ ...read, links: Array.isArray(read.links) ? read.links : [], routes: given })
+        break
+      }
+      case 'confirmation_required': {
+        const card = cardOf(data as Record<string, unknown>)
+        if (card) propose(answer, card)
         break
       }
       case 'delta': {
@@ -304,6 +459,8 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
   /** A conversation from the start, at the configured ceiling and with the page context back. */
   function newChat(): void {
     stop()
+    for (const handle of expiries.values()) clearTimeout(handle)
+    expiries.clear()
     messages.value = []
     routes.value = new Set()
     conversationId.value = null
@@ -330,6 +487,7 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
   return {
     capabilities,
     enabled,
+    writes,
     open,
     width,
     maxWidth,
@@ -352,6 +510,7 @@ export const useAdminAssistantStore = defineStore('adminAssistant', () => {
     setPageContext,
     dismissContext,
     send,
+    decide,
     stop,
     newChat,
     reset,

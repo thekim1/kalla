@@ -149,6 +149,17 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   that had been on `main` for a day (#1244). Don't edit the tree a browser run is reading from while it runs.
 - **`scripts/check-ownership.py <branch>` reads the changed paths from standard input** (`verify.yml` pipes
   `git diff --name-only` into it): run bare it waits for ever, or reports "0 changed paths" on an empty input.
+- **A check piped through `tail` does not stop the chain** (2026-12-02): `python3 … check | tail -1 && git commit`
+  committed and pushed a release note the check had refused. Run a gate unpiped, or read `${PIPESTATUS[0]}`.
+- **A pull request that waits on another can be opened with the other's branch as its base** (2026-12-02: B-114 and
+  B-115 on B-113, A-61 on A-60): the diff shows only its own change and its checks run. Merge the base without
+  `--delete-branch`, retarget with `gh api -X PATCH …/pulls/<n> -f base=main`, merge `main` in, and ask for the
+  approval after that push. A branch that needs two unmerged bases (A-59) stays local until both are in.
+- **Once the handbook's checks are on `main`** (A-60), a change to a label, a message, an error code, a setting, a
+  security event, a metric or a `docs/` page needs `python3 -I scripts/handbook/generate.py` in the same pull request;
+  two pull requests that both change `handbook/manifest.json` conflict there, and the second regenerates.
+- **A red `backend` or `parser` with exit 137, or a step with no conclusion and no log, is the runner** (four times
+  on 2026-12-02 with nine pull requests open): wait until nothing is `in_progress`, then `gh run rerun <run> --failed`.
 
 ### CI and releases
 
@@ -235,6 +246,15 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **Implementor agents often refuse to commit:** read the diff and commit yourself. To bring the work to a pull
   request: `git worktree add ../rag-<id> -b <branch> origin/main`, `git cherry-pick -n <agent branch>`, build, re-run
   the tests there, commit, push; then remove the agent's worktree and its `worktree-agent-…` branch.
+  On 2026-12-02 every one of seven implementors refused git writes: create the worktree and the branch yourself
+  and tell the agent to leave the tree dirty.
+- **A stopped agent goes on from its transcript** when it is sent a message (the usage limit stopped two mid-work on
+  2026-12-02; both finished). **An agent's statement about another item is a claim too:** one reported that a table
+  was never cleaned up, having searched `src/` for its name and missed the SQL function in the migration.
+- **The agent that wrote a handbook page can read it against the running page:** give it the stack's address, the
+  three test users and where the password is (to read inside its script), and ask for a screenshot and a text dump
+  per page; then look at a few of the screenshots yourself. It corrected twelve places in seven files and found ten
+  faults in the pages.
 - **Splitting a feature into an API agent and a UI agent** against a contract written first in the design worked
   well (#532): integrate on one branch and check both sides agree.
 - **A lane of dependent items** (2026-11-23, six stream-b items in an evening): one implementor per item in its own
@@ -282,6 +302,21 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   run left in `running` and crawls the real sites. Before the worker runs on a copy: cancel those runs (`POST
   /api/runs/{id}/cancel`) and pause the crawl sources (`POST /api/sources/{id}/pause` with the source's `version`
   and a `reason`; without `version` it answers 400), and make the script stop when one of those calls is refused.
+  **Better, since the AppHost cannot start without the worker** (2026-12-02): clean the copy offline first, in
+  `docker run -d --network none -v <copy>:/var/lib/postgresql -e PGDATA=/var/lib/postgresql/pgdata postgres:17`
+  (`psql -h localhost` with `Parameters:postgres-password` from the secrets, read inside a script): runs to
+  `cancelled`, crawl sources to `paused`, open jobs to `cancelled`. Then start the stack and stop the worker at once.
+- **The pilot journey needs Open WebUI:** with `OpenWebUi__Enabled=false` both pilot tests fail at the portal step
+  and the accessibility project, which depends on them, never runs (20 minutes lost on 2026-12-02). For one case
+  alone on a stack that has no pilot data: `npx playwright test --project=accessibility --no-deps -g "<title>"`.
+- **A FakeGateway script for one browser check** goes in the environment of `aspire start`
+  (`FakeGateway__ChatScripts__<name>='[[{"name":"<tool>","arguments":{…}}],"Proposed."]'`, asked for as
+  `fake-tools:<name>`): the fake inherits the AppHost's environment. `fake-tools:propose <tool> <uuid>` needs no script
+  for a tool that takes only an id. The demo seed's assistant has a fixed id.
+- **Look at a card or a dialog beside the page it sits on** (2026-12-02): the proposal card passed 28 behaviour
+  checks while showing raw state codes, *sync* where the page says *fetch*, and unchanged facts twice. And run a
+  model-facing feature against a real model with real data before calling its presentation done: the one-paragraph
+  instructions that made the line diff useless came from the development data, not from a test.
 - **A `cd` into another worktree can move the session there for good:** use absolute paths and `git -C <path>`.
 - **`rm` with a shell variable in the path is stopped by a safety check:** use literal paths, or `git rm`.
 - **The Edit tool refuses a file outside the working directory that was not read first.** A commit made in the same

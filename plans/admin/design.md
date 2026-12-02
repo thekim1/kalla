@@ -372,6 +372,7 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 | `GET /api/gateway/models` `?level=` | Read | `GatewayModels` with `modelKind` (`chat`/`embedding`/`rerank`), residencies, `SupportsTools`, context window, prices, `Source`, and **`available`** (`true`/`false`/`null`): listed by the gateway's `/v1/models` called with the admin's credential key at the level's ceiling (`level` = an assistant level; absent: the platform ceiling) and, with `gatewayKeyId` and from gateway phase 2, as that key (`x-fors-on-behalf-of`), cached 5 minutes per ceiling and key; a `gatewayKeyId` that is not a `GatewayKeys` row of a department in the caller's scope is refused (`404`) before any gateway call, as `GET /api/gateway/keys`; `null` when the gateway could not be asked (#447) |
 | `POST /api/gateway/sync`; `PUT /api/gateway/models/{name}` | Admin | run the model sync now (aliases arrive as `route` rows and `SupportsTools` from `fors.features`, §4.10, so there is no manual row); on any row, `contextWindow` and `maxOutputTokens` (null clears; integers 1–10,000,000, `maxOutputTokens` ≤ `contextWindow` when both are set), kept by the sync until the gateway sends them on `/v1/models` (§4.10); from then on the sync's values replace them and the fields are read-only |
 | `GET /api/gateway/keys?departmentId=` | Read (the department in scope) | the key picker: the department's rows of `GatewayKeys` (§4.10), each with its read-only settings (models, residencies, PII policy, content guard, rate limits, output cap, `hasSystemPrompt`), status and expiry, `usable` (V39's status part and the gateway's own `usable`; an unusable key is shown, not selectable, with its reason) and the gateway link (`admin_url`); never a secret |
+| `GET /api/gateway/keys/all` | Admin | the admin assistant's key picker (§18.9): every department that has `GatewayKeys` rows, by name (`id`, `name`), each with its keys exactly as `GET /api/gateway/keys?departmentId=` lists them, and `adminUrl`, in one call; a key without a department is not listed; never a secret |
 | `GET /api/gateway/keys/{id}/budget` | Read (the key's department in scope) | from gateway phase 3: the key's active budgets from `/integration/v1/budgets?keyId=` (gateway-changes §5.6), each `scope` (`key`, `team`, `department`, from the gateway's `VirtualKey`, `Team`, `Department`), `unit` (`usd`, `tokens`), `limit`, `spent`, `percentUsed`, `exhausted`, `residency`, `period` with `periodStart`/`periodEnd`, cached 5 minutes per key; `null` when `Gateway:IntegrationApiUrl` is unset or the gateway cannot be asked (`401`/`403`/`429`: the *Gateway* page shows the reason) |
 | `GET /api/gateway/status` | Admin | per service key: one `x-fors-max-residency` embedding call; the context's `version` and `features`, and once they contain `act-as-key` one acted call's echo (`GET /v1/models` as the first usable mirrored key: no cost); each profile's canary: recorded, last check time and similarity |
 | `GET /api/gateway/canary-check` | Admin | each active profile's last canary check from the database (`{ profileId, profile, recorded, similarity, passed, checkedAt }`, `passed` null when never checked); makes **no** gateway call, so opening the page costs nothing |
@@ -2928,8 +2929,8 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   names, crawled text and usage figures to this model. Choose EU only when your data protection assessment covers
   it.* Above the form while either of the two is unset: *The assistant is off until a model and a ceiling are
   chosen.* The model picker greys a model that cannot be served within the chosen ceiling, and the server's V32 has
-  the last word on save. The key picker asks for each department's keys in turn (no route lists every key), so a key
-  of an inactive department cannot be chosen. The limits are number fields with their unit after them. The ceiling
+  the last word on save. The key picker lists every department's keys from `GET /api/gateway/keys/all` in one
+  call; a key of an inactive department is listed and not selectable (its owner is inactive). The limits are number fields with their unit after them. The ceiling
   cards read *EU* and *On-prem*, not the glossary's *Own servers*.
 - **Error sentences.** The stream's are in `ADMIN_ASSISTANT_MESSAGES` and `ADMIN_ASSISTANT_FAILURES`
   (`messages.ts`); `ERROR_MESSAGES` holds the HTTP codes and must equal the contract's.
@@ -3235,9 +3236,12 @@ UI and by the admin assistant through a thirteenth read tool. Adopted by the use
 
 - **Built in and platform-owned.** A `Collections` row with a fixed id, name *Källa handbook*, slug `kalla-handbook`,
   `Kind = handbook`, classification `public` (it is the published documentation; nothing in it is about the
-  deployment). It is in no department's scope: platform admins see it on *Knowledge bases*, read-only. How the row
-  says "no department" (a null `DepartmentId` or a platform owner) is settled in B-116 against the scope queries and
-  recorded in data-model §2.1.
+  deployment). It is in no department's scope: platform admins see it on *Knowledge bases*, read-only. The row's
+  `DepartmentId` is null, which means platform-owned, as for a platform skill (user, 2026-12-02; data-model §2.1):
+  the column becomes nullable, so no scope query (`departments.Contains(c.DepartmentId)`) can show the row to a
+  department, and the compiler points at every read (about 137 in 92 files when it was decided). Not chosen: a
+  reserved platform department exempt from the organisation sync, a real department's row filtered out by `Kind`,
+  or a table outside `Collections`.
 - **Nobody else uses it at first** (user, 2026-12-02): it cannot be shared, published to an app or linked to an
   assistant. Only `search_handbook` (§19.3) and Help's search (§19.4) read it.
 - **One source: the bundled handbook** (`upload` type, system-managed; user, 2026-12-02: bundled, not a crawl of the
@@ -3298,7 +3302,9 @@ something looks wrong* · *Related*.
 every router route has a page file and every page file's `route` exists; every marked label exists in `labels.ts`;
 every internal link resolves; a section above 600 words is an error, above 350 a warning; one `#` per file and no
 heading level skipped; no section starts with "above", "below" or "this page"; the manifest and the generated
-reference are current. A `TODO` left in a page file fails the release check, not the pull request. The pull request
+reference are current. A `TODO` left in a page file fails the release check (`check.py --release`), not the pull
+request; `release.yml` runs it from the pull request that writes the last area's page files (A-62; user, 2026-12-02:
+wired in earlier it would fail every release until then). The pull request
 template gets a line *Handbook:* (the files changed, or "no user-visible change").
 
 **Why the rules, measured** (step 0, 2026-12-02: today's 17 `docs/` pages in a throwaway knowledge base, twenty

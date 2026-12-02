@@ -9,7 +9,7 @@ function entry(id: number, overrides: Partial<AuditSummary> = {}): AuditSummary 
   return {
     id, timestamp: '2026-11-02T09:15:00Z', actor: 'o-anna', actorName: 'Anna Andersson', action: 'retrieval-settings', entityType: 'collection',
     entityId: 'c1', entityName: 'Bygglov', entityExists: true, service: null, departmentId: 'd1', classification: 'internal', configVersion: null,
-    reason: null, ...overrides,
+    reason: null, origin: null, ...overrides,
   }
 }
 
@@ -162,7 +162,7 @@ describe('Granskningslogg (admin design §9.1)', () => {
     await flushPromises()
     const row = wrapper.get('[data-test=filters]')
     const chips = row.findAll('[data-test^="chip-"]').map((c) => c.attributes('data-test')).filter((t) => !['chip-select', 'chip-input', 'chip-remove'].includes(t!))
-    expect(chips).toEqual(['chip-Period', 'chip-Who', 'chip-Type of object'])
+    expect(chips).toEqual(['chip-Period', 'chip-Who', 'chip-Type of object', 'chip-Origin'])
     const more = wrapper.get('[data-test=more-filters]')
     for (const id of ['#audit-event', '#audit-service', '#audit-entity-id']) expect(more.find(id).exists()).toBe(true)
 
@@ -179,6 +179,55 @@ describe('Granskningslogg (admin design §9.1)', () => {
     expect(wrapper.get('[data-test=filter-count]').attributes('aria-live')).toBe('polite')
     wrapper.unmount()
     vi.useRealTimers()
+  })
+
+  it('marks an entry made through the assistant beside its actor, and nothing for the pages', async () => {
+    vi.spyOn(api.audit, 'list').mockResolvedValue({
+      items: [entry(2, { entityType: 'source', action: 'pause', origin: 'admin-assistant' }), entry(1, { entityType: 'source', action: 'pause' })], next: null,
+    })
+    vi.spyOn(api.audit, 'get').mockResolvedValue({
+      ...entry(2, { entityType: 'source', action: 'pause', origin: 'admin-assistant' }), recordedAt: '2026-11-02T09:15:01Z', actorRoles: null,
+      actorDepartments: null, requestId: null, sourceAddress: null, userAgent: null, details: null,
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0]!.get('[data-test=origin]').text()).toBe(AUDIT.originMarks['admin-assistant'])
+    expect(rows[0]!.text()).toContain('Anna Andersson')
+    expect(rows[1]!.find('[data-test=origin]').exists()).toBe(false)
+
+    await rows[0]!.find('button').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=detail-origin]')!.textContent).toBe('via the assistant')
+    wrapper.unmount()
+  })
+
+  it('filters by origin: All, the pages or the assistant', async () => {
+    vi.useFakeTimers()
+    const list = vi.spyOn(api.audit, 'list').mockResolvedValue({ items: [], next: null })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(list.mock.lastCall![0].origin).toBeUndefined()
+
+    const chip = wrapper.get('[data-test="chip-Origin"]')
+    expect(chip.get('label').text()).toBe(`${AUDIT.origin}:`)
+    expect(chip.findAll('option').map((o) => [o.attributes('value'), o.text()])).toEqual([
+      ['', 'All'], ['pages', 'The pages'], ['admin-assistant', 'The assistant'],
+    ])
+    await chip.get('select').setValue('admin-assistant')
+    await vi.advanceTimersByTimeAsync(350)
+    await flushPromises()
+    expect(list.mock.lastCall![0]).toEqual(expect.objectContaining({ origin: 'admin-assistant' }))
+    await chip.get('select').setValue('pages')
+    await vi.advanceTimersByTimeAsync(350)
+    await flushPromises()
+    expect(list.mock.lastCall![0]).toEqual(expect.objectContaining({ origin: 'pages' }))
+
+    await wrapper.get('[data-test=clear]').trigger('click')
+    await vi.advanceTimersByTimeAsync(350)
+    await flushPromises()
+    expect(list.mock.lastCall![0].origin).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('says so when nothing matches', async () => {

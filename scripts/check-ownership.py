@@ -9,9 +9,12 @@ repository root: * stays inside one path segment, ** crosses segments, and a tra
 
 A generated file follows its sources (#1191): a stream may change it in a PR that also changes one of its sources the
 stream owns, since verify's checks need the regenerated file in the same PR. deploy/portainer/compose.portainer.yaml is
-generated (deploy/portainer/build-stack.sh) from deploy/compose.rag.yaml and the files its configs embed.
+generated (deploy/portainer/build-stack.sh) from deploy/compose.rag.yaml and the files its configs embed. The handbook's
+reference files and manifest are generated (scripts/handbook/generate.py) from the code tables and docs/ pages it names,
+as globs.
 """
 
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -35,7 +38,10 @@ def generated_sources() -> dict[str, set[str]]:
         match = re.match(r"\s+file:\s*\./(\S+)", line)
         if in_configs and match:
             sources.add(f"deploy/{match.group(1)}")
-    return {STACK: sources}
+    spec = importlib.util.spec_from_file_location("handbook_generate", ROOT / "scripts" / "handbook" / "generate.py")
+    handbook = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(handbook)
+    return {STACK: sources, **{path: set(globs) for path, globs in handbook.generated_sources().items()}}
 
 
 def to_regex(glob: str) -> re.Pattern[str]:
@@ -94,8 +100,9 @@ def main() -> int:
     failures = []
     for path in paths:
         match = owner(path, rules)
-        own_source = next((s for s in sorted(generated.get(path, ())) if s in paths
-                           and (owner(s, rules) or ("", ""))[1] == stream), None)
+        sources = [to_regex(glob) for glob in sorted(generated.get(path, ()))]
+        own_source = next((p for p in paths if any(r.match(p) for r in sources)
+                           and (owner(p, rules) or ("", ""))[1] == stream), None)
         if own_source is not None:
             print(f"{path}: generated from {own_source}, which stream {stream} changes here: allowed.")
         elif match is None:

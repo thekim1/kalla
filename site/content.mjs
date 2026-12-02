@@ -38,6 +38,22 @@ export const DOCS = [
   ] },
 ]
 
+/**
+ * The handbook (admin design §19.4: the website publishes the same files as Help), one sidebar group per folder of
+ * handbook/, each page titled by its front matter, under /docs/handbook/<folder>/<name>/. A folder without pages is left
+ * out. Its operations pages are the DOCS pages above (handbook/README.md), so a handbook link to docs/<name>.md opens them.
+ */
+export const HANDBOOK = {
+  dir: 'handbook',
+  groups: [
+    { folder: 'pages', group: 'Handbook: pages' },
+    { folder: 'tasks', group: 'Handbook: tasks' },
+    { folder: 'concepts', group: 'Handbook: concepts' },
+    { folder: 'troubleshooting', group: 'Handbook: troubleshooting' },
+    { folder: 'reference', group: 'Handbook: reference' },
+  ],
+}
+
 /** Folders copied as they are, so Markdown can link to them. */
 export const DOC_ASSETS = []
 

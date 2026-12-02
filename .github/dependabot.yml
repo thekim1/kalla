@@ -13,8 +13,8 @@
 #
 # Not proposed, bumped by hand (the first run's pull requests, 2026-11-17, #828-#837):
 # - Major versions of npm, NuGet and uv packages: each needs its own look (TypeScript 7 was refused by typescript-eslint,
-#   MessagePack 3 breaks Aspire, opencv-python-headless 5 is older than the 4.x pinned). GitHub Actions majors are
-#   still proposed: they come pinned by commit and change little.
+#   MessagePack 3 breaks Aspire). GitHub Actions majors are still proposed: they come pinned by commit and change
+#   little.
 # - The parser's Python beyond 3.12: the lock requires 3.12 (requires-python), so only 3.12 patch releases.
 # - Playwright, everywhere: the renderer image, playwright-core in images/renderer, and Playwright in tests/e2e must
 #   be the same version (the client drives the image's browser build), with the renderer live check.
