@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import axe from 'axe-core'
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test'
 
 export type Role = 'rag-platform-admin' | 'rag-department-admin' | 'rag-viewer' | 'rag-no-role'
 
@@ -99,14 +99,37 @@ async function paceAdminRequest(): Promise<void> {
   await new Promise(resolve => setTimeout(resolve, Math.max(0, slot - Date.now())))
 }
 
+/**
+ * The runners share one host, and the other runner's jobs create and remove Docker networks: Chromium then fails the
+ * requests it has in flight with net::ERR_NETWORK_CHANGED, and a page shows "The server cannot be reached" instead of its
+ * content (E2E run 46831864141). The admin UI's GETs (fetch and XHR, which change nothing) are therefore sent by
+ * Playwright, which no network change interrupts, and their answers handed to the page; everything else goes as is.
+ */
+async function steadyGet(route: Route): Promise<void> {
+  const request = route.request()
+  if (request.method() !== 'GET' || !['fetch', 'xhr'].includes(request.resourceType())) return route.continue()
+  let response
+  try {
+    response = await route.fetch({ maxRedirects: 0 })
+  } catch {
+    // The page went away (a reload or navigation) while the request waited for its turn.
+    return route.abort().catch(() => {})
+  }
+  await route.fulfill({ response }).catch(() => {})
+}
+
 export async function login(page: Page, role: Role): Promise<void> {
   watchBrowser(page)
-  await page.route('**/api/**', async route => {
-    await paceAdminRequest()
-    await route.continue()
+  await page.route(url => url.origin === new URL(adminUiUrl).origin && (url.pathname.startsWith('/api/') || url.pathname === '/bff/user'), async route => {
+    if (route.request().url().includes('/api/')) await paceAdminRequest()
+    await steadyGet(route)
   })
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+  // The sign-in page and Keycloak's form are documents, which a network change can take away as well: load them again.
+  await expect(async () => {
+    await page.goto('/')
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click({ timeout: 10_000 })
+    await expect(page.locator('#username')).toBeVisible({ timeout: 10_000 })
+  }).toPass({ timeout: 90_000 })
   await page.locator('#username').fill(role)
   await typeSecret(page.locator('#password'), appHostSecret('dev-user-password', 'E2E_PASSWORD'))
   await page.locator('#kc-login').click()
@@ -141,9 +164,12 @@ export async function expectFixturePortAllowed(page: Page): Promise<void> {
 }
 
 export async function ready(page: Page, path?: string): Promise<void> {
-  if (path) await page.goto(path)
-  else await page.reload()
-  await expect(page.locator('#page-title')).toBeVisible()
+  // A document a network change took away (see steadyGet) loads again; any other reason fails as before, after the retries.
+  await expect(async () => {
+    if (path) await page.goto(path)
+    else await page.reload()
+    await expect(page.locator('#page-title')).toBeVisible()
+  }).toPass({ timeout: 60_000 })
   await expect(page.locator('main .animate-spin')).toHaveCount(0)
   await expect(page.locator('main [role="alert"]').filter({ has: page.getByRole('button', { name: 'Try again' }) })).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)

@@ -72,8 +72,11 @@ test.describe.serial('setup wizard', () => {
   test.afterAll(async () => { await context?.close() })
 
   test('before a session: the sign-in page offers setup and step 1 says where the code is', async () => {
-    await page.goto('/')
-    await expect(hook('setup-open')).toBeVisible()
+    // The sign-in page waits for /bff/user, which a network change on the shared runner can take away (helpers.ts, steadyGet).
+    await expect(async () => {
+      await page.goto('/')
+      await expect(hook('setup-open')).toBeVisible({ timeout: 10_000 })
+    }).toPass({ timeout: 60_000 })
     await expect(page.getByRole('link', { name: 'Set up sign-in' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0)
     await scan(page, 'sign-in page while setup is open')
