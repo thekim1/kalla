@@ -78,6 +78,15 @@ id": type part of a person's name, in any case, or a user id or service name exa
 *Knowledge base*, *Assistant*, *App*, *Key* or *Settings*; *Any* is the default. Choosing a type also narrows the
 *Event* list under *More filters* to the events of that type, and an event chosen there sets the type to match.
 
+### Origin
+
+*Origin*, a filter chip of the *Audit log*, chooses how a change was made: *All* (the default), *The pages* for changes
+made on the admin UI's pages or through the API, or *The assistant* for changes a person confirmed after the admin
+assistant proposed them. The choice is kept in the address, so a link to the filtered log opens the same view. An event
+made through the assistant also shows *via the assistant* beside the name under *Who*, in the table and in the event's
+details: the person named is still the one who confirmed the change and who it ran as. With changes through the
+assistant switched off, which is the default, *The assistant* shows no events.
+
 ### More filters
 
 *More filters*, folded under the filter row of the *Audit log* page, holds three more filters: *Event*, *Service* and
