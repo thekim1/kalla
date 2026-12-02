@@ -57,6 +57,14 @@ The metric `rag.admin.sync` is a counter. Organisation and model catalogue sync 
 
 The metric `rag.admin.test_panel` is a counter. The code gives it no description.
 
+## rag.agent.cost_unknown
+
+The metric `rag.agent.cost_unknown` is a counter. Agent steps costed at the hard cap because the model's price is unknown.
+
+## rag.agent.limit_hits
+
+The metric `rag.agent.limit_hits` is a counter. Agent runs whose limits forced the final step.
+
 ## rag.chat.condense
 
 The metric `rag.chat.condense` is a counter. Condense calls and skips by kind and outcome.

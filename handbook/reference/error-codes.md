@@ -646,3 +646,15 @@ The error code `turn_in_progress` comes with HTTP status 409. The admin UI shows
 ## conversation_required
 
 The error code `conversation_required` comes with HTTP status 400. The admin UI shows “This chat can no longer go on. Start a new chat.” The admin API's own text is “Earlier messages need the conversation they belong to. A new conversation starts with one message.”
+
+## limit_above_default
+
+The error code `limit_above_default` comes with HTTP status 403. The admin UI shows “Only a platform admin can raise {field} above the default.” The admin API's own text is “Only a platform admin can raise {field} above the default.”
+
+The cross-rules that answer with `limit_above_default`: [V14](v-rules.md#v14-assistants-that-use-tools).
+
+## limit_above_cap
+
+The error code `limit_above_cap` comes with HTTP status 409. The admin UI shows “{field} is above the platform’s hard cap.” The admin API's own text is “{field} is above the platform's hard cap.”
+
+The cross-rules that answer with `limit_above_cap`: [V14](v-rules.md#v14-assistants-that-use-tools).

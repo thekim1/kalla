@@ -111,6 +111,8 @@ Cross-rule V14, “Assistants that use tools”, is checked on: publish; skill s
 
 - [`model_no_tools`](error-codes.md#model_no_tools) (HTTP 409): “The model {model} cannot use tools. Choose a model that can.”
 - [`price_unknown`](error-codes.md#price_unknown) (HTTP 409): “The model {model} has no known price, so the cost of tool calls cannot be limited. Ask the platform team.”
+- [`limit_above_default`](error-codes.md#limit_above_default) (HTTP 403): “Only a platform admin can raise {field} above the default.”
+- [`limit_above_cap`](error-codes.md#limit_above_cap) (HTTP 409): “{field} is above the platform’s hard cap.”
 
 ## V15: Not-found texts and links
 
