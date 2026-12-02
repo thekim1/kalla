@@ -80,7 +80,11 @@ export function watchCsp(page: Page): string[] {
 export function watchBrowser(page: Page): void {
   const origin = new URL(adminUiUrl).origin
   const at = () => new Date().toISOString().slice(11, 23)
-  page.on('requestfailed', request => console.log(`${at()} browser: ${request.method()} ${request.url()} failed: ${request.failure()?.errorText}`))
+  page.on('requestfailed', request => {
+    const reason = request.failure()?.errorText
+    if (reason === 'net::ERR_NETWORK_CHANGED') networkChanged.add(page)
+    console.log(`${at()} browser: ${request.method()} ${request.url()} failed: ${reason}`)
+  })
   page.on('response', response => {
     if (response.status() >= 400 && response.url().startsWith(origin)) console.log(`${at()} browser: ${response.request().method()} ${response.url()} answered ${response.status()}`)
   })
@@ -88,6 +92,27 @@ export function watchBrowser(page: Page): void {
   page.on('console', message => {
     if (message.type() === 'error') console.log(`${at()} browser: console error: ${message.text()}`)
   })
+}
+
+/** The pages (watched by watchBrowser) on which a request failed with net::ERR_NETWORK_CHANGED since their last load. */
+const networkChanged = new WeakSet<Page>()
+
+/**
+ * Loads a page and checks it, and loads it again only when it failed while a network change took a request away (see
+ * steadyGet): any other failure, a 500 on the first load or a race in the view, fails the test as it is.
+ */
+export async function loadSteadily(page: Page, load: () => Promise<unknown>, check: () => Promise<void>): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    networkChanged.delete(page)
+    try {
+      await load()
+      await check()
+      return
+    } catch (error) {
+      if (!networkChanged.has(page) || attempt === 4) throw error
+      console.log(`browser: a network change took the page away (attempt ${attempt}); loading it again`)
+    }
+  }
 }
 
 let nextAdminRequest = 0
@@ -124,12 +149,11 @@ export async function login(page: Page, role: Role): Promise<void> {
     if (route.request().url().includes('/api/')) await paceAdminRequest()
     await steadyGet(route)
   })
-  // The sign-in page and Keycloak's form are documents, which a network change can take away as well: load them again.
-  await expect(async () => {
-    await page.goto('/')
-    await page.getByRole('link', { name: 'Sign in', exact: true }).click({ timeout: 10_000 })
-    await expect(page.locator('#username')).toBeVisible({ timeout: 10_000 })
-  }).toPass({ timeout: 90_000 })
+  // The sign-in page and Keycloak's form are documents, which a network change can take away as well.
+  await loadSteadily(page, () => page.goto('/'), async () => {
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+    await expect(page.locator('#username')).toBeVisible()
+  })
   await page.locator('#username').fill(role)
   await typeSecret(page.locator('#password'), appHostSecret('dev-user-password', 'E2E_PASSWORD'))
   await page.locator('#kc-login').click()
@@ -164,12 +188,7 @@ export async function expectFixturePortAllowed(page: Page): Promise<void> {
 }
 
 export async function ready(page: Page, path?: string): Promise<void> {
-  // A document a network change took away (see steadyGet) loads again; any other reason fails as before, after the retries.
-  await expect(async () => {
-    if (path) await page.goto(path)
-    else await page.reload()
-    await expect(page.locator('#page-title')).toBeVisible()
-  }).toPass({ timeout: 60_000 })
+  await loadSteadily(page, () => (path ? page.goto(path) : page.reload()), () => expect(page.locator('#page-title')).toBeVisible())
   await expect(page.locator('main .animate-spin')).toHaveCount(0)
   await expect(page.locator('main [role="alert"]').filter({ has: page.getByRole('button', { name: 'Try again' }) })).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)
