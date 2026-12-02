@@ -151,6 +151,34 @@ describe('the proposal card (admin design §18.13)', () => {
     expect(fold.text()).toBe(CARD.showFewer)
   })
 
+  it('marks inside a replaced line the words that differ, as deleted and inserted text, and nothing of the text as markup', async () => {
+    const paragraph = 'Answer questions about building permits in plain Swedish, name the page of umea.se you used, and never guess a fee <b>or</b> a deadline that the page does not state.'
+    const wrapper = await cardFor(proposalOf({}, confirmationEvent({
+      title: 'Save these changes to the draft?',
+      changes: [{ label: 'Instructions', before: paragraph, after: `${paragraph} Offer the Kontaktcenter number when unsure.` }],
+    })))
+    const [removed, added] = wrapper.findAll('[data-test=proposal-diff] li')
+    expect(removed!.attributes('data-kind')).toBe('removed')
+    expect(removed!.find('del').exists()).toBe(false)
+    expect(removed!.get('[data-test=proposal-words]').text()).toBe(paragraph)
+    expect(added!.get('.sr-only').text()).toBe(CARD.added)
+    expect(added!.findAll('ins').map((i) => i.text())).toEqual(['Offer the Kontaktcenter number when unsure.'])
+    expect(added!.get('[data-test=proposal-words]').text()).toBe(`${paragraph} Offer the Kontaktcenter number when unsure.`)
+    expect(added!.find('b').exists()).toBe(false)
+  })
+
+  it('strikes through a removed word and underlines its replacement', async () => {
+    const before = 'Answer in plain Swedish and name the page you used for every answer you give to a resident who asks about building permits or fees.'
+    const wrapper = await cardFor(proposalOf({}, confirmationEvent({
+      changes: [{ label: 'Instructions', before, after: before.replace('plain', 'simple') }],
+    })))
+    const del = wrapper.get('[data-kind=removed] del')
+    const ins = wrapper.get('[data-kind=added] ins')
+    expect([del.text(), ins.text()]).toEqual(['plain', 'simple'])
+    expect(del.classes()).toContain('line-through')
+    expect(ins.classes()).toContain('underline')
+  })
+
   it('shows the warnings in the attention colour with an icon and a spoken word, never by colour alone', async () => {
     const wrapper = await cardFor(proposalOf({}, confirmationEvent({ warnings: ['The source has a run in progress; it finishes first.'] })))
     const warnings = wrapper.get('[data-test=proposal-warnings]')

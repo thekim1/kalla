@@ -318,6 +318,9 @@ const supportRoute = '/assistants/00000000-0000-0000-0000-000000000001'
 const sourceRoute = '/sources/00000000-0000-0000-0000-000000000005'
 const instructionsBefore = Array.from({ length: 30 }, (_, i) => `Rule ${i + 1}: answer in plain Swedish and name the page you used.`)
 const instructionsAfter = instructionsBefore.map((line, i) => (i === 3 ? 'Rule 4: answer in two sentences at most, then offer the page.' : i === 21 ? 'Rule 22: never guess an opening hour.' : line))
+// Real instructions are often one long paragraph; a model appends a sentence. The card marks the new words inside the pair.
+const notFoundBefore = 'When the knowledge bases hold no answer, say so plainly in one sentence, do not guess, do not refer to pages you have not been given, and suggest that the resident asks Kontaktcenter, who can answer questions about building permits, fees and opening hours by phone or at the reception in the town hall on weekdays.'
+const notFoundAfter = `${notFoundBefore} Give the phone number 090-16 10 00.`
 interface CardStep {
   question: string
   title: string
@@ -343,6 +346,7 @@ const cardSteps: CardStep[] = [
     changes: [
       { label: 'Instructions', before: instructionsBefore.join('\n'), after: instructionsAfter.join('\n') },
       { label: 'Model', before: 'fors/chat-eu', after: 'fors/chat' },
+      { label: 'When nothing is found', before: notFoundBefore, after: notFoundAfter },
       { label: 'Knowledge bases', before: 'Bygglov, Detaljplaner', after: 'Bygglov, Detaljplaner' },
     ],
     warnings: ['Check this change on its page before you apply it.'], state: 'replaced',
@@ -429,6 +433,9 @@ test('the proposal card passes axe in each state, docked at 1,600 px and as a dr
           await expect(card).toHaveAttribute('data-state', 'waiting')
           await expect(panel.getByRole('group', { name: step.title })).toBeVisible()
           await expect(card.getByRole('table')).toBeVisible()
+          // A replaced line marks its differing words: deleted in the removed line, inserted in the added one.
+          await expect(card.locator('[data-test=proposal-diff] [data-kind=removed] del').first()).toBeVisible()
+          await expect(card.locator('[data-test=proposal-diff] [data-kind=added] ins')).not.toHaveCount(0)
           await expect(card.getByText('Expires in 5 minutes')).toBeVisible()
           await expect(panel.getByRole('log')).toContainText(`The assistant proposes a change: ${step.title}`)
           // Enter in the input never applies: with the input empty it does nothing at all.

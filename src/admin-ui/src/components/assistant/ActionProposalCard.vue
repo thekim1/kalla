@@ -6,7 +6,7 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import type { Proposal } from '@/stores/assistant'
 import { ADMIN_ASSISTANT, ADMIN_ASSISTANT_CARD as CARD } from '@/utils/labels'
-import { isLongText, lineDiff, withContext, type DiffRow } from './lineDiff'
+import { isLongText, lineDiff, withContext, withWords, type DiffRow } from './lineDiff'
 import { adminRoute } from './markdown'
 
 /**
@@ -45,7 +45,7 @@ const changes = computed(() =>
     return {
       ...c,
       context,
-      diff: !context && (isLongText(c.before) || isLongText(c.after)) ? withContext(lineDiff(c.before, c.after)) : null,
+      diff: !context && (isLongText(c.before) || isLongText(c.after)) ? withContext(withWords(lineDiff(c.before, c.after))) : null,
     }
   }),
 )
@@ -169,7 +169,16 @@ const VALUE = 'whitespace-pre-wrap break-words'
                 <template v-else>
                   <span aria-hidden="true" class="w-3 shrink-0">{{ row.kind === 'removed' ? '−' : row.kind === 'added' ? '+' : '' }}</span>
                   <span v-if="row.kind !== 'same'" class="sr-only">{{ row.kind === 'removed' ? CARD.removed : CARD.added }}</span>
-                  <span :class="VALUE" class="min-w-0 flex-1">{{ row.text || ' ' }}</span>
+                  <!-- A replaced line marks the words only it has: struck through and deleted, or underlined and inserted;
+                       the marks survive forced colours, and del and ins tell a screen reader which is which. -->
+                  <span v-if="row.segments" :class="VALUE" class="min-w-0 flex-1" data-test="proposal-words">
+                    <template v-for="(segment, w) in row.segments" :key="w">
+                      <del v-if="segment.changed && row.kind === 'removed'" class="line-through decoration-2" data-test="proposal-word">{{ segment.text }}</del>
+                      <ins v-else-if="segment.changed" class="font-semibold underline decoration-2 underline-offset-2" data-test="proposal-word">{{ segment.text }}</ins>
+                      <template v-else>{{ segment.text }}</template>
+                    </template>
+                  </span>
+                  <span v-else :class="VALUE" class="min-w-0 flex-1">{{ row.text || ' ' }}</span>
                 </template>
               </li>
             </ol>
