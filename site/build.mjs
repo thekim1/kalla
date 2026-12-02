@@ -166,11 +166,11 @@ ${origin ? `<link rel="canonical" href="${esc(origin + url(path))}">\n` : ''}<li
 <link rel="stylesheet" href="${url('assets/site.css')}">
 <script src="${url('assets/site.js')}" defer></script>
 </head>
-<body>
+<body${page === 'docs' ? ' class="wide"' : ''}>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="top-in">
-    <a class="brand" href="${url('')}"><span class="logo" aria-hidden="true">U</span><span>${BRAND}</span></a>
+    <a class="brand" href="${url('')}"><span class="logo" aria-hidden="true">K</span><span>${BRAND}</span></a>
     <nav class="nav-main" aria-label="Main">${nav}</nav>
     <div class="spacer"></div>
     <div class="seg theme-top" role="group" aria-label="Theme">${THEMES.map(([id, label, ic]) => `<button type="button" data-theme-set="${id}" aria-pressed="false" aria-label="${label} theme" title="${label}">${icon(ic)}</button>`).join('')}</div>
