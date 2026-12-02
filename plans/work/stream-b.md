@@ -651,7 +651,7 @@ or a result goes into a log, a trace, a metric or a table.
 - **Waits on:** A-60 (the bundle and its manifest).
 - **Read:** admin §19.1, §19.5, §5.5.7; data-model §2.1; Decisions "Handbook".
 
-### [ ] B-117 `search_handbook` (admin §19.3)
+### [x] B-117 `search_handbook` (admin §19.3)
 - **Do:** the tool in the registry on `AdminRetrieval`, fixed to the handbook, at `Read`, with the policy test's one
   named exception; the result cut (`title`, `page`, `section`, `route`, `text`, `policy`, `version`); the cost
   counted against the turn; listed only with the setting on, an embedding profile and live content; the frame's

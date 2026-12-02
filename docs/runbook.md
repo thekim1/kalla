@@ -861,7 +861,10 @@ see their own departments' entries, with or without the filter.
 **Its cost** is the gateway's alone. The calls run as kalla-admin's credential key, or as the key assigned under
 *Settings → Admin assistant*, and are charged there; the gateway's usage for that key shows them per step
 (`admin-assistant-1`, `admin-assistant-2`, …). Källa's *Costs* page and the *Cost* cards never include them, as they
-belong to no assistant. Each answer's caption shows its tokens and cost, and the metrics below add them up.
+belong to no assistant. A `search_handbook` call's query embedding (step `query-embed`) runs as the handbook's
+knowledge base would, on kalla-admin's credential key, as the retrieval test does; its cost counts in the question's
+cost limit. Each answer's caption shows its tokens and cost (the embedding's cost included, not its tokens), and the
+metrics below add them up.
 
 **Metrics** (kalla-admin; a message, an argument or a result is never in a metric, a log or a trace):
 
@@ -871,8 +874,9 @@ belong to no assistant. Each answer's caption shows its tokens and cost, and the
 | `rag.admin.assistant.tool_calls` | counter | `tool`, `outcome` | every tool call the model asked for: `tool` the tool's name (`unknown` for a name that is no tool), `outcome` below |
 | `rag.admin.assistant.step.duration` | histogram (s) | `kind` | each model step, from the request to the end of its stream: `tool` for a step that may call tools, `final` for the step after a limit, which may not |
 | `rag.admin.assistant.tokens` | counter | `kind` | input and output tokens (`input`, `output`) |
-| `rag.admin.assistant.cost_usd` | counter (USD) | – | the gateway's cost of each step, or the estimate from the model list's prices when the gateway sent none; a step with neither adds nothing |
+| `rag.admin.assistant.cost_usd` | counter (USD) | – | the gateway's cost of each step and of `search_handbook`'s query embedding, or the estimate from the model list's prices when the gateway sent none; a call with neither adds nothing |
 | `rag.admin.assistant.actions` | counter | `tool`, `outcome` | each proposed change and what became of it: `tool` the write tool's name, `outcome` below (only with proposed changes on) |
+| `rag.admin.assistant.handbook_searches` | counter | `outcome` | each `search_handbook` call that searched: `found`, or `missed` when nothing came back or the best section was under the not-found threshold. The same counts per Europe/Stockholm day are in `config."HandbookSearchDays"` (kept two years); never the question |
 
 A trace has one span per turn (`admin_assistant.turn`) with a child per step (`admin_assistant.step`) and per tool
 call (`admin_assistant.tool`).

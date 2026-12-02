@@ -9,7 +9,7 @@
     {
       "path": "operations/how-it-works.md",
       "source": "docs/how-it-works.md",
-      "sha256": "6ed87f3a3dfb2c5dea83a6063075d0f3aa182cd5fc844af7137377ff4298d0b4"
+      "sha256": "c1ffc56f2481b506d3c89a01b30cda3b228ddbdd0c3ac465f2d623ccebb216cc"
     },
     {
       "path": "operations/introduction.md",
@@ -49,7 +49,7 @@
     {
       "path": "operations/runbook.md",
       "source": "docs/runbook.md",
-      "sha256": "796ad036b7dcfb507d0e01dd84f7df9e061ecfa538d51a2b21ef28f16d1ae299"
+      "sha256": "964d060925ca728111dca44092e6c8414ee3956676c5032a9c680817fa2ef191"
     },
     {
       "path": "operations/security-events.md",
@@ -234,7 +234,7 @@
     {
       "path": "reference/metrics.md",
       "source": "handbook/reference/metrics.md",
-      "sha256": "8b1e2fd521fbb03b7182eed8ff41e6e2dc68b6cb73993043ebdd5993ffecadf4"
+      "sha256": "b3d7f9504a83bba52ed69940754f4c3f8fce147fb2990e2637121db032a2026b"
     },
     {
       "path": "reference/needs-attention.md",

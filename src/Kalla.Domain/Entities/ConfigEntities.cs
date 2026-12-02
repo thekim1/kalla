@@ -112,6 +112,18 @@ public static class PendingAdminActionDecisions
 }
 
 /// <summary>
+/// One day of handbook searches by the admin assistant (data-model §2.1 <c>HandbookSearchDays</c>, admin design §19.3): how many found
+/// something and how many missed, by Europe/Stockholm day. Counts only: no query, no page, no user. A search adds one to its day's
+/// row; the retention step removes rows older than two years.
+/// </summary>
+public sealed class HandbookSearchDay
+{
+    public DateOnly Day { get; set; }
+    public int Found { get; set; }
+    public int Missed { get; set; }
+}
+
+/// <summary>
 /// Mirror of a gateway department (data-model §2.1), synced from the gateway's <c>/v1/fors/context</c> (admin design §4.10).
 /// The id is the gateway's. <see cref="MemberGroups"/> are group-claim values that place a signed-in admin in this
 /// department (identity design §2.1): the context's <c>member_groups</c>, never edited in Källa.

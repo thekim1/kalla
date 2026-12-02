@@ -44,6 +44,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON config."AdminSessions" TO kalla_admin;
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."AdminAssistantConversations" TO kalla_admin;
 -- The admin assistant's proposed changes (admin design §18.11; data-model §1.2): the arguments a page would take, only kalla-admin.
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."PendingAdminActions" TO kalla_admin;
+-- The handbook searches per day (admin design §19.3; data-model §1.2): counts only, only kalla-admin.
+GRANT SELECT, INSERT, UPDATE, DELETE ON config."HandbookSearchDays" TO kalla_admin;
 -- Setup mode (identity design §19): the setup sessions and test sign-ins, only kalla-admin; they hold the candidate values.
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."SetupSessions", config."SetupTests" TO kalla_admin;
 -- Ingestion config (data-model §1.2): the admin manages it; the worker reads all of it; the api reads what retrieval

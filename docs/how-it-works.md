@@ -168,7 +168,7 @@ in Källa and links to the pages it read. It is off until a platform admin switc
 - **It is not an MCP server.** Its tools exist only inside the admin's own session; nothing outside the admin UI can
   call them.
 
-**What it can look up.** Twelve read tools, each the same as a page of the admin UI:
+**What it can look up.** Thirteen read tools: twelve are each the same as a page of the admin UI,
 
 - Home: the *Needs attention* items, the setup checklists not done and the live figures;
 - assistants: the list, and one assistant with its versions, instructions, links and who can use it;
@@ -180,6 +180,13 @@ in Källa and links to the pages it read. It is off until a platform admin switc
 - for department and platform admins only: the cost report of their departments, and why an assistant is or isn't
   available to a person or an application through an app (the same check as *Check access* on the assistant's
   *Access* tab).
+
+and the thirteenth searches the handbook, Källa's own documentation (these pages among them), for how the platform
+works, what a setting or a word means, or how to do something. Every role can use it, since it is documentation and
+not data; each section it finds says who can do what it describes, and its link opens the section on the *Help* page.
+It is there while *Search the handbook* is on (*Settings → Admin assistant*, on by default) and the handbook has been
+indexed, which needs an embedding profile. Its search costs one embedding call, counted in the question's cost limit.
+Only counts are kept of it: how many searches a day found something and how many found nothing, never the question.
 
 Nothing else: not documents, evaluations, feedback, the audit log or the settings. Your own roles and departments are
 not a lookup; the assistant is told them with every question.
