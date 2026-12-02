@@ -7,3 +7,6 @@
   `PUT /api/assistants/{id}/limits` (`QuerySteps.agent`, audited `assistant.limits`; above the defaults only a platform
   admin, never above the hard caps: `limit_above_default`, `limit_above_cap`). Server tools, skills in a turn, status
   events and stored tool calls follow in B-94.
+- **Agent mode makes no tool step at ordinary model prices yet** (B-92, #1291): the loop still reserves the final
+  answer's full length in the cost limit and caps other steps at 1,024 tokens, so on a model at an ordinary price the
+  first step is already the final one. The reserve and step sizes of tools §6.5/§6.9 (#1270) follow in #1291.
