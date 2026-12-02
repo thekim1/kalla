@@ -64,7 +64,8 @@ which is not published yet. Only an *Earlier* version can be restored.
 ### Published by and When
 
 The *Published by* and *When* columns of the *Versions* tab show who published each version and when. For the draft,
-which is not published, they show who started it and when.
+which is not published, they show who started it and when. The person is named as the assistant's audit log names
+them, by their latest name; their sign-in id is shown only when the audit log has no name for them.
 
 ### Compare
 
