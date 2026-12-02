@@ -616,7 +616,7 @@ log, a trace, a metric or browser storage. Show the card in a real browser befor
 - **Waits on:** B-113.
 - **Read:** admin §18.3, §18.11, §18.12, §18.15; the write path and the five routes (admin §4.3, §4.4, §4.5).
 
-### [ ] B-115 The proposal card in the panel (admin §18.13)
+### [x] B-115 The proposal card in the panel (admin §18.13) (main session, #1249)
 - **Do:** `components/assistant/ActionProposalCard.vue` and its states (waiting, applying, *Applied*, *Rejected*,
   *Expired*, *Replaced*, *Changed by someone else*); the store's action state, in memory only; apply and reject; the
   reload of the page behind and the notice on a view with unsaved edits; the Scope line with writes on; the card's
