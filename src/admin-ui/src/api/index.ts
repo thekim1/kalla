@@ -67,6 +67,7 @@ import type {
   GeneralKnowledge,
   AccessExplanation,
   AuditDetail,
+  AuditOriginFilter,
   ExplainAccessRequest,
   FeedbackItem,
   FeedbackSummary,
@@ -398,7 +399,8 @@ export const api = {
   },
   audit: {
     list: (query: {
-      from?: string; to?: string; actor?: string; action?: string; entityType?: string; entityId?: string; service?: string; after?: number; limit?: number
+      from?: string; to?: string; actor?: string; action?: string; entityType?: string; entityId?: string; service?: string; origin?: AuditOriginFilter
+      after?: number; limit?: number
     }) => http.get<KeysetPage<AuditSummary, number>>('/api/audit', query),
     get: (id: number) => http.get<AuditDetail>(`/api/audit/${id}`),
   },

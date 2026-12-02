@@ -845,6 +845,19 @@ assistant*). Each question is one **turn**: a few model steps through the gatewa
 between, ending in an answer or an error. A person may ask 15 questions a minute (more answer `429`), and one at a
 time per conversation (a second one answers `409 turn_in_progress`).
 
+**Proposed changes** are off by default (*Let the assistant propose changes* under *Settings → Admin assistant*;
+[production setup](production-setup.md), *Admin assistant*). With them on, a turn can end `proposed`: the assistant
+shows a card with one change (pause, resume or fetch a source, cancel a run, save an assistant's draft), and nothing
+runs until the person selects *Apply* on it. *Apply* is a request of its own, without a model call, made as that
+person through the same check and write as the page's button.
+
+**Where the origin shows.** A change applied from a card is in the *Audit log* under the person who applied it, never
+under a service or a bot, with *via the assistant* beside the person's name and an *Origin* line in the entry's
+detail. The *Origin* filter of the *Audit log* shows *All*, *The pages* (every entry without an origin: the pages and
+the services) or *The assistant*, and is kept in the address (`/audit?origin=admin-assistant`). The entry's
+before-and-after holds the proposal's id (`actionId`), so it can be matched to what the card showed. Department admins
+see their own departments' entries, with or without the filter.
+
 **Its cost** is the gateway's alone. The calls run as kalla-admin's credential key, or as the key assigned under
 *Settings → Admin assistant*, and are charged there; the gateway's usage for that key shows them per step
 (`admin-assistant-1`, `admin-assistant-2`, …). Källa's *Costs* page and the *Cost* cards never include them, as they
@@ -859,6 +872,7 @@ belong to no assistant. Each answer's caption shows its tokens and cost, and the
 | `rag.admin.assistant.step.duration` | histogram (s) | `kind` | each model step, from the request to the end of its stream: `tool` for a step that may call tools, `final` for the step after a limit, which may not |
 | `rag.admin.assistant.tokens` | counter | `kind` | input and output tokens (`input`, `output`) |
 | `rag.admin.assistant.cost_usd` | counter (USD) | – | the gateway's cost of each step, or the estimate from the model list's prices when the gateway sent none; a step with neither adds nothing |
+| `rag.admin.assistant.actions` | counter | `tool`, `outcome` | each proposed change and what became of it: `tool` the write tool's name, `outcome` below (only with proposed changes on) |
 
 A trace has one span per turn (`admin_assistant.turn`) with a child per step (`admin_assistant.step`) and per tool
 call (`admin_assistant.tool`).
@@ -868,6 +882,7 @@ call (`admin_assistant.tool`).
 | `outcome` | Means | What to look at |
 |---|---|---|
 | `answered` | The model answered within the limits | – |
+| `proposed` | The model proposed a change: the card is shown, and a last step without tools said what it proposed. Nothing has changed yet | Only with proposed changes on. What became of the card is in `rag.admin.assistant.actions` |
 | `limited` | A limit per question was reached (tool calls, time, or estimated cost, which counts the next two steps ahead), and a final step without tools answered with what the lookups had found | A few are normal on long questions. Many: compare `tool_calls` per turn with *Tool calls*, `step.duration` with *Time until the answer starts* (a step is counted at 8 seconds ahead), and `cost_usd` per turn with *Estimated model cost*; raise the limit up to its cap or choose a cheaper model. **Every** turn `limited`, with no tool calls at all: the model has no input or output price in the model list (*Models*), and an unknown price fails closed (or *Estimated model cost* is 0) |
 | `cancelled` | The browser closed the connection mid-turn: *Stop*, a reload or a lost connection | – |
 | `gateway_unavailable` | *The AI gateway could not be reached. Try again in a moment.* The gateway refused the step, could not be reached or broke off the answer, or kalla-admin has no credential key | kalla-admin's log: "Admin assistant step … refused by the gateway: <code>" or "… broke off (<type>)". Then as any gateway failure: *Gateway keys, budgets and the read-back* above, *Where to look first* below (`gateway_key_missing`, a `401`) |
@@ -879,14 +894,42 @@ call (`admin_assistant.tool`).
 page answers 404); `invalid_arguments` (the model's arguments did not fit the tool, or the page's query refused them;
 often means a model weak at tool calling); `denied` (a tool the person may not use, see 6006 below; nothing ran);
 `unavailable` (the tool's query failed: kalla-admin logs "Admin assistant tool … failed (<type>); the model got the
-fixed result"); `limit` (past the *Tool calls* limit, not run); `repeated` (the third identical call, not run).
+fixed result"); `limit` (past the *Tool calls* limit, not run); `repeated` (the third identical call, not run). With
+proposed changes on, also: `proposed` (a change was previewed and its card shown; nothing ran);
+`one_change_at_a_time` (a second change in one step, or a change beside lookups whose results the model had not seen
+yet; not previewed); `confirm_with_user_first` (a change asked for in a question where a lookup's result held text that
+looked like instructions, see 5014 below; not previewed, and the person has to ask again in a new question).
+
+**Proposal outcomes** (`rag.admin.assistant.actions`):
+
+| `outcome` | Means |
+|---|---|
+| `proposed` | A card was shown |
+| `applied` | The person selected *Apply* and the change was made |
+| `rejected` | The person selected *Reject*; nothing changed |
+| `expired` | The person selected *Apply* or *Reject* after the card's five minutes; nothing changed. A card nobody touches is not counted |
+| `replaced` | A newer proposal in the same conversation replaced a card that was still waiting; nothing changed |
+| `concurrent_change` | The object changed after the card was shown (someone else, or another tab); nothing changed, and the card offers *Preview again* |
+| `invalid` | *Apply* was refused: the person's role no longer allows the change (also a 6006, below), or the page's own rules refused it (an upload source cannot be paused, a finished run cannot be cancelled); nothing changed |
+
+Many `invalid` or `concurrent_change` against few `applied` mean the cards go stale before people act on them; many
+`replaced` mean people ask again instead of answering the card.
+
+**What the card says when *Apply* does not go through**, which a person may ask about:
+
+| Code | The card says | Means | What to do |
+|---|---|---|---|
+| `action_gone` (404) | *This proposal can no longer be applied. Ask the assistant again.* | The card was already applied or rejected (a double click, a second tab), its five minutes are over, or it is not the person's own: another session's or another person's (that case also raises 6006, below) | Ask the assistant again; a new card is made from the current state |
+| `concurrent_change` (409) | *Changed by someone else since this was proposed. Nothing was changed.*, with *Preview again* | The object changed between the card and *Apply* | *Preview again*, or make the change on the page |
+| `admin_assistant_writes_off` (409) | *The assistant cannot make changes now. A platform administrator turns them on under Settings.* | Proposed changes were switched off, or the assistant was, after the card was shown | Expected after switching them off. Otherwise make the change on the page |
 
 **Security events** ([security-events.md](security-events.md)):
 
 | Event | Means | What to do |
 |---|---|---|
-| 6006 `rag.admin.access.denied` with `Method` `TOOL` | The model called a tool the person's roles do not allow, or one that does not exist; `Path` is `admin-assistant/tools/<tool>`, or `admin-assistant/tools/(unknown)`. The model is offered only the person's own tools, so this is a model mistake or text that tried to steer it. At most once a minute per person, with the count | Several from one person: see who (`Actor`) and what they asked the assistant to do; the alert for repeated 6006 covers it |
-| 5014 `rag.content.tag_neutralised` with `SourceKind` `tool_result` | Text a tool returned (a crawled title or address, a run's error, instructions another editor wrote) held reserved tags, which were neutralised before the model read it; `ResourceId` is `admin-assistant/<tool>` | Once in a while is harmless. Repeated from one tool: the event names only the tool, so ask the person what they were looking at, and find the text that carries the tags (often a crawled page's title) |
+| 6006 `rag.admin.access.denied` with `Method` `TOOL` | The model called a tool the person's roles do not allow, or one that does not exist; `Path` is `admin-assistant/tools/<tool>`, or `admin-assistant/tools/(unknown)`. The model is offered only the person's own tools, so this is a model mistake or text that tried to steer it. Also when *Apply* runs a change the person's role no longer allows (roles changed since the card was shown). At most once a minute per person, with the count | Several from one person: see who (`Actor`) and what they asked the assistant to do; the alert for repeated 6006 covers it |
+| 6006 `rag.admin.access.denied` with `Method` `POST` and `Path` `admin-assistant/actions` | *Apply* or *Reject* was sent for a proposal that belongs to another sign-in session or another person; nothing ran, and the request answered `404 action_gone`. The browser sends only the cards it showed, so this is a card from before the person signed in again (another tab still open), or a replayed or forged request. Throttled with the other 6006 of the person | See who (`Actor`, `SourceAddress`). One right after signing in again is harmless; a series is not: treat it as the alert for repeated 6006 |
+| 5014 `rag.content.tag_neutralised` with `SourceKind` `tool_result` | Text a tool returned (a crawled title or address, a run's error, instructions another editor wrote) held reserved tags, which were neutralised before the model read it; `ResourceId` is `admin-assistant/<tool>`. With proposed changes on, the rest of that question proposes nothing (`confirm_with_user_first`) | Once in a while is harmless. Repeated from one tool: the event names only the tool, so ask the person what they were looking at, and find the text that carries the tags (often a crawled page's title) |
 
 ## Sign-in and the setup wizard
 

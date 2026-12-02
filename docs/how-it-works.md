@@ -153,8 +153,13 @@ in Källa and links to the pages it read. It is off until a platform admin switc
   as the page that shows the same thing. It sees what your pages show and nothing more: an object of another
   department is *not found* to it, as to you. *Scope* in its header shows, in a line under the header, whom it acts
   as.
-- **It changes nothing.** None of its tools saves, starts a fetch, publishes or deletes. Asked for a change, it names
-  the page that makes it and links to it.
+- **It changes nothing unless proposals are on, and then only what you confirm.** Off by default, none of its tools
+  saves, starts a fetch, publishes or deletes; asked for a change, it names the page that makes it and links to it.
+  When a platform admin has switched on *Let the assistant propose changes*, it can propose one change at a time
+  (pause, resume or fetch a source, cancel a run, save an assistant's draft) as a card with the before and after. The
+  change runs only when you select *Apply*, as you, with your permissions, and the *Audit log* shows it under your name
+  *via the assistant*. It never publishes or deletes, and never touches settings, keys, sign-in, approvals or data
+  protection decisions ([production setup](production-setup.md), *Admin assistant*).
 - **It keeps no transcript.** The conversation lives only in the browser tab's memory, not on the server and not in the
   browser's storage. A reload, signing out or the end of the session clears it (*What is kept of chats*, below).
 - **It links only to admin pages.** A link in an answer is clickable only when it is an admin page that one of the
@@ -287,7 +292,8 @@ and no backup script includes them, so Open WebUI's own settings decide how long
 **The admin assistant keeps no text either.** Its messages live in the browser tab's memory only. The server keeps one
 row per conversation (`config."AdminAssistantConversations"`): its id, the sign-in session and admin it belongs to, its
 residency ceiling and its times. The row goes at sign-out, after the session has expired, and when the same admin
-starts more than 50.
+starts more than 50. With proposed changes on, each proposal is kept beside it: the change's values as a page would take
+them and what the card showed, never a message. A proposal goes with its conversation, and a used one a day after it was used.
 
 ### Logs and the audit log
 
