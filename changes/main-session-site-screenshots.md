@@ -6,5 +6,5 @@
   each version, from the assistant's audit entries (`publishedByName`, `createdByName` in
   `GET /api/assistants/{id}/versions`); the subject id is shown only when the audit log has no name. Compare and the
   ⋯ menu sit on one line.
-- **Used by keeps its commas** (#1253): on a knowledge base's Overview, a wrapped list of assistants no longer starts a
-  line with a comma.
+- **Used by, one assistant per line** (#1253): on a knowledge base's Overview, the assistants that use it are a list,
+  so a long name that wraps no longer leaves a comma at the start or the edge of a line.

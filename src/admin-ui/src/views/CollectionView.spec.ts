@@ -197,9 +197,8 @@ describe('Knowledge base (admin design §5.5.2)', () => {
 
     const wrapper = mount(CollectionView, { props: { id: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
-    expect(wrapper.get('[data-test=used-by]').text()).toBe('Permits assistant, GK check (archived)')
-    // The comma stays with the name before it, so a wrapped line never starts with one.
-    expect(wrapper.get('[data-test=used-by] > span').text()).toBe('Permits assistant,')
+    // One assistant per line, no commas to strand at a line's start or edge when a name wraps.
+    expect(wrapper.findAll('[data-test=used-by] li').map((li) => li.text())).toEqual(['Permits assistant', 'GK check (archived)'])
     // Each name links to its assistant (§5.5.2), the archived one too.
     const usedBy = wrapper.get('[data-test=used-by]').element
     expect(wrapper.findAllComponents(RouterLinkStub).filter((l) => usedBy.contains(l.element)).map((l) => l.props('to'))).toEqual([

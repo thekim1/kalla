@@ -426,12 +426,12 @@ onMounted(load)
             :title="COLLECTION.tiles.usedBy" :value="COLLECTION.tiles.assistants(users.length)" :quiet="users.length === 0"
             :detail="users.length ? COLLECTION.tiles.departments(userDepartments) : COLLECTION.notUsed" data-test="tile-used-by"
           >
-            <!-- Each link keeps its comma after it, so a wrapped line never starts with one. -->
-            <span v-if="users.length" data-test="used-by">
-              <template v-for="(u, i) in users" :key="u.id">
-                <span class="inline-flex min-h-6 items-center"><RouterLink :to="{ name: 'assistant', params: { id: u.id } }" class="text-accent-ink underline" :data-test="`used-by-${u.id}`">{{ u.label }}</RouterLink><template v-if="i < users.length - 1">,</template></span>{{ ' ' }}
-              </template>
-            </span>
+            <!-- One assistant per line: a wrapped name never leaves a comma at the start or the edge of a line. -->
+            <ul v-if="users.length" class="grid gap-0.5" data-test="used-by">
+              <li v-for="u in users" :key="u.id">
+                <RouterLink :to="{ name: 'assistant', params: { id: u.id } }" class="inline-flex min-h-6 items-center text-accent-ink underline" :data-test="`used-by-${u.id}`">{{ u.label }}</RouterLink>
+              </li>
+            </ul>
           </SummaryTile>
         </div>
         <p data-test="contact-line">
