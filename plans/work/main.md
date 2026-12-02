@@ -46,7 +46,7 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
 - **Done when:** each passage says what the page does, the list exists, and `scripts/check-doc-refs.py` passes.
 - **Waits on:** nothing.
 
-### [ ] M-24 The handbook's evaluation set (to-verify #193)
+### [x] M-24 The handbook's evaluation set (to-verify #193)
 - **Do:** about 120 questions in Swedish and English, each with the handbook section that answers it, written as the
   pages land; run with the platform's own evaluation on the built-in knowledge base; recall@5 as a release check.
   Step 0's twenty questions and their result are the baseline (admin §19.2).

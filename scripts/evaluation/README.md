@@ -54,9 +54,10 @@ the file by hand; ids stay.
 
 Before a release tag (user, 2026-12-02): on a stack whose kalla-admin has synced the release's bundle and whose worker
 embeds through a real gateway (a FakeGateway stack runs, but its vectors mean nothing), run
-`python3 -I scripts/evaluation/handbook/run.py --container <the postgres container> --out <dir> --threshold <t>`
+`python3 -I scripts/evaluation/handbook/run.py --container <the postgres container> --out <dir> --threshold 0.80`
 (`--deploy-env <file>` on a Compose deployment). It replaces only the questions it wrote (`CreatedBy`
 `scripts/evaluation/handbook`), so it can run again. Recall counts the page (the platform's evaluation counts documents);
-each question's section is kept for a later section-level measure. The number goes into the release notes. It moves to
+each question's section is kept for a later section-level measure. The number goes into the release notes. The threshold, 80%, was set under the first run with real embeddings
+(84.1%, 2026-12-02; `plans/work/results-main.md` row 193). It moves to
 `evaluation.yml` when the test host's runner exists.
 
