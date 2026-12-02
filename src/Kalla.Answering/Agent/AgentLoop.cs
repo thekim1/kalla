@@ -6,6 +6,7 @@ using Kalla.Domain;
 using Kalla.Domain.Access;
 using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Gateway;
+using ToolCallRequest = Kalla.Answering.Chat.ToolCallRequest;
 
 namespace Kalla.Answering.Agent;
 

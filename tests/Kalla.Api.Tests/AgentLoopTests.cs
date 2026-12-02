@@ -15,6 +15,7 @@ using Kalla.Domain.Access;
 using Kalla.Domain.Retrieval;
 using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Gateway;
+using ToolCallRequest = Kalla.Answering.Chat.ToolCallRequest;
 using Kalla.TestKit;
 using FakeChatScripts = fakegateway::Kalla.FakeGateway.FakeChatScripts;
 
