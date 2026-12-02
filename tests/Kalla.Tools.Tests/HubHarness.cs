@@ -147,7 +147,10 @@ internal static class Registries
         IReadOnlyList<ToolApprovalEntry> approvals = preRegistered
             ? [new(ToolApproverKinds.PlatformAdmin, "admin")]
             : [new(ToolApproverKinds.PlatformAdmin, "admin"), new(ToolApproverKinds.SystemOwner, "owner")];
-        return new ToolDefinitionEntry(Guid.CreateVersion7(), toolId, tool.Description ?? "", json.GetProperty("inputSchema"), ToolAnnotationsEntry.None,
+        var annotations = tool.Annotations is { } a
+            ? new ToolAnnotationsEntry(a.ReadOnlyHint, a.DestructiveHint, a.IdempotentHint, a.OpenWorldHint)
+            : ToolAnnotationsEntry.None;
+        return new ToolDefinitionEntry(Guid.CreateVersion7(), toolId, tool.Description ?? "", json.GetProperty("inputSchema"), annotations,
             preRegistered, approvals)
         {
             Hash = ToolDefinitionHash.Compute(json),

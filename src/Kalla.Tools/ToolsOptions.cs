@@ -52,6 +52,20 @@ public sealed class ToolsOptions : IValidatableObject
     /// </summary>
     public TimeSpan VerifyInterval { get; set; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>The largest arguments object a call may send, in UTF-8 bytes (tools design §4.7 step 2).</summary>
+    [Range(256, 1_048_576)]
+    public int MaxArgumentBytes { get; set; } = 8 * 1024;
+
+    /// <summary>The longest tool result the model sees, in characters, before the wrapper (tools design §4.8).</summary>
+    [Range(1_000, 200_000)]
+    public int MaxResultChars { get; set; } = 16_000;
+
+    /// <summary>
+    /// Whether the hub may call a <c>write</c> tool (tools design §5.5). Always false in P2: a start with it true fails
+    /// validation; write tools arrive with confirmation in P3.
+    /// </summary>
+    public bool AllowWrite { get; set; }
+
     /// <summary>Set by the host: <c>http</c> server URLs only in Development (tools design §4.2).</summary>
     public bool AllowHttp { get; set; }
 
@@ -72,6 +86,12 @@ public sealed class ToolsOptions : IValidatableObject
         if (VerifyInterval <= TimeSpan.Zero)
         {
             yield return new ValidationResult("Tools:VerifyInterval must be positive.", [nameof(VerifyInterval)]);
+        }
+
+        if (AllowWrite)
+        {
+            yield return new ValidationResult("Tools:AllowWrite must be false: write tools are not supported before P3 (tools design §5.5).",
+                [nameof(AllowWrite)]);
         }
 
         if (PooledClientIdleTimeout <= TimeSpan.Zero)

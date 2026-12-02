@@ -15,6 +15,7 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Persistence;
 using Kalla.Infrastructure.Security;
 using Kalla.Tools.Results;
+using ToolCallRequest = Kalla.Answering.Chat.ToolCallRequest;
 
 namespace Kalla.AdminApi;
 

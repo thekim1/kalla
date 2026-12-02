@@ -4,6 +4,7 @@ using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
+using Kalla.Tools.Audit;
 using Kalla.Tools.Verification;
 
 namespace Kalla.Tools.Tests;
@@ -42,6 +43,8 @@ public sealed class ToolCatalogDatabaseTests(ToolCatalogDatabaseTests.Fixture da
         registry.Catalog.Definitions.ShouldContainKey(preRegistered);
         registry.Catalog.Definitions.ContainsKey(old).ShouldBeFalse();
         registry.IsUsable(tool, new ToolDisableList(), DateTimeOffset.UtcNow).ShouldBeTrue();
+        listed.CallsPerMinute.ShouldBe(120);
+        listed.CallsPerMinutePerUser.ShouldBe(7);
 
         // The same version again is the same registry (no reload).
         (await source.GetAsync(TestContext.Current.CancellationToken)).ShouldBeSameAs(registry);
@@ -64,6 +67,39 @@ public sealed class ToolCatalogDatabaseTests(ToolCatalogDatabaseTests.Fixture da
         row.Definition.ShouldNotBeNull().ShouldContain("calculate_fee");
     }
 
+    [Fact]
+    public async Task The_api_writes_audit_rows_by_copy_and_the_admin_reads_them()
+    {
+        var (server, tool, pinned, _, _) = await SeedAsync();
+        await using var data = NpgsqlDataSource.Create(_database.Connection(RagDatabase.Api));
+        var run = Guid.CreateVersion7();
+        ToolCallEvent Row(string outcome, int? resultBytes, string? errorCode) => new()
+        {
+            Timestamp = DateTimeOffset.UtcNow, AssistantId = Guid.CreateVersion7(), ToolServerId = server, ToolId = tool, DefinitionId = pinned,
+            SkillVersionId = outcome == ToolCallOutcomes.Ok ? Guid.CreateVersion7() : null, SubjectId = "subject", ClientId = Guid.CreateVersion7(),
+            ConversationId = null, RunId = run, CallIndex = 2, Classification = Classification.Internal, ResultLevel = Classification.Public, DurationMs = 12,
+            Outcome = outcome, ErrorCode = errorCode, Truncated = outcome == ToolCallOutcomes.Ok, ArgumentsBytes = 20, ResultBytes = resultBytes,
+            ArgumentsHmac = [1, 2, 3],
+        };
+
+        await new NpgsqlToolCallAuditStore(data).WriteAsync([Row(ToolCallOutcomes.Ok, 300, null), Row(ToolCallOutcomes.Denied, null, "tool_drifted")],
+            TestContext.Current.CancellationToken);
+
+        await using var db = TestPostgres.Context(_database.Connection(RagDatabase.Admin));
+        var rows = await db.ToolCallEvents.Where(e => e.RunId == run).OrderBy(e => e.Id).ToListAsync(TestContext.Current.CancellationToken);
+        rows.Count.ShouldBe(2);
+        rows[0].Outcome.ShouldBe(ToolCallOutcomes.Ok);
+        rows[0].ResultBytes.ShouldBe(300);
+        rows[0].Truncated.ShouldBeTrue();
+        rows[0].SkillVersionId.ShouldNotBeNull();
+        rows[0].ArgumentsHmac.ShouldBe(new byte[] { 1, 2, 3 });
+        rows[1].Outcome.ShouldBe(ToolCallOutcomes.Denied);
+        rows[1].ErrorCode.ShouldBe("tool_drifted");
+        rows[1].ResultBytes.ShouldBeNull();
+        rows[1].ConversationId.ShouldBeNull();
+        rows[1].CallIndex.ShouldBe((short)2);
+    }
+
     private async Task<(Guid Server, Guid Tool, Guid Pinned, Guid PreRegistered, Guid Old)> SeedAsync()
     {
         await using var db = TestPostgres.Context(_database.Connection(RagDatabase.Admin));
@@ -76,7 +112,11 @@ public sealed class ToolCatalogDatabaseTests(ToolCatalogDatabaseTests.Fixture da
             AuthSettings = """{"scope":"kalla-mcp-kommun"}""", InstructionsHash = [1, 2, 3],
         };
         db.ToolServers.Add(server);
-        var tool = new Tool { ToolServerId = server.Id, Name = "calculate_fee", State = ToolStates.PendingApproval, IsAllowed = true, AllDepartments = true };
+        var tool = new Tool
+        {
+            ToolServerId = server.Id, Name = "calculate_fee", State = ToolStates.PendingApproval, IsAllowed = true, AllDepartments = true, CallsPerMinute = 120,
+            CallsPerMinutePerUser = 7,
+        };
         db.Tools.Add(tool);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         ToolDefinition Definition(byte fill, bool preRegistered) => new()
