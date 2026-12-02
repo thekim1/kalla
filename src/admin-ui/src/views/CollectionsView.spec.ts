@@ -56,6 +56,23 @@ describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'all' }))
   })
 
+  it('marks the built-in handbook, platform-owned and read-only, for a platform admin (admin design §19.1)', async () => {
+    useAuthStore().user = bffUser({ roles: ['rag-platform-admin'] })
+    vi.spyOn(api.organisation, 'departments').mockResolvedValue([])
+    vi.spyOn(api.collections, 'list').mockResolvedValue({
+      total: 1, items: [collectionSummary({ id: 'hb', name: 'Källa handbook', departmentId: null, departmentName: '', kind: 'handbook', publishedAt: null })],
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    const row = wrapper.findAll('tbody tr').find((r) => r.text().includes('Källa handbook'))!
+    expect(row.find('[data-test=built-in]').text()).toBe('Built in')
+    expect(row.text()).toContain('Platform')
+    expect(row.text()).toContain('Read-only')
+    expect(row.text()).not.toContain('Not published')
+    expect(row.text()).not.toContain('Only our department')
+  })
+
   it('shows the live document count, the same one the Overview shows (#374)', async () => {
     useAuthStore().user = bffUser({ roles: ['rag-viewer'] })
     vi.spyOn(api.organisation, 'departments').mockResolvedValue([])

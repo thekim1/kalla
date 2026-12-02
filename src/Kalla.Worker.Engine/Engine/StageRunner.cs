@@ -55,6 +55,9 @@ public sealed record StagePlan(ResolvedPipeline Pipeline, string Level, string C
 
     public string? DisplayName { get; init; }
 
+    /// <summary>A document of the handbook's source (admin design §19.2): its front matter and Help address become chunk metadata.</summary>
+    public bool Handbook { get; init; }
+
     public DateTimeOffset? HttpLastModified { get; init; }
 
     /// <summary>A forced reprocess's salt per stage (engine design §8; <see cref="StageBypass"/>); none in a preview.</summary>
@@ -239,7 +242,8 @@ public sealed class StageRunner(DetectStage detect, StageParser parser, Chunker 
         }
 
         observer.Begin(StageNames.Chunk);
-        var metadataInput = StageInputs.Metadata(detected.MediaType, cleaned, plan.Url, plan.DisplayName, context.ReliableLastmod, plan.HttpLastModified);
+        var metadataInput = StageInputs.Metadata(detected.MediaType, cleaned, plan.Url, plan.DisplayName, context.ReliableLastmod, plan.HttpLastModified,
+            plan.Handbook);
         var metadata = state.Metadata = Metadata.Apply(StageInputs.PathRules(pipeline), metadataInput);
         var chunkInputs = Salted(new Dictionary<string, string>(StringComparer.Ordinal) { ["metadata"] = StageKeys.ToHex(ProcessingJson.OutputHash(metadataInput)) },
             plan.Salt(StageNames.Chunk));

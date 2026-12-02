@@ -52,6 +52,7 @@
   "Infrastructure.Jobs.JobDatabase.NotifyAsync#1": ["pg_notify void"],
   "Infrastructure.Jobs.JobReaper.ReapAsync#1": ["pg_try_advisory_xact_lock boolean"],
   "Infrastructure.Jobs.JobReaper.ReclaimSql": ["Id uuid", "Class character varying", "State character varying", "Reclaims smallint"],
+  "Infrastructure.Jobs.PostgresJobQueue.DequeuePlatformSql": ["Id uuid", "Class character varying", "Priority smallint", "DepartmentId uuid", "TeamId uuid", "Classification character varying", "DedupKey character varying", "Payload text", "Attempts smallint", "MaxAttempts smallint", "Reclaims smallint", "RunId uuid", "LastError character varying", "EnqueuedAt timestamp with time zone", "LeaseUntil timestamp with time zone"],
   "Infrastructure.Jobs.PostgresJobQueue.DequeueSql": ["Id uuid", "Class character varying", "Priority smallint", "DepartmentId uuid", "TeamId uuid", "Classification character varying", "DedupKey character varying", "Payload text", "Attempts smallint", "MaxAttempts smallint", "Reclaims smallint", "RunId uuid", "LastError character varying", "EnqueuedAt timestamp with time zone", "LeaseUntil timestamp with time zone"],
   "Infrastructure.Jobs.PostgresJobQueue.EnqueueSql": ["Id uuid", "Class character varying"],
   "Infrastructure.Jobs.PostgresJobQueue.FailSql": ["State character varying", "Class character varying"],

@@ -30,10 +30,11 @@ public static class StageInputs
     /// <summary>
     /// What <see cref="Chunking.Metadata"/> reads (processing design §7): the URL (or the upload's name), the cleaned
     /// document's title and dates, and the dates from the fetch, a reliable sitemap <c>lastmod</c> and HTTP
-    /// <c>Last-Modified</c>. Its hash is the <c>chunk</c> stage's <c>metadata</c> input.
+    /// <c>Last-Modified</c>. Its hash is the <c>chunk</c> stage's <c>metadata</c> input. A document of the handbook's source
+    /// (<paramref name="handbook"/>, admin design §19.2) also has its Help address from its bundle path (the upload's name) and its front matter.
     /// </summary>
     public static MetadataInput Metadata(string mediaType, ParsedDocument cleaned, Uri? url, string? displayName,
-        DateTimeOffset? reliableLastmod, DateTimeOffset? httpLastModified) =>
+        DateTimeOffset? reliableLastmod, DateTimeOffset? httpLastModified, bool handbook = false) =>
         new(mediaType)
         {
             Url = url,
@@ -43,7 +44,16 @@ public static class StageInputs
             DocumentDate = cleaned.DocumentDate,
             ReliableLastmod = reliableLastmod,
             HttpLastModified = httpLastModified,
+            HelpPage = handbook && displayName is { Length: > 0 } path ? HelpPage(path) : null,
+            FrontMatter = handbook ? cleaned.FrontMatter : null,
         };
+
+    /// <summary>A bundle path's Help address: <c>/help/</c> and the path without <c>.md</c> (<c>pages/assistants.md</c> → <c>/help/pages/assistants</c>).</summary>
+    public static string HelpPage(string bundlePath)
+    {
+        ArgumentNullException.ThrowIfNull(bundlePath);
+        return "/help/" + (bundlePath.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? bundlePath[..^3] : bundlePath);
+    }
 
     /// <summary>The template parameter <c>pathRules</c> (processing design §7); none when unset.</summary>
     public static IReadOnlyList<PathRule> PathRules(ResolvedPipeline pipeline) =>

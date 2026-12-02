@@ -23,7 +23,7 @@ import { runStateTone } from '@/utils/runs'
 
 // Knowledge bases (admin design §5.2, §5.3, §5.4 steps 1–2, §5.5.2): the tabs Ours, Shared with us and All (`view=`, §4.5);
 // editors create one. A shared row is another department's: owner, level, sharing, documents and topics only (its Last
-// fetch and Quality are empty). A row is a link to the knowledge base.
+// fetch and Quality are empty). A platform admin also sees the built-in handbook, marked so (§19.1). A row is a link to the knowledge base.
 const auth = useAuthStore()
 const ui = useUiStore()
 const router = useRouter()
@@ -100,11 +100,12 @@ onMounted(async () => {
       <template #cell-name="{ row }">
         <span class="font-medium">{{ row.name }}</span>
         <UiBadge v-if="row.shared" tone="accent" :label="COLLECTIONS.shared" class="ml-2" data-test="shared" />
+        <UiBadge v-if="row.kind === 'handbook'" :label="COLLECTIONS.builtIn" class="ml-2" data-test="built-in" />
         <span v-if="row.topics.length" class="block text-small text-fg-3">{{ COLLECTIONS.topics }}: {{ row.topics.join(', ') }}</span>
       </template>
-      <template #cell-department="{ row }">{{ row.departmentName }}</template>
+      <template #cell-department="{ row }">{{ row.departmentId ? row.departmentName : COLLECTIONS.platform }}</template>
       <template #cell-level="{ row }">{{ LEVEL_LABEL[row.classification as CollectionSummary['classification']] }}</template>
-      <template #cell-sharing="{ row }">{{ SHARING_LABEL[row.sharedWith as CollectionSummary['sharedWith']] }}</template>
+      <template #cell-sharing="{ row }">{{ row.kind === 'handbook' ? COLLECTIONS.noValue : SHARING_LABEL[row.sharedWith as CollectionSummary['sharedWith']] }}</template>
       <template #cell-documents="{ row }"><span class="tabular" :class="quietZero(row.documentCount)">{{ formatNumber(row.documentCount) }}</span></template>
       <template #cell-lastFetch="{ row }">
         <RouterLink v-if="row.lastRun" :to="{ name: 'run', params: { id: row.lastRun.id } }" class="text-fg hover:text-fg hover:underline" :data-test="`last-fetch-${row.id}`">
@@ -121,7 +122,8 @@ onMounted(async () => {
         <span v-else class="text-fg-3">{{ COLLECTIONS.noValue }}</span>
       </template>
       <template #cell-state="{ row }">
-        <UiBadge :tone="row.publishedAt ? 'ok' : 'neutral'" :label="row.publishedAt ? COLLECTIONS.published : COLLECTIONS.notPublished" />
+        <UiBadge v-if="row.kind === 'handbook'" :label="COLLECTIONS.readOnly" />
+        <UiBadge v-else :tone="row.publishedAt ? 'ok' : 'neutral'" :label="row.publishedAt ? COLLECTIONS.published : COLLECTIONS.notPublished" />
       </template>
     </DataTable>
   </AsyncState>

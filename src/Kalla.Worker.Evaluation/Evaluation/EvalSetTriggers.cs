@@ -27,7 +27,7 @@ internal enum EvalSetTrigger
 /// finished run and none is running) and when its last set job was enqueued (any state; terminal jobs are deleted after
 /// 7 days, engine design §9.4).
 /// </summary>
-internal sealed record EvalSetCandidate(Guid CollectionId, Guid DepartmentId, string Classification, bool HasGeneratedLayer, int? RoundDocuments,
+internal sealed record EvalSetCandidate(Guid CollectionId, Guid? DepartmentId, string Classification, bool HasGeneratedLayer, int? RoundDocuments,
     int ActiveGenerated, int LiveDocuments, bool FirstSyncsFinished, DateTimeOffset? LastEnqueuedAt);
 
 /// <summary>
@@ -76,7 +76,7 @@ internal static class EvalSetTriggers
             WHERE es."CollectionId" = c."Id" AND q."Layer" = '{EvaluationLayers.Generated}'
             HAVING count(*) > 0
         ) g ON true
-        WHERE c."DeletedAt" IS NULL
+        WHERE c."DeletedAt" IS NULL AND c."Kind" = '{CollectionKinds.Standard}'
         ORDER BY c."Id"
         """;
 
@@ -102,7 +102,7 @@ internal static class EvalSetTriggers
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                var candidate = new EvalSetCandidate(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetBoolean(3), Db.Nullable<int>(reader, 4),
+                var candidate = new EvalSetCandidate(reader.GetGuid(0), Db.Nullable<Guid>(reader, 1), reader.GetString(2), reader.GetBoolean(3), Db.Nullable<int>(reader, 4),
                     (int)reader.GetInt64(5), (int)reader.GetInt64(6), reader.GetBoolean(7), Db.Nullable<DateTimeOffset>(reader, 8));
                 if (Due(candidate, now, weekly, maxQuestions) is not EvalSetTrigger.None and var trigger)
                 {

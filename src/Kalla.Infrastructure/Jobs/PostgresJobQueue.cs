@@ -38,11 +38,27 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
         GROUP BY "DepartmentId"
         """;
 
-    // data-model §4.2, unchanged apart from the explicit column list.
+    // data-model §4.2, apart from the explicit column list and the platform bucket: the jobs without a department (the handbook's,
+    // admin design §19.1) are leased by their own statement, so both use IX_Jobs_Ready.
     private const string DequeueSql = """
         WITH next AS (
             SELECT "Id" FROM content."Jobs"
             WHERE "State" = 'queued' AND "Class" = $1 AND "DepartmentId" = $2 AND "AvailableAt" <= now()
+            ORDER BY "Priority" DESC, "AvailableAt"
+            LIMIT 1
+            FOR UPDATE SKIP LOCKED
+        )
+        UPDATE content."Jobs" j
+        SET "State" = 'running', "LeaseOwner" = $3, "LeaseUntil" = now() + $4::interval, "Attempts" = j."Attempts" + 1
+        FROM next WHERE j."Id" = next."Id"
+        RETURNING j."Id", j."Class", j."Priority", j."DepartmentId", j."TeamId", j."Classification", j."DedupKey", j."Payload"::text,
+                  j."Attempts", j."MaxAttempts", j."Reclaims", j."RunId", j."LastError", j."EnqueuedAt", j."LeaseUntil"
+        """;
+
+    private const string DequeuePlatformSql = """
+        WITH next AS (
+            SELECT "Id" FROM content."Jobs"
+            WHERE "State" = 'queued' AND "Class" = $1 AND "DepartmentId" IS NULL AND $2::uuid IS NULL AND "AvailableAt" <= now()
             ORDER BY "Priority" DESC, "AvailableAt"
             LIMIT 1
             FOR UPDATE SKIP LOCKED
@@ -138,7 +154,7 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
         {
             if (!reader.IsDBNull(1))
             {
-                departments.Add(new ReadyDepartment(reader.GetGuid(0), reader.GetInt16(1), reader.GetFieldValue<DateTimeOffset>(2)));
+                departments.Add(new ReadyDepartment(reader.IsDBNull(0) ? null : reader.GetGuid(0), reader.GetInt16(1), reader.GetFieldValue<DateTimeOffset>(2)));
             }
 
             if (!reader.IsDBNull(3) && reader.GetFieldValue<TimeSpan>(3) is var readyIn && (nextReadyIn is null || readyIn < nextReadyIn))
@@ -154,7 +170,7 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
     {
         ArgumentNullException.ThrowIfNull(request);
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(DequeueSql, connection)
+        await using var command = new NpgsqlCommand(request.DepartmentId is null ? DequeuePlatformSql : DequeueSql, connection)
         {
             Parameters =
             {
@@ -174,7 +190,7 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
             Id: reader.GetGuid(0),
             Class: reader.GetString(1),
             Priority: reader.GetInt16(2),
-            DepartmentId: reader.GetGuid(3),
+            DepartmentId: reader.IsDBNull(3) ? null : reader.GetGuid(3),
             TeamId: reader.IsDBNull(4) ? null : reader.GetGuid(4),
             Classification: reader.GetString(5),
             DedupKey: reader.IsDBNull(6) ? null : reader.GetString(6),

@@ -29,7 +29,7 @@ public static class RunEndpoints
 
         runs.MapGet("/{id:guid}/items", async (Guid id, long? after, int? limit, string? outcome, string? reason, string? q, AdminContext admin, CancellationToken ct) =>
             {
-                var run = await ScopedRunAsync(admin, id, ct);
+                var run = await ReadableRunAsync(admin, id, ct);
                 var take = Keyset.Take(limit);
                 // RunItems is partitioned by day: bound the scan to the run's days.
                 var from = run.StartedAt.UtcDateTime.Date;
@@ -73,7 +73,7 @@ public static class RunEndpoints
 
         runs.MapGet("/{id:guid}/deletions", async (Guid id, string? format, Guid? after, int? limit, AdminContext admin, CancellationToken ct) =>
             {
-                var run = await ScopedRunAsync(admin, id, ct);
+                var run = await ReadableRunAsync(admin, id, ct);
                 var proposals = admin.Db.DeletionProposals.AsNoTracking().Where(p => p.RunId == run.Id);
                 IQueryable<DeletionProposalDto> Rows(IQueryable<DeletionProposal> source) =>
                     from p in source.OrderBy(p => p.DocumentId)
@@ -121,7 +121,7 @@ public static class RunEndpoints
     /// </summary>
     internal static async Task<KeysetPage<RunSummary, Guid?>> ListAsync(AdminContext admin, Guid sourceId, Guid? after, int? limit, CancellationToken ct)
     {
-        _ = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == sourceId, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        _ = await SourceEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == sourceId, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
         var take = Keyset.Take(limit);
         // Newest first by start, then id; the keyset continues after the last run seen.
         var query = admin.Db.Runs.AsNoTracking().Where(r => r.SourceId == sourceId);
@@ -151,7 +151,7 @@ public static class RunEndpoints
     /// </summary>
     internal static async Task<RunDto> ReadAsync(AdminContext admin, Guid id, CancellationToken ct)
     {
-        var run = await ScopedRunAsync(admin, id, ct);
+        var run = await ReadableRunAsync(admin, id, ct);
         var dto = RunDto.Of(run);
         return dto with
         {
@@ -225,9 +225,15 @@ public static class RunEndpoints
             };
         }, ct);
 
-    private static async Task<Run> ScopedRunAsync(AdminContext admin, Guid id, CancellationToken ct)
+    /// <summary>A run of a source in the caller's scope of change (never the handbook's), or 404.</summary>
+    private static Task<Run> ScopedRunAsync(AdminContext admin, Guid id, CancellationToken ct) => RunOfAsync(SourceEndpoints.Scoped(admin), admin, id, ct);
+
+    /// <summary>A run the caller may read (for a platform admin also the handbook's source's), or 404.</summary>
+    private static Task<Run> ReadableRunAsync(AdminContext admin, Guid id, CancellationToken ct) => RunOfAsync(SourceEndpoints.Readable(admin), admin, id, ct);
+
+    private static async Task<Run> RunOfAsync(IQueryable<Source> scope, AdminContext admin, Guid id, CancellationToken ct)
     {
-        var sources = SourceEndpoints.Scoped(admin).Select(s => s.Id);
+        var sources = scope.Select(s => s.Id);
         return await admin.Db.Runs.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id && sources.Contains(r.SourceId), ct)
             ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
     }

@@ -568,6 +568,33 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       expect(wrapper.find('[data-test=files]').exists()).toBe(true)
     })
 
+    it('opens the built-in handbook read-only for a platform admin: no action, no Sharing, the file list without changes (§19.1)', async () => {
+      signedInAs('rag-platform-admin')
+      route.query = { tab: 'content' }
+      vi.spyOn(api.collections, 'get').mockResolvedValue({ ...base, id: 'hb', name: 'Källa handbook', departmentId: null, kind: 'handbook', usedBy: [] })
+      vi.spyOn(api.collections, 'sources').mockResolvedValue([{ ...upload('s2', 'Handbook'), documents: 53 }])
+      vi.spyOn(api.sources, 'get').mockResolvedValue({ ...full('s2', 'Handbook'), builtIn: true })
+      const setup = vi.spyOn(api.collections, 'setup')
+      mockFiles()
+      const wrapper = mount(CollectionView, { props: { id: 'hb' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+      await flushPromises()
+
+      expect(wrapper.get('header [data-test=built-in]').text()).toBe('Built in')
+      expect(wrapper.find('header [data-test=publish]').exists()).toBe(false)
+      expect(wrapper.find('header [data-test=add-content]').exists()).toBe(false)
+      expect(wrapper.find('header [data-test=menu-button]').exists()).toBe(false)
+      expect(wrapper.findAll('[role=tab]').map((t) => t.text())).not.toContain('Sharing')
+      expect(setup).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-test=add-source]').exists()).toBe(false)
+      expect(wrapper.find('[data-test=files]').exists()).toBe(true)
+      expect(wrapper.find('[data-test=drop-zone]').exists()).toBe(false)
+
+      await button(wrapper, 'Overview').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-test=built-in-note]').text()).toBe(COLLECTION.builtInNote)
+      expect(wrapper.find('[data-test=contact-line]').exists()).toBe(false)
+    })
+
     it('opens straight onto the file list when an upload is the only source, the source folded to one line above it', async () => {
       signedInAs('rag-editor')
       route.query = { tab: 'content' }

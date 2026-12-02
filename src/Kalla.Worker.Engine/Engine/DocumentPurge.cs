@@ -79,7 +79,7 @@ public sealed class DocumentPurge(JobDatabase database, IJobQueue queue, TimePro
             while (await reader.ReadAsync(cancellationToken))
             {
                 var sourceId = reader.GetGuid(0);
-                requests.Add(new JobRequest(JobClasses.Command, reader.GetGuid(1), reader.GetString(2), ContractJson.Serialize(new DeleteSourceCommand { SourceId = sourceId }))
+                requests.Add(new JobRequest(JobClasses.Command, Db.Nullable<Guid>(reader, 1), reader.GetString(2), ContractJson.Serialize(new DeleteSourceCommand { SourceId = sourceId }))
                 {
                     DedupKey = JobDedupKeys.DeleteSource(sourceId),
                 });

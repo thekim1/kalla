@@ -639,6 +639,10 @@ export const COLLECTIONS = {
   quality: 'Quality',
   /** No quality yet; on a shared row, its Last fetch (another department's sources are not shown). */
   noValue: '–',
+  /** The built-in handbook (admin design §19.1): its badge, its owner in the Department column and its state. */
+  builtIn: 'Built in',
+  platform: 'Platform',
+  readOnly: 'Read-only',
 } as const
 
 /** Sharing levels in plain words (admin design §3.2, §5.5.2). */
@@ -649,6 +653,8 @@ export const SHARING_LABEL: Record<SharingLevel, string> = {
 }
 
 export const COLLECTION = {
+  /** The built-in handbook's Overview line (admin design §19.1): why nothing on it can be changed. */
+  builtInNote: 'The handbook comes with the platform. Each release brings its pages, so nobody edits, shares or links this knowledge base.',
   /** The header's primary action once the knowledge base is published (admin design §5.5.2). */
   addContent: 'Add content',
   /** The six tabs (admin design §5.5.2, UX pass UX2 C), each named in `?tab=`. */
@@ -897,6 +903,8 @@ export const MAP = {
 } as const
 
 export const SOURCE = {
+  /** The built-in handbook's source (admin design §19.1). */
+  builtInNote: 'The handbook’s files come with each release. Nobody uploads, replaces or deletes them here.',
   add: 'Add source',
   chooseType: 'What do you want to fetch?',
   typeHelp: {
@@ -3237,6 +3245,10 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   writesGroup: 'Changes',
   writes: 'Let the assistant propose changes',
   writesNote: 'The assistant can then propose changes; each one is shown first and runs only when the person confirms it, as that person.',
+  /** The *Handbook* switch (admin design §19.1), always shown; on by default. */
+  handbookGroup: 'Handbook',
+  handbook: 'Search the handbook',
+  handbookNote: 'The assistant searches the handbook before it explains how the platform works, and Help has a search box. Off, the Help pages stay.',
   keyGroup: 'AI gateway key',
   keyGroupHint: 'Without a key the calls run as the admin service’s own key. A key of its own gives the assistant a budget and a rate limit in the AI gateway.',
   key: 'Key',
@@ -3263,6 +3275,8 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   switchesOff: 'The assistant switches off for everyone',
   writesSwitchOn: 'The assistant can propose changes from the next question',
   writesSwitchOff: 'The assistant stops proposing changes',
+  handbookSwitchOn: 'The assistant and Help can search the handbook',
+  handbookSwitchOff: 'The assistant and Help stop searching the handbook',
 } as const
 
 /**

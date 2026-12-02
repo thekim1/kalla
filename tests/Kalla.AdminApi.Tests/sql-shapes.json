@@ -19,6 +19,8 @@
   "AdminApi.EvaluationEndpoints.EditAsync#1": ["Value integer"],
   "AdminApi.GatewayEndpoints.StatusAsync#1": ["Value uuid"],
   "AdminApi.GatewayModelSync.RecordCanariesAsync#2": ["Value uuid"],
+  "AdminApi.HandbookSync.PendingAsync#1": ["Value boolean"],
+  "AdminApi.HandbookSync.TryLockAsync#1": ["Value boolean"],
   "AdminApi.MirrorSync.WriteAsync#1": ["Value boolean"],
   "AdminApi.PipelineEndpoints.PublicationAsync#1": ["Value integer"],
   "AdminApi.RetentionService.RunOnceAsync#1": ["Value bigint"],

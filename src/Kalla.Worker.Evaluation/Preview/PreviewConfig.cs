@@ -14,7 +14,7 @@ namespace Kalla.Worker.Preview;
 /// a source, matches department-scoped parse rules with (its department); an <c>embed: true</c> preview's calls run as its
 /// gateway key (engine design §7.7; null: the worker's credential key).
 /// </summary>
-internal sealed record PreviewCollectionRow(Guid Id, string Classification, Guid EmbeddingProfileId, Guid DepartmentId, Guid? GatewayKeyId);
+internal sealed record PreviewCollectionRow(Guid Id, string Classification, Guid EmbeddingProfileId, Guid? DepartmentId, Guid? GatewayKeyId);
 
 /// <summary>
 /// The config a preview reads (engine design §11): the pipeline version, which unlike a sync's may be a saved <b>draft</b>
@@ -74,7 +74,7 @@ internal sealed class PreviewConfig(JobDatabase database)
         await using var command = new NpgsqlCommand(CollectionSql, connection) { Parameters = { Db.P(collectionId) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? new PreviewCollectionRow(reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetGuid(3), Db.Nullable<Guid>(reader, 4))
+            ? new PreviewCollectionRow(reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), Db.Nullable<Guid>(reader, 3), Db.Nullable<Guid>(reader, 4))
             : null;
     }
 

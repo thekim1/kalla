@@ -143,6 +143,8 @@ public sealed class Chunker(ITokenCounter tokens, SwedishDecompounder decompound
             IsTable = draft.ContentKind == ChunkContentKinds.Table,
             ContentKind = draft.ContentKind,
             LargeTable = draft.LargeTable,
+            // A handbook chunk's Help address ends with its section's anchor (admin design §19.3).
+            Metadata = metadata.Page is { } page && draft.Anchor is { } anchor ? page with { Route = page.Route + "#" + anchor } : metadata.Page,
         };
     }
 
@@ -172,8 +174,10 @@ public sealed class Chunker(ITokenCounter tokens, SwedishDecompounder decompound
                     var blocks = group.SelectMany(s => s.Heading is null
                         ? s.Blocks
                         : s.Blocks.Prepend(new DocBlock(BlockKinds.Paragraph, "**" + s.Heading + "**") { Page = s.PageStart })).ToList();
+                    // Packed under the parent, so its anchor is the parent's (none when the parent is the title).
+                    var anchor = sections.LastOrDefault(s => s.Ordinal < section.Ordinal && s.HeadingPath.SequenceEqual(parent, StringComparer.Ordinal))?.Anchor;
                     result.Add(new Section(section.Ordinal, section.Level - 1, parent, null, blocks,
-                        group.Min(s => s.PageStart), group.Max(s => s.PageEnd)));
+                        group.Min(s => s.PageStart), group.Max(s => s.PageEnd), anchor));
                     i = j + 1;
                     continue;
                 }
@@ -287,7 +291,8 @@ public sealed class Chunker(ITokenCounter tokens, SwedishDecompounder decompound
                 body = body[..TokenCuts.PrefixLength(tokens, body, options.ChunkTokens - tokens.Count(prefix) - 2)];
             }
 
-            return new Pending(prefix, path, body, 0, block.Page, block.PageEnd ?? block.Page, ChunkContentKinds.Table, LargeTable: large && groups++ > 0);
+            return new Pending(prefix, path, body, 0, block.Page, block.PageEnd ?? block.Page, ChunkContentKinds.Table, LargeTable: large && groups++ > 0,
+                Anchor: section.Anchor);
         }
     }
 
@@ -333,7 +338,7 @@ public sealed class Chunker(ITokenCounter tokens, SwedishDecompounder decompound
     /// already has them.
     /// </summary>
     private sealed record Pending(string Prefix, IReadOnlyList<string> HeadingPath, string Body, int OverlapChars, int? Page, int? PageEnd,
-        string ContentKind = ChunkContentKinds.Text, bool LargeTable = false, int? Tokens = null, int? BodyTokens = null);
+        string ContentKind = ChunkContentKinds.Text, bool LargeTable = false, int? Tokens = null, int? BodyTokens = null, string? Anchor = null);
 
     /// <summary>Greedy packing of one section's prose units (rules 2–4).</summary>
     private sealed class Packer(Chunker owner, ChunkOptions options, string prefix, Section section)
@@ -597,7 +602,7 @@ public sealed class Chunker(ITokenCounter tokens, SwedishDecompounder decompound
                 var (kind, bodyTokens) = KindOf(units, body);
                 _done.Add(new Pending(prefix, section.HeadingPath, body, overlap?.Length ?? 0,
                     pages.Count == 0 ? null : pages.Min(u => u.Page), pages.Count == 0 ? null : pages.Max(u => u.PageEnd), kind,
-                    Tokens: _closedTokens[i], BodyTokens: bodyTokens));
+                    Tokens: _closedTokens[i], BodyTokens: bodyTokens, Anchor: section.Anchor));
             }
 
             _closed.Clear();

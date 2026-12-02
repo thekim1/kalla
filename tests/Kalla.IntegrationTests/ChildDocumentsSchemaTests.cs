@@ -125,6 +125,8 @@ public sealed class ChildDocumentsMigrationTests(RagDatabaseFixture container)
 
         await RagDatabaseMigrator.MigrateAsync(db, RolesSqlPath, Ct);
         (await db.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        // The upgrade crosses HandbookKnowledgeBase, which stops the services (data-model §10): out until the current build is admitted.
+        await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
         (await Sql.ScalarAsync<long>(database.Connection(Worker), $"""
             SELECT count(*) FROM content."Documents"
             WHERE "SourceId" = '{sourceId}' AND "Depth" = 0 AND "ParentDocumentId" IS NULL AND "AttachmentOrdinal" IS NULL

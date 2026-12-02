@@ -272,6 +272,7 @@ internal static class IngestionContentModel
             e.Property(x => x.OverlapChars).HasDefaultValue((short)0);
             e.Property(x => x.Tags).HasColumnType("text[]");
             e.Property(x => x.DocumentType).HasMaxLength(30);
+            e.Property(x => x.Metadata).HasColumnType("jsonb");
             // data-model §3.2: section expansion reads neighbours by (ChunkSetId, Ordinal).
             e.HasIndex(x => new { x.ChunkSetId, x.Ordinal }).IsUnique();
             e.HasIndex(x => x.CollectionId).HasFilter("\"DeletedAt\" IS NULL");

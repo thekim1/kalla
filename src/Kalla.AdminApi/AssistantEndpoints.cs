@@ -562,7 +562,7 @@ public static class AssistantEndpoints
         var departments = admin.Departments().Select(d => d.Id);
         var shared = CollectionSharing.SharedWith(admin.Db, departments).Select(c => c.Id);
         var names = await admin.Db.Collections.IgnoreQueryFilters().AsNoTracking()
-            .Where(c => ids.Contains(c.Id) && (departments.Contains(c.DepartmentId) || shared.Contains(c.Id)))
+            .Where(c => ids.Contains(c.Id) && ((c.DepartmentId != null && departments.Contains(c.DepartmentId.Value)) || shared.Contains(c.Id)))
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         // A skill named only when the caller's departments may use it (V12) or it is a platform skill; else by its id.
         var skillIds = from.Skills.Concat(to.Skills).Select(l => l.SkillId).Distinct().ToList();
@@ -692,7 +692,7 @@ public static class AssistantEndpoints
         var departments = admin.Departments().Select(d => d.Id);
         var shared = CollectionSharing.SharedWith(admin.Db, departments).Select(c => c.Id);
         return await admin.Db.Collections.AsNoTracking().Where(c => ids.Contains(c.Id) && c.DeletedAt == null)
-            .Select(c => new { c.Id, Name = departments.Contains(c.DepartmentId) || shared.Contains(c.Id) ? c.Name : null })
+            .Select(c => new { c.Id, Name = (c.DepartmentId != null && departments.Contains(c.DepartmentId.Value)) || shared.Contains(c.Id) ? c.Name : null })
             .ToDictionaryAsync(c => c.Id, c => c.Name ?? c.Id.ToString(), ct);
     }
 
@@ -891,12 +891,20 @@ public static class AssistantEndpoints
         return new DraftProposal(assistant, from, made, proposed, await WarningsAsync(admin, assistant, proposed, ct), expected);
     }
 
-    /// <summary>V12: at most 20 tools linked directly; the column's check holds no more, so a draft cannot keep them either.</summary>
+    /// <summary>
+    /// V12: at most 20 tools linked directly; the column's check holds no more, so a draft cannot keep them either. The built-in handbook is
+    /// never linked, a draft included (admin design §19.1: it cannot be linked to an assistant).
+    /// </summary>
     private static void CheckDraft(DraftRequest request)
     {
         if (request.Tools?.Where(l => l is not null).Select(l => l.ToolId).Distinct().Count() > AssistantVersion.MaxTools)
         {
             throw AdminFaults.Field("tools", AdminErrorCodes.TooManyTools);
+        }
+
+        if (request.CollectionLinks.Any(l => l is not null && HandbookKnowledgeBase.Is(l.CollectionId)))
+        {
+            throw AdminFaults.Field("collectionLinks", AdminErrorCodes.CollectionBuiltIn);
         }
     }
 
@@ -1071,9 +1079,16 @@ public static class AssistantRules
             problems.Add(new(AdminErrorCodes.VersionLinkMissing, new Dictionary<string, string> { ["link"] = "collection" }, [.. missing.Select(m => m.ToString())]));
         }
 
+        // The built-in handbook is linked by no assistant (admin design §19.1): it is said as such, not as another department's.
+        var builtIn = collections.Where(c => c.Kind == CollectionKinds.Handbook).Select(c => c.Id).ToList();
+        if (builtIn.Count > 0)
+        {
+            problems.Add(new(AdminErrorCodes.CollectionBuiltIn, null, [.. builtIn.Select(b => b.ToString())]));
+        }
+
         var linkable = await CollectionSharing.LinkableAsync(admin.Db, assistant.DepartmentId, ids, ct);
         // The ids, not the names: the names belong to another department that has not shared them.
-        var foreign = collections.Where(c => !linkable.Contains(c.Id)).Select(c => c.Id.ToString()).ToList();
+        var foreign = collections.Where(c => !linkable.Contains(c.Id) && !builtIn.Contains(c.Id)).Select(c => c.Id.ToString()).ToList();
         if (foreign.Count > 0)
         {
             problems.Add(new(AdminErrorCodes.CollectionNotShared, null, foreign));

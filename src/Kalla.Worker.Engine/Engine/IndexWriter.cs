@@ -45,14 +45,14 @@ public sealed class IndexWriter(JobDatabase database)
     private const string InsertChunksSql = """
         INSERT INTO content."Chunks" ("Id", "ChunkSetId", "DocumentId", "CollectionId", "Classification", "Kind", "Ordinal", "HeadingPath", "Page",
                                      "PageEnd", "Text", "SearchText", "OverlapChars", "TextHash", "TokenCount", "Tags", "DocumentType",
-                                     "SourceModifiedAt", "EmbeddingProfileId", "Embedding", "DeletedAt", "ContentKind", "LargeTable")
+                                     "SourceModifiedAt", "EmbeddingProfileId", "Embedding", "DeletedAt", "ContentKind", "LargeTable", "Metadata")
         SELECT u.id, u.cs, u.doc, u.coll, u.lvl, u.kind, u.ord, u.heading, u.page, u.page_end, u.body, u.search, u.overlap, u.hash, u.tokens,
-               ARRAY(SELECT jsonb_array_elements_text(u.tags)), u.dtype, u.modified, u.profile, u.emb, u.deleted, u.content_kind, u.large_table
+               ARRAY(SELECT jsonb_array_elements_text(u.tags)), u.dtype, u.modified, u.profile, u.emb, u.deleted, u.content_kind, u.large_table, u.metadata
         FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[], $5::varchar[], $6::varchar[], $7::int[], $8::text[], $9::int[], $10::int[],
                     $11::text[], $12::text[], $13::smallint[], $14::bytea[], $15::int[], $16::jsonb[], $17::varchar[], $18::timestamptz[],
-                    $19::uuid[], $20::vector[], $21::timestamptz[], $22::varchar[], $23::bool[])
+                    $19::uuid[], $20::vector[], $21::timestamptz[], $22::varchar[], $23::bool[], $24::jsonb[])
              AS u(id, cs, doc, coll, lvl, kind, ord, heading, page, page_end, body, search, overlap, hash, tokens, tags, dtype, modified, profile, emb, deleted,
-                  content_kind, large_table)
+                  content_kind, large_table, metadata)
         """;
 
     private const string SetColumns = """
@@ -480,6 +480,7 @@ public sealed class IndexWriter(JobDatabase database)
                 Db.P(chunks.Select(c => Db.Utc(c.DeletedAt)).ToArray()),
                 Db.P(chunks.Select(c => c.Draft.ContentKind).ToArray()),
                 Db.P(chunks.Select(c => c.Draft.LargeTable).ToArray()),
+                Db.P(chunks.Select(c => c.Draft.Metadata?.ToJson()).ToArray()),
             },
         };
 

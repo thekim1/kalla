@@ -35,7 +35,9 @@ page, starts a new one.
 
 Every role of the admin UI opens the *Knowledge bases* page, and each person sees the knowledge bases of the departments
 they belong to and those shared with these departments. A *Platform administrator* sees the knowledge bases of every
-department under *Ours*. Each row of the table is one role and what it can do on the page.
+department under *Ours*, and also the built-in Källa handbook, marked *Built in*: the handbook's own knowledge base,
+which comes with each release, belongs to no department and cannot be changed, shared or linked. Each row of the table is
+one role and what it can do on the page.
 
 | Role | On the Knowledge bases page |
 |---|---|

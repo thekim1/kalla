@@ -147,6 +147,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   conversation_required: ASSISTANT_REFUSALS.conversation_required,
   admin_assistant_writes_off: 'The assistant cannot make changes now. A platform administrator turns them on under Settings.',
   action_gone: 'This proposal can no longer be applied. Ask the assistant again.',
+  collection_built_in: 'The handbook’s knowledge base is built in and read-only. Each release brings its content.',
 }
 
 /**

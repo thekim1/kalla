@@ -81,7 +81,7 @@ internal static class SiteProfileFollowUp
             while (await reader.ReadAsync(cancellationToken))
             {
                 var sourceId = reader.GetGuid(0);
-                jobs.Add(new JobRequest(JobClasses.Sync, reader.GetGuid(2), reader.GetString(1), ContractJson.Serialize(new SyncPayload
+                jobs.Add(new JobRequest(JobClasses.Sync, Db.Nullable<Guid>(reader, 2), reader.GetString(1), ContractJson.Serialize(new SyncPayload
                 {
                     SourceId = sourceId,
                     Kind = crawlSync && reader.GetString(3) == SourceTypes.Crawl ? SyncKind.Sync : SyncKind.Reprocess,

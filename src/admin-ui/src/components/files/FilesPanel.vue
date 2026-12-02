@@ -46,7 +46,8 @@ const MAX_LIMIT = 200
 const SEARCH_DELAY_MS = 300
 const STATES: FileStateFilter[] = ['processing', 'indexed', 'failed']
 
-const canRestore = computed(() => auth.can('admin'))
+// The built-in handbook's files come with each release (admin design §19.1): nothing to restore there.
+const canRestore = computed(() => auth.can('admin') && !props.source.builtIn)
 const summary = ref<UploadSummary | null>(null)
 const files = ref<UploadFile[]>([])
 const next = ref<string | null>(null)

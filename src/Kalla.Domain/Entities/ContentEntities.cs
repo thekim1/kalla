@@ -41,7 +41,8 @@ public sealed class Job
     /// <summary>Within a class; higher first.</summary>
     public short Priority { get; set; }
 
-    public Guid DepartmentId { get; set; }
+    /// <summary>The fairness key; null for a platform-owned object's job (the handbook, admin design §19.1).</summary>
+    public Guid? DepartmentId { get; set; }
     public Guid? TeamId { get; set; }
     public required string Classification { get; set; }
     public string? DedupKey { get; set; }

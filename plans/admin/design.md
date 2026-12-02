@@ -3263,6 +3263,17 @@ UI and by the admin assistant through a thirteenth read tool. Adopted by the use
   still work.
 - **Setting.** `Settings.AdminAssistant.Handbook`: `on` (default) or `off`, platform admins. Off: the tool is not
   listed and Help's search box is absent; the pages stay.
+- **As built (B-116).** Read-only is one guard, not a check per route: middleware after authorization refuses every
+  `POST`, `PUT`, `PATCH` and `DELETE` under `/api` whose route names the handbook's knowledge base or source, or a
+  document or run of its source (`collection_built_in` for a platform admin, 404 for anyone else). Two routes are named
+  exceptions because they store nothing in the knowledge base: the evaluation run and the retrieval test; a test lists
+  every mutating route and fails on a new one that is neither refused nor named. Behind it the change scope never holds
+  the handbook. The row is not published (`PublishedAt` null): kalla-api's policy snapshot leaves it out, so no chat,
+  Knowledge API or MCP caller reaches it, and `AdminRetrieval` does not read `PublishedAt`. The sync ingests the
+  bundle's Markdown files only (images are Help's), runs whatever the setting says, and takes a transaction-scoped
+  advisory lock; the migration fences the previous api, admin and worker. Front matter is removed from every Markdown
+  upload's text; only the handbook's source maps it to topics and chunk metadata. No generated question set is made for
+  it (M-24's set comes from the repository).
 
 ### 19.2 What the handbook holds, and how a file is written
 

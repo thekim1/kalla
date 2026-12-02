@@ -144,12 +144,12 @@ public sealed class AuditEndpointsTests(AdminDatabaseFixture database, AdminHost
 
         var collection = new Collection
         {
-            Slug = "audit-" + code.ToLowerInvariant(), Name = "Bygglov " + code, Classification = Classification.Internal, EmbeddingProfileId = profile.Id,
+            Slug = "audit-" + code.ToLowerInvariant(), Name = "Bygglov " + code, DepartmentId = Guid.CreateVersion7(), Classification = Classification.Internal, EmbeddingProfileId = profile.Id,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
         var second = new Collection
         {
-            Slug = "audit2-" + code.ToLowerInvariant(), Name = "Avfall " + code, Classification = Classification.Internal, EmbeddingProfileId = profile.Id,
+            Slug = "audit2-" + code.ToLowerInvariant(), Name = "Avfall " + code, DepartmentId = Guid.CreateVersion7(), Classification = Classification.Internal, EmbeddingProfileId = profile.Id,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
         var pipeline = new Pipeline { Name = "audit-" + code, TemplateId = "url-list", UpdatedAt = DateTimeOffset.UtcNow };

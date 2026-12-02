@@ -73,7 +73,7 @@ public static class SetupEndpoints
             DeploymentNotices(admin, configuration), await AttentionList.ComputeAsync(admin, organisation.Status, models.Status, configuration, ct));
     }
 
-    private sealed record CollectionRef(Guid Id, string Name, DateTimeOffset? PublishedAt, Guid DepartmentId);
+    private sealed record CollectionRef(Guid Id, string Name, DateTimeOffset? PublishedAt, Guid? DepartmentId);
 
     /// <summary>
     /// Live (§5.5.1 item 1): every published, active assistant in the caller's departments with its last <see cref="LiveDays"/>
@@ -131,7 +131,7 @@ public static class SetupEndpoints
         var runs = await (from r in db.Runs.AsNoTracking()
                           join s in db.Sources.AsNoTracking() on r.SourceId equals s.Id
                           join c in CollectionEndpoints.Scoped(admin).AsNoTracking() on s.CollectionId equals c.Id
-                          join d in db.Departments.AsNoTracking() on c.DepartmentId equals d.Id
+                          join d in db.Departments.AsNoTracking() on c.DepartmentId equals (Guid?)d.Id
                           where r.StartedAt >= since && s.DeletedAt == null
                           group r by new { d.Id, d.Name } into g
                           select new
@@ -144,7 +144,7 @@ public static class SetupEndpoints
                           }).OrderBy(x => x.Name).ThenBy(x => x.Id).ToListAsync(ct);
         var departments = admin.Departments().Select(d => d.Id);
         var everyJob = admin.IsPlatformAdmin;
-        var queue = await db.Jobs.AsNoTracking().Where(j => j.State == JobStates.Queued && (everyJob || departments.Contains(j.DepartmentId)))
+        var queue = await db.Jobs.AsNoTracking().Where(j => j.State == JobStates.Queued && (everyJob || (j.DepartmentId != null && departments.Contains(j.DepartmentId.Value))))
             .GroupBy(j => 1).Select(g => new QueueHealth(g.Count(), g.Min(j => (DateTimeOffset?)j.EnqueuedAt))).SingleOrDefaultAsync(ct) ?? new QueueHealth(0, null);
         return new OverviewHealth(
             [.. runs.Select(r => new DepartmentRuns(r.Id, r.Name, new RunCounts(r.Succeeded, r.Degraded, r.Failed, r.Running)))],

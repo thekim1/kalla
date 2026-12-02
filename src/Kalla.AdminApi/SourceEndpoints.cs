@@ -9,6 +9,7 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Json;
 using Kalla.Domain.Ports;
+using Kalla.Infrastructure.Persistence;
 using Kalla.Pipelines.Definitions;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
@@ -80,7 +81,7 @@ public static class SourceEndpoints
         var sources = api.MapGroup("/sources").WithTags("Sources");
 
         sources.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
-                await SourceDto.LoadAsync(admin, await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound), ct))
+                await SourceDto.LoadAsync(admin, await Readable(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound), ct))
             .RequireAuthorization(AdminPolicies.Read).WithName("GetSource").WithSummary("One source");
 
         sources.MapPost("/{id:guid}/impact", async (Guid id, SourceImpactRequest request, AdminContext admin, CancellationToken ct) =>
@@ -172,7 +173,7 @@ public static class SourceEndpoints
     /// </summary>
     internal static async Task<List<SourceSummary>> ListAsync(AdminContext admin, Guid collectionId, CancellationToken ct)
     {
-        _ = await CollectionEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == collectionId, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        _ = await CollectionEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(c => c.Id == collectionId, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
         return await admin.Db.Sources.AsNoTracking().Where(s => s.CollectionId == collectionId && s.DeletedAt == null).OrderBy(s => s.Name)
             .Select(s => new SourceSummary(s.Id, s.CollectionId, s.Type, s.Name, s.Classification, s.State,
                 // Live documents (they have a live chunk set, so they can be found): the count of the knowledge base list (#374).
@@ -182,14 +183,28 @@ public static class SourceEndpoints
             .ToListAsync(ct);
     }
 
-    /// <summary>Sources in the caller's collections that are not deleted.</summary>
+    /// <summary>
+    /// Sources in the caller's collections that are not deleted: the scope of every change (<see cref="CollectionEndpoints.Scoped"/>, so
+    /// never the handbook's source).
+    /// </summary>
     public static IQueryable<Source> Scoped(AdminContext admin)
     {
         var collections = CollectionEndpoints.Scoped(admin).Select(c => c.Id);
         return admin.Db.Sources.Where(s => s.DeletedAt == null && collections.Contains(s.CollectionId));
     }
 
-    public static Task<Guid> DepartmentOfAsync(AdminContext admin, Source source, CancellationToken ct) =>
+    /// <summary>The sources the caller may read as their own: <see cref="CollectionEndpoints.Readable"/>'s (for a platform admin also the handbook's).</summary>
+    public static IQueryable<Source> Readable(AdminContext admin)
+    {
+        var collections = CollectionEndpoints.Readable(admin).Select(c => c.Id);
+        return admin.Db.Sources.Where(s => s.DeletedAt == null && collections.Contains(s.CollectionId));
+    }
+
+    /// <summary>
+    /// The department of the source's knowledge base, for the audit entry and as its jobs' fairness key; null for the platform-owned
+    /// handbook's source (admin design §19.1), whose jobs and entries have no department.
+    /// </summary>
+    public static Task<Guid?> DepartmentOfAsync(AdminContext admin, Source source, CancellationToken ct) =>
         admin.Db.Collections.AsNoTracking().Where(c => c.Id == source.CollectionId).Select(c => c.DepartmentId).SingleAsync(ct);
 
     /// <summary>
@@ -465,9 +480,19 @@ public static class SourceRules
     {
         ArgumentNullException.ThrowIfNull(admin);
         ArgumentNullException.ThrowIfNull(collection);
+        return Candidates(admin.Db, collection.DepartmentId, type);
+    }
+
+    /// <summary>
+    /// The published pipelines for <paramref name="type"/>: the platform ones and <paramref name="department"/>'s (none for the platform-owned
+    /// handbook, whose source takes a platform pipeline).
+    /// </summary>
+    public static IQueryable<Pipeline> Candidates(RagDbContext db, Guid? department, string type)
+    {
+        ArgumentNullException.ThrowIfNull(db);
         string[] templates = [.. TemplateCatalog.BuiltIn.All.Where(t => t.Template.SourceType == type).Select(t => t.Template.Name).Distinct()];
-        return admin.Db.Pipelines.AsNoTracking()
-            .Where(p => templates.Contains(p.TemplateId) && p.PublishedVersionId != null && (p.DepartmentId == null || p.DepartmentId == collection.DepartmentId));
+        return db.Pipelines.AsNoTracking()
+            .Where(p => templates.Contains(p.TemplateId) && p.PublishedVersionId != null && (p.DepartmentId == null || (department != null && p.DepartmentId == department)));
     }
 
     /// <summary>The pipeline a new source gets when none is named: the first platform pipeline by name.</summary>
@@ -547,6 +572,9 @@ public sealed record SourceDto(
     Guid Id, Guid CollectionId, string Type, string Name, string Classification, JsonElement Settings, string? Schedule, string? ScheduleInForce,
     DateTimeOffset? NextRunAt, Guid PipelineId, bool ContainsThirdPartyText, string State, DateTimeOffset UpdatedAt, string? UpdatedBy, string Version)
 {
+    /// <summary>The built-in handbook's system-managed source (admin design §19.1): read-only for everyone; the handbook sync fills it.</summary>
+    public bool BuiltIn => HandbookKnowledgeBase.SourceId == Id;
+
     /// <summary>The source with its schedule in force and next run (engine design §9.6).</summary>
     public static async Task<SourceDto> LoadAsync(AdminContext admin, Source s, CancellationToken ct)
     {
