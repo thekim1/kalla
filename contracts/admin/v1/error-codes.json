@@ -705,6 +705,16 @@
       "code": "tool_definition_superseded",
       "status": 409,
       "message": "The definition is older than the approved one and cannot be approved again."
+    },
+    {
+      "code": "limit_above_default",
+      "status": 403,
+      "message": "Only a platform admin can raise {field} above the default."
+    },
+    {
+      "code": "limit_above_cap",
+      "status": 409,
+      "message": "{field} is above the platform\u0027s hard cap."
     }
   ]
 }

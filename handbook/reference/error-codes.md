@@ -698,3 +698,15 @@ The error code `toolserver_unreachable` comes with HTTP status 502. The admin UI
 ## tool_definition_superseded
 
 The error code `tool_definition_superseded` comes with HTTP status 409. The admin UI shows “The definition is older than the approved one and cannot be approved again.” The admin API's own text is “The definition is older than the approved one and cannot be approved again.”
+
+## limit_above_default
+
+The error code `limit_above_default` comes with HTTP status 403. The admin UI shows “Only a platform admin can raise {field} above the default.” The admin API's own text is “Only a platform admin can raise {field} above the default.”
+
+The cross-rules that answer with `limit_above_default`: [V14](v-rules.md#v14-assistants-that-use-tools).
+
+## limit_above_cap
+
+The error code `limit_above_cap` comes with HTTP status 409. The admin UI shows “{field} is above the platform’s hard cap.” The admin API's own text is “{field} is above the platform's hard cap.”
+
+The cross-rules that answer with `limit_above_cap`: [V14](v-rules.md#v14-assistants-that-use-tools).

@@ -19,6 +19,9 @@ public sealed class TurnTimings(long receivedAt)
     private long? _firstEvent;
     private long? _textEnded;
 
+    /// <summary>The time since <c>ReceivedAt</c>: the agent loop's clock (tools design §6.5).</summary>
+    public TimeSpan Elapsed => Stopwatch.GetElapsedTime(receivedAt);
+
     /// <summary>A turn received now (a caller that has no earlier <c>ReceivedAt</c>).</summary>
     public static TurnTimings Now() => new(Stopwatch.GetTimestamp());
 

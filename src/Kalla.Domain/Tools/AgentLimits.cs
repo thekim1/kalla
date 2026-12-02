@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace Kalla.Domain.Tools;
 
 /// <summary>
@@ -21,6 +25,18 @@ public sealed record AgentLimits(int MaxToolCalls, int MaxSeconds, decimal MaxCo
     /// <summary><c>Agent:StepTimeEstimate</c>'s default (tools design §6.5).</summary>
     public static TimeSpan DefaultStepTimeEstimate { get; } = TimeSpan.FromSeconds(8);
 
+    /// <summary>A value below its floor: the admin API's <c>invalid_value</c>.</summary>
+    public const string Invalid = "invalid_value";
+
+    /// <summary>V14: a value above <c>Settings.Tools.AgentHardCaps</c>.</summary>
+    public const string AboveCap = "limit_above_cap";
+
+    /// <summary>V14: a value above <c>Settings.Tools.AgentDefaults</c>, set by someone who is not a platform admin.</summary>
+    public const string AboveDefault = "limit_above_default";
+
+    /// <summary>The member of <c>QuerySteps</c> that holds the limits (tools design §6.5).</summary>
+    public const string QueryStepsMember = "agent";
+
     /// <summary>Every value at least its floor (one call, one second, $0, one parallel call).</summary>
     public bool IsPositive => MaxToolCalls >= 1 && MaxSeconds >= 1 && MaxCostUsd >= 0 && MaxParallelCalls >= 1;
 
@@ -31,10 +47,21 @@ public sealed record AgentLimits(int MaxToolCalls, int MaxSeconds, decimal MaxCo
         return MaxToolCalls <= other.MaxToolCalls && MaxSeconds <= other.MaxSeconds && MaxCostUsd <= other.MaxCostUsd && MaxParallelCalls <= other.MaxParallelCalls;
     }
 
+    /// <summary>The first value above <paramref name="other"/>'s by its <c>QuerySteps.agent</c> name, or null when every value is within.</summary>
+    public string? FirstAbove(AgentLimits other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return MaxToolCalls > other.MaxToolCalls ? "maxToolCalls"
+            : MaxSeconds > other.MaxSeconds ? "maxSeconds"
+            : MaxCostUsd > other.MaxCostUsd ? "maxCostUsd"
+            : MaxParallelCalls > other.MaxParallelCalls ? "maxParallelCalls"
+            : null;
+    }
+
     /// <summary>
     /// Why an assistant's limits cannot be saved, or null (tools design §6.5): an assistant may lower the defaults; raising
-    /// above them is a platform-admin action, up to the hard caps. Error codes: <c>agent_limits_invalid</c>,
-    /// <c>agent_limits_above_cap</c>, <c>agent_limits_platform_admin</c>.
+    /// above them is a platform-admin action, up to the hard caps. Error codes (admin design V14): <see cref="Invalid"/>,
+    /// <see cref="AboveCap"/>, <see cref="AboveDefault"/>.
     /// </summary>
     public static string? Check(AgentLimits limits, AgentLimits defaults, AgentLimits hardCaps, bool platformAdmin)
     {
@@ -43,15 +70,15 @@ public sealed record AgentLimits(int MaxToolCalls, int MaxSeconds, decimal MaxCo
         ArgumentNullException.ThrowIfNull(hardCaps);
         if (!limits.IsPositive)
         {
-            return "agent_limits_invalid";
+            return Invalid;
         }
 
         if (!limits.Within(hardCaps))
         {
-            return "agent_limits_above_cap";
+            return AboveCap;
         }
 
-        return limits.Within(defaults) || platformAdmin ? null : "agent_limits_platform_admin";
+        return limits.Within(defaults) || platformAdmin ? null : AboveDefault;
     }
 
     /// <summary>
@@ -76,4 +103,89 @@ public sealed record AgentLimits(int MaxToolCalls, int MaxSeconds, decimal MaxCo
     public bool AllowsToolStep(int calls, TimeSpan elapsed, TimeSpan stepTimeEstimate, decimal spentUsd, decimal? next, decimal? reserve, decimal hardCapUsd) =>
         calls < MaxToolCalls && elapsed + stepTimeEstimate <= TimeSpan.FromSeconds(MaxSeconds) &&
         spentUsd + (next ?? hardCapUsd) + (reserve ?? hardCapUsd) <= MaxCostUsd;
+
+    /// <summary>
+    /// The limits stored in a version's <c>QuerySteps.agent</c> (<c>{ maxToolCalls, maxSeconds, maxCostUsd, maxParallelCalls }</c>),
+    /// or null when the member is absent or not an object: then the defaults apply. A value that is missing or not a number of
+    /// the right kind takes the default's (the admin API writes all four, <c>PUT /api/assistants/{id}/limits</c>).
+    /// </summary>
+    public static AgentLimits? FromQuerySteps(string? querySteps, AgentLimits? defaults = null)
+    {
+        defaults ??= Defaults;
+        JsonObject? agent;
+        try
+        {
+            agent = string.IsNullOrWhiteSpace(querySteps) ? null : (JsonNode.Parse(querySteps) as JsonObject)?[QueryStepsMember] as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (agent is null)
+        {
+            return null;
+        }
+
+        return new AgentLimits(Int(agent["maxToolCalls"]) ?? defaults.MaxToolCalls, Int(agent["maxSeconds"]) ?? defaults.MaxSeconds,
+            agent["maxCostUsd"] is JsonValue c && c.GetValueKind() == JsonValueKind.Number && c.TryGetValue<decimal>(out var cost) ? cost : defaults.MaxCostUsd,
+            Int(agent["maxParallelCalls"]) ?? defaults.MaxParallelCalls);
+
+        static int? Int(JsonNode? node) =>
+            node is JsonValue v && v.GetValueKind() == JsonValueKind.Number && decimal.TryParse(v.ToJsonString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var d) &&
+            d is >= int.MinValue and <= int.MaxValue ? (int)d : null;
+    }
+
+    /// <summary><paramref name="querySteps"/> with its <c>agent</c> member set to these limits (other members kept as they are).</summary>
+    public string WriteTo(string? querySteps)
+    {
+        JsonObject steps;
+        try
+        {
+            steps = (string.IsNullOrWhiteSpace(querySteps) ? null : JsonNode.Parse(querySteps) as JsonObject) ?? [];
+        }
+        catch (JsonException)
+        {
+            steps = [];
+        }
+
+        steps[QueryStepsMember] = new JsonObject
+        {
+            ["maxToolCalls"] = MaxToolCalls, ["maxSeconds"] = MaxSeconds, ["maxCostUsd"] = MaxCostUsd, ["maxParallelCalls"] = MaxParallelCalls,
+        };
+        return steps.ToJsonString();
+    }
+
+    /// <summary>
+    /// <paramref name="querySteps"/> with the <c>agent</c> member of <paramref name="keepFrom"/> (or none), so a draft save that
+    /// sends its query steps never writes the limits: only <c>PUT /api/assistants/{id}/limits</c> does (admin design §4.5).
+    /// </summary>
+    public static string KeepMember(string querySteps, string? keepFrom)
+    {
+        ArgumentNullException.ThrowIfNull(querySteps);
+        JsonObject steps;
+        JsonNode? kept = null;
+        try
+        {
+            steps = JsonNode.Parse(querySteps) as JsonObject ?? [];
+            kept = string.IsNullOrWhiteSpace(keepFrom) ? null : (JsonNode.Parse(keepFrom) as JsonObject)?[QueryStepsMember]?.DeepClone();
+        }
+        catch (JsonException)
+        {
+            return querySteps;
+        }
+
+        if (!steps.ContainsKey(QueryStepsMember) && kept is null)
+        {
+            return querySteps;
+        }
+
+        steps.Remove(QueryStepsMember);
+        if (kept is not null)
+        {
+            steps[QueryStepsMember] = kept;
+        }
+
+        return steps.ToJsonString();
+    }
 }

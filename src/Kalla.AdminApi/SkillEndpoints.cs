@@ -988,6 +988,12 @@ public static class SkillRules
             {
                 problems.Add(new(AdminErrorCodes.PriceUnknown, new Dictionary<string, string> { ["model"] = name }, [name]));
             }
+
+            // V14: the stored limits within the hard caps (a cap lowered after they were saved; the run lowers them anyway).
+            if (AgentLimits.FromQuerySteps(version.QuerySteps)?.FirstAbove(AgentLimits.HardCaps) is { } aboveCap)
+            {
+                problems.Add(new(AdminErrorCodes.LimitAboveCap, new Dictionary<string, string> { ["field"] = aboveCap }, [aboveCap]));
+            }
         }
 
         return problems;

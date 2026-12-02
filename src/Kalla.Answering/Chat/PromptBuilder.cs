@@ -196,7 +196,7 @@ public static partial class PromptBuilder
     }
 
     /// <summary>One document's block: its chunks' sections (knowledge §9, expanded once each) or the chunk texts.</summary>
-    private static string SourceBlock(int number, List<RetrievedChunk> chunks, Dictionary<int, SectionText> sections)
+    internal static string SourceBlock(int number, List<RetrievedChunk> chunks, Dictionary<int, SectionText> sections)
     {
         var first = chunks[0];
         var attributes = new StringBuilder($"n=\"{number}\" title=\"{Attribute(first.Citation.Title, 200)}\"");
@@ -223,7 +223,7 @@ public static partial class PromptBuilder
         return $"<source {attributes}>\n{string.Join("\n…\n", texts)}\n</source>\n";
     }
 
-    private static string Attribute(string? value, int max)
+    internal static string Attribute(string? value, int max)
     {
         var text = (value ?? "").Length > max ? value![..max] : value ?? "";
         return text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal)

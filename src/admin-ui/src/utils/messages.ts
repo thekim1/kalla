@@ -137,6 +137,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   lethal_trifecta: 'The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.',
   model_no_tools: 'The model {model} cannot use tools. Choose a model that can.',
   price_unknown: 'The model {model} has no known price, so the cost of tool calls cannot be limited. Ask the platform team.',
+  limit_above_default: 'Only a platform admin can raise {field} above the default.',
+  limit_above_cap: '{field} is above the platform’s hard cap.',
   version_not_increasing: 'The version must be greater than every existing version ({latest}).',
   serve_breaks_assistants: 'Assistants that use the skill would break with this version. See the list.',
   skill_version_not_servable: 'Version {version} cannot be served.',
