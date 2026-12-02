@@ -3076,6 +3076,26 @@ data goes to the model: a preview is built from what the reads already send. The
 together with the open question on the `Eu` ceiling (§18.6); the switch stays off in a real deployment until then
 (user, 2026-12-02).
 
+**As built (B-113; the points its pull request listed, settled here).**
+
+- **One write, alone.** A write call beside any read call in the same step, or a second write call, gets
+  `one_change_at_a_time` and is not previewed; of two write calls the first is previewed.
+- **An apply that does not go through** (a change since the preview, the route's refusal, the policy decided again,
+  any other failure) leaves the action consumed with no decision. The frame's line on the last proposal has six
+  states: `applied`, `rejected`, `expired`, `replaced`, *confirmed but not made*, and *still waits for the user's
+  confirmation*. It names the tool and never a value.
+- **The confirmation's answers:** `apply` 200 `{ target { id, name, route }, route, summary }` with a fixed sentence
+  per tool; `reject` 204 without a body; a policy refused at the confirmation 403 with 6006.
+- **`capabilities.writes`** is a boolean; the setting is `off` or `on`. `PUT /api/settings/admin-assistant` without
+  `writes` saves `off`.
+- **A card's warnings** are codes from the preview (a V-rule's code, or a tool's own), shown as fixed texts
+  (`AdminAssistantToolTexts.Warning`); an unknown code gets a general sentence.
+- **A tool is declared** with `AdminTool.Write(name, description, schema, preview, execute)` and the tier on its
+  preview method's `[AdminTool]`. `AdminToolCatalog` is the shipped list plus any `AdminTool` registered as a
+  service; production registers none, the protocol's tests register one.
+- **Retention** is in `config.rag_retention_config_step`: a consumed action a day after it was used, an unconsumed
+  one a day after it expired; and the cascade with its conversation.
+
 ### 18.12 The write tools
 
 Five, each on a route that exists, each a change that is undone in one step (user, 2026-12-02):
@@ -3102,6 +3122,28 @@ Five, each on a route that exists, each a change that is undone in one step (use
   user's decision.
 - The policy test of §18.3 covers them: every write tool has the policy of its route and a row here.
 
+**As built (B-114).**
+
+- **`save_assistant_draft` takes `systemPrompt`, `gatewayModel` and `collectionLinks`**, each optional, at least one
+  changing something (else `invalid_arguments`). Query steps, the not-found answer, skills and tools are not
+  arguments: no read tool shows them to the model, and the route replaces each whole. `collectionLinks` is the whole
+  list. The card warns when the instructions the model read had been cut (`instructions_were_cut`).
+- **What a confirmation expects.** `pause_source`, `resume_source`: the source's version, as the route.
+  `sync_source`: the source's version too, checked only for the tool (the route has none), so any save of the source
+  since the preview is `concurrent_change`. `cancel_run`: the run's state at the preview (a run has no version and
+  the worker writes it as it goes); a run that ended is the route's `run_not_active`. `save_assistant_draft`: the
+  draft's version, or the assistant's when there was no draft, so a draft made, changed, published or discarded
+  since is `concurrent_change`.
+- **A card's rows are `changes[]`**: the rows of the table above that do not change (the knowledge base, the
+  schedule, the last fetch) are sent with `before` equal to `after`, and the card shows them once (§18.13).
+- **The card speaks as the page does.** States, phases, dates and the words *fetch* and *run* are the admin UI's
+  (`AdminAssistantToolTexts.Value`, kept beside `labels.ts` by a test); the tools' names and their descriptions for
+  the model keep `sync`. A schedule is shown as its cron text, with *(the platform default)* where it is: the words
+  for a schedule exist only in the UI.
+- **Warnings that are no route's error:** `source_already_paused`, `source_already_active`, `sync_already_running`
+  (applying changes nothing, or starts no second fetch).
+- **The frame** with writes on no longer says that pausing, resuming, fetching and cancelling are done on the page.
+
 ### 18.13 The proposal card
 
 `components/assistant/ActionProposalCard.vue`, inline in the transcript where the turn ended; all text in `labels.ts`
@@ -3125,6 +3167,22 @@ and `messages.ts`.
 - **Settings:** the *Writes* switch with its sentence (§18.11) in the *Admin assistant* section, shown only while the
   assistant is on.
 
+**As built (B-115, A-59).**
+
+- **The table** has two columns; a change's label heads its own rows. A row whose value stays the same is shown once
+  across both columns, quieter than a change; a long text is one cell with its line diff; a card that changes nothing
+  says so above its rows.
+- **Two more states:** *Not applied* (writes switched off meanwhile, 403, the route's refusal, with the sentence of
+  `messages.ts`) and the server's 404 `action_gone`, which offers *Ask again*. A failed request (network, 429, 5xx)
+  leaves the card waiting.
+- **Expiry** is the earlier of `expiresAt` and five minutes after the card arrived, so a slow browser clock cannot
+  keep a card alive; the server's clock decides in any case.
+- **After a click** focus moves to the card's state line (a polite status), not to the page.
+- **The page behind** reloads for a source, a run and an assistant; the assistant's page with unsaved edits shows
+  *This was changed elsewhere* with *Discard my changes and reload*.
+- **The switch** reads *Let the assistant propose changes* under the heading *Changes*, shown while a model and a
+  ceiling are chosen; clearing either, or *Switch off*, saves it off.
+
 ### 18.14 What a write records
 
 - **`audit."AuditLog"."Origin"`** (data-model §2.4): `admin-assistant` for a write that came through a confirmed
@@ -3139,6 +3197,10 @@ and `messages.ts`.
   `replaced`, `concurrent_change`, `invalid`. Never an argument or a value in a metric, a log or a trace: the
   telemetry scan test extends to the stored arguments.
 - Still no transcript and no row per read (§18.8).
+
+- **As built (A-59):** `GET /api/audit` and `/api/audit/{id}` return `origin`; the list takes `origin=pages` (no
+  origin) or `origin=admin-assistant`, anything else 400 `invalid_value`; the page's chip is *All*, *The pages*,
+  *The assistant*, and the mark beside the actor is *via the assistant*.
 
 ### 18.15 Tests for writes
 
@@ -3245,6 +3307,26 @@ product questions through the retrieval test, top 5): operator questions found t
 source, *Fallback*); two concept questions missed a short section that answers them (*Information classes*) behind
 long operational ones; a Swedish question matched through the vector half only, once under the not-found threshold.
 That is the baseline rules 1 to 3 and 7 have to beat.
+
+**As built (A-60).**
+
+- **A UI label is marked with single asterisks** (`*Publish draft*`), and nothing else uses them: other emphasis
+  uses underscores. A label with a figure in it matches by its fixed part. Error messages are quoted, not marked.
+- **`operations/` is not a folder.** The manifest lists each `docs/*.md` as `operations/<name>.md` with its `source`,
+  and `generate.py --bundle DIR --version X` copies them into the bundle, so no text is kept twice. Not bundled: the
+  accessibility statement and the team's own notes. An edit to a `docs/` page therefore needs the generator run in
+  the same pull request.
+- **The manifest** is `{ version, files[] { path, source, sha256 } }`, sorted by path, hashes over the bytes with LF
+  line ends. The committed one carries the repository's placeholder version; the release writes the bundle with its
+  own, and the admin publish (`PublishAdminUi`) fails without the bundle.
+- **The generated reference** is one `##` section per entry (a code, a rule, a setting, a metric), so each is a
+  chunk of its own; rule 1's 100 words do not apply to it. *Run states* and *failure reasons* are two files. The
+  V-rules are read from §4.6's headings and joined with the error-code contract (the code has no table of them); a
+  rule without a contract code is left out.
+- **Ownership:** a generated handbook file follows its sources (`scripts/check-ownership.py`), so a stream that
+  changes a label, a message, an error code, a metric or a `docs/` page commits the regenerated file. Open: a
+  renamed label that a hand-written page marks fails the other stream's pull request (to settle with A-61).
+- **`check.py`'s route check** (every route has a page file) is off until A-61's skeletons exist.
 
 ### 19.3 `search_handbook`, the thirteenth read tool
 
