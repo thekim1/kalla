@@ -5,6 +5,7 @@ import generateRaw from '../../../../scripts/handbook/generate.py?raw'
 import assistantViewRaw from '@/views/AssistantView.vue?raw'
 import collectionViewRaw from '@/views/CollectionView.vue?raw'
 import clientsViewRaw from '@/platform/ClientsView.vue?raw'
+import skillViewRaw from '@/views/SkillView.vue?raw'
 import type { HandbookFile } from '@/api/types'
 import { resourceById } from '@/platform/resources'
 import { routes } from '@/router'
@@ -20,6 +21,7 @@ const models = resourceById('gateway-models')!.tabs!
 const TABS: Record<string, string[]> = {
   assistant: constTabs(assistantViewRaw),
   collection: constTabs(collectionViewRaw),
+  skill: constTabs(skillViewRaw),
   'platform-clients': [...clientsViewRaw.matchAll(/\{ value: '([\w-]+)' as const/g)].map((m) => m[1]!),
   'platform-models': ['list', ...models.others.map((o) => o.id)],
 }
@@ -43,6 +45,7 @@ describe('the Help link of every route (admin design §19.4)', () => {
   it('reads the tabs of the pages that have them', () => {
     expect(TABS.assistant).toEqual(['build', 'quality', 'versions', 'access', 'usage'])
     expect(TABS.collection).toContain('sharing')
+    expect(TABS.skill).toEqual(['draft', 'versions', 'sharing'])
     expect(TABS['platform-clients']).toEqual(['apps', 'keys'])
     expect(TABS['platform-models']).toEqual(['list', 'embedding'])
   })

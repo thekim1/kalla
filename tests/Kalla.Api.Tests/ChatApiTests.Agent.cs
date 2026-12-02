@@ -1,0 +1,132 @@
+extern alias fakegateway;
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Kalla.Answering.Chat;
+using Kalla.Domain.Access;
+using Kalla.Domain.Tools;
+using Kalla.Infrastructure.Gateway;
+using Kalla.TestKit;
+
+namespace Kalla.Api.Tests;
+
+/// <summary>
+/// B-92 (tools design §6.1, §6.2, §6.4): a turn of an assistant that uses tools (a tool linked directly) answers through the
+/// agent loop: the prefetch's sources in the first prompt under the agent frame, the built-ins offered, each step as
+/// <c>x-fors-step: agent-{n}</c> with the message id as run id, and the final text through the RAG answer's path.
+/// </summary>
+public sealed partial class ChatApiTests
+{
+    /// <summary>The chat host on a snapshot whose assistant links a tool directly (so it uses tools) and whose model has a price.</summary>
+    private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls, Func<HttpMessageHandler>? gateway = null)
+    {
+        var snapshot = Snapshot();
+        var assistant = snapshot.Assistants[db.AssistantId];
+        snapshot = snapshot with
+        {
+            Assistants = new Dictionary<Guid, AssistantEntry>
+            {
+                [db.AssistantId] = assistant with { Published = assistant.Published! with { ToolIds = [Guid.NewGuid()] } },
+            },
+            ModelPrices = new Dictionary<string, ModelPricesEntry>(snapshot.ModelPrices, StringComparer.Ordinal)
+            {
+                [assistant.Published!.GatewayModel] = new(0.10m, null, 0.10m),
+            },
+        };
+        return db.ApiHost(snapshot).WithWebHostBuilder(web =>
+        {
+            web.UseSetting("Rag:Roles", "knowledge,chat");
+            web.ConfigureTestServices(services => services.UseGatewayCredentialCeiling().AddHttpClient(GatewayChatClient.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway?.Invoke() ?? db.Gateway.Server.CreateHandler(), calls)));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_turn_of_an_assistant_that_uses_tools_runs_the_agent_loop(bool stream)
+    {
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls);
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions", new
+        {
+            model = "bygg", stream, messages = new[] { new { role = "user", content = "Vilket datum är det idag? Behöver jag bygglov för en altan? fake-tools:steps-2" } },
+        }, Ct);
+
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+        var steps = calls.Where(c => c.Header(GatewayHeaders.Step)?.StartsWith("agent-", StringComparison.Ordinal) == true).ToList();
+        steps.Select(c => c.Header(GatewayHeaders.Step)).ShouldBe(["agent-1", "agent-2", "agent-3"]);
+        steps.Select(c => c.Header(GatewayHeaders.RunId)).Distinct().Count().ShouldBe(1);
+        calls.ShouldNotContain(c => c.Header(GatewayHeaders.Step) == GatewayChatClient.AnswerStep);
+
+        var first = JsonDocument.Parse(steps[0].Body).RootElement;
+        first.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("function").GetProperty("name").GetString())
+            .ShouldBe([BuiltInToolNames.CurrentDate, BuiltInToolNames.SearchKnowledge]);
+        var messages = first.GetProperty("messages");
+        messages[0].GetProperty("content").GetString()!.ShouldStartWith("Du är ");
+        messages[0].GetProperty("content").GetString()!.ShouldContain("Var kortfattad.");
+        messages[messages.GetArrayLength() - 1].GetProperty("content").GetString()!.ShouldStartWith("<sources");
+        // "steps-2" calls the tools without required arguments (current_date) twice, then answers.
+        var last = JsonDocument.Parse(steps[2].Body).RootElement.GetProperty("messages");
+        last.EnumerateArray().Count(m => m.GetProperty("role").GetString() == "tool").ShouldBe(2);
+        last.EnumerateArray().First(m => m.GetProperty("role").GetString() == "tool").GetProperty("content").GetString()!.ShouldContain("\"time_zone\":\"Europe/Stockholm\"");
+        text.ShouldContain("Scripted answer after 2 tool steps.");
+    }
+
+    [Fact]
+    public async Task A_run_whose_final_step_writes_nothing_ends_with_the_fixed_sentence_and_outcome_error()
+    {
+        // Tools design §6.10: a model that only ever asks for tools (even on the final step) gets the fixed sentence and the
+        // contact links; the turn's outcome is error.
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, () => new StubHandler(_ =>
+        {
+            var step = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"current_date","arguments":"{}"}}]}}]}""" +
+                    "\n\n" + """data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""" + "\n\n" +
+                    """data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}""" + "\n\ndata: [DONE]\n\n",
+                    System.Text.Encoding.UTF8, "text/event-stream"),
+            };
+            step.Headers.Add(GatewayHeaders.Residency, "Eu"); // the answer's residency, checked before a byte (chat §8.2)
+            return Task.FromResult(step);
+        }));
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await AskUme(client, "Behöver jag bygglov för en altan?", "{}");
+
+        var (body, kalla) = await KallaAnswerAsync(response);
+        body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()!.ShouldStartWith(Kalla.Answering.Agent.AgentAnswerStrategy.NoAnswer);
+        kalla.GetProperty("outcome").GetString().ShouldBe("error");
+        // Eight calls (the third identical one on is answered without running), then the final step with tool_choice none.
+        var steps = calls.Where(c => c.Header(GatewayHeaders.Step)?.StartsWith("agent-", StringComparison.Ordinal) == true).ToList();
+        steps.Count.ShouldBe(9);
+        JsonDocument.Parse(steps[8].Body).RootElement.GetProperty("tool_choice").GetString().ShouldBe("none");
+    }
+
+    [Fact]
+    public async Task Every_agent_step_runs_as_the_assistants_gateway_key()
+    {
+        await using var gateway = ActingFake();
+        await using var api = await ActingHostAsync(gateway, TurnKey, usesTools: true);
+        using var client = Client(api, db.IntegrationKey);
+        var usage = gateway.Services.GetRequiredService<fakegateway::Kalla.FakeGateway.FakeUsage>();
+        var before = usage.Records.Count;
+
+        using var response = await AskCost(client, "Behöver jag bygglov för en altan? fake-tools:steps-1", stream: false);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var records = usage.Records.Skip(before).ToList();
+        records.Where(r => r.Step?.StartsWith("agent-", StringComparison.Ordinal) == true).Select(r => r.Step).ShouldBe(["agent-1", "agent-2"]);
+        records.ShouldAllBe(r => r.KeyId == TurnKey && r.ViaKeyId != null);
+    }
+}

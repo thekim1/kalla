@@ -39,3 +39,17 @@ describe('The version diff (admin design §4.5, §5.5.4; B-56)', () => {
     expect(mount(VersionDiffView, { props: { diff: base } }).get('[data-test=diff-nothing]').text()).toBe(VERSION_DIFF.nothing)
   })
 })
+
+describe('The version diff: skills (admin design §5.5.4; B-88)', () => {
+  it('lists skills added or removed and changed tool exclusions; a skill the caller cannot see stays unnamed', () => {
+    const wrapper = mount(VersionDiffView, { props: { diff: {
+      ...base, changed: true,
+      skillsAdded: [{ skillId: 's1', name: 'Bygglov', excludedToolIds: [] }],
+      skillsRemoved: [{ skillId: 's2', name: null, excludedToolIds: [] }],
+      excludedToolsChanged: [{ skillId: 's3', name: 'Avgifter', from: [], to: ['t1'] }],
+    } } })
+    expect(wrapper.findAll('[data-test=diff-skills] li').map((li) => li.text())).toEqual([
+      VERSION_DIFF.added('Bygglov'), VERSION_DIFF.removed(VERSION_DIFF.unknownSkill), VERSION_DIFF.excludedTools('Avgifter', 0, 1),
+    ])
+  })
+})
