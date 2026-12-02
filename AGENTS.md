@@ -42,9 +42,10 @@ gateway's conventions for names, config keys, claims, key format and security ev
 - **Release notes.** Don't edit `CHANGELOG.md` or the upgrade guide's *Unreleased*: add `changes/<branch>.md` (and
   `changes/<branch>.upgrade.md` when an operator has something to do) in the same PR ([`changes/`](changes/README.md)).
 - **Tests.** Run locally the test projects your change touches, and say which in the PR. CI runs the full backend
-  suite; the image tests and the evaluation smoke run when their paths change or before a release, and the browser
-  tests (`e2e.yml`) only by hand or before a release when asked (repo-and-deployment §8.2). Don't dispatch workflows by hand
-  unless an item's done-when asks for it; an item whose done-when needs the browser tests is ticked on a green run.
+  suite; the image tests and the evaluation smoke run when their paths change or before a release. **CI never runs
+  the browser tests** (Decisions "E2E runs locally"): before you push a change to the admin UI, its API or `tests/e2e`,
+  run them locally (`scripts/Start-E2E.ps1`, then the projects in `tests/e2e/README.md`) and say in the PR which ran and
+  passed. Don't dispatch workflows by hand unless an item's done-when asks for it.
 - **Results.** Record each check from `plans/to-verify.md` in your stream's results file (`plans/work/results-a.md` or
   `plans/work/results-b.md`): row number, result, evidence (command, output, link).
 - **PRs.** One PR per queue item or smaller. Branch `a/<id>-<slug>` or `b/<id>-<slug>`, rebased on `main`,

@@ -32,6 +32,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<KeyLastUse> KeyLastUse => Set<KeyLastUse>();
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminAssistantConversation> AdminAssistantConversations => Set<AdminAssistantConversation>();
+    public DbSet<PendingAdminAction> PendingAdminActions => Set<PendingAdminAction>();
     public DbSet<SetupSession> SetupSessions => Set<SetupSession>();
     public DbSet<SetupTest> SetupTests => Set<SetupTest>();
     public DbSet<Department> Departments => Set<Department>();
@@ -267,6 +268,27 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
             e.HasIndex(x => x.ExpiresAt);
         });
 
+        // The admin assistant's proposed changes (admin design §18.11): at most one unconsumed per conversation, removed with it;
+        // no outbox trigger (a proposal bumps no config version; the confirmed write does, through the route's own path).
+        modelBuilder.Entity<PendingAdminAction>(e =>
+        {
+            e.ToTable("PendingAdminActions", ConfigSchema,
+                t => t.HasCheckConstraint("CK_PendingAdminActions_Decision", $"\"Decision\" IN ({SqlList(PendingAdminActionDecisions.All)})"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.SessionId).HasMaxLength(64);
+            e.Property(x => x.Actor).HasMaxLength(200);
+            e.Property(x => x.Tool).HasMaxLength(64);
+            e.Property(x => x.Arguments).HasColumnType("jsonb");
+            e.Property(x => x.TargetType).HasMaxLength(30);
+            e.Property(x => x.ExpectedVersion).HasMaxLength(40);
+            e.Property(x => x.Preview).HasColumnType("jsonb");
+            e.Property(x => x.Decision).HasMaxLength(10);
+            e.HasIndex(x => x.ConversationId);
+            e.HasIndex(x => x.ConversationId, "IX_PendingAdminActions_Unconsumed").IsUnique().HasFilter("\"ConsumedAt\" IS NULL");
+            e.HasIndex(x => x.ExpiresAt);
+            e.HasOne<AdminAssistantConversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         // Setup mode (identity design §19): short-lived rows without the outbox trigger, so deleting them bumps no config version.
         modelBuilder.Entity<SetupSession>(e =>
         {
@@ -376,6 +398,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
             e.Property(x => x.Service).HasMaxLength(30);
             e.Property(x => x.Reason).HasMaxLength(1000);
             e.Property(x => x.Classification).HasMaxLength(20);
+            e.Property(x => x.Origin).HasMaxLength(30);
             e.HasIndex(x => x.Timestamp);
             e.HasIndex(x => new { x.EntityType, x.EntityId });
             e.HasIndex(x => x.DepartmentId);

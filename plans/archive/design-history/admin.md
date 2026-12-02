@@ -195,3 +195,59 @@ may use*, *How to connect*, the collapsed *Restrictions*, the two tabs, and took
 **§5.10 before it was built.** The side menu's Platform group had one item, *Platform*, that opened an index of seven
 cards (§5.8), so every platform object was two clicks away; Organisation was both a menu item and a card; Settings was a
 table of nine sections that each opened a drawer with a generated form, several members as JSON text.
+
+## Not built (the design follows the pages, 2026-12-02)
+
+Where the admin design described what the running pages do not have, the design was rewritten as built (user,
+2026-12-02, `work/main.md` M-26; the differences were found by the handbook's writers, #1271). The dropped ideas are
+kept here, one each, for the user to pick one to build later; none binds.
+
+- **A department picker in the page header** (§3.2, §5.2, §5.5.1): one *Department* filter in the header (`dept=`)
+  that narrowed Home and every list for a person with several departments. For someone who works across departments
+  and wants Home and the lists to show one at a time.
+- **Get started only while a knowledge base is unpublished** (§5.5.1 item 4, §5.5.2): the checklists left Home and the
+  Overview at publish, not at the last step. For a calmer Home once the knowledge bases are published.
+- **A queue state on Home's Health** (§5.5.1 item 6): the *Queue* dot turned amber or red when jobs waited too long,
+  as the runs and syncs do. For noticing a stuck worker from Home without reading the age.
+- **A granularity picker on Costs** (§8.6): the page showed the figures per day or per month on screen, not only the
+  period's sums. For seeing how a cost moves over time without exporting the CSV.
+- **The department filter in the header on Costs** (§8.6): Costs read the header's department picker. Goes with the
+  header picker above.
+- **Tabs on the source page** (§5.5.3): *Settings*, *Runs*, *Crawl report*, *Deletions* and *Kept* as tabs. For a
+  source with many runs and kept documents, where one long column is a lot to scroll.
+- **The site profile on the source page, with *Preview*** (§5.5.3): a line "Site profile: Sitevision, version 3
+  (learned …)" and a *Preview* button that showed the before/after text on the source's pages. For checking, after a
+  site changes its layout, that the main text is still found, without adding a new source.
+- **The deletion decision on the source page** (§5.5.3): the removal waiting for a decision, with *Keep the
+  documents* and *Remove*, shown on the source page as well as the run. For deciding where the source is read, one
+  click fewer from a knowledge base.
+- **"Next" and row buttons in the Overview's *Sources* table** (§5.5.2): a column with the next scheduled fetch and
+  *Fetch now* / *Upload files* and a ⋯ menu on each row. For fetching or uploading from the knowledge base without
+  opening each source.
+- **Fetching-state sentences on the gateway key card** (§5.5.2): an unusable key read "Fetching is paused: the gateway
+  key is disabled", and no key "Charged to the platform: choose a gateway key". For saying what the key's state does to
+  the knowledge base, not only that it is unavailable.
+- **Export on Feedback** (§5.5.5): the ratings with the filters as CSV. For following up ratings in a spreadsheet or
+  handing them to another team.
+- ***Read comment* on Feedback** (§5.5.5, §8.2): a button per rating that opens its comment after a logged reason. For
+  when comments are stored (A1); until then there is nothing to read.
+- **A *Reason* column on Feedback** (§5.5.5): the reason category in a column of its own, not under the rating. For
+  sorting or scanning ratings by reason.
+- **An *Enabled* column on Apps and keys** (§5.9): a column for each app's switch, beside the *Off* badge the page
+  shows. For reading every app's state in one column, on or off.
+- **"Created" in an app's facts** (§5.9): the drawer showed when the app was created as well as when it was updated.
+  For telling a new app from an old one that was recently changed.
+- **"Draft" in an app's assistant checklist** (§5.9.1): an unpublished assistant read *Draft*, not *Not published*.
+  For the word the assistant pages use.
+- **A sync-failure banner on Home** (§4.10): after 3 failed syncs Home showed platform admins a line saying since when
+  the sync with the AI gateway has not worked, and the page kept a run history. For seeing the outage on the start
+  page in words, beside *Needs attention*'s item, and what the earlier runs did.
+- ***Website fetching* as fields** (§5.10): the crawl settings as typed fields (the allowed ports as a chip input), not
+  JSON beside the host table. For changing a crawl limit without editing JSON.
+- **A sync button on Models** (§5.8): a row or page action that ran the model sync now. For picking up a model just
+  added to the gateway without waiting up to 5 minutes or opening Scalar.
+- **Manual model rows on Models** (§5.8, §4.10): a form that created a `GatewayModels` row by hand for a name the
+  gateway does not list. For a model or route the gateway serves but does not list yet.
+- **Grouped settings forms with units and placeholders** (§5.10, §5.8, §5.12): fields grouped under headings with one
+  sentence each, numbers with their unit after them and the value in force as the placeholder, lists of hosts or ports
+  as chip inputs. For forms that read without the hints, and show the default without a look at the code.

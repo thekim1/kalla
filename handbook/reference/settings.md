@@ -15,7 +15,7 @@ The sections and fields of Settings, with their limits and defaults where the co
 
 ## Network settings
 
-The *Network* section of *Settings* is for platform administrators. The ports and addresses the crawler may reach. Its fields: Trusted proxies.
+The *Network* section of *Settings* is for platform administrators. The reverse proxies in front of the admin whose forwarded client address is trusted. Its fields: Trusted proxies.
 
 ## Network: Trusted proxies
 
@@ -229,7 +229,7 @@ The *Role groups* section of *Settings* is for platform administrators. Which si
 
 ## Admin assistant settings
 
-The *Admin assistant* section of *Settings* is for platform administrators. The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads and changes nothing. It has a form of its own, which the handbook page of *Settings* describes. Each row of the table is one value the form saves, with its limits and default as the admin API states them.
+The *Admin assistant* section of *Settings* is for platform administrators. The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads what that person may read and changes nothing, unless changes are switched on below: then it can propose them, and each runs only when the person confirms it. It has a form of its own, which the handbook page of *Settings* describes. Each row of the table is one value the form saves, with its limits and default as the admin API states them.
 
 | Saved as | Allowed | Default |
 |---|---|---|

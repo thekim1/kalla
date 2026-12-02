@@ -4,9 +4,11 @@ import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import type { AdminAssistantDecision } from '@/api/types'
 import type { PanelMessage } from '@/stores/assistant'
 import { formatDecimal, formatNumber } from '@/utils/format'
 import { ADMIN_ASSISTANT, ASSISTANT } from '@/utils/labels'
+import ActionProposalCard from './ActionProposalCard.vue'
 import { adminRoute, linkGiven, parseMarkdown, type Block, type Inline } from './markdown'
 
 /**
@@ -14,10 +16,14 @@ import { adminRoute, linkGiven, parseMarkdown, type Block, type Inline } from '.
  * is plain text on the left in the strict Markdown subset, rendered as VNodes (never as HTML), with its activity line
  * while it streams, then the tools it ran with links to what they read, and the caption in the test panel's tone. A
  * link is a link only to an admin route the conversation was given (the link guard, `routes`); any other admin path is
- * shown as its label, any other target as its label and target in text.
+ * shown as its label, any other target as its label and target in text. A change the turn proposed is a card where the
+ * turn ended, before the caption (§18.13).
  */
 const props = withDefaults(defineProps<{ message: PanelMessage; routes: ReadonlySet<string>; touch?: boolean }>(), { touch: false })
-const emit = defineEmits<{ (e: 'ask-again', question: string): void }>()
+const emit = defineEmits<{
+  (e: 'ask-again', question: string): void
+  (e: 'decide', actionId: string, decision: AdminAssistantDecision): void
+}>()
 const router = useRouter()
 
 const answer = computed(() => (props.message.role === 'assistant' ? props.message : null))
@@ -118,6 +124,14 @@ const caption = computed(() => {
         </li>
       </ul>
     </details>
+
+    <ActionProposalCard
+      v-if="answer.proposal"
+      :proposal="answer.proposal"
+      :touch="touch"
+      @decide="(actionId, decision) => emit('decide', actionId, decision)"
+      @ask-again="emit('ask-again', answer.question)"
+    />
 
     <p v-if="answer.stopped" class="mt-2 text-small text-fg-3" data-test="assistant-stopped">{{ ADMIN_ASSISTANT.stopped }}</p>
     <InlineError v-if="answer.error" :message="answer.error" class="mt-3" data-test="assistant-error" />

@@ -37,8 +37,15 @@ public static class AuditEntityTypes
     public const string EmbeddingProfileIndex = "embeddingprofile";
 }
 
-/// <summary>The <c>Details</c> of an audit entry. Copied.</summary>
-public sealed record AuditDetails(object? Before, object? After);
+/// <summary>
+/// The <c>Details</c> of an audit entry. Copied; <see cref="ActionId"/> is Källa's: the admin assistant's proposal a confirmed write
+/// ran (admin design §18.14), so the row can be traced to the preview the user saw.
+/// </summary>
+public sealed record AuditDetails(object? Before, object? After)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ActionId { get; init; }
+}
 
 internal static class AuditJson
 {

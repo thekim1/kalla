@@ -221,7 +221,9 @@ with an implied-roles map as the gateway does (`ui/stores/auth.ts:10-15`, `:60-6
   object's owner team needs `Manage` while the setting is on. `AdminContext.CanWrite(entity)` applies it after the
   department filter, and the generated role tests cover it (§11.2).
 - A source belongs to exactly one collection; keys only for teams of the department (identity §6.4).
-- Users with several departments get a department filter in the page header (URL query `dept=`), defaulting to all.
+- There is no department filter in the page header: each page shows every department in the caller's scope, and the
+  pages that compare departments (Costs, the Map) have a *Department* chip in their filter row (§5.12 *Filters*),
+  defaulting to all.
 
 ### 3.3 Pages per role
 
@@ -248,6 +250,11 @@ schema-driven form (§5.8).
 | Parse-profile proposals | P2 | W (approve, reject) | R | R | – | – | R | R |
 | Skills | P2 | W (platform skills) | W | – | R | W | R (link only) | R |
 | Tool servers | P2 | W (register, approve, grant) | R | – | – | R | – | – |
+
+**Who reads a tool's definition** (user, 2026-12-02; #1256's review): every role reads the name, description and input
+schema of the tools granted to one of its departments (the ones it can link); platform admins and a server's listed
+owners read every tool's. The server's instructions snapshot is for platform admins and listed owners, its
+observations for platform admins.
 
 A system owner of a tool server (any `rag-*` role, tools §4.5) sees that server's approval and pre-registration page
 regardless of the matrix; the API checks `ToolServers.SystemOwnerSubjects` (`oid`). Departments ask for a tool server
@@ -372,6 +379,7 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 | `GET /api/gateway/models` `?level=` | Read | `GatewayModels` with `modelKind` (`chat`/`embedding`/`rerank`), residencies, `SupportsTools`, context window, prices, `Source`, and **`available`** (`true`/`false`/`null`): listed by the gateway's `/v1/models` called with the admin's credential key at the level's ceiling (`level` = an assistant level; absent: the platform ceiling) and, with `gatewayKeyId` and from gateway phase 2, as that key (`x-fors-on-behalf-of`), cached 5 minutes per ceiling and key; a `gatewayKeyId` that is not a `GatewayKeys` row of a department in the caller's scope is refused (`404`) before any gateway call, as `GET /api/gateway/keys`; `null` when the gateway could not be asked (#447) |
 | `POST /api/gateway/sync`; `PUT /api/gateway/models/{name}` | Admin | run the model sync now (aliases arrive as `route` rows and `SupportsTools` from `fors.features`, §4.10, so there is no manual row); on any row, `contextWindow` and `maxOutputTokens` (null clears; integers 1–10,000,000, `maxOutputTokens` ≤ `contextWindow` when both are set), kept by the sync until the gateway sends them on `/v1/models` (§4.10); from then on the sync's values replace them and the fields are read-only |
 | `GET /api/gateway/keys?departmentId=` | Read (the department in scope) | the key picker: the department's rows of `GatewayKeys` (§4.10), each with its read-only settings (models, residencies, PII policy, content guard, rate limits, output cap, `hasSystemPrompt`), status and expiry, `usable` (V39's status part and the gateway's own `usable`; an unusable key is shown, not selectable, with its reason) and the gateway link (`admin_url`); never a secret |
+| `GET /api/gateway/keys/all` | Admin | the admin assistant's key picker (§18.9): every department that has `GatewayKeys` rows, by name (`id`, `name`), each with its keys exactly as `GET /api/gateway/keys?departmentId=` lists them, and `adminUrl`, in one call; a key without a department is not listed; never a secret |
 | `GET /api/gateway/keys/{id}/budget` | Read (the key's department in scope) | from gateway phase 3: the key's active budgets from `/integration/v1/budgets?keyId=` (gateway-changes §5.6), each `scope` (`key`, `team`, `department`, from the gateway's `VirtualKey`, `Team`, `Department`), `unit` (`usd`, `tokens`), `limit`, `spent`, `percentUsed`, `exhausted`, `residency`, `period` with `periodStart`/`periodEnd`, cached 5 minutes per key; `null` when `Gateway:IntegrationApiUrl` is unset or the gateway cannot be asked (`401`/`403`/`429`: the *Gateway* page shows the reason) |
 | `GET /api/gateway/status` | Admin | per service key: one `x-fors-max-residency` embedding call; the context's `version` and `features`, and once they contain `act-as-key` one acted call's echo (`GET /v1/models` as the first usable mirrored key: no cost); each profile's canary: recorded, last check time and similarity |
 | `GET /api/gateway/canary-check` | Admin | each active profile's last canary check from the database (`{ profileId, profile, recorded, similarity, passed, checkedAt }`, `passed` null when never checked); makes **no** gateway call, so opening the page costs nothing |
@@ -924,11 +932,13 @@ condense, chat rerank: `chat`; gateway rerank: `rerank`) are such pickers over `
 `level` (the V32 ceiling): an empty choice unsets the model, all-unknown availability says that saving checks it, a
 current value no longer offered stays selectable and marked, and if the list cannot be read the form shows the error
 and does not open (#466).
-Failures keep the last mirror; after 3 failed runs the Overview
-shows "Synkningen mot AI-gatewayen fungerar inte sedan {tid}" to platform admins, metric `rag.admin.sync{kind,outcome}`.
-A stale mirror narrows or keeps sign-in scope, never widens it (identity §2.6). The sync status is held in memory per
-instance (`GET /api/organisation/sync`); the run history and the 3-failures banner come with `Settings` and the
-Overview page (P1).
+Failures keep the last mirror; metric `rag.admin.sync{kind,outcome}`. After 3 failed runs in a row of the
+organisation sync, the Organisation page shows platform admins a warning above its table, "The sync with the AI
+gateway has not worked since {time}." (the last success, else the last run); after 3 of either sync, Home's *Needs
+attention* has the sync item for platform admins (§5.5.1), and Home's *Health* shows each sync's last success and its
+consecutive failures to every role. A stale mirror narrows or keeps sign-in scope, never widens it (identity §2.6).
+The sync status (the last success and run, and the consecutive failures) is held in memory per instance
+(`GET /api/organisation/sync`); there is no run history.
 
 ## 5. UI information architecture
 
@@ -969,7 +979,7 @@ shells stay alike; Källa follows when Fors has it.
 
 ```
 ┌──────────────────────────┬──────────────────────────────────────────────────────────────────────────────────────┐
-│ ◧ Knowledge platform     │  Search (Ctrl K)                                  Department: All ▾   ☾   Anna A. ⎋  │
+│ ◧ Knowledge platform     │  Search (Ctrl K)                                                      ☾   Anna A. ⎋  │
 │   Umeå kommun            ├──────────────────────────────────────────────────────────────────────────────────────┤
 │   Home              (3)  │                                                                                      │
 │ BUILD                    │   <main id="main">                                                                   │
@@ -994,9 +1004,9 @@ shells stay alike; Källa follows when Fors has it.
 
 The Administration group is §5.10's.
 
-**Home** shows the selected department's attention items, setup checklists, assistants in use and health (§5.5.1);
-**Knowledge bases** has the tabs *Ours*, *Shared with us* and *All* (`view=`, §4.5). The department picker in the
-header filters every list; a user with one department never sees it.
+**Home** shows the attention items, setup checklists, assistants in use and health of every department in the
+caller's scope (§5.5.1); **Knowledge bases** has the tabs *Ours*, *Shared with us* and *All* (`view=`, §4.5). The
+header has no department picker; Costs and the Map filter by department in their own filter row (§3.2).
 
 Start page: Home (a reviewer-only user starts on Feedback). Badges: Home counts attention items (gateway `badge`
 pattern, `nav.ts:25`); the count is the length of `GET /api/overview`'s attention list, read once per page load
@@ -1061,12 +1071,12 @@ warning above the form); name, description, contact person; collections (the new
 #### 5.5.1 Home
 
 ```
-Good morning, Anna                                                           Department: Stadsbyggnad ▾
+Good morning, Anna
 Stadsbyggnad · Department admin · Your access
 ┌ Needs attention (3) ──────────────────────────────────────────────────────────────────────────────────────┐
 │ ⚠ Removal waiting for a decision: Website umea.se/bygga – 212 of 840 documents (25 %)       [Review]     │
 │ ⚠ The evaluation got worse after publishing: Website umea.se/bygga (−6 points)              [Show]       │
-│ ● 4 documents with personal data cannot be shown in public knowledge bases                   [Show]       │
+│ ⚠ No questions in 90 days: Kundtjänst bygg, never asked                         [Keep] [Archive] [Show]  │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ Assistants in use, last 7 days ───────────────────────────────────────────────────────────────────────────┐
 │ Assistant             │ Questions │ Not found │ 👍 │ 👎 │ Cost      │                                       │
@@ -1083,12 +1093,15 @@ before what runs:
    with a **Your access** link that opens the roles and departments the sign-in gave (an entry in the user menu too,
    once the shell has one, §5.2).
 2. **The secret reminders** (§5.11) and the **deployment notices** (below), for a platform admin.
-3. **Needs attention**: one row per attention item with its action button (*Review*, *Show*, *Archive*); the items
-   and their order are the table below. Absent when there is nothing.
-4. **Get started**: the setup checklists, while any knowledge base in the caller's scope is unpublished (on a new
-   installation most of the page), with the embedding-profile first-run step first while it applies. A checklist
-   whose knowledge base is published is folded to one line ("Personalhandbok: 5 of 8 steps done"), and each
-   checklist has **Hide**, remembered per browser (local storage; a reset brings them back).
+3. **Needs attention**: one row per attention item with its link (*Review* for a removal waiting for a decision,
+   *Show* for the rest; a backup item has none); an unused assistant's row adds **Keep** and **Archive** for `Edit`
+   holders. The items and their order are the table below. Absent when there is nothing.
+4. **Get started**: the embedding-profile first-run step first while it applies, then one setup checklist per
+   knowledge base whose steps are not all done, among the 50 most recently changed in the caller's scope, published
+   or not (on a new installation most of the page); a checklist leaves Home when its last step is done (a published
+   assistant that uses the knowledge base is offered in an app, §5.4). A checklist whose knowledge base is published
+   starts folded to one line ("Personalhandbok: 5 of 8 steps done"), and each checklist has **Hide**, remembered per
+   browser (local storage; a reset brings them back).
 5. **Assistants in use**: a table with one row per published, active assistant in the caller's departments (platform
    admins: all), over the last 7 days (Europe/Stockholm, today included): questions, not found, thumbs up and down,
    cost (the gateway's cost plus the estimate, as §8.6); the name links to the assistant's Usage tab. Ordered by
@@ -1097,8 +1110,9 @@ before what runs:
 6. **Health**: one line of four states: the runs started in the last 24 hours (done, with remarks, failed, running;
    linked to the knowledge base list, with the per-department counts behind it), the queue (waiting jobs and the
    oldest one's age), organisation sync and model sync (last success, and consecutive failures when any, linked to
-   Organisation and Models). A state is green while it is fine; one that fails turns amber or red and its item is in
-   *Needs attention*.
+   Organisation and Models). The runs and the syncs are green while fine, amber or red when not (with their item in
+   *Needs attention*), grey before there is anything; the queue has no threshold: its dot is always green and the
+   count and the oldest job's age say how much waits.
 
 On a new installation with no assistant the page is the notices, *Get started* and *Health*.
 
@@ -1200,10 +1214,10 @@ Overview  Content (3)  Documents (1 204)  Topics  Quality •  Sharing
 │ ✓ Test questions created (86) ◐ Evaluation running  │
 │ ○ Publish   ○ Create assistant   ○ Make available    │
 └─────────────────────────────────────────────────────┘
-Sources                                                                                           [Add source]
-│ Name                  │ Type       │ Last run               │ Documents│ Next        │                      │
-│ umea.se/bygga         │ Website    │ ✓ 30 Oct 01:12         │ 840      │ Sat 01:00   │ [Fetch now] [⋯]      │
-│ Blanketter            │ Files      │ ⚠ 2 failed             │ 41       │ –           │ [Upload files] [⋯]   │
+Sources
+│ Name                  │ Type       │ Last run               │ Documents│ State    │
+│ umea.se/bygga         │ Website    │ 30 Oct 01:12 · Done    │ 840      │ Active   │
+│ Blanketter            │ Files      │ 29 Oct 14:03 · Failed  │ 41       │ Active   │
 ```
 
 **Header** (rule 1 of §5.12; UX pass UX4 C): the one primary action is **Publish** while the knowledge base is not
@@ -1215,9 +1229,11 @@ published, else **Add content** (the source drawer with its type cards: a websit
 - **Overview**: a row of four summary tiles: *Documents* (the count of live documents, and whether all are
   searchable), *Last fetch* (the latest run of any source, its time and outcome), *Quality* (the latest evaluation's
   recall@10, or *Not measured* with a link to create test questions), *Used by* (the assistants and their
-  departments). Only a tile that needs action has a coloured border, and it says so in text. Then *Get started* while
-  the knowledge base is unpublished, the sources as a compact table, and the *Gateway key*, *Cost* (§8.6) and
-  *Feedback on documents* (§8.8) cards.
+  departments). Only a tile that needs action has a coloured border, and it says so in text. Then *Get started* until
+  every step of its checklist is done, published or not (the last step: a published assistant that uses the knowledge
+  base is offered in an app, §5.4); the sources as a compact table (*Name*, *Type*, *Last run*, *Documents*, *State*;
+  a row opens the source's page, and the fetch, upload and other source actions are on that page, not in the row),
+  shown once there is a source; and the *AI gateway key*, *Cost* (§8.6) and *Feedback on documents* (§8.8) cards.
 - **Content**: the sources, with **Add source**, then the file list of an upload source (§5.5.7); with several upload
   sources a picker above the list names the source. On a knowledge base whose only source is an upload, *Content*
   opens straight onto the file list, with the source folded to one line above it.
@@ -1334,9 +1350,11 @@ assistants, and an empty contact offers **Add contact** (it opens the edit drawe
 **Edit name and contact** (in the header's ⋯ menu) opens a drawer with the collection's own fields: name, contact,
 **level** (`edit` on the collection; Decisions "Level change in the edit drawer", #446) and the **gateway key** (the key
 picker of §5.5.4: the assigned keys of the knowledge base's department; indexing, re-embedding and evaluation run as
-it). The Overview's *Gateway key* card shows the key's name, its read-only settings, its status (an unusable key:
-"Fetching is paused: the gateway key is disabled", with the reason) and from gateway phase 3 its budget status, with a
-link to the key in the gateway; without a key it says "Charged to the platform: choose a gateway key". Beside it the
+it). The Overview's *AI gateway key* card shows the key's name, the badge *Unavailable* with the reason when the key
+cannot be used ("The gateway key is disabled.", "The department’s budget is used up."), its read-only settings and
+from gateway phase 3 its budget status, with *Open the keys in the AI gateway* (the gateway's Keys page); without a key
+it says "Without a key, the calls are charged to the platform’s owner team." The key is changed in *Edit name and
+contact*. Beside it the
 Overview has the *Cost* card of §8.6 (indexing and evaluation, last 30 days) and the *Feedback on documents* card of
 §8.8, both for the owning department only. A level change is saved with the rest; a refusal
 (`collection_level_conflict`: sources above the new level; `assistant_below_collection`: published assistants below it)
@@ -1345,24 +1363,37 @@ is shown in the drawer after **Save** with the affected objects by name.
 #### 5.5.3 Source (website) and the deletion decision
 
 ```
-Website: umea.se/bygga                                                     [Fetch now] [Pause] [⋯]
-Settings  Runs  Crawl report  Deletions (1)  Kept (0)
-┌ Start addresses ─────────────────────────────────────────────────────────────────────────────────────────┐
-│ https://www.umea.se/bygga                                                                       [Remove]  │
-│ Only include  www.umea.se/bygga/**               Skip  **/sok?*  **?*print=*  [+]                          │
-│ Demote  www.umea.se/bygga/**/arkiv/**  ×0,5  [+]                                                           │
-│ At most 10 000 pages · depth 10 · changed pages by the sitemap · Saturdays 01:00                          │
-│ Site profile: Sitevision, version 3 (learned 30 Oct)                             [Preview]                 │
-│ ▸ More settings (template parameters: passage length, overlap, …)                                          │
+Knowledge bases / Bygglov /
+umea.se/bygga                                    [Website] [Internal]       [Fetch now] [Pause] [⋯]
+┌ Settings ─────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Start addresses      https://www.umea.se/bygga                                                            │
+│ Fetch pages with     HTTP                                                                                 │
+│ Maximum number of pages  10 000                                                                           │
+│ Fetched again        Saturdays 01:00          Next scheduled fetch  Sat 6 Dec 01:00                       │
+│ Demoted              www.umea.se/bygga/**/arkiv/**                                                        │
+│ [Edit]                                                                                                    │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-  ⓘ The scope changes. Of the source's 840 searchable documents, those outside are removed at the next fetch.
-    Affects the assistants: Bygglovsassistenten, Kundtjänst bygg (draft).             [Cancel] [Save anyway]
-
-Removal waiting for a decision · run 30 Oct 01:12
-  212 documents were not found in the run and have not been removed. The limit is 20 % (at least 5).
-  Examples │ https://www.umea.se/bygga/…/altan │ Reason: 404 · last seen 23 Oct  [Show more] [Download all (CSV)]
-  [Keep the documents]  [Remove 212 documents]
+┌ Processing ── Standard web page · Published version 3 · passage length, overlap, …   [Edit processing]   ┐
+┌ Runs ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 30 Oct 01:12 │ Waiting for a deletion decision │ 12 added, 40 changed, 0 removed                           │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Personal data ─ (folded, with the counts) ────────────────────────────────────────────────────────────────┐
+┌ Held and quarantined ─ (kept documents, quarantined files) ───────────────────────────────────────────────┐
 ```
+
+The source page is one column of cards, with no tabs: *Settings* (what a crawl or address-list source fetches and
+when; an upload source has none), *Processing* (`PipelineCard`), *Runs*, *Files* (an upload source), *Personal data*
+and *Held and quarantined*. **Edit** opens a drawer with the source's fields (name, information class, addresses,
+*Fetch pages with*, the schedule and, for a website, sitemaps, *Only include*, *Skip*, *Demote*, the page limit and the
+depth; the personal-data choice on a public knowledge base); a change of scope asks first with its impact (V25: "Of
+the source's 840 searchable documents, those outside are removed at the next fetch", the affected assistants, **Save
+anyway**). The
+page shows no site profile and has no *Preview*: the add drawer previews a new source (§6.4), and the site profiles
+are a list under Settings (§5.8, §5.10). **The deletion decision is taken on the run page**: a run awaiting it shows
+*Removal waiting for a decision* (the count, the guard's limit, examples with reason and last seen, *Show more*,
+*Download all (CSV)*) with **Keep the documents** and **Remove {n} documents**, each behind a confirmation, for
+`Manage`; Home's *Needs attention* links the run with *Review* (§5.5.1). Kept documents are listed on the source page
+under *Held and quarantined*.
 
 **Header and order** (UX pass UX4 C; rule 1 of §5.12): the primary action follows the source's type, **Fetch now**
 for a crawl or address-list source and **Upload files** for an upload source, which has no *Fetch now*. **Pause** is a
@@ -1517,15 +1548,20 @@ estimated cost apart). The *Quality* tab shows, beside the test questions, the *
 #### 5.5.5 Feedback
 
 ```
-Feedback                                                                                              [Export]
-[Last 7 days ▾] [Assistant ▾] [Rating: Thumbs down ×] [With comment]  Clear filters          61 answers · 9 👎
-│ Time           │ Assistant           │ Rating│ Reason                │ Answer       │ Cited documents    │          │
-│ 30 Oct 10:42   │ Bygglovsassistenten │ 👎    │ Incorrect             │ Answered     │ Altaner och …      │ [Read comment]  │
-│ 30 Oct 09:15   │ Bygglovsassistenten │ 👎    │ Other                 │ Found nothing│ –                  │ [Read comment]  │
-   Read comment → dialog: "You are reading a user's comment. The reading is logged with the reason: Feedback review."
-   [Cancel] [Read comment]   (reviewers also see [Read the conversation], which needs its own reason)
-Import from Open WebUI: Last run 10:45 · 2 could not be matched to an answer in the last 24 hours
+Feedback
+┌ Answers ──────────┐ ┌ Ratings ──────────┐ ┌ Import from Open WebUI ─────────────────────────────────────────┐
+│ 1 240             │ │ 50                │ │ Open WebUI  [OK]  Last run 10:45 · 2 could not be matched       │
+│ 74 not found (6 %)│ │ 41 up, 9 down     │ └─────────────────────────────────────────────────────────────────┘
+└───────────────────┘ └───────────────────┘
+[Last 30 days ▾] [Assistant ▾] [Rating: Thumbs down ×] [Answer ▾] [State: Open ▾]  Clear filters      9 ratings
+Questions, answers and comments are not stored, so only the rating, the reason and the cited documents show here.
+│ Time          │ Rating                   │ Assistant                     │ Answer             │ Cited documents │ State │                   │
+│ 30 Oct 10:42  │ [Thumbs down] Incorrect  │ Bygglovsassistenten version 3 │ Answered · Covered │ Altaner och …   │ Open  │ [Mark as handled] │
+│ 30 Oct 09:15  │ [Thumbs down] Other      │ Bygglovsassistenten version 3 │ Found nothing      │ –               │ Open  │ [Mark as handled] │
 ```
+
+The reason category shows under the rating badge, not in a column of its own; the assistant's cell names the version
+that answered and, under it, the app. The page has no *Export* and no *Read comment* (§8, §8.2).
 
 #### 5.5.6 Map (department map; P1b as a table)
 
@@ -1671,8 +1707,8 @@ The main session owns this feature's code (user, 2026-11-09), on `main-session/`
   changes" in *Published*. The assistant's model name (its slug) is on *Access* with a copy button, not in the
   page's subtitle.
 - **Source:** the section of kept and quarantined documents is **Held and quarantined**.
-- **Costs:** **Export** in the header, with *By day* and *By month* in its menu; the department card's total in the
-  card title's row.
+- **Costs:** **Export** in the header, with *By day* and *By month* as two buttons beside it; the department card's
+  total in the card title's row.
 - **Organisation:** the column **Knowledge bases** reads "3 own · 2 shared": *own* is every knowledge base the
   department owns, *shared* how many of those reach other departments (levels `selected` and `municipality`); no
   member groups is a grey dash; *Fetched* drops the date when it is today.
@@ -1705,16 +1741,24 @@ admins). Apps and keys have a page of their own (§5.9).
   `requestsPerMinute`: "Chat messages per minute for apps that use this key as one shared user (integration and
   internal clients). Empty: the platform's per-user limit. Open WebUI users always get the per-user limit." (chat design
   §4.1 step 4)
-- Actions that are not CRUD (rotate a key, run a sync, approve or roll back a site profile) are buttons from a small
-  per-resource action list; anything rarer is done in Scalar (`/openapi/v1.json`).
+- Actions that are not CRUD (roll back a site profile) are buttons from a small per-resource action list; anything
+  rarer is done in Scalar (`/openapi/v1.json`), the model sync's *run now* (`POST /api/gateway/sync`) among them: the
+  Models tab has no sync action and the sync otherwise runs every 5 minutes (§4.10).
 - Site profiles: the list shows host, preset, version, state (applied/proposal), sources using it; the detail shows the
   version JSON, the proposal's check results and the preview viewer's before/after texts, with **Approve**,
   **Reject** and **Restore to version …**. In P1 (weakness review §1) every version is a manual, hand-checked JSON
   edit (the umea.se Sitevision preset first): no proposals, so only editing and **Restore**.
-- Gateway models: a **Check embedding canary** button (`POST /api/gateway/canary-check`, processing §11) shows each active profile's similarity, pass or fail and time; on opening, the page shows the last check from `GET /api/gateway/canary-check` and calls nothing that reaches the gateway. It is the only way the canary runs.
+- Gateway models: the *Models* tab lists the mirror (name, type, residencies, source, context window, longest
+  output, *Limits from*); a row opens a drawer with its limits, editable while they are manual and read-only once the
+  gateway sends them (§4.5). The tab creates no row: there is no manual row to add, and a row comes from the sync
+  (§4.10).
+- The *Embedding* tab: a **Check embedding canary** button (`POST /api/gateway/canary-check`, processing §11) shows each active profile's similarity, pass or fail and time; on opening, the page shows the last check from `GET /api/gateway/canary-check` and calls nothing that reaches the gateway. It is the only way the canary runs.
 - The same concurrency (`version`), error codes, audit and accessibility rules apply.
 - Every generic form shows the row's `id` with a copy button, a schema `enum` as a select, a `date-time` field as a
   date and time input, and a field that takes another object's id as a select of that object's rows by name (§5.9.1).
+- The fields are one column in the request schema's order, with no group headings. A number is a short field with
+  its label and hint, no unit after it and no placeholder (the hint gives the unit or the default where it matters); a
+  list of strings (hosts, groups) is a text area, one item per line.
 
 ### 5.9 Clients and keys (user, 2026-11-13)
 
@@ -1722,8 +1766,9 @@ Clients (**apps** in the UI) have a page of their own, and keys are made from th
 use and how to connect it (both built in 0.6.0, M-16).
 
 **Page `/plattform/clients`** (platform admins; **Apps and keys**). The list shows name, kind (its label), information
-class, enabled, the number of active keys and when a key was last used. **Add app** opens a drawer in four steps (the
-third, *What it may use*, is §5.9.1's):
+class, the number of active keys and when a key was last used; a disabled app has no column of its own but an *Off*
+badge beside its name (§5.7), as the deployment's own app has *Managed by the deployment*. **Add app** opens a
+drawer in four steps (the third, *What it may use*, is §5.9.1's):
 
 1. **Kind**, as cards with one sentence each (`PLATFORM_CLIENTS.kinds` in `labels.ts`). `integration` and `internal`
    can be picked (`open-webui` is set up by the deployment, §5.9.1); `widget`, `own-client`, `teams`, `mcp-client` and `entra-app` show "Later" and are
@@ -1744,9 +1789,10 @@ third, *What it may use*, is §5.9.1's):
 4. **First key**: "Create a key now" (on by default) with the key's name (default "<client name> key"). Created with
    the client in one transaction. The result is *How to connect* (§5.9.1), with the secret shown once.
 
-**A client's drawer** has the facts (id with copy, kind, created/updated), the edit form of step 2 (the kind is fixed
-after creation), **Keys** (this client's keys: name, prefix, status, expiry, last use; **Rotate**, **Reveal**, **Revoke** and
-**New key** in place), *How to connect* and the assistants it may use (§5.9.1).
+**A client's drawer** has the facts (id with copy, kind, when it was last updated), the edit form of step 2 (the kind
+is fixed after creation), **Keys** (this client's keys: name, prefix, status, expiry, last use; **Rotate**, **Show
+key**, **Revoke** and **New key** in place; *Show key* is the reveal, audited), *How to connect* and the assistants it
+may use (§5.9.1).
 
 **Key form** (`KeyForm.vue`, in the client's drawer and on the Keys page): name, description, team (a picker of the
 organisation's teams, optional), **Limit to assistants** and **Limit to knowledge bases** (multi-selects; hint "Empty:
@@ -1778,7 +1824,7 @@ What an app may use, how to connect it, and the keys' place on the page. The his
 1. **Kind** (unchanged).
 2. **Fields** (unchanged).
 3. **What it may use**: the assistants this app offers, as a searchable checklist (name, department, *Published* or
-   *Draft*, information class) from `GET /api/assistants`. An assistant above the app's information class is disabled
+   *Not published*, information class) from `GET /api/assistants`. An assistant above the app's information class is disabled
    with "Above this app's information class" (V7); a `sensitive` assistant is disabled for an app that keeps history
    when the policy says so (V9). Nothing ticked is allowed and says "This app can't use any assistant yet". Opened from
    an assistant's *Who can use it* tab (**Connect a new app**), that assistant is ticked.
@@ -1858,10 +1904,11 @@ the first section opens. Sections, grouped by what they affect:
 | Data protection | Data protection (the three levels), Personal data (`pii`), Retention, Deletion guard |
 | Platform | Network, Role groups (`identity`), Admin assistant (§18.6, §18.9) |
 
-Each section's form follows §5.12: its fields grouped under a heading and one sentence that says what the group is
-for, numbers as short fields with their unit after them and the value in force as the placeholder, a list of hosts or
-ports as a chip input, and the save bar. *Website fetching* shows its settings as fields (the allowed ports as a chip
-input, the rest typed). The JSON editor is under *Advanced: edit as JSON* (step 2 below).
+Each section shows its name and one sentence on what it governs, then its form as §5.8 builds it: the fields in one
+column without group headings, numbers as short fields without a unit or placeholder, a list as a text area with one
+item per line, and the save bar (§5.12 rule 7). *Website fetching* is the host politeness table (§5.8) with every
+other crawl setting, the allowed ports included, as JSON under *Advanced: edit as JSON* at the top of the section.
+The JSON editor is under *Advanced: edit as JSON* (step 2 below).
 
 On *Models* the FakeGateway's test models (`fake-*`) are behind *Show test models* when the gateway is the fake.
 
@@ -2348,11 +2395,16 @@ gateway's cost and the estimated cost (calls without a gateway cost, priced from
 - **Knowledge base Overview** (§5.5.2): a *Cost* card for the last 30 days, split into indexing (`embed`) and
   evaluation (`eval-generate`, `eval-judge`, `eval-dedup`, `query-embed`, `rerank`), with a link to the Costs page
   filtered to the knowledge base's department for those who see that page.
-- **Costs** (FOLLOW-UP in the navigation, §5.2; department and platform admins): department picker (the header's
-  department filter), period and granularity, one row per assistant and knowledge base with its cost, sorted by cost,
-  expandable by step, department totals, and **Export** in the header (*By day*, *By month*; §5.7). A note under the
-  table: "Estimated: {n} calls had no cost from the gateway and are priced from the model list." and "The gateway's
-  figures are the record for internal charging; they also count retries and fallbacks."
+- **Costs** (FOLLOW-UP in the navigation, §5.2; department and platform admins): one row of filter chips (§5.12
+  *Filters*): *Period*, *Department* (the departments in the caller's scope; default all) and *Kind* (assistants,
+  knowledge bases or both), *Clear filters* and the count at the end of the row. Then one card per department, the
+  most expensive first, its total in the title row: one row per assistant and knowledge base (*Calls*, *From the AI
+  gateway*, *Estimated*, *Total*), sorted by total, expandable by step, and a *Total for* row; a *Total* line under
+  the cards when more than one department shows. The page has no granularity picker: it reads by month (a period of
+  at most 36 months) and shows the period's sums. **Export** in the header downloads the CSV with the same filters
+  *By day* or *By month* (§5.7; *By day* only while the period fits 400 days). A note under the table: "Estimated:
+  {n} calls had no cost from the gateway and are priced from the model list." and "The gateway's figures are the
+  record for internal charging; they also count retries and fallbacks."
 
 ### 8.7 Content gaps (Decisions "Content-gap report")
 
@@ -2928,8 +2980,8 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
   names, crawled text and usage figures to this model. Choose EU only when your data protection assessment covers
   it.* Above the form while either of the two is unset: *The assistant is off until a model and a ceiling are
   chosen.* The model picker greys a model that cannot be served within the chosen ceiling, and the server's V32 has
-  the last word on save. The key picker asks for each department's keys in turn (no route lists every key), so a key
-  of an inactive department cannot be chosen. The limits are number fields with their unit after them. The ceiling
+  the last word on save. The key picker lists every department's keys from `GET /api/gateway/keys/all` in one
+  call; a key of an inactive department is listed and not selectable (its owner is inactive). The limits are number fields with their unit after them. The ceiling
   cards read *EU* and *On-prem*, not the glossary's *Own servers*.
 - **Error sentences.** The stream's are in `ADMIN_ASSISTANT_MESSAGES` and `ADMIN_ASSISTANT_FAILURES`
   (`messages.ts`); `ERROR_MESSAGES` holds the HTTP codes and must equal the contract's.
@@ -3076,6 +3128,26 @@ data goes to the model: a preview is built from what the reads already send. The
 together with the open question on the `Eu` ceiling (§18.6); the switch stays off in a real deployment until then
 (user, 2026-12-02).
 
+**As built (B-113; the points its pull request listed, settled here).**
+
+- **One write, alone.** A write call beside any read call in the same step, or a second write call, gets
+  `one_change_at_a_time` and is not previewed; of two write calls the first is previewed.
+- **An apply that does not go through** (a change since the preview, the route's refusal, the policy decided again,
+  any other failure) leaves the action consumed with no decision. The frame's line on the last proposal has six
+  states: `applied`, `rejected`, `expired`, `replaced`, *confirmed but not made*, and *still waits for the user's
+  confirmation*. It names the tool and never a value.
+- **The confirmation's answers:** `apply` 200 `{ target { id, name, route }, route, summary }` with a fixed sentence
+  per tool; `reject` 204 without a body; a policy refused at the confirmation 403 with 6006.
+- **`capabilities.writes`** is a boolean; the setting is `off` or `on`. `PUT /api/settings/admin-assistant` without
+  `writes` saves `off`.
+- **A card's warnings** are codes from the preview (a V-rule's code, or a tool's own), shown as fixed texts
+  (`AdminAssistantToolTexts.Warning`); an unknown code gets a general sentence.
+- **A tool is declared** with `AdminTool.Write(name, description, schema, preview, execute)` and the tier on its
+  preview method's `[AdminTool]`. `AdminToolCatalog` is the shipped list plus any `AdminTool` registered as a
+  service; production registers none, the protocol's tests register one.
+- **Retention** is in `config.rag_retention_config_step`: a consumed action a day after it was used, an unconsumed
+  one a day after it expired; and the cascade with its conversation.
+
 ### 18.12 The write tools
 
 Five, each on a route that exists, each a change that is undone in one step (user, 2026-12-02):
@@ -3102,6 +3174,28 @@ Five, each on a route that exists, each a change that is undone in one step (use
   user's decision.
 - The policy test of §18.3 covers them: every write tool has the policy of its route and a row here.
 
+**As built (B-114).**
+
+- **`save_assistant_draft` takes `systemPrompt`, `gatewayModel` and `collectionLinks`**, each optional, at least one
+  changing something (else `invalid_arguments`). Query steps, the not-found answer, skills and tools are not
+  arguments: no read tool shows them to the model, and the route replaces each whole. `collectionLinks` is the whole
+  list. The card warns when the instructions the model read had been cut (`instructions_were_cut`).
+- **What a confirmation expects.** `pause_source`, `resume_source`: the source's version, as the route.
+  `sync_source`: the source's version too, checked only for the tool (the route has none), so any save of the source
+  since the preview is `concurrent_change`. `cancel_run`: the run's state at the preview (a run has no version and
+  the worker writes it as it goes); a run that ended is the route's `run_not_active`. `save_assistant_draft`: the
+  draft's version, or the assistant's when there was no draft, so a draft made, changed, published or discarded
+  since is `concurrent_change`.
+- **A card's rows are `changes[]`**: the rows of the table above that do not change (the knowledge base, the
+  schedule, the last fetch) are sent with `before` equal to `after`, and the card shows them once (§18.13).
+- **The card speaks as the page does.** States, phases, dates and the words *fetch* and *run* are the admin UI's
+  (`AdminAssistantToolTexts.Value`, kept beside `labels.ts` by a test); the tools' names and their descriptions for
+  the model keep `sync`. A schedule is shown as its cron text, with *(the platform default)* where it is: the words
+  for a schedule exist only in the UI.
+- **Warnings that are no route's error:** `source_already_paused`, `source_already_active`, `sync_already_running`
+  (applying changes nothing, or starts no second fetch).
+- **The frame** with writes on no longer says that pausing, resuming, fetching and cancelling are done on the page.
+
 ### 18.13 The proposal card
 
 `components/assistant/ActionProposalCard.vue`, inline in the transcript where the turn ended; all text in `labels.ts`
@@ -3125,6 +3219,22 @@ and `messages.ts`.
 - **Settings:** the *Writes* switch with its sentence (§18.11) in the *Admin assistant* section, shown only while the
   assistant is on.
 
+**As built (B-115, A-59).**
+
+- **The table** has two columns; a change's label heads its own rows. A row whose value stays the same is shown once
+  across both columns, quieter than a change; a long text is one cell with its line diff; a card that changes nothing
+  says so above its rows.
+- **Two more states:** *Not applied* (writes switched off meanwhile, 403, the route's refusal, with the sentence of
+  `messages.ts`) and the server's 404 `action_gone`, which offers *Ask again*. A failed request (network, 429, 5xx)
+  leaves the card waiting.
+- **Expiry** is the earlier of `expiresAt` and five minutes after the card arrived, so a slow browser clock cannot
+  keep a card alive; the server's clock decides in any case.
+- **After a click** focus moves to the card's state line (a polite status), not to the page.
+- **The page behind** reloads for a source, a run and an assistant; the assistant's page with unsaved edits shows
+  *This was changed elsewhere* with *Discard my changes and reload*.
+- **The switch** reads *Let the assistant propose changes* under the heading *Changes*, shown while a model and a
+  ceiling are chosen; clearing either, or *Switch off*, saves it off.
+
 ### 18.14 What a write records
 
 - **`audit."AuditLog"."Origin"`** (data-model §2.4): `admin-assistant` for a write that came through a confirmed
@@ -3139,6 +3249,10 @@ and `messages.ts`.
   `replaced`, `concurrent_change`, `invalid`. Never an argument or a value in a metric, a log or a trace: the
   telemetry scan test extends to the stored arguments.
 - Still no transcript and no row per read (§18.8).
+
+- **As built (A-59):** `GET /api/audit` and `/api/audit/{id}` return `origin`; the list takes `origin=pages` (no
+  origin) or `origin=admin-assistant`, anything else 400 `invalid_value`; the page's chip is *All*, *The pages*,
+  *The assistant*, and the mark beside the actor is *via the assistant*.
 
 ### 18.15 Tests for writes
 
@@ -3173,9 +3287,12 @@ UI and by the admin assistant through a thirteenth read tool. Adopted by the use
 
 - **Built in and platform-owned.** A `Collections` row with a fixed id, name *Källa handbook*, slug `kalla-handbook`,
   `Kind = handbook`, classification `public` (it is the published documentation; nothing in it is about the
-  deployment). It is in no department's scope: platform admins see it on *Knowledge bases*, read-only. How the row
-  says "no department" (a null `DepartmentId` or a platform owner) is settled in B-116 against the scope queries and
-  recorded in data-model §2.1.
+  deployment). It is in no department's scope: platform admins see it on *Knowledge bases*, read-only. The row's
+  `DepartmentId` is null, which means platform-owned, as for a platform skill (user, 2026-12-02; data-model §2.1):
+  the column becomes nullable, so no scope query (`departments.Contains(c.DepartmentId)`) can show the row to a
+  department, and the compiler points at every read (about 137 in 92 files when it was decided). Not chosen: a
+  reserved platform department exempt from the organisation sync, a real department's row filtered out by `Kind`,
+  or a table outside `Collections`.
 - **Nobody else uses it at first** (user, 2026-12-02): it cannot be shared, published to an app or linked to an
   assistant. Only `search_handbook` (§19.3) and Help's search (§19.4) read it.
 - **One source: the bundled handbook** (`upload` type, system-managed; user, 2026-12-02: bundled, not a crawl of the
@@ -3236,7 +3353,9 @@ something looks wrong* · *Related*.
 every router route has a page file and every page file's `route` exists; every marked label exists in `labels.ts`;
 every internal link resolves; a section above 600 words is an error, above 350 a warning; one `#` per file and no
 heading level skipped; no section starts with "above", "below" or "this page"; the manifest and the generated
-reference are current. A `TODO` left in a page file fails the release check, not the pull request. The pull request
+reference are current. A `TODO` left in a page file fails the release check (`check.py --release`), not the pull
+request; `release.yml` runs it from the pull request that writes the last area's page files (A-62; user, 2026-12-02:
+wired in earlier it would fail every release until then). The pull request
 template gets a line *Handbook:* (the files changed, or "no user-visible change").
 
 **Why the rules, measured** (step 0, 2026-12-02: today's 17 `docs/` pages in a throwaway knowledge base, twenty
@@ -3245,6 +3364,26 @@ product questions through the retrieval test, top 5): operator questions found t
 source, *Fallback*); two concept questions missed a short section that answers them (*Information classes*) behind
 long operational ones; a Swedish question matched through the vector half only, once under the not-found threshold.
 That is the baseline rules 1 to 3 and 7 have to beat.
+
+**As built (A-60).**
+
+- **A UI label is marked with single asterisks** (`*Publish draft*`), and nothing else uses them: other emphasis
+  uses underscores. A label with a figure in it matches by its fixed part. Error messages are quoted, not marked.
+- **`operations/` is not a folder.** The manifest lists each `docs/*.md` as `operations/<name>.md` with its `source`,
+  and `generate.py --bundle DIR --version X` copies them into the bundle, so no text is kept twice. Not bundled: the
+  accessibility statement and the team's own notes. An edit to a `docs/` page therefore needs the generator run in
+  the same pull request.
+- **The manifest** is `{ version, files[] { path, source, sha256 } }`, sorted by path, hashes over the bytes with LF
+  line ends. The committed one carries the repository's placeholder version; the release writes the bundle with its
+  own, and the admin publish (`PublishAdminUi`) fails without the bundle.
+- **The generated reference** is one `##` section per entry (a code, a rule, a setting, a metric), so each is a
+  chunk of its own; rule 1's 100 words do not apply to it. *Run states* and *failure reasons* are two files. The
+  V-rules are read from §4.6's headings and joined with the error-code contract (the code has no table of them); a
+  rule without a contract code is left out.
+- **Ownership:** a generated handbook file follows its sources (`scripts/check-ownership.py`), so a stream that
+  changes a label, a message, an error code, a metric or a `docs/` page commits the regenerated file. Open: a
+  renamed label that a hand-written page marks fails the other stream's pull request (to settle with A-61).
+- **`check.py`'s route check** (every route has a page file) is off until A-61's skeletons exist.
 
 ### 19.3 `search_handbook`, the thirteenth read tool
 

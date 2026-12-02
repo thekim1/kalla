@@ -333,6 +333,12 @@ public sealed record GatewayActedStatus(Guid? GatewayKeyId, string? KeyName, str
 /// <summary>The key picker's list and the gateway's admin UI address for links to a key (null when unknown).</summary>
 public sealed record GatewayKeyListDto(string? AdminUrl, IReadOnlyList<GatewayKeyDto> Keys);
 
+/// <summary><c>GET /api/gateway/keys/all</c> (admin §18.9): every department that has keys, by name, and the gateway's admin UI address.</summary>
+public sealed record GatewayKeysByDepartmentDto(string? AdminUrl, IReadOnlyList<DepartmentGatewayKeysDto> Departments);
+
+/// <summary>A department and its assigned keys, as <c>GET /api/gateway/keys?departmentId=</c> lists them.</summary>
+public sealed record DepartmentGatewayKeysDto(Guid Id, string Name, IReadOnlyList<GatewayKeyDto> Keys);
+
 /// <summary>
 /// An assigned gateway key of the mirror with its read-only settings (admin design §4.5). <see cref="Selectable"/> is V39's
 /// status part (<c>Active</c>, owner active, the gateway's <c>usable</c>), and <see cref="Reason"/> says why not.
@@ -412,6 +418,24 @@ public static class GatewayEndpoints
         }
     }
 
+    /// <summary>
+    /// The key picker's rows for <paramref name="keys"/> (admin §4.5), in their order: each with its team's name when the team
+    /// is of the key's department, and how many assistants and live knowledge bases hold it (#642).
+    /// </summary>
+    private static async Task<List<GatewayKeyDto>> KeyDtosAsync(RagDbContext db, List<GatewayKey> keys, CancellationToken ct)
+    {
+        var teamIds = keys.Select(k => k.TeamId).Distinct().ToList();
+        var teams = await db.Teams.AsNoTracking().Where(t => teamIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => new { t.DepartmentId, t.Name }, ct);
+        var ids = keys.Select(k => k.Id).ToList();
+        var assistants = await db.Assistants.AsNoTracking().Where(a => a.GatewayKeyId != null && ids.Contains(a.GatewayKeyId.Value))
+            .GroupBy(a => a.GatewayKeyId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var collections = await db.Collections.AsNoTracking()
+            .Where(c => c.DeletedAt == null && c.GatewayKeyId != null && ids.Contains(c.GatewayKeyId.Value))
+            .GroupBy(c => c.GatewayKeyId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        return [.. keys.Select(k => GatewayKeyDto.Of(k, teams.TryGetValue(k.TeamId, out var team) && team.DepartmentId == k.DepartmentId ? team.Name : null,
+            assistants.GetValueOrDefault(k.Id) + collections.GetValueOrDefault(k.Id)))];
+    }
+
     public static RouteGroupBuilder MapGateway(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
@@ -479,18 +503,26 @@ public static class GatewayEndpoints
                 }
 
                 var keys = await admin.Db.GatewayKeys.AsNoTracking().Where(k => k.DepartmentId == departmentId).OrderBy(k => k.Name).ToListAsync(ct);
-                var teams = await admin.Db.Teams.AsNoTracking().Where(t => t.DepartmentId == departmentId).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
-                var ids = keys.Select(k => k.Id).ToList();
-                var assistants = await admin.Db.Assistants.AsNoTracking().Where(a => a.GatewayKeyId != null && ids.Contains(a.GatewayKeyId.Value))
-                    .GroupBy(a => a.GatewayKeyId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-                var collections = await admin.Db.Collections.AsNoTracking()
-                    .Where(c => c.DeletedAt == null && c.GatewayKeyId != null && ids.Contains(c.GatewayKeyId.Value))
-                    .GroupBy(c => c.GatewayKeyId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-                return new GatewayKeyListDto(organisation.AdminUrl, [.. keys.Select(k => GatewayKeyDto.Of(k, teams.GetValueOrDefault(k.TeamId),
-                    assistants.GetValueOrDefault(k.Id) + collections.GetValueOrDefault(k.Id)))]);
+                return new GatewayKeyListDto(organisation.AdminUrl, await KeyDtosAsync(admin.Db, keys, ct));
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListGatewayKeys")
             .WithSummary("The department's assigned gateway keys for the key picker, with their settings and whether each can be chosen");
+
+        // The admin assistant's key picker (admin design §18.9): it belongs to no department, so it lists every department's
+        // keys, in one call rather than one per department. Departments by name, each with its keys as /keys lists them; a key
+        // whose department the gateway does not name belongs to none and is not listed, as /keys never lists it. Never a secret.
+        gateway.MapGet("/keys/all", async (AdminContext admin, OrganisationSync organisation, CancellationToken ct) =>
+            {
+                var keys = await admin.Db.GatewayKeys.AsNoTracking().Where(k => k.DepartmentId != null).OrderBy(k => k.Name).ToListAsync(ct);
+                var departmentIds = keys.Select(k => k.DepartmentId!.Value).Distinct().ToList();
+                var departments = await admin.Db.Departments.AsNoTracking().Where(d => departmentIds.Contains(d.Id)).OrderBy(d => d.Name).ThenBy(d => d.Id)
+                    .Select(d => new { d.Id, d.Name }).ToListAsync(ct);
+                var dtos = await KeyDtosAsync(admin.Db, keys, ct);
+                return new GatewayKeysByDepartmentDto(organisation.AdminUrl, [.. departments.Select(d =>
+                    new DepartmentGatewayKeysDto(d.Id, d.Name, [.. dtos.Where(k => k.DepartmentId == d.Id)]))]);
+            })
+            .RequireAuthorization(AdminPolicies.Admin).WithName("ListAllGatewayKeys")
+            .WithSummary("Every department's assigned gateway keys for the admin assistant's key picker, each department with its keys as the key picker lists them");
 
         // B-45 (admin §4.5, §8.6; gateway-changes §5.6): a key's budgets and its usage as the gateway counted them. The key's
         // department must be in scope (404 before any gateway call); null when the gateway names no Integration API address or

@@ -304,7 +304,7 @@ Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream
 Stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11 to §18.15). **Adopted by the user
 on 2026-12-02.**
 
-### [ ] A-59 The *Writes* switch, the audit log's origin and the docs (admin §18.13, §18.14)
+### [x] A-59 The *Writes* switch, the audit log's origin and the docs (admin §18.13, §18.14)
 - **Do:** the *Writes* switch in the Settings page's *Admin assistant* section, with its sentence, shown only while
   the assistant is on; the Audit log page's origin filter and the origin beside the actor; `docs/`: what the
   assistant may propose and what it never does, that nothing runs without the confirmation and that it runs as the
@@ -344,7 +344,7 @@ the main session reads every file that way before it merges.
 - **Waits on:** nothing.
 - **Read:** admin §19.2; Decisions "Handbook", "Admin UI in English".
 
-### [ ] A-61 Page skeletons, and the assistants area written (admin §19.2)
+### [x] A-61 Page skeletons, and the assistants area written (admin §19.2)
 - **Do:** `generate.py` writes a skeleton per router route and tab (front matter, the fixed sections, one `###` per
   form field and action found in the view's labels, each marked `TODO`); the assistants area (the list, the page's
   five tabs, the test panel) written as the pattern for the rest.
@@ -354,9 +354,11 @@ the main session reads every file that way before it merges.
 - **Waits on:** A-60.
 - **Read:** admin §19.2, §5 (the pages), §10.1.
 
-### [ ] A-62 The other areas' pages (admin §19.2)
+### [x] A-62 The other areas' pages (admin §19.2) (#1278 to #1282; the release check: the main session's handover pull request of 2026-12-02)
 - **Do:** the page files of knowledge bases and sources, runs, costs and feedback, organisation and apps, and the
-  platform pages, one pull request per area, each written against the running pages.
+  platform pages, one pull request per area, each written against the running pages. The last area's pull request
+  adds `check.py --release` to `release.yml` (user, 2026-12-02; `.github/` is the main session's, so that pull
+  request is a `main-session/` one or the main session adds the step).
 - **Paths:** `handbook/**`.
 - **Done when:** no page file holds a `TODO`; `check.py` passes; each area's pull request says which stack its
   pages were read against.

@@ -294,7 +294,7 @@ In the Portainer stack (stage 2, one typed value, `FORS_DOMAIN`):
 - **kalla-admin's address of the gateway's admin** defaults to `https://<the gateway admin's host name>` (port 443, as
   behind the TLS proxy) and is empty when the admin has no host name of its own; `FORS_ADMIN_PUBLIC_URL` overrides it.
 - **The release's boot test sets no sign-in value,** so Open WebUI starts without sign-in there. Open WebUI with OIDC
-  sign-in is shown by the browser tests (`e2e.yml`) before a release.
+  sign-in is shown by the browser tests (run locally, Decisions "E2E runs locally").
 
 *From:* decided by user, 2026-11-15 (session 40, W1–W10; agreed after an independent review); the stage 2 points
 2026-11-16 (session 44).
@@ -474,8 +474,7 @@ red `main` is fixed first. `perf.yml` and `evaluation.yml` schedules stay off un
 security. Pull-request jobs share the runners' OS user, so a tag release reads no local build cache and starts with
 empty NuGet and npm caches (dry runs keep them); its image builds read and write a registry build cache
 (`ghcr.io/<owner>/kalla/buildcache:<image>`) that only release jobs (`packages: write`) can write. **A release starts
-with a dry run:** a tag run whose commit has a green `release.yml` dry run skips `verify.yml` and `parser.yml` (and
-`e2e.yml` when the dry run ran it) and still builds, boot-tests and publishes the images; without one it runs them all
+with a dry run:** a tag run whose commit has a green `release.yml` dry run skips `verify.yml` and `parser.yml` and still builds, boot-tests and publishes the images; without one it runs them all
 (#1084). Before go-live, `release.yml` and `entra.yml` move to a runner of their own under a separate user, labelled
 `release`, which runs no pull-request code (#704, with #506 and #507). Detail: `platform/repo-and-deployment.md` §8, §12
 (#4).
@@ -485,15 +484,17 @@ with a dry run:** a tag run whose commit has a green `release.yml` dry run skips
 (#1084).
 *Also:* "CI on the self-hosted runner for every pull request", "Merge on local evidence, then check main".
 
-### E2E optional on release
+### E2E runs locally
 
-`e2e.yml` never runs on PRs, pushes or a schedule; it runs by hand or from `release.yml` when asked (`RELEASE_E2E`, the
-dry run's `e2e` input). A skipped run lets the release go on; a failed one stops it. A done-when that needs the browser tests is
-ticked on a green run. Detail: `platform/repo-and-deployment.md`
-§8.2.
+The browser tests (`tests/e2e`) run locally, on the stack `scripts/Start-E2E.ps1` starts, before a push: the self-hosted
+runner can't carry them beside other jobs. CI never runs them: not on a pull request, a push, a release or a schedule
+(`release.yml` has no e2e job). A pull request that changes the admin UI, its API or the browser tests says in its body
+which projects were run locally and that they passed. `e2e.yml` stays for a run by hand from the Actions tab, with the
+runners idle. A done-when that needs the browser tests is ticked on a green local run, shown in the PR. Detail:
+`platform/repo-and-deployment.md` §8.2.
 
-*From:* log rows 104, 105; decided by user, 2026-11-06.
-*Also:* "E2E only on release or by hand".
+*From:* log rows 104, 105; decided by user, 2026-11-06; e2e out of the release and local before a push, user, 2026-12-02.
+*Also:* "E2E only on release or by hand", "E2E optional on release".
 
 ## Cost attribution
 
@@ -1270,7 +1271,8 @@ The platform's documentation for the people who use the admin UI is a **handbook
 file per admin page plus generated reference (error codes, validation rules, settings, roles, the glossary), later
 tasks, concepts and troubleshooting. It ships inside the release, and each deployment ingests it through its own
 pipeline into a built-in, platform-owned, `public` knowledge base (bundled, not a crawl of the website: the text
-must match the running version and work with no route out). Nobody but the platform reads that knowledge base at
+must match the running version and work with no route out). Its row has no department (`DepartmentId` null, as a
+platform skill's; user, 2026-12-02). Nobody but the platform reads that knowledge base at
 first: it cannot be shared, published or linked to an assistant. The admin assistant gets a thirteenth read tool,
 `search_handbook`, at `Read` (the one tool whose policy is not its route's, since it is fixed to one public
 knowledge base), and the admin UI gets Help pages that render the same files, with a *Help* link on every page.
@@ -1302,7 +1304,9 @@ level is fixed at its start, and a composition that would combine private data, 
 channel is refused. Tool definitions are pinned with drift checks: a pre-registered change is pinned, any other needs
 a two-person re-approval, for every server (no lighter tier for hosted ones). A pooled connection re-verifies the
 definitions at least every 5 minutes, and a pre-registered definition is pinned within a minute of being served, so a
-planned rollout has no 15-minute window. Agent limits per user message are 8 calls, 60 s, $0.05 (caps 20, 120 s, $0.25). Tool calls
+planned rollout has no 15-minute window. Agent limits per user message are 8 calls, 60 s, $0.05 (caps 20, 120 s, $0.25);
+the cost limit keeps a floor of 2,000 output tokens for the final answer, and every step's answer length is what the
+limit leaves, at most the model's (user, 2026-12-02). Tool calls
 raise security events 5012–5015. The platform serves `/mcp`, calls MCP tools through an in-process hub, and hosts .NET municipal servers (hosted only, the first `kalla-mcp-kommun`); an MCP
 client's ceiling is `public`, raisable to `internal`, never `sensitive`. `/mcp` takes OAuth only; a client-key path,
 capped at `public`, is designed as M1's fallback and built only if the real clients fail our OAuth (#187, #54). Outbound,

@@ -84,14 +84,17 @@ builder.Services.AddOpenApi(o => o.AddCodedValueSchemas());
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ConfigLockMetrics>();
 builder.Services.AddScoped<AdminContext>();
-// The admin assistant's tools (admin design §18.3), in the caller's request scope as the routes they mirror.
+// The admin assistant's tools (admin design §18.3), in the caller's request scope as the routes they mirror; the catalog holds
+// the shipped ones (kalla-admin registers no AdminTool service; the tests add their test-only write tool so).
+builder.Services.AddSingleton<AdminToolCatalog>();
 builder.Services.AddScoped<AdminToolPolicy>();
 builder.Services.AddScoped<AdminToolRegistry>();
-// The admin assistant (admin design §18.5–§18.8): its loop over the shared tool-calling parts, its conversation rows, one turn
-// at a time per conversation, its metrics. Off until Settings.AdminAssistant names a model and a ceiling.
+// The admin assistant (admin design §18.5–§18.8, §18.11): its loop over the shared tool-calling parts, its conversation rows (with
+// the one-turn lock), its proposed changes, its metrics. Off until Settings.AdminAssistant names a model and a ceiling; writes
+// off until Settings.AdminAssistant.Writes is on.
 builder.Services.AddSingleton<AdminAgentLoop>();
 builder.Services.AddScoped<AdminAssistantConversations>();
-builder.Services.AddSingleton<AdminAssistantTurns>();
+builder.Services.AddScoped<AdminAssistantActions>();
 builder.Services.AddSingleton<AdminAssistantMetrics>();
 builder.Services.AddOptions<OrgSyncOptions>().BindConfiguration(OrgSyncOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
 // The organisation and gateway keys from the gateway's context, and the models from /v1/models, on the gateway client

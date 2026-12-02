@@ -567,13 +567,15 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
             (await otherSubject.PostAsJsonAsync("/api/admin-assistant/chat", next, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
 
-        // One turn at a time: the conversation held as a running turn holds it.
-        var turns = host.Factory.Services.GetRequiredService<AdminAssistantTurns>();
-        using (turns.TryBegin(conversation).ShouldNotBeNull())
+        // One turn at a time: the conversation's row held by a running turn holds it (admin design §18.11).
+        using (var scope = host.Factory.Services.CreateScope())
         {
-            using var busy = await client.PostAsJsonAsync("/api/admin-assistant/chat", next, Ct);
-            busy.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-            (await ProblemCode(busy)).ShouldBe(AdminErrorCodes.TurnInProgress.Code);
+            await using ((await scope.ServiceProvider.GetRequiredService<AdminAssistantConversations>().TryBeginTurnAsync(conversation, Ct)).ShouldNotBeNull())
+            {
+                using var busy = await client.PostAsJsonAsync("/api/admin-assistant/chat", next, Ct);
+                busy.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+                (await ProblemCode(busy)).ShouldBe(AdminErrorCodes.TurnInProgress.Code);
+            }
         }
 
         var again = await ChatAsync(client, next);
@@ -1043,9 +1045,15 @@ public sealed class AdminAssistantContractTests
             {
                 ["status"] = Members(typeof(AdminAssistantStatus)),
                 ["tool_read"] = Members(typeof(AdminAssistantToolRead)),
+                ["confirmation_required"] = Members(typeof(AdminAssistantConfirmation)),
                 ["delta"] = Members(typeof(AdminAssistantDelta)),
                 ["done"] = Members(typeof(AdminAssistantDone)),
                 ["error"] = Members(typeof(AdminAssistantError)),
+            },
+            card = new Dictionary<string, string[]>
+            {
+                ["target"] = Members(typeof(AdminAssistantCardTarget)),
+                ["change"] = Members(typeof(AdminAssistantCardChange)),
             },
             outcomes = AdminAssistantOutcomes.All,
             errorCodes = AdminAssistantStreamCodes.All.Select(c => new { code = c.Code, message = c.Message }),

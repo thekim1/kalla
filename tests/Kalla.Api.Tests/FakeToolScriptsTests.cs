@@ -214,6 +214,25 @@ public sealed class FakeToolScriptsTests(FakeGateway fake) : IClassFixture<FakeG
     }
 
     [Fact]
+    public async Task Propose_calls_the_named_or_first_write_tool_with_the_questions_id_then_says_it_proposed()
+    {
+        // The admin assistant's write call (admin design §18.11): the tool named in the question, else the first that does not read.
+        var tools = Tools("get_overview", "pause_source", "list_assistants", "resume_source");
+        var id = Guid.NewGuid();
+        var messages = new JsonArray(User($"fake-tools:propose resume_source {id}"));
+        var named = await StepAsync(fake, messages, tools);
+        var call = named.Parsed.Calls.ShouldHaveSingleItem();
+        (call.Name, call.Arguments).ShouldBe(("resume_source", $$"""{"id":"{{id}}"}"""));
+
+        // The loop's final step after the proposal (tool_choice none) gets the fixed sentence.
+        Answer(messages, named.Parsed, """{"status":"awaiting_confirmation"}""");
+        (await StepAsync(fake, messages, tools, toolChoice: "none")).Parsed.Text.ShouldBe(FakeChatScripts.ProposedAnswer);
+
+        var first = await StepAsync(fake, [User("fake-tools:propose")], tools);
+        (first.Parsed.Calls.ShouldHaveSingleItem().Name, first.Parsed.Calls[0].Arguments).ShouldBe(("pause_source", "{}"));
+    }
+
+    [Fact]
     public async Task A_configured_script_is_chosen_by_the_step_family_or_by_name()
     {
         const string Script = """[[{"name":"list_assistants","arguments":{"q":"x"}},{"name":"get_assistant","arguments":"{\"id\":"}],"Klart."]""";

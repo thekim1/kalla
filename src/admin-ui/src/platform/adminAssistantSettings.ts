@@ -7,7 +7,8 @@ import { parseDecimal, parseInteger } from '@/utils/validation'
 /**
  * `Settings.AdminAssistant` as the Settings page edits it (admin design §18.6, §18.9; `AdminAssistantSettings.cs`): the model,
  * the ceiling (`Eu` or `OnPrem`, no default), the gateway key (empty: kalla-admin's own key) and the limits per question
- * within the hard caps of §18.5 (V30). An empty model or ceiling switches the assistant off.
+ * within the hard caps of §18.5 (V30), and whether it may propose changes (`writes`, §18.11; off by default). An empty model or
+ * ceiling switches the assistant off.
  */
 
 export const ADMIN_ASSISTANT_CEILINGS: readonly AdminAssistantCeiling[] = ['Eu', 'OnPrem']
@@ -24,6 +25,8 @@ export interface AdminAssistantForm {
   maxToolCalls: string
   maxSeconds: string
   maxCostUsd: string
+  /** The *Writes* switch; it only counts while the assistant is on. */
+  writes: boolean
 }
 
 /** The form's fields by the names the server's validation problems use (`limits.maxToolCalls`). */
@@ -40,10 +43,20 @@ export function adminAssistantForm(settings: AdminAssistantSettings): AdminAssis
     maxToolCalls: String(limits.maxToolCalls ?? LIMIT_DEFAULTS.maxToolCalls),
     maxSeconds: String(limits.maxSeconds ?? LIMIT_DEFAULTS.maxSeconds),
     maxCostUsd: String(limits.maxCostUsd ?? LIMIT_DEFAULTS.maxCostUsd),
+    writes: settings.writes === 'on',
   }
 }
 
-/** The request body with the version read, and the limits outside their ranges (the server refuses those too, V30). */
+/** Whether the form, as filled in, has the assistant on: a model and a ceiling chosen (§18.6). */
+export function assistantOn(form: AdminAssistantForm): boolean {
+  return !!form.model.trim() && !!form.ceiling
+}
+
+/**
+ * The request body with the version read, and the limits outside their ranges (the server refuses those too, V30). `writes` is
+ * always sent, since the route reads a missing one as off; it is `on` only while the assistant is on and the switch is on, so
+ * a switch that is not shown never saves writes on.
+ */
 export function adminAssistantRequest(form: AdminAssistantForm, version: string): {
   body: AdminAssistantSettingsRequest
   problems: Partial<Record<AdminAssistantField, string>>
@@ -61,6 +74,7 @@ export function adminAssistantRequest(form: AdminAssistantForm, version: string)
       ceiling: form.ceiling,
       gatewayKeyId: form.gatewayKeyId || null,
       limits: { maxToolCalls: calls ?? 0, maxSeconds: seconds ?? 0, maxCostUsd: cost ?? 0 },
+      writes: assistantOn(form) && form.writes ? 'on' : 'off',
       version,
     },
     problems,

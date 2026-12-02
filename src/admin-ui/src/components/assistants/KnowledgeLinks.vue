@@ -7,7 +7,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
 import { formatNumber } from '@/utils/format'
-import { ASSISTANT, LEVEL_LABEL } from '@/utils/labels'
+import { ASSISTANT, COMMON, LEVEL_LABEL } from '@/utils/labels'
 
 // Knowledge on the Build tab (admin design §5.5.4): one row per link with the knowledge base, its owning department when
 // it is shared, and its topics ("all topics", or the count, with the topics as chips); Limit to topics opens the topic
@@ -15,7 +15,8 @@ import { ASSISTANT, LEVEL_LABEL } from '@/utils/labels'
 // Remove. Add knowledge base opens a picker with Ours, Shared with us and All, showing level, document count and topics.
 // "Ours" is the assistant's own department.
 type View = 'mine' | 'shared' | 'all'
-const props = defineProps<{ modelValue: CollectionLink[]; collections: CollectionSummary[]; departmentId: string; disabled?: boolean }>()
+/** `loading`: the knowledge bases are still being read, so the links can't be named yet (a busy line, not their ids). */
+const props = defineProps<{ modelValue: CollectionLink[]; collections: CollectionSummary[]; departmentId: string; disabled?: boolean; loading?: boolean }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: CollectionLink[]): void }>()
 const uid = useId()
 const picking = ref(false)
@@ -82,6 +83,7 @@ function removeTopic(id: string, topic: string): void {
     <legend class="mb-1 font-medium">{{ ASSISTANT.collections }}</legend>
     <p class="text-small text-fg-2">{{ ASSISTANT.collectionsHint }}</p>
     <p v-if="modelValue.length === 0" class="text-fg-3">{{ ASSISTANT.noCollections }}</p>
+    <p v-else-if="loading" class="text-fg-2" role="status" data-test="knowledge-loading">{{ COMMON.loading }}…</p>
     <ul v-else class="divide-y divide-border rounded-card border border-border">
       <li v-for="link in modelValue" :key="link.collectionId" class="grid gap-2 px-3 py-2.5" :data-test="`link-${link.collectionId}`">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
