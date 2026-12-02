@@ -354,7 +354,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-87, B-94.
 - **Read:** tools §3.7; processing §13.4; admin §7.2, V18.
 
-### [x] B-97 The admin UI: Skills, and skills on the assistant page
+### [ ] B-97 The admin UI: Skills, and skills on the assistant page
 - **Do:** the Skills page (list; the editor of tools §3.6's workflow: draft with a token estimate, files, tool links,
   classification, test questions, Validate, Publish, the gate report, Serve, Roll back, Retire, the share list); on the
   assistant page the linked skills with **Uses tools**, excluded tools, static or progressive, and the limits

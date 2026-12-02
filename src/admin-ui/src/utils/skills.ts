@@ -58,6 +58,16 @@ export function problemText(p: SkillProblem): string {
   return p.affected.length ? `${text} (${p.affected.join(', ')})` : text
 }
 
+/** A field of a refusal in words: `testQuestions.evals[2].prompt` is "Question 3", `files[0].path` "File 1". */
+export function fieldName(field: string): string {
+  const question = /^testQuestions\.evals\[(\d+)\]/.exec(field)
+  if (question) return SKILL.question(Number(question[1]) + 1)
+  const file = /^files\[(\d+)\]/.exec(field)
+  if (file) return SKILL.fileField(Number(file[1]) + 1)
+  const root = field.split(/[.[]/)[0] ?? field
+  return SKILL.fieldNames[root] ?? field
+}
+
 interface BrokenAssistant {
   id: string
   name: string
@@ -71,10 +81,9 @@ interface BrokenAssistant {
  */
 export function refusalLines(error: unknown): string[] {
   if (!isApiError(error)) return problemLines(error)
-  const coded = Object.values(error.problem?.errorCodes ?? {}).flat()
+  const coded = Object.entries(error.problem?.errorCodes ?? {}).flatMap(([field, entries]) => entries.map((c) => [field, c] as const))
   if (coded.length) {
-    const lines = coded.map((c) => formatMessage(ERROR_MESSAGES[c.code] ?? c.code, c.params))
-    return [...new Set(lines)]
+    return coded.map(([field, c]) => SKILL.fieldLine(fieldName(field), formatMessage(ERROR_MESSAGES[c.code] ?? c.code, c.params)))
   }
   const lines = problemLines(error)
   const assistants = error.problem?.assistants

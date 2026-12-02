@@ -1216,6 +1216,8 @@ describe('Assistant: skills on Build (admin design §5.5.4; tools design §3.9, 
     vi.spyOn(api.skills, 'list').mockResolvedValue({ total: 4, items: [
       summary('s1', 'Avgifter', '1.0.0'), summary('s2', 'Bygglov', '2.1.0', { shared: true, departmentId: 'd2' }),
       summary('s3', 'Klarspråk', '1.0.0', { departmentId: null }), summary('s4', 'Utkast', null),
+      // Another department of the user's, not shared: the assistant's department may not use it.
+      summary('s5', 'Annans', '1.0.0', { departmentId: 'd2' }),
     ] })
     vi.spyOn(api.skills, 'version').mockImplementation(async (id: string) =>
       id === 's1' ? version(1_500, ['t1', 't2']) : id === 's2' ? version(3_000, []) : version(300, []))
@@ -1256,6 +1258,20 @@ describe('Assistant: skills on Build (admin design §5.5.4; tools design §3.9, 
     await wrapper.get('[data-test=save-bar-save]').trigger('click')
     await flushPromises()
     expect(save.mock.calls[0]![1].skills).toEqual([{ skillId: 's1', excludedToolIds: ['t2'] }, { skillId: 's3', excludedToolIds: [] }])
+    wrapper.unmount()
+  })
+
+  it('counts tools linked directly for Uses tools and the inclusion mode (B-105), and names a skill the user cannot see', async () => {
+    signedInAs('rag-editor')
+    mocks()
+    skillMocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, tools: [{ toolId: 't9' }], skills: [{ skillId: 's2', excludedToolIds: [] }, { skillId: 'gone', excludedToolIds: [] }] })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    const mode = wrapper.get('[data-test=skill-mode]').text()
+    expect(mode).toContain(ASSISTANT_SKILLS.directTools(1))
+    expect(mode).toContain(ASSISTANT_SKILLS.modeStatic)
+    expect(wrapper.get('[data-test=skill-gone]').text()).toContain(ASSISTANT_SKILLS.unknownSkill)
     wrapper.unmount()
   })
 

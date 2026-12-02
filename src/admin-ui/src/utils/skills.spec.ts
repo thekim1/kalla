@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/client'
-import { compareLabels, countQuestions, estimateTokens, isVersionLabel, numbered, problemText, refusalLines } from './skills'
+import { compareLabels, countQuestions, estimateTokens, fieldName, isVersionLabel, numbered, problemText, refusalLines } from './skills'
 
 describe('the skill editor\'s rules (tools design §3.1, §3.4, §3.5)', () => {
   it('estimates tokens as ⌈characters ÷ 3⌉, as the API does', () => {
@@ -28,7 +28,10 @@ describe('the skill editor\'s rules (tools design §3.1, §3.4, §3.5)', () => {
 
   it('reads a refusal: format rules per field, else the problem with what it names', () => {
     const format = new ApiError(400, 'PUT', { errorCodes: { slug: [{ code: 'skill_format', params: { rule: 'r' } }], name: [{ code: 'skill_format', params: { rule: 'r' } }] } })
-    expect(refusalLines(format)).toEqual(['The skill breaks a format rule: r.'])
+    // Each line keeps the field it names, so two refusals with the same rule stay two lines.
+    expect(refusalLines(format)).toEqual(['Skill name for models: The skill breaks a format rule: r.', 'Name: The skill breaks a format rule: r.'])
+    expect([fieldName('files[2].content'), fieldName('testQuestions.evals[0].kalla.expect_skill'), fieldName('description'), fieldName('other')])
+      .toEqual(['File 3', 'Question 1', 'Description', 'other'])
     expect(refusalLines(new ApiError(409, 'POST', { code: 'skill_shared_in_use', affected: ['A (B)'] }))).toEqual([
       'Assistants of the departments you remove use the skill. Remove the skill from them first. (A (B))',
     ])

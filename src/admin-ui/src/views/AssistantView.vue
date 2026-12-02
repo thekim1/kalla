@@ -89,6 +89,8 @@ const prompt = ref('')
 const links = ref<CollectionLink[]>([])
 // The linked skills in link order with their excluded tools (admin design §5.5.4; tools design §5.1 layer 3, B-88).
 const skillLinks = ref<SkillLink[]>([])
+/** Tools linked directly (B-105): kept as loaded; they count for Uses tools. */
+const directTools = ref(0)
 // The versioned query steps and not-found texts are kept as loaded and sent back whole; the form edits only answer.generalKnowledge.
 const querySteps = ref<Record<string, unknown>>({})
 const notFound = ref<Record<string, unknown>>({})
@@ -259,7 +261,7 @@ const warnings = computed(() =>
   (draft.value?.warnings ?? []).map((w) => formatMessage(ERROR_MESSAGES[w.code] ?? w.code, w.params ?? undefined) + (w.affected.length ? ` (${w.affected.join(', ')})` : '')),
 )
 
-type Settings = Pick<AssistantVersion, 'gatewayModel' | 'systemPrompt' | 'collectionLinks' | 'querySteps' | 'notFound' | 'skills'>
+type Settings = Pick<AssistantVersion, 'gatewayModel' | 'systemPrompt' | 'collectionLinks' | 'querySteps' | 'notFound' | 'skills' | 'tools'>
 
 function levelOf(steps: Record<string, unknown> | undefined): GeneralKnowledge {
   const value = (steps?.answer as Record<string, unknown> | undefined)?.generalKnowledge
@@ -274,6 +276,7 @@ function fill(d: AssistantDraft | null, base: Settings | null = null): void {
   model.value = s?.gatewayModel ?? ''
   prompt.value = s?.systemPrompt ?? ''
   links.value = (s?.collectionLinks ?? []).map((l) => ({ collectionId: l.collectionId, tags: [...l.tags] }))
+  directTools.value = s?.tools?.length ?? 0
   skillLinks.value = (s?.skills ?? []).map((l) => ({ skillId: l.skillId, excludedToolIds: [...l.excludedToolIds] }))
   querySteps.value = { ...(s?.querySteps ?? {}) }
   notFound.value = { ...(s?.notFound ?? {}) }
@@ -650,7 +653,9 @@ watch(() => props.id, () => {
           </UiCard>
           <TextAreaField id="assistant-prompt" v-model="prompt" :label="ASSISTANT.prompt" :hint="ASSISTANT.promptHint" :rows="8" />
           <KnowledgeLinks v-model="links" :collections="collections" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" />
-          <SkillLinks v-model="skillLinks" :disabled="!canEdit" />
+          <SkillLinks
+            v-model="skillLinks" :department-id="assistant.data.value.departmentId" :direct-tools="directTools" :disabled="!canEdit"
+          />
           <!-- One scale of four (§5.5.4, UX pass UX3 C): the chosen level's line of help under it, tied to the group. -->
           <fieldset class="grid gap-2" data-test="general-knowledge" aria-describedby="assistant-general-knowledge-help">
             <legend class="mb-1 font-medium">{{ ASSISTANT.generalKnowledge }}</legend>

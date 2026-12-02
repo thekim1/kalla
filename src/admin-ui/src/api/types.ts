@@ -1415,6 +1415,7 @@ export interface AssistantVersion {
   collectionLinks: CollectionLink[]
   /** The linked skills in link order with their excluded tools (tools design §5.1 layer 3). */
   skills?: SkillLink[]
+  tools?: { toolId: string }[]
   restoredFrom: number | null
   createdAt: IsoDateTime
   createdBy: string | null
@@ -1431,6 +1432,8 @@ export interface AssistantDraft {
   collectionLinks: CollectionLink[]
   /** The linked skills in link order (B-88); always each skill's served version. */
   skills?: SkillLink[]
+  /** Tools linked directly, without a skill (B-105); kept as they are when a save leaves them out. */
+  tools?: { toolId: string }[]
   warnings: RuleWarning[]
   updatedAt: IsoDateTime
   version: string

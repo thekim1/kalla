@@ -13,9 +13,11 @@ import { SKILL_LIMITS } from '@/utils/skills'
 // Skills on the Build tab (admin design §5.5.4; tools design §3.5, §3.9, §5.1 layer 3): one row per linked skill in link
 // order with its served version, its tools and its size; **Uses tools** when a served version carries a tool the assistant
 // does not exclude (the agent loop), and which inclusion applies: static, or progressive above the 4,000-token budget.
-// Add skill opens a picker of the served skills the user can see; the row's ⋯ menu moves it and removes it. The excluded
+// Add skill opens a picker of the served skills the assistant's department may use as far as the user can tell: the
+// platform's, the department's own and those shared with the user (the API checks V12 on save and publish); the row's
+// ⋯ menu moves it and removes it. Tools linked directly (B-105) count for Uses tools and the inclusion mode. The excluded
 // tools are kept as loaded: choosing them needs the tools' names, which arrive with the Tool servers page (B-98).
-const props = defineProps<{ modelValue: SkillLink[]; disabled?: boolean }>()
+const props = defineProps<{ modelValue: SkillLink[]; departmentId: string; directTools?: number; disabled?: boolean }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: SkillLink[]): void }>()
 const uid = useId()
 const skills = ref<SkillSummary[]>([])
@@ -29,13 +31,14 @@ const servedOf = (link: SkillLink): SkillVersion | null => {
   return s?.servedVersion ? (versions.value[`${s.id}@${s.servedVersion}`] ?? null) : null
 }
 const toolsUsed = (link: SkillLink) => (servedOf(link)?.toolIds ?? []).filter((t) => !link.excludedToolIds.includes(t)).length
-const usesTools = computed(() => props.modelValue.some((l) => toolsUsed(l) > 0))
+const usesTools = computed(() => (props.directTools ?? 0) > 0 || props.modelValue.some((l) => toolsUsed(l) > 0))
 const totalTokens = computed(() => props.modelValue.reduce((sum, l) => sum + (servedOf(l)?.tokens ?? 0), 0))
 const mode = computed(() => {
   if (!usesTools.value) return L.modeRag
   return totalTokens.value <= SKILL_LIMITS.staticSkillTokens ? L.modeStatic : L.modeProgressive(formatNumber(totalTokens.value))
 })
-const candidates = computed(() => skills.value.filter((s) => s.servedVersion && !props.modelValue.some((l) => l.skillId === s.id)))
+const usable = (s: SkillSummary) => s.departmentId === null || s.departmentId === props.departmentId || s.shared
+const candidates = computed(() => skills.value.filter((s) => s.servedVersion && usable(s) && !props.modelValue.some((l) => l.skillId === s.id)))
 
 async function loadVersions(): Promise<void> {
   const wanted = props.modelValue.map((l) => byId.value.get(l.skillId)).filter((s): s is SkillSummary => !!s?.servedVersion)
@@ -53,7 +56,7 @@ onMounted(async () => {
 })
 watch(() => props.modelValue.map((l) => l.skillId).join(), () => void loadVersions())
 
-const nameOf = (id: string) => byId.value.get(id)?.name ?? id
+const nameOf = (id: string) => byId.value.get(id)?.name ?? L.unknownSkill
 function owner(s: SkillSummary | undefined): string | null {
   if (!s) return null
   if (!s.departmentId) return L.platform
@@ -114,7 +117,8 @@ function add(s: SkillSummary): void {
       </ol>
     </template>
     <p v-if="modelValue.length" :id="`${uid}-mode`" class="text-small text-fg-2" data-test="skill-mode">
-      <template v-if="usesTools"><strong class="font-medium">{{ L.usesTools }}.</strong> {{ L.usesToolsHint }} </template>{{ mode }}
+      <template v-if="usesTools"><strong class="font-medium">{{ L.usesTools }}.</strong> {{ L.usesToolsHint }} </template>
+      <template v-if="directTools">{{ L.directTools(directTools) }} </template>{{ mode }}
     </p>
     <div v-if="!disabled"><UiButton icon="add" data-test="add-skill" @click="picking = true">{{ L.add }}</UiButton></div>
   </fieldset>

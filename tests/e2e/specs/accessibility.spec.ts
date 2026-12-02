@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getJson, login, post, ready, scan, watchCsp } from '../helpers'
+import { getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
 
 const themes = ['light', 'dark', 'lumen'] as const
 const themeStorageKey = 'ume-theme'
@@ -376,22 +376,53 @@ test('forced colours and reduced motion keep a visible focus indicator', async (
   expect(outline).not.toBe('none')
 })
 
-/** A department skill of the signed-in department admin's first department, made once (B-97). */
+/**
+ * A department skill of the signed-in department admin's first department with versions 1.0.0, 1.1.0 (served) and 1.2.0 and a draft,
+ * so the Versions tab offers Serve, Roll back and Retire; made once (B-97).
+ */
 async function aSkill(page: Page): Promise<{ id: string }> {
-  const existing = ((await getJson(page, '/api/skills')).items ?? []).find((s: { departmentId: string | null; shared: boolean }) => s.departmentId && !s.shared)
-  if (existing) return existing
+  const mine = ((await getJson(page, '/api/skills')).items ?? []).find((s: { slug: string }) => s.slug.startsWith('a11y-'))
+  if (mine) return mine
   const department = (await getJson(page, '/api/organisation/departments'))[0]
-  const response = await post(page, '/api/skills', {
+  const created = await post(page, '/api/skills', {
     name: 'Tillgänglighetstest', slug: `a11y-${Date.now()}`, departmentId: department.id, classification: 'internal',
     description: 'Svarar på frågor om bygglov. Används i tillgänglighetstestet.',
   })
-  expect(response.status(), await response.text()).toBe(201)
-  return response.json()
+  expect(created.status(), await created.text()).toBe(201)
+  const skill = await created.json()
+  const evals = ['Behöver jag bygglov för en altan?', 'Vad kostar bygglov?', 'Hur lång är handläggningstiden?', 'Behövs startbesked?', 'När töms soptunnorna?']
+    .map((prompt, i) => ({ id: i + 1, prompt, kalla: { expect_skill: i < 4 } }))
+  for (const label of ['1.0.0', '1.1.0', '1.2.0', null]) {
+    const draft = await getJson(page, `/api/skills/${skill.id}/draft`)
+    const saved = await put(page, `/api/skills/${skill.id}/draft`, {
+      version: draft.version, description: draft.description, instructions: `# Bygglov ${label ?? 'utkast'}\nSvara utifrån plan- och bygglagen.`, license: null,
+      classification: 'internal', files: [], toolIds: [], testQuestions: { evals }, manifest: draft.manifest,
+    })
+    expect(saved.status(), await saved.text()).toBe(200)
+    // The last round leaves a draft, so Publish draft shows.
+    if (label === null) break
+    const published = await post(page, `/api/skills/${skill.id}/draft/publish`, { versionLabel: label, version: (await saved.json()).version })
+    expect(published.status(), await published.text()).toBe(200)
+    if (label === '1.1.0') {
+      const served = await post(page, `/api/skills/${skill.id}/serve`, { versionLabel: label, version: (await getJson(page, `/api/skills/${skill.id}`)).version })
+      expect(served.status(), await served.text()).toBe(200)
+    }
+  }
+  return skill
 }
 
 test('the skill pages pass axe in the three themes and at three widths, and work with the keyboard (B-97)', async ({ page }) => {
   await login(page, 'rag-department-admin')
   const skill = await aSkill(page)
+  const assistant = ((await getJson(page, '/api/assistants')).items ?? []).find((a: { state: string }) => a.state !== 'archived')
+  /** Opens a dialog or drawer, scans it, and closes it with Esc (nothing is changed). */
+  const scanDialog = async (label: string, open: () => Promise<void>) => {
+    await open()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await scan(page, label)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
   for (const theme of themes) {
     await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
     for (const width of [1280, 768, 390]) {
@@ -404,9 +435,40 @@ test('the skill pages pass axe in the three themes and at three widths, and work
         expect.soft(overflow, `${width}px: skill ${tab || 'draft'}`).toBe(false)
       }
     }
+    // The dialogs, the row menu, the save bar with Discard, Create skill and the assistant's Add a skill, in each theme.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await ready(page, `/skills/${skill.id}`)
+    await page.getByRole('button', { name: 'Add test question' }).click()
+    await page.getByRole('textbox', { name: /^Question \d+: Question$/ }).last().fill('Behöver jag bygglov för ett plank?')
+    await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeVisible()
+    await scan(page, `skill draft with unsaved changes ${theme}`)
+    await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await scan(page, `skill discard dialog ${theme}`)
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+    await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0)
+    await scanDialog(`skill publish dialog ${theme}`, () => page.getByRole('main').getByRole('button', { name: 'Publish draft' }).click())
+    await ready(page, `/skills/${skill.id}?tab=versions`)
+    await scanDialog(`skill serve dialog ${theme}`, () => page.getByRole('button', { name: 'Serve', exact: true }).click())
+    await scanDialog(`skill roll back dialog ${theme}`, () => page.getByRole('button', { name: 'Roll back', exact: true }).click())
+    const rowMenu = page.getByRole('button', { name: 'Actions for version 1.0.0' })
+    await rowMenu.click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await scan(page, `skill version row menu ${theme}`)
+    await page.keyboard.press('Escape')
+    await expect(rowMenu).toBeFocused()
+    await scanDialog(`skill retire dialog ${theme}`, async () => {
+      await rowMenu.click()
+      await page.getByRole('menuitem', { name: 'Retire' }).click()
+    })
+    await ready(page, '/skills')
+    await scanDialog(`create skill drawer ${theme}`, () => page.getByRole('main').getByRole('button', { name: 'Create skill' }).click())
+    if (assistant) {
+      await ready(page, `/assistants/${assistant.id}`)
+      await scanDialog(`add a skill drawer ${theme}`, () => page.getByRole('button', { name: 'Add skill' }).click())
+    }
   }
-  // The keyboard: the tabs by arrow keys, an added test question and file reached by Tab, the save bar, Discard.
-  await page.setViewportSize({ width: 1280, height: 900 })
+  // The keyboard: the tabs by arrow keys, a test question added and typed, the save bar's Discard.
   await ready(page, `/skills/${skill.id}`)
   const draftTab = page.getByRole('tab', { name: 'Draft' })
   await draftTab.focus()
@@ -417,21 +479,12 @@ test('the skill pages pass axe in the three themes and at three widths, and work
   await expect(draftTab).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('button', { name: 'Add test question' }).focus()
   await page.keyboard.press('Enter')
-  const question = page.getByRole('textbox', { name: /^Question \d+: Question$/ }).last()
-  await question.focus()
+  await page.getByRole('textbox', { name: /^Question \d+: Question$/ }).last().focus()
   await page.keyboard.type('Behöver jag bygglov för en altan?')
   await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeVisible()
-  await scan(page, 'skill draft with unsaved changes')
-  await page.getByRole('button', { name: 'Discard' }).focus()
+  await page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard' }).focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await scan(page, 'skill discard dialog')
-  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0)
-  // The skills list and Create skill's drawer.
-  await ready(page, '/skills')
-  await page.getByRole('main').getByRole('button', { name: 'Create skill' }).click()
-  await expect(page.getByRole('dialog', { name: 'Create skill' })).toBeVisible()
-  await scan(page, 'create skill drawer')
-  await page.keyboard.press('Escape')
 })

@@ -192,14 +192,46 @@ describe('Skill: the editor (tools design §3.6)', () => {
     expect(api.skills.draft).not.toHaveBeenCalled()
   })
 
-  it('shows the owning department\'s draft read only to a role without EditSkills', async () => {
+  it('shows the owning department\'s draft read only to a role without EditSkills, although the API says canEdit', async () => {
+    // The API's canEdit is ownership (SkillEndpoints.DetailAsync): an editor of the owning department gets true.
     signedInAs('rag-editor')
-    mocks({ canEdit: false })
+    mocks()
     const wrapper = await open()
     expect(wrapper.get<HTMLTextAreaElement>('#skill-instructions').element.disabled).toBe(true)
     expect(wrapper.find('[data-test=add-question]').exists()).toBe(false)
     expect(wrapper.find('[data-test=publish]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=validate]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=add-file]').exists()).toBe(false)
     expect(wrapper.findAll('[role=tab]').map((t) => t.text())).toEqual([SKILL.tabs.draft, SKILL.tabs.versions])
+    // No Serve, Roll back or Retire either.
+    await wrapper.get('#skill-tab-versions').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="serve-1.2.0"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="version-menu-1.2.0"]').exists()).toBe(false)
+  })
+
+  it('keeps a new file open while its content is typed', async () => {
+    signedInAs('rag-skill-editor')
+    mocks()
+    const wrapper = await open()
+    await wrapper.get('[data-test=add-file]').trigger('click')
+    await flushPromises()
+    const details = () => wrapper.get('[data-test=file-1] details').element as HTMLDetailsElement
+    expect(details().open).toBe(true)
+    await wrapper.get('[data-test=file-1] textarea').setValue('A')
+    await wrapper.get('[data-test=file-1] textarea').setValue('Avgifter för altaner')
+    expect(details().open).toBe(true)
+    // The loaded file starts folded and stays as the user leaves it.
+    expect((wrapper.get('[data-test=file-0] details').element as HTMLDetailsElement).open).toBe(false)
+  })
+
+  it('shows a failed draft read as the page\'s error, not as no draft', async () => {
+    signedInAs('rag-skill-editor')
+    mocks()
+    vi.spyOn(api.skills, 'draft').mockRejectedValue(new ApiError(500, 'GET', { status: 500 }))
+    const wrapper = await open()
+    expect(wrapper.find('[role=alert]').exists()).toBe(true)
+    expect(wrapper.find('[data-test=draft-form]').exists()).toBe(false)
   })
 
   it('validates the saved draft: the problems publish would refuse, then a clean pass', async () => {
@@ -290,10 +322,11 @@ describe('Skill: the editor (tools design §3.6)', () => {
 
 describe('Skill: each refusal in plain words (admin design §4.2)', () => {
   const formatFault = new ApiError(400, 'PUT', {
-    status: 400, errors: { instructions: ['x'], 'testQuestions.evals[0].prompt': ['y'] },
+    status: 400, errors: { instructions: ['x'], 'testQuestions.evals[0].prompt': ['y'], 'testQuestions.evals[1].prompt': ['y'] },
     errorCodes: {
       instructions: [{ code: 'skill_format', params: { rule: 'the body must be at most 20000 characters' } }],
       'testQuestions.evals[0].prompt': [{ code: 'skill_format', params: { rule: 'prompt must be a text of 1–4000 characters' } }],
+      'testQuestions.evals[1].prompt': [{ code: 'skill_format', params: { rule: 'prompt must be a text of 1–4000 characters' } }],
     },
   })
 
@@ -306,9 +339,12 @@ describe('Skill: each refusal in plain words (admin design §4.2)', () => {
     await flushPromises()
     await wrapper.get('[data-test=save-bar-save]').trigger('click')
     await flushPromises()
-    const text = wrapper.get('[data-test=refusal]').text()
-    expect(text).toContain('The skill breaks a format rule: the body must be at most 20000 characters.')
-    expect(text).toContain('The skill breaks a format rule: prompt must be a text of 1–4000 characters.')
+    const lines = wrapper.findAll('[data-test=refusal] li').map((li) => li.text())
+    expect(lines).toEqual([
+      'Instructions: The skill breaks a format rule: the body must be at most 20000 characters.',
+      'Question 1: The skill breaks a format rule: prompt must be a text of 1–4000 characters.',
+      'Question 2: The skill breaks a format rule: prompt must be a text of 1–4000 characters.',
+    ])
     // The form keeps the changes.
     expect(wrapper.find('[data-test=save-bar]').exists()).toBe(true)
   })

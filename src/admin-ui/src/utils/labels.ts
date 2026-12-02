@@ -3177,7 +3177,6 @@ export const SKILL = {
   readOnly: 'You see this skill through a share: it is read only, and assistants use its served version.',
   publish: 'Publish draft',
   validate: 'Validate',
-  validating: 'Validating',
   /** The draft form's lead (admin design §5.5.4's wording, for a skill). */
   draftLead: {
     none: 'Saving keeps a draft. Publish it as a version, then serve it to the assistants that link the skill.',
@@ -3257,9 +3256,15 @@ export const SKILL = {
   servedDone: (label: string) => `Version ${label} is served.`,
   retiredDone: (label: string) => `Version ${label} has been retired.`,
   refused: 'The change was refused',
+  /** The field a format rule names (`skill_format`), for the refusal's line. */
+  fieldNames: {
+    slug: 'Skill name for models', name: 'Name', description: 'Description', instructions: 'Instructions', license: 'Licence', files: 'Files',
+    toolIds: 'Tools', testQuestions: 'Test questions', manifest: 'kalla.json', classification: 'Information class',
+  } as Record<string, string>,
+  fileField: (n: number) => `File ${n}`,
+  fieldLine: (field: string, message: string) => `${field}: ${message}`,
   assistantProblems: (name: string, problems: string) => `${name}: ${problems}`,
   sharingLead: 'Assistants of the departments you choose may link the skill. Sharing never gives them its tools: each department needs its own grant.',
-  sharingPlatform: 'A platform skill is usable by every department; it has no share list.',
   sharingNone: 'There is no other department to share with.',
   sharingSaved: 'The share list has been saved.',
   sharedBy: (who: string, when: string) => `Shared by ${who} on ${when}`,
@@ -3288,6 +3293,8 @@ export const ASSISTANT_SKILLS = {
   modeStatic: 'Every skill’s instructions go into each question (static).',
   modeProgressive: (tokens: string) =>
     `The skills’ instructions (about ${tokens} tokens) exceed the 4,000-token budget, so the model loads a skill when a question needs it (progressive).`,
+  directTools: (n: number) => `${n} ${n === 1 ? 'tool is' : 'tools are'} linked directly.`,
+  unknownSkill: 'A skill you cannot see',
   modeRag: 'Without tools every skill’s instructions go into each question; together they may be at most 6,000 tokens.',
   tokens: (tokens: string) => `about ${tokens} tokens`,
   shared: 'shared',

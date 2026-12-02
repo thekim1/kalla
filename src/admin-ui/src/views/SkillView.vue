@@ -22,7 +22,9 @@ import UiTabs from '@/components/ui/UiTabs.vue'
 import { useDirty } from '@/composables/useDirty'
 import { useTabQuery } from '@/composables/useTabQuery'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
+import { isApiError } from '@/api/client'
 import { useLoadable } from '@/stores/loadable'
+import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { actorText, formatDate, formatDateTime, formatNumber } from '@/utils/format'
 import { COMMON, LEVEL_LABEL, PAGE, SKILL, UNSAVED } from '@/utils/labels'
@@ -36,6 +38,7 @@ import { compareLabels, estimateTokens, isVersionLabel, numbered, problemText, r
 type Tab = 'draft' | 'versions' | 'sharing'
 const props = defineProps<{ id: string }>()
 const ui = useUiStore()
+const auth = useAuthStore()
 const skill = useLoadable<Skill | null>(null)
 const draft = ref<SkillDraft | null>(null)
 const TABS: [Tab, ...Tab[]] = ['draft', 'versions', 'sharing']
@@ -62,7 +65,9 @@ const refusal = ref<string[]>([])
 const validation = ref<SkillValidation | null>(null)
 
 const owner = computed(() => draft.value !== null)
-const canEdit = computed(() => !!skill.data.value?.canEdit)
+// The API's canEdit is the skill's ownership; the routes that write also need EditSkills (admin design §3.3), which a
+// viewer, reviewer or editor of the owning department lacks.
+const canEdit = computed(() => !!skill.data.value?.canEdit && auth.can('edit-skills'))
 const readOnly = computed(() => !canEdit.value)
 /** A department skill its own department owns has a share list (a platform skill is everyone's). */
 const hasSharing = computed(() => canEdit.value && !!skill.data.value?.departmentId)
@@ -102,8 +107,14 @@ async function load(): Promise<void> {
   if (!s) return
   // The draft is the owning department's (admin design §3.2): a skill seen through a share, or a platform skill seen by a
   // department, has none to show.
-  const ownedHere = s.canEdit || (!s.shared && s.departmentId !== null)
-  fill(ownedHere ? await api.skills.draft(props.id).catch(() => null) : null)
+  const ownedHere = (s.canEdit && auth.can('edit-skills')) || (!s.shared && s.departmentId !== null)
+  // A 404 means no draft to show; any other failure is the page's error.
+  try {
+    fill(ownedHere ? await api.skills.draft(props.id) : null)
+  } catch (e) {
+    if (!isApiError(e) || e.status !== 404) skill.error.value = e
+    fill(null)
+  }
 }
 
 async function act(kind: typeof busy.value, action: () => Promise<void>): Promise<void> {

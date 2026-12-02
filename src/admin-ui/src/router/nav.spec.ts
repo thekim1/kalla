@@ -96,6 +96,8 @@ describe('search', () => {
       ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants', 'Skills']], ['Follow-up', ['Feedback', 'Costs', 'Map']],
       ['Administration', ['Organisation', 'Audit log']],
     ])
+    // A pipeline editor does not see Skills (admin design §3.3).
+    expect(groupsFor(['rag-pipeline-editor']).find(([g]) => g === 'Build')?.[1]).toEqual(['Knowledge bases', 'Assistants'])
     // An editor has no Feedback policy and no Manage: Follow-up keeps the Map only.
     expect(groupsFor(['rag-editor'])).toEqual([
       ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants', 'Skills']], ['Follow-up', ['Map']], ['Administration', ['Organisation']],

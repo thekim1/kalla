@@ -46,6 +46,8 @@ export const MANAGE_ROLES: Role[] = rolesFor('manage')
  * viewers; not the editor roles.
  */
 export const FEEDBACK_ROLES: Role[] = rolesFor('feedback')
+/** Skills (admin design §3.3's Skills row): every role but the pipeline editor. */
+export const SKILL_ROLES: Role[] = ALL_ROLES.filter((r) => r !== 'rag-pipeline-editor')
 
 /**
  * Grouped by what people do there (admin design §5.2, UX pass UX1 A), filtered by role: Home alone at the top with its
@@ -99,7 +101,7 @@ export const navGroups: NavGroup[] = [
         icon: 'fact_check',
         description: PAGE.skills.description,
         keywords: [...NAV_KEYWORDS.skills],
-        roles: ALL_ROLES,
+        roles: SKILL_ROLES,
         children: ['skill'],
       },
     ],
