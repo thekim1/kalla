@@ -1,9 +1,7 @@
 name: Release
 # Push a tag vX.Y.Z (or vX.Y.Z-pre) to release (plans/platform/repo-and-deployment.md §7.2, §8.1; as the gateway's):
 #   1. verify.yml and parser.yml run beside build (2-3), unless the gate (below) finds a green dry run of this commit;
-#      e2e.yml (called) only when asked, after build: the
-#      repository variable RELEASE_E2E is 'true' for a tag push, or the dry run's input e2e is ticked (Decisions "E2E
-#      optional on release");
+#      the browser tests are not part of a release: they run locally before a push (Decisions "E2E runs locally");
 #   2. every image is pushed to ghcr.io/<owner>/kalla/<service>:X.Y.Z (and :latest unless X.Y.Z is a pre-release):
 #      api, admin (with the admin UI), worker and migrations by `dotnet publish -t:PublishContainer`, postgres, clamav,
 #      renderer and parser from their Dockerfiles; an SPDX SBOM per image (Microsoft.Sbom.DotNetTool for the .NET
@@ -19,7 +17,7 @@ name: Release
 # only the version's images (never :latest) can reach ghcr.io from a commit whose tests fail, as when a boot test fails.
 # A release starts with a dry run of the commit that gets tagged: main after the release PR merges, then the tag on that
 # exact commit (Decisions "CI on the self-hosted runner", #1084; docs/ci-runner.md). The gate job finds the green dry
-# run of the tag's commit, and then verify and parser are skipped, and e2e too when that dry run ran it. The images are
+# run of the tag's commit, and then verify and parser are skipped. The images are
 # still built, boot-tested and published. Without such a dry run, or when the gate itself fails, everything runs
 # (scripts/ci/release-gate.sh); a skip needs a gate that succeeded.
 # A manual run (workflow_dispatch) is a dry run of 1-3: the images go to a registry inside the job (localhost:5000), so
@@ -39,10 +37,6 @@ on:
         description: Version for the dry run (X.Y.Z or X.Y.Z-pre); nothing is pushed or released
         type: string
         default: 0.0.0-dryrun
-      e2e:
-        description: Run the browser tests (e2e.yml) first; they take about 10 minutes and load the runner
-        type: boolean
-        default: false
       portainer_boot:
         description: Only boot the Portainer stack against this version's images on ghcr.io (X.Y.Z); skips everything else
         type: string
@@ -90,7 +84,6 @@ jobs:
       contents: read
     outputs:
       skip_tests: ${{ steps.gate.outputs.skip_tests }}
-      skip_e2e: ${{ steps.gate.outputs.skip_e2e }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: gate
@@ -113,7 +106,7 @@ jobs:
     uses: ./.github/workflows/parser.yml
 
   portainer-boot:
-    # Only with the input portainer_boot (header). verify, parser, e2e and build are skipped, so publish is too.
+    # Only with the input portainer_boot (header). verify, parser and build are skipped, so publish is too.
     if: github.event_name == 'workflow_dispatch' && inputs.portainer_boot != ''
     runs-on: [self-hosted, linux, x64]
     permissions:
@@ -175,22 +168,6 @@ jobs:
         # As in build (#1140): for a step that timed out or was cancelled before its own clean-up.
         if: always()
         run: bash scripts/ci/runner-docker-cleanup.sh --down kalla-portainer-boot kalla-portainer-upgrade
-
-  e2e:
-    # Optional (Decisions "E2E optional on release (user, 2026-11-06)"): a tag push runs them when the repository
-    # variable RELEASE_E2E is 'true', a dry run when its e2e input is ticked. Skipped otherwise; a failed run still stops
-    # the release. After verify, parser and build, never beside them: both runners share one machine, and with verify's
-    # backend and renderer jobs running next to it the browser's requests to the admin UI failed (run 42469437132; alone,
-    # run 42471519711 passed on the same commit).
-    # verify and parser are skipped when the gate found a green dry run, and e2e too when that dry run ran it.
-    needs: [gate, verify, parser, build]
-    if: >-
-      !cancelled() && needs.build.result == 'success' &&
-      ((github.event_name == 'push' && vars.RELEASE_E2E == 'true' && !(needs.gate.result == 'success' && needs.gate.outputs.skip_e2e == 'true')) ||
-       (github.event_name == 'workflow_dispatch' && inputs.e2e)) &&
-      (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.gate.result == 'success' && needs.gate.outputs.skip_tests == 'true')) &&
-      (needs.parser.result == 'success' || (needs.parser.result == 'skipped' && needs.gate.result == 'success' && needs.gate.outputs.skip_tests == 'true'))
-    uses: ./.github/workflows/e2e.yml
 
   build:
     # Images, SBOMs, bundle and smoke test in one job: the dry run's registry lives only as long as the job. Beside
@@ -558,14 +535,14 @@ jobs:
         run: docker rm -f kalla-dryrun-registry >/dev/null 2>&1 || true
 
   publish:
-    # Only for a pushed tag, once verify, parser, build and (when asked) e2e are green; a dry run ends after build.
+    # Only for a pushed tag, once verify, parser and build are green; a dry run ends after build.
     # verify and parser may be skipped only because the gate found a green dry run of this commit (header).
-    needs: [gate, verify, parser, build, e2e]
+    needs: [gate, verify, parser, build]
     if: >-
       !cancelled() && github.event_name == 'push' &&
       (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.gate.result == 'success' && needs.gate.outputs.skip_tests == 'true')) &&
       (needs.parser.result == 'success' || (needs.parser.result == 'skipped' && needs.gate.result == 'success' && needs.gate.outputs.skip_tests == 'true')) &&
-      needs.build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
+      needs.build.result == 'success'
     runs-on: [self-hosted, linux, x64]
     permissions:
       contents: write
