@@ -23,6 +23,9 @@ public sealed record ServerListing(IReadOnlyList<ListedTool> Tools, string? Inst
 public sealed class ToolServerProbe(
     HostedEndpointGuard guard, IToolCredentialResolver resolver, ToolRefusals refusals, ToolDisableList disabled, ILoggerFactory loggers, TimeProvider time)
 {
+    /// <summary>The most bytes one response of a probe may carry (a whole <c>tools/list</c> page); more is <c>too_large</c>.</summary>
+    public const long MaxResponseBytes = 4 * 1024 * 1024;
+
     /// <summary>The longest a probe may take, connection and listing together.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
@@ -59,7 +62,7 @@ public sealed class ToolServerProbe(
             MaxResponseHeadersLength = 32,
             ConnectCallback = guard.ConnectAsync,
         };
-        var http = new HttpClient(new ToolAuthHandler(server, resolver, refusals, disabled, time) { InnerHandler = sockets }) { Timeout = Timeout };
+        var http = new HttpClient(new ToolAuthHandler(server, resolver, refusals, disabled, time) { InnerHandler = new ListingCapHandler { InnerHandler = sockets } }) { Timeout = Timeout };
         var transport = new HttpClientTransport(new HttpClientTransportOptions
         {
             Endpoint = endpoint,
@@ -130,11 +133,85 @@ public sealed class ToolServerProbe(
                     return "transport_unsupported";
                 case OperationCanceledException or TimeoutException:
                     return "timeout";
+                case ListingTooLargeException:
+                    return "too_large";
+                case System.Net.Sockets.SocketException:
+                    return "unreachable";
                 case HttpRequestException:
                     return "unreachable";
             }
         }
 
         return "protocol_error";
+    }
+}
+
+/// <summary>A probe's response was larger than <see cref="ToolServerProbe.MaxResponseBytes"/>.</summary>
+public sealed class ListingTooLargeException() : IOException("The tool server's response is larger than a probe accepts.");
+
+/// <summary>Caps each response body of a probe at <see cref="ToolServerProbe.MaxResponseBytes"/>, also while it streams.</summary>
+internal sealed class ListingCapHandler : DelegatingHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var response = await base.SendAsync(request, cancellationToken);
+        if (response.Content.Headers.ContentLength > ToolServerProbe.MaxResponseBytes)
+        {
+            response.Dispose();
+            throw new ListingTooLargeException();
+        }
+
+        var inner = response.Content;
+        var capped = new StreamContent(new CappedStream(await inner.ReadAsStreamAsync(cancellationToken)));
+        foreach (var header in inner.Headers)
+        {
+            capped.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        response.Content = capped;
+        return response;
+    }
+
+    private sealed class CappedStream(Stream inner) : Stream
+    {
+        private long _read;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _read; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => Count(inner.Read(buffer, offset, count));
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Count(await inner.ReadAsync(buffer, cancellationToken));
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private int Count(int read)
+        {
+            _read += read;
+            return _read > ToolServerProbe.MaxResponseBytes ? throw new ListingTooLargeException() : read;
+        }
     }
 }

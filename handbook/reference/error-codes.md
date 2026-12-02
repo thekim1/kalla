@@ -682,3 +682,7 @@ The error code `tool_grant_in_use` comes with HTTP status 409. The admin UI show
 ## toolserver_unreachable
 
 The error code `toolserver_unreachable` comes with HTTP status 502. The admin UI shows “The tool server could not be reached ({reason}). Check its address and that it is running.” The admin API's own text is “The tool server could not be reached ({reason}).”
+
+## tool_definition_superseded
+
+The error code `tool_definition_superseded` comes with HTTP status 409. The admin UI shows “The definition is older than the approved one and cannot be approved again.” The admin API's own text is “The definition is older than the approved one and cannot be approved again.”

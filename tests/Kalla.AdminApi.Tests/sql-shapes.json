@@ -8,6 +8,8 @@
   "AdminApi.CostEndpoints.AssistantOutcomesAsync#1": ["Period date", "Outcome character varying", "ClientId uuid", "Turns bigint", "CostUsd numeric", "EstimatedCostUsd numeric"],
   "AdminApi.CostEndpoints.AssistantUsageAsync#1": ["Period date", "ObjectId uuid", "DepartmentId uuid", "Step character varying", "ClientId uuid", "Calls bigint", "InputTokens bigint", "CachedInputTokens bigint", "OutputTokens bigint", "CostUsd numeric", "EstimatedCostUsd numeric", "EstimatedCalls bigint"],
   "AdminApi.CostEndpoints.CollectionUsageAsync#1": ["Period date", "ObjectId uuid", "DepartmentId uuid", "Step character varying", "ClientId uuid", "Calls bigint", "InputTokens bigint", "CachedInputTokens bigint", "OutputTokens bigint", "CostUsd numeric", "EstimatedCostUsd numeric", "EstimatedCalls bigint"],
+  "AdminApi.DefinitionDriftMonitor.TickAsync#1": ["pg_try_advisory_lock boolean"],
+  "AdminApi.DefinitionDriftMonitor.TickAsync#2": ["pg_advisory_unlock boolean"],
   "AdminApi.DefinitionDriftMonitor.WriteAsync#1": ["Value boolean"],
   "AdminApi.DefinitionDriftMonitor.WriteAsync#2": ["Value boolean"],
   "AdminApi.EmbeddingCanaryCheck.LastAsync#1": ["Value uuid"],

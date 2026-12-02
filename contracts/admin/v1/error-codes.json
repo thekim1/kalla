@@ -685,6 +685,11 @@
       "code": "toolserver_unreachable",
       "status": 502,
       "message": "The tool server could not be reached ({reason})."
+    },
+    {
+      "code": "tool_definition_superseded",
+      "status": 409,
+      "message": "The definition is older than the approved one and cannot be approved again."
     }
   ]
 }

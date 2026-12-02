@@ -153,6 +153,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   tool_change_breaks_assistants: 'Assistants that use the tool would break with this change. See the list.',
   tool_grant_in_use: 'Assistants or skills of the department use the tool. Remove the tool from them first.',
   toolserver_unreachable: 'The tool server could not be reached ({reason}). Check its address and that it is running.',
+  tool_definition_superseded: 'The definition is older than the approved one and cannot be approved again.',
 }
 
 /**

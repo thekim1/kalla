@@ -33,6 +33,15 @@ namespace Kalla.AdminApi;
 /// </summary>
 public static class ToolServerEndpoints
 {
+    /// <summary>The largest definition (its JSON) discovery registers; a larger one is skipped.</summary>
+    public const int MaxDefinitionChars = 65_536;
+
+    /// <summary>The stored instructions' snapshot is cut here (shown to the approvers, never to a model).</summary>
+    public const int MaxInstructionsChars = 20_000;
+
+    /// <summary>A larger <c>serverInfo</c> is not stored.</summary>
+    public const int MaxServerInfoChars = 4_096;
+
     /// <summary>The most system owners a server lists.</summary>
     public const int MaxSystemOwners = 20;
 
@@ -170,13 +179,20 @@ public static class ToolServerEndpoints
             .RequireAuthorization(AdminPolicies.Admin).WithName("UpdateToolServer")
             .WithSummary("Update a tool server (V22; V5, V6, V13 re-checked for the assistants that reach it)");
 
-        servers.MapPost("/{id:guid}/test", async (Guid id, AdminContext admin, ToolServerProbe probe, IToolRegistrySource registries, CancellationToken ct) =>
+        servers.MapPost("/{id:guid}/test", async (Guid id, AdminContext admin, ToolServerProbe probe, IToolRegistrySource registries,
+                DefinitionDriftMonitor monitor, IHttpContextAccessor http, CancellationToken ct) =>
             {
                 var server = await LoadAsync(admin, id, ct);
                 var registry = await registries.GetAsync(ct);
                 try
                 {
                     var listing = await probe.ListAsync(Entry(server), ct);
+                    if (DriftSeen(registry, id, listing))
+                    {
+                        // What the drift leader would do with this listing, at once (tools design §4.4).
+                        await monitor.CheckAsync(id, AdminActor.Of(http.HttpContext!), ct);
+                    }
+
                     var tools = await admin.Db.Tools.AsNoTracking().Where(t => t.ToolServerId == id).ToListAsync(ct);
                     return new ToolServerTestDto(true, null, listing.ProtocolVersion, listing.ServerInfo,
                         [.. listing.Tools.Select(t =>
@@ -195,7 +211,8 @@ public static class ToolServerEndpoints
             .RequireAuthorization(AdminPolicies.Admin).WithName("TestToolServer")
             .WithSummary("Connection test: connect, list the tools and compare them with the registered ones; nothing is stored");
 
-        servers.MapPost("/{id:guid}/discover", async (Guid id, AdminContext admin, ToolServerProbe probe, CancellationToken ct) =>
+        servers.MapPost("/{id:guid}/discover", async (Guid id, AdminContext admin, ToolServerProbe probe, IToolRegistrySource registries,
+                DefinitionDriftMonitor monitor, IHttpContextAccessor http, CancellationToken ct) =>
             {
                 var current = await LoadAsync(admin, id, ct);
                 ServerListing listing;
@@ -209,6 +226,13 @@ public static class ToolServerEndpoints
                 }
 
                 var saved = await admin.WriteAsync(attempt => DiscoverAsync(admin, id, listing, attempt), ct);
+                if (DriftSeen(await registries.GetAsync(ct), id, listing))
+                {
+                    // An active tool listed at another definition: disabled (or repinned) now, as the drift leader would.
+                    await monitor.CheckAsync(id, AdminActor.Of(http.HttpContext!), ct);
+                    saved = await LoadAsync(admin, id, ct);
+                }
+
                 return await DetailAsync(admin, saved, ct);
             })
             .RequireAuthorization(AdminPolicies.Admin).WithName("DiscoverToolServer")
@@ -268,16 +292,31 @@ public static class ToolServerEndpoints
                     foreach (var listed in parsed)
                     {
                         var tool = tools[listed.Name];
+                        // A pre-registration is a planned change of an active, approved tool (tools design §4.4); a tool still
+                        // pending or disabled after drift goes through the two approvals instead.
+                        var pinned = tool.PinnedDefinitionId is { } p && tool.State == ToolStates.Active
+                            ? await admin.Db.ToolDefinitions.AsNoTracking().SingleAsync(d => d.Id == p, attempt)
+                            : throw Rule($"{Cut(listed.Name, 64)} is not an active, approved tool");
                         var existing = await admin.Db.ToolDefinitions.SingleOrDefaultAsync(d => d.ToolId == tool.Id && d.DefinitionHash == listed.Hash, attempt);
-                        if (existing is not null && existing.Id == tool.PinnedDefinitionId)
+                        if (existing is not null && (existing.Id == pinned.Id || existing.PreRegistered))
                         {
-                            continue; // unchanged
+                            continue; // unchanged, or pre-registered already (the first uploader stays)
                         }
 
                         if (existing is null)
                         {
                             existing = NewDefinition(tool.Id, listed, admin.Now);
                             admin.Db.ToolDefinitions.Add(existing);
+                        }
+                        else if (IsSuperseded(existing, pinned))
+                        {
+                            // An older definition never comes back by one person's upload (four eyes).
+                            throw Rule($"the definition of {Cut(listed.Name, 64)} is older than the approved one");
+                        }
+                        else if (await admin.Db.ToolApprovals.AnyAsync(a => a.ToolDefinitionId == existing.Id, attempt))
+                        {
+                            // Approved first and flagged afterwards would let one person move the pin.
+                            throw Rule($"the definition of {Cut(listed.Name, 64)} already has an approval");
                         }
 
                         existing.PreRegistered = true;
@@ -288,8 +327,7 @@ public static class ToolServerEndpoints
 
                     if (also.Count == 0)
                     {
-                        throw AdminFaults.Field("tools", AdminErrorCodes.ToolServerRule,
-                            new Dictionary<string, string> { ["rule"] = "every listed definition is already the pinned one" });
+                        throw Rule("every listed definition is already the pinned one or pre-registered");
                     }
 
                     var first = also[0];
@@ -493,6 +531,13 @@ public static class ToolServerEndpoints
         var tool = await admin.Db.Tools.SingleAsync(t => t.Id == definition.ToolId, ct);
         var server = await admin.Db.ToolServers.SingleAsync(s => s.Id == tool.ToolServerId, ct);
         var approvals = await admin.Db.ToolApprovals.AsNoTracking().Where(a => a.ToolDefinitionId == id).ToListAsync(ct);
+        var pinned = tool.PinnedDefinitionId is { } p ? await admin.Db.ToolDefinitions.AsNoTracking().SingleAsync(d => d.Id == p, ct) : null;
+        if (IsSuperseded(definition, pinned))
+        {
+            // Only the pinned definition or a newer one can be approved: an older one never comes back.
+            throw AdminFaults.Of(AdminErrorCodes.ToolDefinitionSuperseded);
+        }
+
         switch (request.ApproverKind)
         {
             case ToolApproverKinds.PlatformAdmin:
@@ -554,6 +599,7 @@ public static class ToolServerEndpoints
             var previous = tool.PinnedDefinitionId;
             action = previous is null ? "approve" : "reapprove";
             tool.PinnedDefinitionId = id;
+            await ClearSupersededAsync(admin.Db, definition, ct);
             tool.State = ToolStates.Active;
             tool.Title = definition.Title ?? tool.Name;
             tool.RiskLevel = RiskOf(definition);
@@ -565,13 +611,30 @@ public static class ToolServerEndpoints
 
             after = new { definitionId = id, approverKind = request.ApproverKind, pinnedDefinitionId = id, previousDefinitionId = previous, state = tool.State };
         }
-        else if (!definition.PreRegistered && Entry(definition, approvals).IsApproved && tool.State != ToolStates.Active)
+        else if (tool.PinnedDefinitionId == id && Entry(definition, approvals).IsApproved && tool.State == ToolStates.PendingApproval)
         {
-            // The pinned definition approved again after a withdrawal.
+            // The pinned definition (pre-registered or not) approved again after a withdrawal.
             tool.State = ToolStates.Active;
         }
 
         await admin.Db.SaveChangesAsync(ct);
+        if (definition.PreRegistered && Entry(definition, approvals).IsApproved && tool.PinnedDefinitionId != id && tool.State == ToolStates.Active)
+        {
+            // The drift leader pins an approved pre-registration once the server lists it, without asking again: so V5, V6 and V13
+            // are checked here, against the pin as it will be, and the leader checks again when it moves the pin.
+            var current = tool.PinnedDefinitionId;
+            tool.PinnedDefinitionId = id;
+            await admin.Db.SaveChangesAsync(ct);
+            var planned = await ToolDependants.NewProblemsAsync(admin, reaching, problems, ct);
+            if (planned.Count > 0)
+            {
+                throw ToolDependants.Refusal(planned);
+            }
+
+            tool.PinnedDefinitionId = current;
+            await admin.Db.SaveChangesAsync(ct);
+        }
+
         var broken = await ToolDependants.NewProblemsAsync(admin, reaching, problems, ct);
         if (broken.Count > 0)
         {
@@ -630,10 +693,13 @@ public static class ToolServerEndpoints
         var hashes = await admin.Db.ToolDefinitions.AsNoTracking().Where(d => toolIds.Contains(d.ToolId)).Select(d => new { d.ToolId, d.DefinitionHash }).ToListAsync(ct);
         var addedTools = new List<string>();
         var addedDefinitions = new List<string>();
+        var skipped = 0;
         foreach (var listed in listing.Tools.DistinctBy(t => t.Name))
         {
-            if (listed.Name.Length > Tool.MaxName)
+            if (listed.Name.Length is 0 or > Tool.MaxName || listed.Definition.GetRawText().Length > MaxDefinitionChars)
             {
+                // No name, a name over the MCP limit, or a definition larger than an approver can read: never registered.
+                skipped++;
                 continue;
             }
 
@@ -664,14 +730,14 @@ public static class ToolServerEndpoints
 
         var before = ToolServerAudit.Of(server);
         server.ProtocolVersion = Cut(listing.ProtocolVersion, 20);
-        server.ServerInfo = listing.ServerInfo?.GetRawText();
-        server.InstructionsSnapshot = listing.Instructions;
+        server.ServerInfo = listing.ServerInfo?.GetRawText() is { Length: <= MaxServerInfoChars } info ? info : null;
+        server.InstructionsSnapshot = Cut(listing.Instructions, MaxInstructionsChars);
         server.InstructionsHash = DefinitionVerifier.InstructionsHash(listing.Instructions);
         server.LastDiscoveredAt = admin.Now;
         server.UpdatedAt = admin.Now;
         server.UpdatedBy = admin.Actor;
         return new AdminChange<ToolServer>(server, "discover", AuditEntityTypes.ToolServer, id, before,
-            new { tools = listing.Tools.Count, addedTools, addedDefinitions, protocolVersion = server.ProtocolVersion })
+            new { tools = listing.Tools.Count, addedTools, addedDefinitions, skipped, protocolVersion = server.ProtocolVersion })
         {
             DepartmentId = server.OwnerDepartmentId, Classification = server.Clearance,
         };
@@ -744,6 +810,41 @@ public static class ToolServerEndpoints
                     : "the host must resolve into the mcp network (Tools:HostedNetworks)",
             });
         }
+        catch (System.Net.Sockets.SocketException)
+        {
+            throw AdminFaults.Field("url", AdminErrorCodes.ToolServerRule, new Dictionary<string, string> { ["rule"] = "the host does not resolve" });
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="listing"/> shows an active, pinned tool of the server at another definition, or not at all: what
+    /// the drift leader acts on (tools design §4.4).
+    /// </summary>
+    private static bool DriftSeen(ToolRegistrySnapshot registry, Guid serverId, ServerListing listing)
+    {
+        var listed = listing.Tools.GroupBy(t => t.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Hash, StringComparer.Ordinal);
+        return registry.ToolsOf(serverId).Any(t => t.State == ToolStates.Active && registry.Pinned(t) is { } pinned &&
+            (!listed.TryGetValue(t.Name, out var hash) || !hash.AsSpan().SequenceEqual(pinned.Hash)));
+    }
+
+    private static Kalla.ServiceDefaults.ApiFaultException Rule(string rule) =>
+        AdminFaults.Field("tools", AdminErrorCodes.ToolServerRule, new Dictionary<string, string> { ["rule"] = rule });
+
+    /// <summary>
+    /// Whether <paramref name="definition"/> is superseded: neither the pinned definition nor newer than it. Its approvals no longer
+    /// count (they are cleared when the pin moves, <see cref="ClearSupersededAsync"/>) and it cannot be approved again.
+    /// </summary>
+    internal static bool IsSuperseded(ToolDefinition definition, ToolDefinition? pinned) =>
+        pinned is not null && definition.Id != pinned.Id && definition.CapturedAt <= pinned.CapturedAt;
+
+    /// <summary>
+    /// When a tool's pin moves to <paramref name="pinned"/>: the approvals of every other definition of the tool that is not newer
+    /// than it are removed, so an approval counts only while its definition is the pinned one or newer (four eyes on every move).
+    /// </summary>
+    internal static async Task ClearSupersededAsync(Kalla.Infrastructure.Persistence.RagDbContext db, ToolDefinition pinned, CancellationToken ct)
+    {
+        var superseded = db.ToolDefinitions.Where(d => d.ToolId == pinned.ToolId && d.Id != pinned.Id && d.CapturedAt <= pinned.CapturedAt).Select(d => d.Id);
+        db.ToolApprovals.RemoveRange(await db.ToolApprovals.Where(a => superseded.Contains(a.ToolDefinitionId)).ToListAsync(ct));
     }
 
     private static async Task<ToolServer> LoadAsync(AdminContext admin, Guid id, CancellationToken ct) =>
@@ -904,7 +1005,7 @@ public static class ToolServerEndpoints
         return document.RootElement.Clone();
     }
 
-    private static string? Cut(string? text, int max) => text is { Length: var n } && n > max ? text[..max] : text;
+    internal static string? Cut(string? text, int max) => text is { Length: var n } && n > max ? text[..max] : text;
 }
 
 public sealed record ObservationQuery

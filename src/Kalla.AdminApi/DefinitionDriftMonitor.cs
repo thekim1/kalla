@@ -10,6 +10,7 @@ using Kalla.Infrastructure.Security;
 using Kalla.Tools;
 using Kalla.Tools.Connections;
 using Kalla.Tools.Verification;
+using Npgsql;
 
 namespace Kalla.AdminApi;
 
@@ -63,7 +64,7 @@ public sealed record DriftCheckResult(
 /// <b>Check now</b>: one re-list at once.
 /// </summary>
 public sealed partial class DefinitionDriftMonitor(
-    IServiceScopeFactory scopes, IToolRegistrySource registries, ToolServerProbe probe, DefinitionVerifier verifier, IOptionsMonitor<ToolDriftOptions> options,
+    IServiceScopeFactory scopes, Npgsql.NpgsqlDataSource dataSource, IToolRegistrySource registries, ToolServerProbe probe, DefinitionVerifier verifier, IOptionsMonitor<ToolDriftOptions> options,
     ConfigLockMetrics lockMetrics, TimeProvider time, ILogger<DefinitionDriftMonitor> logger) : BackgroundService
 {
     /// <summary>The audit actor of the leader's own changes.</summary>
@@ -71,6 +72,9 @@ public sealed partial class DefinitionDriftMonitor(
 
     /// <summary>Advisory lock key of the leader's writes ("RAG0" + 0x14).</summary>
     public const long LockKey = 0x5241_4730_0014;
+
+    /// <summary>Session advisory lock key of the leader's tick ("RAG0" + 0x15): one instance polls at a time.</summary>
+    public const long LeaderKey = 0x5241_4730_0015;
 
     /// <summary>How long after its approval a pre-registration keeps its server on the fast cadence (tools design §4.4).</summary>
     public static readonly TimeSpan PreRegisteredWindow = TimeSpan.FromHours(24);
@@ -80,6 +84,7 @@ public sealed partial class DefinitionDriftMonitor(
 
     private readonly Dictionary<Guid, DateTimeOffset> _nextDue = [];
     private readonly SemaphoreSlim _wake = new(0);
+    private readonly SemaphoreSlim _tick = new(1, 1);
 
     /// <summary>Starts the next tick now (an approved pre-registration need not wait for the cadence).</summary>
     public void Wake()
@@ -115,12 +120,55 @@ public sealed partial class DefinitionDriftMonitor(
     }
 
     /// <summary>
-    /// One tick: the other processes' observations, then every active server that is due: a server with an approved pre-registration
-    /// waiting to be observed every tick, any other when its jittered interval has passed.
+    /// One tick, by the leader only: this instance takes the session advisory lock <see cref="LeaderKey"/> for the tick (tools design
+    /// §4.4: one leader), and another instance holding it skips. Then the other processes' observations, then every active server
+    /// that is due: a server with an approved pre-registration waiting to be observed every tick, any other when its jittered
+    /// interval has passed (every server with <paramref name="checkEveryServer"/>). A failure in one step or on one server is
+    /// logged and the rest goes on. Ticks of one instance run one at a time. Returns false when another instance led.
     /// </summary>
-    public async Task TickAsync(CancellationToken cancellationToken)
+    public async Task<bool> TickAsync(CancellationToken cancellationToken, bool checkEveryServer = false)
     {
-        await ApplyObservationsAsync(cancellationToken);
+        await _tick.WaitAsync(cancellationToken);
+        try
+        {
+            await using var leader = await dataSource.OpenConnectionAsync(cancellationToken);
+            await using (var take = new NpgsqlCommand("SELECT pg_try_advisory_lock($1)", leader) { Parameters = { new() { Value = LeaderKey } } })
+            {
+                if (!(bool)(await take.ExecuteScalarAsync(cancellationToken))!)
+                {
+                    return false;
+                }
+            }
+
+            try
+            {
+                await LeadAsync(checkEveryServer, cancellationToken);
+            }
+            finally
+            {
+                await using var release = new NpgsqlCommand("SELECT pg_advisory_unlock($1)", leader) { Parameters = { new() { Value = LeaderKey } } };
+                await release.ExecuteScalarAsync(CancellationToken.None);
+            }
+
+            return true;
+        }
+        finally
+        {
+            _tick.Release();
+        }
+    }
+
+    private async Task LeadAsync(bool checkEveryServer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ApplyObservationsAsync(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogTickFailed(logger, e.GetType().Name, e);
+        }
+
         var now = time.GetUtcNow();
         List<Guid> active;
         HashSet<Guid> fast;
@@ -146,13 +194,21 @@ public sealed partial class DefinitionDriftMonitor(
                 _nextDue[id] = due;
             }
 
-            if (!fast.Contains(id) && due > now)
+            if (!checkEveryServer && !fast.Contains(id) && due > now)
             {
                 continue;
             }
 
-            _nextDue[id] = now + interval * (0.9 + (0.2 * Jitter()));
-            await CheckAsync(id, null, cancellationToken);
+            try
+            {
+                await CheckAsync(id, null, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                LogTickFailed(logger, e.GetType().Name, e);
+            }
+
+            _nextDue[id] = time.GetUtcNow() + interval * (0.9 + (0.2 * Jitter()));
         }
     }
 
@@ -198,7 +254,8 @@ public sealed partial class DefinitionDriftMonitor(
         // What the listing found, whichever write applied it (this one, or a tick that read the observation first).
         var names = registry.Catalog.Tools;
         return new DriftCheckResult(serverId, true, null, verification.Listed.Count, [.. verification.AwaitingRepin.Select(id => names[id].Name)],
-            [.. verification.Drifted.Select(id => names[id].Name)], verification.Added, verification.InstructionsChanged, time.GetUtcNow());
+            [.. verification.Drifted.Select(id => names[id].Name)],
+            [.. verification.Added.Take(50).Select(n => ToolServerEndpoints.Cut(n, Tool.MaxName)!)], verification.InstructionsChanged, time.GetUtcNow());
     }
 
     /// <summary>
@@ -301,22 +358,31 @@ public sealed partial class DefinitionDriftMonitor(
             var ids = repins.Select(r => r.Tool).Concat(disables.Select(d => d.Tool)).Distinct().ToList();
             var tools = await db.Tools.Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
             var changes = new List<(Tool Tool, string Action, object Before, object After)>();
-            foreach (var (toolId, from, hash) in repins)
+            foreach (var (toolId, pinnedFrom, hash) in repins)
             {
-                if (!tools.TryGetValue(toolId, out var tool) || tool.State != ToolStates.Active || tool.PinnedDefinitionId != from)
+                if (!tools.TryGetValue(toolId, out var tool) || tool.State != ToolStates.Active || tool.PinnedDefinitionId != pinnedFrom)
                 {
                     continue;
                 }
 
+                // An approved pre-registration newer than the pin, whose approvers all differ from its uploader (four eyes).
+                var current = pinnedFrom is { } f ? await db.ToolDefinitions.AsNoTracking().SingleOrDefaultAsync(d => d.Id == f, ct) : null;
                 var target = await (from d in db.ToolDefinitions.AsNoTracking()
                                     where d.ToolId == toolId && d.PreRegistered && d.DefinitionHash == hash &&
-                                          db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.PlatformAdmin)
+                                          db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.PlatformAdmin) &&
+                                          !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.Approver == d.PreRegisteredBy)
                                     select d).SingleOrDefaultAsync(ct);
-                if (target is null)
+                if (target is null || ToolServerEndpoints.IsSuperseded(target, current))
                 {
                     continue;
                 }
 
+                // V5, V6, V13 for the assistants that reach the tool, as on an approval (admin design §4.6): a repin that would break
+                // one is not made, and the tool is disabled as for unexpected drift, for its people to approve again.
+                var admin = scope.ServiceProvider.GetRequiredService<AdminContext>();
+                var reaching = await ToolDependants.ReachingAsync(admin, [toolId], ct);
+                var problems = await ToolDependants.ProblemsAsync(admin, reaching, ct);
+                var (title, risk, allowed) = (tool.Title, tool.RiskLevel, tool.IsAllowed);
                 tool.PinnedDefinitionId = target.Id;
                 tool.Title = target.Title ?? tool.Title;
                 tool.RiskLevel = ToolRiskLevels.FromAnnotations(target.Annotations is null ? ToolAnnotationsEntry.None : Kalla.Infrastructure.Access.ToolCatalogReader.Annotations(target.Annotations));
@@ -326,7 +392,20 @@ public sealed partial class DefinitionDriftMonitor(
                     tool.IsAllowed = false;
                 }
 
-                changes.Add((tool, "repin", new { pinnedDefinitionId = from }, new { pinnedDefinitionId = target.Id, riskLevel = tool.RiskLevel }));
+                await db.SaveChangesAsync(ct);
+                var broken = await ToolDependants.NewProblemsAsync(admin, reaching, problems, ct);
+                if (broken.Count > 0)
+                {
+                    (tool.PinnedDefinitionId, tool.Title, tool.RiskLevel, tool.IsAllowed) = (pinnedFrom, title, risk, allowed);
+                    tool.State = ToolStates.DisabledChanged;
+                    await db.SaveChangesAsync(ct);
+                    changes.Add((tool, "disable", new { state = ToolStates.Active },
+                        new { state = tool.State, reason = "repin_breaks_assistants", definitionId = target.Id, affected = broken.Select(b => b.Name).Take(50).ToList() }));
+                    continue;
+                }
+
+                await ToolServerEndpoints.ClearSupersededAsync(db, target, ct);
+                changes.Add((tool, "repin", new { pinnedDefinitionId = pinnedFrom }, new { pinnedDefinitionId = target.Id, riskLevel = tool.RiskLevel }));
             }
 
             foreach (var (toolId, from, state) in disables)

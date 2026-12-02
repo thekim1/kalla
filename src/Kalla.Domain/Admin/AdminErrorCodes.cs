@@ -483,6 +483,13 @@ public static class AdminErrorCodes
     /// <summary>Discovery could not list the server's tools (<c>{reason}</c>, a short code, never the server's text).</summary>
     public static AdminErrorCode ToolServerUnreachable { get; } = new("toolserver_unreachable", 502, "The tool server could not be reached ({reason}).");
 
+    /// <summary>
+    /// Four eyes on every pin move (Decisions "Tools and MCP"): a definition older than the pinned one cannot be approved again;
+    /// approvals count only on the pinned definition and newer ones.
+    /// </summary>
+    public static AdminErrorCode ToolDefinitionSuperseded { get; } = new("tool_definition_superseded", 409,
+        "The definition is older than the approved one and cannot be approved again.");
+
     public static IReadOnlyList<AdminErrorCode> All { get; } =
         [InvalidValue, PlatformRule, NotFound, ConcurrentChange, AlreadyExists, InUse, ConfigBusy, SyncOff, SyncFailed, ModelResidency, ModelNotListed,
             GatewayUnavailable, GatewayKeyMissing, PolicyRule, NotInScope, NoEmbeddingProfile, CollectionInUse, CollectionLevelConflict, AssistantBelowCollection,
@@ -497,5 +504,6 @@ public static class AdminErrorCodes
             SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
             SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
             SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired, ToolServerRule, SameApprover,
-            NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants, ToolGrantInUse, ToolServerUnreachable];
+            NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants, ToolGrantInUse, ToolServerUnreachable,
+            ToolDefinitionSuperseded];
 }
