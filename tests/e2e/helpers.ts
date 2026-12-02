@@ -72,6 +72,24 @@ export function watchCsp(page: Page): string[] {
   return violations
 }
 
+/**
+ * Writes what the browser saw go wrong to the test's output: failed requests, answers of 400 and above from the admin UI's
+ * origin, uncaught page errors and console errors. The workflow keeps no trace or screenshot (they could hold secrets), so
+ * this is what shows why a page showed an error instead of its title. URLs only: no bodies, headers or typed values.
+ */
+export function watchBrowser(page: Page): void {
+  const origin = new URL(adminUiUrl).origin
+  const at = () => new Date().toISOString().slice(11, 23)
+  page.on('requestfailed', request => console.log(`${at()} browser: ${request.method()} ${request.url()} failed: ${request.failure()?.errorText}`))
+  page.on('response', response => {
+    if (response.status() >= 400 && response.url().startsWith(origin)) console.log(`${at()} browser: ${response.request().method()} ${response.url()} answered ${response.status()}`)
+  })
+  page.on('pageerror', error => console.log(`${at()} browser: page error: ${error.message}`))
+  page.on('console', message => {
+    if (message.type() === 'error') console.log(`${at()} browser: console error: ${message.text()}`)
+  })
+}
+
 let nextAdminRequest = 0
 
 /** Keeps the single browser worker below the admin API's 120 requests a minute per user (Admin:RequestsPerMinute). */
@@ -82,6 +100,7 @@ async function paceAdminRequest(): Promise<void> {
 }
 
 export async function login(page: Page, role: Role): Promise<void> {
+  watchBrowser(page)
   await page.route('**/api/**', async route => {
     await paceAdminRequest()
     await route.continue()
