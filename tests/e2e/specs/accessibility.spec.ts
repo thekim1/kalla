@@ -245,6 +245,53 @@ test('the filter rows pass axe with a filter set and the period picker open on a
   await scan(page, 'the filter row of /map with a chip set')
 })
 
+// The admin assistant's Writes switch and the audit log's origin (admin design §18.11, §18.13, §18.14). The stack's assistant
+// is off and its audit log has no entry through the assistant, so this test answers the section's GET and the audit list
+// itself: the section on with writes on, and one entry through the assistant beside one made on the pages.
+const assistantOn = { model: 'fors/chat-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'on', enabled: true, version: '1' }
+const auditEntry = (id: number, origin: string | null) => ({
+  id, timestamp: new Date().toISOString(), actor: 'o-anna', actorName: 'Anna Andersson', action: 'pause', entityType: 'source', entityId: '00000000-0000-0000-0000-000000000005',
+  entityName: 'www.umea.se', entityExists: false, service: 'kalla-admin', departmentId: null, classification: 'public', configVersion: null, reason: null, origin,
+})
+
+test('the Writes switch and the audit log\'s origin filter pass axe in the three themes at 1,280 and 390 px (admin design §18.13, §18.14)', async ({ page }) => {
+  await login(page, 'rag-platform-admin')
+  await page.route(url => url.pathname === '/api/settings/admin-assistant', route =>
+    route.request().method() === 'GET' ? route.fulfill({ json: assistantOn }) : route.fallback())
+  await page.route(url => url.pathname === '/api/audit', route => {
+    const origin = new URL(route.request().url()).searchParams.get('origin')
+    expect.soft(origin, 'the origin filter as the API takes it').toBe('admin-assistant')
+    return route.fulfill({ json: { items: [auditEntry(2, 'admin-assistant')], next: null } })
+  })
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1280, 390]) {
+      const where = `${theme} at ${width}px`
+      await page.setViewportSize({ width, height: 900 })
+
+      await ready(page, '/plattform/settings/admin-assistant')
+      const writes = page.getByRole('switch', { name: 'Let the assistant propose changes' })
+      await expect(writes).toHaveAttribute('aria-checked', 'true')
+      await expect(page.getByText('The assistant can then propose changes; each one is shown first and runs only when the person confirms it, as that person.')).toBeVisible()
+      await writes.focus()
+      await page.keyboard.press('Space')
+      await expect(writes).toHaveAttribute('aria-checked', 'false')
+      await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeVisible()
+      await scan(page, `the Admin assistant section with the Writes switch, ${where}`)
+      // Back as loaded, so leaving the page asks nothing.
+      await page.keyboard.press('Space')
+      await expect(writes).toHaveAttribute('aria-checked', 'true')
+      await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeHidden()
+
+      await ready(page, '/audit?origin=admin-assistant')
+      await expect(page.getByRole('search').getByRole('combobox', { name: 'Origin:' })).toHaveValue('admin-assistant')
+      await expect(page.getByRole('main').getByText('via the assistant')).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      await scan(page, `the audit log filtered by origin, ${where}`)
+    }
+  }
+})
+
 // The admin assistant (admin design §18.9, B-111). Its two routes come with B-109, which is not merged yet: until it is,
 // this test answers GET /api/admin-assistant/capabilities (on) and POST /api/admin-assistant/chat (one scripted answer
 // with a status, a tool read with a link, deltas with a table and a link, and done) itself with page.route. With B-109

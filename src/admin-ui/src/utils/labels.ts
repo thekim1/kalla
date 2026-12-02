@@ -2466,6 +2466,12 @@ export const AUDIT = {
   moreFilters: 'More filters',
   /** The filter row's count (admin design §5.12 *Filters*). */
   shown: (n: number, more: boolean) => `${n} ${n === 1 ? 'event' : 'events'}${more ? ' shown, more below' : ''}`,
+  /** The origin filter (admin design §18.14): every entry, those made on the pages (no origin), or the admin assistant's. */
+  origin: 'Origin',
+  originAll: 'All',
+  originOptions: { pages: 'The pages', 'admin-assistant': 'The assistant' } as Record<string, string>,
+  /** Beside the actor, and in the detail, for an entry with an origin; an unknown origin shows its code. */
+  originMarks: { 'admin-assistant': 'via the assistant' } as Record<string, string>,
 } as const
 
 /**
@@ -2929,9 +2935,9 @@ export const SETTINGS_PAGE = {
     retention: 'How long runs, reports and other records are kept.',
     'deletion-guard': 'When a crawl that would remove many documents waits for a person to decide.',
     evaluation: 'The models and limits of test questions and their grading.',
-    network: 'The ports and addresses the crawler may reach.',
+    network: 'The reverse proxies in front of the admin whose forwarded client address is trusted.',
     identity: 'Which sign-in groups give which role. A change applies at each user’s next sign-in.',
-    'admin-assistant': 'The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads and changes nothing.',
+    'admin-assistant': 'The chat assistant in the top bar that answers questions about the platform as the signed-in user. It reads what that person may read and changes nothing, unless changes are switched on below: then it can propose them, and each runs only when the person confirms it.',
   } as Record<string, string>,
 } as const
 
@@ -3227,6 +3233,10 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   } as Record<string, string>,
   switchOff: 'Switch off',
   switchOffHint: 'Clears the model and the ceiling. Save to switch the assistant off.',
+  /** The *Writes* switch (admin design §18.11), shown while the assistant is on; off by default. */
+  writesGroup: 'Changes',
+  writes: 'Let the assistant propose changes',
+  writesNote: 'The assistant can then propose changes; each one is shown first and runs only when the person confirms it, as that person.',
   keyGroup: 'AI gateway key',
   keyGroupHint: 'Without a key the calls run as the admin service’s own key. A key of its own gives the assistant a budget and a rate limit in the AI gateway.',
   key: 'Key',
@@ -3251,6 +3261,8 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   /** The save bar's consequence (admin §5.12 rule 7). */
   switchesOn: 'The Assistant button appears in the top bar',
   switchesOff: 'The assistant switches off for everyone',
+  writesSwitchOn: 'The assistant can propose changes from the next question',
+  writesSwitchOff: 'The assistant stops proposing changes',
 } as const
 
 /**

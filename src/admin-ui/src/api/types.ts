@@ -1759,7 +1759,12 @@ export interface AuditSummary {
   classification: string | null
   configVersion: number | null
   reason: string | null
+  /** Where the change came from (admin design §18.14): `admin-assistant` for a change confirmed on the assistant's card, null for the pages. */
+  origin: string | null
 }
+
+/** `GET /api/audit`'s `origin` filter: the entries without an origin (`pages`) or the assistant's. */
+export type AuditOriginFilter = 'pages' | 'admin-assistant'
 
 /** `GET /api/audit/{id}`: the entry with its before/after snapshot as JSON text (without the list's object name). */
 export interface AuditDetail extends Omit<AuditSummary, 'entityName' | 'entityExists'> {
@@ -2122,15 +2127,25 @@ export interface AdminAssistantSettings {
   /** Empty: the calls run as kalla-admin's credential key. */
   gatewayKeyId?: string | null
   limits: AdminAssistantLimits
+  /** Whether the assistant may propose changes (admin design §18.11); off by default. */
+  writes: AdminAssistantWrites
   enabled: boolean
   version: string
 }
 
-/** `PUT /api/settings/admin-assistant`: an empty model or ceiling unsets it, which switches the assistant off. */
+/** `Settings.AdminAssistant.Writes` (admin design §18.11). */
+export type AdminAssistantWrites = 'off' | 'on'
+
+
+/**
+ * `PUT /api/settings/admin-assistant`: an empty model or ceiling unsets it, which switches the assistant off. `writes` is always
+ * sent: the route reads a missing one as `off`.
+ */
 export interface AdminAssistantSettingsRequest {
   model: string
   ceiling: AdminAssistantCeiling | ''
   gatewayKeyId: string | null
   limits: AdminAssistantLimits
+  writes: AdminAssistantWrites
   version: string
 }

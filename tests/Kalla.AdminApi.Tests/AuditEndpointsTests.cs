@@ -12,7 +12,8 @@ namespace Kalla.AdminApi.Tests;
 /// <summary>
 /// Granskningslogg (admin design §9.1, P1b item 9): platform admins see every entry, department admins their departments'
 /// entries; the filters and the keyset (newest first); the detail with the snapshot JSON as text; editors and viewers are
-/// refused; each listed entry names its object (current name, else the snapshot's, else none).
+/// refused; each listed entry names its object (current name, else the snapshot's, else none); each entry carries its origin
+/// and the list filters by it (admin design §18.14).
 /// </summary>
 [Collection(AdminDatabaseGroup3.Name)]
 public sealed class AuditEndpointsTests(AdminDatabaseFixture database, AdminHost host) : IClassFixture<AdminHost>
@@ -88,6 +89,40 @@ public sealed class AuditEndpointsTests(AdminDatabaseFixture database, AdminHost
         var second = await platform.GetFromJsonAsync<JsonElement>($"{basePath}&limit=3&after={next}", Ct);
         Ids(second).ShouldBe([seed.Older]);
         second.GetProperty("next").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Entries_carry_their_origin_and_the_origin_filter_keeps_the_department_scope()
+    {
+        var seed = await SeedAsync();
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            // The assistant's: one of the department admin's departments and one of another department.
+            await db.AuditLog.Where(a => a.Id == seed.Mine || a.Id == seed.Other)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.Origin, AuditOrigins.AdminAssistant), Ct);
+        }
+
+        var factory = host.Factory;
+        using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+        using var department = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        var basePath = $"/api/audit?action={seed.Action}";
+
+        var origins = (await platform.GetFromJsonAsync<JsonElement>(basePath, Ct)).GetProperty("items").EnumerateArray()
+            .Select(i => (i.GetProperty("id").GetInt64(), i.GetProperty("origin").GetString())).ToList();
+        origins.ShouldBe([(seed.Platform, null), (seed.Other, AuditOrigins.AdminAssistant), (seed.Mine, AuditOrigins.AdminAssistant), (seed.Older, null)]);
+        (await platform.GetFromJsonAsync<JsonElement>($"/api/audit/{seed.Mine}", Ct)).GetProperty("origin").GetString().ShouldBe(AuditOrigins.AdminAssistant);
+        (await platform.GetFromJsonAsync<JsonElement>($"/api/audit/{seed.Older}", Ct)).GetProperty("origin").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        Ids(await platform.GetFromJsonAsync<JsonElement>($"{basePath}&origin=admin-assistant", Ct)).ShouldBe([seed.Other, seed.Mine]);
+        Ids(await platform.GetFromJsonAsync<JsonElement>($"{basePath}&origin=pages", Ct)).ShouldBe([seed.Platform, seed.Older]);
+        // The filter narrows within the department scope, never past it.
+        Ids(await department.GetFromJsonAsync<JsonElement>($"{basePath}&origin=admin-assistant", Ct)).ShouldBe([seed.Mine]);
+        Ids(await department.GetFromJsonAsync<JsonElement>($"{basePath}&origin=pages", Ct)).ShouldBe([seed.Older]);
+
+        using var unknown = await platform.GetAsync($"{basePath}&origin=robot", Ct);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await unknown.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errorCodes").GetProperty("origin")[0].GetProperty("code").GetString()
+            .ShouldBe(AdminErrorCodes.InvalidValue.Code);
     }
 
     [Fact]
