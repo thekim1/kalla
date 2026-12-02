@@ -134,6 +134,10 @@ builder.Services.AddSingleton<AdminRetrieval>();
 builder.AddGatewayClient(Kalla.Answering.Chat.GatewayChatClient.HttpClientName);
 builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName);
 builder.Services.AddSingleton<Kalla.Answering.Chat.GatewayChatClient>();
+// Tools design §2.3, §3.3, admin design §4.9: the panel's agent runs reach server tools through this process's hub, and skill files.
+builder.Services.AddSingleton<Kalla.Infrastructure.Access.ISkillFileReader, Kalla.Infrastructure.Access.SkillFileReader>();
+builder.Services.AddSingleton(sp => new Kalla.Answering.Agent.AgentToolServices(sp.GetRequiredService<Kalla.Domain.Tools.IToolHub>(),
+    sp.GetRequiredService<Kalla.Tools.ToolDisableList>().DisabledToolIds, sp.GetRequiredService<Kalla.Infrastructure.Access.ISkillFileReader>()));
 builder.Services.AddSingleton<AdminTestPanel>();
 builder.Services.AddSingleton<AssistantTestRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AssistantTestRunner>());

@@ -303,6 +303,7 @@ public sealed class AgentRunTools : IAgentToolSet
             var text = outcome.ModelText;
             return new AgentToolRun(() => text, outcome.Outcome)
             {
+                ToolServerId = config.ToolCatalog.Tools.TryGetValue(binding.ToolId!.Value, out var tool) ? tool.ServerId : null,
                 ToolId = binding.ToolId,
                 DefinitionId = binding.DefinitionId,
                 SkillVersionId = binding.SkillVersionId,

@@ -86,6 +86,9 @@ public sealed class ChatAnswer : IDisposable
     /// <summary>The turn's plan; its outcome is <see cref="ChatOutcome.Unavailable"/> once an answer stayed empty after its retry.</summary>
     public ChatPlan Plan { get; private set; }
 
+    /// <summary>What the output filter changed, by kind (the test panel's <c>filtered</c>, admin design §4.9).</summary>
+    public IReadOnlyDictionary<string, int> Filtered => _transducer?.Filtered ?? new Dictionary<string, int>();
+
     /// <summary>The documents the answer cited, in citation order (complete once <see cref="ReadAsync"/> has ended).</summary>
     public IReadOnlyList<PromptSource> Cited => _transducer?.Cited ?? [];
 

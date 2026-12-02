@@ -88,7 +88,8 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
     /// <paramref name="usage"/> as they answer, so a turn that fails afterwards keeps it (§12.1); the plan carries it on, and
     /// <paramref name="timings"/> (from the turn's <c>ReceivedAt</c>; null: from now) with the condense and retrieval times (§9.10).
     /// </summary>
-    public async Task<ChatPlan> PlanAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null)
+    public async Task<ChatPlan> PlanAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null,
+        Guid? conversationId = null)
     {
         ArgumentNullException.ThrowIfNull(usage);
         ArgumentNullException.ThrowIfNull(who);
@@ -189,6 +190,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
                 Usage = usage,
                 Timings = timings,
                 Agent = fixedText is null ? agent : null,
+                ConversationId = conversationId,
             };
         }
 
@@ -575,9 +577,10 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
     /// The turn as one JSON answer: the events of <see cref="ChatAnswer.ReadAsync"/> folded into the content and its annotations;
     /// every call's usage in <paramref name="usage"/>, its step times in <paramref name="timings"/> (§9.10; null: from now).
     /// </summary>
-    public async Task<ChatCompletion> CompleteAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null)
+    public async Task<ChatCompletion> CompleteAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null,
+        Guid? conversationId = null)
     {
-        var plan = await PlanAsync(who, chat, usage, ct, timings);
+        var plan = await PlanAsync(who, chat, usage, ct, timings, conversationId);
         using var answer = await OpenAnswerAsync(plan, stream: false, ct);
         var content = new System.Text.StringBuilder();
         var annotations = new List<UrlCitation>();

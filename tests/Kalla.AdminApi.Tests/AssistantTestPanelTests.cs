@@ -318,4 +318,68 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
             (await refused.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").TryGetProperty("generalKnowledge", out _).ShouldBeTrue(invalid);
         }
     }
+
+    [Fact]
+    public async Task A_version_that_uses_tools_is_answered_by_the_agent_loop_and_its_calls_are_shown()
+    {
+        // B-94 (admin design §4.9; tools design §6): a draft with a tool linked directly runs the agent loop in the panel; the
+        // response says so, names the skill inclusion, and lists each call with its outcome, arguments and the start of its result.
+        var code = "G" + Random.Shared.Next(100_000, 999_999);
+        await using var writer = new ContentFixtureWriter(database.Connection(RagDatabase.Worker), database.Connection(RagDatabase.Admin));
+        var profile = await writer.AddEmbeddingProfileAsync(8, Ct);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var department = new Department { Id = Guid.CreateVersion7(), Name = "Agent " + code, CostCenterCode = code, SyncedAt = DateTimeOffset.UtcNow };
+        var collection = new Collection
+        {
+            Slug = "agent-" + code.ToLowerInvariant(), Name = "Bygglov " + code, DepartmentId = department.Id, Classification = Classification.Internal,
+            EmbeddingProfileId = profile, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var assistant = new Assistant
+        {
+            Slug = "agent-" + code.ToLowerInvariant(), Name = "Bygglovsguiden " + code, DepartmentId = department.Id, Classification = Classification.Internal,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var pipeline = new Pipeline { Name = "agent-" + code, TemplateId = "url-list", UpdatedAt = DateTimeOffset.UtcNow };
+        var source = new Source
+        {
+            CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Sidor", Classification = Classification.Internal, PipelineId = pipeline.Id,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        // The loop needs the model's price (tools design §6.5: an unknown price goes straight to the final step).
+        var model = "fors/agent-" + code.ToLowerInvariant();
+        db.AddRange(department, collection, assistant, pipeline, source,
+            new GatewayModel { Name = model, Residencies = ["OnPrem", "Eu"], InputPerMillionUsd = 0.10m, OutputPerMillionUsd = 0.10m, SupportsTools = true });
+        await db.SaveChangesAsync(Ct);
+        var word = "ag" + code.ToLowerInvariant() + "altan";
+        await writer.AddDocumentAsync(new FixtureDocumentSpec
+        {
+            CollectionId = collection.Id, EmbeddingProfileId = profile, SourceId = source.Id, Classification = Classification.Internal, Title = "Altaner",
+            Url = $"https://www.umea.se/{code}/altan",
+        }, [new FixtureChunk($"En {word} kräver ibland bygglov.") { HeadingPath = "Bygga › Altan" }], Ct);
+        var draft = new AssistantVersion
+        {
+            AssistantId = assistant.Id, Number = 1, GatewayModel = model, SystemPrompt = "Svara kort.", CollectionLinks = [CollectionLink.Whole(collection.Id)],
+            Tools = [new ToolLink(Guid.CreateVersion7())], CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Add(draft);
+        await db.SaveChangesAsync(Ct);
+        await db.Assistants.Where(a => a.Id == assistant.Id).ExecuteUpdateAsync(u => u.SetProperty(a => a.DraftVersionId, draft.Id), Ct);
+
+        await using var gateway = AdminGateway.Create();
+        await using var factory = Admin(gateway);
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
+        _chatCalls.Clear();
+        using var response = await editor.PostAsJsonAsync($"/api/assistants/{assistant.Id}/test", new { question = $"Vilket datum är det, och behövs bygglov för en {word}? fake-tools:steps-1" }, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        result.GetProperty("usesTools").GetBoolean().ShouldBeTrue();
+        result.GetProperty("skillInclusion").GetString().ShouldBe("static");
+        var call = result.GetProperty("toolCalls").EnumerateArray().ShouldHaveSingleItem();
+        (call.GetProperty("tool").GetString(), call.GetProperty("state").GetString(), call.GetProperty("arguments").GetString())
+            .ShouldBe((Kalla.Domain.Tools.BuiltInToolNames.CurrentDate, "ok", "{}"));
+        call.GetProperty("resultExcerpt").GetString()!.ShouldContain("Europe/Stockholm");
+        result.GetProperty("answer").GetProperty("delivered").GetString().ShouldBe(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(1));
+        _chatCalls.Select(c => c.Header("x-fors-step")).Where(s => s is not null && s.StartsWith("agent-", StringComparison.Ordinal)).ShouldBe(["agent-1", "agent-2"]);
+    }
 }

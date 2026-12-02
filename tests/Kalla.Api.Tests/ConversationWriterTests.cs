@@ -143,6 +143,51 @@ public sealed class ConversationWriterTests(KnowledgeFixture db) : IClassFixture
 
     private static UsageRecord Charged(string step, decimal cost) => new(step, "fors/chat-eu", 100, 0, 10, cost, 0m, Estimated: false);
 
+    [Fact]
+    public async Task An_agent_turn_writes_one_metadata_row_per_call_and_counts_calls_errors_and_limit_hits()
+    {
+        // B-94 (tools design §6.11, data-model §2.3): history mode none keeps the call's metadata and its arguments' HMAC, never the
+        // arguments or the result; the day's totals add the calls, those not ok, and the run whose limit sent it to its final step.
+        await using var api = NpgsqlDataSource.Create(db.Connection(RagDatabase.Api));
+        using var meters = new Meters();
+        var writer = new ConversationWriter(api, meters, NullLogger<ConversationWriter>.Instance);
+        var (client, assistant, server, tool, definition, skill) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
+            Guid.CreateVersion7(), Guid.CreateVersion7());
+        var hmac = new byte[32];
+        hmac[0] = 7;
+        var first = Turn(Guid.CreateVersion7(), null, assistant, client, "user-T") with
+        {
+            ToolCalls =
+            [
+                new TurnToolCall(0, null, "builtin:current_date", null, null, null, hmac, 2, null, null, "ok"),
+                new TurnToolCall(1, server, "kommun_calculate_fee", tool, definition, skill, hmac, 40, 120, 35, "ok"),
+                new TurnToolCall(2, null, "no_such_tool", null, null, null, hmac, 2, null, null, "denied"),
+            ],
+            AgentLimitHit = true,
+        };
+        var second = Turn(Guid.CreateVersion7(), null, assistant, client, "user-T") with
+        {
+            ToolCalls = [new TurnToolCall(0, server, "kommun_calculate_fee", tool, definition, null, hmac, 40, null, 30_000, "timeout")],
+        };
+
+        await writer.WriteAsync([first, second], Ct);
+
+        (await CountAsync(api, $"""SELECT count(*) FROM chat."ToolCalls" WHERE "MessageId" = '{first.MessageId}'""")).ShouldBe(3);
+        (await CountAsync(api, $"""
+            SELECT count(*) FROM chat."ToolCalls" WHERE "MessageId" = '{first.MessageId}' AND "CallIndex" = 1 AND "ToolServerId" = '{server}'
+                AND "ToolName" = 'kommun_calculate_fee' AND "ToolId" = '{tool}' AND "DefinitionId" = '{definition}' AND "SkillVersionId" = '{skill}'
+                AND "ArgumentsBytes" = 40 AND "ResultBytes" = 120 AND "DurationMs" = 35 AND "Outcome" = 'ok' AND "Classification" = 'public'
+                AND "ArgumentsHmac" = '\x07{new string('0', 62)}'::bytea
+            """)).ShouldBe(1);
+        (await CountAsync(api, $"""
+            SELECT count(*) FROM chat."ToolCalls" WHERE "MessageId" IN ('{first.MessageId}', '{second.MessageId}')
+                AND ("ArgumentsCiphertext" IS NOT NULL OR "ResultCiphertext" IS NOT NULL OR "DataKeyId" IS NOT NULL)
+            """)).ShouldBe(0);
+        (await CountAsync(api, $"""
+            SELECT count(*) FROM chat."AssistantDailyTotals" WHERE "AssistantId" = '{assistant}' AND "ToolCalls" = 4 AND "ToolErrors" = 2 AND "AgentLimitHits" = 1
+            """)).ShouldBe(1);
+    }
+
     private static UsageRecord Estimated(string step, decimal cost) => new(step, "fake-no-cost", 100, 0, 10, 0m, cost, Estimated: true);
 
     [Fact]
