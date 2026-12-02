@@ -750,6 +750,9 @@ Descriptions are tag-neutralised.
 | `read_skill_file` | `name`, `path` enums | §3.8 | when an active skill has files |
 | `current_date` | `add_working_days` (integer −60..250, optional) | `{"date":"2026-11-12","weekday":"torsdag","iso_week":46,"time":"09:14","time_zone":"Europe/Stockholm","is_working_day":true,"result_date":"2026-11-26"}` | `SwedishCalendar`: weekends, Swedish public holidays, midsommarafton, julafton, nyårsafton as non-working days (in-house, table-tested 2020–2040) |
 
+A `search_knowledge` call keeps the request's topics (Decisions "Topics per request": a request narrows and never
+widens): the topics the client sent with the turn apply to every search of the run, the prefetch and the model's own.
+
 All four count as tool calls when the model calls them (answered 1), are stored in `chat."ToolCalls"` with
 `ToolName = builtin:<name>` and no `ToolServerId`, and never reach a tool server.
 
