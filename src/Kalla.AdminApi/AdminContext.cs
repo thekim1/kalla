@@ -317,6 +317,18 @@ public sealed class AdminValidationFilter : IEndpointFilter
             : await next(context);
     }
 
+    /// <summary>
+    /// The field errors of <paramref name="request"/> as this filter finds them, by field: for a body a route's method builds
+    /// itself (the admin assistant's write tools, admin design §18.12), so it is checked as the route's own body is.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string[]> Errors(AdminRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Validate(request, "", errors);
+        return errors;
+    }
+
     private static void Validate(AdminRequest argument, string prefix, Dictionary<string, string[]> errors)
     {
         var results = new List<ValidationResult>();

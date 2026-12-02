@@ -39,8 +39,8 @@ public sealed record AdminAssistantDone(
 /// <summary>
 /// <c>confirmation_required</c> (admin design §18.11): a proposal card. <see cref="Title"/>, the changes' labels and
 /// <see cref="Warnings"/> are fixed English texts the server chooses per tool and field (<see cref="AdminAssistantToolTexts"/>);
-/// <see cref="Target"/>'s name and the changes' before and after are stored values, shown as text. Model output never appears on
-/// it. <see cref="Target"/>'s route counts as a route the conversation was given, for the panel's link guard (§18.9).
+/// <see cref="Target"/>'s name and the changes' before and after are stored values, shown as text (a state's or phase's code in the
+/// UI's words, <see cref="AdminAssistantToolTexts.Value"/>). Model output never appears on it. <see cref="Target"/>'s route counts as a route the conversation was given, for the panel's link guard (§18.9).
 /// </summary>
 public sealed record AdminAssistantConfirmation(
     Guid ActionId, string Tool, string Title, AdminAssistantCardTarget Target, IReadOnlyList<AdminAssistantCardChange> Changes, IReadOnlyList<string> Warnings,
@@ -51,7 +51,8 @@ public sealed record AdminAssistantConfirmation(
     {
         ArgumentNullException.ThrowIfNull(preview);
         return new(actionId, tool, AdminAssistantToolTexts.Title(tool), new AdminAssistantCardTarget(preview.Target.Name, preview.Target.Route),
-            [.. preview.Changes.Select(c => new AdminAssistantCardChange(AdminAssistantToolTexts.Label(tool, c.Field), c.Before, c.After))],
+            [.. preview.Changes.Select(c => new AdminAssistantCardChange(AdminAssistantToolTexts.Label(tool, c.Field),
+                AdminAssistantToolTexts.Value(c.Field, c.Before), AdminAssistantToolTexts.Value(c.Field, c.After)))],
             [.. preview.Warnings.Select(AdminAssistantToolTexts.Warning).Distinct(StringComparer.Ordinal)], expiresAt);
     }
 }

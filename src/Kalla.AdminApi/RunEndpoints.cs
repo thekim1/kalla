@@ -68,23 +68,7 @@ public static class RunEndpoints
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListRunItems").WithSummary("A run's items (keyset; outcome, reason, q)");
 
-        runs.MapPost("/{id:guid}/cancel", async (Guid id, AdminContext admin, CancellationToken ct) =>
-                await admin.WriteAsync(async attempt =>
-                {
-                    var run = await ScopedRunAsync(admin, id, attempt);
-                    if (run.State is not (RunStates.Running or RunStates.AwaitingDeletionConfirmation))
-                    {
-                        throw AdminFaults.Of(AdminErrorCodes.RunNotActive, new Dictionary<string, string> { ["state"] = run.State });
-                    }
-
-                    var source = await admin.Db.Sources.AsNoTracking().SingleAsync(s => s.Id == run.SourceId, attempt);
-                    var department = await SourceEndpoints.DepartmentOfAsync(admin, source, attempt);
-                    var job = CommandJobs.CancelRunJob(run.Id, department, run.Classification);
-                    return new AdminChange<CancelStarted>(new CancelStarted(job.Id, run.Id), "cancel", AuditEntityTypes.Run, run.Id, null, new { jobId = job.Id })
-                    {
-                        DepartmentId = department, Classification = run.Classification, Jobs = [job],
-                    };
-                }, ct))
+        runs.MapPost("/{id:guid}/cancel", (Guid id, AdminContext admin, CancellationToken ct) => CancelAsync(admin, id, ct))
             .RequireAuthorization(AdminPolicies.Edit).WithName("CancelRun").WithSummary("Cancel a running run (command cancel-run)");
 
         runs.MapGet("/{id:guid}/deletions", async (Guid id, string? format, Guid? after, int? limit, AdminContext admin, CancellationToken ct) =>
@@ -174,6 +158,47 @@ public static class RunEndpoints
             Run = await RunLive.WithProgressAsync(admin, dto.Run, run.Classification, run.SourceId, ct),
             CanContinue = await RunContinuation.CanContinueAsync(admin, run, ct),
         };
+    }
+
+    /// <summary>
+    /// Cancel a run (command <c>cancel-run</c>, dedup <c>cancel:{runId}</c>): the write of <c>POST /api/runs/{id}/cancel</c> and
+    /// the change of the admin assistant's <c>cancel_run</c> (admin design §18.12). A run has no version of its own (the worker
+    /// writes its counters as it goes), so the tool's <paramref name="expectedState"/> is the state its preview saw: a run that
+    /// has moved to another active state since is <c>concurrent_change</c> for the tool (null: not checked); an ended one is the
+    /// route's <c>run_not_active</c> for both.
+    /// </summary>
+    internal static Task<CancelStarted> CancelAsync(AdminContext admin, Guid id, CancellationToken ct, string? expectedState = null) =>
+        admin.WriteAsync(async attempt =>
+        {
+            var run = await CheckCancelAsync(admin, id, attempt);
+            if (expectedState is not null && !string.Equals(expectedState, run.State, StringComparison.Ordinal))
+            {
+                throw AdminFaults.Of(AdminErrorCodes.ConcurrentChange);
+            }
+
+            var source = await admin.Db.Sources.AsNoTracking().SingleAsync(s => s.Id == run.SourceId, attempt);
+            var department = await SourceEndpoints.DepartmentOfAsync(admin, source, attempt);
+            var job = CommandJobs.CancelRunJob(run.Id, department, run.Classification);
+            return new AdminChange<CancelStarted>(new CancelStarted(job.Id, run.Id), "cancel", AuditEntityTypes.Run, run.Id, null, new { jobId = job.Id })
+            {
+                DepartmentId = department, Classification = run.Classification, Jobs = [job],
+            };
+        }, ct);
+
+    /// <summary>
+    /// The checks of a cancel before it writes, which save nothing: the caller's run <paramref name="id"/> (404 outside the
+    /// caller's departments), still running or waiting for its deletion decision (else <c>run_not_active</c>). The preview half
+    /// of <see cref="CancelAsync"/>, which runs them again in its transaction.
+    /// </summary>
+    internal static async Task<Run> CheckCancelAsync(AdminContext admin, Guid id, CancellationToken ct)
+    {
+        var run = await ScopedRunAsync(admin, id, ct);
+        if (run.State is not (RunStates.Running or RunStates.AwaitingDeletionConfirmation))
+        {
+            throw AdminFaults.Of(AdminErrorCodes.RunNotActive, new Dictionary<string, string> { ["state"] = run.State });
+        }
+
+        return run;
     }
 
     /// <summary>
