@@ -216,7 +216,7 @@ the Entra registrations) is stream a's A-56.
 - **Read:** tools §2.1–§2.3, §4.1–§4.4, §4.6, §11.2; identity §11.1, §11.2, §12.2; repo-and-deployment §1, §3;
   to-verify #87, #186.
 
-### [ ] B-90 The tool hub, part 2: execution, results, limits, audit (tools §4.7–§4.11, §9)
+### [x] B-90 The tool hub, part 2: execution, results, limits, audit (tools §4.7–§4.11, §9) (#1223)
 - **Do:** the pool's verify age, which B-89 was built without (§4.3: a client in use re-lists and compares before its
   next call once its last verification is older than `Tools:VerifyInterval`, 5 min); `InProcessToolHub.CallAsync`
   through §4.7's steps: the policy re-check (`denied` + 5002), arguments ≤ 8 KiB
