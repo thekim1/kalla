@@ -954,6 +954,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<bool>("LargeTable")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Metadata")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("Ordinal")
                         .HasColumnType("integer");
 
@@ -1219,7 +1222,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("DepartmentId")
+                    b.Property<Guid?>("DepartmentId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("EmbeddingProfileId")
@@ -1227,6 +1230,13 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("GatewayKeyId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("standard");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1274,6 +1284,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmbeddingProfileId");
 
+                    b.HasIndex("Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Collections_Handbook")
+                        .HasFilter("\"Kind\" = 'handbook'");
+
                     b.HasIndex("Slug")
                         .IsUnique()
                         .HasFilter("\"DeletedAt\" IS NULL");
@@ -1281,6 +1296,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.ToTable("Collections", "config", t =>
                         {
                             t.HasCheckConstraint("CK_Collections_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
+
+                            t.HasCheckConstraint("CK_Collections_Department", "(\"Kind\" = 'handbook' AND \"DepartmentId\" IS NULL) OR (\"Kind\" <> 'handbook' AND \"DepartmentId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Collections_Kind", "\"Kind\" IN ('standard', 'handbook')");
 
                             t.HasCheckConstraint("CK_Collections_SharedWith", "\"SharedWith\" IN ('department', 'selected', 'municipality')");
                         });
@@ -1350,7 +1369,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(18,8)")
                         .HasDefaultValue(0m);
 
-                    b.Property<Guid>("DepartmentId")
+                    b.Property<Guid?>("DepartmentId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("EstimatedCalls")
@@ -2951,7 +2970,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<Guid>("DepartmentId")
+                    b.Property<Guid?>("DepartmentId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("EnqueuedAt")

@@ -20,7 +20,7 @@ public static class CommandJobs
     public const string DeleteSource = "delete-source";
 
     /// <summary>Cancels a run's queued and running jobs; dedup <c>cancel:{runId}</c>. The endpoint comes with <c>Runs</c> (P1).</summary>
-    public static JobRequest CancelRunJob(Guid runId, Guid departmentId, string classification) =>
+    public static JobRequest CancelRunJob(Guid runId, Guid? departmentId, string classification) =>
         new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = CancelRun, runId }))
         {
             DedupKey = $"cancel:{runId}",
@@ -28,14 +28,14 @@ public static class CommandJobs
         };
 
     /// <summary>Releases a PII-flagged document (<c>command.clear-pii-flag</c>); dedup <c>pii-clear:{documentId}</c>.</summary>
-    public static JobRequest ClearPiiFlagJob(Guid documentId, string decidedBy, Guid departmentId, string classification) =>
+    public static JobRequest ClearPiiFlagJob(Guid documentId, string decidedBy, Guid? departmentId, string classification) =>
         new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy }))
         {
             DedupKey = $"pii-clear:{documentId}",
         };
 
     /// <summary>Processes a document again (<c>command.reprocess-document</c>); dedup <c>reprocess:{documentId}</c>.</summary>
-    public static JobRequest ReprocessDocumentJob(Guid documentId, string? fromStage, Guid departmentId, string classification) =>
+    public static JobRequest ReprocessDocumentJob(Guid documentId, string? fromStage, Guid? departmentId, string classification) =>
         new(JobClasses.Command, departmentId, classification, fromStage is null
             ? JsonSerializer.Serialize(new { kind = ReprocessDocument, documentId })
             : JsonSerializer.Serialize(new { kind = ReprocessDocument, documentId, fromStage }))
@@ -44,14 +44,14 @@ public static class CommandJobs
         };
 
     /// <summary>Clears a source's deletion holds (<c>command.release-hold</c>, connectors §13.3); dedup <c>release-hold:{sourceId}</c>.</summary>
-    public static JobRequest ReleaseHoldJob(Guid sourceId, Guid departmentId, string classification) =>
+    public static JobRequest ReleaseHoldJob(Guid sourceId, Guid? departmentId, string classification) =>
         new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = ReleaseHold, sourceId }))
         {
             DedupKey = $"release-hold:{sourceId}",
         };
 
     /// <summary>Confirms or rejects a run's deletion proposal (<c>command.confirm-deletion</c> / <c>reject-deletion</c>, connectors §13.3).</summary>
-    public static JobRequest DeletionDecisionJob(bool confirm, Guid runId, string decidedBy, Guid departmentId, string classification) =>
+    public static JobRequest DeletionDecisionJob(bool confirm, Guid runId, string decidedBy, Guid? departmentId, string classification) =>
         new(JobClasses.Command, departmentId, classification,
             JsonSerializer.Serialize(new { kind = confirm ? ConfirmDeletion : RejectDeletion, runId, decidedBy }))
         {
@@ -63,7 +63,7 @@ public static class CommandJobs
     /// A deleted source's content leaves the index (<c>command.delete-source</c>; Decisions "Deleting knowledge bases, sources
     /// and assistants"): its runs cancelled, its documents soft-deleted, its uploads tombstoned; dedup <c>delete-source:{sourceId}</c>.
     /// </summary>
-    public static JobRequest DeleteSourceJob(Guid sourceId, Guid departmentId, string classification) =>
+    public static JobRequest DeleteSourceJob(Guid sourceId, Guid? departmentId, string classification) =>
         new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = DeleteSource, sourceId }))
         {
             DedupKey = $"delete-source:{sourceId}",

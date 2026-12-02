@@ -655,6 +655,10 @@ The error code `admin_assistant_writes_off` comes with HTTP status 409. The admi
 
 The error code `action_gone` comes with HTTP status 404. The admin UI shows “This proposal can no longer be applied. Ask the assistant again.” The admin API's own text is “This proposal can no longer be applied. Ask the assistant again.”
 
+## collection_built_in
+
+The error code `collection_built_in` comes with HTTP status 409. The admin UI shows “The handbook’s knowledge base is built in and read-only. Each release brings its content.” The admin API's own text is “The handbook's knowledge base is built in and read-only. Each release brings its content.”
+
 ## limit_above_default
 
 The error code `limit_above_default` comes with HTTP status 403. The admin UI shows “Only a platform admin can raise {field} above the default.” The admin API's own text is “Only a platform admin can raise {field} above the default.”

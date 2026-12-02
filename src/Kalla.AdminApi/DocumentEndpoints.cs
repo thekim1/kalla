@@ -28,7 +28,7 @@ public static class DocumentEndpoints
                 AdminContext admin, CancellationToken ct) =>
             {
                 var take = Keyset.Take(limit);
-                var sources = SourceEndpoints.Scoped(admin);
+                var sources = SourceEndpoints.Readable(admin);
                 if (collectionId is { } collection)
                 {
                     sources = sources.Where(s => s.CollectionId == collection);
@@ -82,7 +82,7 @@ public static class DocumentEndpoints
 
         documents.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                var document = await ScopedAsync(admin, id, ct);
+                var document = await ReadableAsync(admin, id, ct);
                 var sets = await admin.Db.ChunkSets.AsNoTracking().Where(cs => cs.DocumentId == id).OrderByDescending(cs => cs.CreatedAt).ToListAsync(ct);
                 var since = admin.Now - RunItemWindow;
                 var items = await admin.Db.RunItems.AsNoTracking().Where(i => i.DocumentId == id && i.CreatedAt >= since)
@@ -103,7 +103,7 @@ public static class DocumentEndpoints
 
         documents.MapGet("/{id:guid}/chunks", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                var document = await ScopedAsync(admin, id, ct);
+                var document = await ReadableAsync(admin, id, ct);
                 if (document.LiveChunkSetId is not { } set)
                 {
                     return new DocumentChunks(id, null, [], false);
@@ -158,7 +158,7 @@ public static class DocumentEndpoints
 
         api.MapGet("/sources/{id:guid}/held", async (Guid id, Guid? after, int? limit, AdminContext admin, CancellationToken ct) =>
             {
-                _ = await SourceEndpoints.Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                _ = await SourceEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 var take = Keyset.Take(limit);
                 var query = admin.Db.Documents.AsNoTracking().Where(d => d.SourceId == id && d.DeletedAt == null && d.HeldAt != null);
                 if (after is { } last)
@@ -193,14 +193,20 @@ public static class DocumentEndpoints
         return api;
     }
 
-    private static async Task<Document> ScopedAsync(AdminContext admin, Guid id, CancellationToken ct)
+    /// <summary>A live document of a source in the caller's scope of change (never the handbook's), or 404.</summary>
+    private static Task<Document> ScopedAsync(AdminContext admin, Guid id, CancellationToken ct) => DocumentOfAsync(SourceEndpoints.Scoped(admin), admin, id, ct);
+
+    /// <summary>A live document the caller may read (for a platform admin also the handbook's), or 404.</summary>
+    private static Task<Document> ReadableAsync(AdminContext admin, Guid id, CancellationToken ct) => DocumentOfAsync(SourceEndpoints.Readable(admin), admin, id, ct);
+
+    private static async Task<Document> DocumentOfAsync(IQueryable<Source> scope, AdminContext admin, Guid id, CancellationToken ct)
     {
-        var sources = SourceEndpoints.Scoped(admin).Select(s => s.Id);
+        var sources = scope.Select(s => s.Id);
         return await admin.Db.Documents.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id && d.DeletedAt == null && sources.Contains(d.SourceId), ct)
             ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
     }
 
-    internal static async Task<(Guid Department, Source Source)> DepartmentAsync(AdminContext admin, Guid sourceId, CancellationToken ct)
+    internal static async Task<(Guid? Department, Source Source)> DepartmentAsync(AdminContext admin, Guid sourceId, CancellationToken ct)
     {
         var source = await admin.Db.Sources.AsNoTracking().SingleAsync(s => s.Id == sourceId, ct);
         return (await SourceEndpoints.DepartmentOfAsync(admin, source, ct), source);

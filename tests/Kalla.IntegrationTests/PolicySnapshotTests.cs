@@ -242,9 +242,10 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
         var profile = new EmbeddingProfile { Name = "p-" + Guid.NewGuid().ToString("N"), GatewayModel = "bge-m3", Dimensions = 3, MaxInputTokens = 10, MaxResidency = Residency.Eu, UpdatedAt = now };
         db.AddRange(client, profile);
         await db.SaveChangesAsync(Ct);
+        var department = Guid.NewGuid();
         Collection NewCollection(DateTimeOffset? published) => new()
         {
-            Slug = "c-" + Guid.NewGuid().ToString("N"), Name = "C", DepartmentId = Guid.NewGuid(), Classification = Classification.Public,
+            Slug = "c-" + Guid.NewGuid().ToString("N"), Name = "C", DepartmentId = department, Classification = Classification.Public,
             EmbeddingProfileId = profile.Id, PublishedAt = published, UpdatedAt = now,
         };
         var collection = NewCollection(now);
@@ -257,7 +258,7 @@ public sealed class PolicySnapshotTests(RagDatabaseFixture database)
             CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "S", Classification = Classification.Public, PipelineId = pipeline.Id, UpdatedAt = now,
             Settings = """{"urls": ["https://www.umea.se/a"], "demote": [{"pattern": "www.umea.se/arkiv/**", "factor": 0.5}]}""",
         };
-        var assistant = new Assistant { Slug = "a-" + Guid.NewGuid().ToString("N"), Name = "A", DepartmentId = collection.DepartmentId, Classification = Classification.Internal, UpdatedAt = now };
+        var assistant = new Assistant { Slug = "a-" + Guid.NewGuid().ToString("N"), Name = "A", DepartmentId = department, Classification = Classification.Internal, UpdatedAt = now };
         db.AddRange(source, assistant);
         await db.SaveChangesAsync(Ct);
 

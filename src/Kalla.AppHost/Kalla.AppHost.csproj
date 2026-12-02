@@ -18,6 +18,13 @@
     <!-- Health endpoint paths, shared with the services without referencing ServiceDefaults (the type is internal on both sides). -->
     <Compile Include="..\Kalla.ServiceDefaults\HealthEndpoints.cs" Link="HealthEndpoints.cs" />
   </ItemGroup>
+  <!-- The handbook's bundle for a development stack (admin design §19.1; docs/local-development.md): a Debug build writes it to
+       obj/handbook with the generator, as the release does for the image, and the AppHost gives adminapi its path (Handbook__Path).
+       Without python3 nothing is written and the stack runs without a handbook. -->
+  <Target Name="WriteDevelopmentHandbook" BeforeTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <Exec Command="python3 -I &quot;$(MSBuildThisFileDirectory)../../scripts/handbook/generate.py&quot; --bundle &quot;$(MSBuildThisFileDirectory)obj/handbook&quot; --version 0.0.0-local"
+          IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low" />
+  </Target>
   <ItemGroup>
     <ProjectReference Include="..\Kalla.AdminApi\Kalla.AdminApi.csproj" />
     <ProjectReference Include="..\Kalla.Api\Kalla.Api.csproj" />

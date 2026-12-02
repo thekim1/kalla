@@ -60,8 +60,8 @@ public sealed class RunningJobs
 
     public void Remove(Guid jobId) => _jobs.TryRemove(jobId, out _);
 
-    /// <summary>Running jobs of <paramref name="jobClass"/> for <paramref name="departmentId"/>.</summary>
-    public int CountFor(string jobClass, Guid departmentId) =>
+    /// <summary>Running jobs of <paramref name="jobClass"/> for <paramref name="departmentId"/> (null: the platform-owned objects' bucket).</summary>
+    public int CountFor(string jobClass, Guid? departmentId) =>
         _jobs.Values.Count(r => r.Job.DepartmentId == departmentId && string.Equals(r.Job.Class, jobClass, StringComparison.Ordinal));
 
     public IReadOnlyList<JobLease> Leases() => [.. _jobs.Values.Select(r => new JobLease(r.Job.Id, r.Lease))];

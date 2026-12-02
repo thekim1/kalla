@@ -94,9 +94,9 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
             List<Guid> departments = [.. Departments];
             if (departments.Count > 0)
             {
-                var collections = db.Collections.Where(c => departments.Contains(c.DepartmentId));
+                var collections = db.Collections.Where(c => (c.DepartmentId != null && departments.Contains(c.DepartmentId.Value)));
                 var sources = db.Sources.Where(s => collections.Select(c => c.Id).Contains(s.CollectionId));
-                await db.Jobs.Where(j => departments.Contains(j.DepartmentId)).ExecuteDeleteAsync();
+                await db.Jobs.Where(j => (j.DepartmentId != null && departments.Contains(j.DepartmentId.Value))).ExecuteDeleteAsync();
                 await db.Runs.Where(r => sources.Select(s => s.Id).Contains(r.SourceId)).ExecuteDeleteAsync();
                 var pipelines = await sources.Select(s => s.PipelineId).Distinct().ToListAsync();
                 await sources.ExecuteDeleteAsync();
@@ -640,7 +640,7 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
             job.RunId);
     }
 
-    private sealed record JobRow(string Class, short Priority, Guid DepartmentId, Guid? TeamId, string Classification, string? DedupKey, string Payload, string State, Guid? RunId);
+    private sealed record JobRow(string Class, short Priority, Guid? DepartmentId, Guid? TeamId, string Classification, string? DedupKey, string Payload, string State, Guid? RunId);
 
     private async Task<string> SourceVersionAsync(HttpClient client, Guid id) =>
         (await client.GetFromJsonAsync<JsonElement>($"/api/sources/{id}", Ct)).GetProperty("version").GetString()!;

@@ -134,7 +134,7 @@ internal sealed class PostgresChunkSetStore(JobDatabase database) : IChunkSetSto
         await using var command = new NpgsqlCommand("""
             SELECT "Id", "ChunkSetId", "DocumentId", "CollectionId", "Classification", "Ordinal", "HeadingPath", "Page", "PageEnd", "Text", "SearchText",
                    "OverlapChars", "TextHash", "TokenCount", "Tags", "DocumentType", "SourceModifiedAt", "EmbeddingProfileId", "Embedding"::real[],
-                   "Kind", "DeletedAt", "ContentKind", "LargeTable"
+                   "Kind", "DeletedAt", "ContentKind", "LargeTable", "Metadata"::text
             FROM content."Chunks" WHERE "ChunkSetId" = $1 ORDER BY "Ordinal"
             """, connection)
         {
@@ -163,6 +163,7 @@ internal sealed class PostgresChunkSetStore(JobDatabase database) : IChunkSetSto
                 IsTable = reader.GetString(21) == Domain.Entities.ChunkContentKinds.Table,
                 ContentKind = reader.GetString(21),
                 LargeTable = reader.GetBoolean(22),
+                Metadata = ChunkMetadata.Parse(Db.String(reader, 23)),
             };
             chunks.Add(new ChunkRecord(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetGuid(3), reader.GetString(4), draft.Ordinal, draft,
                 Db.Nullable<Guid>(reader, 17) ?? Guid.Empty, reader.IsDBNull(18) ? [] : reader.GetFieldValue<float[]>(18))

@@ -4,8 +4,13 @@ using Kalla.Worker.Processing.Parse;
 
 namespace Kalla.Worker.Processing.Chunking;
 
-/// <summary>A section of the split (processing design §5.1); <see cref="Blocks"/> may be empty (a heading that only contributes to paths).</summary>
-internal sealed record Section(int Ordinal, int Level, IReadOnlyList<string> HeadingPath, string? Heading, IReadOnlyList<DocBlock> Blocks, int? PageStart, int? PageEnd);
+/// <summary>
+/// A section of the split (processing design §5.1); <see cref="Blocks"/> may be empty (a heading that only contributes to paths).
+/// <see cref="Anchor"/> is its heading's anchor as Help and the handbook's checks make it (<see cref="SectionSplitter.Slug"/>, <c>-1</c>,
+/// <c>-2</c> for a repeated one); null for the section before the first heading below the title.
+/// </summary>
+internal sealed record Section(int Ordinal, int Level, IReadOnlyList<string> HeadingPath, string? Heading, IReadOnlyList<DocBlock> Blocks, int? PageStart, int? PageEnd,
+    string? Anchor = null);
 
 /// <summary>
 /// <c>Split by headings</c> (processing design §5, part of <c>chunk</c>): the title is level 0 and the first element of
@@ -28,6 +33,8 @@ internal static partial class SectionSplitter
         var current = new List<DocBlock>();
         int currentLevel = 0;
         string? currentHeading = null;
+        string? currentAnchor = null;
+        var anchors = new Dictionary<string, int>(StringComparer.Ordinal);
         var firstHeading = true;
 
         IReadOnlyList<string> Path() =>
@@ -37,7 +44,7 @@ internal static partial class SectionSplitter
         {
             var pages = current.Where(b => b.Page is not null).ToList();
             sections.Add(new Section(sections.Count, currentLevel, Path(), currentHeading, [.. current],
-                pages.Count == 0 ? null : pages.Min(b => b.Page), pages.Count == 0 ? null : pages.Max(b => b.PageEnd ?? b.Page)));
+                pages.Count == 0 ? null : pages.Min(b => b.Page), pages.Count == 0 ? null : pages.Max(b => b.PageEnd ?? b.Page), currentAnchor));
             current.Clear();
         }
 
@@ -50,6 +57,9 @@ internal static partial class SectionSplitter
             }
 
             var level = block.Level ?? 1;
+            var slug = Slug(block.Text);
+            var seen = anchors.GetValueOrDefault(slug);
+            anchors[slug] = seen + 1;
             if (firstHeading && title is not null && string.Equals(block.Text, title, StringComparison.OrdinalIgnoreCase))
             {
                 firstHeading = false;
@@ -66,6 +76,7 @@ internal static partial class SectionSplitter
             open.Add((level, block.Text));
             currentLevel = level;
             currentHeading = block.Text;
+            currentAnchor = seen == 0 ? slug : string.Create(CultureInfo.InvariantCulture, $"{slug}-{seen}");
         }
 
         if (current.Count > 0 || currentHeading is not null || sections.Count == 0)
@@ -75,6 +86,25 @@ internal static partial class SectionSplitter
 
         return sections;
     }
+
+    /// <summary>
+    /// A heading's anchor as GitHub, the website and the handbook's <c>scripts/handbook/sources.py</c> <c>slug()</c> make it (admin design
+    /// §19.3): tags and link targets out, lower case, only letters, digits, spaces, <c>_</c> and <c>-</c> kept, each space a hyphen.
+    /// </summary>
+    internal static string Slug(string heading)
+    {
+        ArgumentNullException.ThrowIfNull(heading);
+        var text = MarkupTag().Replace(heading, string.Empty);
+        text = MarkdownLink().Replace(text, "$1").Replace("`", string.Empty, StringComparison.Ordinal).Replace("*", string.Empty, StringComparison.Ordinal)
+            .ToLowerInvariant();
+        return new string([.. text.Where(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-')]).Trim().Replace(' ', '-');
+    }
+
+    [GeneratedRegex("<[^>]+>", RegexOptions.CultureInvariant)]
+    private static partial Regex MarkupTag();
+
+    [GeneratedRegex(@"\[([^\]]*)\]\([^)]*\)", RegexOptions.CultureInvariant)]
+    private static partial Regex MarkdownLink();
 
     /// <summary>Re-levelling, plausibility and <c>maxLevel</c> (§5.2); trusted levels pass through.</summary>
     internal static List<DocBlock> Relevel(List<DocBlock> blocks, ParseRule rule)

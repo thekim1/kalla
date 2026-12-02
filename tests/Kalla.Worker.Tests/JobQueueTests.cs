@@ -328,6 +328,31 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
     }
 
     /// <summary>A <c>sync</c> job: no test worker host handles that class, so nothing else picks it up.</summary>
+    [Fact]
+    public async Task A_job_without_a_department_is_its_own_bucket_beside_a_departments_jobs()
+    {
+        // The platform-owned handbook's jobs have no department (admin design §19.1): the ready list names the bucket as null, and a dequeue
+        // for it leases only such a job (DequeuePlatformSql), while a department's dequeue never takes one.
+        var queue = database.Queue(RagDatabase.Worker);
+        var department = Guid.NewGuid();
+        var platform = new JobRequest(JobClasses.Fetch, null, Classification.Public, """{"sourceId":"00000000-0000-0000-0000-000000000002"}""");
+        var departmental = new JobRequest(JobClasses.Fetch, department, Classification.Internal, """{"sourceId":"00000000-0000-0000-0000-000000000003"}""");
+        (await database.Queue(RagDatabase.Admin).EnqueueAsync([platform, departmental], null, Ct)).Count.ShouldBe(2);
+
+        var ready = await queue.ReadyDepartmentsAsync(JobClasses.Fetch, Ct);
+        ready.Departments.Select(d => d.DepartmentId).ShouldBe([null, department], ignoreOrder: true);
+
+        var owner = Guid.NewGuid();
+        (await queue.DequeueAsync(new DequeueRequest(JobClasses.Fetch, Guid.NewGuid(), owner, Lease), Ct)).ShouldBeNull();
+        var leased = await queue.DequeueAsync(new DequeueRequest(JobClasses.Fetch, null, owner, Lease), Ct);
+        (leased.ShouldNotBeNull().Id, leased.DepartmentId).ShouldBe((platform.Id, (Guid?)null));
+        (await queue.DequeueAsync(new DequeueRequest(JobClasses.Fetch, null, owner, Lease), Ct)).ShouldBeNull();
+        var theirs = await queue.DequeueAsync(new DequeueRequest(JobClasses.Fetch, department, owner, Lease), Ct);
+        (theirs.ShouldNotBeNull().Id, theirs.DepartmentId).ShouldBe((departmental.Id, (Guid?)department));
+        (await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "State" FROM content."Jobs" WHERE "Id" = $1""", platform.Id)).ShouldBe(JobStates.Running);
+        (await queue.CompleteAsync(platform.Id, owner, null, null, Ct)).ShouldBeTrue();
+    }
+
     private static JobRequest Job(Guid? departmentId = null, string? dedupKey = null) =>
         new(JobClasses.Sync, departmentId ?? Guid.NewGuid(), Classification.Internal, """{"sourceId":"00000000-0000-0000-0000-000000000001"}""")
         {

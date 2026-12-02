@@ -109,6 +109,10 @@ internal static class IngestionConfigModel
             {
                 ClassificationCheck(t, "Collections");
                 ValuesCheck(t, "Collections", "SharedWith", CollectionSharingLevels.All);
+                ValuesCheck(t, "Collections", "Kind", CollectionKinds.All);
+                // Only the handbook's row is platform-owned, and it always is (admin design §19.1; data-model §2.1).
+                t.HasCheckConstraint("CK_Collections_Department",
+                    $"(\"Kind\" = '{CollectionKinds.Handbook}' AND \"DepartmentId\" IS NULL) OR (\"Kind\" <> '{CollectionKinds.Handbook}' AND \"DepartmentId\" IS NOT NULL)");
             });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Slug).HasMaxLength(100);
@@ -116,10 +120,12 @@ internal static class IngestionConfigModel
             e.Property(x => x.Classification).HasMaxLength(20);
             e.Property(x => x.RetrievalSettings).HasColumnType("jsonb");
             e.Property(x => x.SharedWith).HasMaxLength(20).HasDefaultValue(CollectionSharingLevels.Department);
+            e.Property(x => x.Kind).HasMaxLength(20).HasDefaultValue(CollectionKinds.Standard);
             e.Property(x => x.ContactName).HasMaxLength(200);
             e.Property(x => x.ContactEmail).HasMaxLength(254);
             e.HasIndex(x => x.Slug).IsUnique().HasFilter("\"DeletedAt\" IS NULL"); // a deleted one's name is free at once (Decisions "Deleting knowledge bases, sources and assistants")
             e.HasIndex(x => x.DepartmentId);
+            e.HasIndex(x => x.Kind).IsUnique().HasDatabaseName("IX_Collections_Handbook").HasFilter($"\"Kind\" = '{CollectionKinds.Handbook}'"); // at most one handbook
             e.HasOne<EmbeddingProfile>().WithMany().HasForeignKey(x => x.EmbeddingProfileId).OnDelete(DeleteBehavior.Restrict);
             ChangeStamps(e);
         });

@@ -37,7 +37,7 @@ internal sealed record EvaluationQuestionRow(Guid Id, EvaluationLayer Layer, str
 internal sealed record EvaluationTarget(
     Guid CollectionId,
     string Classification,
-    Guid DepartmentId,
+    Guid? DepartmentId,
     Guid? GatewayKeyId,
     DateTimeOffset? PublishedAt,
     EmbeddingProfileRecord Profile,
@@ -172,8 +172,8 @@ internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileSto
     {
         string classification, collectionSettings;
         string? platformSettings;
-        Guid department, profileId;
-        Guid? setId, gatewayKeyId;
+        Guid profileId;
+        Guid? department, setId, gatewayKeyId;
         DateTimeOffset? publishedAt;
         await using (var connection = await database.OpenAsync(cancellationToken))
         {
@@ -185,7 +185,7 @@ internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileSto
             }
 
             classification = reader.GetString(0);
-            department = reader.GetGuid(1);
+            department = Db.Nullable<Guid>(reader, 1);
             publishedAt = Db.Nullable<DateTimeOffset>(reader, 2);
             profileId = reader.GetGuid(3);
             collectionSettings = reader.GetString(4);

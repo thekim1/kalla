@@ -29,7 +29,7 @@
     {
       "path": "operations/local-development.md",
       "source": "docs/local-development.md",
-      "sha256": "0e309a63870adad731158b3dc18206538c587f85eb6e0e8a56d4a3c41f6f685d"
+      "sha256": "9f316cef71194a2a86ee76fc9d9430125f4ce1f176446e42797ede0aa48c9e8a"
     },
     {
       "path": "operations/network-and-ports.md",
@@ -144,7 +144,7 @@
     {
       "path": "pages/collections.md",
       "source": "handbook/pages/collections.md",
-      "sha256": "7bf895ec777122a55833207db812feaf4c1e1d993f2c12c08909dc1665be460b"
+      "sha256": "4df29db60e3dc2518ca6371c4f6883a2a4b88dfe6c3bc0e8983c7372bd7701b3"
     },
     {
       "path": "pages/costs.md",
@@ -194,7 +194,7 @@
     {
       "path": "pages/platform-settings.md",
       "source": "handbook/pages/platform-settings.md",
-      "sha256": "74ed14251086763267d0de025cf8b88fb64639af3eb09aa461dc0100ebe215ad"
+      "sha256": "0c0685a7c019bcf582b83b52ae55534169997e04fe686a19ab5bf90c0b4b58e5"
     },
     {
       "path": "pages/publication.md",
@@ -219,7 +219,7 @@
     {
       "path": "reference/error-codes.md",
       "source": "handbook/reference/error-codes.md",
-      "sha256": "e41e4f192fba524a0d91d2ad341983314f7d8f2d78d888d914a40517821997a7"
+      "sha256": "a33687f8f02f6d946a7dbc5e532ddad13a613885b27ed677136d577baaeb089b"
     },
     {
       "path": "reference/failure-reasons.md",

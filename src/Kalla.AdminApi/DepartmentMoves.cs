@@ -26,7 +26,7 @@ public static class DepartmentMoves
         api.MapPost("/collections/{id:guid}/move/impact", async (Guid id, MoveRequest request, AdminContext admin, CancellationToken ct) =>
             {
                 var collection = await CollectionEndpoints.LoadAsync(admin, id, ct);
-                var team = await CheckTargetAsync(admin, collection.DepartmentId, request, ct);
+                var team = await CheckTargetAsync(admin, CollectionEndpoints.DepartmentOf(collection), request, ct);
                 var plan = await PlanCollectionAsync(admin, collection, request.DepartmentId, ct);
                 return Impact(plan, collection.Id, collection.Version, request, team);
             })
@@ -45,7 +45,7 @@ public static class DepartmentMoves
                 {
                     var collection = await CollectionEndpoints.LoadAsync(admin, id, attempt);
                     admin.ExpectVersion(collection, request.Version);
-                    var from = collection.DepartmentId;
+                    var from = CollectionEndpoints.DepartmentOf(collection);
                     var team = await CheckTargetAsync(admin, from, request, attempt);
                     var plan = await PlanCollectionAsync(admin, collection, request.DepartmentId, attempt);
                     if (plan.BlockingSources.Count > 0)
@@ -55,7 +55,7 @@ public static class DepartmentMoves
                     }
 
                     Confirm(request, Token(collection.Id, collection.Version, request, team, plan.Shares));
-                    var before = MoveAudit.Of(collection.DepartmentId, collection.OwnerTeamId, collection.GatewayKeyId);
+                    var before = MoveAudit.Of(from, collection.OwnerTeamId, collection.GatewayKeyId);
                     collection.DepartmentId = request.DepartmentId;
                     collection.OwnerTeamId = team;
                     collection.GatewayKeyId = request.GatewayKeyId;
@@ -63,7 +63,7 @@ public static class DepartmentMoves
                     collection.UpdatedBy = admin.Actor;
                     var also = await ApplySharesAsync(admin, plan, [collection], attempt);
                     await CollectionEndpoints.CheckGatewayKeyAsync(admin, collection, models, attempt);
-                    var after = MoveAudit.Of(collection.DepartmentId, collection.OwnerTeamId, collection.GatewayKeyId);
+                    var after = MoveAudit.Of(request.DepartmentId, collection.OwnerTeamId, collection.GatewayKeyId);
                     also.Add(new AuditAlso(MoveAction, AuditEntityTypes.Collection, collection.Id, before, after) { DepartmentId = from });
                     return new AdminChange<Collection>(collection, MoveAction, AuditEntityTypes.Collection, collection.Id, before, after)
                     {
@@ -174,8 +174,9 @@ public static class DepartmentMoves
     {
         var users = await CollectionEndpoints.UsedByAsync(admin, collection.Id, ct);
         var shares = await admin.Db.CollectionShares.AsNoTracking().Where(s => s.CollectionId == collection.Id).Select(s => s.DepartmentId).ToListAsync(ct);
-        var now = await CollectionSharing.ReachAsync(admin.Db, collection.DepartmentId, collection.SharedWith, shares, ct);
-        now.Add(collection.DepartmentId);
+        var owner = CollectionEndpoints.DepartmentOf(collection);
+        var now = await CollectionSharing.ReachAsync(admin.Db, owner, collection.SharedWith, shares, ct);
+        now.Add(owner);
         var after = await CollectionSharing.ReachAsync(admin.Db, target, collection.SharedWith, shares, ct);
         var departments = users.Select(u => u.DepartmentId).Distinct().ToList();
         var active = (await admin.Db.Departments.AsNoTracking().Where(d => departments.Contains(d.Id) && d.IsActive).Select(d => d.Id).ToListAsync(ct)).ToHashSet();
@@ -211,7 +212,8 @@ public static class DepartmentMoves
         Guid[] versions = [.. new[] { assistant.PublishedVersionId, assistant.DraftVersionId }.OfType<Guid>().Distinct()];
         var links = await admin.Db.AssistantVersions.AsNoTracking().Where(v => versions.Contains(v.Id)).Select(v => v.CollectionLinks).ToListAsync(ct);
         var ids = links.SelectMany(l => l).Select(l => l.CollectionId).Distinct().ToList();
-        var collections = await admin.Db.Collections.AsNoTracking().Where(c => ids.Contains(c.Id) && c.DeletedAt == null && c.DepartmentId != target)
+        // Department collections only: the platform-owned handbook is never linked (admin design §19.1), so it never needs a share.
+        var collections = await admin.Db.Collections.AsNoTracking().Where(c => ids.Contains(c.Id) && c.DeletedAt == null && c.DepartmentId != null && c.DepartmentId != target)
             .OrderBy(c => c.Name).ToListAsync(ct);
         var linkable = await CollectionSharing.LinkableAsync(admin.Db, assistant.DepartmentId, ids, ct);
         var department = await admin.Db.Departments.AsNoTracking().Where(d => d.Id == assistant.DepartmentId).Select(d => d.Name).SingleAsync(ct);
@@ -220,7 +222,7 @@ public static class DepartmentMoves
         foreach (var collection in collections)
         {
             var shares = await admin.Db.CollectionShares.AsNoTracking().Where(s => s.CollectionId == collection.Id).Select(s => s.DepartmentId).ToListAsync(ct);
-            if ((await CollectionSharing.ReachAsync(admin.Db, collection.DepartmentId, collection.SharedWith, shares, ct)).Contains(target))
+            if ((await CollectionSharing.ReachAsync(admin.Db, CollectionEndpoints.DepartmentOf(collection), collection.SharedWith, shares, ct)).Contains(target))
             {
                 continue;
             }

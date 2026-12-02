@@ -636,7 +636,7 @@ Stream a writes the handbook (A-60 to A-62; admin §19.2). These three make it s
 `search_handbook` is the thirteenth read tool and the only one whose policy is not its route's; nothing of a query
 or a result goes into a log, a trace, a metric or a table.
 
-### [ ] B-116 The built-in knowledge base and the bundle sync (admin §19.1)
+### [x] B-116 The built-in knowledge base and the bundle sync (admin §19.1)
 - **Do:** the handbook's `Collections` row (fixed id, `Kind = handbook`, `public`, `DepartmentId` null = platform-owned
   (user, 2026-12-02; data-model §2.1): the column becomes nullable, every read the compiler points at is settled, and
   a create or an edit without a department is still refused) and its system-managed `upload`

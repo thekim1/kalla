@@ -169,7 +169,7 @@ internal static class ParseRuleFollowUp
                     continue;
                 }
 
-                var departmentId = reader.GetGuid(2);
+                var departmentId = Db.Nullable<Guid>(reader, 2);
                 var url = Db.String(reader, 3) is { } text && Uri.TryCreate(text, UriKind.Absolute, out var parsed) ? parsed : null;
                 if (scopes.Candidates(level, departmentId, url, reader.GetString(4)).Count == 0)
                 {

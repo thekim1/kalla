@@ -359,11 +359,16 @@ export interface KeysetPage<T, K = string> {
 /** Who may link a knowledge base besides its own department (admin design §3.2). */
 export type SharingLevel = 'department' | 'selected' | 'municipality'
 
+/** `standard`, or `handbook` for the built-in, read-only handbook (admin design §19.1). */
+export type CollectionKind = 'standard' | 'handbook'
+
 interface CollectionBase {
   id: string
   slug: string
   name: string
-  departmentId: string
+  /** Null only for the built-in handbook, which is platform-owned (admin design §19.1). */
+  departmentId: string | null
+  kind?: CollectionKind
   classification: Level
   publishedAt: IsoDateTime | null
   sharedWith: SharingLevel
@@ -581,6 +586,8 @@ export interface Source extends SourceSummary {
   updatedAt: IsoDateTime
   updatedBy: string | null
   version: string
+  /** The built-in handbook's source (admin design §19.1): nobody changes it. */
+  builtIn?: boolean
 }
 
 /**
@@ -2138,12 +2145,17 @@ export interface AdminAssistantSettings {
   limits: AdminAssistantLimits
   /** Whether the assistant may propose changes (admin design §18.11); off by default. */
   writes: AdminAssistantWrites
+  /** The handbook search and Help's search box (admin design §19.1); on by default. */
+  handbook: AdminAssistantHandbook
   enabled: boolean
   version: string
 }
 
 /** `Settings.AdminAssistant.Writes` (admin design §18.11). */
 export type AdminAssistantWrites = 'off' | 'on'
+
+/** `Settings.AdminAssistant.Handbook` (admin design §19.1). */
+export type AdminAssistantHandbook = 'off' | 'on'
 
 
 /**
@@ -2156,5 +2168,6 @@ export interface AdminAssistantSettingsRequest {
   gatewayKeyId: string | null
   limits: AdminAssistantLimits
   writes: AdminAssistantWrites
+  handbook: AdminAssistantHandbook
   version: string
 }

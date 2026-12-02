@@ -91,7 +91,7 @@ internal sealed partial class EvalScheduler(JobDatabase database, IJobQueue queu
             {
                 var collectionId = reader.GetGuid(0);
                 var payload = new EvalNightlyPayload { CollectionId = collectionId, ScheduledFor = night };
-                nightly.Add(new JobRequest(JobClasses.Eval, reader.GetGuid(1), reader.GetString(2), ContractJson.Serialize(payload))
+                nightly.Add(new JobRequest(JobClasses.Eval, Db.Nullable<Guid>(reader, 1), reader.GetString(2), ContractJson.Serialize(payload))
                 {
                     DedupKey = JobDedupKeys.EvalNightly(collectionId),
                 });

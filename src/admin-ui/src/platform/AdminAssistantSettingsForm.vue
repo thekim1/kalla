@@ -25,7 +25,8 @@ import {
 // the key may use), the ceiling as two radio cards with neither chosen until one is saved, the optional gateway key and the
 // limits per question. Above the form, while the saved model or ceiling is unset, the line that the assistant is off. The
 // *Writes* switch (§18.11, §18.13) shows only while the form has the assistant on, off by default, with its sentence beside it;
-// the save always sends it. After a save the panel's store reads the capabilities again, so the top-bar button and the
+// the save always sends it. The *Handbook* switch (§19.1) shows always: it also hides Help's search box, which works without the
+// assistant. After a save the panel's store reads the capabilities again, so the top-bar button and the
 // write tools appear or go without a reload.
 // The save bar (admin §5.12 rule 7): Discard emits `cancel`, so the parent mounts the form again from the values loaded.
 const props = defineProps<{ initial: Record<string, unknown> }>()
@@ -83,8 +84,9 @@ const on = computed(() => assistantOn(form))
 /** Whether the form, as filled in, switches the assistant, or its proposals, on or off when saved: the save bar's consequence. */
 const consequence = computed(() => {
   if (on.value !== saved.enabled) return on.value ? L.switchesOn : L.switchesOff
-  if (!on.value || form.writes === (saved.writes === 'on')) return undefined
-  return form.writes ? L.writesSwitchOn : L.writesSwitchOff
+  if (on.value && form.writes !== (saved.writes === 'on')) return form.writes ? L.writesSwitchOn : L.writesSwitchOff
+  if (form.handbook !== (saved.handbook !== 'off')) return form.handbook ? L.handbookSwitchOn : L.handbookSwitchOff
+  return undefined
 })
 
 function switchOff(): void {
@@ -156,6 +158,17 @@ async function save(): Promise<void> {
           <span id="admin-assistant-writes-label" class="font-medium">{{ L.writes }}</span>
         </div>
         <p id="admin-assistant-writes-note" class="text-small text-fg-3" data-test="admin-assistant-writes-note">{{ L.writesNote }}</p>
+      </div>
+    </FieldGroup>
+
+    <!-- Always (admin §19.1): off hides the handbook search and Help's search box; the handbook itself stays in step with the release. -->
+    <FieldGroup :legend="L.handbookGroup" data-test="admin-assistant-handbook">
+      <div class="grid gap-1">
+        <div class="flex items-center gap-3">
+          <UiSwitch id="admin-assistant-handbook" v-model="form.handbook" labelledby="admin-assistant-handbook-label" describedby="admin-assistant-handbook-note" />
+          <span id="admin-assistant-handbook-label" class="font-medium">{{ L.handbook }}</span>
+        </div>
+        <p id="admin-assistant-handbook-note" class="text-small text-fg-3" data-test="admin-assistant-handbook-note">{{ L.handbookNote }}</p>
       </div>
     </FieldGroup>
 
