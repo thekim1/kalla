@@ -58,6 +58,9 @@ public enum FakeMcpMode
 
     /// <summary>Every request is answered 307 to <see cref="FakeMcpServer.RedirectTo"/>.</summary>
     Redirect,
+
+    /// <summary>A call answers a JSON-RPC error whose message is <see cref="FakeMcpServer.CallResultText"/> (or a fixed text).</summary>
+    RpcError,
 }
 
 /// <summary>
@@ -92,6 +95,9 @@ public sealed class FakeMcpServer : IAsyncDisposable
 
     /// <summary>With <see cref="FakeMcpMode.Slow"/>: how long a call waits.</summary>
     public TimeSpan SlowDelay { get; set; } = TimeSpan.FromSeconds(35);
+
+    /// <summary>When set, the text <c>calculate_fee</c> answers with instead of its fee (marker and injection tests).</summary>
+    public string? CallResultText { get; set; }
 
     /// <summary>With <see cref="FakeMcpMode.Redirect"/>: where requests are sent.</summary>
     public Uri RedirectTo { get; set; } = new("http://127.0.0.1:9/mcp");
@@ -202,6 +208,8 @@ public sealed class FakeMcpServer : IAsyncDisposable
                 };
             case FakeMcpMode.Audio:
                 return new CallToolResult { Content = [AudioContentBlock.FromBytes(new byte[] { 0x52, 0x49, 0x46, 0x46 }, "audio/wav")] };
+            case FakeMcpMode.RpcError:
+                throw new McpProtocolException(CallResultText ?? "Internt fel i verktyget.", McpErrorCode.InternalError);
             case FakeMcpMode.ResourceLink:
                 return new CallToolResult { Content = [new ResourceLinkBlock { Uri = "https://example.invalid/taxa.pdf", Name = "taxa.pdf" }] };
             default:
@@ -213,7 +221,7 @@ public sealed class FakeMcpServer : IAsyncDisposable
             ListFeeTypes => new CallToolResult { Content = [new TextContentBlock { Text = "bygglov, startbesked" }] },
             CalculateFee => new CallToolResult
             {
-                Content = [new TextContentBlock { Text = "Avgift: 9 800 kr" }],
+                Content = [new TextContentBlock { Text = CallResultText ?? "Avgift: 9 800 kr" }],
                 StructuredContent = JsonSerializer.SerializeToElement(new { fee = 9800, currency = "SEK", sample_data = true }),
             },
             _ => new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = $"Okänt verktyg: {name}" }] },

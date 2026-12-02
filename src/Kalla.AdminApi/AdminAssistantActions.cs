@@ -205,7 +205,7 @@ public static class AdminAssistantActionEndpoints
         }
 
         // Roles can change within a session: the tool is decided again, as the loop decided it at the preview.
-        var tool = (await policy.VisibleAsync(http.User, writes: true)).FirstOrDefault(t => string.Equals(t.Name, action.Tool, StringComparison.Ordinal));
+        var tool = (await policy.VisibleAsync(http.User, writes: true, ct)).FirstOrDefault(t => string.Equals(t.Name, action.Tool, StringComparison.Ordinal));
         using var arguments = JsonDocument.Parse(action.Arguments);
         if (tool?.Execute is null || !tool.Validator.IsValid(arguments.RootElement))
         {

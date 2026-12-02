@@ -29,12 +29,22 @@ namespace Kalla.AdminApi.Tests;
 [Collection(AdminDatabaseGroup7.Name)]
 public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminToolRegistryTests.Host host) : IClassFixture<AdminToolRegistryTests.Host>
 {
-    /// <summary>The tool names of admin design §18.4's table.</summary>
+    /// <summary>The tool names of admin design §18.4's table, and §19.3's <c>search_handbook</c>.</summary>
     private static readonly string[] DesignedTools =
     [
         "get_overview", "list_assistants", "get_assistant", "list_collections", "get_collection", "list_sources", "list_runs", "get_run", "get_content_gaps",
-        "get_object_costs", "get_cost_report", "explain_access",
+        "get_object_costs", "get_cost_report", "explain_access", "search_handbook",
     ];
+
+    /// <summary>
+    /// The tools whose policy is not their mirrored route's, by name, with the tool's policy and the route's (admin design §18.3, §19.3):
+    /// <c>search_handbook</c> reads one <c>public</c> knowledge base of documentation at <c>Read</c>, where the retrieval test it mirrors
+    /// searches any knowledge base at <c>EditOrEditPipelines</c>. This is the one exception; a second fails the policy test.
+    /// </summary>
+    private static readonly Dictionary<string, (string Tool, string Route)> PolicyExceptions = new(StringComparer.Ordinal)
+    {
+        ["search_handbook"] = (AdminPolicies.Read, AdminPolicies.EditOrEditPipelines),
+    };
 
     /// <summary>The write tool names of admin design §18.12's table.</summary>
     private static readonly string[] DesignedWriteTools = ["pause_source", "resume_source", "sync_source", "cancel_run", "save_assistant_draft"];
@@ -240,9 +250,11 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
     private List<FakeLogRecord> Refusals(ClaimsPrincipal user) =>
         [.. host.Logs.GetSnapshot().Where(r => r.Category == SecurityEvents.Category && r.Id.Id == 6006 && r.Message.Contains(SubjectOf(user), StringComparison.Ordinal))];
 
+    // search_handbook is listed only while the handbook has live content (admin design §19.3), which this class's database never has;
+    // HandbookSearchTests holds its policy table with content.
     private static IEnumerable<string> ExpectedTools(string role, bool writes = false) =>
         AdminToolRegistry.Tools.Where(t => (writes || t.Tier == AdminToolTier.Read) && role.Length > 0 && PermissionMatrix.Allows([role], AdminPolicies.Read) &&
-                PermissionMatrix.Allows([role], t.Policy))
+                PermissionMatrix.Allows([role], t.Policy) && t.Name != AdminToolRegistry.SearchHandbook)
             .Select(t => t.Name).Order(StringComparer.Ordinal);
 
     [Fact]
@@ -260,7 +272,8 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
                 "get_assistant", "get_collection", "get_content_gaps", "get_object_costs", "get_overview", "get_run", "list_assistants", "list_collections", "list_runs",
                 "list_sources",
             ]);
-        (await VisibleAsync(User(RagRoles.DepartmentAdmin))).Select(t => t.Name).Order(StringComparer.Ordinal).ShouldBe(DesignedTools.Order(StringComparer.Ordinal));
+        (await VisibleAsync(User(RagRoles.DepartmentAdmin))).Select(t => t.Name).Order(StringComparer.Ordinal)
+            .ShouldBe(DesignedTools.Where(t => t != AdminToolRegistry.SearchHandbook).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -392,14 +405,23 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
             foreach (var mirror in tool.Mirrors)
             {
                 var endpoint = endpoints[mirror].ShouldHaveSingleItem($"{tool.Name} mirrors {mirror}");
-                // The route's policies: the /api group's Read and its own.
+                // The route's policies: the /api group's Read and its own, which is the tool's but for the one named exception.
                 string[] policies = [.. endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).OfType<string>().Distinct()];
-                policies.ShouldBe(new[] { AdminPolicies.Read, tool.Policy }.Distinct(), ignoreOrder: true, $"{tool.Name} mirrors {mirror}");
+                var routePolicy = tool.Policy;
+                if (PolicyExceptions.TryGetValue(tool.Name, out var exception))
+                {
+                    tool.Policy.ShouldBe(exception.Tool, tool.Name);
+                    routePolicy = exception.Route;
+                }
+
+                policies.ShouldBe(new[] { AdminPolicies.Read, routePolicy }.Distinct(), ignoreOrder: true, $"{tool.Name} mirrors {mirror}");
             }
 
             tool.Parameters.GetProperty("additionalProperties").ValueKind.ShouldBe(JsonValueKind.False, tool.Name);
             tool.Description.ShouldNotBeNullOrWhiteSpace();
         }
+
+        PolicyExceptions.Keys.ShouldBe([AdminToolRegistry.SearchHandbook]);
     }
 
     [Fact]
@@ -1051,7 +1073,8 @@ public sealed class AdminToolDefinitionTests
         AdminToolRegistry.Tools.Select(t => t.Name).ShouldBe(
             [
                 "get_overview", "list_assistants", "get_assistant", "list_collections", "get_collection", "list_sources", "list_runs", "get_run", "get_content_gaps",
-                "get_object_costs", "get_cost_report", "explain_access", "pause_source", "resume_source", "sync_source", "cancel_run", "save_assistant_draft",
+                "get_object_costs", "get_cost_report", "explain_access", "search_handbook", "pause_source", "resume_source", "sync_source", "cancel_run",
+                "save_assistant_draft",
             ]);
         foreach (var tool in AdminToolRegistry.Tools)
         {

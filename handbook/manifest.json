@@ -9,7 +9,7 @@
     {
       "path": "operations/how-it-works.md",
       "source": "docs/how-it-works.md",
-      "sha256": "6ed87f3a3dfb2c5dea83a6063075d0f3aa182cd5fc844af7137377ff4298d0b4"
+      "sha256": "c1ffc56f2481b506d3c89a01b30cda3b228ddbdd0c3ac465f2d623ccebb216cc"
     },
     {
       "path": "operations/introduction.md",
@@ -49,12 +49,12 @@
     {
       "path": "operations/runbook.md",
       "source": "docs/runbook.md",
-      "sha256": "796ad036b7dcfb507d0e01dd84f7df9e061ecfa538d51a2b21ef28f16d1ae299"
+      "sha256": "964d060925ca728111dca44092e6c8414ee3956676c5032a9c680817fa2ef191"
     },
     {
       "path": "operations/security-events.md",
       "source": "docs/security-events.md",
-      "sha256": "6b287ad39d5aa3ddfd8d0f9ba522cc27c7cc38d3d382573c8edeb42d0a6603ce"
+      "sha256": "fda9fc433e2edb355485cf367b569d22e441cb43fb8af4b489b3b36a028ece3a"
     },
     {
       "path": "operations/test-host.md",
@@ -234,7 +234,7 @@
     {
       "path": "reference/metrics.md",
       "source": "handbook/reference/metrics.md",
-      "sha256": "fae6a45e598f18f052a4a46a3650cf6bd68f26cdbefc125019aba23412a93f39"
+      "sha256": "b3d7f9504a83bba52ed69940754f4c3f8fce147fb2990e2637121db032a2026b"
     },
     {
       "path": "reference/needs-attention.md",
@@ -254,7 +254,7 @@
     {
       "path": "reference/security-events.md",
       "source": "handbook/reference/security-events.md",
-      "sha256": "e3ff1ca980b227b4bc8f97100d290012fc787c2622c438c5551e239c50622da8"
+      "sha256": "24c89249ba8ca05846bceceacddac4986db3354ec929cd7e03e19dbf56095104"
     },
     {
       "path": "reference/settings.md",

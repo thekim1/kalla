@@ -151,6 +151,16 @@ public static partial class SecurityEvents
         EventName = "rag.content.tag_neutralised")]
     public static partial void TagNeutralised(ILogger logger, string sourceKind, string resourceId, int count);
 
+    /// <summary>
+    /// 5015 (tools design §4.7, §4.11, §9.3): a tool result refused (<c>too_large</c>, <c>level_refused</c>,
+    /// <c>protocol_error</c>). Never the result.
+    /// </summary>
+    [LoggerMessage(5015, LogLevel.Warning,
+        "Tool result refused: {Reason} from tool {ToolId} on tool server {ToolServerId} ({ResultBytes} bytes, result level {ResultLevel}, effective level {EffectiveLevel})",
+        EventName = "rag.tool.result_refused")]
+    public static partial void ToolResultRefused(ILogger logger, Guid toolServerId, Guid toolId, string reason, int? resultBytes, string? resultLevel,
+        string effectiveLevel);
+
     [LoggerMessage(5004, LogLevel.Warning,
         "Security-relevant decisions refused: config not confirmed since {LastConfirmedAt} (cached version {CachedVersion}) on {Service}, x{Count}",
         EventName = "rag.config.stale_refused")]

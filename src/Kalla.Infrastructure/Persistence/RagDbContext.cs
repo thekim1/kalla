@@ -33,6 +33,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminAssistantConversation> AdminAssistantConversations => Set<AdminAssistantConversation>();
     public DbSet<PendingAdminAction> PendingAdminActions => Set<PendingAdminAction>();
+    public DbSet<HandbookSearchDay> HandbookSearchDays => Set<HandbookSearchDay>();
     public DbSet<SetupSession> SetupSessions => Set<SetupSession>();
     public DbSet<SetupTest> SetupTests => Set<SetupTest>();
     public DbSet<Department> Departments => Set<Department>();
@@ -287,6 +288,14 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
             e.HasIndex(x => x.ConversationId, "IX_PendingAdminActions_Unconsumed").IsUnique().HasFilter("\"ConsumedAt\" IS NULL");
             e.HasIndex(x => x.ExpiresAt);
             e.HasOne<AdminAssistantConversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // The handbook searches per day (admin design §19.3): counts only, no outbox trigger (a search bumps no config version); the
+        // retention step deletes rows older than two years.
+        modelBuilder.Entity<HandbookSearchDay>(e =>
+        {
+            e.ToTable("HandbookSearchDays", ConfigSchema);
+            e.HasKey(x => x.Day);
         });
 
         // Setup mode (identity design §19): short-lived rows without the outbox trigger, so deleting them bumps no config version.
