@@ -1,8 +1,10 @@
 import { buildUrl, http, postLogout, request } from './client'
 import { postStream, type StreamEvent } from './stream'
 import type {
+  AdminAssistantActionResult,
   AdminAssistantCapabilities,
   AdminAssistantChatRequest,
+  AdminAssistantDecision,
   AdminAssistantSettings,
   AdminAssistantSettingsRequest,
   KeyBudget,
@@ -409,6 +411,12 @@ export const api = {
     /** One turn; its events arrive through `onEvent` while the answer streams. */
     chat: (body: AdminAssistantChatRequest, onEvent: (event: StreamEvent) => void, signal?: AbortSignal) =>
       postStream('/api/admin-assistant/chat', body, onEvent, signal),
+    /**
+     * The user's click on a proposal card (§18.11): the action's id and the decision, never arguments. `apply` answers
+     * with what changed; `reject` with nothing (204).
+     */
+    decide: (actionId: string, decision: AdminAssistantDecision) =>
+      http.post<AdminAssistantActionResult | undefined>(`/api/admin-assistant/actions/${encodeURIComponent(actionId)}`, { decision }),
     /** Its model, ceiling, key and limits (admin design §18.6), from the Settings page's section, which reads them as every section. */
     saveSettings: (body: AdminAssistantSettingsRequest) => http.put<AdminAssistantSettings>('/api/settings/admin-assistant', body),
   },

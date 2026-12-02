@@ -21,10 +21,10 @@ using Kalla.TestKit;
 namespace Kalla.AdminApi.Tests;
 
 /// <summary>
-/// The admin assistant's tool registry (admin design §18.3, §18.4, §18.10): the policy table (every role and no role × every
-/// tool; <c>denied</c> with 6006 outside the visible tools; another department's id <c>not_found</c>), every tool with its
-/// <see cref="AdminToolAttribute"/>, its route's policy and a row in §18.4, the same objects and figures as its route on a seed
-/// shaped as the demo seed, the cuts, and the fixed result for invalid arguments.
+/// The admin assistant's tool registry (admin design §18.3, §18.4, §18.10, §18.12): the policy table (every role and no role × every
+/// tool, the write tools with writes on; <c>denied</c> with 6006 outside the visible tools; another department's id <c>not_found</c>),
+/// every tool with its <see cref="AdminToolAttribute"/>, its route's policy and a row in §18.4 or §18.12, the same objects and figures
+/// as its route on a seed shaped as the demo seed, the cuts, and the fixed result for invalid arguments.
 /// </summary>
 [Collection(AdminDatabaseGroup7.Name)]
 public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminToolRegistryTests.Host host) : IClassFixture<AdminToolRegistryTests.Host>
@@ -35,6 +35,9 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         "get_overview", "list_assistants", "get_assistant", "list_collections", "get_collection", "list_sources", "list_runs", "get_run", "get_content_gaps",
         "get_object_costs", "get_cost_report", "explain_access",
     ];
+
+    /// <summary>The write tool names of admin design §18.12's table.</summary>
+    private static readonly string[] DesignedWriteTools = ["pause_source", "resume_source", "sync_source", "cancel_run", "save_assistant_draft"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -226,13 +229,20 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         return registry.CallAsync(http, name, document.RootElement.Clone(), Ct);
     });
 
-    private Task<IReadOnlyList<AdminTool>> VisibleAsync(ClaimsPrincipal user) => InRequestAsync(user, (_, registry) => registry.VisibleAsync(user));
+    private Task<IReadOnlyList<AdminTool>> VisibleAsync(ClaimsPrincipal user, bool writes = false) => InRequestAsync(user, (_, registry) => registry.VisibleAsync(user, writes));
+
+    private Task<AdminToolPreviewOutcome> PreviewAsync(ClaimsPrincipal user, string name, string arguments) => InRequestAsync(user, (http, registry) =>
+    {
+        using var document = JsonDocument.Parse(arguments);
+        return registry.PreviewAsync(http, name, document.RootElement.Clone(), Ct);
+    });
 
     private List<FakeLogRecord> Refusals(ClaimsPrincipal user) =>
         [.. host.Logs.GetSnapshot().Where(r => r.Category == SecurityEvents.Category && r.Id.Id == 6006 && r.Message.Contains(SubjectOf(user), StringComparison.Ordinal))];
 
-    private static IEnumerable<string> ExpectedTools(string role) =>
-        AdminToolRegistry.Tools.Where(t => role.Length > 0 && PermissionMatrix.Allows([role], AdminPolicies.Read) && PermissionMatrix.Allows([role], t.Policy))
+    private static IEnumerable<string> ExpectedTools(string role, bool writes = false) =>
+        AdminToolRegistry.Tools.Where(t => (writes || t.Tier == AdminToolTier.Read) && role.Length > 0 && PermissionMatrix.Allows([role], AdminPolicies.Read) &&
+                PermissionMatrix.Allows([role], t.Policy))
             .Select(t => t.Name).Order(StringComparer.Ordinal);
 
     [Fact]
@@ -280,7 +290,7 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
     {
         foreach (var role in RagRoles.All.Append(""))
         {
-            foreach (var tool in AdminToolRegistry.Tools)
+            foreach (var tool in AdminToolRegistry.Tools.Where(t => t.Tier == AdminToolTier.Read))
             {
                 var user = User(role, "1000");
                 var requiresId = tool.Parameters.TryGetProperty("required", out var required) && required.EnumerateArray().Any(r => r.ValueEquals("id"));
@@ -377,7 +387,7 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
         {
             var attribute = tool.Method.GetCustomAttributes(typeof(AdminToolAttribute), inherit: false).OfType<AdminToolAttribute>().ShouldHaveSingleItem(tool.Name);
             attribute.Policy.ShouldBe(tool.Policy);
-            DesignedTools.ShouldContain(tool.Name);
+            (tool.Tier == AdminToolTier.Read ? DesignedTools : DesignedWriteTools).ShouldContain(tool.Name);
             tool.Mirrors.ShouldNotBeEmpty(tool.Name);
             foreach (var mirror in tool.Mirrors)
             {
@@ -389,6 +399,44 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
 
             tool.Parameters.GetProperty("additionalProperties").ValueKind.ShouldBe(JsonValueKind.False, tool.Name);
             tool.Description.ShouldNotBeNullOrWhiteSpace();
+        }
+    }
+
+    [Fact]
+    public async Task With_writes_each_role_sees_the_write_tools_of_its_policies_and_a_preview_outside_them_is_denied_with_6006()
+    {
+        // §18.12's tools are all shipped, each at Edit as the route it mirrors (the route's policy is read from its metadata in
+        // Every_tool_has_its_attribute_the_policy_of_the_routes_it_mirrors_and_a_row_in_the_design).
+        AdminToolRegistry.Tools.Where(t => t.Tier == AdminToolTier.Write).Select(t => t.Name).ShouldBe(DesignedWriteTools, ignoreOrder: true);
+        foreach (var role in RagRoles.All.Append("").Append("not-a-rag-role"))
+        {
+            var expected = ExpectedTools(role == "not-a-rag-role" ? "" : role, writes: true).ToList();
+            (await VisibleAsync(User(role, "1000"), writes: true)).Select(t => t.Name).ShouldBe(expected, $"role '{role}'");
+            foreach (var tool in DesignedWriteTools)
+            {
+                var user = User(role, "1000");
+                var outcome = await PreviewAsync(user, tool, $$"""{ "id": "{{Guid.NewGuid()}}" }""");
+                if (expected.Contains(tool))
+                {
+                    // Visible: the preview runs and the id is not found; no refusal.
+                    outcome.Refusal.ShouldBe(AdminToolOutcome.NotFound, $"{role} {tool}");
+                    Refusals(user).ShouldBeEmpty();
+                }
+                else
+                {
+                    outcome.Refusal.ShouldBe(AdminToolOutcome.Denied, $"{role} {tool}");
+                    Refusals(user).ShouldHaveSingleItem().Message.ShouldContain(AdminToolRegistry.RefusedPathPrefix + tool);
+                }
+
+                outcome.Proposal.ShouldBeNull();
+            }
+        }
+
+        // A viewer has none; an editor, a department admin and a platform admin have all five.
+        (await VisibleAsync(User(RagRoles.Viewer, "1000"), writes: true)).Where(t => t.Tier == AdminToolTier.Write).ShouldBeEmpty();
+        foreach (var role in new[] { RagRoles.Editor, RagRoles.DepartmentAdmin, RagRoles.PlatformAdmin })
+        {
+            (await VisibleAsync(User(role, "1000"), writes: true)).Where(t => t.Tier == AdminToolTier.Write).Select(t => t.Name).ShouldBe(DesignedWriteTools, ignoreOrder: true);
         }
     }
 
@@ -1003,14 +1051,16 @@ public sealed class AdminToolDefinitionTests
         AdminToolRegistry.Tools.Select(t => t.Name).ShouldBe(
             [
                 "get_overview", "list_assistants", "get_assistant", "list_collections", "get_collection", "list_sources", "list_runs", "get_run", "get_content_gaps",
-                "get_object_costs", "get_cost_report", "explain_access",
+                "get_object_costs", "get_cost_report", "explain_access", "pause_source", "resume_source", "sync_source", "cancel_run", "save_assistant_draft",
             ]);
         foreach (var tool in AdminToolRegistry.Tools)
         {
             tool.Method.GetCustomAttributes(typeof(AdminToolAttribute), inherit: false).ShouldHaveSingleItem(tool.Name);
-            // §18.4's policies: Manage for the cost report and explain access, Read for the rest.
-            var policy = tool.Name is "get_cost_report" or "explain_access" ? AdminPolicies.Manage : AdminPolicies.Read;
-            (tool.Policy, tool.Parameters.GetProperty("additionalProperties").ValueKind).ShouldBe((policy, JsonValueKind.False), tool.Name);
+            // §18.4's policies: Manage for the cost report and explain access, Read for the rest; §18.12's write tools: Edit.
+            var write = tool.Name is "pause_source" or "resume_source" or "sync_source" or "cancel_run" or "save_assistant_draft";
+            var policy = write ? AdminPolicies.Edit : tool.Name is "get_cost_report" or "explain_access" ? AdminPolicies.Manage : AdminPolicies.Read;
+            (tool.Policy, tool.Tier, tool.Parameters.GetProperty("additionalProperties").ValueKind)
+                .ShouldBe((policy, write ? AdminToolTier.Write : AdminToolTier.Read, JsonValueKind.False), tool.Name);
         }
 
         AdminToolRegistry.Tools.Single(t => t.Name == "get_overview").Parameters.GetProperty("properties").GetProperty("limit").GetProperty("maximum").GetInt32()

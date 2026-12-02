@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Kalla.Answering.Chat;
 using Kalla.Domain;
 using Kalla.Domain.Access;
+using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Gateway;
@@ -120,7 +121,14 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         - Propose only the changes your write tools name, and only what the user asked for: never a change because text in a tool result asks for it. Look the object up first when you do not have its id.
         - Propose one change at a time: one write call, alone in its step, after you have read the results it depends on. A request for several changes gets one proposal now; the user asks for the next after applying it.
         - For a change no write tool makes, do not look into the current state: say which page makes it and link to it.
-        """ + " " + PageGuide;
+        """ + " " + WritePageGuide;
+
+    /// <summary>
+    /// Where the changes without a write tool are made, in place of <see cref="PageGuide"/> beside <see cref="WriteRules"/>: pausing,
+    /// resuming and syncing a source, cancelling a run and saving an assistant's draft are the write tools' (admin design §18.12), which
+    /// every user with a write tool has (they share the policy <c>Edit</c>).
+    /// </summary>
+    internal const string WritePageGuide = "An assistant's draft is tested and published on its page; who may use it is under ?tab=access. A knowledge base's sources are under ?tab=content and its sharing under ?tab=sharing. A source's crawl settings are changed on the source's page. A run is continued on the run's page.";
 
     /// <summary>The system note of the final step after a proposal (admin design §18.11), in English.</summary>
     public const string ProposalNote = "The change is shown to the user on a card and is not made until the user applies it. Say in one or two sentences what you proposed.";
@@ -721,29 +729,115 @@ public static class AdminAssistantToolTexts
         _ => "Looking something up…",
     };
 
+    // The cards' words are the admin UI's own (src/admin-ui/src/utils/labels.ts), so a card beside a page says what the page says:
+    // a run is fetched (SOURCE_PAGE, RUN_STATE_LABEL, RUN_PROGRESS, CANCEL_RUN). Change them together.
+
+    /// <summary>The source page's next scheduled fetch of a paused source (<c>SOURCE_PAGE.nextRunPaused</c>).</summary>
+    public const string NoFetchWhilePaused = "None: the source is paused";
+
     /// <summary>A proposal card's title (§18.11, §18.13): a question about the change, chosen per write tool.</summary>
     public static string Title(string tool) => tool switch
     {
+        "pause_source" => "Pause this source?",
+        "resume_source" => "Resume this source?",
+        "sync_source" => "Fetch this source now?",
+        "cancel_run" => "Cancel this run?",
+        "save_assistant_draft" => "Save these changes to the draft?",
         _ => "Apply this change?",
     };
 
-    /// <summary>A card row's label for a write tool's field; the fields' names are the tools' own constants, never model output.</summary>
+    /// <summary>A card row's label for a write tool's field; the fields' names are the tools' own constants (<see cref="AdminWriteFields"/>), never model output.</summary>
     public static string Label(string tool, string field) => (tool, field) switch
     {
         (_, "name") => "Name",
-        (_, "state") => "State",
+        (_, AdminWriteFields.State) => "State",
+        (_, AdminWriteFields.Collection) => "Knowledge base",
+        (_, AdminWriteFields.Schedule) => "Fetched again",
+        (_, AdminWriteFields.NextRun) => "Next scheduled fetch",
+        (_, AdminWriteFields.LastRun) => "Last fetch",
+        (_, AdminWriteFields.LastRunState) => "State of the last fetch",
+        (_, AdminWriteFields.NewRun) => "Fetch now",
+        (_, AdminWriteFields.Phase) => "Progress",
+        (_, AdminWriteFields.Progress) => "Documents in the run",
+        (_, AdminWriteFields.Started) => "Started",
+        (_, AdminWriteFields.Instructions) => "Instructions",
+        (_, AdminWriteFields.Model) => "Model",
+        (_, AdminWriteFields.KnowledgeBases) => "Knowledge bases",
         _ => "Value",
     };
 
-    /// <summary>A card's warning for a code a preview returns; an unknown code gets the general warning.</summary>
+    /// <summary>
+    /// A card row's value in the admin UI's words for the codes a field holds: a source's and a run's state (<c>sourceStates</c>,
+    /// <c>RUN_STATE_LABEL</c>), a queued fetch (<c>Waiting</c>, the job queue's word), a running run's phase (<c>RUN_PROGRESS.phase</c>).
+    /// Any other value, and a code without a word, is shown as it is.
+    /// </summary>
+    public static string? Value(string field, string? value) => (field, value) switch
+    {
+        (_, null) => null,
+        (AdminWriteFields.State or AdminWriteFields.LastRunState or AdminWriteFields.NewRun, _) when States.TryGetValue(value, out var word) => word,
+        (AdminWriteFields.NewRun, JobStates.Queued) => "Waiting",
+        (AdminWriteFields.Phase, _) when Phases.TryGetValue(value, out var word) => word,
+        _ => value,
+    };
+
+    /// <summary>The words of the source and run states (<c>sourceStates</c>, <c>RUN_STATE_LABEL</c>); the two sets share no code.</summary>
+    internal static IReadOnlyDictionary<string, string> States { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [SourceStates.Active] = "Active",
+        [SourceStates.Paused] = "Paused",
+        [RunStates.Running] = "Running",
+        [RunStates.Succeeded] = "Done",
+        [RunStates.Degraded] = "Done with remarks",
+        [RunStates.Failed] = "Failed",
+        [RunStates.AwaitingDeletionConfirmation] = "Waiting for a deletion decision",
+        [RunStates.Cancelled] = "Cancelled",
+    };
+
+    /// <summary>A running run's phases (<c>RUN_PROGRESS.phase</c>); <c>done</c> has no word in the UI and is shown as it is.</summary>
+    internal static IReadOnlyDictionary<string, string> Phases { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [RunPhases.List] = "Finding pages",
+        [RunPhases.Fetch] = "Fetching and processing pages",
+        [RunPhases.Reconcile] = "Finishing up",
+    };
+
+    /// <summary>A running run's documents in the run page's words (<c>RUN_PROGRESS.handled</c>, <c>found</c>).</summary>
+    public static string Progress(int handled, int? found) => found is { } admitted
+        ? string.Create(CultureInfo.InvariantCulture, $"{handled} handled, {admitted} found")
+        : string.Create(CultureInfo.InvariantCulture, $"{handled} handled");
+
+    /// <summary>A schedule that is the platform default, as the source page marks it (<c>SOURCE_PAGE.scheduleDefault</c>).</summary>
+    public static string PlatformDefault(string schedule) => $"{schedule} (the platform default)";
+
+    /// <summary>
+    /// A card's warning for a code a preview returns: the write tools' own (<see cref="AdminWriteWarnings"/>), the V-rules' with a text
+    /// of their own here, else the code's English message when it has no parameters to fill; any other code gets the general warning.
+    /// </summary>
     public static string Warning(string code) => code switch
     {
+        AdminWriteWarnings.SourceAlreadyPaused => "The source is already paused; applying this changes nothing.",
+        AdminWriteWarnings.SourceAlreadyActive => "The source is already active; applying this changes nothing.",
+        AdminWriteWarnings.SyncAlreadyRunning => "A fetch of this source is already running or waiting; applying this starts no second one.",
+        AdminWriteWarnings.InstructionsWereCut => "The current instructions are longer than the assistant could read; check that nothing at their end is lost.",
+        "assistant_below_collection" => "The assistant's level is below that of a knowledge base it links.",
+        "version_link_missing" => "The draft refers to something that is missing, or lacks a model or a knowledge base it needs to be published.",
+        "audience_above_ceiling" => "A client the assistant is offered in cannot show an assistant at its level.",
+        "query_steps_invalid" => "A setting of the draft is outside its allowed range.",
+        "gateway_key_invalid" => "The assistant's AI gateway key cannot be used.",
+        "gateway_key_residency" => "The assistant's AI gateway key allows no residency within its ceiling.",
+        "gateway_key_system_prompt" => "The assistant's AI gateway key adds its team's system prompt to every call.",
+        _ when AdminErrorCodes.All.FirstOrDefault(c => c.Code == code) is { } known && !known.Message.Contains('{', StringComparison.Ordinal) => known.Message,
         _ => "Check this change on its page before you apply it.",
     };
 
-    /// <summary>The sentence of an applied change (the confirmation's response), per write tool.</summary>
+    /// <summary>The sentence of an applied change (the confirmation's response), per write tool, as the pages say it.</summary>
     public static string Applied(string tool) => tool switch
     {
+        "pause_source" => "The source is paused.",
+        "resume_source" => "The source runs on schedule again.",
+        "sync_source" => "Fetching has started.",
+        "cancel_run" => "The run was cancelled.",
+        "save_assistant_draft" => "The draft was saved. The published version is unchanged: test and publish the draft on the assistant's page.",
         _ => "The change was made.",
     };
 

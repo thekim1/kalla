@@ -273,6 +273,12 @@ public sealed class AdminToolCall(HttpContext http, AdminContext admin, JsonElem
 
     public string? Text(string name) => Arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    /// <summary>Whether the call gives the argument <paramref name="name"/> at all.</summary>
+    public bool Has(string name) => Arguments.TryGetProperty(name, out _);
+
+    /// <summary>The argument <paramref name="name"/> read as a route reads its body (the admin API's JSON options); default when it is missing.</summary>
+    public T? Value<T>(string name) => Arguments.TryGetProperty(name, out var value) ? value.Deserialize<T>(json) : default;
+
     /// <summary>An integer argument; a JSON Schema integer may be written <c>20.0</c>.</summary>
     public int? Number(string name) =>
         !Arguments.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number ? null

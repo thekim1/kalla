@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import type { AdminAssistantEntityType, AdminAssistantPageContext } from '@/api/types'
 import { ADMIN_ASSISTANT } from '@/utils/labels'
@@ -33,6 +33,49 @@ export function usePageObjectName(type: AdminAssistantEntityType, id: () => stri
   onBeforeUnmount(() => {
     if (published.value === mine) published.value = null
   })
+}
+
+interface PageReloader {
+  id: () => string
+  changed: () => void
+}
+
+/** The open detail pages that reload when the assistant changes their object. */
+const reloaders = new Set<PageReloader>()
+
+/**
+ * A detail page reloads its data when a change the user applied on an assistant's proposal card changed the object it
+ * shows (admin design §18.13). With unsaved edits (`unsaved`) it does not load over them: `changedElsewhere` turns on, so
+ * the page shows its notice, and `reloadNow` discards the edits by loading again. The notice goes when the page shows
+ * another object.
+ */
+export function usePageObjectReload(
+  id: () => string,
+  reload: () => unknown,
+  unsaved: () => boolean = () => false,
+): { changedElsewhere: Ref<boolean>; reloadNow: () => void } {
+  const changedElsewhere = ref(false)
+  const reloadNow = () => {
+    changedElsewhere.value = false
+    void reload()
+  }
+  const mine: PageReloader = {
+    id,
+    changed: () => {
+      if (unsaved()) changedElsewhere.value = true
+      else reloadNow()
+    },
+  }
+  reloaders.add(mine)
+  watch(id, () => (changedElsewhere.value = false))
+  onBeforeUnmount(() => reloaders.delete(mine))
+  return { changedElsewhere, reloadNow }
+}
+
+/** Tells the open detail page of object `id`, if any, that a confirmed change of the assistant changed it. */
+export function pageObjectChanged(id: string): void {
+  const changed = id.toLowerCase()
+  for (const page of reloaders) if (page.id().toLowerCase() === changed) page.changed()
 }
 
 /**

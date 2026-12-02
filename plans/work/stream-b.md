@@ -601,7 +601,7 @@ log, a trace, a metric or browser storage. Show the card in a real browser befor
 - **Read:** admin §18.1 to §18.8, §18.11, §18.14, §18.15; tools §5.5, §17; data-model §2.1, §2.4, §8; Decisions
   "Admin assistant".
 
-### [ ] B-114 The first five write tools (admin §18.12)
+### [x] B-114 The first five write tools (admin §18.12) (main session, #1249)
 - **Do:** `pause_source`, `resume_source`, `sync_source`, `cancel_run`, `save_assistant_draft`: for each, the route's
   write moved into a method with `PreviewAsync` and `ExecuteAsync` that the route and the tool both call, with the
   route's tests unchanged; the fixed card texts per tool and field (`AdminAssistantToolTexts`);
@@ -616,7 +616,7 @@ log, a trace, a metric or browser storage. Show the card in a real browser befor
 - **Waits on:** B-113.
 - **Read:** admin §18.3, §18.11, §18.12, §18.15; the write path and the five routes (admin §4.3, §4.4, §4.5).
 
-### [ ] B-115 The proposal card in the panel (admin §18.13)
+### [x] B-115 The proposal card in the panel (admin §18.13) (main session, #1249)
 - **Do:** `components/assistant/ActionProposalCard.vue` and its states (waiting, applying, *Applied*, *Rejected*,
   *Expired*, *Replaced*, *Changed by someone else*); the store's action state, in memory only; apply and reject; the
   reload of the page behind and the notice on a view with unsaved edits; the Scope line with writes on; the card's
