@@ -284,7 +284,10 @@ the context's `member_groups` (feature `member-groups`, gateway v0.10.0; identit
 - **`GatewayModels`**: no change stamps or `xmin` (not an editable root) and no "disabled" column (admin design
   §4.10); outbox `EntityId` null (the key is `Name`). The 5-minute sync writes only rows that changed (incl.
   `SyncedAt`), so a sync without changes does not bump the config version; a catalogue row whose deployment is
-  disabled or no longer served is deleted; manual rows are never touched.
+  disabled or no longer served is deleted. A manual row is kept only while the gateway does not list its name: when
+  `GET /v1/models` lists it, the sync makes the row the catalogue's (`Source = catalog`, with the gateway's tool
+  support, prices and residencies; its limits as for any row), so a manual row never hides the gateway's (#1236;
+  user, 2026-12-02).
 - **`GatewayKeys`**: no change stamps or `xmin` (not an editable root); outbox `EntityId` = the key id. The
   sync writes only rows that changed and deletes the row of a key the context no longer lists (revoked); an
   `Assistants` or `Collections` row that still names it shows its key as gone, and V39 refuses its next save.

@@ -252,6 +252,50 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
     }
 
     [Fact]
+    public async Task A_manual_row_the_gateway_lists_becomes_the_catalogue_row_and_one_it_does_not_list_is_kept()
+    {
+        // #1236: a manual row from before /v1/models carried features and prices hid the gateway's row of the same name
+        // (no tool support, no prices) and no page could remove it.
+        await using var db = TestPostgres.Context(database.Connection(RagDatabase.Admin));
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        string listed = $"listed-{suffix}", limits = $"limits-{suffix}", unlisted = $"unlisted-{suffix}";
+        db.GatewayModels.Add(new GatewayModel { Name = listed, Residencies = ["External"], Source = GatewayModelSources.Manual });
+        db.GatewayModels.Add(new GatewayModel { Name = limits, Residencies = ["Eu"], Source = GatewayModelSources.Manual, ContextWindow = 4096, MaxOutputTokens = 1024 });
+        db.GatewayModels.Add(new GatewayModel { Name = unlisted, Kind = GatewayModelKinds.Route, Residencies = ["OnPrem", "Eu"], Source = GatewayModelSources.Manual });
+        await db.SaveChangesAsync(Ct);
+        var now = DateTimeOffset.UtcNow;
+        GatewayListedModel[] models =
+        [
+            new(listed, new GatewayModelFacts("model", "Chat", "Eu", null, 200_000, 32_000, ["tools"], new GatewayModelPricing(1m, 0.5m, 2m))),
+            new(limits, new GatewayModelFacts("model", "Chat", "Eu", null, null, null, [], new GatewayModelPricing(1m, 0.5m, 2m))),
+        ];
+
+        // Applied but not saved: every other catalogue row would be removed.
+        var result = await GatewayModelSync.ApplyAsync(db, models, now, Ct);
+
+        var rows = db.ChangeTracker.Entries<GatewayModel>().Where(e => e.State != EntityState.Deleted).Select(e => e.Entity).ToDictionary(m => m.Name);
+        (rows[listed].Source, rows[listed].SupportsTools, rows[listed].SupportsToolsSource).ShouldBe((GatewayModelSources.Catalog, true, GatewayModelSources.Catalog));
+        rows[listed].Residencies.ShouldBe(["Eu"]);
+        (rows[listed].InputPerMillionUsd, rows[listed].CachedInputPerMillionUsd, rows[listed].OutputPerMillionUsd).ShouldBe((1m, 0.5m, 2m));
+        (rows[listed].ContextWindow, rows[listed].MaxOutputTokens, rows[listed].LimitsSource).ShouldBe((200_000, 32_000, GatewayModelSources.Catalog));
+        rows[listed].SyncedAt.ShouldBe(now);
+        // The gateway sends no limit for this one: the row is the catalogue's and the limits set by hand stay.
+        (rows[limits].Source, rows[limits].ContextWindow, rows[limits].MaxOutputTokens, rows[limits].LimitsSource)
+            .ShouldBe((GatewayModelSources.Catalog, 4096, 1024, GatewayModelSources.Manual));
+        // Not listed by the gateway: left as it is.
+        (rows[unlisted].Source, rows[unlisted].Kind).ShouldBe((GatewayModelSources.Manual, GatewayModelKinds.Route));
+        db.Entry(rows[unlisted]).State.ShouldBe(EntityState.Unchanged);
+        result.Written.ShouldBe(2);
+
+        // A second run over the same list writes neither row again.
+        var again = await GatewayModelSync.ApplyAsync(db, models, now.AddMinutes(5), Ct);
+        (again.Written, rows[listed].SyncedAt, rows[limits].SyncedAt).ShouldBe((0, now, now));
+
+        db.ChangeTracker.Clear();
+        await db.GatewayModels.Where(m => m.Name == listed || m.Name == limits || m.Name == unlisted).ExecuteDeleteAsync(Ct);
+    }
+
+    [Fact]
     public async Task Manual_rows_are_kept_and_a_catalogue_row_the_gateway_no_longer_serves_is_removed_with_one_audit_entry()
     {
         await using var gateway = AdminGateway.Create();
