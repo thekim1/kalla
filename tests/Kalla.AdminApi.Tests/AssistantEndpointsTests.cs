@@ -821,7 +821,16 @@ public sealed class AssistantEndpointsTests(AdminDatabaseFixture database, Assis
         // Who published, in words: the name from the assistant's audit entries by that subject (admin design §5.7).
         (versions[0].GetProperty("publishedBy").GetString(), versions[0].GetProperty("publishedByName").GetString()).ShouldBe(("test-user", "Test user"));
         versions[1].GetProperty("createdByName").GetString().ShouldBe("Test user");
-        var four =await admin.GetFromJsonAsync<JsonElement>($"{path}/versions/4", Ct);
+        // A person whose name changed is shown by the newest name, on the older versions too.
+        await using (var audits = TestPostgres.Context(database.Connection(null)))
+        {
+            var newest = await audits.AuditLog.Where(a => a.EntityType == "assistant" && a.EntityId == id.ToString()).MaxAsync(a => a.Id, Ct);
+            await audits.AuditLog.Where(a => a.Id == newest).ExecuteUpdateAsync(s => s.SetProperty(a => a.ActorName, "Test user (renamed)"), Ct);
+        }
+        var renamed = (await admin.GetFromJsonAsync<JsonElement[]>($"{path}/versions", Ct))!;
+        renamed.Select(v => v.GetProperty("publishedBy").GetString() is null ? v.GetProperty("createdByName").GetString() : v.GetProperty("publishedByName").GetString())
+            .ShouldAllBe(name => name == "Test user (renamed)");
+        var four = await admin.GetFromJsonAsync<JsonElement>($"{path}/versions/4", Ct);
         (four.GetProperty("systemPrompt").GetString(), four.GetProperty("restoredFrom").GetInt32()).ShouldBe(("Första.", 1));
 
         // The kept draft asks for confirmation; the draft and the live version are not restorable; an unknown number is 404.
