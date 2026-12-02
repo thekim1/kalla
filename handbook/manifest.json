@@ -79,7 +79,7 @@
     {
       "path": "reference/error-codes.md",
       "source": "handbook/reference/error-codes.md",
-      "sha256": "cb287bd19d5703567dc1f903ecdf7cb01a3338dc812887784bc617871ff84f14"
+      "sha256": "338accf6b13a94d2ed1c9ef4bd86f7262f980c8937ff066b89e3a581809ec510"
     },
     {
       "path": "reference/failure-reasons.md",
@@ -94,7 +94,7 @@
     {
       "path": "reference/metrics.md",
       "source": "handbook/reference/metrics.md",
-      "sha256": "491fa66cf49bddabac09f5139c2d02fac8d5110ae9e20a2877bf9fb73a4c2a0d"
+      "sha256": "fae6a45e598f18f052a4a46a3650cf6bd68f26cdbefc125019aba23412a93f39"
     },
     {
       "path": "reference/needs-attention.md",
