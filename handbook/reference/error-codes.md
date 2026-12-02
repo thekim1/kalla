@@ -646,3 +646,39 @@ The error code `turn_in_progress` comes with HTTP status 409. The admin UI shows
 ## conversation_required
 
 The error code `conversation_required` comes with HTTP status 400. The admin UI shows “This chat can no longer go on. Start a new chat.” The admin API's own text is “Earlier messages need the conversation they belong to. A new conversation starts with one message.”
+
+## toolserver_rule
+
+The error code `toolserver_rule` comes with HTTP status 400. The admin UI shows “The tool server breaks a platform rule: {rule}.” The admin API's own text is “The tool server breaks a platform rule: {rule}.”
+
+The cross-rules that answer with `toolserver_rule`: [V22](v-rules.md#v22-tool-server-registration).
+
+## same_approver
+
+The error code `same_approver` comes with HTTP status 409. The admin UI shows “The two approvals must come from two different people. Ask someone else to give the other one.” The admin API's own text is “The two approvals must come from two different people.”
+
+The cross-rules that answer with `same_approver`: [V22](v-rules.md#v22-tool-server-registration).
+
+## not_system_owner
+
+The error code `not_system_owner` comes with HTTP status 403. The admin UI shows “Only a listed system owner of the tool server can do this.” The admin API's own text is “Only a listed system owner of the tool server can do this.”
+
+## write_tool_refused
+
+The error code `write_tool_refused` comes with HTTP status 409. The admin UI shows “Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed.” The admin API's own text is “Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed.”
+
+## tool_not_approved
+
+The error code `tool_not_approved` comes with HTTP status 409. The admin UI shows “The tool has no approved definition yet. It needs both approvals first.” The admin API's own text is “The tool has no approved definition yet.”
+
+## tool_change_breaks_assistants
+
+The error code `tool_change_breaks_assistants` comes with HTTP status 409. The admin UI shows “Assistants that use the tool would break with this change. See the list.” The admin API's own text is “Assistants that use the tool would break with this change.”
+
+## tool_grant_in_use
+
+The error code `tool_grant_in_use` comes with HTTP status 409. The admin UI shows “Assistants or skills of the department use the tool. Remove the tool from them first.” The admin API's own text is “Assistants or skills of the department use the tool. Remove the tool from them first.”
+
+## toolserver_unreachable
+
+The error code `toolserver_unreachable` comes with HTTP status 502. The admin UI shows “The tool server could not be reached ({reason}). Check its address and that it is running.” The admin API's own text is “The tool server could not be reached ({reason}).”
