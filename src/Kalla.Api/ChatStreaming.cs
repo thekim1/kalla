@@ -92,6 +92,22 @@ public sealed class ChatSse(ChatAnswer answer, bool openWebUi, bool includeUsage
                             case AnswerEvent.End e:
                                 end = e;
                                 break;
+                            case AnswerEvent.Status status when openWebUi:
+                                // Tools design §6.7: Open WebUI's status event (its event emitter shows and stores it); other clients get nothing.
+                                await WriteAsync(response, new
+                                {
+                                    @event = new
+                                    {
+                                        type = "status",
+                                        data = new { description = status.Description, done = status.Done, hidden = status.Hidden ? true : (bool?)null },
+                                    },
+                                }, ct);
+                                break;
+                            case AnswerEvent.Ping:
+                                // §6.7: a keep-alive during a long tool step, an SSE comment every client ignores.
+                                await response.WriteAsync(": ping\n\n", Encoding.UTF8, ct);
+                                await response.Body.FlushAsync(ct);
+                                break;
                         }
                     }
 

@@ -25,6 +25,12 @@ public interface IAgentTool
     /// hub's outcome; a built-in runs <see cref="RunAsync"/> and is <c>ok</c> unless it throws.
     /// </summary>
     async Task<AgentToolRun> CallAsync(AgentToolCall call, CancellationToken ct) => new(await RunAsync(call.Arguments, ct));
+
+    /// <summary>
+    /// The status a client sees while the call runs (tools design §6.7): fixed per built-in, the approved title for a server
+    /// tool; never arguments, queries or results. Null: <see cref="AgentLoop.DefaultStatus"/>.
+    /// </summary>
+    string? Status => null;
 }
 
 /// <summary>One call as the loop hands it to a tool: the model's call id, its index within the run (all steps) and the arguments.</summary>
@@ -113,6 +119,8 @@ public sealed class CurrentDateTool(TimeProvider time) : IAgentTool
     private const int MaxDays = 250;
 
     private static readonly string[] Weekdays = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
+
+    public string Status => "Kontrollerar datumet …";
 
     public GatewayTool Definition { get; } = new(BuiltInToolNames.CurrentDate,
         "Ger dagens datum, veckodag, veckonummer och klockslag i Sverige och om dagen är en arbetsdag. Med add_working_days: datumet " +
@@ -233,6 +241,8 @@ public sealed class SearchKnowledgeTool : IAgentTool
     }
 
     public GatewayTool Definition { get; }
+
+    public string Status => "Söker i kunskapsbanken …";
 
     /// <summary>
     /// The request's <c>kalla.topics</c> (chat design §3.8), passed to every search as the prefetch passes them: a request narrows

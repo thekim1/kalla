@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Access;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
@@ -23,7 +24,8 @@ namespace Kalla.Api.Tests;
 public sealed partial class ChatApiTests
 {
     /// <summary>The chat host on a snapshot whose assistant links a tool directly (so it uses tools) and whose model has a price.</summary>
-    private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls, Func<HttpMessageHandler>? gateway = null)
+    private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls, Func<HttpMessageHandler>? gateway = null, bool openWebUi = false,
+        string? keepAlive = null)
     {
         var snapshot = Snapshot();
         var assistant = snapshot.Assistants[db.AssistantId];
@@ -38,9 +40,27 @@ public sealed partial class ChatApiTests
                 [assistant.Published!.GatewayModel] = new(0.10m, null, 0.10m),
             },
         };
+        if (openWebUi)
+        {
+            snapshot = snapshot with
+            {
+                Clients = snapshot.Clients.ToDictionary(c => c.Key, c => c.Key == db.IntegrationClient ? c.Value with { Kind = ClientKinds.OpenWebUi, IsManagedByDeployment = true } : c.Value),
+            };
+        }
+
         return db.ApiHost(snapshot).WithWebHostBuilder(web =>
         {
             web.UseSetting("Rag:Roles", "knowledge,chat");
+            if (openWebUi)
+            {
+                web.UseSetting("OpenWebUi:JwtSecret", "open-webui-jwt-secret-for-tests-0123456789");
+            }
+
+            if (keepAlive is not null)
+            {
+                web.UseSetting("Chat:AgentKeepAlive", keepAlive);
+            }
+
             web.ConfigureTestServices(services => services.UseGatewayCredentialCeiling().AddHttpClient(GatewayChatClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway?.Invoke() ?? db.Gateway.Server.CreateHandler(), calls)));
         });
@@ -128,5 +148,75 @@ public sealed partial class ChatApiTests
         var records = usage.Records.Skip(before).ToList();
         records.Where(r => r.Step?.StartsWith("agent-", StringComparison.Ordinal) == true).Select(r => r.Step).ShouldBe(["agent-1", "agent-2"]);
         records.ShouldAllBe(r => r.KeyId == TurnKey && r.ViaKeyId != null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_open_webui_turn_streams_a_status_per_call_and_other_clients_get_none(bool openWebUi)
+    {
+        // B-94 (tools design §6.7): Open WebUI gets a status event as a call starts and as it ends, with the built-in's fixed text,
+        // and a hidden "Klar" at the end; another client gets none of them. The answer's chunks are as before.
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, openWebUi: openWebUi);
+        using var client = Client(api, db.IntegrationKey);
+        if (openWebUi)
+        {
+            AsOpenWebUiUser(client);
+        }
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions", new
+        {
+            model = "bygg", stream = true, messages = new[] { new { role = "user", content = "Vilket datum är det? fake-tools:steps-1" } },
+        }, Ct);
+
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+        var statuses = text.Split("\n\n").Where(e => e.Contains("\"type\":\"status\"", StringComparison.Ordinal)).ToList();
+        if (!openWebUi)
+        {
+            statuses.ShouldBeEmpty();
+            return;
+        }
+
+        statuses.ShouldBe([
+            """data: {"event":{"type":"status","data":{"description":"Kontrollerar datumet \u2026","done":false}}}""",
+            """data: {"event":{"type":"status","data":{"description":"Kontrollerar datumet \u2026","done":true}}}""",
+            """data: {"event":{"type":"status","data":{"description":"Klar","done":true,"hidden":true}}}""",
+        ]);
+        text.IndexOf("\"done\":true,\"hidden\":true", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("\"finish_reason\":\"stop\"", StringComparison.Ordinal));
+        text.ShouldContain(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(1));
+        text.ShouldEndWith("data: [DONE]\n\n");
+    }
+
+    [Fact]
+    public async Task A_silent_agent_run_sends_a_keep_alive_comment()
+    {
+        // §6.7: while nothing comes for Chat:AgentKeepAlive (10 s; 20 ms here, with each gateway call taking 150 ms) the stream
+        // gets an SSE comment line, which clients ignore.
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, () => new SlowGateway(TimeSpan.FromMilliseconds(150)) { InnerHandler = db.Gateway.Server.CreateHandler() },
+            keepAlive: "00:00:00.020");
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions", new
+        {
+            model = "bygg", stream = true, messages = new[] { new { role = "user", content = "Vilket datum är det? fake-tools:steps-1" } },
+        }, Ct);
+
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+        text.ShouldContain("\n\n: ping\n\n");
+        text.ShouldContain(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(1));
+    }
+
+    /// <summary>A gateway whose every call answers after <paramref name="delay"/>.</summary>
+    private sealed class SlowGateway(TimeSpan delay) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return await base.SendAsync(request, cancellationToken);
+        }
     }
 }

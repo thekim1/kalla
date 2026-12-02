@@ -134,6 +134,8 @@ public sealed class AgentRunTools : IAgentToolSet
 
         public GatewayTool Definition { get; }
 
+        public string Status => "Läser in en färdighet …";
+
         public Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct)
         {
             var name = Name(arguments);
@@ -242,6 +244,8 @@ public sealed class AgentRunTools : IAgentToolSet
 
         public GatewayTool Definition => definition;
 
+        public string Status => "Läser en fil i en färdighet …";
+
         public async Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct)
         {
             string? name = null, path = null;
@@ -284,6 +288,10 @@ public sealed class AgentRunTools : IAgentToolSet
         Func<DateTimeOffset> deadline) : IAgentTool
     {
         public GatewayTool Definition { get; } = new(binding.ModelName, PromptTags.Neutralise(binding.Description), binding.Parameters);
+
+        /// <summary>§6.7: the tool's approved title (<c>Tools.Title</c>), never its arguments or result.</summary>
+        public string? Status { get; } = config.ToolCatalog.Tools.TryGetValue(binding.ToolId!.Value, out var tool) && !string.IsNullOrWhiteSpace(tool.Title)
+            ? "Använder " + tool.Title : null;
 
         public async Task<Func<string>> RunAsync(JsonElement arguments, CancellationToken ct) =>
             (await CallAsync(new AgentToolCall("call", 0, arguments), ct)).Text;

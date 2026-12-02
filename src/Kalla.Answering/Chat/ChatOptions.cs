@@ -16,6 +16,9 @@ public sealed class ChatOptions
     public int GatewayHeadersTimeoutSeconds { get; set; } = 15;
     public int StreamIdleTimeoutSeconds { get; set; } = 60;
     public int MaxAnswerDurationSeconds { get; set; } = 240;
+
+    /// <summary>The longest silence in a streamed agent run before a <c>: ping</c> line (tools design §6.7).</summary>
+    public TimeSpan AgentKeepAlive { get; set; } = TimeSpan.FromSeconds(10);
     public int MessagesPerMinutePerUser { get; set; } = 20;
     public string[] AllowedLinkHosts { get; set; } = ["umea.se", "*.umea.se"];
 

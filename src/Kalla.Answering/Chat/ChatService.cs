@@ -32,7 +32,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
 
     private SnapshotChat? _resolved;
 
-    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters, logger, agentTools);
+    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters, logger, agentTools) { KeepAlive = options.Value.AgentKeepAlive };
 
     private readonly Counter<long>? _condense = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.chat.condense", description: "Condense calls and skips by kind and outcome");
