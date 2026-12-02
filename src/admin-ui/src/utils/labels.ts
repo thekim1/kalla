@@ -3095,6 +3095,8 @@ export const COSTS = {
   kindCollection: 'Knowledge base',
   deleted: (id: string) => `${id} (deleted)`,
   departmentTotal: (department: string) => `Total for ${department}`,
+  /** The group of the platform-owned handbook's costs (no department; admin design §19.1), as *Knowledge bases* names its owner. */
+  platform: 'Platform',
   grandTotal: 'Total',
   showSteps: 'Show steps',
   hideSteps: 'Hide steps',
