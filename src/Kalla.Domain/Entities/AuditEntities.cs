@@ -57,6 +57,18 @@ public sealed class AuditLogEntry
 
     /// <summary>Lets department admins see their departments' entries (admin design §9.1).</summary>
     public Guid? DepartmentId { get; set; }
+
+    /// <summary>
+    /// Where the change came from (admin design §18.14): <see cref="AuditOrigins.AdminAssistant"/> for a write the user confirmed on
+    /// the admin assistant's proposal card, null for the pages.
+    /// </summary>
+    public string? Origin { get; set; }
+}
+
+/// <summary><c>audit."AuditLog"."Origin"</c>'s values (data-model §2.4).</summary>
+public static class AuditOrigins
+{
+    public const string AdminAssistant = "admin-assistant";
 }
 
 /// <summary>Tool-call outcomes (tools design §4.11); the audit's <c>Outcome</c> is the hub's outcome.</summary>

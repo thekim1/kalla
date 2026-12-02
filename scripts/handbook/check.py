@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Checks the handbook against the rules of admin design §19.2 (handbook/README.md says them for writers).
 
-Errors (exit 1): a page file's `route` that is not a router route; a marked label (single-asterisk italics) that is not
-a text of labels.ts; a relative link that does not resolve, or leaves the bundle; a section above 600 words; more than
-one `#` heading, or a heading level skipped; a section that starts with "above", "below" or "this page"; front matter
-that is missing, malformed, lacks a required field or has a `kind` its folder does not hold; a page file without its
-fixed sections; a stale generated reference file or manifest. Warnings: a section above 350 words.
+Errors (exit 1): a page file's `route` that is not a router route, or lacks the `?tab=` its view's tabs need; a router
+route or tab without a page file (generate.py's ROUTES_WITHOUT_PAGE lists the routes that need none); a marked label
+(single-asterisk italics) that is not a text of labels.ts; a relative link that does not resolve, or leaves the
+bundle; a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with
+"above", "below" or "this page"; front matter that is missing, malformed, lacks a required field or has a `kind` its
+folder does not hold; a page file without its fixed sections; a stale generated reference file or manifest. Warnings: a
+section above 350 words.
 
 Usage:
   python3 -I scripts/handbook/check.py              the pull request check (verify.yml's guard job)
   python3 -I scripts/handbook/check.py --release    also fails on a TODO left in a page file (the release check)
   python3 -I scripts/handbook/check.py --every-route
-                                                    also requires a page file for every router route (on by default
-                                                    once EVERY_ROUTE_HAS_A_PAGE is True)
+                                                    also requires a page file for every router route and tab (on by
+                                                    default while EVERY_ROUTE_HAS_A_PAGE is True)
 """
 
 import importlib.util
@@ -37,12 +39,8 @@ S = G.S
 ROOT = S.ROOT
 HANDBOOK = G.HANDBOOK
 
-# admin design §19.2: every router route has a page file. Off until A-61 writes a skeleton for each route.
-EVERY_ROUTE_HAS_A_PAGE = False
-# Routes that are not pages a person works on, so they need no page file: the error pages.
-ROUTES_WITHOUT_PAGE = {"forbidden", "not-found"}
-
-ROUTERS = ["src/admin-ui/src/router/index.ts", "src/admin-ui/src/platform/routes.ts"]
+# admin design §19.2: every router route and tab has a page file (the routes without one: G.ROUTES_WITHOUT_PAGE).
+EVERY_ROUTE_HAS_A_PAGE = True
 KINDS = {"pages": "page", "reference": "reference", "tasks": "task", "concepts": "concept",
          "troubleshooting": "troubleshooting"}
 FIELDS = {"title", "kind", "route", "policy", "topics", "also", "since", "generated", "sources"}
@@ -111,23 +109,17 @@ def policies() -> set[str]:
     return set(json.loads(S.read(G.PERMISSIONS)).get("policies", {}))
 
 
-def routes() -> set[str]:
-    names = set()
-    for rel in ROUTERS:
-        tokens = S.ts_tokens(S.read(rel), rel)
-        for i in range(len(tokens) - 2):
-            if tokens[i] == ("id", "name") and tokens[i + 1] == ("p", ":") and tokens[i + 2][0] == "str":
-                # A route record: `name: '...'` beside `component:` (a redirect's `name` is inside `redirect: { }`).
-                depth, j = 0, i - 1
-                while j >= 0 and not (depth == 0 and tokens[j] == ("p", "{")):
-                    depth += {"}": 1, "{": -1}.get(tokens[j][1], 0) if tokens[j][0] == "p" else 0
-                    j -= 1
-                if j > 0 and tokens[j - 1] == ("p", ":"):
-                    continue
-                names.add(tokens[i + 2][1])
-    if len(names) < 5:
-        raise S.SourceError(ROUTERS[0], f"found {len(names)} route names; expected more")
-    return names
+def routes() -> tuple[set[str], dict[str, list[str]], set[str]]:
+    """The router's route names, the tabs of each route that has them, and the front matter routes page files must
+    cover (generate.py's page_specs: a route, or each of its tabs, less ROUTES_WITHOUT_PAGE)."""
+    ts = G.Ts()
+    names = {r.name for r in G.router_routes(ts)}
+    specs = G.page_specs(ts)
+    tabs = {}
+    for spec in specs:
+        if spec.tab and spec.part is None:
+            tabs.setdefault(spec.route.split("?")[0], []).append(spec.tab.id)
+    return names, tabs, {spec.route for spec in specs}
 
 
 def bundle_sources() -> set[str]:
@@ -199,12 +191,7 @@ def check_file(path: Path, report: Report, ctx: dict, release: bool) -> None:
         if (meta.get("generated") is True) != (folder == "reference"):
             report.error(rel, 1, "only the files of reference/ are generated: true, and all of them")
         if "route" in meta:
-            if kind != "page":
-                report.error(rel, 1, "only a page file has a 'route'")
-            elif str(meta["route"]).split("?")[0] not in ctx["routes"]:
-                report.error(rel, 1, f"route '{meta['route']}' is not a route name of the admin UI's router")
-            else:
-                ctx["covered"].add(str(meta["route"]).split("?")[0])
+            check_route(rel, str(meta["route"]), kind, report, ctx)
 
     h1, last_level, fence = 0, 1, False
     sections = []  # [heading, line, level, words, first text line]
@@ -271,6 +258,25 @@ def check_file(path: Path, report: Report, ctx: dict, release: bool) -> None:
         ctx["todos"] += len(todo)
 
 
+def check_route(rel: str, route: str, kind: str, report: Report, ctx: dict) -> None:
+    """A page file's front matter route: a route name of the router, with `?tab=<tab>` when its view has tabs."""
+    name, _, query = route.partition("?")
+    tab = query[len("tab="):] if query.startswith("tab=") else None
+    tabs = ctx["tabs"].get(name)
+    if kind != "page":
+        report.error(rel, 1, "only a page file has a 'route'")
+    elif name not in ctx["routes"]:
+        report.error(rel, 1, f"route '{route}' is not a route name of the admin UI's router")
+    elif query and tab is None:
+        report.error(rel, 1, f"route '{route}': a route's only query is ?tab=<tab>")
+    elif tabs and tab not in tabs:
+        report.error(rel, 1, f"route '{route}': {name} has the tabs {', '.join(tabs)}; name one as ?tab=<tab>")
+    elif not tabs and tab is not None:
+        report.error(rel, 1, f"route '{route}': {name} has no tabs")
+    else:
+        ctx["covered"].add(route)
+
+
 def check_link(rel: str, no: int, href: str, readme: bool, report: Report, ctx: dict) -> None:
     if re.match(r"^[a-z][a-z0-9+.-]*:", href, re.I) or href.startswith(("<", "//")):
         return
@@ -306,8 +312,9 @@ def main(argv: list[str]) -> int:
         return 2
     report = Report()
     try:
-        ctx = {"labels": labels(), "policies": policies(), "routes": routes(), "bundle": bundle_sources(),
-               "anchors": {}, "covered": set(), "todos": 0}
+        names, tabs, pages = routes()
+        ctx = {"labels": labels(), "policies": policies(), "routes": names, "tabs": tabs, "pages": pages,
+               "bundle": bundle_sources(), "anchors": {}, "covered": set(), "todos": 0}
         files = sorted(p for p in HANDBOOK.rglob("*.md")
                        if not any(part.startswith(".") for part in p.relative_to(HANDBOOK).parts))
         for path in files:
@@ -318,10 +325,14 @@ def main(argv: list[str]) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 1
     if every_route:
-        for name in sorted(ctx["routes"] - ROUTES_WITHOUT_PAGE - ctx["covered"]):
-            report.error("handbook/pages", 1, f"route '{name}' has no page file (front matter route: {name})")
+        for route in sorted(ctx["pages"] - ctx["covered"]):
+            report.error("handbook/pages", 1, f"route '{route}' has no page file: "
+                         "python3 -I scripts/handbook/generate.py --pages writes its skeleton")
     for line in report.warnings + report.errors:
         print(line)
+    exempt = sorted(ctx["routes"] & set(G.ROUTES_WITHOUT_PAGE))
+    print(f"{len(ctx['routes'])} routes ({len(exempt)} without a page file: {', '.join(exempt)}), {len(ctx['pages'])} "
+          f"routes and tabs to cover, {len(ctx['covered'] & ctx['pages'])} covered")
     note = f", {ctx['todos']} TODO in page files (fail with --release)" if ctx["todos"] and not release else ""
     print(f"{len(files)} files: {len(report.errors)} errors, {len(report.warnings)} warnings{note}")
     return 1 if report.errors else 0

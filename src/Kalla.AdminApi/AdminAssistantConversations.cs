@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain.Entities;
@@ -41,40 +40,50 @@ public sealed class AdminAssistantConversations(RagDbContext db, TimeProvider ti
     public Task TightenAsync(Guid id) =>
         db.AdminAssistantConversations.Where(c => c.Id == id).ExecuteUpdateAsync(u => u.SetProperty(c => c.Ceiling, AdminAssistantCeilings.OnPrem), CancellationToken.None);
 
-    /// <summary>Removes every conversation of <paramref name="sessionId"/> (sign-out).</summary>
+    /// <summary>Removes every conversation of <paramref name="sessionId"/> (sign-out); their pending actions go with them (cascade).</summary>
     public Task RemoveSessionAsync(string sessionId, CancellationToken ct) =>
         db.AdminAssistantConversations.Where(c => c.SessionId == sessionId).ExecuteDeleteAsync(ct);
-}
 
-/// <summary>
-/// One turn at a time per conversation (admin design §18.2): a second turn while one runs is 409 <c>turn_in_progress</c>. Held
-/// in this instance's memory, as kalla-admin runs one instance until its first multi-host deployment.
-/// </summary>
-public sealed class AdminAssistantTurns
-{
-    private readonly ConcurrentDictionary<Guid, byte> _running = new();
+    /// <summary>
+    /// Takes the conversation's one-turn lock (admin design §18.11) in its row, so every kalla-admin instance on the database holds
+    /// it together: set when no turn holds it or the holder started more than <see cref="TurnLockLifetime"/> ago (a turn whose
+    /// instance stopped). The hold clears it when disposed, if it is still this turn's. Null: a turn runs (<c>turn_in_progress</c>).
+    /// </summary>
+    public async Task<IAsyncDisposable?> TryBeginTurnAsync(Guid id, CancellationToken ct)
+    {
+        // Postgres keeps microseconds: the value is cut to them, so the release finds the row by the value it wrote.
+        var now = time.GetUtcNow().UtcDateTime;
+        DateTimeOffset started = new(now.Ticks - now.Ticks % 10, TimeSpan.Zero);
+        var stale = started - TurnLockLifetime;
+        var taken = await db.AdminAssistantConversations.Where(c => c.Id == id && (c.TurnStartedAt == null || c.TurnStartedAt <= stale))
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.TurnStartedAt, started), ct);
+        return taken == 1 ? new TurnHold(db, id, started) : null;
+    }
 
-    /// <summary>The turn's hold on <paramref name="conversationId"/>, released when disposed; null when a turn already runs.</summary>
-    public IDisposable? TryBegin(Guid conversationId) => _running.TryAdd(conversationId, 0) ? new Hold(this, conversationId) : null;
+    /// <summary>How long a turn's lock holds before another turn may take it: the turn's hard limit (§18.5, 120 seconds).</summary>
+    public static TimeSpan TurnLockLifetime { get; } = TimeSpan.FromSeconds(AdminAssistantLimits.MaxSecondsCap);
 
-    private sealed class Hold(AdminAssistantTurns turns, Guid conversationId) : IDisposable
+    private sealed class TurnHold(RagDbContext db, Guid id, DateTimeOffset started) : IAsyncDisposable
     {
         private int _released;
 
-        public void Dispose()
+        public async ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _released, 1) == 0)
             {
-                turns._running.TryRemove(conversationId, out _);
+                // Cleared even when the turn was cancelled; a lock another turn took over since is left as it is.
+                DateTimeOffset? mine = started;
+                await db.AdminAssistantConversations.Where(c => c.Id == id && c.TurnStartedAt == mine)
+                    .ExecuteUpdateAsync(u => u.SetProperty(c => c.TurnStartedAt, (DateTimeOffset?)null), CancellationToken.None);
             }
         }
     }
 }
 
 /// <summary>
-/// The admin assistant's metrics (admin design §18.6, §18.8): turns by outcome, tool calls by tool and outcome, the duration of
-/// each model step, tokens by kind and the cost. Tags hold registered names and fixed values only: never a message, an
-/// argument, a result or a name the model wrote.
+/// The admin assistant's metrics (admin design §18.6, §18.8, §18.14): turns by outcome, tool calls by tool and outcome, the
+/// duration of each model step, tokens by kind, the cost, and proposed changes by tool and outcome. Tags hold registered names
+/// and fixed values only: never a message, an argument, a result or a name the model wrote.
 /// </summary>
 public sealed class AdminAssistantMetrics
 {
@@ -83,6 +92,7 @@ public sealed class AdminAssistantMetrics
     private readonly Histogram<double> _stepDuration;
     private readonly Counter<long> _tokens;
     private readonly Counter<double> _cost;
+    private readonly Counter<long> _actions;
 
     public AdminAssistantMetrics(IMeterFactory meters)
     {
@@ -93,6 +103,7 @@ public sealed class AdminAssistantMetrics
         _stepDuration = meter.CreateHistogram<double>("rag.admin.assistant.step.duration", unit: "s", description: "Admin assistant model steps");
         _tokens = meter.CreateCounter<long>("rag.admin.assistant.tokens", description: "Admin assistant tokens by kind");
         _cost = meter.CreateCounter<double>("rag.admin.assistant.cost_usd", unit: "USD", description: "Admin assistant model cost (the gateway's, or estimated)");
+        _actions = meter.CreateCounter<long>("rag.admin.assistant.actions", description: "Admin assistant proposed changes by tool and outcome");
     }
 
     public void Turn(string outcome) => _turns.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
@@ -110,4 +121,8 @@ public sealed class AdminAssistantMetrics
     }
 
     public void Cost(decimal usd) => _cost.Add((double)usd);
+
+    /// <summary>A proposed change's step (<see cref="AdminAssistantActionOutcomes"/>) for a registered write tool.</summary>
+    public void Action(string tool, string outcome) =>
+        _actions.Add(1, new KeyValuePair<string, object?>("tool", tool), new KeyValuePair<string, object?>("outcome", outcome));
 }

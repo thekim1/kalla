@@ -13,20 +13,24 @@ namespace Kalla.AdminApi;
 /// <summary>
 /// <c>Settings.AdminAssistant</c> (admin design §18.6), the <c>jsonb</c> group of <c>config."Settings"</c>: the model, the ceiling
 /// (<c>Eu</c>, <c>OnPrem</c> or none; never <c>External</c>, and no default), the gateway key the calls run as (none:
-/// kalla-admin's credential key) and the limits per user message. The assistant is on only when the model and the ceiling are
-/// both set. A stored value this code cannot read counts as unset, so a damaged group switches the assistant off.
+/// kalla-admin's credential key), the limits per user message and whether it may propose changes (<see cref="Writes"/>, §18.11;
+/// off by default). The assistant is on only when the model and the ceiling are both set. A stored value this code cannot read
+/// counts as unset, so a damaged group switches the assistant off, and a <c>writes</c> value other than <c>on</c> is off.
 /// </summary>
-public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits)
+public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, bool Writes)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public static AdminAssistantConfig Off { get; } = new(null, null, null, AdminAssistantLimits.Defaults);
+    public static AdminAssistantConfig Off { get; } = new(null, null, null, AdminAssistantLimits.Defaults, false);
 
     /// <summary>Whether the assistant is on: a model and a ceiling are both set (§18.6).</summary>
     public bool Enabled => !string.IsNullOrWhiteSpace(Model) && CeilingResidency is not null;
+
+    /// <summary>Whether write tools are listed and confirmations run: the assistant is on and <see cref="Writes"/> is on (§18.11).</summary>
+    public bool WritesOn => Enabled && Writes;
 
     /// <summary>The ceiling as a residency; null when unset (or not one of the two allowed values).</summary>
     public Residency? CeilingResidency => AdminAssistantCeilings.Parse(Ceiling);
@@ -52,7 +56,8 @@ public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? 
                     l.MaxCostUsd ?? AdminAssistantLimits.Defaults.MaxCostUsd)
                 : AdminAssistantLimits.Defaults;
             return new AdminAssistantConfig(string.IsNullOrWhiteSpace(stored.Model) ? null : stored.Model.Trim(),
-                AdminAssistantCeilings.Parse(stored.Ceiling) is { } ceiling ? ResidencyCeiling.ToHeader(ceiling) : null, stored.GatewayKeyId, limits);
+                AdminAssistantCeilings.Parse(stored.Ceiling) is { } ceiling ? ResidencyCeiling.ToHeader(ceiling) : null, stored.GatewayKeyId, limits,
+                stored.Writes == AdminAssistantWrites.On);
         }
         catch (JsonException)
         {
@@ -62,9 +67,9 @@ public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? 
 
     /// <summary>The group as stored.</summary>
     public string ToJson() => JsonSerializer.Serialize(new Stored(Model, Ceiling, GatewayKeyId,
-        new StoredLimits(Limits.MaxToolCalls, Limits.MaxSeconds, Limits.MaxCostUsd)), Json);
+        new StoredLimits(Limits.MaxToolCalls, Limits.MaxSeconds, Limits.MaxCostUsd), Writes ? AdminAssistantWrites.On : AdminAssistantWrites.Off), Json);
 
-    private sealed record Stored(string? Model, string? Ceiling, Guid? GatewayKeyId, StoredLimits? Limits);
+    private sealed record Stored(string? Model, string? Ceiling, Guid? GatewayKeyId, StoredLimits? Limits, string? Writes);
 
     private sealed record StoredLimits(int? MaxToolCalls, int? MaxSeconds, decimal? MaxCostUsd);
 }
@@ -92,6 +97,13 @@ public sealed record AdminAssistantLimits(int MaxToolCalls, int MaxSeconds, deci
         AgentLimits.Effective(new AgentLimits(MaxToolCalls, MaxSeconds, MaxCostUsd, MaxParallelCalls), AgentLimits.Defaults, AgentLimits.HardCaps);
 }
 
+/// <summary><c>Settings.AdminAssistant.Writes</c>' values (admin design §18.11): one switch for the platform, <c>off</c> by default.</summary>
+public static class AdminAssistantWrites
+{
+    public const string Off = "off";
+    public const string On = "on";
+}
+
 /// <summary>The ceilings the admin assistant may run at (admin design §18.6): <c>Eu</c> and <c>OnPrem</c>, never <c>External</c>.</summary>
 public static class AdminAssistantCeilings
 {
@@ -107,21 +119,25 @@ public static class AdminAssistantCeilings
     };
 }
 
-/// <summary><c>GET /api/settings/admin-assistant</c>: the group with the limits in effect, whether the assistant is on, and the row's version.</summary>
-public sealed record AdminAssistantSettings(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, bool Enabled, string Version)
+/// <summary>
+/// <c>GET /api/settings/admin-assistant</c>: the group with the limits in effect, the writes switch (<c>off</c> or <c>on</c>),
+/// whether the assistant is on, and the row's version.
+/// </summary>
+public sealed record AdminAssistantSettings(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, string Writes, bool Enabled, string Version)
 {
     public static AdminAssistantSettings Of(PlatformSettings s)
     {
         ArgumentNullException.ThrowIfNull(s);
         var config = AdminAssistantConfig.Parse(s.AdminAssistant);
-        return new(config.Model, config.Ceiling, config.GatewayKeyId, config.Limits, config.Enabled, SettingsEndpoints.Version(s));
+        return new(config.Model, config.Ceiling, config.GatewayKeyId, config.Limits, config.Writes ? AdminAssistantWrites.On : AdminAssistantWrites.Off, config.Enabled,
+            SettingsEndpoints.Version(s));
     }
 }
 
 /// <summary>
-/// <c>PUT /api/settings/admin-assistant</c> (admin design §18.6): an empty model or ceiling unsets it (and switches the assistant
-/// off); the ceiling is <c>Eu</c> or <c>OnPrem</c>; the limits within the hard caps (V30). V32 runs on save
-/// (<see cref="AdminAssistantRules"/>).
+/// <c>PUT /api/settings/admin-assistant</c> (admin design §18.6, §18.11): an empty model or ceiling unsets it (and switches the
+/// assistant off); the ceiling is <c>Eu</c> or <c>OnPrem</c>; the limits within the hard caps (V30); <c>writes</c> is <c>off</c>
+/// (the default when left out) or <c>on</c>, anything else <c>invalid_value</c>. V32 runs on save (<see cref="AdminAssistantRules"/>).
 /// </summary>
 public sealed record AdminAssistantSettingsRequest : SettingsRequest
 {
@@ -136,9 +152,12 @@ public sealed record AdminAssistantSettingsRequest : SettingsRequest
     [Required]
     public AdminAssistantLimitsRequest Limits { get; init; } = new();
 
+    [Required, AllowedValues(AdminAssistantWrites.Off, AdminAssistantWrites.On)]
+    public string Writes { get; init; } = AdminAssistantWrites.Off;
+
     /// <summary>The group to store: blanks unset, the model trimmed.</summary>
     public AdminAssistantConfig ToConfig() => new(string.IsNullOrWhiteSpace(Model) ? null : Model.Trim(), string.IsNullOrEmpty(Ceiling) ? null : Ceiling,
-        GatewayKeyId, new AdminAssistantLimits(Limits.MaxToolCalls, Limits.MaxSeconds, Limits.MaxCostUsd));
+        GatewayKeyId, new AdminAssistantLimits(Limits.MaxToolCalls, Limits.MaxSeconds, Limits.MaxCostUsd), Writes == AdminAssistantWrites.On);
 }
 
 /// <summary>V30 for the admin assistant's limits: at least one call and one second, and each value at most its hard cap (§18.5).</summary>
