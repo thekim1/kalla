@@ -55,9 +55,27 @@ public sealed partial class ToolAuditHmac
             : throw new InvalidOperationException($"{ConfigurationKey} must have at least {MinKeyLength} characters.");
     }
 
-    /// <summary><c>ArgumentsHmac</c>: HMAC-SHA-256 of the canonical JSON of <paramref name="arguments"/>.</summary>
-    public byte[] Arguments(JsonElement arguments) =>
-        HMACSHA256.HashData(_key, arguments.ValueKind == JsonValueKind.Undefined ? [] : CanonicalJson.Serialize(arguments));
+    /// <summary>
+    /// <c>ArgumentsHmac</c>: HMAC-SHA-256 of the canonical JSON of <paramref name="arguments"/>. Never throws: arguments the
+    /// canonical form refuses (not I-JSON: a duplicate member, a number out of range, a lone surrogate; the model writes
+    /// them) are hashed as their raw UTF-8 text behind a prefix of their own, so the audit row is written either way.
+    /// </summary>
+    public byte[] Arguments(JsonElement arguments)
+    {
+        if (arguments.ValueKind == JsonValueKind.Undefined)
+        {
+            return HMACSHA256.HashData(_key, Array.Empty<byte>());
+        }
+
+        try
+        {
+            return HMACSHA256.HashData(_key, CanonicalJson.Serialize(arguments));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes("raw\n" + arguments.GetRawText()));
+        }
+    }
 
     /// <summary>The subject's part of a rate-limit key: 32 hex characters of HMAC-SHA-256 over client and subject.</summary>
     public string Subject(Guid clientId, string subjectId)

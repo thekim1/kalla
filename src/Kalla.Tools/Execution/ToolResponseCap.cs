@@ -12,6 +12,8 @@ public sealed class ToolCallScope
     private static readonly AsyncLocal<ToolCallScope?> CurrentScope = new();
     private long _bytes;
     private int _tooLarge;
+    private int _connectFailed;
+    private int _capping;
 
     public ToolCallScope(int maxBytes)
     {
@@ -28,6 +30,30 @@ public sealed class ToolCallScope
 
     /// <summary>Whether a response went past <see cref="MaxBytes"/> and was aborted.</summary>
     public bool TooLarge => Volatile.Read(ref _tooLarge) == 1;
+
+    /// <summary>A connection the hub's guard could not make within this scope: no request reached the server over it.</summary>
+    public bool ConnectFailed => Volatile.Read(ref _connectFailed) == 1;
+
+    /// <summary>Whether responses are counted against the cap now (the <c>tools/call</c> only, not the connection's listing).</summary>
+    public bool Capping => Volatile.Read(ref _capping) == 1;
+
+    /// <summary>Marks the current scope's connection as failed (<see cref="ResponseCapHandler"/>).</summary>
+    public static void MarkConnectFailed()
+    {
+        if (CurrentScope.Value is { } scope)
+        {
+            Volatile.Write(ref scope._connectFailed, 1);
+        }
+    }
+
+    public void ResetConnectFailure() => Volatile.Write(ref _connectFailed, 0);
+
+    /// <summary>Counts responses against the cap until the returned value is disposed.</summary>
+    public IDisposable Cap()
+    {
+        Volatile.Write(ref _capping, 1);
+        return new Uncap(this);
+    }
 
     /// <summary>Makes this the current scope until the returned value is disposed.</summary>
     public IDisposable Enter()
@@ -55,6 +81,11 @@ public sealed class ToolCallScope
         Volatile.Write(ref _tooLarge, 1);
     }
 
+    private sealed class Uncap(ToolCallScope scope) : IDisposable
+    {
+        public void Dispose() => Volatile.Write(ref scope._capping, 0);
+    }
+
     private sealed class Exit(ToolCallScope? previous) : IDisposable
     {
         public void Dispose() => CurrentScope.Value = previous;
@@ -65,7 +96,8 @@ public sealed class ToolCallScope
 public sealed class ToolResponseTooLargeException(int maxBytes) : IOException($"The tool server's response is larger than {maxBytes} bytes.");
 
 /// <summary>
-/// In the pooled client's handler chain (tools design §4.7 step 5): inside a <see cref="ToolCallScope"/> a response whose
+/// In the pooled client's handler chain (tools design §4.7 steps 5 and 6): a request that could not connect is marked on
+/// the current <see cref="ToolCallScope"/>; inside a <see cref="ToolCallScope"/> a response whose
 /// declared length is over the cap is refused at once, and any other body is counted as it is read and aborted past the
 /// cap. Outside a scope (initialisation, <c>tools/list</c>) responses pass unchanged.
 /// </summary>
@@ -73,8 +105,21 @@ public sealed class ResponseCapHandler : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var response = await base.SendAsync(request, cancellationToken);
-        if (ToolCallScope.Current is not { } scope || response.Content is null)
+        HttpResponseMessage response;
+        try
+        {
+            response = await base.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError)
+        {
+            // The request never reached the server. The SDK may report this only as an initialisation timeout, so the
+            // call's scope keeps the fact (tools design §4.7 step 6's retry). The connection itself is made off this flow.
+            ToolCallScope.MarkConnectFailed();
+            throw;
+        }
+
+
+        if (ToolCallScope.Current is not { Capping: true } scope || response.Content is null)
         {
             return response;
         }

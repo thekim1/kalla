@@ -58,6 +58,9 @@ public enum FakeMcpMode
 
     /// <summary>Every request is answered 307 to <see cref="FakeMcpServer.RedirectTo"/>.</summary>
     Redirect,
+
+    /// <summary>A call answers a JSON-RPC error whose message is <see cref="FakeMcpServer.CallResultText"/> (or a fixed text).</summary>
+    RpcError,
 }
 
 /// <summary>
@@ -205,6 +208,8 @@ public sealed class FakeMcpServer : IAsyncDisposable
                 };
             case FakeMcpMode.Audio:
                 return new CallToolResult { Content = [AudioContentBlock.FromBytes(new byte[] { 0x52, 0x49, 0x46, 0x46 }, "audio/wav")] };
+            case FakeMcpMode.RpcError:
+                throw new McpProtocolException(CallResultText ?? "Internt fel i verktyget.", McpErrorCode.InternalError);
             case FakeMcpMode.ResourceLink:
                 return new CallToolResult { Content = [new ResourceLinkBlock { Uri = "https://example.invalid/taxa.pdf", Name = "taxa.pdf" }] };
             default:

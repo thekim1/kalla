@@ -26,18 +26,20 @@ public sealed class ServerBulkheadTests
         var (a, _) = await bulkhead.TryEnterAsync(TestContext.Current.CancellationToken);
         var (b, _) = await bulkhead.TryEnterAsync(TestContext.Current.CancellationToken);
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var (c, refusal) = await bulkhead.TryEnterAsync(TestContext.Current.CancellationToken);
-
+        // A third call waits on the bulkhead's clock: refused once a second has passed on it, not before.
+        var third = bulkhead.TryEnterAsync(TestContext.Current.CancellationToken);
+        _time.Advance(ServerBulkhead.MaxWait - TimeSpan.FromMilliseconds(1));
+        third.IsCompleted.ShouldBeFalse();
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        var (c, refusal) = await third.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
         c.ShouldBeNull();
         refusal.ShouldBe(BulkheadRefusal.Full);
-        watch.Elapsed.ShouldBeInRange(TimeSpan.FromMilliseconds(900), TimeSpan.FromSeconds(5));
 
         // A slot freed during the wait is taken.
         var waiting = bulkhead.TryEnterAsync(TestContext.Current.CancellationToken);
         a!.Succeeded();
         a.Dispose();
-        var (d, none) = await waiting;
+        var (d, none) = await waiting.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
         d.ShouldNotBeNull();
         none.ShouldBe(BulkheadRefusal.None);
         b!.Dispose();
@@ -258,16 +260,14 @@ public sealed class ToolArgumentValidatorTests
     }
 
     [Fact]
-    public void A_catastrophic_pattern_times_out_at_50_ms_and_is_invalid()
+    public void A_catastrophic_pattern_times_out_and_is_invalid()
     {
         // The timeout itself is ToolArgumentValidator.RegexTimeout; the B-84 spike measured that it applies per call
-        // (tests/spikes/mcp-sdk). Here: the timed-out match makes the arguments invalid, quickly (a loose bound for CI load).
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        // (tests/spikes/mcp-sdk). Here: a timed-out match makes the arguments invalid. No wall-clock bound.
         var verdict = Validate($$"""{"fee_type":"bygglov","code":"{{new string('a', 40)}}!"}""");
 
         verdict.Code.ShouldBe("pattern_timeout");
         ToolArgumentValidator.RegexTimeout.ShouldBe(TimeSpan.FromMilliseconds(50));
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

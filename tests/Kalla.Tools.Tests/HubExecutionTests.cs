@@ -55,12 +55,10 @@ public sealed class HubExecutionTests
         await harness.Hub.ListAsync(harness.Registry.Server(Registries.ServerId)!, harness.Registry);
         server.Mode = FakeMcpMode.Slow;
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         var outcome = await harness.CallAsync(harness.Request());
 
         outcome.Outcome.ShouldBe(ToolCallOutcomes.Timeout);
         outcome.ModelText.ShouldBe("Verktyget svarade inte i tid.");
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
         (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Timeout);
     }
 
@@ -211,6 +209,7 @@ public sealed class HubExecutionTests
         outcome.Outcome.ShouldBe(ToolCallOutcomes.Denied);
         outcome.ErrorCode.ShouldBe("tool_drifted");
         server.Calls.ShouldBe(0);
+        (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Denied);
     }
 
     [Theory]
@@ -324,6 +323,8 @@ public sealed class HubExecutionTests
         again.ErrorCode.ShouldBe("tooluser");
         harness.Hub.Time.Advance(TimeSpan.FromMinutes(1));
         (await harness.CallAsync(harness.Request())).Outcome.ShouldBe(ToolCallOutcomes.Ok);
+        (await harness.AuditedAsync()).Select(r => r.Outcome).ShouldBe(
+            [ToolCallOutcomes.Ok, ToolCallOutcomes.RateLimited, ToolCallOutcomes.Ok, ToolCallOutcomes.Ok]);
     }
 
     [Fact]
@@ -411,6 +412,7 @@ public sealed class HubExecutionTests
         refused.ModelText.ShouldBe("Verktyget är inte tillgängligt.");
         harness.Hub.Events(5015).ShouldHaveSingleItem().Message.ShouldContain("level_refused");
         server.Calls.ShouldBe(0);
+        (await harness.AuditedAsync()).Select(r => r.Outcome).ShouldBe([ToolCallOutcomes.Denied, ToolCallOutcomes.LevelRefused]);
     }
 
     [Fact]
@@ -427,6 +429,147 @@ public sealed class HubExecutionTests
         outcome.ModelText.Split("</tool_result>").Length.ShouldBe(2);
         outcome.ModelText.ShouldNotContain("<skill_content");
         harness.Hub.Events(5014).ShouldHaveSingleItem().Message.ShouldEndWith("x3");
+        (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Ok);
+    }
+
+    [Theory]
+    [InlineData("""{"fee_type":"bygglov","fee_type":"marklov"}""")]
+    [InlineData("""{"fee_type":"bygglov","n":1e999}""")]
+    [InlineData("""{"fee_type":"\ud800"}""")]
+    public async Task Arguments_that_are_not_I_JSON_never_throw_and_write_one_row_on_the_called_path(string arguments)
+    {
+        await using var server = await FakeMcpServer.StartAsync();
+        await using var harness = new CallHarness(Registries.Server(server.Endpoint));
+
+        var outcome = await harness.CallAsync(harness.Request(arguments));
+
+        outcome.Outcome.ShouldBeOneOf(ToolCallOutcomes.Ok, ToolCallOutcomes.InvalidArguments, ToolCallOutcomes.ProtocolError);
+        var row = (await harness.AuditedAsync()).ShouldHaveSingleItem();
+        row.Outcome.ShouldBe(outcome.Outcome);
+        row.ArgumentsHmac.ShouldNotBeNull().Length.ShouldBe(32);
+    }
+
+    [Theory]
+    [InlineData("""{"fee_type":"bygglov","fee_type":"marklov"}""")]
+    [InlineData("""{"fee_type":"bygglov","n":1e999}""")]
+    [InlineData("""{"fee_type":"\ud800"}""")]
+    public async Task Arguments_that_are_not_I_JSON_never_throw_and_write_one_row_on_the_denied_path(string arguments)
+    {
+        await using var server = await FakeMcpServer.StartAsync();
+        await using var harness = new CallHarness(Registries.Server(server.Endpoint));
+
+        var outcome = await harness.CallAsync(harness.Request(arguments, run: harness.Run(clientToolPolicy: ClientToolPolicies.None)));
+
+        outcome.Outcome.ShouldBe(ToolCallOutcomes.Denied);
+        server.Calls.ShouldBe(0);
+        (await harness.AuditedAsync()).ShouldHaveSingleItem().ArgumentsHmac.ShouldNotBeNull().Length.ShouldBe(32);
+    }
+
+    [Fact]
+    public async Task The_hubs_own_registry_refuses_a_write_tool_the_runs_snapshot_still_calls_read()
+    {
+        await using var server = await FakeMcpServer.StartAsync();
+        await using var harness = new CallHarness(Registries.Server(server.Endpoint));
+        var run = harness.Run();
+
+        // The run was planned on a snapshot where the tool is read-only; the process has since learnt it is a write tool.
+        harness.Registry = new ToolRegistrySnapshot(2, run.Config.ToolCatalog with
+        {
+            Tools = run.Config.ToolCatalog.Tools.ToDictionary(p => p.Key, p => p.Key == Registries.FeeToolId ? p.Value with { RiskLevel = ToolRiskLevels.Write } : p.Value),
+        });
+        var outcome = await harness.CallAsync(harness.Request(run: run));
+
+        outcome.Outcome.ShouldBe(ToolCallOutcomes.Denied);
+        outcome.ErrorCode.ShouldBe("tool_write_disabled");
+        server.Authorizations.ShouldBeEmpty();
+        (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Denied);
+    }
+
+    [Fact]
+    public async Task A_pin_whose_definition_the_registry_lacks_is_unapproved()
+    {
+        await using var server = await FakeMcpServer.StartAsync();
+        await using var harness = new CallHarness(Registries.Server(server.Endpoint));
+        var run = harness.Run();
+        var pinned = run.Config.ToolCatalog.Tools[Registries.FeeToolId].PinnedDefinitionId!.Value;
+        harness.Registry = new ToolRegistrySnapshot(2, run.Config.ToolCatalog with
+        {
+            Definitions = run.Config.ToolCatalog.Definitions.Where(p => p.Key != pinned).ToDictionary(p => p.Key, p => p.Value),
+        });
+
+        var outcome = await harness.CallAsync(harness.Request(run: run));
+
+        outcome.ErrorCode.ShouldBe("tool_unapproved");
+        server.Authorizations.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Calls_past_the_run_deadline_never_open_the_circuit()
+    {
+        await using var server = await FakeMcpServer.StartAsync();
+        await using var harness = new CallHarness(Registries.Server(server.Endpoint));
+
+        for (var i = 0; i < 2 * ServerBulkhead.FailuresToOpen; i++)
+        {
+            var late = harness.Request();
+            (await harness.CallAsync(late with { Context = late.Context with { Deadline = harness.Hub.Time.GetUtcNow() } })).ErrorCode.ShouldBe("deadline");
+        }
+
+        (await harness.CallAsync(harness.Request())).Outcome.ShouldBe(ToolCallOutcomes.Ok);
+    }
+
+    [Fact]
+    public async Task A_connection_that_cannot_be_made_is_retried_once_only_for_a_read_only_idempotent_tool()
+    {
+        // Nothing listens on the port, so no request ever reaches a server (tools design §4.7 step 6). The SDK may try more
+        // than one connection while it connects, so the idempotent tool's attempts are compared with the other one's.
+        async Task<int> AttemptsAsync(bool idempotent)
+        {
+            var dns = new CountingDns("127.0.0.1");
+            await using var harness = new CallHarness(Registries.Server(new Uri($"http://mcp-closed:{ClosedPort()}/mcp")), catalog => catalog with
+            {
+                Definitions = catalog.Definitions.ToDictionary(p => p.Key, p => p.Value with
+                {
+                    Annotations = p.Value.Annotations with { IdempotentHint = idempotent },
+                }),
+            }, dns: dns);
+
+            var outcome = await harness.CallAsync(harness.Request());
+
+            outcome.Outcome.ShouldBe(ToolCallOutcomes.Unavailable);
+            (await harness.AuditedAsync()).ShouldHaveSingleItem().Outcome.ShouldBe(ToolCallOutcomes.Unavailable);
+            return dns.Connections;
+        }
+
+        var once = await AttemptsAsync(idempotent: false);
+        var retried = await AttemptsAsync(idempotent: true);
+
+        once.ShouldBeGreaterThan(0);
+        retried.ShouldBe(2 * once);
+    }
+
+    /// <summary>A loopback port nothing listens on (bound, then released), so a connection is refused at once.</summary>
+    private static int ClosedPort()
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    /// <summary>A DNS answer that counts the connections it served (the guard resolves on every connection).</summary>
+    private sealed class CountingDns(string address) : Connections.IToolDnsResolver
+    {
+        private int _calls;
+
+        public int Connections => Volatile.Read(ref _calls);
+
+        public Task<System.Net.IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+            return Task.FromResult(new[] { System.Net.IPAddress.Parse(address) });
+        }
     }
 
     /// <summary>The hub of <paramref name="harness"/>, but on the connection layer of <paramref name="connections"/>.</summary>

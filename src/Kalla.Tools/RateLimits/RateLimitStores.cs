@@ -69,6 +69,9 @@ public sealed partial class RedisRateLimitStore(IConnectionMultiplexer redis, IL
     /// <summary>How long a minute's counter lives (<c>RateWindowSeconds</c>, as the gateway).</summary>
     public const int WindowSeconds = 120;
 
+    /// <summary>The Redis timeouts the hub sets unless the connection string has its own (ms): the fallback must be quick.</summary>
+    public const int TimeoutMs = 250;
+
     private const string Script = """
         for i = 1, #KEYS do
           local n = tonumber(redis.call('GET', KEYS[i]) or '0')

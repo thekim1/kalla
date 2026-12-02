@@ -23,7 +23,9 @@ public sealed class TelemetryScanTests
         var measurements = new ConcurrentQueue<string>();
         using var activities = new ActivityListener
         {
-            ShouldListenTo = _ => true,
+            // The sources the services export (ServiceDefaults: "Kalla", the application's own, and the HttpClient
+            // instrumentation). The SDK's experimental sources and the fake server's own spans are not exported.
+            ShouldListenTo = source => source.Name is "Kalla" or "System.Net.Http" || source.Name.StartsWith("Kalla.", StringComparison.Ordinal),
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = a => spans.Enqueue(string.Join('|', [a.Source.Name, a.DisplayName, a.StatusDescription ?? "",
                 .. a.TagObjects.Select(t => $"{t.Key}={t.Value}"), .. a.Events.Select(e => e.Name), .. a.Baggage.Select(b => $"{b.Key}={b.Value}")])),
@@ -46,6 +48,11 @@ public sealed class TelemetryScanTests
         var invalid = await harness.CallAsync(harness.Request($$"""{"fee_type":7,"{{ArgumentMarker}}":1}"""));
         server.Mode = FakeMcpMode.IsError;
         var error = await harness.CallAsync(harness.Request($$"""{"fee_type":"{{ArgumentMarker}}"}"""));
+
+        // A server that echoes the arguments in a JSON-RPC error: the SDK logs error.message, which must stay out of the log.
+        server.Mode = FakeMcpMode.RpcError;
+        server.CallResultText = $"Felaktigt värde {ArgumentMarker} och {ResultMarker}";
+        var rpcError = await harness.CallAsync(harness.Request($$"""{"fee_type":"{{ArgumentMarker}}"}"""));
         var rows = await harness.AuditedAsync();
         meters.RecordObservableInstruments();
 
@@ -54,7 +61,9 @@ public sealed class TelemetryScanTests
         ok.ModelText.ShouldContain(ResultMarker);
         invalid.Outcome.ShouldBe(ToolCallOutcomes.InvalidArguments);
         error.Outcome.ShouldBe(ToolCallOutcomes.ToolError);
-        rows.Count.ShouldBe(3);
+        rpcError.Outcome.ShouldBe(ToolCallOutcomes.ProtocolError);
+        rpcError.ModelText.ShouldNotContain(ArgumentMarker);
+        rows.Count.ShouldBe(4);
         spans.ShouldContain(s => s.Contains("rag.tools.call", StringComparison.Ordinal));
         measurements.ShouldContain(m => m.StartsWith("rag.tools.calls", StringComparison.Ordinal));
 

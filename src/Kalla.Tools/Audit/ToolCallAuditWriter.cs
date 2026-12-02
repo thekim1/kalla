@@ -91,8 +91,13 @@ public sealed partial class ToolCallAuditWriter : BackgroundService
     private readonly ILogger<ToolCallAuditWriter> _logger;
     private int _inFlight;
 
-    public ToolCallAuditWriter(IToolCallAuditStore store, ToolMetrics metrics, TimeProvider time, ILogger<ToolCallAuditWriter> logger)
+    /// <remarks>
+    /// <see cref="ToolAuditHmac"/> is taken here so <c>Security:ToolAuditKey</c> is read, and a key that is too short refused,
+    /// when the host starts its hosted services rather than at the first tool call.
+    /// </remarks>
+    public ToolCallAuditWriter(IToolCallAuditStore store, ToolMetrics metrics, TimeProvider time, ILogger<ToolCallAuditWriter> logger, ToolAuditHmac hmac)
     {
+        ArgumentNullException.ThrowIfNull(hmac);
         _store = store;
         _metrics = metrics;
         _time = time;

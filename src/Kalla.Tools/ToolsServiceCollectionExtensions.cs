@@ -67,6 +67,23 @@ public static class ToolsServiceCollectionExtensions
             {
                 var redisOptions = ConfigurationOptions.Parse(redis);
                 redisOptions.AbortOnConnectFail = false;
+                // Each call waits for its rate limits: a Redis that is down must cost milliseconds, not the library's 5 s,
+                // before the per-instance fallback (tools design §4.9). A connection string's own values win.
+                if (!redis.Contains("asyncTimeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    redisOptions.AsyncTimeout = RedisRateLimitStore.TimeoutMs;
+                }
+
+                if (!redis.Contains("syncTimeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    redisOptions.SyncTimeout = RedisRateLimitStore.TimeoutMs;
+                }
+
+                if (!redis.Contains("connectTimeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    redisOptions.ConnectTimeout = 1_000;
+                }
+
                 return ConnectionMultiplexer.Connect(redisOptions);
             });
             services.TryAddSingleton<IRateLimitStore, RedisRateLimitStore>();

@@ -453,9 +453,11 @@ public sealed partial class McpClientPool : IAsyncDisposable
 }
 
 /// <summary>
-/// The loggers the MCP SDK gets: Information and above only. At Debug and Trace the SDK logs every JSON-RPC message with
-/// its arguments and results (<c>"sending method 'tools/call' request. Request: …"</c>), which must never reach a log
-/// (tools design §10), whatever level an operator sets.
+/// The loggers the MCP SDK gets: Error and above only. At Debug and Trace the SDK logs every JSON-RPC message with its
+/// arguments and results (<c>"sending method 'tools/call' request. Request: …"</c>); at Information and Warning it logs
+/// text a server wrote (a JSON-RPC <c>error.message</c>, <c>ServerInfo</c>, a cancellation's reason), which can echo
+/// arguments. None of that may reach a log (tools design §10), whatever level an operator sets; the hub logs the
+/// outcomes itself.
 /// </summary>
 internal sealed class SdkLoggerFactory(ILoggerFactory inner) : ILoggerFactory
 {
@@ -473,11 +475,11 @@ internal sealed class SdkLoggerFactory(ILoggerFactory inner) : ILoggerFactory
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => inner.BeginScope(state);
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information && inner.IsEnabled(logLevel);
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error && inner.IsEnabled(logLevel);
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            if (logLevel >= LogLevel.Information)
+            if (logLevel >= LogLevel.Error)
             {
                 inner.Log(logLevel, eventId, state, exception, formatter);
             }

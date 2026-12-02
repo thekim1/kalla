@@ -10,6 +10,7 @@ using Kalla.Domain.Entities;
 using Kalla.Domain.Tools;
 using Kalla.TestKit;
 using Kalla.Tools.Audit;
+using Kalla.Tools.Connections;
 using Kalla.Tools.Execution;
 using Kalla.Tools.RateLimits;
 
@@ -29,15 +30,16 @@ internal sealed class CallHarness : IAsyncDisposable
     private readonly ServiceProvider _services;
     private readonly ILoggerFactory _loggers;
 
-    public CallHarness(ToolServerEntry server, Func<ToolCatalog, ToolCatalog>? edit = null, IRateLimitStore? limits = null, long version = 1)
+    public CallHarness(ToolServerEntry server, Func<ToolCatalog, ToolCatalog>? edit = null, IRateLimitStore? limits = null, long version = 1,
+        IToolDnsResolver? dns = null)
     {
-        Hub = new HubHarness(new StaticResolver("t"));
+        Hub = new HubHarness(new StaticResolver("t"), dns: dns);
         _loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(new FakeLoggerProvider(Hub.Logs)));
         _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         Metrics = new ToolMetrics(_services.GetRequiredService<IMeterFactory>(), ToolHubProcess.Api);
         Registry = WithSkill(Registries.For(server, version), edit);
         Hmac = new ToolAuditHmac(new byte[32]);
-        Audit = new ToolCallAuditWriter(AuditRows, Metrics, TimeProvider.System, _loggers.CreateLogger<ToolCallAuditWriter>());
+        Audit = new ToolCallAuditWriter(AuditRows, Metrics, TimeProvider.System, _loggers.CreateLogger<ToolCallAuditWriter>(), Hmac);
         Sut = new InProcessToolHub(new FixedRegistrySource(this), Hub.Pool, Hub.Disabled, new ToolArgumentValidator(),
             new ToolRateLimiter(limits ?? new InMemoryRateLimitStore(), Hmac, Hub.Time), new ServerBulkheads(Hub.Time), Audit, Hmac,
             new ToolSecurityEvents(_loggers, Hub.Time), Metrics, Microsoft.Extensions.Options.Options.Create(Hub.Options), Hub.Time,

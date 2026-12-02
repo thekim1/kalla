@@ -86,7 +86,17 @@ public sealed class ServerBulkhead
         bool entered;
         try
         {
-            entered = await _slots.WaitAsync(MaxWait, cancellationToken);
+            // The wait is on the bulkhead's clock, so a test advances it instead of waiting a real second.
+            using var wait = new CancellationTokenSource(MaxWait, _time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, wait.Token);
+            try
+            {
+                entered = await _slots.WaitAsync(Timeout.Infinite, linked.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                entered = false;
+            }
         }
         catch
         {

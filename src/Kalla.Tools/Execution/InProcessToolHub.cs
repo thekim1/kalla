@@ -165,7 +165,12 @@ public sealed partial class InProcessToolHub(
         {
             // 4.–7. The call.
             await CallServerAsync(call, registry, tool, server, definition, arguments!, cancellationToken);
-            if (call.Outcome is ToolCallOutcomes.Unavailable or ToolCallOutcomes.Timeout)
+            // Only a request that was tried counts against the circuit: a run past its deadline says nothing of the server.
+            if (!call.Attempted)
+            {
+                // Neither success nor failure; the lease's disposal frees the slot (and a half-open trial).
+            }
+            else if (call.Outcome is ToolCallOutcomes.Unavailable or ToolCallOutcomes.Timeout)
             {
                 if (lease.Failed())
                 {
@@ -203,26 +208,34 @@ public sealed partial class InProcessToolHub(
         var retryable = definition.Annotations is { ReadOnlyHint: true, IdempotentHint: true };
         var parameters = new CallToolRequestParams { Name = tool.Name, Arguments = arguments };
         CallToolResult result;
+        call.Attempted = true;
         for (var attempt = 0; ; attempt++)
         {
+            // The scope spans the connection too, so a TCP connection the guard could not make is known even when the SDK
+            // reports it only as an initialisation timeout; the response cap applies to the tools/call alone.
+            scope.ResetConnectFailure();
             try
             {
-                result = await pool.UseAsync(server, registry, async (client, token) =>
+                using (scope.Enter())
                 {
-                    // A verification before this call (a new connection, or Tools:VerifyInterval passed) may just have held it back.
-                    if (disabled.IsDisabled(tool))
+                    result = await pool.UseAsync(server, registry, async (client, token) =>
                     {
-                        throw new ToolHeldBackException();
-                    }
+                        // A verification before this call (a new connection, or Tools:VerifyInterval passed) may just have held it back.
+                        if (disabled.IsDisabled(tool))
+                        {
+                            throw new ToolHeldBackException();
+                        }
 
-                    using (scope.Enter())
-                    {
-                        return await client.CallToolAsync(parameters, token);
-                    }
-                }, retryOnStaleClient: retryable, timeout.Token);
+                        using (scope.Cap())
+                        {
+                            return await client.CallToolAsync(parameters, token);
+                        }
+                    }, retryOnStaleClient: retryable, timeout.Token);
+                }
+
                 break;
             }
-            catch (Exception e) when (attempt == 0 && retryable && !timeout.IsCancellationRequested && IsConnectFailure(e))
+            catch (Exception e) when (attempt == 0 && retryable && !timeout.IsCancellationRequested && (scope.ConnectFailed || IsConnectFailure(e)))
             {
                 LogRetry(logger, server.Id);
             }
@@ -339,8 +352,13 @@ public sealed partial class InProcessToolHub(
         }
 
         var pinned = registry.Pinned(tool);
-        if (!options.Value.AllowWrite && (tool.RiskLevel != ToolRiskLevels.Read || pinned is null
-                                                  || ToolRiskLevels.FromAnnotations(pinned.Annotations) != ToolRiskLevels.Read))
+        if (pinned is null)
+        {
+            // Nothing pinned this process knows of: a different pin is drift, a missing definition is not approved.
+            return tool.PinnedDefinitionId != request.DefinitionId ? ToolDenyReasons.Drifted : ToolDenyReasons.Unapproved;
+        }
+
+        if (!options.Value.AllowWrite && (tool.RiskLevel != ToolRiskLevels.Read || ToolRiskLevels.FromAnnotations(pinned.Annotations) != ToolRiskLevels.Read))
         {
             return ToolDenyReasons.WriteDisabled;
         }
@@ -436,12 +454,29 @@ public sealed partial class InProcessToolHub(
             Truncated = call.Truncated,
             ArgumentsBytes = call.ArgumentsBytes,
             ResultBytes = call.ResultBytes,
-            ArgumentsHmac = hmac.Arguments(request.Arguments),
+            ArgumentsHmac = ArgumentsHmac(request.Arguments),
         });
 
         return new ToolCallOutcome(outcome, call.ModelText ?? Texts.For(outcome), call.Structured, call.Truncated, call.ResultBytes ?? 0, duration,
             call.Server?.ResultClassification, call.ErrorCode);
     }
+
+    /// <summary>The audit's argument hash; null rather than an exception, so the row is always written.</summary>
+    private byte[]? ArgumentsHmac(JsonElement arguments)
+    {
+        try
+        {
+            return hmac.Arguments(arguments);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            LogHmacFailed(logger, e.GetType().Name);
+            return null;
+        }
+    }
+
+    [LoggerMessage(LogLevel.Error, "The tool-call audit's argument hash could not be computed ({Error}); the row is written without it")]
+    private static partial void LogHmacFailed(ILogger logger, string error);
 
     private static bool TryArguments(JsonElement arguments, out Dictionary<string, JsonElement> result)
     {
@@ -524,6 +559,9 @@ public sealed partial class InProcessToolHub(
 
         /// <summary>Null when no request was sent.</summary>
         public int? ResultBytes { get; set; }
+
+        /// <summary>A request to the server was tried (the circuit counts only these).</summary>
+        public bool Attempted { get; set; }
 
         public void End(string outcome, string modelText, string? errorCode)
         {

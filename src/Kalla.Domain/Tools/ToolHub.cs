@@ -49,5 +49,10 @@ public sealed record ToolCallContext(
 /// content, whether anything was cut, the response's size, the duration, the server's result level and an error code for
 /// logs and the audit (never server text).
 /// </summary>
+/// <remarks>
+/// <see cref="Structured"/> is the server's own JSON (<c>structuredContent</c>), capped at 32 KB but neither normalised nor
+/// neutralised: untrusted, for code that reads fields from it, <b>never</b> to be put in a model's context. The model gets
+/// <see cref="ModelText"/> only.
+/// </remarks>
 public sealed record ToolCallOutcome(
     string Outcome, string ModelText, JsonElement? Structured, bool Truncated, int ResultBytes, int DurationMs, string? ResultLevel, string? ErrorCode);
