@@ -6,7 +6,7 @@ import { createAppRouter } from '@/router'
 import type { AnswerMessage } from '@/stores/assistant'
 import { formatDecimal, formatNumber } from '@/utils/format'
 import AssistantMessage from './AssistantMessage.vue'
-import { LIST_PAGES, adminRoute, linkGiven, parseMarkdown } from './markdown'
+import { LIST_PAGES, adminRoute, linkGiven, linkPath, parseMarkdown } from './markdown'
 
 const router = createAppRouter(createMemoryHistory())
 
@@ -115,6 +115,23 @@ describe('the answer\'s Markdown subset (admin design §18.9)', () => {
     expect(linkGiven('/runs/r1?x=1#y', given)).toBe(true)
     for (const target of ['/runs/r2', '/runs/r1/', '/Runs/r1', '/runs', '/assistants/a1']) expect(linkGiven(target, given), target).toBe(false)
     for (const page of LIST_PAGES) expect(linkGiven(`${page}?tab=x`, new Set()), page).toBe(true)
+  })
+
+  it('links a handbook section search_handbook gave, at its anchor (admin design §19.3)', () => {
+    // A router with Help's route (/help/:page(.*)*, B-118), so the router check passes as it will in the admin.
+    const withHelp = createAppRouter(createMemoryHistory())
+    withHelp.addRoute({ path: '/help/:page(.*)*', name: 'help', component: { render: () => null } })
+    const section = '/help/pages/assistant-build#why-is-publish-greyed-out'
+    // The store keeps a tool result's route without its hash (linkPath), so the section's page is what the guard compares.
+    const given = new Set([linkPath(section)])
+    expect(linkGiven(section, given)).toBe(true)
+    expect(linkGiven('/help/pages/assistant-access#why', given)).toBe(false)
+    const wrapper = mount(AssistantMessage, {
+      props: { message: answer(`See [Publish](${section}) and [another](/help/pages/costs#x).`), routes: given },
+      global: { plugins: [withHelp] },
+    })
+    expect(answerLinks(wrapper)).toEqual([['Publish', section]])
+    expect(wrapper.get('[data-test=assistant-text]').text()).toContain('another')
   })
 
   it('accepts only same-origin paths the router knows', () => {

@@ -29,6 +29,10 @@ The metric `rag.admin.assistant.actions` is a counter. Admin assistant proposed 
 
 The metric `rag.admin.assistant.cost_usd` is a counter, in US dollars. Admin assistant model cost (the gateway's, or estimated).
 
+## rag.admin.assistant.handbook_searches
+
+The metric `rag.admin.assistant.handbook_searches` is a counter. Admin assistant handbook searches by outcome (found or missed).
+
 ## rag.admin.assistant.step.duration
 
 The metric `rag.admin.assistant.step.duration` is a histogram, in seconds. Admin assistant model steps.

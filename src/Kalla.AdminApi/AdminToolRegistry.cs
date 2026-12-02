@@ -52,7 +52,20 @@ public sealed record AdminToolLink(string Name, string Route);
 /// the highest <see cref="Classification"/> value among the objects returned (<c>internal</c> when none is classified, §18.7),
 /// <see cref="Links"/> the objects read, for the panel.
 /// </summary>
-public sealed record AdminToolResult(JsonElement Content, string Level, IReadOnlyList<AdminToolLink> Links);
+public sealed record AdminToolResult(JsonElement Content, string Level, IReadOnlyList<AdminToolLink> Links)
+{
+    /// <summary>
+    /// What the tool's own model calls cost (admin design §18.4: a tool that spends a model call counts that cost against the turn's
+    /// limit); null for a tool that calls no model.
+    /// </summary>
+    public AdminToolCost? Cost { get; init; }
+}
+
+/// <summary>
+/// A tool's model calls' cost: <see cref="Usd"/> the gateway's cost or the estimate (<see cref="Estimated"/>), null when a call had
+/// neither, which the loop counts as an unknown price (it fails closed, tools design §6.5).
+/// </summary>
+public sealed record AdminToolCost(decimal? Usd, bool Estimated);
 
 /// <summary>The fixed results a tool call can end in instead of the tool's own answer (admin design §18.3).</summary>
 public static class AdminToolErrors
@@ -110,6 +123,12 @@ public sealed record AdminToolOutcome(string? Error, AdminToolResult Result)
 
 /// <summary>A tool's handler: runs in the caller's request with arguments already valid against the tool's schema.</summary>
 public delegate Task<AdminToolResult> AdminToolHandler(AdminToolCall call, CancellationToken ct);
+
+/// <summary>
+/// Whether a tool whose policy the user holds is listed now, beyond its policy (<c>search_handbook</c>: the handbook search is available,
+/// admin design §19.3), decided with the services of the caller's scope. A tool that is not listed is refused as an unknown one.
+/// </summary>
+public delegate Task<bool> AdminToolListed(IServiceProvider services, CancellationToken ct);
 
 /// <summary>
 /// A write tool's preview (admin design §18.11): runs as the user with arguments valid against the tool's schema, loads the object
@@ -180,6 +199,9 @@ public sealed partial class AdminTool
     /// <summary>A read tool's handler; null for a write tool.</summary>
     internal AdminToolHandler? Handler { get; private init; }
 
+    /// <summary>When the tool is listed beyond its policy; null: whenever the user holds its policy.</summary>
+    internal AdminToolListed? Listed { get; private init; }
+
     /// <summary>A write tool's preview; null for a read tool.</summary>
     internal AdminToolPreviewHandler? Preview { get; private init; }
 
@@ -191,9 +213,10 @@ public sealed partial class AdminTool
     /// <summary>
     /// A tool on <paramref name="handler"/>'s method. Throws when the method has no <see cref="AdminToolAttribute"/>, when its
     /// policy is not an <see cref="AdminPolicies"/> name or it mirrors no route, when the name is not lower-case with
-    /// underscores, and when <paramref name="parameters"/> is not a closed object schema.
+    /// underscores, and when <paramref name="parameters"/> is not a closed object schema. <paramref name="listed"/>, when given, decides
+    /// whether the tool is listed beyond its policy.
     /// </summary>
-    public static AdminTool Of(string name, string description, string parameters, AdminToolHandler handler)
+    public static AdminTool Of(string name, string description, string parameters, AdminToolHandler handler, AdminToolListed? listed = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
         var (attribute, schema) = Declared(name, parameters, handler.Method);
@@ -202,7 +225,7 @@ public sealed partial class AdminTool
             throw new InvalidOperationException($"The admin tool {name} is not a read tool: declare it with AdminTool.Write.");
         }
 
-        return new AdminTool(name, description, schema, attribute, handler.Method) { Handler = handler };
+        return new AdminTool(name, description, schema, attribute, handler.Method) { Handler = handler, Listed = listed };
     }
 
     /// <summary>
@@ -326,7 +349,7 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AdminToolC
     /// The tools <paramref name="user"/> may call, sorted by name ordinally: the list a loop sends as <c>tools</c>; write tools only
     /// with <paramref name="writes"/> (<c>Settings.AdminAssistant.Writes</c> on).
     /// </summary>
-    public Task<IReadOnlyList<AdminTool>> VisibleAsync(ClaimsPrincipal user, bool writes = false) => policy.VisibleAsync(user, writes);
+    public Task<IReadOnlyList<AdminTool>> VisibleAsync(ClaimsPrincipal user, bool writes = false, CancellationToken ct = default) => policy.VisibleAsync(user, writes, ct);
 
     /// <summary>
     /// Runs the tool <paramref name="name"/> for <paramref name="http"/>'s user: <see cref="AdminToolOutcome.Denied"/> (and 6006)
@@ -340,7 +363,7 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AdminToolC
     {
         ArgumentNullException.ThrowIfNull(http);
         services ??= http.RequestServices;
-        var tool = (await policy.VisibleAsync(http.User, writes: false)).FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal));
+        var tool = (await policy.VisibleAsync(http.User, writes: false, ct)).FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal));
         if (tool?.Handler is null)
         {
             Refused(http, name);
@@ -381,7 +404,7 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AdminToolC
     {
         ArgumentNullException.ThrowIfNull(http);
         services ??= http.RequestServices;
-        var tool = (await policy.VisibleAsync(http.User, writes: true)).FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal));
+        var tool = (await policy.VisibleAsync(http.User, writes: true, ct)).FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal));
         if (tool?.Preview is null)
         {
             Refused(http, name);
@@ -571,12 +594,13 @@ public sealed class AdminToolCatalog
 /// The tool policy (admin design §18.3, §18.11): one function for listing and calling. A tool is visible when the user holds
 /// <see cref="AdminPolicies.Read"/>, as every <c>/api</c> route asks, and the tool's own policy, both decided by
 /// <see cref="IAuthorizationService"/> over the policies built from <see cref="PermissionMatrix"/>, as the REST routes are; a
-/// write tool only while writes are on.
+/// write tool only while writes are on; a tool with a listing condition (<see cref="AdminToolListed"/>) only while it holds, decided with
+/// the services of the policy's scope.
 /// </summary>
-public sealed class AdminToolPolicy(IAuthorizationService authorization, AdminToolCatalog catalog)
+public sealed class AdminToolPolicy(IAuthorizationService authorization, AdminToolCatalog catalog, IServiceProvider services)
 {
     /// <summary>The tools <paramref name="user"/> may call, sorted by name; write tools only with <paramref name="writes"/>.</summary>
-    public async Task<IReadOnlyList<AdminTool>> VisibleAsync(ClaimsPrincipal user, bool writes = false)
+    public async Task<IReadOnlyList<AdminTool>> VisibleAsync(ClaimsPrincipal user, bool writes = false, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(user);
         var held = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -593,7 +617,8 @@ public sealed class AdminToolPolicy(IAuthorizationService authorization, AdminTo
         List<AdminTool> visible = [];
         foreach (var tool in catalog.All.OrderBy(t => t.Name, StringComparer.Ordinal))
         {
-            if ((tool.Tier == AdminToolTier.Read || writes) && await Holds(AdminPolicies.Read) && await Holds(tool.Policy))
+            if ((tool.Tier == AdminToolTier.Read || writes) && await Holds(AdminPolicies.Read) && await Holds(tool.Policy)
+                && (tool.Listed is null || await tool.Listed(services, ct)))
             {
                 visible.Add(tool);
             }

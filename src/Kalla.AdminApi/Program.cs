@@ -144,6 +144,9 @@ builder.Services.AddHostedService<PublishReportLinker>();
 // The handbook's built-in knowledge base kept in step with the bundle the image carries (admin design §19.1).
 builder.Services.AddSingleton<HandbookSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HandbookSync>());
+// The handbook search on the retrieval test's core (admin design §19.3, §19.4), and what is kept of the assistant's searches: counts.
+builder.Services.AddScoped<HandbookSearch>();
+builder.Services.AddScoped<HandbookSearchCounts>();
 builder.Services.AddRateLimiter(o =>
 {
     o.AddPolicy(AdminRateLimits.PerUser, http => RateLimitPartition.GetFixedWindowLimiter(

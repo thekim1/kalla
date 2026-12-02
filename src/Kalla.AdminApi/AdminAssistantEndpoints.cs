@@ -32,7 +32,7 @@ public static class AdminAssistantEndpoints
                 var settings = await SettingsAsync(admin, ct);
                 return settings.Enabled
                     ? new AdminAssistantCapabilities(true, settings.Model, settings.Ceiling, settings.WritesOn,
-                        [.. (await registry.VisibleAsync(admin.User, settings.WritesOn)).Select(t => t.Name)])
+                        [.. (await registry.VisibleAsync(admin.User, settings.WritesOn, ct)).Select(t => t.Name)])
                     : AdminAssistantCapabilities.Off;
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetAdminAssistantCapabilities")
@@ -73,7 +73,8 @@ public static class AdminAssistantEndpoints
                 // One turn at a time, in the conversation's row, so every instance holds it together (§18.11).
                 var hold = await conversations.TryBeginTurnAsync(conversation.Id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.TurnInProgress);
                 var turn = new AdminTurn(http, settings, conversation.Id, AdminAssistantCeilings.Parse(conversation.Ceiling) ?? Residency.OnPrem,
-                    () => conversations.TightenAsync(conversation.Id), [.. request.Messages.Select(m => new AdminTurnMessage(m.Role, m.Content))], pageLine, pageLevel, user);
+                    () => conversations.TightenAsync(conversation.Id), [.. request.Messages.Select(m => new AdminTurnMessage(m.Role, m.Content))], pageLine, pageLevel, user,
+                    request.PageContext?.Route);
                 IResult result = new AdminAssistantTurnResult(loop, turn, hold);
                 return result;
             })

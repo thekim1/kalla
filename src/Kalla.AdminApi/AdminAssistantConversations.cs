@@ -81,9 +81,9 @@ public sealed class AdminAssistantConversations(RagDbContext db, TimeProvider ti
 }
 
 /// <summary>
-/// The admin assistant's metrics (admin design §18.6, §18.8, §18.14): turns by outcome, tool calls by tool and outcome, the
-/// duration of each model step, tokens by kind, the cost, and proposed changes by tool and outcome. Tags hold registered names
-/// and fixed values only: never a message, an argument, a result or a name the model wrote.
+/// The admin assistant's metrics (admin design §18.6, §18.8, §18.14, §19.3): turns by outcome, tool calls by tool and outcome, the
+/// duration of each model step, tokens by kind, the cost, proposed changes by tool and outcome, and handbook searches by outcome. Tags
+/// hold registered names and fixed values only: never a message, an argument, a result or a name the model wrote.
 /// </summary>
 public sealed class AdminAssistantMetrics
 {
@@ -93,6 +93,7 @@ public sealed class AdminAssistantMetrics
     private readonly Counter<long> _tokens;
     private readonly Counter<double> _cost;
     private readonly Counter<long> _actions;
+    private readonly Counter<long> _handbookSearches;
 
     public AdminAssistantMetrics(IMeterFactory meters)
     {
@@ -104,6 +105,7 @@ public sealed class AdminAssistantMetrics
         _tokens = meter.CreateCounter<long>("rag.admin.assistant.tokens", description: "Admin assistant tokens by kind");
         _cost = meter.CreateCounter<double>("rag.admin.assistant.cost_usd", unit: "USD", description: "Admin assistant model cost (the gateway's, or estimated)");
         _actions = meter.CreateCounter<long>("rag.admin.assistant.actions", description: "Admin assistant proposed changes by tool and outcome");
+        _handbookSearches = meter.CreateCounter<long>("rag.admin.assistant.handbook_searches", description: "Admin assistant handbook searches by outcome (found or missed)");
     }
 
     public void Turn(string outcome) => _turns.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
@@ -125,4 +127,7 @@ public sealed class AdminAssistantMetrics
     /// <summary>A proposed change's step (<see cref="AdminAssistantActionOutcomes"/>) for a registered write tool.</summary>
     public void Action(string tool, string outcome) =>
         _actions.Add(1, new KeyValuePair<string, object?>("tool", tool), new KeyValuePair<string, object?>("outcome", outcome));
+
+    /// <summary>A handbook search (§19.3): <c>found</c>, or <c>missed</c> when nothing came back or the best was under the not-found threshold.</summary>
+    public void HandbookSearch(bool found) => _handbookSearches.Add(1, new KeyValuePair<string, object?>("outcome", found ? "found" : "missed"));
 }
