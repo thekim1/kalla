@@ -356,7 +356,9 @@ the main session reads every file that way before it merges.
 
 ### [ ] A-62 The other areas' pages (admin §19.2)
 - **Do:** the page files of knowledge bases and sources, runs, costs and feedback, organisation and apps, and the
-  platform pages, one pull request per area, each written against the running pages.
+  platform pages, one pull request per area, each written against the running pages. The last area's pull request
+  adds `check.py --release` to `release.yml` (user, 2026-12-02; `.github/` is the main session's, so that pull
+  request is a `main-session/` one or the main session adds the step).
 - **Paths:** `handbook/**`.
 - **Done when:** no page file holds a `TODO`; `check.py` passes; each area's pull request says which stack its
   pages were read against.

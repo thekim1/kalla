@@ -3173,9 +3173,12 @@ UI and by the admin assistant through a thirteenth read tool. Adopted by the use
 
 - **Built in and platform-owned.** A `Collections` row with a fixed id, name *Källa handbook*, slug `kalla-handbook`,
   `Kind = handbook`, classification `public` (it is the published documentation; nothing in it is about the
-  deployment). It is in no department's scope: platform admins see it on *Knowledge bases*, read-only. How the row
-  says "no department" (a null `DepartmentId` or a platform owner) is settled in B-116 against the scope queries and
-  recorded in data-model §2.1.
+  deployment). It is in no department's scope: platform admins see it on *Knowledge bases*, read-only. The row's
+  `DepartmentId` is null, which means platform-owned, as for a platform skill (user, 2026-12-02; data-model §2.1):
+  the column becomes nullable, so no scope query (`departments.Contains(c.DepartmentId)`) can show the row to a
+  department, and the compiler points at every read (about 137 in 92 files when it was decided). Not chosen: a
+  reserved platform department exempt from the organisation sync, a real department's row filtered out by `Kind`,
+  or a table outside `Collections`.
 - **Nobody else uses it at first** (user, 2026-12-02): it cannot be shared, published to an app or linked to an
   assistant. Only `search_handbook` (§19.3) and Help's search (§19.4) read it.
 - **One source: the bundled handbook** (`upload` type, system-managed; user, 2026-12-02: bundled, not a crawl of the
@@ -3236,7 +3239,9 @@ something looks wrong* · *Related*.
 every router route has a page file and every page file's `route` exists; every marked label exists in `labels.ts`;
 every internal link resolves; a section above 600 words is an error, above 350 a warning; one `#` per file and no
 heading level skipped; no section starts with "above", "below" or "this page"; the manifest and the generated
-reference are current. A `TODO` left in a page file fails the release check, not the pull request. The pull request
+reference are current. A `TODO` left in a page file fails the release check (`check.py --release`), not the pull
+request; `release.yml` runs it from the pull request that writes the last area's page files (A-62; user, 2026-12-02:
+wired in earlier it would fail every release until then). The pull request
 template gets a line *Handbook:* (the files changed, or "no user-visible change").
 
 **Why the rules, measured** (step 0, 2026-12-02: today's 17 `docs/` pages in a throwaway knowledge base, twenty

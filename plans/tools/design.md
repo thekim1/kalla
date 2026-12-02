@@ -780,18 +780,30 @@ hard caps in `Settings.Tools` (`AgentDefaults`, `AgentHardCaps`); raising above 
 **Cost estimate mid-loop.** Streamed answers carry no `x-fors-cost-usd` (`Pipeline/GatewayHeaders.cs:20-21`), so after each
 step `CostEstimate.Calculate(usage, price)` uses the step's usage chunk and the price of the deployment that answered
 (`x-fors-model`) from `GatewayModels` — the gateway's own formula (`CostCalculator.cs:37-61`, text terms only). Before
-each step: `next` = (prompt characters ÷ 3) × input price + the step's `max_tokens` × output price; `reserve` = the same
-estimate for a final answer call.
+each step: `input` = (prompt characters ÷ 3) × input price; `reserve` = `input` + `Agent:FinalReserveTokens`
+(**2,000**) × output price, a floor for the final answer; `left` = `maxCostUsd` − `spent` − `input`.
 
 ```
 tool step allowed  ⇔  calls < maxToolCalls  ∧  elapsed + Agent:StepTimeEstimate (8 s) ≤ maxSeconds
-                       ∧  spent + next + reserve ≤ maxCostUsd
+                       ∧  left − reserve ≥ Agent:StepMinTokens (256) × output price
+                       its max_tokens = min(§6.9's R, ⌊(left − reserve) ÷ output price⌋)
 otherwise          →  final step: same messages + "Gränsen för verktygsanrop är nådd. Svara med det underlag du har."
                        (system note), tool_choice "none"; always allowed once
+                       its max_tokens = min(§6.9's R, max(Agent:FinalReserveTokens, ⌊left ÷ output price⌋))
 ```
 
+**The reserve is a floor, and every step's answer length is what the limit leaves** (user, 2026-12-02; #1255's
+review). The reserve was first taken at the final step's full answer length: 16,384 output tokens at $10 per million
+is $0.16, above the $0.05 default, so at ordinary prices the first step was already the final one and no tool ran.
+Now a tool step runs while the limit still buys it `Agent:StepMinTokens` after the floor, and each step, the final
+one included, gets the output tokens the limit leaves, at most §6.9's `R`. An answer that comes on an ordinary step
+(the usual way an agent answers) therefore has the same room as a forced final one. The final step is never given
+less than the floor, so the estimate can pass `maxCostUsd` only by what the last tool results added to its prompt.
+An output price of 0 (on-prem) leaves `R` uncut.
+
 **Unknown price fails closed**: when the answering deployment has no price in `GatewayModels`, the step is costed at the
-run's hard cap (`AgentHardCaps.maxCostUsd`), so no further tool step is allowed and the loop goes to its final step;
+run's hard cap (`AgentHardCaps.maxCostUsd`), so no further tool step is allowed and the loop goes to its final step
+(with §6.9's `R`, since nothing can be cut by an unknown price);
 `rag.agent.cost_unknown` is counted. Publishing an assistant that uses tools requires a synced price (on-prem models have
 price 0). The cost reconciliation by run id (chat §12.4) later replaces the estimate in `Messages.CostUsd`.
 
@@ -834,8 +846,11 @@ annotations as chat §9.3; `MessageSources` rows for every document seen (`Used`
 ### 6.9 Token budget
 
 `C` = the assistant's `contextTokens` (absent: the model's `ContextWindow`, else the agent default **32,768**), `R` =
-`maxOutputTokens` per step (1,024 for intermediate steps; the final step takes chat §6.3's output limit: the assistant's
-override, else the model's `MaxOutputTokens` minus the estimated prompt; Decisions "Answer length from the model"). Mandatory: frame, prompt, static skills or catalogue, question, prefetched
+`maxOutputTokens` per step: every step, the final one included, takes chat §6.3's output limit (the assistant's
+override, else the model's `MaxOutputTokens` minus the estimated prompt; Decisions "Answer length from the model"),
+cut to what the cost limit leaves (§6.5). There is no fixed limit for intermediate steps (user, 2026-12-02: 1,024
+tokens cut the usual agent answer, which comes on an ordinary step, and a reasoning model could spend them all and
+return no text). Mandatory: frame, prompt, static skills or catalogue, question, prefetched
 sources, `R`. History: chat §6.3, at most 4,000 tokens. Tool results: each ≤ 16,000 characters (§4.8),
 `search_knowledge` ≤ 4,000 tokens, all of the run ≤ 48,000 characters; when the next step would exceed `C − R`, the
 **oldest** tool results are replaced by `[tidigare resultat utelämnat för att spara plats]`, then history is trimmed,
@@ -1216,7 +1231,8 @@ Moved to [`../archive/design-history/tools.md`](../archive/design-history/tools.
   quality on the pilot models (compare static vs progressive on the Bygglov skill in the gate).
 - **Bulkhead values** (new): `MaxConcurrentCalls` 8, circuit 5 failures / 30 s, measured in the R1 agent scenario.
 - **Estimates**: catalogue ≈ 100 tokens per skill and skill bodies at ÷ 3 characters per token on the pilot models;
-  `Agent:StepTimeEstimate` (8 s) from measured step durations.
+  `Agent:StepTimeEstimate` (8 s) from measured step durations; `Agent:FinalReserveTokens` (2,000) and
+  `Agent:StepMinTokens` (256) against real answers' lengths (§6.5).
 
 ## 16. Deferred or removed (simplification pass)
 
