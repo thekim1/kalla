@@ -492,17 +492,22 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
         });
         await db.SaveChangesAsync(Ct);
 
-        // Another instance leads: this one does nothing.
-        await using (var other = new NpgsqlConnection(database.Connection(null, pooling: false)))
+        // Another instance is checking this server: this one skips it.
+        await using (var other = new NpgsqlConnection(database.Connection(null)))
         {
             await other.OpenAsync(Ct);
-            await using (var take = new NpgsqlCommand($"SELECT pg_advisory_lock({DefinitionDriftMonitor.LeaderKey})", other))
+            await using var transaction = await other.BeginTransactionAsync(Ct);
+            await using (var take = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", other, transaction))
             {
+                take.Parameters.Add(new NpgsqlParameter { Value = server.ToString() });
+                take.Parameters.Add(new NpgsqlParameter { Value = DefinitionDriftMonitor.LeaderKey });
                 await take.ExecuteScalarAsync(Ct);
             }
 
             fake.Mode = FakeMcpMode.RemovedTool;
-            (await Monitor().TickAsync(Ct, checkEveryServer: true)).ShouldBeFalse();
+            var lists = fake.Lists;
+            await Monitor().TickAsync(Ct, checkEveryServer: true);
+            fake.Lists.ShouldBe(lists);
             (await db.Tools.AsNoTracking().SingleAsync(t => t.Id == tools[FakeMcpServer.ListFeeTypes], Ct)).State.ShouldBe(ToolStates.Active);
         }
 
@@ -525,7 +530,7 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
             await insert.ExecuteNonQueryAsync(Ct);
         }
 
-        (await Monitor().TickAsync(Ct)).ShouldBeTrue();
+        await Monitor().TickAsync(Ct);
         (await db.Tools.AsNoTracking().SingleAsync(t => t.Id == fee, Ct)).State.ShouldBe(ToolStates.DisabledChanged);
     }
 
@@ -578,7 +583,7 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
     private DefinitionDriftMonitor Monitor() => host.Factory.Services.GetRequiredService<DefinitionDriftMonitor>();
 
     /// <summary>One tick of the drift leader over every active server, as its cadence would make it.</summary>
-    private async Task TickAsync() => (await Monitor().TickAsync(Ct, checkEveryServer: true)).ShouldBeTrue();
+    private Task TickAsync() => Monitor().TickAsync(Ct, checkEveryServer: true);
 
     /// <summary>A published assistant of <paramref name="seed"/>'s department linking <paramref name="tool"/> directly; returns its name.</summary>
     private async Task<string> PublishedAssistantAsync(Seed seed, Guid tool, string classification)

@@ -73,7 +73,7 @@ public sealed partial class DefinitionDriftMonitor(
     /// <summary>Advisory lock key of the leader's writes ("RAG0" + 0x14).</summary>
     public const long LockKey = 0x5241_4730_0014;
 
-    /// <summary>Session advisory lock key of the leader's tick ("RAG0" + 0x15): one instance polls at a time.</summary>
+    /// <summary>The leader's per-server lock: <c>hashtextextended(serverId, LeaderKey)</c> ("RAG0" + 0x15), one instance checks a server at a time.</summary>
     public const long LeaderKey = 0x5241_4730_0015;
 
     /// <summary>How long after its approval a pre-registration keeps its server on the fast cadence (tools design §4.4).</summary>
@@ -120,42 +120,48 @@ public sealed partial class DefinitionDriftMonitor(
     }
 
     /// <summary>
-    /// One tick, by the leader only: this instance takes the session advisory lock <see cref="LeaderKey"/> for the tick (tools design
-    /// §4.4: one leader), and another instance holding it skips. Then the other processes' observations, then every active server
-    /// that is due: a server with an approved pre-registration waiting to be observed every tick, any other when its jittered
-    /// interval has passed (every server with <paramref name="checkEveryServer"/>). A failure in one step or on one server is
-    /// logged and the rest goes on. Ticks of one instance run one at a time. Returns false when another instance led.
+    /// One tick: the other processes' observations, then every active server that is due: a server with an approved
+    /// pre-registration waiting to be observed every tick, any other when its jittered interval has passed (every server with
+    /// <paramref name="checkEveryServer"/>). One leader per server (tools design §4.4): each check runs while this instance holds
+    /// the transaction advisory lock of that server (<see cref="LeaderKey"/>, pooler-safe), so a second instance skips a server
+    /// the first is checking. A failure in one step or on one server is logged and the rest goes on; ticks of one instance run
+    /// one at a time.
     /// </summary>
-    public async Task<bool> TickAsync(CancellationToken cancellationToken, bool checkEveryServer = false)
+    public async Task TickAsync(CancellationToken cancellationToken, bool checkEveryServer = false)
     {
         await _tick.WaitAsync(cancellationToken);
         try
         {
-            await using var leader = await dataSource.OpenConnectionAsync(cancellationToken);
-            await using (var take = new NpgsqlCommand("SELECT pg_try_advisory_lock($1)", leader) { Parameters = { new() { Value = LeaderKey } } })
-            {
-                if (!(bool)(await take.ExecuteScalarAsync(cancellationToken))!)
-                {
-                    return false;
-                }
-            }
-
-            try
-            {
-                await LeadAsync(checkEveryServer, cancellationToken);
-            }
-            finally
-            {
-                await using var release = new NpgsqlCommand("SELECT pg_advisory_unlock($1)", leader) { Parameters = { new() { Value = LeaderKey } } };
-                await release.ExecuteScalarAsync(CancellationToken.None);
-            }
-
-            return true;
+            await LeadAsync(checkEveryServer, cancellationToken);
         }
         finally
         {
             _tick.Release();
         }
+    }
+
+    /// <summary>
+    /// Checks <paramref name="serverId"/> as its leader: under <c>pg_try_advisory_xact_lock(hashtextextended(id, LeaderKey))</c> in a
+    /// transaction of its own, held for the check (a probe ends within 30 s, inside the admin role's idle-in-transaction limit);
+    /// false when another instance holds it.
+    /// </summary>
+    private async Task<bool> LeadServerAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var take = new NpgsqlCommand("SELECT pg_try_advisory_xact_lock(hashtextextended($1, $2))", connection, transaction))
+        {
+            take.Parameters.Add(new NpgsqlParameter { Value = serverId.ToString() });
+            take.Parameters.Add(new NpgsqlParameter { Value = LeaderKey });
+            if (!(bool)(await take.ExecuteScalarAsync(cancellationToken))!)
+            {
+                return false;
+            }
+        }
+
+        await CheckAsync(serverId, null, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     private async Task LeadAsync(bool checkEveryServer, CancellationToken cancellationToken)
@@ -201,7 +207,7 @@ public sealed partial class DefinitionDriftMonitor(
 
             try
             {
-                await CheckAsync(id, null, cancellationToken);
+                await LeadServerAsync(id, cancellationToken);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
