@@ -1594,6 +1594,12 @@ export interface GatewayKeyList {
   keys: GatewayKey[]
 }
 
+/** Every department that has assigned keys, by name, each with its keys as the key picker lists them (admin design §18.9). */
+export interface GatewayKeysByDepartment {
+  adminUrl: string | null
+  departments: { id: string; name: string; keys: GatewayKey[] }[]
+}
+
 export interface GatewayModel {
   name: string
   /** `model` (a deployment) or `route` (a manual route alias). */
