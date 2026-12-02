@@ -666,10 +666,11 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
     {
         await using var db = TestPostgres.Context(database.Connection(null));
         var department = await db.Departments.AsNoTracking().Where(d => d.CostCenterCode == seed.Code).Select(d => d.Id).SingleAsync(Ct);
-        var config = await db.ConfigVersion.AsNoTracking().Select(v => v.Version).SingleAsync(Ct);
-        var audits = await db.AuditLog.CountAsync(Ct);
-        var jobs = await db.Jobs.CountAsync(Ct);
-        var actions = await db.PendingAdminActions.CountAsync(Ct);
+        // Only this test's own department and subject: the shard's classes share the database, and another class's write
+        // (or a sync of the host) moves the config version and the totals while this one runs.
+        var audits = await db.AuditLog.CountAsync(a => a.DepartmentId == department, Ct);
+        var jobs = await db.Jobs.CountAsync(j => j.DepartmentId == department, Ct);
+        var actions = await db.PendingAdminActions.CountAsync(a => a.Actor == seed.Subject, Ct);
         var sources = await db.Sources.AsNoTracking().Where(s => s.CollectionId == seed.Collection).OrderBy(s => s.Id).Select(s => $"{s.Id}:{s.State}:{s.Version}").ToListAsync(Ct);
         var runs = await db.Runs.AsNoTracking().Where(r => db.Sources.Any(s => s.Id == r.SourceId && s.CollectionId == seed.Collection)).OrderBy(r => r.Id)
             .Select(r => $"{r.Id}:{r.State}").ToListAsync(Ct);
@@ -677,7 +678,7 @@ public sealed class AdminWriteToolTests(AdminDatabaseFixture database, AdminWrit
             .Select(a => $"{a.Id}:{a.Version}:{a.DraftVersionId}:{a.PublishedVersionId}").ToListAsync(Ct);
         var versions = await db.AssistantVersions.AsNoTracking().Where(v => db.Assistants.Any(a => a.Id == v.AssistantId && a.DepartmentId == department)).OrderBy(v => v.Id)
             .Select(v => $"{v.Id}:{v.Version}").ToListAsync(Ct);
-        return string.Join("|", [config.ToString(CultureInfo.InvariantCulture), audits.ToString(CultureInfo.InvariantCulture), jobs.ToString(CultureInfo.InvariantCulture),
+        return string.Join("|", [audits.ToString(CultureInfo.InvariantCulture), jobs.ToString(CultureInfo.InvariantCulture),
             actions.ToString(CultureInfo.InvariantCulture), .. sources, .. runs, .. assistants, .. versions]);
     }
 
