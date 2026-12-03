@@ -92,5 +92,10 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Declined by the user on 2026-12-03 (#1268, #1338): its OCR on the scanned goldens is worse (stray punctuation
+      # glues words, mean confidence 0.961 -> 0.915). Only this release is skipped; the next one is proposed as usual,
+      # and whoever takes it shows the scanned goldens' OCR diff first. Remove this entry then.
+      - dependency-name: docling-slim
+        versions: ["2.152.0"]
     groups:
       parser-minor: {patterns: ["*"], update-types: [minor, patch]}

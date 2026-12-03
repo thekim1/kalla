@@ -438,7 +438,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** A-46 (the command contracts).
 - **Read:** connectors §5.6; admin §4.5 (*Site profiles*), §4.7, §5.5.1, §5.8.
 
-### [ ] B-102 The publish plan as a table (for A-52; admin §6.6)
+### [x] B-102 The publish plan as a table (for A-52; admin §6.6)
 - **Do:** the publish dialog's **Plan** (admin §6.6, step 2) from the grouped `publish-plan` result of engine §12.2
   (`preview` job, admin §4.7): one row per group in the result's order (*Starts from*, *Documents*, *Pages to read*,
   *Embedding tokens*, *Time*) and a total line; *Starts from* the group's `fromStage` under the pipeline form's step

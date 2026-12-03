@@ -34,11 +34,13 @@ export default defineConfig({
     port,
     strictPort: Boolean(process.env.PORT),
     // The UI's error texts are checked against the API's exported codes (contracts/admin/v1/error-codes.json), and every
-    // route's Help link against the handbook's manifest and the routes generate.py exempts (utils/help.spec.ts).
+    // route's Help link against the handbook's manifest and the routes generate.py exempts (utils/help.spec.ts). The publish
+    // plan's fixtures validate against the worker's result contract (contracts/jobs/v1, PublishPlanTable.spec.ts).
     fs: {
       allow: [
         '.',
         fileURLToPath(new URL('../../contracts/admin', import.meta.url)),
+        fileURLToPath(new URL('../../contracts/jobs', import.meta.url)),
         fileURLToPath(new URL('../../handbook', import.meta.url)),
         fileURLToPath(new URL('../../scripts/handbook', import.meta.url)),
       ],
