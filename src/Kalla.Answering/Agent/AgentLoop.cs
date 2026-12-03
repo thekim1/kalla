@@ -76,6 +76,8 @@ public sealed record AgentCallRecord(int Step, string Id, string Name, string Ar
     /// <summary>The call's index within the run (<c>chat."ToolCalls".CallIndex</c>).</summary>
     public int Index { get; init; }
 
+    public Guid? ToolServerId { get; init; }
+
     public Guid? ToolId { get; init; }
 
     public Guid? DefinitionId { get; init; }
@@ -97,6 +99,9 @@ public sealed record AgentLoopResult(string Text, string FinishReason, int Steps
 {
     /// <summary>Steps whose held text was never shown because a call followed it (§6.7, <c>rag.agent.holdback_discarded</c>).</summary>
     public int HoldBackDiscarded { get; init; }
+
+    /// <summary>The skill versions <c>load_skill</c> loaded in the run, in load order (§3.8; the test panel's skill inclusion).</summary>
+    public IReadOnlyList<Guid> LoadedSkillVersionIds { get; init; } = [];
 
     /// <summary>
     /// The run failed or was cancelled before its answer: what it did until then (steps, calls, tokens, spend), which the turn
@@ -430,6 +435,7 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
             records.Add(new AgentCallRecord(step, parsed[i].Id, parsed[i].Name, parsed[i].Arguments, outcome, text)
             {
                 Index = first + i,
+                ToolServerId = ran?.ToolServerId,
                 ToolId = ran?.ToolId,
                 DefinitionId = ran?.DefinitionId,
                 SkillVersionId = ran?.SkillVersionId,

@@ -250,8 +250,12 @@ public sealed partial class ChatApiTests
         using var response = await client.PostAsJsonAsync("/v1/chat/completions",
             new { model = "bygg", stream = true, messages = new[] { new { role = "user", content = "Vilket datum är det?" } } }, Ct);
 
-        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("stream_interrupted");
+        var sse = await response.Content.ReadAsStringAsync(Ct);
+        sse.ShouldContain("stream_interrupted");
         Tagged(builtIn, "tool", "outcome").ShouldBe(["current_date/ok"]);
+        // §6.11: the aborted turn keeps its executed call as a chat."ToolCalls" row.
+        var answerId = Guid.ParseExact(AnswerId(sse)["chatcmpl-".Length..], "N");
+        (await EventuallyAsync(() => ToolCallRowsAsync(answerId), rows => rows.Count > 0)).ShouldBe([(0, "builtin:current_date", "ok")]);
     }
 
     [Fact]
@@ -261,5 +265,23 @@ public sealed partial class ChatApiTests
         await using var api = AgentHost(new ConcurrentQueue<RecordedRequest>(), keepAlive: "00:00:00");
 
         Should.Throw<Exception>(() => api.CreateClient()).ToString().ShouldContain(Kalla.Answering.Chat.ChatOptions.AgentKeepAliveInvalid);
+    }
+
+    /// <summary>The <c>chat."ToolCalls"</c> rows of the answer <paramref name="messageId"/>: index, tool name and outcome.</summary>
+    private async Task<List<(int Index, string Tool, string Outcome)>> ToolCallRowsAsync(Guid messageId)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(db.Connection(RagDatabase.Api));
+        await connection.OpenAsync(Ct);
+        await using var command = new Npgsql.NpgsqlCommand("""
+            SELECT "CallIndex", "ToolName", "Outcome" FROM chat."ToolCalls" WHERE "MessageId" = $1 ORDER BY "CallIndex"
+            """, connection) { Parameters = { new() { Value = messageId } } };
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        var rows = new List<(int, string, string)>();
+        while (await reader.ReadAsync(Ct))
+        {
+            rows.Add((reader.GetInt32(0), reader.GetString(1), reader.GetString(2)));
+        }
+
+        return rows;
     }
 }

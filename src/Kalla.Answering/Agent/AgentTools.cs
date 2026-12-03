@@ -43,6 +43,8 @@ public sealed record AgentToolCall(string Id, int Index, JsonElement Arguments);
 /// </summary>
 public sealed record AgentToolRun(Func<string> Text, string Outcome = AgentCallOutcomes.Ok)
 {
+    public Guid? ToolServerId { get; init; }
+
     public Guid? ToolId { get; init; }
 
     public Guid? DefinitionId { get; init; }

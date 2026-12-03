@@ -72,7 +72,7 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
                 plan.Assistant.Id, plan.MessageId) { Topics = turn.Topics },
             BuiltInTool.CurrentDate => new CurrentDateTool(time),
             _ => null,
-        }, services, plan.MessageId, null, () => started + TimeSpan.FromSeconds(turn.Limits.MaxSeconds));
+        }, services, plan.MessageId, plan.ConversationId, () => started + TimeSpan.FromSeconds(turn.Limits.MaxSeconds));
     }
 
     /// <summary>Runs the loop for <paramref name="plan"/> and opens its answer (§6.1 steps 11–12).</summary>
@@ -90,6 +90,7 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
             () => plan.Timings.Elapsed)
         {
             ToolSet = tools,
+            SessionId = plan.ConversationId,
             Temperature = plan.Settings.Temperature,
             Usage = plan.Usage.Add,
         };
@@ -139,7 +140,7 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
             {
                 Prompt = current.Prompt! with { Sources = sources.Sources },
                 Retrieval = sources.Merged(),
-                AgentResult = result,
+                AgentResult = result with { LoadedSkillVersionIds = [.. tools.Loaded] },
             };
         }
     }

@@ -48,7 +48,7 @@ public static class AssistantTestEndpoints
 /// <summary>Runs the panel: builds the snapshot view per call and the chat pipeline over it.</summary>
 public sealed partial class AdminTestPanel(
     PolicySnapshotStore snapshots, AdminRetrieval retrieval, GatewayChatClient gateway, IOptions<ChatOptions> chatOptions, GatewayCeiling serviceCeiling,
-    NpgsqlDataSource dataSource, TimeProvider time, ILoggerFactory loggers, IMeterFactory meters) : IDisposable
+    NpgsqlDataSource dataSource, TimeProvider time, ILoggerFactory loggers, IMeterFactory meters, Kalla.Answering.Agent.AgentToolServices? agentTools = null) : IDisposable
 {
     /// <summary>The candidate text shown per hit (§4.9).</summary>
     public const int TextLength = 600;
@@ -118,7 +118,8 @@ public sealed partial class AdminTestPanel(
         var policy = new PanelPolicy(id);
         var knowledge = new KnowledgeService(source, policy, retrieval.Engine, retrieval.Hydrator, retrieval.Embedder, _counter, dataSource, new NoDownloadLinks(),
             loggers.CreateLogger<KnowledgeService>());
-        var chat = new ChatService(source, policy, knowledge, gateway, chatOptions, serviceCeiling, time, loggers.CreateLogger<ChatService>());
+        // §4.9 (P2): a version that uses tools answers through the agent loop, its server tools through the admin's own hub as admin-console.
+        var chat = new ChatService(source, policy, knowledge, gateway, chatOptions, serviceCeiling, time, loggers.CreateLogger<ChatService>(), agentTools: agentTools);
         // §4.9 (#726): an asked level tightens the version's as a chat request's kalla.general_knowledge does (chat §3.8).
         var parsed = new ParsedChat(assistant.Slug, request.Question.Trim(), [.. request.History.Select(m => new ChatMessageIn(m.Role, m.Text))], false, true, null)
         {
@@ -144,6 +145,41 @@ public sealed partial class AdminTestPanel(
             if (plan.Fixed is { } text)
             {
                 delivered = text;
+            }
+            else if (plan.Agent is not null)
+            {
+                // Tools design §6, admin design §4.9: the agent run, read whole (the panel is not streamed); what it delivered is
+                // what chat would have streamed.
+                var call = Stopwatch.GetTimestamp();
+                using var opened = await chat.OpenAnswerAsync(plan, stream: false, ct);
+                var shown = new System.Text.StringBuilder();
+                AnswerEvent.End end = new("stop", 0, 0);
+                await foreach (var item in opened.ReadAsync(ct))
+                {
+                    switch (item)
+                    {
+                        case AnswerEvent.Own own:
+                            shown.Append(own.Text);
+                            break;
+                        case AnswerEvent.Pieces pieces:
+                            foreach (var piece in pieces.Items.OfType<AnswerPiece.Text>())
+                            {
+                                shown.Append(piece.Content);
+                            }
+
+                            break;
+                        case AnswerEvent.End e:
+                            end = e;
+                            break;
+                    }
+                }
+
+                latencyMs = Stopwatch.GetElapsedTime(call).TotalMilliseconds;
+                plan = opened.Plan;
+                delivered = shown.ToString();
+                filtered = new Dictionary<string, int>(opened.Filtered, StringComparer.Ordinal);
+                cited = opened.Cited;
+                answer = new GatewayAnswer(plan.AgentResult?.Text ?? "", end.PromptTokens, end.CompletionTokens, end.FinishReason);
             }
             else
             {
@@ -183,6 +219,11 @@ public sealed partial class AdminTestPanel(
                 // Tools design §3.9, admin design §4.9: the skills the prompt included and whether the version uses tools.
                 Skills = [.. plan.Skills.Select(k => new TestSkill(k.SkillId, k.Name, k.Version, k.EstimatedTokens))],
                 UsesTools = AssistantSkills.UsesTools(view.Assistants[id].Published, view.ToolCatalog),
+                SkillInclusion = plan.Agent is { } agent ? (agent.Inclusion == SkillInclusion.Progressive ? "progressive" : "static") : "rag",
+                LoadedSkills = [.. (plan.AgentResult?.LoadedSkillVersionIds ?? []).Select(v => plan.Skills.FirstOrDefault(s => s.VersionId == v)).OfType<IncludedSkill>()
+                    .Select(s => s.SkillId)],
+                ToolCalls = [.. (plan.AgentResult?.Calls ?? []).Select(c => new TestToolCall(c.Name, c.Outcome, c.DurationMs, c.Arguments,
+                    c.Result.Length <= textLength ? c.Result : c.Result[..(textLength - (char.IsHighSurrogate(c.Result[textLength - 1]) ? 1 : 0))]))],
             };
         }
         catch (ChatException ex) when (ex.Unavailable)
@@ -380,8 +421,13 @@ public sealed partial class AdminTestPanel(
             }
         }
 
-        // The admin-console row's id when the registry has it (§4.9: test traffic apart from real users' clients), at the turn's level.
-        var client = new ClientEntry(AdminConsoleRow(current)?.Id ?? Guid.CreateVersion7(), ClientName, Domain.Entities.ClientKinds.Internal, level, storesHistory, true);
+        // The admin-console row's id when the registry has it (§4.9: test traffic apart from real users' clients), at the turn's level,
+        // with its tool policy (read lets a draft's server tools run as they would for a client at read; none without the row).
+        var console = AdminConsoleRow(current);
+        var client = new ClientEntry(console?.Id ?? Guid.CreateVersion7(), ClientName, Domain.Entities.ClientKinds.Internal, level, storesHistory, true)
+        {
+            ToolPolicy = console?.ToolPolicy ?? Kalla.Domain.Tools.ClientToolPolicies.None,
+        };
         var clients = current.Clients.ToDictionary();
         clients[client.Id] = client;
         var assistants = current.Assistants.ToDictionary();
@@ -493,9 +539,24 @@ public sealed record AssistantTestResult(
     /// <summary>The skills the prompt included in link order, at their served versions (tools design §3.9); empty: none.</summary>
     public IReadOnlyList<TestSkill> Skills { get; init; } = [];
 
-    /// <summary>Whether the tested version uses tools (admin design §4.5, §4.9); the agent loop runs it from B-94.</summary>
+    /// <summary>Whether the tested version uses tools (admin design §4.5, §4.9); then the agent loop answered.</summary>
     public bool UsesTools { get; init; }
+
+    /// <summary>How the skills were included (tools design §3.9): <c>rag</c>, <c>static</c> or <c>progressive</c>.</summary>
+    public string SkillInclusion { get; init; } = "rag";
+
+    /// <summary>The skills <c>load_skill</c> loaded in the run, in load order (progressive inclusion).</summary>
+    public IReadOnlyList<Guid> LoadedSkills { get; init; } = [];
+
+    /// <summary>The agent run's calls in run order (admin design §4.9 <c>toolCalls[]</c>); empty on the RAG path.</summary>
+    public IReadOnlyList<TestToolCall> ToolCalls { get; init; } = [];
 }
+
+/// <summary>
+/// One call of the panel's agent run (admin design §4.9): the model's tool name, how it ended, its duration (server tools), the
+/// arguments as the model sent them (the admin's own question) and the start of what the model got back.
+/// </summary>
+public sealed record TestToolCall(string Tool, string State, int? DurationMs, string Arguments, string ResultExcerpt);
 
 /// <summary>A skill the panel's prompt included: the skill, its name, the served version's label and the body's estimated tokens.</summary>
 public sealed record TestSkill(Guid Id, string Name, string? Version, int EstimatedTokens);
