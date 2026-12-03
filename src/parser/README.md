@@ -5,8 +5,8 @@ Design: [`plans/parser/design.md`](../../plans/parser/design.md); image and layo
 [`plans/platform/repo-and-deployment.md`](../../plans/platform/repo-and-deployment.md) §2.4, §5.3.
 
 State (P1a item 5): every P1 format of design §3 (PDF through the text-layer fast path or Docling; DOCX, PPTX, XLSX,
-ODT, ODS, ODP through Docling's declarative backends; JPEG, PNG and TIFF through Docling's OCR), with legacy Office,
-RTF and e-mail refused as `format_deferred`; page ranges with `partial` for PDF and TIFF; `/v1/inspect` on its own
+ODT, ODS, ODP through Docling's declarative backends; JPEG, PNG and TIFF through Docling's OCR), legacy Office and RTF
+through LibreOffice, and `.eml`/`.msg` through Docling's e-mail backend with our attachment splitter (design §5); page ranges with `partial` for PDF and TIFF; `/v1/inspect` on its own
 process; `/v1/ner` on `ner-0`; the bomb and size limits; the RSS watchdog and recycling; the garble detector with its
 bigram table. Not yet: OpenTelemetry traces and metrics, the licence inventory, `bench.py` (design §16 P1).
 
@@ -25,6 +25,7 @@ bigram table. Not yet: OpenTelemetry traces and metrics, the licence inventory, 
 | `ume_parser/convert.py`, `assemble.py` | conversion by format: PDF ranges and the Docling pipelines (an LRU of option sets), images and TIFF frame ranges, the declarative formats; the mapping to blocks, tables and page signals |
 | `ume_parser/inspect.py` | `inspect-0`: page count and per-page signals without models, under `RLIMIT_AS` |
 | `ume_parser/ner.py` | `ner-0`: the KB BERT NER model, label mapping and code-point spans |
+| `ume_parser/mail.py` | e-mail (design §5): the attachment splitter (`.eml` by the stdlib, `.msg` by python-oxmsg, embedded messages rebuilt), metadata, names as data only, the limits of §5.3 |
 | `ume_parser/limits.py` | request limits and the bomb pre-checks (zip, pixels, frames) |
 | `ume_parser/textlayer.py`, `signals.py`, `garble_bigrams.json` | the pypdfium2 text-layer fast path; the garble score with its bigram table, and per-page text-layer facts |
 | `ume_parser/selftest.py` | the one-page self-test PDF (text layer, ruled table, scanned strip) and its checks (Docling and fast path) |

@@ -1,4 +1,4 @@
-"""Request and format limits (parser design §7.4, §7.8, §11, §11.1), reported by `/v1/info`.
+"""Request and format limits (parser design §5.3, §7.4, §7.8, §11, §11.1), reported by `/v1/info`.
 
 `check_zip` is the bomb pre-check for OOXML and ODF packages on the central directory, run before any library opens
 the package. `open_image` opens a JPEG, PNG or TIFF lazily with Pillow's pixel limit as a hard error and checks the TIFF
@@ -35,6 +35,13 @@ NER_MAX_TEXT_CHARS = 4000
 NER_MAX_REQUEST_CHARS = 100_000
 NER_DEADLINE_MS = 15_000
 
+# E-mail (§5.3; ume_parser.mail).
+MAX_ATTACHMENTS = 100
+MAX_ATTACHMENT_BYTES = 90 * 1024 * 1024
+ATTACHMENT_BYTES_PER_INPUT_BYTE = 1.5
+MAX_MIME_DEPTH = 10
+MAX_EMBEDDED_MESSAGES = 20
+
 # Zips allowed inside a package: embedded Office objects, which P1 never opens.
 _EMBEDDED_ZIP_DIRS = ("word/embeddings/", "ppt/embeddings/", "xl/embeddings/")
 _NESTED_ZIP_SUFFIXES = (".zip", ".jar", ".7z", ".rar", ".gz", ".tar")
@@ -58,6 +65,10 @@ def as_dict() -> dict[str, int]:
         "ner_max_text_chars": NER_MAX_TEXT_CHARS,
         "ner_max_request_chars": NER_MAX_REQUEST_CHARS,
         "ner_deadline_ms": NER_DEADLINE_MS,
+        "max_attachments": MAX_ATTACHMENTS,
+        "max_attachment_bytes": MAX_ATTACHMENT_BYTES,
+        "max_mime_depth": MAX_MIME_DEPTH,
+        "max_embedded_messages": MAX_EMBEDDED_MESSAGES,
     }
 
 

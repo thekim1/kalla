@@ -218,7 +218,9 @@
         "doc",
         "xls",
         "ppt",
-        "rtf"
+        "rtf",
+        "eml",
+        "msg"
       ],
       "title": "Format",
       "type": "string"

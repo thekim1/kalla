@@ -90,16 +90,38 @@
       "options": { "file_ext": ".tiff", "pages": { "from": 2, "to": 3 } },
       "pipeline": "docling",
       "docling_part": true
+    },
+    {
+      "name": "message-eml",
+      "file": "message.eml",
+      "options": { "file_ext": ".eml", "media_type": "message/rfc822", "outputs": { "markdown": true } },
+      "pipeline": "docling",
+      "docling_part": true
+    },
+    {
+      "name": "mail-eml",
+      "file": "mail.eml",
+      "options": { "file_ext": ".eml", "media_type": "message/rfc822", "outputs": { "markdown": true } },
+      "pipeline": "docling",
+      "docling_part": true,
+      "attachments": 3
+    },
+    {
+      "name": "mail-msg",
+      "file": "mail.msg",
+      "options": { "file_ext": ".msg", "media_type": "application/vnd.ms-outlook", "outputs": { "markdown": true } },
+      "pipeline": "docling",
+      "docling_part": true,
+      "attachments": 3
     }
   ],
   "errors": [
     { "name": "corrupt", "file": "corrupt.pdf", "options": { "file_ext": ".pdf" }, "status": 422, "code": "corrupt", "retry": "none" },
-    { "name": "format-deferred", "file": "legacy.doc", "options": { "file_ext": ".doc" }, "status": 415, "code": "format_deferred", "retry": "none" },
+    { "name": "unknown-ole", "file": "legacy.doc", "options": { "file_ext": ".doc" }, "status": 415, "code": "unsupported_format", "retry": "none", "reason": "unknown" },
     { "name": "unknown-option", "file": "text-layer.pdf", "options": { "file_ext": ".pdf", "colour": "blue" }, "status": 400, "code": "invalid_request", "retry": "none", "echoes_request_id": false },
     { "name": "range-over-20-pages", "file": "text-layer.pdf", "options": { "file_ext": ".pdf", "pages": { "from": 1, "to": 21 } }, "status": 422, "code": "too_many_pages", "retry": "smaller_range" },
     { "name": "range-past-the-end", "file": "text-layer.pdf", "options": { "file_ext": ".pdf", "pages": { "from": 3, "to": 4 } }, "status": 400, "code": "invalid_request", "retry": "none" },
-    { "name": "legacy-msg", "file": "legacy.msg", "options": { "file_ext": ".msg" }, "status": 415, "code": "format_deferred", "retry": "none" },
-    { "name": "message-eml", "file": "message.eml", "options": { "file_ext": ".eml" }, "status": 415, "code": "format_deferred", "retry": "none" },
+    { "name": "legacy-msg", "file": "legacy.msg", "options": { "file_ext": ".msg" }, "status": 422, "code": "corrupt", "retry": "none" },
     { "name": "encrypted-docx", "file": "encrypted.docx", "options": { "file_ext": ".docx" }, "status": 422, "code": "encrypted", "retry": "none" },
     { "name": "macro-docm", "file": "macro.docm", "options": { "file_ext": ".docm" }, "status": 415, "code": "unsupported_format", "retry": "none", "reason": "macro_enabled" },
     { "name": "archive-zip", "file": "archive.zip", "options": { "file_ext": ".zip" }, "status": 415, "code": "unsupported_format", "retry": "none", "reason": "archive" },
