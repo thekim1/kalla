@@ -3,7 +3,7 @@ name = "ume-parser"
 version = "0.1.0"
 requires-python = "==3.12.*"
 dependencies = [
-    "docling-slim[convert-core,format-pdf,format-office,format-opendocument,format-email,models-local]==2.151.1",
+    "docling-slim[convert-core,format-pdf,format-office,format-opendocument,format-email,models-local]==2.152.0",
     # E-mail (parser design §5): Docling's e-mail backend reads the body through mail-parser; python-oxmsg (MIT) is
     # the one `.msg` reader, used by that backend and by our attachment splitter. Never extract-msg (GPL).
     "mail-parser==4.11.0",
@@ -21,7 +21,7 @@ dependencies = [
     "python-multipart==0.0.34",
     "torch==2.15.0",
     "torchvision==0.29.2",
-    "transformers==5.24.0",
+    "transformers==5.24.1",
 ]
 
 [dependency-groups]
