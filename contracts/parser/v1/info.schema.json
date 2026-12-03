@@ -119,6 +119,22 @@
         "ner_deadline_ms": {
           "title": "Ner Deadline Ms",
           "type": "integer"
+        },
+        "max_attachments": {
+          "title": "Max Attachments",
+          "type": "integer"
+        },
+        "max_attachment_bytes": {
+          "title": "Max Attachment Bytes",
+          "type": "integer"
+        },
+        "max_mime_depth": {
+          "title": "Max Mime Depth",
+          "type": "integer"
+        },
+        "max_embedded_messages": {
+          "title": "Max Embedded Messages",
+          "type": "integer"
         }
       },
       "required": [
@@ -137,7 +153,11 @@
         "ner_max_texts",
         "ner_max_text_chars",
         "ner_max_request_chars",
-        "ner_deadline_ms"
+        "ner_deadline_ms",
+        "max_attachments",
+        "max_attachment_bytes",
+        "max_mime_depth",
+        "max_embedded_messages"
       ],
       "title": "Limits",
       "type": "object"

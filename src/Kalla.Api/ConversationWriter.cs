@@ -13,6 +13,15 @@ namespace Kalla.Api;
 public sealed record TurnSource(int Rank, Guid DocumentId, Guid ChunkId, Guid CollectionId, short? Number, int? Page, int? PageEnd, bool Used);
 
 /// <summary>
+/// One tool call of an agent turn as <c>chat."ToolCalls"</c> keeps it (tools design §6.11) in history mode <c>none</c>, all of P2:
+/// metadata only, never the arguments or the result. <see cref="ToolName"/> is the model's name, <c>builtin:&lt;name&gt;</c> for a
+/// built-in; <see cref="ArgumentsHmac"/> is the audit row's value (HMAC-SHA-256 of the canonical arguments under
+/// <c>Security:ToolAuditKey</c>).
+/// </summary>
+public sealed record TurnToolCall(short CallIndex, Guid? ToolServerId, string ToolName, Guid? ToolId, Guid? DefinitionId, Guid? SkillVersionId,
+    byte[]? ArgumentsHmac, int ArgumentsBytes, int? ResultBytes, int? DurationMs, string Outcome);
+
+/// <summary>
 /// A finished turn (chat design §12.1) in history mode <c>none</c> (all of P1, weakness review §4): metadata only, no text.
 /// <see cref="MessageId"/> is the answer's <c>chatcmpl-</c> id. The conversation is the issued id (<see cref="IssuedId"/>) or Open WebUI's chat (<see cref="ExternalChatId"/>).
 /// <see cref="Usage"/> holds the usage records of the turn's model calls (§8.3); a turn that ended without an answer after a
@@ -32,6 +41,12 @@ public sealed record ChatTurn(
 
     /// <summary>The usage records of the turn's model calls, upserted into <c>AssistantDailyUsage</c> per step (§12.2).</summary>
     public IReadOnlyList<UsageRecord> Usage { get; init; } = [];
+
+    /// <summary>The agent run's calls in run order (tools design §6.11); empty on the RAG path.</summary>
+    public IReadOnlyList<TurnToolCall> ToolCalls { get; init; } = [];
+
+    /// <summary>A limit sent the agent run to its final step (tools design §6.5): one more of the day's <c>AgentLimitHits</c>.</summary>
+    public bool AgentLimitHit { get; init; }
 
     /// <summary>Only <see cref="Usage"/> is written: the turn failed or broke off after a model call (§12.1).</summary>
     public bool UsageOnly { get; init; }
@@ -298,6 +313,9 @@ public sealed partial class ConversationWriter : BackgroundService
         public int Cancelled { get; set; }
         public int Degraded { get; set; }
         public int UncitedAnswers { get; set; }
+        public int ToolCalls { get; set; }
+        public int ToolErrors { get; set; }
+        public int AgentLimitHits { get; set; }
     }
 
     private sealed record UsageKey(DateOnly Day, Guid AssistantId, Guid ClientId, string Classification, string Step);
@@ -483,6 +501,18 @@ public sealed partial class ConversationWriter : BackgroundService
                     Db(source.PageEnd), source.Used);
             }
 
+            // Tools design §6.11: one row per call of the run, metadata only (history mode none: the ciphertext columns stay null).
+            foreach (var call in turn.ToolCalls)
+            {
+                await ExecuteAsync(connection, transaction, """
+                    INSERT INTO chat."ToolCalls" ("Id", "MessageId", "Classification", "CallIndex", "ToolServerId", "ToolName", "ToolId", "DefinitionId",
+                        "SkillVersionId", "ArgumentsHmac", "ArgumentsBytes", "ResultBytes", "DurationMs", "Outcome", "CreatedAt")
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                    """, ct, Guid.CreateVersion7(), answerId, turn.Classification, call.CallIndex, Db(call.ToolServerId), call.ToolName, Db(call.ToolId),
+                    Db(call.DefinitionId), Db(call.SkillVersionId), Db(call.ArgumentsHmac), call.ArgumentsBytes, Db(call.ResultBytes), Db(call.DurationMs), call.Outcome,
+                    turn.At);
+            }
+
             var key = new TotalsKey(StockholmTime.DayOf(turn.At), turn.AssistantId, turn.ClientId, turn.Classification);
             if (!totals.TryGetValue(key, out var day))
             {
@@ -498,6 +528,13 @@ public sealed partial class ConversationWriter : BackgroundService
             day.Cancelled += turn.Outcome == "cancelled" ? 1 : 0;
             day.Degraded += turn.Degraded is not null ? 1 : 0;
             day.UncitedAnswers += turn.Outcome == "answered" && turn.Sources.Count > 0 && !turn.Sources.Any(s => s.Used) ? 1 : 0;
+            // Tools design §6.11, data-model §2.3: every call of the run, those that did not come back ok, and a limit hit.
+            // The calls the run counted against its limit, as rag.agent.tool_calls counts them: a call answered with the limit text
+            // (limit_reached, §6.6) keeps its row but is neither a call nor an error of the day.
+            var counted = turn.ToolCalls.Where(c => c.Outcome != Kalla.Answering.Agent.AgentCallOutcomes.LimitReached).ToList();
+            day.ToolCalls += counted.Count;
+            day.ToolErrors += counted.Count(c => c.Outcome != Domain.Entities.ToolCallOutcomes.Ok);
+            day.AgentLimitHits += turn.AgentLimitHit ? 1 : 0;
             AddGap(gaps, turn); // where the day's NotFound and GeneralAnswers count it, so the gap rows add up to them
         }
 
@@ -508,15 +545,17 @@ public sealed partial class ConversationWriter : BackgroundService
                 INSERT INTO chat."AssistantDailyTotals" AS t ("Day", "AssistantId", "ClientId", "Classification", "DepartmentId", "Conversations", "Messages",
                     "NotFound", "GeneralAnswers", "Unavailable", "Degraded", "Errors", "Cancelled", "UncitedAnswers", "ThumbsUp", "ThumbsDown", "ToolCalls", "ToolErrors",
                     "AgentLimitHits")
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $12, $9, $10, $13, $14, $11, 0, 0, 0, 0, 0)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $12, $9, $10, $13, $14, $11, 0, 0, $15, $16, $17)
                 ON CONFLICT ("Day", "AssistantId", "ClientId", "Classification") DO UPDATE SET
                     "Conversations" = t."Conversations" + excluded."Conversations", "Messages" = t."Messages" + excluded."Messages",
                     "NotFound" = t."NotFound" + excluded."NotFound", "GeneralAnswers" = t."GeneralAnswers" + excluded."GeneralAnswers",
                     "Unavailable" = t."Unavailable" + excluded."Unavailable",
                     "Degraded" = t."Degraded" + excluded."Degraded", "UncitedAnswers" = t."UncitedAnswers" + excluded."UncitedAnswers",
-                    "Errors" = t."Errors" + excluded."Errors", "Cancelled" = t."Cancelled" + excluded."Cancelled"
+                    "Errors" = t."Errors" + excluded."Errors", "Cancelled" = t."Cancelled" + excluded."Cancelled",
+                    "ToolCalls" = t."ToolCalls" + excluded."ToolCalls", "ToolErrors" = t."ToolErrors" + excluded."ToolErrors",
+                    "AgentLimitHits" = t."AgentLimitHits" + excluded."AgentLimitHits"
                 """, ct, key.Day, key.AssistantId, key.ClientId, key.Classification, day.DepartmentId, day.Conversations, day.Messages, day.NotFound, day.Unavailable,
-                day.Degraded, day.UncitedAnswers, day.GeneralAnswers, day.Errors, day.Cancelled);
+                day.Degraded, day.UncitedAnswers, day.GeneralAnswers, day.Errors, day.Cancelled, day.ToolCalls, day.ToolErrors, day.AgentLimitHits);
         }
 
         // Then the usage per step (§12.2, data-model §2.3), also in key order; the department is the one of the row's first call.

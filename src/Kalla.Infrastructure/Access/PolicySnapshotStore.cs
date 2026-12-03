@@ -66,12 +66,14 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
 
         var clients = new Dictionary<Guid, ClientEntry>();
         await ReadAsync(connection, transaction, """
-            SELECT "Id", "Name", "Kind", "ClassificationCeiling", "StoresHistory", "IsEnabled", "IsManagedByDeployment", "OAuthClientId" FROM config."Clients"
+            SELECT "Id", "Name", "Kind", "ClassificationCeiling", "StoresHistory", "IsEnabled", "IsManagedByDeployment", "OAuthClientId", "ToolPolicy"
+            FROM config."Clients"
             """, r =>
         {
             var entry = new ClientEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6))
             {
                 OAuthClientId = r.IsDBNull(7) ? null : r.GetString(7),
+                ToolPolicy = r.GetString(8), // tools design §5.1 layer 4: none unless an admin set read
             };
             if (Levels.Rank(entry.Ceiling) is null)
             {
@@ -275,13 +277,24 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
             SELECT l."SkillVersionId", l."ToolId" FROM config."SkillVersionLinks" l JOIN config."Skills" s ON s."ServedVersionId" = l."SkillVersionId"
             """, r => (links.TryGetValue(r.GetGuid(0), out var list) ? list : links[r.GetGuid(0)] = []).Add(r.GetGuid(1)), cancellationToken);
 
+        // Tools design §3.3, §3.8: the served versions' file lists (paths and hashes, never the contents) for read_skill_file.
+        var files = new Dictionary<Guid, List<SkillFileEntry>>();
+        await ReadAsync(connection, transaction, """
+            SELECT f."SkillVersionId", f."Path", f."Sha256" FROM config."SkillVersionFiles" f
+            JOIN config."Skills" s ON s."ServedVersionId" = f."SkillVersionId" ORDER BY f."SkillVersionId", f."Path"
+            """, r => (files.TryGetValue(r.GetGuid(0), out var list) ? list : files[r.GetGuid(0)] = [])
+                .Add(new SkillFileEntry(r.GetString(1), Convert.ToHexStringLower((byte[])r.GetValue(2)))), cancellationToken);
+
         var versions = new Dictionary<Guid, SkillVersionEntry>();
         await ReadAsync(connection, transaction, """
-            SELECT v."Id", v."SkillId", v."Version", v."Instructions",
-                   EXISTS (SELECT 1 FROM config."SkillVersionFiles" f WHERE f."SkillVersionId" = v."Id")
+            SELECT v."Id", v."SkillId", v."Version", v."Instructions", v."Description"
             FROM config."SkillVersions" v JOIN config."Skills" s ON s."ServedVersionId" = v."Id" AND s."Id" = v."SkillId"
-            """, r => versions[r.GetGuid(0)] = new SkillVersionEntry(r.GetGuid(0), r.GetGuid(1), links.TryGetValue(r.GetGuid(0), out var tools) ? tools : [],
-                r.GetBoolean(4), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3)), cancellationToken);
+            """, r =>
+        {
+            var own = files.TryGetValue(r.GetGuid(0), out var list) ? list : [];
+            versions[r.GetGuid(0)] = new SkillVersionEntry(r.GetGuid(0), r.GetGuid(1), links.TryGetValue(r.GetGuid(0), out var tools) ? tools : [],
+                own.Count > 0, r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3)) { Description = r.GetString(4), Files = own };
+        }, cancellationToken);
 
         return ToolCatalog.Empty with { Skills = skills, SkillVersions = versions };
     }

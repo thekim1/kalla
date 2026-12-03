@@ -18,6 +18,18 @@ public abstract record AnswerEvent
 
     /// <summary>The end of the answer: finish reason and token usage (0 and 0 without a model call).</summary>
     public sealed record End(string FinishReason, int PromptTokens, int CompletionTokens) : AnswerEvent;
+
+    /// <summary>
+    /// An agent run's progress (tools design §6.7): a fixed description per built-in or the tool's approved title, never
+    /// arguments, queries or results. Written as an Open WebUI <c>status</c> event, for <c>open-webui</c> clients only.
+    /// </summary>
+    public sealed record Status(string Description, bool Done, bool Hidden = false) : AnswerEvent;
+
+    /// <summary>A keep-alive during a long tool step (§6.7): an SSE comment line, nothing in a JSON answer.</summary>
+    public sealed record Ping : AnswerEvent;
+
+    /// <summary>Text an agent run's hold-back released, on its way to the transducer; never yielded by an answer.</summary>
+    internal sealed record AgentText(string Text) : AnswerEvent;
 }
 
 /// <summary>
@@ -46,6 +58,7 @@ public sealed class ChatAnswer : IDisposable
     private bool _visible;
     private readonly List<AnswerEvent> _held = [];
     private readonly int _shift; // the caveat's length: the model text's annotation offsets move by it
+    private readonly Agent.AgentStream? _agent;
 
     internal ChatAnswer(ChatPlan plan, ChatService service, GatewayChatClient gateway, HttpResponseMessage? stream, GatewayAnswer? complete)
     {
@@ -59,14 +72,38 @@ public sealed class ChatAnswer : IDisposable
         _shift = plan.Caveat?.Length ?? 0;
     }
 
+    /// <summary>
+    /// An agent turn's answer (tools design §6.7): read from the run while it runs, its statuses passed on, a keep-alive while
+    /// nothing comes, and the plan completed with the run's result at its end.
+    /// </summary>
+    internal ChatAnswer(ChatPlan plan, ChatService service, GatewayChatClient gateway, Agent.AgentStream agent)
+        : this(plan, service, gateway, null, null)
+    {
+        _agent = agent;
+        _streamRecorded = true; // the loop records each step's usage itself
+    }
+
     /// <summary>The turn's plan; its outcome is <see cref="ChatOutcome.Unavailable"/> once an answer stayed empty after its retry.</summary>
     public ChatPlan Plan { get; private set; }
+
+    /// <summary>What the output filter changed, by kind (the test panel's <c>filtered</c>, admin design §4.9).</summary>
+    public IReadOnlyDictionary<string, int> Filtered => _transducer?.Filtered ?? new Dictionary<string, int>();
 
     /// <summary>The documents the answer cited, in citation order (complete once <see cref="ReadAsync"/> has ended).</summary>
     public IReadOnlyList<PromptSource> Cited => _transducer?.Cited ?? [];
 
     public async IAsyncEnumerable<AnswerEvent> ReadAsync([EnumeratorCancellation] CancellationToken ct)
     {
+        if (_agent is { } agent)
+        {
+            await foreach (var item in ReadAgentAsync(agent, ct))
+            {
+                yield return item;
+            }
+
+            yield break;
+        }
+
         if (Plan.Fixed is { } text)
         {
             yield return new AnswerEvent.Own(text);
@@ -195,6 +232,108 @@ public sealed class ChatAnswer : IDisposable
     }
 
     /// <summary>
+    /// An agent run's events (tools design §6.7, §6.8, §6.10): each status as it comes, the released text through the transducer
+    /// (extended with the documents later searches numbered), a keep-alive after a silence, then at the run's end the closing
+    /// status, the fixed sentence when no visible text came (outcome <c>error</c>) or the trailer, and the end. A run that fails
+    /// after the first byte throws here, as a broken stream does.
+    /// </summary>
+    private async IAsyncEnumerable<AnswerEvent> ReadAgentAsync(Agent.AgentStream agent, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var transducer = _transducer!;
+        var known = agent.Sources.Count;
+        var statuses = false;
+        var first = true;
+        Task<bool>? waiting = null;
+        while (true)
+        {
+            waiting ??= agent.Items.WaitToReadAsync(ct).AsTask();
+            var (ready, more) = await agent.WaitAsync(waiting, ct);
+            if (!ready)
+            {
+                yield return new AnswerEvent.Ping();
+                continue;
+            }
+
+            waiting = null;
+            if (!more)
+            {
+                break;
+            }
+
+            while (agent.Items.TryRead(out var item))
+            {
+                if (first)
+                {
+                    Plan.Timings.FirstEvent(); // §9.10 first_token: the run's first event
+                    first = false;
+                }
+
+                if (item is AnswerEvent.Status status)
+                {
+                    statuses = true;
+                    yield return status;
+                    continue;
+                }
+
+                if (item is AnswerEvent.AgentText delta)
+                {
+                    if (agent.Sources.Count != known)
+                    {
+                        known = agent.Sources.Count;
+                        transducer.Extend(agent.Sources.Sources);
+                    }
+
+                    foreach (var shown in Show(transducer.Feed(delta.Text)))
+                    {
+                        yield return shown;
+                    }
+                }
+            }
+        }
+
+        Agent.AgentLoopResult result;
+        try
+        {
+            result = await agent.Result;
+        }
+        catch
+        {
+            CompleteBroken(agent);
+            throw;
+        }
+
+        Plan = agent.Complete(Plan, result);
+        _agentCompleted = true;
+        transducer.Extend(agent.Sources.Sources);
+        foreach (var item in Show(transducer.Flush()))
+        {
+            yield return item;
+        }
+
+        if (statuses)
+        {
+            yield return new AnswerEvent.Status("Klar", true, true);
+        }
+
+        if (!_visible)
+        {
+            // §6.10: a final step that wrote no visible text gives the fixed sentence with the contact links, outcome error.
+            _held.Clear();
+            Plan = Plan with { Outcome = ChatOutcome.Error };
+            yield return new AnswerEvent.Own(Agent.AgentAnswerStrategy.NoAnswerText("", Plan.Assistant.Published?.NotFound, Plan.Platform.NotFound)!);
+        }
+        else if (Plan.Trailer.Length > 0)
+        {
+            yield return new AnswerEvent.Own(Plan.Trailer);
+        }
+
+        Plan.Timings.TextEnded();
+        var (prompt, completion) = ((int)Math.Min(result.PromptTokens, int.MaxValue), (int)Math.Min(result.CompletionTokens, int.MaxValue));
+        _service.RecordPromptEstimate(Plan, prompt);
+        yield return new AnswerEvent.End(result.FinishReason, prompt, completion);
+    }
+
+    /// <summary>
     /// The events for the model's <paramref name="items"/>: held while the answer has no visible text; at its first visible text
     /// the caveat (§10.2, §10.4) and what was held go first.
     /// </summary>
@@ -238,10 +377,58 @@ public sealed class ChatAnswer : IDisposable
     /// Disposes the stream (which cancels the gateway's); a stream that was opened and never read to its end is recorded as
     /// broken off first (<see cref="RecordStream"/>).
     /// </summary>
+    /// <summary>
+    /// An agent answer that did not reach its end (a failure, a client that left): waits briefly for the cancelled run to stop and
+    /// puts what it did into <see cref="Plan"/> (§6.10, §6.11: its calls, tokens and sources are still the turn's). Called after
+    /// <see cref="Dispose"/>, before the aborted turn is written; a no-op for any other answer.
+    /// </summary>
+    public async Task SettleAsync()
+    {
+        if (_agent is not { } agent || _agentCompleted)
+        {
+            return;
+        }
+
+        try
+        {
+            await agent.Result.WaitAsync(SettleWait);
+        }
+        catch (Exception)
+        {
+            // Its failure is the reason the turn was aborted; it is observed here.
+        }
+
+        CompleteBroken(agent);
+    }
+
+    /// <summary>How long <see cref="SettleAsync"/> waits for a cancelled run to stop.</summary>
+    private static readonly TimeSpan SettleWait = TimeSpan.FromSeconds(5);
+
+    private bool _agentCompleted;
+
+    private void CompleteBroken(Agent.AgentStream agent)
+    {
+        if (!_agentCompleted && agent.Partial is { } partial)
+        {
+            Plan = agent.Complete(Plan, partial);
+            _agentCompleted = true;
+        }
+    }
+
     public void Dispose()
     {
         RecordStream(null, null);
         _stream?.Dispose();
+        if (_agent is { } agent)
+        {
+            // A run still going (a client that left) is cancelled; its failure is observed here, not left unobserved.
+            agent.Cancel.Cancel();
+            _ = agent.Result.ContinueWith(t =>
+            {
+                _ = t.Exception;
+                agent.Cancel.Dispose();
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
     }
 
     private static AnswerTransducer NewTransducer(ChatPlan plan) => new(plan.Prompt!.Sources, plan.Platform.AllowedLinkHosts, plan.Language);

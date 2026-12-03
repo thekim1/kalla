@@ -8,8 +8,11 @@ public abstract record FakeToolStep
 {
     public sealed record Text(string Answer) : FakeToolStep;
 
-    /// <summary>Function calls, after <paramref name="Preface"/> when the step writes text before them (null: none).</summary>
-    public sealed record Calls(IReadOnlyList<FakeToolCall> Items, string? Preface = null) : FakeToolStep;
+    /// <summary>
+    /// Function calls, after <paramref name="Preface"/> when the step writes text before them and followed by
+    /// <paramref name="After"/> when it writes text after them (null: none).
+    /// </summary>
+    public sealed record Calls(IReadOnlyList<FakeToolCall> Items, string? Preface = null, string? After = null) : FakeToolStep;
 }
 
 /// <summary>A function call the fake makes: its id, the tool's name and the arguments string, sent as written (valid JSON or not).</summary>
@@ -30,7 +33,9 @@ public sealed record FakeToolCall(string Id, string Name, string Arguments);
 /// </list>
 /// <para>A configured script is one JSON array string, a step per item: a string is a text answer, an array is one step of
 /// calls <c>{"name": "…", "arguments": …}</c> (arguments as a JSON value, or a string sent as it is, so invalid JSON can be
-/// scripted), and an object <c>{"text": "…", "calls": [ … ]}</c> is a step that writes the text and then makes the calls.
+/// scripted), and an object <c>{"text": "…", "calls": [ … ]}</c> is a step that writes the text and then makes the calls
+/// (with <c>"after": "…"</c> it writes that text after the calls; with <c>"final": true</c> it is played as written even when
+/// asked with <c>tool_choice: "none"</c>, a model that calls anyway).
 /// Example: <c>[[{"name":"get_overview","arguments":{}}],[{"name":"list_assistants","arguments":"{\"q\":"}],"Done."]</c>.</para>
 /// </summary>
 public sealed partial class FakeChatScripts
@@ -88,10 +93,13 @@ public sealed partial class FakeChatScripts
         }
 
         var step = script.Count == 0 ? null : script[Math.Min(turn.StepsDone, script.Count - 1)];
-        string? preface = null;
+        string? preface = null, after = null;
+        var callsAnyway = false;
         if (step is JsonObject { } withText && withText["calls"] is JsonArray listed)
         {
             preface = withText["text"] is JsonValue t && t.TryGetValue<string>(out var written) ? written : null;
+            after = withText["after"] is JsonValue a && a.TryGetValue<string>(out var later) ? later : null;
+            callsAnyway = withText["final"] is JsonValue f && f.TryGetValue<bool>(out var anyway) && anyway;
             step = listed;
         }
 
@@ -100,7 +108,7 @@ public sealed partial class FakeChatScripts
             return new FakeToolStep.Text(step is JsonValue v && v.TryGetValue<string>(out var text) ? text : ScriptedAnswer(turn.StepsDone));
         }
 
-        if (turn.ToolChoiceNone)
+        if (turn.ToolChoiceNone && !callsAnyway)
         {
             return new FakeToolStep.Text(FinalAnswer(turn.StepsDone));
         }
@@ -111,7 +119,7 @@ public sealed partial class FakeChatScripts
                 JsonValue a when a.TryGetValue<string>(out var raw) => raw,
                 null => "{}",
                 var a => a.ToJsonString(),
-            }))], preface);
+            }))], preface, after);
     }
 
     /// <summary>

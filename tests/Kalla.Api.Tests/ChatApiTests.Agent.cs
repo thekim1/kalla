@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Access;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Tools;
 using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
@@ -23,7 +24,8 @@ namespace Kalla.Api.Tests;
 public sealed partial class ChatApiTests
 {
     /// <summary>The chat host on a snapshot whose assistant links a tool directly (so it uses tools) and whose model has a price.</summary>
-    private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls, Func<HttpMessageHandler>? gateway = null)
+    private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls, Func<HttpMessageHandler>? gateway = null, bool openWebUi = false,
+        string? keepAlive = null)
     {
         var snapshot = Snapshot();
         var assistant = snapshot.Assistants[db.AssistantId];
@@ -38,9 +40,27 @@ public sealed partial class ChatApiTests
                 [assistant.Published!.GatewayModel] = new(0.10m, null, 0.10m),
             },
         };
+        if (openWebUi)
+        {
+            snapshot = snapshot with
+            {
+                Clients = snapshot.Clients.ToDictionary(c => c.Key, c => c.Key == db.IntegrationClient ? c.Value with { Kind = ClientKinds.OpenWebUi, IsManagedByDeployment = true } : c.Value),
+            };
+        }
+
         return db.ApiHost(snapshot).WithWebHostBuilder(web =>
         {
             web.UseSetting("Rag:Roles", "knowledge,chat");
+            if (openWebUi)
+            {
+                web.UseSetting("OpenWebUi:JwtSecret", "open-webui-jwt-secret-for-tests-0123456789");
+            }
+
+            if (keepAlive is not null)
+            {
+                web.UseSetting("Chat:AgentKeepAlive", keepAlive);
+            }
+
             web.ConfigureTestServices(services => services.UseGatewayCredentialCeiling().AddHttpClient(GatewayChatClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(gateway?.Invoke() ?? db.Gateway.Server.CreateHandler(), calls)));
         });
@@ -128,5 +148,140 @@ public sealed partial class ChatApiTests
         var records = usage.Records.Skip(before).ToList();
         records.Where(r => r.Step?.StartsWith("agent-", StringComparison.Ordinal) == true).Select(r => r.Step).ShouldBe(["agent-1", "agent-2"]);
         records.ShouldAllBe(r => r.KeyId == TurnKey && r.ViaKeyId != null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_open_webui_turn_streams_a_status_per_call_and_other_clients_get_none(bool openWebUi)
+    {
+        // B-94 (tools design §6.7): Open WebUI gets a status event as a call starts and as it ends, with the built-in's fixed text,
+        // and a hidden "Klar" at the end; another client gets none of them. The answer's chunks are as before.
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, openWebUi: openWebUi);
+        using var client = Client(api, db.IntegrationKey);
+        if (openWebUi)
+        {
+            AsOpenWebUiUser(client);
+        }
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions", new
+        {
+            model = "bygg", stream = true, messages = new[] { new { role = "user", content = "Vilket datum är det? fake-tools:steps-1" } },
+        }, Ct);
+
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+        var statuses = text.Split("\n\n").Where(e => e.Contains("\"type\":\"status\"", StringComparison.Ordinal)).ToList();
+        if (!openWebUi)
+        {
+            statuses.ShouldBeEmpty();
+            return;
+        }
+
+        statuses.ShouldBe([
+            """data: {"event":{"type":"status","data":{"description":"Kontrollerar datumet \u2026","done":false}}}""",
+            """data: {"event":{"type":"status","data":{"description":"Kontrollerar datumet \u2026","done":true}}}""",
+            """data: {"event":{"type":"status","data":{"description":"Klar","done":true,"hidden":true}}}""",
+        ]);
+        text.IndexOf("\"done\":true,\"hidden\":true", StringComparison.Ordinal).ShouldBeLessThan(text.IndexOf("\"finish_reason\":\"stop\"", StringComparison.Ordinal));
+        text.ShouldContain(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(1));
+        text.ShouldEndWith("data: [DONE]\n\n");
+    }
+
+    [Fact]
+    public async Task A_silent_agent_run_sends_a_keep_alive_comment()
+    {
+        // §6.7: while nothing comes for Chat:AgentKeepAlive (10 s; 20 ms here, with each gateway call taking 150 ms) the stream
+        // gets an SSE comment line, which clients ignore.
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, () => new SlowGateway(TimeSpan.FromMilliseconds(150)) { InnerHandler = db.Gateway.Server.CreateHandler() },
+            keepAlive: "00:00:00.020");
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions", new
+        {
+            model = "bygg", stream = true, messages = new[] { new { role = "user", content = "Vilket datum är det? fake-tools:steps-1" } },
+        }, Ct);
+
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+        text.ShouldContain("\n\n: ping\n\n");
+        text.ShouldContain(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(1));
+    }
+
+    /// <summary>A gateway whose every call answers after <paramref name="delay"/>.</summary>
+    private sealed class SlowGateway(TimeSpan delay) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task A_run_that_breaks_after_a_call_still_records_what_it_did()
+    {
+        // Tools design §6.10, §6.11: step 1 calls current_date, step 2 fails after the answer opened; the turn is
+        // stream_interrupted and the run's calls are still recorded (here the built-in counter, which only the run's end records).
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, () => new StubHandler(request =>
+        {
+            if (request.Headers.TryGetValues(GatewayHeaders.Step, out var step) && step.Single() != "agent-1")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+            }
+
+            var first = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"current_date","arguments":"{}"}}]}}]}""" +
+                    "\n\n" + """data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""" + "\n\n" +
+                    """data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}""" + "\n\ndata: [DONE]\n\n",
+                    System.Text.Encoding.UTF8, "text/event-stream"),
+            };
+            first.Headers.Add(GatewayHeaders.Residency, "Eu");
+            return Task.FromResult(first);
+        }));
+        using var builtIn = Metric<long>(api, "rag.agent.builtin");
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions",
+            new { model = "bygg", stream = true, messages = new[] { new { role = "user", content = "Vilket datum är det?" } } }, Ct);
+
+        var sse = await response.Content.ReadAsStringAsync(Ct);
+        sse.ShouldContain("stream_interrupted");
+        Tagged(builtIn, "tool", "outcome").ShouldBe(["current_date/ok"]);
+        // §6.11: the aborted turn keeps its executed call as a chat."ToolCalls" row.
+        var answerId = Guid.ParseExact(AnswerId(sse)["chatcmpl-".Length..], "N");
+        (await EventuallyAsync(() => ToolCallRowsAsync(answerId), rows => rows.Count > 0)).ShouldBe([(0, "builtin:current_date", "ok")]);
+    }
+
+    [Fact]
+    public async Task A_keep_alive_that_is_not_above_zero_stops_the_start()
+    {
+        // §6.7: a zero would ping in a tight loop and a negative value break every agent stream.
+        await using var api = AgentHost(new ConcurrentQueue<RecordedRequest>(), keepAlive: "00:00:00");
+
+        Should.Throw<Exception>(() => api.CreateClient()).ToString().ShouldContain(Kalla.Answering.Chat.ChatOptions.AgentKeepAliveInvalid);
+    }
+
+    /// <summary>The <c>chat."ToolCalls"</c> rows of the answer <paramref name="messageId"/>: index, tool name and outcome.</summary>
+    private async Task<List<(int Index, string Tool, string Outcome)>> ToolCallRowsAsync(Guid messageId)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(db.Connection(RagDatabase.Api));
+        await connection.OpenAsync(Ct);
+        await using var command = new Npgsql.NpgsqlCommand("""
+            SELECT "CallIndex", "ToolName", "Outcome" FROM chat."ToolCalls" WHERE "MessageId" = $1 ORDER BY "CallIndex"
+            """, connection) { Parameters = { new() { Value = messageId } } };
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        var rows = new List<(int, string, string)>();
+        while (await reader.ReadAsync(Ct))
+        {
+            rows.Add((reader.GetInt32(0), reader.GetString(1), reader.GetString(2)));
+        }
+
+        return rows;
     }
 }

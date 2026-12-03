@@ -27,7 +27,7 @@ namespace Kalla.Api.Tests;
 /// the call limit's final step, the cost reserve and the clock, the third identical call, a final step that still asks for
 /// tools, and parallel calls beyond the budget.
 /// </summary>
-public sealed class AgentLoopTests
+public sealed partial class AgentLoopTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
