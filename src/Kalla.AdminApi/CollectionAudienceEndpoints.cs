@@ -26,7 +26,6 @@ public static class CollectionAudienceEndpoints
                 {
                     var collection = await CollectionEndpoints.LoadAsync(admin, id, attempt);
                     admin.ExpectVersion(collection, request.Version);
-                    _ = CollectionEndpoints.DepartmentOf(collection);
                     var (clientIds, groups) = Parse(request.Audiences);
                     var clients = await admin.Db.Clients.AsNoTracking().Where(c => clientIds.Contains(c.Id) && c.Kind == ClientKinds.McpClient).ToListAsync(attempt);
                     if (clients.Count != clientIds.Count)
