@@ -153,7 +153,7 @@ jobs:
         run: bash scripts/ci/runner-docker-cleanup.sh --networks
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 10.0.403
       - name: Build the Postgres image
         # The integration tests run against kalla/postgres as built from this commit, not only the stock base (hand-off
         # H3). The name has a registry part with a dot, so Testcontainers does not prefix it with the Docker Hub mirror
@@ -235,7 +235,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 10.0.403
       - name: Build kalla/renderer
         # The dotted registry part keeps Testcontainers on the local image (as the backend job's images).
         run: |

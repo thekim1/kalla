@@ -28,7 +28,7 @@ The plan ahead: [`plans/roadmap.md`](plans/roadmap.md). Overview for stakeholder
 
 ## Requirements
 
-.NET SDK 10.0.1xx or later (CI uses 10.0.401), Docker 28+, Node 22 or later (admin UI; CI uses 24) and uv (parser).
+.NET SDK 10.0.1xx or later (CI uses 10.0.403), Docker 28+, Node 22 or later (admin UI; CI uses 24) and uv (parser).
 
 ## Build and test
 

@@ -3,7 +3,7 @@
 You need:
 
 - the .NET SDK that [`global.json`](../global.json) selects: 10.0.100 or a later 10.0 feature band (`rollForward:
-  latestFeature`; CI uses 10.0.401);
+  latestFeature`; CI uses 10.0.403);
 - Docker 28+ (Docker Desktop on Windows, or Docker Engine on Linux and WSL);
 - PowerShell 7 (`pwsh`) for the start scripts in `scripts/`;
 - the Aspire CLI 13.6 on `PATH` as `aspire`: `dotnet tool install --global Aspire.Cli --version 13.6.5`. The AppHost
