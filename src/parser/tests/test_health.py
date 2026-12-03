@@ -65,8 +65,12 @@ def test_info_hashes_everything_but_capacity(settings):
     assert after["parser"]["revision"] == settings.revision
     assert {m["name"] for m in after["models"]} == {"layout", "tableformer", "ner"}
     assert after["pdfium"]["flags"] == []
-    assert after["formats"]["supported"] == ["pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff"]
-    assert after["formats"]["deferred"] == ["doc", "xls", "ppt", "rtf", "eml", "msg"]
+    assert after["formats"]["supported"] == [
+        *("pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff"),
+        *("doc", "xls", "ppt", "rtf", "eml", "msg"),
+    ]
+    assert after["formats"]["deferred"] == []
+    assert (after["limits"]["max_attachments"], after["limits"]["max_mime_depth"]) == (100, 10)
     assert after["ner"]["repository"] == "KBLab/bert-base-swedish-cased-ner"
     assert (after["ner"]["person_labels"], after["ner"]["quantised"]) == (["PER", "PRS"], True)
     assert after["limits"]["max_zip_ratio"] == 200

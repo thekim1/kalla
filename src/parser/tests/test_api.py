@@ -79,6 +79,17 @@ def test_convert_answers_multipart_with_the_result(client, settings):
     assert list(settings.jobs_dir.iterdir()) == []  # the job directory is removed after the response
 
 
+def test_an_email_answers_one_part_per_attachment_with_bytes(client):
+    response = _post(client, "mail-1", fixture_bytes("message.eml"), file_ext=".eml", media_type="message/rfc822")
+    assert response.status_code == 200
+    result, attachment = parts(response.headers["content-type"], response.content)
+    body = json.loads(result.get_payload(decode=True))
+    assert [a["part"] for a in body["attachments"]] == ["att-1", None]
+    assert body["email"]["to"] == ["namnd@example.org"]
+    assert (attachment["Content-ID"], attachment.get_content_type()) == ("att-1", "application/octet-stream")
+    assert attachment.get_payload(decode=True) == fake_slot.MAIL_ATTACHMENT
+
+
 def test_declared_type_mismatch_is_a_warning(client):
     response = _post(client, "ok-2", file_ext=".docx")
     (part,) = parts(response.headers["content-type"], response.content)
@@ -90,8 +101,7 @@ def test_declared_type_mismatch_is_a_warning(client):
     [
         (PDF, {"colour": "blue"}, 400, "invalid_request", "none"),
         (PDF, {"pages": {"from": 1, "to": 21}}, 422, "too_many_pages", "smaller_range"),
-        (fixture_bytes("legacy.doc"), {"file_ext": ".doc"}, 415, "format_deferred", "none"),
-        (fixture_bytes("message.eml"), {"file_ext": ".eml"}, 415, "format_deferred", "none"),
+        (fixture_bytes("legacy.doc"), {"file_ext": ".doc"}, 415, "unsupported_format", "none"),
         (fixture_bytes("encrypted.docx"), {"file_ext": ".docx"}, 422, "encrypted", "none"),
         (b"\x1f\x8b\x08\x00", {"file_ext": ".gz"}, 415, "unsupported_format", "none"),
     ],
@@ -203,7 +213,7 @@ def test_inspect_options_are_optional_and_strict(client):
 def test_inspect_refuses_what_has_no_format(client):
     response = _inspect(client, fixture_bytes("legacy.doc"), {"file_ext": ".doc"})
     assert response.status_code == 415
-    assert _error(response)["code"] == "format_deferred"
+    assert _error(response)["code"] == "unsupported_format"
 
 
 def test_inspect_answers_while_every_convert_slot_is_busy(client):

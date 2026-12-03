@@ -1,0 +1,155 @@
+{
+  "contract": "parser/v1",
+  "request_id": "case-mail-eml",
+  "status": "success",
+  "input": {
+    "format": "eml",
+    "media_type_sniffed": "message/rfc822",
+    "sha256": "9174fa665e6c50df17609d1bc26bbebdff67872d4b87a5561af57d7918e51b67",
+    "bytes": 6581,
+    "page_count": null,
+    "pages_requested": null,
+    "pages_completed": null,
+    "pipeline": "docling"
+  },
+  "pages": [
+    {
+      "page": null,
+      "label": null,
+      "width": null,
+      "height": null,
+      "signals": {
+        "chars": 225,
+        "furniture_chars": 0,
+        "garbled_score": 0.0,
+        "text_layer_chars": null,
+        "image_coverage": null,
+        "ocr_applied": "none",
+        "ocr_confidence": null,
+        "table_count": 0,
+        "table_area_ratio": 0.0,
+        "picture_area_ratio": 0.0,
+        "empty": false
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b0",
+      "kind": "email_header",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Kallelse till sammanträde med byggnadsnämnden\n2026-10-30 08:00",
+      "ref": null,
+      "table": null
+    },
+    {
+      "id": "b1",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Hej,",
+      "ref": "#/texts/5",
+      "table": null
+    },
+    {
+      "id": "b2",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Härmed kallas ledamöterna till sammanträde med byggnadsnämnden den 12 november i Stadshuset.",
+      "ref": "#/texts/6",
+      "table": null
+    },
+    {
+      "id": "b3",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Protokollet från förra sammanträdet finns som bilaga.",
+      "ref": "#/texts/7",
+      "table": null
+    },
+    {
+      "id": "b4",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Med vänliga hälsningar\nNämndsekreteraren",
+      "ref": "#/texts/8",
+      "table": null
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "warnings": [],
+  "markdown": "Kallelse till sammanträde med byggnadsnämnden\n2026-10-30 08:00\n\nHej,\n\nHärmed kallas ledamöterna till sammanträde med byggnadsnämnden den 12 november i Stadshuset.\n\nProtokollet från förra sammanträdet finns som bilaga.\n\nMed vänliga hälsningar\nNämndsekreteraren\n",
+  "email": {
+    "subject": "Kallelse till sammanträde med byggnadsnämnden",
+    "date": "2026-10-30T08:00:00+01:00",
+    "from": "Nämndsekreteraren <registrator@example.org>",
+    "to": [
+      "Byggnadsnämnden <namnd@example.org>"
+    ],
+    "cc": [
+      "Stadsarkivet <arkiv@example.org>"
+    ],
+    "message_id": "<kallelse-2026-10-30@example.org>",
+    "in_reply_to": null
+  },
+  "attachments": [
+    {
+      "index": 1,
+      "name": "Protokoll 2026-10-15.pdf",
+      "media_type_declared": "application/pdf",
+      "media_type_sniffed": "application/pdf",
+      "bytes": 667,
+      "sha256": "d49a6b42f1243e7070cc2af82027088c9d9acb4e340504ab446dcc4c0dba95fa",
+      "kind": "file",
+      "part": "att-1",
+      "skipped": null
+    },
+    {
+      "index": 2,
+      "name": "Vidarebefordrat.eml",
+      "media_type_declared": "message/rfc822",
+      "media_type_sniffed": "message/rfc822",
+      "bytes": 3295,
+      "sha256": "d7769315503e6fa0b2f2f17629034950dc263b7a3343ea9bf7114ea20f0d36f4",
+      "kind": "message",
+      "part": "att-2",
+      "skipped": null
+    },
+    {
+      "index": 3,
+      "name": "handling.pdf",
+      "media_type_declared": "message/external-body",
+      "media_type_sniffed": null,
+      "bytes": null,
+      "sha256": null,
+      "kind": "file",
+      "part": null,
+      "skipped": "reference"
+    }
+  ]
+}

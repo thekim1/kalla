@@ -7,7 +7,7 @@ import pytest
 
 from helpers import fixture_bytes
 from ume_parser.errors import ParserError
-from ume_parser.sniff import ZIP, classify_zip, declared_mismatch, sniff, sniff_file
+from ume_parser.sniff import ZIP, Sniffed, classify_zip, declared_mismatch, sniff, sniff_file
 
 
 def _zip(*names: str, mimetype: bytes | None = None) -> zipfile.ZipFile:
@@ -45,10 +45,7 @@ def test_a_zip_is_left_for_the_slot(name):
 @pytest.mark.parametrize(
     ("head", "code", "reason"),
     [
-        (fixture_bytes("legacy.doc"), "format_deferred", None),
-        (fixture_bytes("legacy.msg"), "format_deferred", None),
-        (fixture_bytes("message.eml"), "format_deferred", None),
-        (b"Received: from mx.example.org\r\n", "format_deferred", None),
+        (fixture_bytes("legacy.doc"), "unsupported_format", "unknown"),
         (b"7z\xbc\xaf\x27\x1c\x00\x04", "unsupported_format", "archive"),
         (b"\x1f\x8b\x08\x00", "unsupported_format", "archive"),
         (b"MZ\x90\x00", "unsupported_format", "executable"),
@@ -61,6 +58,13 @@ def test_refusals_from_the_first_bytes(head, code, reason):
     with pytest.raises(ParserError) as raised:
         sniff(head)
     assert (raised.value.code, raised.value.reason) == (code, reason)
+
+
+@pytest.mark.parametrize(
+    "head", [fixture_bytes("message.eml"), fixture_bytes("mail.eml"), b"Received: from mx.example.org\r\n"]
+)
+def test_an_rfc_5322_message_is_eml(head):
+    assert sniff(head) == Sniffed("eml", "message/rfc822")
 
 
 def test_rtf_is_sniffed_from_its_signature():
@@ -92,6 +96,13 @@ def _ole(stream_names: tuple[str, ...], clsid: str | None = None) -> bytes:
         # A presentation with an embedded Word document: the root CLSID names PowerPoint.
         (_ole(("PowerPoint Document", "WordDocument"), "64818D10-4F9B-11CF-86EA-00AA00B929E8"), "ppt"),
         (_ole(("WordDocument",), "00020820-0000-0000-C000-000000000046"), "xls"),
+        # Outlook messages: by the root CLSID, else by their property streams, before the Office stream names that an
+        # attached document by value carries in its bytes.
+        (_ole(("__substg1.0_0037001F",), "00020D0B-0000-0000-C000-000000000046"), "msg"),
+        (_ole(("__properties_version1.0", "__substg1.0_0037001F", "WordDocument")), "msg"),
+        (_ole(("__properties_version1.0", "__substg1.0_0037001F", "EncryptedPackage")), "msg"),
+        (fixture_bytes("legacy.msg"), "msg"),
+        (fixture_bytes("mail.msg"), "msg"),
     ],
 )
 def test_legacy_office_is_named_by_its_root_clsid_or_main_stream(tmp_path, data, fmt):
@@ -102,7 +113,7 @@ def test_legacy_office_is_named_by_its_root_clsid_or_main_stream(tmp_path, data,
 
 @pytest.mark.parametrize(
     ("name", "code"),
-    [("encrypted.docx", "encrypted"), ("legacy.msg", "format_deferred"), ("legacy.doc", "format_deferred")],
+    [("encrypted.docx", "encrypted"), ("legacy.doc", "unsupported_format")],
 )
 def test_an_ole_file_is_told_apart_by_its_stream_names(tmp_path, name, code):
     path = tmp_path / "input"
