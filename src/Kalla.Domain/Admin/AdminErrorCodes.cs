@@ -9,61 +9,56 @@ public sealed record AdminErrorCode(string Code, int Status, string Message);
 
 /// <summary>
 /// Every admin error code. Exported as <c>contracts/admin/v1/error-codes.json</c>; CI checks that the admin UI has a
-/// Swedish text for each.
+/// Swedish text for each. Keep the members and <see cref="All"/> sorted by code, so that additions do not meet at the end;
+/// checked by <c>scripts/check-sorted.py</c> (<c>--fix</c> sorts them).
 /// </summary>
 public static class AdminErrorCodes
 {
-    public static AdminErrorCode InvalidValue { get; } = new("invalid_value", 400, "The value is invalid.");
+    /// <summary>
+    /// A proposed change that is not the caller's to confirm any more: confirmed or rejected already, expired after five minutes,
+    /// replaced by a newer proposal, or of another session or user (admin design §18.11).
+    /// </summary>
+    public static AdminErrorCode ActionGone { get; } = new("action_gone", 404, "This proposal can no longer be applied. Ask the assistant again.");
 
-    /// <summary>A CHECK constraint refused the change (23514); <c>{constraint}</c> names it.</summary>
-    public static AdminErrorCode PlatformRule { get; } = new("platform_rule", 400, "The change breaks a platform rule ({constraint}).");
+    /// <summary>The admin assistant is off: <c>Settings.AdminAssistant</c> has no model or no ceiling (admin design §18.6).</summary>
+    public static AdminErrorCode AdminAssistantOff { get; } = new("admin_assistant_off", 409, "The admin assistant is off. A platform admin turns it on by choosing its model and ceiling.");
 
-    public static AdminErrorCode NotFound { get; } = new("not_found", 404, "It does not exist, or you do not have access to it.");
+    /// <summary>
+    /// A confirmation while <c>Settings.AdminAssistant.Writes</c> is off (or the assistant is off): nothing runs (admin design §18.11).
+    /// </summary>
+    public static AdminErrorCode AdminAssistantWritesOff { get; } = new("admin_assistant_writes_off", 409,
+        "The admin assistant cannot make changes now. A platform admin turns its changes on under Settings.");
 
-    /// <summary>The row changed since it was read; the problem carries the current <c>version</c> (admin design §4.3).</summary>
-    public static AdminErrorCode ConcurrentChange { get; } = new("concurrent_change", 409, "Someone else changed this while you were working. Reload and compare.");
+    /// <summary>A field only platform admins may change.</summary>
+    public static AdminErrorCode AdminOnly { get; } = new("admin_only", 403, "Only a platform administrator can change this.");
 
     /// <summary>A unique constraint refused the change (23505).</summary>
     public static AdminErrorCode AlreadyExists { get; } = new("already_exists", 409, "Something with the same name or key already exists.");
 
-    /// <summary>A foreign key refused the change (23503): something still refers to it, or it refers to something missing.</summary>
-    public static AdminErrorCode InUse { get; } = new("in_use", 409, "The change conflicts with something that refers to it.");
+    /// <summary>V3: an assistant's level is below the collection <c>{collection}</c> at <c>{level}</c>; <c>affected</c> lists the assistants.</summary>
+    public static AdminErrorCode AssistantBelowCollection { get; } = new("assistant_below_collection", 409, "An assistant's level is below the collection {collection} ({level}).");
 
-    /// <summary>The config version lock was not granted within 5 s (admin design §4.4); retry.</summary>
-    public static AdminErrorCode ConfigBusy { get; } = new("config_busy", 503, "Another change is being saved. Try again in a moment.");
+    /// <summary>V4: an assistant's level is below a linked skill's level <c>{level}</c>; <c>affected</c> lists the skills.</summary>
+    public static AdminErrorCode AssistantBelowSkill { get; } = new("assistant_below_skill", 409, "The assistant's level is below a linked skill ({level}).");
 
-    /// <summary>The sync has no gateway configured (<c>Gateway:BaseUrl</c> and <c>Gateway:Key</c>).</summary>
-    public static AdminErrorCode SyncOff { get; } = new("sync_off", 409, "The sync with the AI gateway is not configured.");
+    /// <summary>V34: description and contact are required to publish.</summary>
+    public static AdminErrorCode AssistantContactMissing { get; } = new("assistant_contact_missing", 409, "Add a description and a contact before publishing.");
 
-    /// <summary>The gateway did not answer or the mirror could not be written; the last mirror is kept. <c>{error}</c> is the error type.</summary>
-    public static AdminErrorCode SyncFailed { get; } = new("sync_failed", 502, "The sync with the AI gateway failed ({error}). The last synced data is kept.");
+    /// <summary>V7: an audience client's ceiling is below the assistant's level <c>{level}</c>; <c>affected</c> lists the clients.</summary>
+    public static AdminErrorCode AudienceAboveCeiling { get; } = new("audience_above_ceiling", 409, "A client cannot show an assistant at level {level}.");
 
-    /// <summary>
-    /// V8 (admin design §4.6): <c>{model}</c> is not in the gateway model mirror, or none of its residencies is within
-    /// <c>{ceiling}</c>.
-    /// </summary>
-    public static AdminErrorCode ModelResidency { get; } = new("model_residency", 409, "The model {model} cannot run at the level's ceiling {ceiling}.");
+    /// <summary>The deployment's own client (identity design §5.2): its key is the deployment's, not the admin's (M-17 C4).</summary>
+    public static AdminErrorCode ClientManagedByDeployment { get; } = new("client_managed_by_deployment", 409, "The deployment manages this client's key; deploy a new one to replace it.");
 
-    /// <summary>V8: the gateway's <c>/v1/models</c> at <c>{ceiling}</c> does not list <c>{model}</c> (also while its targets are drained).</summary>
-    public static AdminErrorCode ModelNotListed { get; } = new("model_not_listed", 409, "The AI gateway does not offer {model} at {ceiling} right now. Try again later.");
-
-    /// <summary>V8: the gateway could not be asked (unreachable, 5xx, a refused key); retry.</summary>
-    public static AdminErrorCode GatewayUnavailable { get; } = new("gateway_unavailable", 503, "The AI gateway could not be reached to check the model. Try again.");
+    /// <summary>V9: a sensitive assistant for a client that stores history.</summary>
+    public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");
 
     /// <summary>
-    /// V8: this service holds no gateway key for <c>{ceiling}</c>, so the model cannot be checked or called there (#237): a
-    /// deployment setting (the credential key <c>Gateway:Key</c>, or its allowed residencies in the gateway), not a retry.
+    /// A change to the built-in handbook's knowledge base or its source (admin design §19.1): it is platform-owned and read-only; the
+    /// handbook sync alone fills it from the bundle the release carries.
     /// </summary>
-    public static AdminErrorCode GatewayKeyMissing { get; } = new("gateway_key_missing", 503, "No AI gateway key is configured for {ceiling}, so {model} cannot be checked there.");
-
-    /// <summary>V29: a data-protection policy breaks a rule (history modes, encryption, retention, blob key).</summary>
-    public static AdminErrorCode PolicyRule { get; } = new("policy_rule", 400, "The data protection policy breaks a rule: {rule}");
-
-    /// <summary>A field names a department (or something of one) outside the caller's departments (admin design §3.2).</summary>
-    public static AdminErrorCode NotInScope { get; } = new("not_in_scope", 400, "That department is not one of yours.");
-
-    /// <summary>No active default embedding profile to put a new collection on (V31; the migrator seeds it).</summary>
-    public static AdminErrorCode NoEmbeddingProfile { get; } = new("no_embedding_profile", 409, "There is no default embedding profile. Ask the platform team.");
+    public static AdminErrorCode CollectionBuiltIn { get; } = new("collection_built_in", 409,
+        "The handbook's knowledge base is built in and read-only. Each release brings its content.");
 
     /// <summary>A collection is still linked by an assistant's published version or draft, or still has sources; <c>affected</c> lists them.</summary>
     public static AdminErrorCode CollectionInUse { get; } = new("collection_in_use", 409, "The collection is still used. Remove it from the assistants and delete its sources first.");
@@ -71,216 +66,21 @@ public static class AdminErrorCodes
     /// <summary>V2: lowering a collection to <c>{level}</c> would put a source above it; <c>affected</c> lists the sources.</summary>
     public static AdminErrorCode CollectionLevelConflict { get; } = new("collection_level_conflict", 409, "The collection cannot be lowered to {level}: a source has a higher level.");
 
-    /// <summary>V3: an assistant's level is below the collection <c>{collection}</c> at <c>{level}</c>; <c>affected</c> lists the assistants.</summary>
-    public static AdminErrorCode AssistantBelowCollection { get; } = new("assistant_below_collection", 409, "An assistant's level is below the collection {collection} ({level}).");
-
-    /// <summary>V16: <c>{field}</c> must be <c>{expected}</c>.</summary>
-    public static AdminErrorCode RetrievalSettingsInvalid { get; } = new("retrieval_settings_invalid", 400, "The retrieval setting {field} must be {expected}.");
-
-    /// <summary>V1: a source above its collection <c>{collection}</c> (<c>{level}</c>).</summary>
-    public static AdminErrorCode SourceAboveCollection { get; } = new("source_above_collection", 400, "A source cannot have a higher level than its collection {collection} ({level}).");
-
-    /// <summary>V25: the source settings break a rule at <c>{field}</c>: <c>{problem}</c>.</summary>
-    public static AdminErrorCode SourceSettingsInvalid { get; } = new("source_settings_invalid", 400, "The source setting {field} is invalid: {problem}");
-
-    /// <summary>V25: a scope or identity change was saved without the token from the impact check.</summary>
-    public static AdminErrorCode ImpactNotConfirmed { get; } = new("impact_not_confirmed", 409, "The change affects which documents the source holds. Check its impact and confirm.");
-
-    /// <summary>V24: no published pipeline of a template for source type <c>{type}</c>.</summary>
-    public static AdminErrorCode TemplateUnsupported { get; } = new("template_unsupported", 400, "There is no pipeline for the source type {type} that the running workers support.");
-
-    /// <summary>A field only platform admins may change.</summary>
-    public static AdminErrorCode AdminOnly { get; } = new("admin_only", 403, "Only a platform administrator can change this.");
-
-    /// <summary>The run is not running (<c>{state}</c>), so it cannot be cancelled.</summary>
-    public static AdminErrorCode RunNotActive { get; } = new("run_not_active", 409, "The run has already ended ({state}).");
-
-    /// <summary>V26: a free-text reason shorter than <c>{min}</c> characters (field error).</summary>
-    public static AdminErrorCode ReasonTooShort { get; } = new("reason_too_short", 400, "The reason must be at least {min} characters.");
-
-    /// <summary>V28: the run is no longer waiting for a decision, or its proposal is not the one the user saw (connectors §13.3).</summary>
-    public static AdminErrorCode DeletionSuperseded { get; } = new("deletion_superseded", 409, "This deletion proposal is no longer current. Open the source's latest run.");
-
-    /// <summary>PII clear on a document with no flagged chunk set (nothing to release).</summary>
-    public static AdminErrorCode PiiNotFlagged { get; } = new("pii_not_flagged", 409, "The document is not flagged for personal data.");
-
-    /// <summary>Upload batches belong to upload sources only.</summary>
-    public static AdminErrorCode NotAnUploadSource { get; } = new("not_an_upload_source", 409, "Files can only be uploaded to an upload source.");
-
-    /// <summary>Connectors §9.2: a legacy format (<c>{extension}</c>) deferred to P2.</summary>
-    public static AdminErrorCode UploadFormatDeferred { get; } = new("upload_format_deferred", 415, "Files of type {extension} cannot be uploaded yet. Save the file as PDF or a newer Office format.");
-
-    /// <summary>Connectors §9.2: an extension (<c>{extension}</c>) the platform does not accept.</summary>
-    public static AdminErrorCode UploadTypeRefused { get; } = new("upload_type_refused", 415, "Files of type {extension} cannot be uploaded.");
-
-    /// <summary>The file is larger than the source's limit (<c>{mb}</c> MB).</summary>
-    public static AdminErrorCode UploadTooLarge { get; } = new("upload_too_large", 413, "The file is larger than {mb} MB.");
-
-    /// <summary>File number <c>{n}</c> of the batch was already sent.</summary>
-    public static AdminErrorCode UploadFileExists { get; } = new("upload_file_exists", 409, "File {n} of the batch has already been sent.");
-
-    /// <summary>The commit names file <c>{n}</c>, which the batch does not hold.</summary>
-    public static AdminErrorCode UploadFileMissing { get; } = new("upload_file_missing", 400, "File {n} has not been uploaded to the batch.");
-
-    /// <summary>A batch holds 1–100 entries and at most 500 MB.</summary>
-    public static AdminErrorCode UploadBatchTooLarge { get; } = new("upload_batch_too_large", 400, "A batch holds 1 to 100 files and at most 500 MB.");
-
-    /// <summary>Sync now on a paused source: the worker would start no run. Resume it first.</summary>
-    public static AdminErrorCode SourcePaused { get; } = new("source_paused", 409, "The source is paused. Resume it first.");
-
-    /// <summary>
-    /// Pause on an upload source: it has no schedule, and a paused upload source would take a batch its sync job then drops
-    /// (admin design §4.5, #1007).
-    /// </summary>
-    public static AdminErrorCode SourceNotPausable { get; } = new("source_not_pausable", 409, "An upload source has no schedule to pause.");
-
-    /// <summary>
-    /// Continue on a run (#804) that cannot be continued: not a crawl, not the source's latest run, still running or waiting
-    /// for a deletion decision, or it left no open pages and no failed ones.
-    /// </summary>
-    public static AdminErrorCode RunNotContinuable { get; } = new("run_not_continuable", 409,
-        "Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.");
-
-    /// <summary>The slug <c>{slug}</c> is taken (also by a deleted collection); <c>{suggestion}</c> is free.</summary>
-    public static AdminErrorCode SlugTaken { get; } = new("slug_taken", 400, "The short name {slug} is already used. Try {suggestion}.");
-
-    /// <summary>The batch is committed: no more files, and a commit with other entries is refused.</summary>
-    public static AdminErrorCode UploadBatchCommitted { get; } = new("upload_batch_committed", 409, "The batch has already been committed with other files.");
-    /// <summary>Only active keys that have not been rotated can be rotated.</summary>
-    public static AdminErrorCode KeyNotRotatable { get; } = new("key_not_rotatable", 409, "Only an active key that has not been rotated can be rotated.");
-
-    /// <summary>The deployment's own client (identity design §5.2): its key is the deployment's, not the admin's (M-17 C4).</summary>
-    public static AdminErrorCode ClientManagedByDeployment { get; } = new("client_managed_by_deployment", 409, "The deployment manages this client's key; deploy a new one to replace it.");
-
-    public static AdminErrorCode KeyRevoked { get; } = new("key_revoked", 409, "The key is revoked.");
-
-    /// <summary>The key has no stored secret (created outside the admin, e.g. by a seed); rotate it to get one that can be shown.</summary>
-    public static AdminErrorCode KeySecretUnavailable { get; } = new("key_secret_unavailable", 409, "The key's secret cannot be shown. Rotate the key to get one that can.");
-
-    /// <summary>V23: a scoped assistant or collection is not of the key team's department.</summary>
-    public static AdminErrorCode KeyScopeInvalid { get; } = new("key_scope_invalid", 400, "A key can only be limited to assistants and knowledge banks of its team's department.");
-
-    /// <summary>A department admin's key must be limited to at least one assistant or knowledge bank of the team's department.</summary>
-    public static AdminErrorCode KeyScopeRequired { get; } = new("key_scope_required", 400, "Limit the key to at least one assistant or knowledge bank of your department.");
-
-    /// <summary>The admin has no valid <c>Security:KeyPepper</c>, so it cannot create keys.</summary>
-    public static AdminErrorCode KeysUnavailable { get; } = new("keys_unavailable", 503, "Keys cannot be created right now. Ask the platform team.");
-    /// <summary>The collection has no evaluation set yet (generate one or add human questions first).</summary>
-    public static AdminErrorCode NoEvaluationSet { get; } = new("no_evaluation_set", 409, "The knowledge bank has no test questions yet.");
-
-    /// <summary>Only questions of the human layer are edited by hand; generated ones are replaced by the generator.</summary>
-    public static AdminErrorCode QuestionNotHuman { get; } = new("question_not_human", 409, "Only questions written by people can be changed here.");
-
-    /// <summary>An edit of the same question is still waiting for the worker.</summary>
-    public static AdminErrorCode QuestionEditPending { get; } = new("question_edit_pending", 409, "An earlier change of this question is still being saved. Try again in a moment.");
-    /// <summary>The site profile breaks <c>contracts/site-profiles/v1</c> at <c>{field}</c>: <c>{problem}</c>.</summary>
-    public static AdminErrorCode SiteProfileInvalid { get; } = new("site_profile_invalid", 400, "The site profile field {field} is invalid: {problem}");
-
-    /// <summary>A rollback to the version that is already applied.</summary>
-    public static AdminErrorCode SiteProfileVersionApplied { get; } = new("site_profile_version_applied", 400, "That version is already applied.");
-
-    /// <summary>No department exists yet to queue the work for (run the organisation sync first).</summary>
-    public static AdminErrorCode NoDepartment { get; } = new("no_department", 409, "There are no departments yet. Run the organisation sync first.");
-
-    /// <summary>Publish without a draft.</summary>
-    public static AdminErrorCode NoDraft { get; } = new("no_draft", 409, "There is no draft to publish.");
-
-    /// <summary>A never-published assistant's draft is its only version and cannot be dropped.</summary>
-    public static AdminErrorCode DraftIsOnlyVersion { get; } = new("draft_is_only_version", 409, "The draft is the assistant's only version.");
-
-    /// <summary>V34: the draft was created before the current published version (a restore since); confirm to publish it.</summary>
-    public static AdminErrorCode DraftBaseChanged { get; } = new("draft_base_changed", 409, "The draft is based on an older version than the published one. Confirm to publish it anyway.");
-
-    /// <summary>V34: description and contact are required to publish.</summary>
-    public static AdminErrorCode AssistantContactMissing { get; } = new("assistant_contact_missing", 409, "Add a description and a contact before publishing.");
-
-    /// <summary>V34: the definition does not resolve (<c>{link}</c>); <c>affected</c> lists the ids.</summary>
-    public static AdminErrorCode VersionLinkMissing { get; } = new("version_link_missing", 409, "The assistant refers to something that is missing: {link}.");
-
-    /// <summary>V11: at most 20 collections.</summary>
-    public static AdminErrorCode TooManyCollections { get; } = new("too_many_collections", 409, "An assistant can use at most 20 knowledge banks.");
-
     /// <summary>V11: a collection of another department that is not shared with the assistant's; <c>affected</c> lists them.</summary>
     public static AdminErrorCode CollectionNotShared { get; } = new("collection_not_shared", 409, "A knowledge bank belongs to another department and is not shared with this one.");
-
-    /// <summary>V11: a link names more than 20 topics, or a topic outside the chunk tag format; <c>affected</c> lists the collections.</summary>
-    public static AdminErrorCode TopicInvalid { get; } = new("topic_invalid", 409, "A topic is invalid: at most 20 per knowledge bank, each lower case letters, digits and hyphens, at most 50 characters.");
-
-    /// <summary>#811: a move without the token of its impact, or one whose impact changed since (admin design §3.2).</summary>
-    public static AdminErrorCode MoveNotConfirmed { get; } = new("move_not_confirmed", 409, "Check what moving it to the other department does and confirm.");
-
-    /// <summary>#811: a collection with live sources on a pipeline of another department cannot move; <c>affected</c> lists them.</summary>
-    public static AdminErrorCode MovePipelineDepartment { get; } = new("move_pipeline_department", 409, "Sources use a pipeline of the old department. Give them a platform pipeline or one of the new department first.");
 
     /// <summary>V35: narrowing the sharing would cut off published assistants of other departments; <c>affected</c> lists them.</summary>
     public static AdminErrorCode CollectionSharedInUse { get; } = new("collection_shared_in_use", 409, "Assistants of other departments use the knowledge bank. They lose it if the sharing is narrowed.");
 
-    /// <summary>V7: an audience client's ceiling is below the assistant's level <c>{level}</c>; <c>affected</c> lists the clients.</summary>
-    public static AdminErrorCode AudienceAboveCeiling { get; } = new("audience_above_ceiling", 409, "A client cannot show an assistant at level {level}.");
+    /// <summary>The row changed since it was read; the problem carries the current <c>version</c> (admin design §4.3).</summary>
+    public static AdminErrorCode ConcurrentChange { get; } = new("concurrent_change", 409, "Someone else changed this while you were working. Reload and compare.");
 
-    /// <summary>V9: a sensitive assistant for a client that stores history.</summary>
-    public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");
+    /// <summary>The config version lock was not granted within 5 s (admin design §4.4); retry.</summary>
+    public static AdminErrorCode ConfigBusy { get; } = new("config_busy", 503, "Another change is being saved. Try again in a moment.");
 
-    /// <summary>V17 (and V15's text lengths): <c>{field}</c> is outside its range.</summary>
-    public static AdminErrorCode QueryStepsInvalid { get; } = new("query_steps_invalid", 409, "The setting {field} is outside its allowed range.");
-
-    /// <summary>
-    /// V36 (#445): a <c>public</c> assistant with general knowledge other than <c>off</c> needs an explicit confirmation
-    /// (<c>confirmGeneralKnowledge</c>) on publish, restore and a level change to <c>public</c>; a warning on draft save.
-    /// </summary>
-    public static AdminErrorCode GeneralKnowledgePublicUnconfirmed { get; } = new("general_knowledge_public_unconfirmed", 409,
-        "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Umeå kommun. Confirm to go ahead.");
-
-    /// <summary>V15: a not-found link is not https on an allowed host, or there are more than 5.</summary>
-    public static AdminErrorCode LinkHostNotAllowed { get; } = new("link_host_not_allowed", 409, "A link must be https on an allowed site, at most 5 links.");
-
-    /// <summary>Generating test questions needs <c>Settings.EvaluationModel</c> (processing design §13.1: no implicit default).</summary>
-    public static AdminErrorCode EvaluationModelUnset { get; } = new("evaluation_model_unset", 409, "No model is chosen for generating test questions.");
-
-    /// <summary>Restore takes an earlier published version: not the draft and not the version that is live.</summary>
-    public static AdminErrorCode VersionNotRestorable { get; } = new("version_not_restorable", 409, "Version {number} is the draft or the published version and cannot be restored.");
-
-    /// <summary>V10: the history mode or the retention days are outside the level's data-protection policy.</summary>
-    public static AdminErrorCode RetentionOutsidePolicy { get; } = new("retention_outside_policy", 409, "The level {level} allows history {modes} and at most {maxDays} days.");
-    /// <summary>The retrieval test could not search: the database or the query embedding is unavailable (knowledge design §5.5).</summary>
-    public static AdminErrorCode SearchUnavailable { get; } = new("search_unavailable", 503, "The search could not run right now. Try again.");
-
-    /// <summary>The test panel's answer failed at the model (chat design §3.6: <c>{reason}</c>).</summary>
-    public static AdminErrorCode TestAnswerFailed { get; } = new("test_answer_failed", 502, "The model could not answer the test question ({reason}). Try again.");
-
-    /// <summary>V33 (admin design §7.4): too many test questions, or a text out of range.</summary>
-    public static AdminErrorCode TestQuestionInvalid { get; } = new("test_question_invalid", 409, "The test question is not valid: {rule}.");
-
-    /// <summary>V33: the expected document is not in a knowledge base the draft or the published version links.</summary>
-    public static AdminErrorCode TestQuestionDocumentUnlinked { get; } = new("test_question_document_unlinked", 409,
-        "The expected document is not in a knowledge base the assistant uses.");
-
-    /// <summary>§7.4: one test-question run per assistant at a time.</summary>
-    public static AdminErrorCode TestRunRunning { get; } = new("test_run_running", 409, "The test questions are already running. Wait for that run to finish.");
-
-    /// <summary>The caller has as many test-question runs waiting as one person may start (<c>AssistantTestRunner.MaxWaitingPerActor</c>).</summary>
-    public static AdminErrorCode TestRunsWaiting { get; } = new("test_runs_waiting", 429, "You already have 3 test-question runs waiting or running. Start another when one has finished.");
-
-    /// <summary>§7.4: an assistant without test questions gets no run.</summary>
-    public static AdminErrorCode NoTestQuestions { get; } = new("no_test_questions", 409, "The assistant has no test questions to run.");
-
-    /// <summary>V24: the pipeline's parameters are not valid for its template version.</summary>
-    public static AdminErrorCode PipelineParamsInvalid { get; } = new("pipeline_params_invalid", 400, "The setting {param} is not valid for this processing: {message}");
-
-    /// <summary>The plan is not ready (still running, failed or cancelled) or was made for another draft.</summary>
-    public static AdminErrorCode PublicationNotReady { get; } = new("publication_not_ready", 409, "The plan is not ready. Wait for it or make a new one.");
-
-    /// <summary>The pipeline changed after the plan was made (admin design §6.6): plan again.</summary>
-    public static AdminErrorCode PublicationStale { get; } = new("publication_stale", 409, "The processing changed after the plan was made. Make a new plan.");
-
-    /// <summary>Rollback takes a superseded version of this pipeline.</summary>
-    public static AdminErrorCode VersionNotRollbackable { get; } = new("version_not_rollbackable", 409, "Only an earlier published version can be restored.");
-
-    /// <summary>
-    /// V32: a platform model setting (<c>{setting}</c>) names no <c>chat</c> row of the model mirror servable at the platform
-    /// ceiling <c>{ceiling}</c> (<c>Eu</c> until M2).
-    /// </summary>
-    public static AdminErrorCode SettingsModelResidency { get; } = new("settings_model_residency", 409, "The model {model} cannot be used for {setting}: it is not a {kind} model the gateway serves at {ceiling}.");
+    /// <summary>A request with earlier messages and no <c>conversationId</c> (admin design §18.2): a new conversation starts with one message.</summary>
+    public static AdminErrorCode ConversationRequired { get; } = new("conversation_required", 400,
+        "Earlier messages need the conversation they belong to. A new conversation starts with one message.");
 
     /// <summary>
     /// V37: a host's politeness profile in <c>Settings.Crawl.HostOverrides</c> (connectors design §6.6) has an unknown member,
@@ -289,8 +89,165 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode CrawlPolitenessInvalid { get; } = new("crawl_politeness_invalid", 400, "The politeness setting {field} for {host} is invalid: {problem}");
 
+    /// <summary>V28: the run is no longer waiting for a decision, or its proposal is not the one the user saw (connectors §13.3).</summary>
+    public static AdminErrorCode DeletionSuperseded { get; } = new("deletion_superseded", 409, "This deletion proposal is no longer current. Open the source's latest run.");
+
+    /// <summary>V34: the draft was created before the current published version (a restore since); confirm to publish it.</summary>
+    public static AdminErrorCode DraftBaseChanged { get; } = new("draft_base_changed", 409, "The draft is based on an older version than the published one. Confirm to publish it anyway.");
+
+    /// <summary>A never-published assistant's draft is its only version and cannot be dropped.</summary>
+    public static AdminErrorCode DraftIsOnlyVersion { get; } = new("draft_is_only_version", 409, "The draft is the assistant's only version.");
+
+    /// <summary>Generating test questions needs <c>Settings.EvaluationModel</c> (processing design §13.1: no implicit default).</summary>
+    public static AdminErrorCode EvaluationModelUnset { get; } = new("evaluation_model_unset", 409, "No model is chosen for generating test questions.");
+
     /// <summary>A file restore names a slot that is not deleted, past the 14-day grace, or whose bytes are gone (connectors §9.3).</summary>
     public static AdminErrorCode FileNotRestorable { get; } = new("file_not_restorable", 409, "The file {name} cannot be restored: it is not deleted, or its 14 days have passed.");
+
+    /// <summary><see cref="GatewayKeyModelResidency"/> for an embedding model, which an object uses as its knowledge base's embedding profile's (#720).</summary>
+    public static AdminErrorCode GatewayKeyEmbeddingResidency { get; } = new("gateway_key_embedding_residency", 409,
+        "The AI gateway key {key} reaches {model}, the knowledge base's embedding model, only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).");
+
+    /// <summary>V39: the key is unknown, not usable (not active, owner inactive, or no residency in common with Källa's key) or of another department; <c>{reason}</c> says which.</summary>
+    public static AdminErrorCode GatewayKeyInvalid { get; } = new("gateway_key_invalid", 409, "The AI gateway key {key} cannot be used: {reason}.");
+
+    /// <summary>
+    /// V8: this service holds no gateway key for <c>{ceiling}</c>, so the model cannot be checked or called there (#237): a
+    /// deployment setting (the credential key <c>Gateway:Key</c>, or its allowed residencies in the gateway), not a retry.
+    /// </summary>
+    public static AdminErrorCode GatewayKeyMissing { get; } = new("gateway_key_missing", 503, "No AI gateway key is configured for {ceiling}, so {model} cannot be checked there.");
+
+    /// <summary>V39: the key's model list lacks models the object uses; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode GatewayKeyModel { get; } = new("gateway_key_model", 409, "The AI gateway key {key} does not allow every model this uses.");
+
+    /// <summary>
+    /// V39 as the key (#720): the key allows <c>{model}</c>, but the model runs within the ceiling only at
+    /// <c>{modelResidencies}</c> and the key allows none of them (<c>{keyResidencies}</c>); <c>affected</c> is the model.
+    /// </summary>
+    public static AdminErrorCode GatewayKeyModelResidency { get; } = new("gateway_key_model_residency", 409,
+        "The AI gateway key {key} reaches {model} only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).");
+
+    /// <summary>V39: the object has no key. A warning until the gateway acts as keys (feature <c>act-as-key</c>), then publish refuses it.</summary>
+    public static AdminErrorCode GatewayKeyRequired { get; } = new("gateway_key_required", 409, "No AI gateway key is chosen: the assistant can't be published without one, and until then its calls are charged to the platform's owner team.");
+
+    /// <summary>V39: every residency the key allows is above the object's ceiling.</summary>
+    public static AdminErrorCode GatewayKeyResidency { get; } = new("gateway_key_residency", 409, "The AI gateway key {key} allows no residency within the ceiling {ceiling}.");
+
+    /// <summary>V39, a warning only: the key has a system prompt.</summary>
+    public static AdminErrorCode GatewayKeySystemPrompt { get; } = new("gateway_key_system_prompt", 409, "The AI gateway key {key} adds its team's system prompt to every call, which changes the assistant's prompts.");
+
+    /// <summary>V8: the gateway could not be asked (unreachable, 5xx, a refused key); retry.</summary>
+    public static AdminErrorCode GatewayUnavailable { get; } = new("gateway_unavailable", 503, "The AI gateway could not be reached to check the model. Try again.");
+
+    /// <summary>
+    /// V36 (#445): a <c>public</c> assistant with general knowledge other than <c>off</c> needs an explicit confirmation
+    /// (<c>confirmGeneralKnowledge</c>) on publish, restore and a level change to <c>public</c>; a warning on draft save.
+    /// </summary>
+    public static AdminErrorCode GeneralKnowledgePublicUnconfirmed { get; } = new("general_knowledge_public_unconfirmed", 409,
+        "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Umeå kommun. Confirm to go ahead.");
+
+    /// <summary>V25: a scope or identity change was saved without the token from the impact check.</summary>
+    public static AdminErrorCode ImpactNotConfirmed { get; } = new("impact_not_confirmed", 409, "The change affects which documents the source holds. Check its impact and confirm.");
+
+    /// <summary>A foreign key refused the change (23503): something still refers to it, or it refers to something missing.</summary>
+    public static AdminErrorCode InUse { get; } = new("in_use", 409, "The change conflicts with something that refers to it.");
+
+    public static AdminErrorCode InvalidValue { get; } = new("invalid_value", 400, "The value is invalid.");
+
+    /// <summary>Only active keys that have not been rotated can be rotated.</summary>
+    public static AdminErrorCode KeyNotRotatable { get; } = new("key_not_rotatable", 409, "Only an active key that has not been rotated can be rotated.");
+
+    public static AdminErrorCode KeyRevoked { get; } = new("key_revoked", 409, "The key is revoked.");
+
+    /// <summary>V23: a scoped assistant or collection is not of the key team's department.</summary>
+    public static AdminErrorCode KeyScopeInvalid { get; } = new("key_scope_invalid", 400, "A key can only be limited to assistants and knowledge banks of its team's department.");
+
+    /// <summary>A department admin's key must be limited to at least one assistant or knowledge bank of the team's department.</summary>
+    public static AdminErrorCode KeyScopeRequired { get; } = new("key_scope_required", 400, "Limit the key to at least one assistant or knowledge bank of your department.");
+
+    /// <summary>The key has no stored secret (created outside the admin, e.g. by a seed); rotate it to get one that can be shown.</summary>
+    public static AdminErrorCode KeySecretUnavailable { get; } = new("key_secret_unavailable", 409, "The key's secret cannot be shown. Rotate the key to get one that can.");
+
+    /// <summary>The admin has no valid <c>Security:KeyPepper</c>, so it cannot create keys.</summary>
+    public static AdminErrorCode KeysUnavailable { get; } = new("keys_unavailable", 503, "Keys cannot be created right now. Ask the platform team.");
+
+    /// <summary>V13: non-public data, third-party text and an outbound channel together; <c>affected</c> lists the knowledge bases and tools.</summary>
+    public static AdminErrorCode LethalTrifecta { get; } = new("lethal_trifecta", 409,
+        "The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.");
+
+    /// <summary>V14: agent limits above <c>Settings.Tools.AgentHardCaps</c> (tools design §6.5); <c>{field}</c> names the first such limit.</summary>
+    public static AdminErrorCode LimitAboveCap { get; } = new("limit_above_cap", 409, "{field} is above the platform's hard cap.");
+
+    /// <summary>
+    /// V14: agent limits above <c>Settings.Tools.AgentDefaults</c> set by someone who is not a platform admin (tools design §6.5);
+    /// <c>{field}</c> names the first such limit.
+    /// </summary>
+    public static AdminErrorCode LimitAboveDefault { get; } = new("limit_above_default", 403, "Only a platform admin can raise {field} above the default.");
+
+    /// <summary>V15: a not-found link is not https on an allowed host, or there are more than 5.</summary>
+    public static AdminErrorCode LinkHostNotAllowed { get; } = new("link_host_not_allowed", 409, "A link must be https on an allowed site, at most 5 links.");
+
+    /// <summary>V14: an assistant that uses tools on a model without tool support (<c>{model}</c>).</summary>
+    public static AdminErrorCode ModelNoTools { get; } = new("model_no_tools", 409, "The model {model} cannot use tools.");
+
+    /// <summary>V8: the gateway's <c>/v1/models</c> at <c>{ceiling}</c> does not list <c>{model}</c> (also while its targets are drained).</summary>
+    public static AdminErrorCode ModelNotListed { get; } = new("model_not_listed", 409, "The AI gateway does not offer {model} at {ceiling} right now. Try again later.");
+
+    /// <summary>
+    /// V8 (admin design §4.6): <c>{model}</c> is not in the gateway model mirror, or none of its residencies is within
+    /// <c>{ceiling}</c>.
+    /// </summary>
+    public static AdminErrorCode ModelResidency { get; } = new("model_residency", 409, "The model {model} cannot run at the level's ceiling {ceiling}.");
+
+    /// <summary>#811: a move without the token of its impact, or one whose impact changed since (admin design §3.2).</summary>
+    public static AdminErrorCode MoveNotConfirmed { get; } = new("move_not_confirmed", 409, "Check what moving it to the other department does and confirm.");
+
+    /// <summary>#811: a collection with live sources on a pipeline of another department cannot move; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode MovePipelineDepartment { get; } = new("move_pipeline_department", 409, "Sources use a pipeline of the old department. Give them a platform pipeline or one of the new department first.");
+
+    /// <summary>No department exists yet to queue the work for (run the organisation sync first).</summary>
+    public static AdminErrorCode NoDepartment { get; } = new("no_department", 409, "There are no departments yet. Run the organisation sync first.");
+
+    /// <summary>Publish without a draft.</summary>
+    public static AdminErrorCode NoDraft { get; } = new("no_draft", 409, "There is no draft to publish.");
+
+    /// <summary>No active default embedding profile to put a new collection on (V31; the migrator seeds it).</summary>
+    public static AdminErrorCode NoEmbeddingProfile { get; } = new("no_embedding_profile", 409, "There is no default embedding profile. Ask the platform team.");
+
+    /// <summary>The collection has no evaluation set yet (generate one or add human questions first).</summary>
+    public static AdminErrorCode NoEvaluationSet { get; } = new("no_evaluation_set", 409, "The knowledge bank has no test questions yet.");
+
+    /// <summary>§7.4: an assistant without test questions gets no run.</summary>
+    public static AdminErrorCode NoTestQuestions { get; } = new("no_test_questions", 409, "The assistant has no test questions to run.");
+
+    /// <summary>Upload batches belong to upload sources only.</summary>
+    public static AdminErrorCode NotAnUploadSource { get; } = new("not_an_upload_source", 409, "Files can only be uploaded to an upload source.");
+
+    public static AdminErrorCode NotFound { get; } = new("not_found", 404, "It does not exist, or you do not have access to it.");
+
+    /// <summary>A field names a department (or something of one) outside the caller's departments (admin design §3.2).</summary>
+    public static AdminErrorCode NotInScope { get; } = new("not_in_scope", 400, "That department is not one of yours.");
+
+    /// <summary>V22: the system-owner approval, a pre-registration and Check now are for the server's listed system owners (and Check now for platform admins).</summary>
+    public static AdminErrorCode NotSystemOwner { get; } = new("not_system_owner", 403, "Only a listed system owner of the tool server can do this.");
+
+    /// <summary>A cost report's period beyond 400 days by day or 36 months by month (admin design §8.6).</summary>
+    public static AdminErrorCode PeriodTooLong { get; } = new("period_too_long", 400, "The period is too long: at most 400 days by day, or 36 months by month.");
+
+    /// <summary>PII clear on a document with no flagged chunk set (nothing to release).</summary>
+    public static AdminErrorCode PiiNotFlagged { get; } = new("pii_not_flagged", 409, "The document is not flagged for personal data.");
+
+    /// <summary>V24: the pipeline's parameters are not valid for its template version.</summary>
+    public static AdminErrorCode PipelineParamsInvalid { get; } = new("pipeline_params_invalid", 400, "The setting {param} is not valid for this processing: {message}");
+
+    /// <summary>A CHECK constraint refused the change (23514); <c>{constraint}</c> names it.</summary>
+    public static AdminErrorCode PlatformRule { get; } = new("platform_rule", 400, "The change breaks a platform rule ({constraint}).");
+
+    /// <summary>V29: a data-protection policy breaks a rule (history modes, encryption, retention, blob key).</summary>
+    public static AdminErrorCode PolicyRule { get; } = new("policy_rule", 400, "The data protection policy breaks a rule: {rule}");
+
+    /// <summary>V14: an assistant that uses tools on a model without a synced price (<c>{model}</c>).</summary>
+    public static AdminErrorCode PriceUnknown { get; } = new("price_unknown", 409, "The model {model} has no known price, so the cost of tool calls cannot be limited.");
 
     /// <summary>
     /// A chunk set uses the embedding profile <c>{profile}</c>: only its <c>maxResidency</c> may change; a new model or dimension
@@ -304,53 +261,64 @@ public static class AdminErrorCodes
     /// <summary>V38: a member of <c>Settings.Chat.prompts</c> (<c>{field}</c>) breaks a rule (<c>{problem}</c>, chat design §7.3).</summary>
     public static AdminErrorCode PromptTextInvalid { get; } = new("prompt_text_invalid", 400, "The prompt text {field} is not valid: {problem}.");
 
-    /// <summary>V39: the key is unknown, not usable (not active, owner inactive, or no residency in common with Källa's key) or of another department; <c>{reason}</c> says which.</summary>
-    public static AdminErrorCode GatewayKeyInvalid { get; } = new("gateway_key_invalid", 409, "The AI gateway key {key} cannot be used: {reason}.");
+    /// <summary>The plan is not ready (still running, failed or cancelled) or was made for another draft.</summary>
+    public static AdminErrorCode PublicationNotReady { get; } = new("publication_not_ready", 409, "The plan is not ready. Wait for it or make a new one.");
 
-    /// <summary>V39: every residency the key allows is above the object's ceiling.</summary>
-    public static AdminErrorCode GatewayKeyResidency { get; } = new("gateway_key_residency", 409, "The AI gateway key {key} allows no residency within the ceiling {ceiling}.");
+    /// <summary>The pipeline changed after the plan was made (admin design §6.6): plan again.</summary>
+    public static AdminErrorCode PublicationStale { get; } = new("publication_stale", 409, "The processing changed after the plan was made. Make a new plan.");
 
-    /// <summary>V39: the key's model list lacks models the object uses; <c>affected</c> lists them.</summary>
-    public static AdminErrorCode GatewayKeyModel { get; } = new("gateway_key_model", 409, "The AI gateway key {key} does not allow every model this uses.");
+    /// <summary>V17 (and V15's text lengths): <c>{field}</c> is outside its range.</summary>
+    public static AdminErrorCode QueryStepsInvalid { get; } = new("query_steps_invalid", 409, "The setting {field} is outside its allowed range.");
 
-    /// <summary>
-    /// V39 as the key (#720): the key allows <c>{model}</c>, but the model runs within the ceiling only at
-    /// <c>{modelResidencies}</c> and the key allows none of them (<c>{keyResidencies}</c>); <c>affected</c> is the model.
-    /// </summary>
-    public static AdminErrorCode GatewayKeyModelResidency { get; } = new("gateway_key_model_residency", 409,
-        "The AI gateway key {key} reaches {model} only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).");
+    /// <summary>An edit of the same question is still waiting for the worker.</summary>
+    public static AdminErrorCode QuestionEditPending { get; } = new("question_edit_pending", 409, "An earlier change of this question is still being saved. Try again in a moment.");
 
-    /// <summary><see cref="GatewayKeyModelResidency"/> for an embedding model, which an object uses as its knowledge base's embedding profile's (#720).</summary>
-    public static AdminErrorCode GatewayKeyEmbeddingResidency { get; } = new("gateway_key_embedding_residency", 409,
-        "The AI gateway key {key} reaches {model}, the knowledge base's embedding model, only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).");
+    /// <summary>Only questions of the human layer are edited by hand; generated ones are replaced by the generator.</summary>
+    public static AdminErrorCode QuestionNotHuman { get; } = new("question_not_human", 409, "Only questions written by people can be changed here.");
 
-    /// <summary>V39: the object has no key. A warning until the gateway acts as keys (feature <c>act-as-key</c>), then publish refuses it.</summary>
-    public static AdminErrorCode GatewayKeyRequired { get; } = new("gateway_key_required", 409, "No AI gateway key is chosen: the assistant can't be published without one, and until then its calls are charged to the platform's owner team.");
+    /// <summary>V26: a free-text reason shorter than <c>{min}</c> characters (field error).</summary>
+    public static AdminErrorCode ReasonTooShort { get; } = new("reason_too_short", 400, "The reason must be at least {min} characters.");
 
-    /// <summary>V39, a warning only: the key has a system prompt.</summary>
-    public static AdminErrorCode GatewayKeySystemPrompt { get; } = new("gateway_key_system_prompt", 409, "The AI gateway key {key} adds its team's system prompt to every call, which changes the assistant's prompts.");
+    /// <summary>V10: the history mode or the retention days are outside the level's data-protection policy.</summary>
+    public static AdminErrorCode RetentionOutsidePolicy { get; } = new("retention_outside_policy", 409, "The level {level} allows history {modes} and at most {maxDays} days.");
 
-    /// <summary>A cost report's period beyond 400 days by day or 36 months by month (admin design §8.6).</summary>
-    public static AdminErrorCode PeriodTooLong { get; } = new("period_too_long", 400, "The period is too long: at most 400 days by day, or 36 months by month.");
+    /// <summary>V16: <c>{field}</c> must be <c>{expected}</c>.</summary>
+    public static AdminErrorCode RetrievalSettingsInvalid { get; } = new("retrieval_settings_invalid", 400, "The retrieval setting {field} must be {expected}.");
 
-    /// <summary>The test panel's turn met an unusable gateway key (chat §3.6, B-44); <c>{reason}</c> is chat's message.</summary>
-    public static AdminErrorCode TestAssistantUnavailable { get; } = new("test_assistant_unavailable", 503, "{reason}");
-
-    /// <summary>The test panel's turn met a spent budget (chat §3.6, B-44); <c>{reason}</c> is the gateway's message, which names the scope.</summary>
-    public static AdminErrorCode TestBudgetExceeded { get; } = new("test_budget_exceeded", 402, "{reason}");
+    /// <summary>The run is not running (<c>{state}</c>), so it cannot be cancelled.</summary>
+    public static AdminErrorCode RunNotActive { get; } = new("run_not_active", 409, "The run has already ended ({state}).");
 
     /// <summary>
-    /// A sign-in challenge while kalla-admin has no usable identity provider (identity design §19): no effective authority, an
-    /// invalid one, or a stored client secret it cannot read. <c>/bff/user</c> reports the same as <c>signIn.configured</c>.
+    /// Continue on a run (#804) that cannot be continued: not a crawl, not the source's latest run, still running or waiting
+    /// for a deletion decision, or it left no open pages and no failed ones.
     /// </summary>
-    public static AdminErrorCode SignInNotConfigured { get; } = new("sign_in_not_configured", 409, "Sign-in is not set up yet.");
+    public static AdminErrorCode RunNotContinuable { get; } = new("run_not_continuable", 409,
+        "Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.");
 
-    /// <summary>A wrong setup code (identity design §19). It never voids the code.</summary>
-    public static AdminErrorCode SetupCodeInvalid { get; } = new("setup_code_invalid", 400, "The setup code is not right.");
+    /// <summary>V22: a new or drifted definition needs its two approvals from two different people (tools design §4.5).</summary>
+    public static AdminErrorCode SameApprover { get; } = new("same_approver", 409, "The two approvals must come from two different people.");
+
+    /// <summary>The retrieval test could not search: the database or the query embedding is unavailable (knowledge design §5.5).</summary>
+    public static AdminErrorCode SearchUnavailable { get; } = new("search_unavailable", 503, "The search could not run right now. Try again.");
+
+    /// <summary>
+    /// V18: serving (or rolling back to) the version would break assistants that link the skill; <c>affected</c> names them and
+    /// <c>assistants</c> holds each one's problems.
+    /// </summary>
+    public static AdminErrorCode ServeBreaksAssistants { get; } = new("serve_breaks_assistants", 409, "Assistants that use the skill would break with this version.");
+
+    /// <summary>
+    /// V32: a platform model setting (<c>{setting}</c>) names no <c>chat</c> row of the model mirror servable at the platform
+    /// ceiling <c>{ceiling}</c> (<c>Eu</c> until M2).
+    /// </summary>
+    public static AdminErrorCode SettingsModelResidency { get; } = new("settings_model_residency", 409, "The model {model} cannot be used for {setting}: it is not a {kind} model the gateway serves at {ceiling}.");
 
     /// <summary>More than 20 code checks in a minute on this instance; answered 429 with <c>Retry-After</c> to the minute's end.</summary>
     public static AdminErrorCode SetupAttemptsExhausted { get; } = new("setup_attempts_exhausted", 429,
         "Too many setup code attempts. Wait a minute and try again.");
+
+    /// <summary>A wrong setup code (identity design §19). It never voids the code.</summary>
+    public static AdminErrorCode SetupCodeInvalid { get; } = new("setup_code_invalid", 400, "The setup code is not right.");
 
     /// <summary>A setup route that needs the setup session: none, an expired one, or one of an earlier opening.</summary>
     public static AdminErrorCode SetupSessionRequired { get; } = new("setup_session_required", 401, "Enter the setup code first.");
@@ -371,27 +339,96 @@ public static class AdminErrorCodes
     public static AdminErrorCode SetupTestRequired { get; } = new("setup_test_required", 409,
         "Saving needs a passed test sign-in by a platform admin with exactly these values ({reason}).");
 
+    /// <summary>
+    /// A sign-in challenge while kalla-admin has no usable identity provider (identity design §19): no effective authority, an
+    /// invalid one, or a stored client secret it cannot read. <c>/bff/user</c> reports the same as <c>signIn.configured</c>.
+    /// </summary>
+    public static AdminErrorCode SignInNotConfigured { get; } = new("sign_in_not_configured", 409, "Sign-in is not set up yet.");
+
+    /// <summary>The site profile breaks <c>contracts/site-profiles/v1</c> at <c>{field}</c>: <c>{problem}</c>.</summary>
+    public static AdminErrorCode SiteProfileInvalid { get; } = new("site_profile_invalid", 400, "The site profile field {field} is invalid: {problem}");
+
+    /// <summary>A rollback to the version that is already applied.</summary>
+    public static AdminErrorCode SiteProfileVersionApplied { get; } = new("site_profile_version_applied", 400, "That version is already applied.");
+
+    /// <summary>V4: the skill's level is below a linked tool's result level <c>{level}</c>; <c>affected</c> lists the tools.</summary>
+    public static AdminErrorCode SkillBelowLink { get; } = new("skill_below_link", 409, "The skill's level is below what a linked tool returns ({level}).");
+
+    /// <summary>V12: an assistant without tools whose skill bodies are above 6,000 estimated tokens together (<c>{tokens}</c>).</summary>
+    public static AdminErrorCode SkillBodiesTooLong { get; } = new("skill_bodies_too_long", 409,
+        "The skills' instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000).");
+
     /// <summary>A skill draft breaks a format rule or limit of tools design §3.1/§3.4 (<c>{rule}</c>), or its <c>kalla.json</c> breaks the manifest schema.</summary>
     public static AdminErrorCode SkillFormat { get; } = new("skill_format", 400, "The skill breaks a format rule: {rule}.");
+
+    /// <summary>V12: a skill of another department that is not shared with the assistant's; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode SkillNotShared { get; } = new("skill_not_shared", 409, "A skill belongs to another department and is not shared with this one.");
+
+    /// <summary>Removing departments from a skill's share list while their assistants link it; <c>affected</c> lists the assistants.</summary>
+    public static AdminErrorCode SkillSharedInUse { get; } = new("skill_shared_in_use", 409,
+        "Assistants of the departments you remove use the skill. Remove the skill from them first.");
 
     /// <summary>Publishing a skill needs at least 5 test questions, one of them negative (tools design §3.4).</summary>
     public static AdminErrorCode SkillTestsTooFew { get; } = new("skill_tests_too_few", 409,
         "A skill needs at least 5 test questions, one of them a question the skill should not answer, before it is published.");
 
-    /// <summary>V19: a linked tool is not granted to the skill's department (platform skills: not for all departments), or does not exist; <c>affected</c> lists them.</summary>
-    public static AdminErrorCode ToolGrantMissing { get; } = new("tool_grant_missing", 409, "A tool is not available to the department.");
+    /// <summary>A retired version (or a draft) cannot be served; <c>{version}</c> names it.</summary>
+    public static AdminErrorCode SkillVersionNotServable { get; } = new("skill_version_not_servable", 409, "Version {version} cannot be served.");
 
-    /// <summary>V4: the skill's level is below a linked tool's result level <c>{level}</c>; <c>affected</c> lists the tools.</summary>
-    public static AdminErrorCode SkillBelowLink { get; } = new("skill_below_link", 409, "The skill's level is below what a linked tool returns ({level}).");
+    /// <summary>The served version cannot be retired; serve another one first.</summary>
+    public static AdminErrorCode SkillVersionServed { get; } = new("skill_version_served", 409, "Version {version} is served. Serve another version before retiring it.");
 
-    /// <summary>V4: an assistant's level is below a linked skill's level <c>{level}</c>; <c>affected</c> lists the skills.</summary>
-    public static AdminErrorCode AssistantBelowSkill { get; } = new("assistant_below_skill", 409, "The assistant's level is below a linked skill ({level}).");
+    /// <summary>The slug <c>{slug}</c> is taken (also by a deleted collection); <c>{suggestion}</c> is free.</summary>
+    public static AdminErrorCode SlugTaken { get; } = new("slug_taken", 400, "The short name {slug} is already used. Try {suggestion}.");
 
-    /// <summary>V5: a reachable tool server's clearance is below the assistant's level or a history-resending client's ceiling; <c>affected</c> lists the servers.</summary>
-    public static AdminErrorCode ToolClearance { get; } = new("tool_clearance", 409, "A tool server may not receive conversations at the assistant's level.");
+    /// <summary>V1: a source above its collection <c>{collection}</c> (<c>{level}</c>).</summary>
+    public static AdminErrorCode SourceAboveCollection { get; } = new("source_above_collection", 400, "A source cannot have a higher level than its collection {collection} ({level}).");
 
-    /// <summary>V6: a reachable tool server returns data above the assistant's level; <c>affected</c> lists the servers.</summary>
-    public static AdminErrorCode ToolResultLevel { get; } = new("tool_result_level", 409, "A tool server returns data above the assistant's level.");
+    /// <summary>
+    /// Pause on an upload source: it has no schedule, and a paused upload source would take a batch its sync job then drops
+    /// (admin design §4.5, #1007).
+    /// </summary>
+    public static AdminErrorCode SourceNotPausable { get; } = new("source_not_pausable", 409, "An upload source has no schedule to pause.");
+
+    /// <summary>Sync now on a paused source: the worker would start no run. Resume it first.</summary>
+    public static AdminErrorCode SourcePaused { get; } = new("source_paused", 409, "The source is paused. Resume it first.");
+
+    /// <summary>V25: the source settings break a rule at <c>{field}</c>: <c>{problem}</c>.</summary>
+    public static AdminErrorCode SourceSettingsInvalid { get; } = new("source_settings_invalid", 400, "The source setting {field} is invalid: {problem}");
+
+    /// <summary>The gateway did not answer or the mirror could not be written; the last mirror is kept. <c>{error}</c> is the error type.</summary>
+    public static AdminErrorCode SyncFailed { get; } = new("sync_failed", 502, "The sync with the AI gateway failed ({error}). The last synced data is kept.");
+
+    /// <summary>The sync has no gateway configured (<c>Gateway:BaseUrl</c> and <c>Gateway:Key</c>).</summary>
+    public static AdminErrorCode SyncOff { get; } = new("sync_off", 409, "The sync with the AI gateway is not configured.");
+
+    /// <summary>V24: no published pipeline of a template for source type <c>{type}</c>.</summary>
+    public static AdminErrorCode TemplateUnsupported { get; } = new("template_unsupported", 400, "There is no pipeline for the source type {type} that the running workers support.");
+
+    /// <summary>The test panel's answer failed at the model (chat design §3.6: <c>{reason}</c>).</summary>
+    public static AdminErrorCode TestAnswerFailed { get; } = new("test_answer_failed", 502, "The model could not answer the test question ({reason}). Try again.");
+
+    /// <summary>The test panel's turn met an unusable gateway key (chat §3.6, B-44); <c>{reason}</c> is chat's message.</summary>
+    public static AdminErrorCode TestAssistantUnavailable { get; } = new("test_assistant_unavailable", 503, "{reason}");
+
+    /// <summary>The test panel's turn met a spent budget (chat §3.6, B-44); <c>{reason}</c> is the gateway's message, which names the scope.</summary>
+    public static AdminErrorCode TestBudgetExceeded { get; } = new("test_budget_exceeded", 402, "{reason}");
+
+    /// <summary>V33: the expected document is not in a knowledge base the draft or the published version links.</summary>
+    public static AdminErrorCode TestQuestionDocumentUnlinked { get; } = new("test_question_document_unlinked", 409,
+        "The expected document is not in a knowledge base the assistant uses.");
+
+    /// <summary>V33 (admin design §7.4): too many test questions, or a text out of range.</summary>
+    public static AdminErrorCode TestQuestionInvalid { get; } = new("test_question_invalid", 409, "The test question is not valid: {rule}.");
+
+    /// <summary>§7.4: one test-question run per assistant at a time.</summary>
+    public static AdminErrorCode TestRunRunning { get; } = new("test_run_running", 409, "The test questions are already running. Wait for that run to finish.");
+
+    /// <summary>The caller has as many test-question runs waiting as one person may start (<c>AssistantTestRunner.MaxWaitingPerActor</c>).</summary>
+    public static AdminErrorCode TestRunsWaiting { get; } = new("test_runs_waiting", 429, "You already have 3 test-question runs waiting or running. Start another when one has finished.");
+
+    /// <summary>V11: at most 20 collections.</summary>
+    public static AdminErrorCode TooManyCollections { get; } = new("too_many_collections", 409, "An assistant can use at most 20 knowledge banks.");
 
     /// <summary>V12: more than 20 skills.</summary>
     public static AdminErrorCode TooManySkills { get; } = new("too_many_skills", 409, "An assistant can use at most 20 skills.");
@@ -400,97 +437,13 @@ public static class AdminErrorCodes
     public static AdminErrorCode TooManyTools { get; } = new("too_many_tools", 409, "An assistant can link at most 20 tools directly.");
 
     /// <summary>
-    /// V12: a tool linked directly that is not active, not allowed, or not granted to the assistant's department (or does not
-    /// exist); <c>affected</c> lists them.
-    /// </summary>
-    public static AdminErrorCode ToolNotGranted { get; } = new("tool_not_granted", 409, "A linked tool is not active or not available to the assistant's department.");
-
-    /// <summary>V12: a skill of another department that is not shared with the assistant's; <c>affected</c> lists them.</summary>
-    public static AdminErrorCode SkillNotShared { get; } = new("skill_not_shared", 409, "A skill belongs to another department and is not shared with this one.");
-
-    /// <summary>V12: an assistant without tools whose skill bodies are above 6,000 estimated tokens together (<c>{tokens}</c>).</summary>
-    public static AdminErrorCode SkillBodiesTooLong { get; } = new("skill_bodies_too_long", 409,
-        "The skills' instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000).");
-
-    /// <summary>V13: non-public data, third-party text and an outbound channel together; <c>affected</c> lists the knowledge bases and tools.</summary>
-    public static AdminErrorCode LethalTrifecta { get; } = new("lethal_trifecta", 409,
-        "The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool.");
-
-    /// <summary>V14: an assistant that uses tools on a model without tool support (<c>{model}</c>).</summary>
-    public static AdminErrorCode ModelNoTools { get; } = new("model_no_tools", 409, "The model {model} cannot use tools.");
-
-    /// <summary>V14: an assistant that uses tools on a model without a synced price (<c>{model}</c>).</summary>
-    public static AdminErrorCode PriceUnknown { get; } = new("price_unknown", 409, "The model {model} has no known price, so the cost of tool calls cannot be limited.");
-
-    /// <summary>
-    /// V14: agent limits above <c>Settings.Tools.AgentDefaults</c> set by someone who is not a platform admin (tools design §6.5);
-    /// <c>{field}</c> names the first such limit.
-    /// </summary>
-    public static AdminErrorCode LimitAboveDefault { get; } = new("limit_above_default", 403, "Only a platform admin can raise {field} above the default.");
-
-    /// <summary>V14: agent limits above <c>Settings.Tools.AgentHardCaps</c> (tools design §6.5); <c>{field}</c> names the first such limit.</summary>
-    public static AdminErrorCode LimitAboveCap { get; } = new("limit_above_cap", 409, "{field} is above the platform's hard cap.");
-
-    /// <summary>V18: a skill version label must be greater than every existing one (<c>{latest}</c>).</summary>
-    public static AdminErrorCode VersionNotIncreasing { get; } = new("version_not_increasing", 409, "The version must be greater than every existing version ({latest}).");
-
-    /// <summary>
-    /// V18: serving (or rolling back to) the version would break assistants that link the skill; <c>affected</c> names them and
-    /// <c>assistants</c> holds each one's problems.
-    /// </summary>
-    public static AdminErrorCode ServeBreaksAssistants { get; } = new("serve_breaks_assistants", 409, "Assistants that use the skill would break with this version.");
-
-    /// <summary>A retired version (or a draft) cannot be served; <c>{version}</c> names it.</summary>
-    public static AdminErrorCode SkillVersionNotServable { get; } = new("skill_version_not_servable", 409, "Version {version} cannot be served.");
-
-    /// <summary>The served version cannot be retired; serve another one first.</summary>
-    public static AdminErrorCode SkillVersionServed { get; } = new("skill_version_served", 409, "Version {version} is served. Serve another version before retiring it.");
-
-    /// <summary>Removing departments from a skill's share list while their assistants link it; <c>affected</c> lists the assistants.</summary>
-    public static AdminErrorCode SkillSharedInUse { get; } = new("skill_shared_in_use", 409,
-        "Assistants of the departments you remove use the skill. Remove the skill from them first.");
-
-    /// <summary>The admin assistant is off: <c>Settings.AdminAssistant</c> has no model or no ceiling (admin design §18.6).</summary>
-    public static AdminErrorCode AdminAssistantOff { get; } = new("admin_assistant_off", 409, "The admin assistant is off. A platform admin turns it on by choosing its model and ceiling.");
-
-    /// <summary>A turn of the conversation is still running: one turn at a time per conversation (admin design §18.2).</summary>
-    public static AdminErrorCode TurnInProgress { get; } = new("turn_in_progress", 409, "The previous question in this conversation is still being answered.");
-
-    /// <summary>A request with earlier messages and no <c>conversationId</c> (admin design §18.2): a new conversation starts with one message.</summary>
-    public static AdminErrorCode ConversationRequired { get; } = new("conversation_required", 400,
-        "Earlier messages need the conversation they belong to. A new conversation starts with one message.");
-
-    /// <summary>
-    /// V22: a tool server registration breaks a rule of tools design §4.2–§4.5, §5.3 (<c>{rule}</c>): the clearance its residency
-    /// cannot hold (<c>CK_ToolServers_Clearance</c>), a hosting other than <c>hosted</c>, a URL refused by the hosted-subnet check.
-    /// </summary>
-    public static AdminErrorCode ToolServerRule { get; } = new("toolserver_rule", 400, "The tool server breaks a platform rule: {rule}.");
-
-    /// <summary>V22: a new or drifted definition needs its two approvals from two different people (tools design §4.5).</summary>
-    public static AdminErrorCode SameApprover { get; } = new("same_approver", 409, "The two approvals must come from two different people.");
-
-    /// <summary>V22: the system-owner approval, a pre-registration and Check now are for the server's listed system owners (and Check now for platform admins).</summary>
-    public static AdminErrorCode NotSystemOwner { get; } = new("not_system_owner", 403, "Only a listed system owner of the tool server can do this.");
-
-    /// <summary>V22, tools design §5.5: write tools are off, so a tool that is not read-only and non-destructive cannot be approved by a platform admin or allowed.</summary>
-    public static AdminErrorCode WriteToolRefused { get; } = new("write_tool_refused", 409,
-        "Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed.");
-
-    /// <summary>A tool cannot be allowed before its definition has both approvals (tools design §4.4).</summary>
-    public static AdminErrorCode ToolNotApproved { get; } = new("tool_not_approved", 409, "The tool has no approved definition yet.");
-
-    /// <summary>
     /// V5, V6, V12, V13 re-checked on a tool server edit, a tool's approval or a change of who may use a tool: assistants that
     /// reach the tool would break; <c>affected</c> names them and <c>assistants</c> holds each one's new problems.
     /// </summary>
     public static AdminErrorCode ToolChangeBreaksAssistants { get; } = new("tool_change_breaks_assistants", 409, "Assistants that use the tool would break with this change.");
 
-    /// <summary>V12, V19: revoking a department's grant while its assistants or skills link the tool; <c>affected</c> lists them.</summary>
-    public static AdminErrorCode ToolGrantInUse { get; } = new("tool_grant_in_use", 409,
-        "Assistants or skills of the department use the tool. Remove the tool from them first.");
-
-    /// <summary>Discovery could not list the server's tools (<c>{reason}</c>, a short code, never the server's text).</summary>
-    public static AdminErrorCode ToolServerUnreachable { get; } = new("toolserver_unreachable", 502, "The tool server could not be reached ({reason}).");
+    /// <summary>V5: a reachable tool server's clearance is below the assistant's level or a history-resending client's ceiling; <c>affected</c> lists the servers.</summary>
+    public static AdminErrorCode ToolClearance { get; } = new("tool_clearance", 409, "A tool server may not receive conversations at the assistant's level.");
 
     /// <summary>
     /// Four eyes on every pin move (Decisions "Tools and MCP"): a definition older than the pinned one cannot be approved again;
@@ -499,39 +452,221 @@ public static class AdminErrorCodes
     public static AdminErrorCode ToolDefinitionSuperseded { get; } = new("tool_definition_superseded", 409,
         "The definition is older than the approved one and cannot be approved again.");
 
-    /// <summary>
-    /// A confirmation while <c>Settings.AdminAssistant.Writes</c> is off (or the assistant is off): nothing runs (admin design §18.11).
-    /// </summary>
-    public static AdminErrorCode AdminAssistantWritesOff { get; } = new("admin_assistant_writes_off", 409,
-        "The admin assistant cannot make changes now. A platform admin turns its changes on under Settings.");
+    /// <summary>V12, V19: revoking a department's grant while its assistants or skills link the tool; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode ToolGrantInUse { get; } = new("tool_grant_in_use", 409,
+        "Assistants or skills of the department use the tool. Remove the tool from them first.");
+
+    /// <summary>V19: a linked tool is not granted to the skill's department (platform skills: not for all departments), or does not exist; <c>affected</c> lists them.</summary>
+    public static AdminErrorCode ToolGrantMissing { get; } = new("tool_grant_missing", 409, "A tool is not available to the department.");
+
+    /// <summary>A tool cannot be allowed before its definition has both approvals (tools design §4.4).</summary>
+    public static AdminErrorCode ToolNotApproved { get; } = new("tool_not_approved", 409, "The tool has no approved definition yet.");
 
     /// <summary>
-    /// A proposed change that is not the caller's to confirm any more: confirmed or rejected already, expired after five minutes,
-    /// replaced by a newer proposal, or of another session or user (admin design §18.11).
+    /// V12: a tool linked directly that is not active, not allowed, or not granted to the assistant's department (or does not
+    /// exist); <c>affected</c> lists them.
     /// </summary>
-    public static AdminErrorCode ActionGone { get; } = new("action_gone", 404, "This proposal can no longer be applied. Ask the assistant again.");
+    public static AdminErrorCode ToolNotGranted { get; } = new("tool_not_granted", 409, "A linked tool is not active or not available to the assistant's department.");
+
+    /// <summary>V6: a reachable tool server returns data above the assistant's level; <c>affected</c> lists the servers.</summary>
+    public static AdminErrorCode ToolResultLevel { get; } = new("tool_result_level", 409, "A tool server returns data above the assistant's level.");
 
     /// <summary>
-    /// A change to the built-in handbook's knowledge base or its source (admin design §19.1): it is platform-owned and read-only; the
-    /// handbook sync alone fills it from the bundle the release carries.
+    /// V22: a tool server registration breaks a rule of tools design §4.2–§4.5, §5.3 (<c>{rule}</c>): the clearance its residency
+    /// cannot hold (<c>CK_ToolServers_Clearance</c>), a hosting other than <c>hosted</c>, a URL refused by the hosted-subnet check.
     /// </summary>
-    public static AdminErrorCode CollectionBuiltIn { get; } = new("collection_built_in", 409,
-        "The handbook's knowledge base is built in and read-only. Each release brings its content.");
+    public static AdminErrorCode ToolServerRule { get; } = new("toolserver_rule", 400, "The tool server breaks a platform rule: {rule}.");
+
+    /// <summary>Discovery could not list the server's tools (<c>{reason}</c>, a short code, never the server's text).</summary>
+    public static AdminErrorCode ToolServerUnreachable { get; } = new("toolserver_unreachable", 502, "The tool server could not be reached ({reason}).");
+
+    /// <summary>V11: a link names more than 20 topics, or a topic outside the chunk tag format; <c>affected</c> lists the collections.</summary>
+    public static AdminErrorCode TopicInvalid { get; } = new("topic_invalid", 409, "A topic is invalid: at most 20 per knowledge bank, each lower case letters, digits and hyphens, at most 50 characters.");
+
+    /// <summary>A turn of the conversation is still running: one turn at a time per conversation (admin design §18.2).</summary>
+    public static AdminErrorCode TurnInProgress { get; } = new("turn_in_progress", 409, "The previous question in this conversation is still being answered.");
+
+    /// <summary>The batch is committed: no more files, and a commit with other entries is refused.</summary>
+    public static AdminErrorCode UploadBatchCommitted { get; } = new("upload_batch_committed", 409, "The batch has already been committed with other files.");
+
+    /// <summary>A batch holds 1–100 entries and at most 500 MB.</summary>
+    public static AdminErrorCode UploadBatchTooLarge { get; } = new("upload_batch_too_large", 400, "A batch holds 1 to 100 files and at most 500 MB.");
+
+    /// <summary>File number <c>{n}</c> of the batch was already sent.</summary>
+    public static AdminErrorCode UploadFileExists { get; } = new("upload_file_exists", 409, "File {n} of the batch has already been sent.");
+
+    /// <summary>The commit names file <c>{n}</c>, which the batch does not hold.</summary>
+    public static AdminErrorCode UploadFileMissing { get; } = new("upload_file_missing", 400, "File {n} has not been uploaded to the batch.");
+
+    /// <summary>Connectors §9.2: a legacy format (<c>{extension}</c>) deferred to P2.</summary>
+    public static AdminErrorCode UploadFormatDeferred { get; } = new("upload_format_deferred", 415, "Files of type {extension} cannot be uploaded yet. Save the file as PDF or a newer Office format.");
+
+    /// <summary>The file is larger than the source's limit (<c>{mb}</c> MB).</summary>
+    public static AdminErrorCode UploadTooLarge { get; } = new("upload_too_large", 413, "The file is larger than {mb} MB.");
+
+    /// <summary>Connectors §9.2: an extension (<c>{extension}</c>) the platform does not accept.</summary>
+    public static AdminErrorCode UploadTypeRefused { get; } = new("upload_type_refused", 415, "Files of type {extension} cannot be uploaded.");
+
+    /// <summary>V34: the definition does not resolve (<c>{link}</c>); <c>affected</c> lists the ids.</summary>
+    public static AdminErrorCode VersionLinkMissing { get; } = new("version_link_missing", 409, "The assistant refers to something that is missing: {link}.");
+
+    /// <summary>V18: a skill version label must be greater than every existing one (<c>{latest}</c>).</summary>
+    public static AdminErrorCode VersionNotIncreasing { get; } = new("version_not_increasing", 409, "The version must be greater than every existing version ({latest}).");
+
+    /// <summary>Restore takes an earlier published version: not the draft and not the version that is live.</summary>
+    public static AdminErrorCode VersionNotRestorable { get; } = new("version_not_restorable", 409, "Version {number} is the draft or the published version and cannot be restored.");
+
+    /// <summary>Rollback takes a superseded version of this pipeline.</summary>
+    public static AdminErrorCode VersionNotRollbackable { get; } = new("version_not_rollbackable", 409, "Only an earlier published version can be restored.");
+
+    /// <summary>V22, tools design §5.5: write tools are off, so a tool that is not read-only and non-destructive cannot be approved by a platform admin or allowed.</summary>
+    public static AdminErrorCode WriteToolRefused { get; } = new("write_tool_refused", 409,
+        "Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed.");
 
     public static IReadOnlyList<AdminErrorCode> All { get; } =
-        [InvalidValue, PlatformRule, NotFound, ConcurrentChange, AlreadyExists, InUse, ConfigBusy, SyncOff, SyncFailed, ModelResidency, ModelNotListed,
-            GatewayUnavailable, GatewayKeyMissing, PolicyRule, NotInScope, NoEmbeddingProfile, CollectionInUse, CollectionLevelConflict, AssistantBelowCollection,
-            RetrievalSettingsInvalid, SourceAboveCollection, SourceSettingsInvalid, ImpactNotConfirmed, TemplateUnsupported, AdminOnly, RunNotActive, ReasonTooShort, DeletionSuperseded, PiiNotFlagged,
-            NotAnUploadSource, UploadFormatDeferred, UploadTypeRefused, UploadTooLarge, UploadFileExists, UploadFileMissing, UploadBatchTooLarge,
-            SourcePaused, SlugTaken, UploadBatchCommitted, KeyNotRotatable, ClientManagedByDeployment, KeyRevoked, KeySecretUnavailable, KeyScopeInvalid, KeyScopeRequired,
-            KeysUnavailable, NoEvaluationSet, QuestionNotHuman, QuestionEditPending, SiteProfileInvalid, SiteProfileVersionApplied, NoDepartment,
-            NoDraft, DraftIsOnlyVersion, DraftBaseChanged, AssistantContactMissing, VersionLinkMissing, TooManyCollections, CollectionNotShared, TopicInvalid, CollectionSharedInUse,
-            AudienceAboveCeiling, ClientStoresHistory, QueryStepsInvalid, GeneralKnowledgePublicUnconfirmed, LinkHostNotAllowed, EvaluationModelUnset, SearchUnavailable, VersionNotRestorable, RetentionOutsidePolicy, TestAnswerFailed, TestQuestionInvalid, TestQuestionDocumentUnlinked, TestRunRunning, TestRunsWaiting, NoTestQuestions, PipelineParamsInvalid, PublicationNotReady, PublicationStale, VersionNotRollbackable, SettingsModelResidency, CrawlPolitenessInvalid, FileNotRestorable, ProfileInUse, ProfileTestFailed, PromptTextInvalid,
-            GatewayKeyInvalid, GatewayKeyResidency, GatewayKeyModel, GatewayKeyModelResidency, GatewayKeyEmbeddingResidency, GatewayKeyRequired, GatewayKeySystemPrompt, PeriodTooLong, TestAssistantUnavailable, TestBudgetExceeded, SignInNotConfigured,
-            SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable,
-            SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
-            SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
-            SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired, AdminAssistantWritesOff, ActionGone,
-            CollectionBuiltIn, ToolServerRule, SameApprover, NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants,
-            ToolGrantInUse, ToolServerUnreachable, ToolDefinitionSuperseded, LimitAboveDefault, LimitAboveCap];
+    [
+        ActionGone,
+        AdminAssistantOff,
+        AdminAssistantWritesOff,
+        AdminOnly,
+        AlreadyExists,
+        AssistantBelowCollection,
+        AssistantBelowSkill,
+        AssistantContactMissing,
+        AudienceAboveCeiling,
+        ClientManagedByDeployment,
+        ClientStoresHistory,
+        CollectionBuiltIn,
+        CollectionInUse,
+        CollectionLevelConflict,
+        CollectionNotShared,
+        CollectionSharedInUse,
+        ConcurrentChange,
+        ConfigBusy,
+        ConversationRequired,
+        CrawlPolitenessInvalid,
+        DeletionSuperseded,
+        DraftBaseChanged,
+        DraftIsOnlyVersion,
+        EvaluationModelUnset,
+        FileNotRestorable,
+        GatewayKeyEmbeddingResidency,
+        GatewayKeyInvalid,
+        GatewayKeyMissing,
+        GatewayKeyModel,
+        GatewayKeyModelResidency,
+        GatewayKeyRequired,
+        GatewayKeyResidency,
+        GatewayKeySystemPrompt,
+        GatewayUnavailable,
+        GeneralKnowledgePublicUnconfirmed,
+        ImpactNotConfirmed,
+        InUse,
+        InvalidValue,
+        KeyNotRotatable,
+        KeyRevoked,
+        KeyScopeInvalid,
+        KeyScopeRequired,
+        KeySecretUnavailable,
+        KeysUnavailable,
+        LethalTrifecta,
+        LimitAboveCap,
+        LimitAboveDefault,
+        LinkHostNotAllowed,
+        ModelNoTools,
+        ModelNotListed,
+        ModelResidency,
+        MoveNotConfirmed,
+        MovePipelineDepartment,
+        NoDepartment,
+        NoDraft,
+        NoEmbeddingProfile,
+        NoEvaluationSet,
+        NoTestQuestions,
+        NotAnUploadSource,
+        NotFound,
+        NotInScope,
+        NotSystemOwner,
+        PeriodTooLong,
+        PiiNotFlagged,
+        PipelineParamsInvalid,
+        PlatformRule,
+        PolicyRule,
+        PriceUnknown,
+        ProfileInUse,
+        ProfileTestFailed,
+        PromptTextInvalid,
+        PublicationNotReady,
+        PublicationStale,
+        QueryStepsInvalid,
+        QuestionEditPending,
+        QuestionNotHuman,
+        ReasonTooShort,
+        RetentionOutsidePolicy,
+        RetrievalSettingsInvalid,
+        RunNotActive,
+        RunNotContinuable,
+        SameApprover,
+        SearchUnavailable,
+        ServeBreaksAssistants,
+        SettingsModelResidency,
+        SetupAttemptsExhausted,
+        SetupCodeInvalid,
+        SetupSessionRequired,
+        SetupTestRefused,
+        SetupTestRequired,
+        SignInNotConfigured,
+        SiteProfileInvalid,
+        SiteProfileVersionApplied,
+        SkillBelowLink,
+        SkillBodiesTooLong,
+        SkillFormat,
+        SkillNotShared,
+        SkillSharedInUse,
+        SkillTestsTooFew,
+        SkillVersionNotServable,
+        SkillVersionServed,
+        SlugTaken,
+        SourceAboveCollection,
+        SourceNotPausable,
+        SourcePaused,
+        SourceSettingsInvalid,
+        SyncFailed,
+        SyncOff,
+        TemplateUnsupported,
+        TestAnswerFailed,
+        TestAssistantUnavailable,
+        TestBudgetExceeded,
+        TestQuestionDocumentUnlinked,
+        TestQuestionInvalid,
+        TestRunRunning,
+        TestRunsWaiting,
+        TooManyCollections,
+        TooManySkills,
+        TooManyTools,
+        ToolChangeBreaksAssistants,
+        ToolClearance,
+        ToolDefinitionSuperseded,
+        ToolGrantInUse,
+        ToolGrantMissing,
+        ToolNotApproved,
+        ToolNotGranted,
+        ToolResultLevel,
+        ToolServerRule,
+        ToolServerUnreachable,
+        TopicInvalid,
+        TurnInProgress,
+        UploadBatchCommitted,
+        UploadBatchTooLarge,
+        UploadFileExists,
+        UploadFileMissing,
+        UploadFormatDeferred,
+        UploadTooLarge,
+        UploadTypeRefused,
+        VersionLinkMissing,
+        VersionNotIncreasing,
+        VersionNotRestorable,
+        VersionNotRollbackable,
+        WriteToolRefused,
+    ];
 }
