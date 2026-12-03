@@ -232,16 +232,6 @@
       "sha256": "81f3819d212b3280f7ddaf6a0d1f4b03544e7bfa577fd58c392c64a1840bf2a9"
     },
     {
-      "path": "pages/tool-server.md",
-      "source": "handbook/pages/tool-server.md",
-      "sha256": "e36fc3fab4586bcecf097fe78cdc745c31926bf7f6b35cc9312472203a222269"
-    },
-    {
-      "path": "pages/tool-servers.md",
-      "source": "handbook/pages/tool-servers.md",
-      "sha256": "f6e4c7bfddf21f4b3d5f99cf8127654ded992202d2fed7ff47e2164cd31600a5"
-    },
-    {
       "path": "reference/deny-codes.md",
       "source": "handbook/reference/deny-codes.md",
       "sha256": "c62e33403a6187cd845af16ffd36a8f774ecf4d86894b0589019ae4c2d718ac4"
