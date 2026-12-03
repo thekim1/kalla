@@ -36,6 +36,43 @@
       "format": "uuid",
       "description": "Present once the document's execution is known (engine design §7.5)."
     },
+    "attachment": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "documentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The child document (content.Documents.Id, IdentityKind attachment)."
+        },
+        "sha256": {
+          "type": "string",
+          "description": "SHA-256 (hex) of the attachment's bytes: its raw blob raw/{level}/{sha256}.",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "The attachment's name, sanitised by the parser (data only, never a path).",
+          "maxLength": 200
+        },
+        "mediaTypeDeclared": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The media type the message declared for the part.",
+          "maxLength": 255
+        }
+      },
+      "required": [
+        "documentId",
+        "sha256",
+        "name"
+      ],
+      "description": "An e-mail attachment's child document and the stored part it is fetched from (connectors design §10 step 3)."
+    },
     "minBuild": {
       "type": [
         "string",
@@ -67,7 +104,12 @@
       "required": [
         "uploadId"
       ]
+    },
+    {
+      "required": [
+        "attachment"
+      ]
     }
   ],
-  "description": "Payload of a fetch job: one frontier entry (urlHash) or one upload slot (uploadId) of a source (engine design §9.1)."
+  "description": "Payload of a fetch job: one frontier entry (urlHash), one upload slot (uploadId) or one e-mail attachment (attachment) of a source (engine design §9.1; connectors design §10)."
 }

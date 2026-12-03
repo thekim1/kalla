@@ -71,6 +71,14 @@ public static class SyncJobs
             RunId = runId,
         };
 
+    public static JobRequest FetchAttachment(SourceContext source, Guid runId, AttachmentFetch attachment) =>
+        new(JobClasses.Fetch, source.DepartmentId, source.Classification,
+            ContractJson.Serialize(new FetchPayload { SourceId = source.SourceId, RunId = runId, Attachment = attachment }))
+        {
+            DedupKey = JobDedupKeys.FetchAttachment(source.SourceId, attachment.DocumentId),
+            RunId = runId,
+        };
+
     public static JobRequest FetchUpload(SourceContext source, Guid runId, Guid uploadId, Guid? executionId = null) =>
         new(JobClasses.Fetch, source.DepartmentId, source.Classification,
             ContractJson.Serialize(new FetchPayload { SourceId = source.SourceId, RunId = runId, UploadId = uploadId, ExecutionId = executionId }))

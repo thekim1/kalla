@@ -3,7 +3,6 @@ using System.Text.Json;
 using Npgsql;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Json;
-using Kalla.Worker.Connectors.Deletion;
 using Kalla.Worker.Processing;
 using Kalla.Worker.Processing.Persistence;
 
@@ -103,16 +102,6 @@ public sealed class IndexWriter(JobDatabase database)
     private const string ReKeyDocumentSql = """UPDATE content."Documents" SET "PipelineVersionId" = $2 WHERE "LiveChunkSetId" = $1""";
 
     private const string PiiFlaggedSql = """UPDATE content."ChunkSets" SET "PiiFlaggedAt" = coalesce("PiiFlaggedAt", $2) WHERE "Id" = $1""";
-
-    private const string SoftDeleteChunksSql = """
-        UPDATE content."Chunks" SET "DeletedAt" = $2
-         WHERE "ChunkSetId" IN (SELECT "LiveChunkSetId" FROM content."Documents" WHERE "Id" = ANY($1) AND "DeletedAt" IS NULL)
-           AND "DeletedAt" IS NULL
-        """;
-
-    private const string SoftDeleteSql = """
-        UPDATE content."Documents" SET "DeletedAt" = $2, "PurgeAfter" = $3 WHERE "Id" = ANY($1) AND "DeletedAt" IS NULL
-        """;
 
     private const string SweepSql = """
         DELETE FROM content."ChunkSets" WHERE "Id" IN (
@@ -396,19 +385,8 @@ public sealed class IndexWriter(JobDatabase database)
         {
             await using var connection = await database.OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            var at = now.ToUniversalTime();
-            await using (var chunks = new NpgsqlCommand(SoftDeleteChunksSql, connection, transaction) { Parameters = { Db.P(batch), Db.P(at) } })
-            {
-                await chunks.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            await using (var documents = new NpgsqlCommand(SoftDeleteSql, connection, transaction)
-            {
-                Parameters = { Db.P(batch), Db.P(at), Db.P((now + DocumentLifecycle.Grace).ToUniversalTime()) },
-            })
-            {
-                deleted += await documents.ExecuteNonQueryAsync(cancellationToken);
-            }
+            // An e-mail's attachments follow it in the same transaction (connectors §10).
+            deleted += await AttachmentChildren.SoftDeleteAsync(connection, transaction, batch, now, cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
         }

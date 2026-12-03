@@ -138,4 +138,11 @@ public sealed class GatedParserConverter(IParserConverter inner, IParserSlotGate
         using var slot = await gate.EnterAsync(ParserSlots.Priority, cancellationToken);
         return await inner.ConvertAsync(file, options, cancellationToken);
     }
+
+    public async Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options,
+        Func<string, Stream, CancellationToken, Task>? attachmentPart, CancellationToken cancellationToken)
+    {
+        using var slot = await gate.EnterAsync(ParserSlots.Priority, cancellationToken);
+        return await inner.ConvertAsync(file, options, attachmentPart, cancellationToken);
+    }
 }

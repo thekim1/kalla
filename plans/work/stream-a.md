@@ -90,7 +90,7 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Waits on:** A-44.
 - **Read:** Decisions "Parser"; parser §3, §4; connectors §9.2; postponed Z1.
 
-### [ ] A-48 E-mail (`.eml`, `.msg`) with attachments as child documents (connectors §10; Z1 decided 2026-11-29)
+### [x] A-48 E-mail (`.eml`, `.msg`) with attachments as child documents (connectors §10; Z1 decided 2026-11-29) (#1318, #1321)
 - **Do:** the parser's e-mail route (parser §5): Docling's e-mail backend for the body (`.msg` through `python-oxmsg`,
   never `extract-msg`), our splitter for the attachments (inline images under 50 KB dropped, an attached message as
   `message/rfc822`, a reference attachment listed `skipped: "reference"`), the response's `email_header` block,

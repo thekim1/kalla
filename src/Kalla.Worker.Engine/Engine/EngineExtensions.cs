@@ -69,6 +69,7 @@ public static class EngineExtensions
 
         services.TryAddSingleton<UrlListConnector>();
         services.TryAddSingleton<UploadConnector>();
+        services.TryAddSingleton<AttachmentIntake>();
         services.TryAddSingleton<SiteProfileCanonicalRules>();
         services.TryAddSingleton(sp => new CrawlConnector(sp.GetRequiredService<HttpFetcher>(), sp.GetRequiredService<PageFetcher>(),
             sp.GetRequiredService<RobotsCache>(), sp.GetRequiredService<Domain.Ports.IBlobStore>(), sp.GetRequiredService<TimeProvider>(),
@@ -91,6 +92,7 @@ public static class EngineExtensions
         services.TryAddSingleton<DocumentIngest>();
         services.TryAddSingleton<UrlListSource>();
         services.TryAddSingleton<UploadSource>();
+        services.TryAddSingleton<AttachmentSource>();
         services.TryAddSingleton<CrawlSourceRunner>();
         services.TryAddSingleton<SourceReruns>();
         services.TryAddSingleton<Reconciler>();
