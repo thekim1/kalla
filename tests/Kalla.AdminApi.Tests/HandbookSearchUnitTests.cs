@@ -33,6 +33,8 @@ public sealed class HandbookSearchUnitTests
     [InlineData("/assistants/0190aaaa-0000-7000-8000-000000000001/", "assistant")]
     [InlineData("/collections/x", "collection")]
     [InlineData("/runs/x", "run")]
+    [InlineData("/skills", "skills")]
+    [InlineData("/skills/x", "skill")]
     [InlineData("/plattform/settings", "platform-settings")]
     [InlineData("/plattform/settings/admin-assistant", "platform-settings")]
     [InlineData("/plattform/gateway-models", "platform-models")]

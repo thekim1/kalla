@@ -7,7 +7,7 @@ const themeStorageKey = 'ume-theme'
 /** Every page of src/admin-ui/src/router (and platform/routes.ts), plus the 404 page. Keep in sync with the router. */
 const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/feedback', '/audit', '/organisation',
   '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection',
-  '/plattform/settings/site-profiles', '/plattform/settings/admin-assistant', '/plattform/gateway-models', '/forbidden', '/no-such-page']
+  '/plattform/settings/site-profiles', '/plattform/settings/admin-assistant', '/plattform/gateway-models', '/help', '/forbidden', '/no-such-page']
 
 test.afterEach(async ({ page }) => { await page.close() })
 
@@ -539,6 +539,81 @@ test('all pages reflow at 320px and at 200 percent text size', async ({ page }) 
       expect.soft(overflow, `${width}px: ${path}`).toBe(false)
     }
   }
+})
+
+test('Help passes axe on its contents, a page and its search results in each theme at 1,440, 390 and 320 px, and is reached and read with the keyboard (admin design §19.4, B-118)', async ({ page }) => {
+  await login(page, 'rag-viewer')
+  const handbook = await getJson(page, '/api/handbook')
+  expect(handbook.available, 'kalla-admin serves the handbook (Handbook:Path names a bundle: generate.py --bundle)').toBe(true)
+  // The search box shows once the handbook's sync and the worker have made its knowledge base live (FakeGateway's vectors).
+  await expect.poll(async () => (await getJson(page, '/api/handbook')).search, { message: 'the handbook search is available', timeout: 240_000, intervals: [5_000] }).toBe(true)
+  const toc = page.getByRole('navigation', { name: 'On this page' })
+  const searchBox = page.getByRole('searchbox', { name: 'Search the handbook' })
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      const label = `${theme} at ${width}px`
+      await ready(page, '/help')
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(page.getByRole('heading', { level: 2, name: 'Pages of the admin' })).toBeVisible()
+      await scan(page, `Help's contents, ${label}`)
+      await searchBox.fill('Why is publish greyed out')
+      await searchBox.press('Enter')
+      await expect(page.getByRole('region', { name: 'Search results' })).toBeVisible()
+      await scan(page, `Help's search results, ${label}`)
+      await ready(page, '/help/pages/assistants')
+      await expect(toc).toBeVisible()
+      await expect(page.getByText(/^Handbook version /)).toBeVisible()
+      await scan(page, `a Help page, ${label}`)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+      expect.soft(overflow, `${label}: no sideways scrolling on a Help page`).toBe(false)
+    }
+  }
+
+  // A page header's ⋯ menu opens the route's page; from the table of contents a section opens and takes the focus.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await ready(page, '/collections')
+  const more = page.getByRole('button', { name: /^More actions for / })
+  await more.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Help' })).toBeVisible()
+  await page.keyboard.press('End')
+  await expect(page.getByRole('menuitem', { name: 'Help' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/help\/pages\/collections$/)
+  await expect(page.locator('#page-title')).toHaveText('Knowledge bases')
+  const section = toc.getByRole('link').first()
+  await section.focus()
+  await page.keyboard.press('Enter')
+  const id = new URL(page.url()).hash.slice(1)
+  expect(id, 'the table of contents links to a section').not.toBe('')
+  await expect(page.locator(`[id="${id}"]`)).toBeFocused()
+  // Back to the contents by the breadcrumb.
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Help' }).click()
+  await expect(page).toHaveURL(/\/help$/)
+
+  // The search with the keyboard: Enter searches, a result opens its section with the focus on it; the words stay out of the address.
+  await searchBox.focus()
+  await page.keyboard.type('knowledge base')
+  await page.keyboard.press('Enter')
+  const results = page.getByRole('region', { name: 'Search results' })
+  const first = results.getByRole('link').first()
+  await expect(first).toBeVisible()
+  await expect(page).toHaveURL(/\/help$/)
+  await first.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/help\/[^?]+$/)
+  const target = new URL(page.url()).hash.slice(1)
+  if (target) await expect(page.locator(`[id="${target}"]`)).toBeFocused()
+  else await expect(page.locator('#page-title')).toBeFocused()
+
+  // Help from the user menu opens the contents.
+  await ready(page, '/collections')
+  await page.getByRole('button', { name: /account menu$/ }).click()
+  await page.getByRole('menu', { name: 'Your account' }).getByRole('menuitem', { name: 'Help' }).click()
+  await expect(page).toHaveURL(/\/help$/)
+  await scan(page, 'Help from the user menu')
 })
 
 test('keyboard: landmarks, page heading focus after navigation, the user menu, skip link', async ({ page }) => {

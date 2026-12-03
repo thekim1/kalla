@@ -13,7 +13,7 @@ const push = vi.hoisted(() => vi.fn())
 // `?q=` and `?view=` through a route the tests set (admin design §5.12 Filters); changes go to router.replace.
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 const replace = vi.hoisted(() => vi.fn())
-vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push, replace }) }))
+vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRoute: () => route, useRouter: () => ({ push, replace }) }))
 const mountView = () => mount(CollectionsView, { global: { stubs: { RouterLink: RouterLinkStub } } })
 
 describe('Knowledge bases (admin design §5.2, §4.5 view=)', () => {

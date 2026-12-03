@@ -252,7 +252,7 @@ watch(() => props.id, () => {
   <AsyncState :loading="skill.loading.value && !skill.data.value" :error="skill.error.value" @retry="load">
     <template v-if="skill.data.value">
       <PageBreadcrumb :items="[{ label: PAGE.skills.title, to: { name: 'skills' } }]" />
-      <PageHeader :title="skill.data.value.name">
+      <PageHeader :title="skill.data.value.name" :help-tab="tab">
         <UiBadge :label="LEVEL_LABEL[skill.data.value.classification]" />
         <UiBadge v-if="served" tone="ok" :label="SKILL.servedVersion(served)" data-test="served" />
         <UiBadge v-else :dot="false" :label="SKILL.notServed" data-test="not-served" />

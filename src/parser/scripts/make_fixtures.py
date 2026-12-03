@@ -15,6 +15,7 @@ ground truth. It is generated where it is used (`scripts/ocr_check.py`, the OCR 
 import argparse
 import hashlib
 import io
+import math
 import os
 import random
 import re
@@ -22,8 +23,13 @@ import struct
 import sys
 import textwrap
 import time
+import uuid
 import zipfile
 import zlib
+from datetime import UTC, datetime
+from email import message_from_bytes
+from email import policy as email_policy
+from email.message import EmailMessage
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -235,7 +241,7 @@ def corrupt_pdf() -> bytes:
 
 
 def legacy_doc() -> bytes:
-    """The OLE signature and an empty header: no root CLSID or known stream, refused as `format_deferred`."""
+    """The OLE signature and an empty header: no root CLSID or known stream, refused as `unsupported_format`."""
     return bytes.fromhex("d0cf11e0a1b11ae1") + bytes(504)
 
 
@@ -615,7 +621,7 @@ def long_pdf(pages: int = 2001) -> bytes:
     return _pdf(objects)
 
 
-# --- Deferred formats -----------------------------------------------------------------------------------------------
+# --- Legacy formats and plain e-mail ----------------------------------------------------------------------------------
 
 
 def legacy_rtf() -> bytes:
@@ -624,7 +630,7 @@ def legacy_rtf() -> bytes:
 
 
 def message_eml() -> bytes:
-    """An RFC 5322 message: e-mail is P2, refused as `format_deferred`."""
+    """A plain RFC 5322 message without attachments (§5)."""
     return (
         b"From: registrator@example.org\r\nTo: namnd@example.org\r\nSubject: Kallelse\r\n"
         b"Date: Fri, 30 Oct 2026 08:00:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
@@ -643,13 +649,345 @@ def _ole(stream_names: tuple[str, ...]) -> bytes:
 
 
 def legacy_msg() -> bytes:
-    """An Outlook message's OLE header and stream names: refused as `format_deferred`."""
+    """An Outlook message's OLE header and stream names without their data: sniffed as `.msg`, refused as `corrupt`."""
     return _ole(("__substg1.0_0037001F", "__properties_version1.0"))
 
 
 def encrypted_docx() -> bytes:
     """A password-protected OOXML package: an OLE file with `EncryptionInfo` and `EncryptedPackage`: `encrypted`."""
     return _ole(("EncryptionInfo", "EncryptedPackage"))
+
+
+# --- E-mail (§5) ----------------------------------------------------------------------------------------------------
+
+MAIL_SUBJECT = "Kallelse till sammanträde med byggnadsnämnden"
+MAIL_BODY = (
+    "Hej,\n\nHärmed kallas ledamöterna till sammanträde med byggnadsnämnden den 12 november i Stadshuset.\n\n"
+    "Protokollet från förra sammanträdet finns som bilaga.\n\nMed vänliga hälsningar\nNämndsekreteraren\n"
+)
+MAIL_HTML = (
+    "<html><body><p>Hej,</p><p>Härmed kallas ledamöterna till sammanträde med byggnadsnämnden den 12 november i"
+    " Stadshuset.</p><p>Protokollet från förra sammanträdet finns som bilaga.</p>"
+    '<p>Med vänliga hälsningar<br>Nämndsekreteraren</p><img src="cid:logo@kommun.example.org"></body></html>'
+)
+MAIL_DATE = "Fri, 30 Oct 2026 08:00:00 +0100"
+MAIL_PDF_TEXT = "Protokoll fran byggnadsnamndens sammantrade den 15 oktober."
+FORWARDED_SUBJECT = "Yttrande om detaljplan för Ön"
+FORWARDED_PDF_TEXT = "Yttrande fran miljo- och halsoskyddsnamnden."
+INNER_SUBJECT = "Underlag till yttrandet"
+INNER_PDF_TEXT = "Karta over planomradet pa On."
+
+
+def _attachment_pdf(text: str) -> bytes:
+    return _pdf([b"<< /Type /Catalog /Pages 2 0 R >>", *_text_page_objects(text)])
+
+
+def _logo_png() -> bytes:
+    """A small inline image (a signature logo): under 50 KB and referenced from the HTML body, so it is dropped."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (16, 16), (0, 90, 160)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _mime_message(
+    subject: str, body: str, attachments: list[tuple[str, str, bytes]], html: str | None = None, logo: bool = False
+):
+    message = EmailMessage(policy=email_policy.SMTP)
+    message["From"] = "Nämndsekreteraren <registrator@example.org>"
+    message["To"] = "Byggnadsnämnden <namnd@example.org>"
+    message["Cc"] = "Stadsarkivet <arkiv@example.org>"
+    message["Subject"] = subject
+    message["Date"] = MAIL_DATE
+    message["Message-ID"] = "<kallelse-2026-10-30@example.org>"
+    message.set_content(body)
+    if html is not None:
+        message.add_alternative(html, subtype="html")
+        if logo:
+            message.get_payload()[1].add_related(
+                _logo_png(), maintype="image", subtype="png", cid="<logo@kommun.example.org>", filename="logo.png"
+            )
+    for name, media_type, data in attachments:
+        if media_type == "message/rfc822":
+            message.add_attachment(message_from_bytes(data, policy=email_policy.default), filename=name)
+        else:
+            maintype, subtype = media_type.split("/")
+            message.add_attachment(data, maintype=maintype, subtype=subtype, filename=name)
+    return message
+
+
+def _message_bytes(message: EmailMessage, name: str) -> bytes:
+    """The message with fixed MIME boundaries instead of random ones, so every run writes the same bytes."""
+    for number, part in enumerate(p for p in message.walk() if p.is_multipart()):
+        part.set_boundary(f"=_{name}_{number}")
+    return message.as_bytes()
+
+
+def mail_eml() -> bytes:
+    """An e-mail with a plain and an HTML body, an inline logo (dropped), a PDF attachment, an attached e-mail that
+    has a PDF and an e-mail of its own attached (the worker's depth rule), and a reference attachment."""
+    inner = _mime_message(
+        INNER_SUBJECT, "Kartan bifogas.\n", [("karta.pdf", "application/pdf", _attachment_pdf(INNER_PDF_TEXT))]
+    )
+    forwarded = _mime_message(
+        FORWARDED_SUBJECT,
+        "Yttrandet bifogas.\n",
+        [
+            ("yttrande.pdf", "application/pdf", _attachment_pdf(FORWARDED_PDF_TEXT)),
+            ("underlag.eml", "message/rfc822", _message_bytes(inner, "underlag")),
+        ],
+    )
+    message = _mime_message(
+        MAIL_SUBJECT,
+        MAIL_BODY,
+        [
+            ("Protokoll 2026-10-15.pdf", "application/pdf", _attachment_pdf(MAIL_PDF_TEXT)),
+            ("Vidarebefordrat.eml", "message/rfc822", _message_bytes(forwarded, "vidarebefordrat")),
+        ],
+        html=MAIL_HTML,
+        logo=True,
+    )
+    reference = message.__class__(policy=message.policy)
+    reference["Content-Type"] = 'message/external-body; access-type=URL; URL="https://example.org/handling.pdf"'
+    reference.add_header("Content-Disposition", "attachment", filename="handling.pdf")
+    phantom = message.__class__(policy=message.policy)
+    phantom["Content-Type"] = "application/pdf"
+    phantom.set_payload("")
+    reference.set_payload([phantom])
+    message.attach(reference)
+    return _message_bytes(message, "kallelse")
+
+
+# A minimal Compound File Binary writer (MS-CFB, version 3: 512-byte sectors, a mini stream for streams under 4 KiB),
+# enough for Outlook messages (MS-OXMSG). Only the fixtures use it; the parser reads with olefile through python-oxmsg.
+_FREESECT, _ENDOFCHAIN, _FATSECT, _NOSTREAM = 0xFFFFFFFF, 0xFFFFFFFE, 0xFFFFFFFD, 0xFFFFFFFF
+_SECTOR, _MINI_SECTOR, _MINI_CUTOFF = 512, 64, 4096
+OUTLOOK_CLSID = "00020D0B-0000-0000-C000-000000000046"
+
+
+def _cfb(root: dict, clsid: str | None = None) -> bytes:
+    """A compound file from a tree: a dict is a storage (name -> child), bytes a stream."""
+    entries: list[dict] = []
+
+    def add(name: str, kind: int, data: bytes | None) -> int:
+        entries.append(
+            {
+                "name": name,
+                "type": kind,
+                "data": data,
+                "left": _NOSTREAM,
+                "right": _NOSTREAM,
+                "child": _NOSTREAM,
+                "start": _ENDOFCHAIN,
+                "size": 0,
+            }
+        )
+        return len(entries) - 1
+
+    def tree(items: list[tuple[str, int]]) -> int:
+        if not items:
+            return _NOSTREAM
+        middle = len(items) // 2
+        index = items[middle][1]
+        entries[index]["left"] = tree(items[:middle])
+        entries[index]["right"] = tree(items[middle + 1 :])
+        return index
+
+    def walk(storage: dict, index: int) -> None:
+        kids = []
+        for name, child in storage.items():
+            kid = add(name, 1 if isinstance(child, dict) else 2, None if isinstance(child, dict) else child)
+            kids.append((name, kid))
+            if isinstance(child, dict):
+                walk(child, kid)
+        kids.sort(key=lambda k: (len(k[0]), k[0].upper()))
+        entries[index]["child"] = tree(kids)
+
+    add("Root Entry", 5, None)
+    walk(root, 0)
+
+    mini, minifat = bytearray(), []
+    for entry in entries:
+        data = entry["data"]
+        if entry["type"] == 2 and len(data) < _MINI_CUTOFF:
+            entry["size"] = len(data)
+            if data:
+                count = math.ceil(len(data) / _MINI_SECTOR)
+                entry["start"] = len(mini) // _MINI_SECTOR
+                minifat += [entry["start"] + i + 1 for i in range(count - 1)] + [_ENDOFCHAIN]
+                mini += data.ljust(count * _MINI_SECTOR, b"\0")
+
+    sectors: list[bytes] = []
+    fat: list[int] = []
+
+    def alloc(data: bytes) -> int:
+        count = max(1, math.ceil(len(data) / _SECTOR))
+        start = len(sectors)
+        for i in range(count):
+            sectors.append(data[i * _SECTOR : (i + 1) * _SECTOR].ljust(_SECTOR, b"\0"))
+            fat.append(start + i + 1 if i < count - 1 else _ENDOFCHAIN)
+        return start
+
+    for entry in entries:
+        if entry["type"] == 2 and len(entry["data"]) >= _MINI_CUTOFF:
+            entry["start"], entry["size"] = alloc(entry["data"]), len(entry["data"])
+    if mini:
+        entries[0]["start"], entries[0]["size"] = alloc(bytes(mini)), len(mini)
+    minifat_start, minifat_sectors = _ENDOFCHAIN, 0
+    if minifat:
+        table = struct.pack(f"<{len(minifat)}I", *minifat)
+        minifat_sectors = math.ceil(len(table) / _SECTOR)
+        minifat_start = alloc(table.ljust(minifat_sectors * _SECTOR, b"\xff"))
+
+    directory = bytearray()
+    for i, entry in enumerate(entries):
+        encoded = (entry["name"] + "\0").encode("utf-16-le")
+        entry_clsid = uuid.UUID(clsid).bytes_le if i == 0 and clsid else bytes(16)
+        directory += (
+            encoded.ljust(64, b"\0")
+            + struct.pack("<HBBIII", len(encoded), entry["type"], 1, entry["left"], entry["right"], entry["child"])
+            + entry_clsid
+            + struct.pack("<IQQIQ", 0, 0, 0, entry["start"], entry["size"])
+        )
+    while len(directory) % _SECTOR:
+        directory += bytes(64) + struct.pack("<HBBIII", 0, 0, 0, _NOSTREAM, _NOSTREAM, _NOSTREAM) + bytes(48)
+    directory_start = alloc(bytes(directory))
+
+    fat_sectors = 1
+    while len(fat) + fat_sectors > fat_sectors * (_SECTOR // 4):
+        fat_sectors += 1
+    fat_start = len(sectors)
+    fat += [_FATSECT] * fat_sectors
+    fat += [_FREESECT] * (fat_sectors * (_SECTOR // 4) - len(fat))
+    table = struct.pack(f"<{len(fat)}I", *fat)
+    sectors += [table[i * _SECTOR : (i + 1) * _SECTOR] for i in range(fat_sectors)]
+
+    difat = [fat_start + i for i in range(fat_sectors)] + [_FREESECT] * (109 - fat_sectors)
+    header = (
+        bytes.fromhex("d0cf11e0a1b11ae1")
+        + bytes(16)
+        + struct.pack("<HHHHH", 0x3E, 3, 0xFFFE, 9, 6)
+        + bytes(6)
+        + struct.pack(
+            "<IIIIIIIII",
+            0,
+            fat_sectors,
+            directory_start,
+            0,
+            _MINI_CUTOFF,
+            minifat_start,
+            minifat_sectors,
+            _ENDOFCHAIN,
+            0,
+        )
+        + struct.pack("<109I", *difat)
+    )
+    return header + b"".join(sectors)
+
+
+# MAPI property types and the MS-OXMSG property stream.
+_PT_LONG, _PT_BOOLEAN, _PT_SYSTIME, _PT_UNICODE, _PT_BINARY, _PT_OBJECT = 0x3, 0xB, 0x40, 0x1F, 0x102, 0xD
+_FILETIME_2026_10_30 = (
+    int((datetime(2026, 10, 30, 7, tzinfo=UTC) - datetime(1601, 1, 1, tzinfo=UTC)).total_seconds()) * 10**7
+)
+
+
+def _properties(header: bytes, props: list[tuple[int, int, object]]) -> dict:
+    """`__properties_version1.0` after `header`, and the value streams of the variable-length properties."""
+    stream, out = bytearray(header), {}
+    for pid, ptype, value in props:
+        tag = struct.pack("<I", (pid << 16) | ptype) + struct.pack("<I", 6)
+        if ptype == _PT_LONG:
+            stream += tag + struct.pack("<II", value, 0)
+        elif ptype == _PT_BOOLEAN:
+            stream += tag + struct.pack("<HHI", 1 if value else 0, 0, 0)
+        elif ptype == _PT_SYSTIME:
+            stream += tag + struct.pack("<Q", value)
+        elif ptype == _PT_OBJECT:
+            stream += tag + struct.pack("<II", 0xFFFFFFFF, 0)
+            out[f"__substg1.0_{pid:04X}{ptype:04X}"] = value
+        else:
+            data = value.encode("utf-16-le") if ptype == _PT_UNICODE else value
+            stream += tag + struct.pack("<II", len(data) + (2 if ptype == _PT_UNICODE else 0), 0)
+            out[f"__substg1.0_{pid:04X}{ptype:04X}"] = data
+    return {"__properties_version1.0": bytes(stream), **out}
+
+
+def _msg_storage(subject: str, body: str, html: str | None, attachments: list[dict], embedded: bool) -> dict:
+    """The storages and streams of one Outlook message: its properties, two recipients and its attachments, each
+    attachment a dict of `method`, `name`, `mime`, `data` (bytes, or a message storage for an embedded message),
+    `content_id` and `hidden`."""
+    recipients = [("Byggnadsnämnden", "namnd@example.org", 1), ("Stadsarkivet", "arkiv@example.org", 2)]
+    counts = struct.pack("<IIII", len(recipients), len(attachments), len(recipients), len(attachments))
+    header = bytes(8) + counts + (b"" if embedded else bytes(8))
+    props = [
+        (0x001A, _PT_UNICODE, "IPM.Note"),
+        (0x0037, _PT_UNICODE, subject),
+        (0x0039, _PT_SYSTIME, _FILETIME_2026_10_30),
+        (0x0C1A, _PT_UNICODE, "Nämndsekreteraren"),
+        (0x0C1F, _PT_UNICODE, "registrator@example.org"),
+        (0x1000, _PT_UNICODE, body),
+        (0x1035, _PT_UNICODE, "<kallelse-2026-10-30@example.org>"),
+        (0x3FDE, _PT_LONG, 65001),
+    ]
+    if html is not None:
+        props.append((0x1013, _PT_BINARY, html.encode("utf-8")))
+    storage = _properties(header, props)
+    if not embedded:
+        storage["__nameid_version1.0"] = {
+            "__substg1.0_00020102": b"",
+            "__substg1.0_00030102": b"",
+            "__substg1.0_00040102": b"",
+        }
+    for i, (name, address, kind) in enumerate(recipients):
+        storage[f"__recip_version1.0_#{i:08X}"] = _properties(
+            bytes(8), [(0x0C15, _PT_LONG, kind), (0x3001, _PT_UNICODE, name), (0x39FE, _PT_UNICODE, address)]
+        )
+    for i, attachment in enumerate(attachments):
+        props = [(0x3705, _PT_LONG, attachment["method"]), (0x3707, _PT_UNICODE, attachment["name"])]
+        if attachment.get("mime"):
+            props.append((0x370E, _PT_UNICODE, attachment["mime"]))
+        if attachment.get("content_id"):
+            props.append((0x3712, _PT_UNICODE, attachment["content_id"]))
+        if attachment.get("hidden"):
+            props.append((0x7FFE, _PT_BOOLEAN, True))
+        data = attachment.get("data")
+        if isinstance(data, dict):
+            props.append((0x3701, _PT_OBJECT, data))
+        elif data is not None:
+            props.append((0x3701, _PT_BINARY, data))
+        storage[f"__attach_version1.0_#{i:08X}"] = _properties(bytes(8), props)
+    return storage
+
+
+def mail_msg() -> bytes:
+    """An Outlook message: a plain and an HTML body, a PDF attachment, a hidden inline logo referenced from the HTML
+    (dropped), a reference attachment (a link, no bytes) and an embedded message with a PDF of its own."""
+    forwarded = _msg_storage(
+        FORWARDED_SUBJECT,
+        "Yttrandet bifogas.\n",
+        None,
+        [{"method": 1, "name": "yttrande.pdf", "mime": "application/pdf", "data": _attachment_pdf(FORWARDED_PDF_TEXT)}],
+        embedded=True,
+    )
+    attachments = [
+        {
+            "method": 1,
+            "name": "Protokoll 2026-10-15.pdf",
+            "mime": "application/pdf",
+            "data": _attachment_pdf(MAIL_PDF_TEXT),
+        },
+        {
+            "method": 1,
+            "name": "logo.png",
+            "mime": "image/png",
+            "data": _logo_png(),
+            "content_id": "logo@kommun.example.org",
+            "hidden": True,
+        },
+        {"method": 4, "name": "handling.pdf", "mime": "application/pdf"},
+        {"method": 5, "name": FORWARDED_SUBJECT, "data": forwarded},
+    ]
+    return _cfb(_msg_storage(MAIL_SUBJECT, MAIL_BODY, MAIL_HTML, attachments, embedded=False), OUTLOOK_CLSID)
 
 
 # --- OCR acceptance sample (§9.3) -----------------------------------------------------------------------------------
@@ -722,6 +1060,8 @@ FIXTURES = {
     "legacy.rtf": legacy_rtf,
     "legacy.msg": legacy_msg,
     "message.eml": message_eml,
+    "mail.eml": mail_eml,
+    "mail.msg": mail_msg,
     "encrypted.docx": encrypted_docx,
     "text.docx": text_docx,
     "slides.pptx": slides_pptx,

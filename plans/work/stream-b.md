@@ -354,7 +354,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-87, B-94.
 - **Read:** tools §3.7; processing §13.4; admin §7.2, V18.
 
-### [ ] B-97 The admin UI: Skills, and skills on the assistant page
+### [x] B-97 The admin UI: Skills, and skills on the assistant page
 - **Do:** the Skills page (list; the editor of tools §3.6's workflow: draft with a token estimate, files, tool links,
   classification, test questions, Validate, Publish, the gate report, Serve, Roll back, Retire, the share list); on the
   assistant page the linked skills with **Uses tools**, excluded tools, static or progressive, and the limits
@@ -664,7 +664,7 @@ or a result goes into a log, a trace, a metric or a table.
 - **Waits on:** B-116, A-61 (text worth finding). **Not released switched on before A-62.**
 - **Read:** admin §18.3 to §18.5, §18.9, §19.3, §19.5; tools §17.
 
-### [ ] B-118 Help in the admin UI (admin §19.4)
+### [x] B-118 Help in the admin UI (admin §19.4)
 - **Do:** `/help` and `/help/:page` from the bundle (the panel's Markdown subset with headings, code blocks and the
   bundle's images), a table of contents, the search box, the version in the footer; the *Help* link in every page
   header's ⋯ menu by route name; labels and messages.

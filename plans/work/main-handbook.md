@@ -220,6 +220,15 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   other branches' *queued* `Verify` runs (never one in progress, never E2E or a release), keep the list, re-run them
   afterwards. Leave the session's own branches out of the sweep: it cancelled its own plans pull request once. A
   change to `verify.yml` itself starts all six jobs: expect to re-run the failed ones alone.
+- **The admin UI's typecheck is `npx vue-tsc -b --noEmit`** (what `npm run typecheck` runs; 2026-12-02): the plain
+  `npx vue-tsc --noEmit` checks nothing, because the root tsconfig only holds references. B-116 went red in CI on a type
+  error an agent had "checked" that way. Put the `-b` form in every brief.
+- **Give the queue-clearing watcher the number `gh pr create` printed**, not a typed one (2026-12-02): it was started
+  for #1295, which wasn't ours (it stopped before cancelling anything). And right after `gh run rerun` the run still
+  reads `completed`: wait until its status has changed before waiting for it to finish.
+- **Three unrelated flaky tests in three runs is the runner's load, but read each message**: B-116's two CI runs and
+  B-117's failed once each in a different untouched class (#1288, #1201, a gateway ceiling test, `WritePathTests`); the
+  worker engine's tests, which the change did touch, were run three times alone before the re-run.
 - **A path that no test reads belongs in `verify.yml`'s filter** (#1276): `handbook/` started the full backend suite
   for every page file until it was left out, as `docs/` and `plans/` are.
 
@@ -331,6 +340,13 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   checks while showing raw state codes, *sync* where the page says *fetch*, and unchanged facts twice. And run a
   model-facing feature against a real model with real data before calling its presentation done: the one-paragraph
   instructions that made the line diff useless came from the development data, not from a test.
+- **A stack against the real gateway needs the worker's key for the handbook** (2026-12-02): kalla-admin's sync
+  enqueues the handbook and the worker embeds it with its own credential key (`Gateway:Services:worker:Key`, now set in
+  `kalla-apphost-dev`, the same interim key as the admin's). Without it every embed job dies with
+  `GatewayKeyMissingException`. On a cleaned copy the queue then holds only the handbook's sync: check that (its source
+  is `0193f5a0-6b00-7000-8000-00000001b116`) before starting the worker; uploads run as `fetch` jobs too.
+- **Chain cleanup behind the step it depends on with `&&`, not `;`** (2026-12-03): `gh pr merge … && git pull; git
+  worktree remove …` removed the worktree and the branch after the merge was refused (nothing was lost: it was pushed).
 - **A `cd` into another worktree can move the session there for good:** use absolute paths and `git -C <path>`.
 - **`rm` with a shell variable in the path is stopped by a safety check:** use literal paths, or `git rm`.
 - **The Edit tool refuses a file outside the working directory that was not read first.** A commit made in the same

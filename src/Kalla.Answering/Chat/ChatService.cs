@@ -23,7 +23,8 @@ namespace Kalla.Answering.Chat;
 /// <paramref name="meters"/> (the admin test panel) the condense and follow-up calls are not counted.
 /// </summary>
 public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccessPolicy policy, KnowledgeService knowledge, GatewayChatClient gateway,
-    IOptions<ChatOptions> options, GatewayCeiling serviceCeiling, TimeProvider time, ILogger<ChatService> logger, IMeterFactory? meters = null)
+    IOptions<ChatOptions> options, GatewayCeiling serviceCeiling, TimeProvider time, ILogger<ChatService> logger, IMeterFactory? meters = null,
+    Agent.AgentToolServices? agentTools = null)
 {
     /// <summary>The <c>kind</c> of <c>rag.chat.condense</c> (§17).</summary>
     private const string FollowUpKind = "follow-up";
@@ -31,7 +32,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
 
     private SnapshotChat? _resolved;
 
-    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters, logger);
+    private readonly Agent.AgentAnswerStrategy _agent = new(knowledge, gateway, time, meters, logger, agentTools) { KeepAlive = options.Value.AgentKeepAlive };
 
     private readonly Counter<long>? _condense = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.chat.condense", description: "Condense calls and skips by kind and outcome");
@@ -87,7 +88,8 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
     /// <paramref name="usage"/> as they answer, so a turn that fails afterwards keeps it (§12.1); the plan carries it on, and
     /// <paramref name="timings"/> (from the turn's <c>ReceivedAt</c>; null: from now) with the condense and retrieval times (§9.10).
     /// </summary>
-    public async Task<ChatPlan> PlanAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null)
+    public async Task<ChatPlan> PlanAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null,
+        Guid? conversationId = null)
     {
         ArgumentNullException.ThrowIfNull(usage);
         ArgumentNullException.ThrowIfNull(who);
@@ -155,7 +157,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
         var agent = AssistantSkills.Mode(assistant.Published, snapshot.ToolCatalog) == AssistantMode.Agent
             ? new Agent.AgentTurn(who, AgentLimits.Effective(AgentLimits.FromQuerySteps(assistant.Published.QuerySteps), AgentLimits.Defaults, AgentLimits.HardCaps),
                 settings.ContextTokens ?? snapshot.ModelLimits.GetValueOrDefault(assistant.Published.GatewayModel)?.ContextWindow ?? Agent.AgentTurn.DefaultContextTokens,
-                LiveCollections(assistant, snapshot), snapshot) { Topics = askedTopics }
+                LiveCollections(assistant, snapshot), snapshot) { Topics = askedTopics, Inclusion = AssistantSkills.Inclusion(skills) }
             : null;
 
         ChatPlan Plan(string? fixedText, ChatOutcome outcome, BuiltPrompt? prompt, RetrievalResult? retrieval, bool degraded)
@@ -164,7 +166,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
             {
                 // §6.2: the agent frame replaces the RAG frame; history, the question and the prefetched sources stay as built.
                 var system = Agent.AgentPrompt.System(assistant.Name, assistant.Published.SystemPrompt, language, settings.AlwaysSwedish,
-                    FixedTexts.NotFound(assistant.Published.NotFound, platform.NotFound, language), skills);
+                    FixedTexts.NotFound(assistant.Published.NotFound, platform.NotFound, language), skills, agent.Inclusion);
                 prompt = prompt with { Messages = [new ChatMessageIn("system", system), .. prompt.Messages.Skip(1)] };
             }
 
@@ -188,6 +190,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
                 Usage = usage,
                 Timings = timings,
                 Agent = fixedText is null ? agent : null,
+                ConversationId = conversationId,
             };
         }
 
@@ -574,9 +577,10 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
     /// The turn as one JSON answer: the events of <see cref="ChatAnswer.ReadAsync"/> folded into the content and its annotations;
     /// every call's usage in <paramref name="usage"/>, its step times in <paramref name="timings"/> (§9.10; null: from now).
     /// </summary>
-    public async Task<ChatCompletion> CompleteAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null)
+    public async Task<ChatCompletion> CompleteAsync(RagPrincipal who, ParsedChat chat, TurnUsage usage, CancellationToken ct, TurnTimings? timings = null,
+        Guid? conversationId = null)
     {
-        var plan = await PlanAsync(who, chat, usage, ct, timings);
+        var plan = await PlanAsync(who, chat, usage, ct, timings, conversationId);
         using var answer = await OpenAnswerAsync(plan, stream: false, ct);
         var content = new System.Text.StringBuilder();
         var annotations = new List<UrlCitation>();
@@ -625,7 +629,15 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
     /// The call's ceiling (chat design §8.2, identity §4.7): the assistant's level, raised to the client's ceiling when the
     /// client stores history (every turn of such a client runs at that level).
     /// </summary>
-    public static Residency Ceiling(RagPrincipal who, AssistantEntry assistant, PolicySnapshot snapshot)
+    public static Residency Ceiling(RagPrincipal who, AssistantEntry assistant, PolicySnapshot snapshot) =>
+        ResidencyCeiling.ForLevel(EffectiveLevel(who, assistant, snapshot));
+
+    /// <summary>
+    /// The turn's effective level (chat design §8.2, tools design §5.3): the assistant's level, raised to the client's ceiling
+    /// when the client stores history, since the history it resends may hold what that level allows. The call's ceiling and the
+    /// tool policy of an agent run both read it.
+    /// </summary>
+    public static string EffectiveLevel(RagPrincipal who, AssistantEntry assistant, PolicySnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(who);
         ArgumentNullException.ThrowIfNull(assistant);
@@ -636,7 +648,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
             level = client.Ceiling;
         }
 
-        return ResidencyCeiling.ForLevel(level);
+        return level;
     }
 
     /// <summary>

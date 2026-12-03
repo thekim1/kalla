@@ -49,7 +49,29 @@ public sealed class RunSources
     public RetrievalResult? Prefetch { get; }
 
     /// <summary>Every numbered document so far, by number.</summary>
-    public IReadOnlyList<PromptSource> Sources => [.. _sources.OrderBy(s => s.Number)];
+    public IReadOnlyList<PromptSource> Sources
+    {
+        get
+        {
+            // A streamed answer reads the sources while the loop may add to them (tools design §6.7, §6.8).
+            lock (_sources)
+            {
+                return [.. _sources.OrderBy(s => s.Number)];
+            }
+        }
+    }
+
+    /// <summary>How many documents are numbered so far.</summary>
+    public int Count
+    {
+        get
+        {
+            lock (_sources)
+            {
+                return _sources.Count;
+            }
+        }
+    }
 
     /// <summary>
     /// The block for one result: its documents in best-rank order with their run-wide numbers, whole documents while they fit in
@@ -59,6 +81,14 @@ public sealed class RunSources
     public string Add(RetrievalResult result, int maxChars)
     {
         ArgumentNullException.ThrowIfNull(result);
+        lock (_sources)
+        {
+            return AddLocked(result, maxChars);
+        }
+    }
+
+    private string AddLocked(RetrievalResult result, int maxChars)
+    {
         var sections = result.Sections.ToDictionary(s => s.Id);
         var text = new StringBuilder();
         var shown = 0;

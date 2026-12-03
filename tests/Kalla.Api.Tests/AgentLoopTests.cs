@@ -27,7 +27,7 @@ namespace Kalla.Api.Tests;
 /// the call limit's final step, the cost reserve and the clock, the third identical call, a final step that still asks for
 /// tools, and parallel calls beyond the budget.
 /// </summary>
-public sealed class AgentLoopTests
+public sealed partial class AgentLoopTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -200,20 +200,43 @@ public sealed class AgentLoopTests
     [Fact]
     public async Task The_cost_reserve_ends_the_loop_after_one_step()
     {
-        // Output $20 per million, input free: the next step and the reserve each cost 1,024 × 20 / 1e6 = $0.02048, so $0.04097
-        // allows the first step (0.04096) and none after it, once the first step's output tokens are spent.
+        // §6.5: output $20 per million, input free. The floor costs 2,000 × 20 / 1e6 = $0.04 and a step must still buy 256
+        // tokens ($0.00512), so $0.04512 allows the first step with max_tokens 256 and none after it, once that step's output
+        // tokens are spent. The final step gets what the limit leaves, never less than the floor.
         var (gateway, fake) = Fake();
         await using var _ = fake;
         var tool = new Counting("get_overview");
         var price = new ModelPricesEntry(0m, 0m, 20m);
 
-        var result = await new AgentLoop(Client(gateway)).RunAsync(Request("fake-tools:always", [tool], AgentLimits.Defaults with { MaxCostUsd = 0.04097m }, _ => price) with
+        var result = await new AgentLoop(Client(gateway)).RunAsync(Request("fake-tools:always", [tool], AgentLimits.Defaults with { MaxCostUsd = 0.04512m }, _ => price) with
         {
-            FinalMaxTokens = 1_024,
+            OutputLimit = null,
         }, Ct);
 
         (result.ToolCalls, result.LimitHit, result.CostUnknown).ShouldBe((1, true, false));
         gateway.Requests.Select(ToolChoiceOf).ShouldBe(["auto", "none"]);
+        Body(gateway.Requests[0]).GetProperty("max_tokens").GetInt32().ShouldBe(256);
+        Body(gateway.Requests[1]).GetProperty("max_tokens").GetInt32().ShouldBeInRange(2_000, 2_256);
+    }
+
+    [Fact]
+    public async Task An_ordinary_price_makes_tool_steps_at_the_default_limit()
+    {
+        // #1291/#1299: $3 / $15 per million with the $0.05 default and R = 16,384. The old reserve (R × output price = $0.25) sent
+        // the first step to the final one; now the loop calls the tool and every step's max_tokens is what the limit leaves.
+        var (gateway, fake) = Fake();
+        await using var _ = fake;
+        var tool = new Counting("get_overview");
+        var price = new ModelPricesEntry(3m, null, 15m);
+
+        var result = await new AgentLoop(Client(gateway)).RunAsync(Request("fake-tools:always", [tool], price: _ => price) with { OutputLimit = 16_384 }, Ct);
+
+        result.ToolCalls.ShouldBeGreaterThan(0);
+        tool.Runs.ShouldBeGreaterThan(0);
+        ToolChoiceOf(gateway.Requests[0]).ShouldBe("auto");
+        Body(gateway.Requests[0]).GetProperty("max_tokens").GetInt32().ShouldBeInRange(256, 16_383);
+        ToolChoiceOf(gateway.Requests[^1]).ShouldBe("none");
+        Body(gateway.Requests[^1]).GetProperty("max_tokens").GetInt32().ShouldBeGreaterThanOrEqualTo(2_000);
     }
 
     [Fact]

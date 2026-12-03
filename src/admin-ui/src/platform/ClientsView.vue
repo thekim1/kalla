@@ -116,7 +116,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageHeader :title="PLATFORM.resources.clients.label" :description="L.lead">
+  <PageHeader :title="PLATFORM.resources.clients.label" :description="L.lead" :help-tab="tab">
     <UiButton variant="primary" icon="add" data-test="add-client" @click="add()">{{ L.add }}</UiButton>
   </PageHeader>
   <UiTabs id="clients" v-model="tab" :tabs="tabs" :label="L.tabs.label" class="mb-6" />

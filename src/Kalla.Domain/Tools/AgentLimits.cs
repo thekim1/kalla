@@ -1,8 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kalla.Domain.Access;
 
 namespace Kalla.Domain.Tools;
+
+/// <summary>
+/// The agent loop's decision for its next step (tools design §6.5): a tool step or the final step, the step's
+/// <c>max_tokens</c> (null: left out), and whether the price was unknown.
+/// </summary>
+public sealed record AgentStepPlan(bool ToolStep, int? MaxTokens, bool CostUnknown);
 
 /// <summary>
 /// An agent run's limits (tools design §6.5; <c>QuerySteps.agent</c>): tool calls per user message (built-ins included, the
@@ -103,6 +110,45 @@ public sealed record AgentLimits(int MaxToolCalls, int MaxSeconds, decimal MaxCo
     public bool AllowsToolStep(int calls, TimeSpan elapsed, TimeSpan stepTimeEstimate, decimal spentUsd, decimal? next, decimal? reserve, decimal hardCapUsd) =>
         calls < MaxToolCalls && elapsed + stepTimeEstimate <= TimeSpan.FromSeconds(MaxSeconds) &&
         spentUsd + (next ?? hardCapUsd) + (reserve ?? hardCapUsd) <= MaxCostUsd;
+
+    /// <summary><c>Agent:FinalReserveTokens</c>' default (tools design §6.5): the final answer's floor in output tokens.</summary>
+    public const int DefaultFinalReserveTokens = 2_000;
+
+    /// <summary><c>Agent:StepMinTokens</c>' default (tools design §6.5): what a tool step must still be able to buy after the floor.</summary>
+    public const int DefaultStepMinTokens = 256;
+
+    /// <summary>
+    /// The agent loop's next step (tools design §6.5, §6.9; user, 2026-12-02): <c>input</c> = (prompt characters ÷ 3) × input
+    /// price, <c>reserve</c> = <c>input</c> + <paramref name="finalReserveTokens"/> × output price, <c>left</c> = max cost −
+    /// spent − <c>input</c>. A tool step runs while calls and the clock allow it and <c>left − reserve</c> still buys
+    /// <paramref name="stepMinTokens"/>; its <c>max_tokens</c> = min(R, ⌊(left − reserve) ÷ output price⌋). Otherwise the
+    /// final step, with min(R, max(floor, ⌊left ÷ output price⌋)). R is <paramref name="outputLimit"/> (chat design §6.3; null:
+    /// left out). An output price of 0 leaves R uncut. An unknown price fails closed: the final step, with R.
+    /// </summary>
+    public AgentStepPlan PlanStep(int calls, TimeSpan elapsed, TimeSpan stepTimeEstimate, decimal spentUsd, long promptCharacters, ModelPricesEntry? price,
+        int? outputLimit, int finalReserveTokens = DefaultFinalReserveTokens, int stepMinTokens = DefaultStepMinTokens)
+    {
+        if (!CostEstimate.IsKnown(price))
+        {
+            return new AgentStepPlan(false, outputLimit, true);
+        }
+
+        var input = CostEstimate.Next(promptCharacters, 0, price)!.Value;
+        var perToken = price!.OutputPerMillionUsd!.Value / 1_000_000m;
+        var reserve = input + finalReserveTokens * perToken;
+        var left = MaxCostUsd - spentUsd - input;
+        var withinCallsAndClock = calls < MaxToolCalls && elapsed + stepTimeEstimate <= TimeSpan.FromSeconds(MaxSeconds);
+        if (withinCallsAndClock && left - reserve >= stepMinTokens * perToken)
+        {
+            return new AgentStepPlan(true, perToken > 0 ? Min(outputLimit, Tokens((left - reserve) / perToken)) : outputLimit, false);
+        }
+
+        return new AgentStepPlan(false, perToken > 0 ? Min(outputLimit, Math.Max(finalReserveTokens, Tokens(left / perToken))) : outputLimit, false);
+
+        static int Min(int? limit, int tokens) => limit is { } r ? Math.Min(r, tokens) : tokens;
+
+        static int Tokens(decimal value) => value <= 0 ? 0 : value >= int.MaxValue ? int.MaxValue : (int)decimal.Floor(value);
+    }
 
     /// <summary>
     /// The limits stored in a version's <c>QuerySteps.agent</c> (<c>{ maxToolCalls, maxSeconds, maxCostUsd, maxParallelCalls }</c>),

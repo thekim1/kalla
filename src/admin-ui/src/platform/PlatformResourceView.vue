@@ -228,7 +228,7 @@ watch(() => props.resource, () => {
     <div v-if="embedded && resource.create" class="mb-4 flex justify-end">
       <UiButton variant="primary" icon="add" data-test="create" @click="create">{{ PLATFORM.form.create }}</UiButton>
     </div>
-    <PageHeader v-else-if="!embedded" :title="resource.label" :description="resource.description">
+    <PageHeader v-else-if="!embedded" :title="resource.label" :description="resource.description" :help-tab="tabOptions.length ? tab : undefined">
       <UiButton
         v-if="gatewayPageHref && resource.gatewayPage" :href="gatewayPageHref" target="_blank" rel="noopener noreferrer" icon="open_in_new" data-test="gateway-page"
       >

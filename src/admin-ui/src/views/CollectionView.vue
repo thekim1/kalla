@@ -27,7 +27,7 @@ import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
-import MenuButton, { type MenuItem } from '@/components/ui/MenuButton.vue'
+import type { MenuItem } from '@/components/ui/MenuButton.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -353,7 +353,7 @@ onMounted(load)
   <AsyncState :loading="read.loading.value && !read.data.value" :error="read.error.value" @retry="load">
     <template v-if="shared">
       <PageBreadcrumb :items="[{ label: PAGE.collections.title, to: { name: 'collections' } }]" />
-      <PageHeader :title="shared.name" :description="shared.departmentName">
+      <PageHeader :title="shared.name" :description="shared.departmentName" :help-tab="tab">
         <UiBadge :label="LEVEL_LABEL[shared.classification]" />
         <UiBadge tone="accent" :label="COLLECTIONS.shared" data-test="shared" />
       </PageHeader>
@@ -379,7 +379,7 @@ onMounted(load)
     </template>
     <template v-else-if="collection.data.value">
       <PageBreadcrumb :items="[{ label: PAGE.collections.title, to: { name: 'collections' } }]" />
-      <PageHeader :title="collection.data.value.name">
+      <PageHeader :title="collection.data.value.name" :menu="headerMenu" :help-tab="tab" @select="onHeaderMenu">
         <UiBadge :label="LEVEL_LABEL[collection.data.value.classification]" />
         <UiBadge v-if="builtIn" :label="COLLECTIONS.builtIn" data-test="built-in" />
         <UiBadge
@@ -394,7 +394,6 @@ onMounted(load)
           {{ COLLECTION.publish }}
         </UiButton>
         <UiButton v-else-if="canEdit" variant="primary" icon="add" data-test="add-content" @click="adding = true">{{ COLLECTION.addContent }}</UiButton>
-        <MenuButton v-if="headerMenu.length" :label="MENU.more(collection.data.value.name)" :items="headerMenu" @select="onHeaderMenu" />
       </PageHeader>
       <InlineError v-if="publishError" :message="problemMessage(publishError)" class="mb-4" />
       <UiTabs id="collection" v-dot-names="dotNames" :model-value="tab" :tabs="tabs" :label="COLLECTION.tabsLabel" class="mb-6" @update:model-value="switchTab" />

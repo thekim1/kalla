@@ -93,7 +93,12 @@ if (chat)
     // over the registry of the policy snapshot. The chat role only; the worker never runs it.
     Kalla.Tools.ToolsServiceCollectionExtensions.AddKallaToolHub(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
     builder.Services.AddSingleton<Kalla.Tools.IToolRegistrySource, Kalla.Tools.PolicySnapshotToolRegistrySource>();
-    builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName);
+    // Tools design §2.3, §3.3: the agent loop's server tools through the hub, the drift-disabled tools, and the skill files.
+    builder.Services.AddSingleton<Kalla.Infrastructure.Access.ISkillFileReader, Kalla.Infrastructure.Access.SkillFileReader>();
+    builder.Services.AddSingleton(sp => new Kalla.Answering.Agent.AgentToolServices(sp.GetRequiredService<Kalla.Domain.Tools.IToolHub>(),
+        sp.GetRequiredService<Kalla.Tools.ToolDisableList>().DisabledToolIds, sp.GetRequiredService<Kalla.Infrastructure.Access.ISkillFileReader>()));
+    builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName)
+        .Validate(o => o.AgentKeepAlive > TimeSpan.Zero, Kalla.Answering.Chat.ChatOptions.AgentKeepAliveInvalid).ValidateOnStart();
     builder.Services.AddSingleton<ChatRateLimiter>();
     builder.Services.AddOptions<OpenWebUiOptions>().BindConfiguration(OpenWebUiOptions.SectionName);
     builder.Services.AddSingleton<ChatCallers>();

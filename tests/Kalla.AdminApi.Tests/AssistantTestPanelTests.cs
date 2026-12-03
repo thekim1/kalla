@@ -318,4 +318,138 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
             (await refused.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").TryGetProperty("generalKnowledge", out _).ShouldBeTrue(invalid);
         }
     }
+
+    [Fact]
+    public async Task A_version_that_uses_tools_is_answered_by_the_agent_loop_and_its_calls_are_shown()
+    {
+        // B-94 (admin design §4.9; tools design §6): a draft with a tool linked directly runs the agent loop in the panel; the
+        // response says so, names the skill inclusion, and lists each call with its outcome, arguments and the start of its result.
+        var code = "G" + Random.Shared.Next(100_000, 999_999);
+        await using var writer = new ContentFixtureWriter(database.Connection(RagDatabase.Worker), database.Connection(RagDatabase.Admin));
+        var profile = await writer.AddEmbeddingProfileAsync(8, Ct);
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var department = new Department { Id = Guid.CreateVersion7(), Name = "Agent " + code, CostCenterCode = code, SyncedAt = DateTimeOffset.UtcNow };
+        var collection = new Collection
+        {
+            Slug = "agent-" + code.ToLowerInvariant(), Name = "Bygglov " + code, DepartmentId = department.Id, Classification = Classification.Internal,
+            EmbeddingProfileId = profile, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var assistant = new Assistant
+        {
+            Slug = "agent-" + code.ToLowerInvariant(), Name = "Bygglovsguiden " + code, DepartmentId = department.Id, Classification = Classification.Internal,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var pipeline = new Pipeline { Name = "agent-" + code, TemplateId = "url-list", UpdatedAt = DateTimeOffset.UtcNow };
+        var source = new Source
+        {
+            CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Sidor", Classification = Classification.Internal, PipelineId = pipeline.Id,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        // The loop needs the model's price (tools design §6.5: an unknown price goes straight to the final step).
+        const string model = "fors/chat-eu"; // one the FakeGateway serves; its mirror row gets a price for this test and is put back after
+        db.AddRange(department, collection, assistant, pipeline, source);
+        var row = await db.GatewayModels.SingleOrDefaultAsync(m => m.Name == model, Ct);
+        (decimal?, decimal?, bool)? before = row is null ? null : (row.InputPerMillionUsd, row.OutputPerMillionUsd, row.SupportsTools);
+        if (row is null)
+        {
+            row = new GatewayModel { Name = model, Residencies = ["Eu"] };
+            db.GatewayModels.Add(row);
+        }
+
+        (row.InputPerMillionUsd, row.OutputPerMillionUsd, row.SupportsTools) = (0.10m, 0.10m, true);
+        await db.SaveChangesAsync(Ct);
+        // A real server tool: an approved read definition granted to the department, through the admin's hub; the panel's client
+        // is the admin-console row, whose tool policy is read for this test and put back after (§4.9).
+        var server = new ToolServer
+        {
+            Name = "Kommunen " + code, Slug = "a" + code.ToLowerInvariant(), Url = "https://kalla-mcp-kommun:8080/mcp", Clearance = Classification.Internal,
+            ResultClassification = Classification.Public, Residency = "OnPrem", OwnerDepartmentId = department.Id, State = ToolServerStates.Active,
+            ContainsThirdPartyText = false, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var fee = new Tool { ToolServerId = server.Id, Name = "calculate_fee", IsAllowed = true };
+        db.AddRange(server, fee);
+        await db.SaveChangesAsync(Ct);
+        var definition = new ToolDefinition
+        {
+            ToolId = fee.Id, DefinitionHash = System.Security.Cryptography.SHA256.HashData(fee.Id.ToByteArray()), Description = "Beräknar en avgift.",
+            InputSchema = """{"type":"object","properties":{},"additionalProperties":false}""", Annotations = """{"readOnlyHint":true,"openWorldHint":false}""",
+            CapturedAt = DateTimeOffset.UtcNow,
+        };
+        db.Add(definition);
+        await db.SaveChangesAsync(Ct);
+        db.AddRange(
+            new ToolApproval { ToolDefinitionId = definition.Id, ApproverKind = ToolApproverKinds.PlatformAdmin, Approver = "admin-" + code, ApprovedAt = DateTimeOffset.UtcNow },
+            new ToolApproval { ToolDefinitionId = definition.Id, ApproverKind = ToolApproverKinds.SystemOwner, Approver = "owner-" + code, ApprovedAt = DateTimeOffset.UtcNow },
+            new ToolDepartmentGrant { ToolId = fee.Id, DepartmentId = department.Id, GrantedBy = "test", GrantedAt = DateTimeOffset.UtcNow });
+        (fee.PinnedDefinitionId, fee.State) = (definition.Id, ToolStates.Active);
+        var console = await db.Clients.SingleOrDefaultAsync(c => c.Kind == ClientKinds.Internal && c.Name == AdminTestPanel.ClientName && c.IsManagedByDeployment, Ct);
+        var policyBefore = console?.ToolPolicy ?? Kalla.Domain.Tools.ClientToolPolicies.None;
+        if (console is null)
+        {
+            console = new Client
+            {
+                Name = AdminTestPanel.ClientName, Kind = ClientKinds.Internal, ClassificationCeiling = Classification.Sensitive, IsManagedByDeployment = true,
+                UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = "test",
+            };
+            db.Clients.Add(console);
+        }
+
+        console.ToolPolicy = Kalla.Domain.Tools.ClientToolPolicies.Read;
+        await db.SaveChangesAsync(Ct);
+        var feeTool = Kalla.Domain.Tools.ToolModelNames.For(server.Slug, fee.Name)!;
+        try
+        {
+        var word = "ag" + code.ToLowerInvariant() + "altan";
+        await writer.AddDocumentAsync(new FixtureDocumentSpec
+        {
+            CollectionId = collection.Id, EmbeddingProfileId = profile, SourceId = source.Id, Classification = Classification.Internal, Title = "Altaner",
+            Url = $"https://www.umea.se/{code}/altan",
+        }, [new FixtureChunk($"En {word} kräver ibland bygglov.") { HeadingPath = "Bygga › Altan" }], Ct);
+        var draft = new AssistantVersion
+        {
+            AssistantId = assistant.Id, Number = 1, GatewayModel = model, SystemPrompt = "Svara kort.", CollectionLinks = [CollectionLink.Whole(collection.Id)],
+            Tools = [new ToolLink(fee.Id)], CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Add(draft);
+        await db.SaveChangesAsync(Ct);
+        await db.Assistants.Where(a => a.Id == assistant.Id).ExecuteUpdateAsync(u => u.SetProperty(a => a.DraftVersionId, draft.Id), Ct);
+
+        await using var gateway = AdminGateway.Create();
+        await using var factory = Admin(gateway);
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, code);
+        _chatCalls.Clear();
+        using var response = await editor.PostAsJsonAsync($"/api/assistants/{assistant.Id}/test", new { question = $"Vilket datum är det, och behövs bygglov för en {word}? fake-tools:steps-2" }, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        result.GetProperty("usesTools").GetBoolean().ShouldBeTrue();
+        result.GetProperty("skillInclusion").GetString().ShouldBe("static");
+        // The server tool is offered and its call goes through the hub (no server answers here, so the hub's outcome is not ok,
+        // but it is the hub's: a tool the run could not see would be denied by the loop); then current_date.
+        var calls = result.GetProperty("toolCalls").EnumerateArray().ToList();
+        calls.Select(c => c.GetProperty("tool").GetString()).ShouldBe([feeTool, Kalla.Domain.Tools.BuiltInToolNames.CurrentDate]);
+        calls[0].GetProperty("state").GetString().ShouldNotBe(ToolCallOutcomes.Denied);
+        (calls[1].GetProperty("state").GetString(), calls[1].GetProperty("arguments").GetString()).ShouldBe(("ok", "{}"));
+        calls[1].GetProperty("resultExcerpt").GetString()!.ShouldContain("Europe/Stockholm");
+        result.GetProperty("answer").GetProperty("delivered").GetString()!.ShouldEndWith(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(2)); // after the caveat when the search was degraded
+        var agentSteps = _chatCalls.Where(c => c.Header("x-fors-step")?.StartsWith("agent-", StringComparison.Ordinal) == true).ToList();
+        agentSteps.Select(c => c.Header("x-fors-step")).ShouldBe(["agent-1", "agent-2", "agent-3"]);
+        JsonDocument.Parse(agentSteps[0].Body).RootElement.GetProperty("tools").EnumerateArray()
+            .Select(t => t.GetProperty("function").GetProperty("name").GetString()).ShouldContain(feeTool);
+        }
+        finally
+        {
+            console.ToolPolicy = policyBefore;
+            if (before is { } was)
+            {
+                (row.InputPerMillionUsd, row.OutputPerMillionUsd, row.SupportsTools) = was;
+            }
+            else
+            {
+                db.GatewayModels.Remove(row);
+            }
+
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+    }
 }

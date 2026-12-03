@@ -142,7 +142,38 @@ public sealed record ParserConvertResult(
     IReadOnlyList<ParserWarning> Warnings,
     ParserTimings Timings,
     ParserBuild Build,
-    string? Markdown);
+    string? Markdown,
+    ParserEmail? Email = null,
+    IReadOnlyList<ParserEmailAttachment>? Attachments = null);
+
+/// <summary>
+/// An e-mail's metadata (parser design §5.2): only the subject and the date are in a block (<c>email_header</c>); the
+/// sender and the recipients never enter chunk text.
+/// </summary>
+public sealed record ParserEmail(
+    string? Subject,
+    string? Date,
+    string? From,
+    IReadOnlyList<string> To,
+    IReadOnlyList<string> Cc,
+    string? MessageId,
+    string? InReplyTo);
+
+/// <summary>
+/// One attachment of an e-mail (§5.2), in the message's order from 1. Its bytes are the response part named
+/// <see cref="Part"/> (<c>att-&lt;index&gt;</c>); a skipped one (<c>reference</c>, <c>limit</c>) has no part. The name is
+/// data only, never a path. <see cref="Kind"/> is <c>file</c> or <c>message</c> (an attached e-mail, RFC 822 bytes).
+/// </summary>
+public sealed record ParserEmailAttachment(
+    int Index,
+    string Name,
+    string? MediaTypeDeclared,
+    string? MediaTypeSniffed,
+    long? Bytes,
+    string? Sha256,
+    string Kind,
+    string? Part,
+    string? Skipped);
 
 public sealed record ParserErrorBody(
     string Code,
@@ -295,7 +326,11 @@ public sealed record ParserLimits(
     int NerMaxTexts,
     int NerMaxTextChars,
     int NerMaxRequestChars,
-    int NerDeadlineMs);
+    int NerDeadlineMs,
+    int MaxAttachments = 0,
+    long MaxAttachmentBytes = 0,
+    int MaxMimeDepth = 0,
+    int MaxEmbeddedMessages = 0);
 
 public sealed record ParserFormats(IReadOnlyList<string> Supported, IReadOnlyList<string> Deferred);
 
