@@ -3303,7 +3303,7 @@ export const SKILL = {
   restraint: 'Restraint',
   measureValue: (value: string, n: string) => `${value} of ${n} questions`,
   compared: (value: string) => `was ${value}`,
-  noQuestions: 'No questions measure this',
+  noMeasure: 'No questions measure this',
   worse: 'Questions that got worse',
   worseNone: 'No question got worse.',
   worseLine: (question: string, model: string, measure: string) => `${question} (${measure}, ${model})`,

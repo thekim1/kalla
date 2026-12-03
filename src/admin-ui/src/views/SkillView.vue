@@ -234,7 +234,6 @@ const REPORT_POLL_MS = 5000
 const reportLabel = ref<string | null>(null)
 const report = ref<SkillGateReport | null>(null)
 const reportMissing = ref(false)
-const reportBusy = ref(false)
 const reportOptions = computed(() => (skill.data.value?.versions ?? []).map((v) => ({ value: v.label, label: v.label })))
 const reportVersion = computed(() => skill.data.value?.versions.find((v) => v.label === reportLabel.value) ?? null)
 let poll: ReturnType<typeof setTimeout> | undefined
@@ -471,7 +470,7 @@ watch(() => props.id, () => {
                   <dl class="grid gap-2 text-small">
                     <div>
                       <dt class="font-medium">{{ SKILL.retrieval }}</dt>
-                      <dd v-if="m.retrieval.questions === 0" class="text-fg-3">{{ SKILL.noQuestions }}</dd>
+                      <dd v-if="m.retrieval.questions === 0" class="text-fg-3">{{ SKILL.noMeasure }}</dd>
                       <dd v-else-if="m.retrieval.tooFew" class="text-fg-3" data-test="retrieval-too-few">{{ SKILL.tooFew }}</dd>
                       <dd v-else data-test="retrieval">
                         {{ SKILL.retrievalValue(formatRatio(m.retrieval.recallAt10), formatDecimal(m.retrieval.mrr ?? 0, 2, 2)) }}
@@ -480,7 +479,7 @@ watch(() => props.id, () => {
                     </div>
                     <div>
                       <dt class="font-medium">{{ SKILL.toolUse }}</dt>
-                      <dd v-if="m.toolUse.questions === 0" class="text-fg-3">{{ SKILL.noQuestions }}</dd>
+                      <dd v-if="m.toolUse.questions === 0" class="text-fg-3">{{ SKILL.noMeasure }}</dd>
                       <dd v-else data-test="tool-use">
                         {{ measureLine(m.toolUse.value, m.toolUse.questions) }}
                         <span v-if="m.toolUse.compared !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.toolUse.compared)) }}</span>
@@ -488,7 +487,7 @@ watch(() => props.id, () => {
                     </div>
                     <div>
                       <dt class="font-medium">{{ SKILL.restraint }}</dt>
-                      <dd v-if="m.restraint.questions === 0" class="text-fg-3">{{ SKILL.noQuestions }}</dd>
+                      <dd v-if="m.restraint.questions === 0" class="text-fg-3">{{ SKILL.noMeasure }}</dd>
                       <dd v-else data-test="restraint">
                         {{ measureLine(m.restraint.value, m.restraint.questions) }}
                         <span v-if="m.restraint.compared !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.restraint.compared)) }}</span>
