@@ -195,8 +195,12 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         record.LimitHit.ShouldBeTrue();
         results.Sum(r => r.Admitted.Count).ShouldBe(20);
         results.SelectMany(r => r.Admitted).Select(r => r.UrlHash).ShouldBeUnique();
-        (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "RunId" = $2""", run.SourceId, run.RunId))
+        (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "RunId" = $2""", run.SourceId, run.RunId))
             .ShouldBe(25);
+        (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM content."CrawlFrontier" f JOIN content."CrawlClaims" c ON c."Classification" = f."Classification" AND c."UrlHash" = f."UrlHash"
+            WHERE c."RunId" = $1 AND f."State" = 'pending'
+            """, run.RunId)).ShouldBe(25, "one frontier row per URL, waiting for its request");
         (await store.HostLoadAsync(run, Ct)).ShouldBe([new HostLoad(host, 25, 0)]);
     }
 
@@ -279,8 +283,9 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         policy.Overrides[TestSite.Host] = FixedCrawlPolicy.Budget(20);
         await using var first = CrawlRig.Create(_site, policy, batch: 2, hosts: hosts, store: (store, store));
         await using var second = CrawlRig.Create(_site, policy, batch: 2, hosts: hosts, store: (store, store));
+        // Two levels: each has its own frontier (one request per page is the shared frontier's, EngineCrawlTests), one host budget.
         var a = Context(Settings());
-        var b = Context(Settings());
+        var b = Context(Settings()) with { Run = new CrawlRunKey(Guid.NewGuid(), "internal", Guid.NewGuid()) };
 
         await Task.WhenAll(first.CrawlAsync(a), second.CrawlAsync(b));
 
@@ -528,8 +533,8 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         // Only the URL listed before and missing now has left the sitemap; the linked page never was in it.
         var left = await store.LeftSitemapAsync(second, Ct);
         left.Select(r => r.Url).ShouldBe([urls[2]]);
+        // The claims upsert of a removal check clears the claim's Listed and the URL's sitemap lastmod.
         var checks = await store.AdmitAsync(second, [.. left.Select(r => new FrontierAdmission(r.Url, r.Host, 0, false, RemovalCheck: true))], Ct);
-        await store.ClearSitemapLastModAsync(second, [.. checks.Admitted.Select(r => r.UrlHash)], Ct);
 
         var check = (await store.GetAsync(second.SourceId, "public", checks.Admitted.Single().UrlHash, Ct))!;
         (check.Depth, check.State, check.SitemapLastMod, check.RemovalCheck).ShouldBe(((short)0, FrontierState.Pending, (DateTimeOffset?)null, true));
@@ -632,7 +637,10 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         results[_site.Url("/f/keep").AbsoluteUri].ShouldBeOfType<CrawlFetchResult.Done>().ShouldSatisfyAllConditions(
             d => d.Outcome.ShouldBeOfType<FetchOutcome.Content>(), d => d.Facts.ShouldContain(CrawlTraversal.RemovalCheck));
         (await Sql.ScalarAsync<long>(database.Connection(null),
-            """SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "RemovalCheck" AND "Depth" = 0 AND "SitemapLastMod" IS NULL AND "RunId" = $2""", source, second.Run.RunId))
+            """
+            SELECT count(*) FROM content."CrawlClaims" c JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
+            WHERE c."SourceId" = $1 AND c."RemovalCheck" AND NOT c."Listed" AND c."Depth" = 0 AND f."SitemapLastMod" IS NULL AND c."RunId" = $2
+            """, source, second.Run.RunId))
             .ShouldBe(2);
     }
 

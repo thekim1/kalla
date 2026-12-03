@@ -102,20 +102,26 @@ internal sealed class InMemoryCrawlHostStore(TimeProvider time) : ICrawlHostStor
     }
 }
 
-/// <summary><c>CrawlFrontier</c> and <c>CrawlRuns</c> in memory, with the store contracts' semantics (one lock per statement).</summary>
-internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
+/// <summary>
+/// <c>CrawlFrontier</c>, <c>CrawlClaims</c> and <c>CrawlRuns</c> in memory, with the store contracts' semantics (one lock per
+/// statement). Every run counts as running.
+/// </summary>
+internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFrontierStore, ICrawlRunStore
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly Lock _lock = new();
-    private readonly Dictionary<(Guid, string, string), FrontierRow> _frontier = [];
+    private readonly Dictionary<(string, string), FrontierRow> _frontier = [];
+    private readonly Dictionary<(string, string, Guid), FrontierRow> _claims = [];
     private readonly Dictionary<Guid, CrawlRunRecord> _runs = [];
     private long _order;
-    private readonly Dictionary<(Guid, string, string), long> _admittedOrder = [];
+    private readonly Dictionary<(string, string, Guid), long> _admittedOrder = [];
 
+    /// <summary>The source's claims with their URLs' frontier rows.</summary>
     public IReadOnlyList<FrontierRow> Rows(Guid sourceId)
     {
         lock (_lock)
         {
-            return [.. _frontier.Values.Where(r => r.SourceId == sourceId)];
+            return [.. _claims.Values.Where(c => c.SourceId == sourceId).Select(View)];
         }
     }
 
@@ -123,7 +129,7 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
     {
         lock (_lock)
         {
-            return _frontier.Values.SingleOrDefault(r => r.SourceId == sourceId && r.Url == url);
+            return _claims.Values.Where(c => c.SourceId == sourceId && c.Url == url).Select(View).SingleOrDefault();
         }
     }
 
@@ -134,11 +140,12 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
             var record = _runs[run.RunId];
             var admitted = new List<FrontierRow>();
             var limitHit = false;
+            var now = _time.GetUtcNow();
             foreach (var url in FrontierAdmission.OnePerIdentity(urls))
             {
-                var key = (run.SourceId, run.Classification, url.UrlHash);
-                _frontier.TryGetValue(key, out var row);
-                if (row?.RunId == run.RunId)
+                var key = (run.Classification, url.UrlHash, run.SourceId);
+                _claims.TryGetValue(key, out var claim);
+                if (claim?.RunId == run.RunId)
                 {
                     continue;
                 }
@@ -149,15 +156,34 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
                     continue;
                 }
 
-                var updated = (row ?? new FrontierRow { Classification = run.Classification, SourceId = run.SourceId, UrlHash = url.UrlHash, Url = url.Url, Host = url.Host })
+                _claims[key] = (claim ?? new FrontierRow { Classification = run.Classification, SourceId = run.SourceId, UrlHash = url.UrlHash, Url = url.Url, Host = url.Host })
                     with
                     {
                         State = FrontierState.Pending, RunId = run.RunId, Depth = url.Depth, Leaf = url.Leaf, RemovalCheck = url.RemovalCheck,
-                        SitemapLastMod = url.SitemapLastMod ?? row?.SitemapLastMod, FetchUrl = url.StoredFetchUrl ?? row?.FetchUrl,
+                        Listed = !url.RemovalCheck && ((claim?.Listed ?? false) || url.SitemapLastMod is not null),
+                        FetchUrl = url.StoredFetchUrl ?? claim?.FetchUrl, ClaimedAt = now,
                     };
-                _frontier[key] = updated;
+                var fkey = (run.Classification, url.UrlHash);
+                if (_frontier.TryGetValue(fkey, out var row))
+                {
+                    var stale = row.Request == FrontierState.Idle && (row.LastFetchedAt is not { } fetched || fetched < now - run.Freshness);
+                    _frontier[fkey] = row with
+                    {
+                        Request = stale ? FrontierState.Pending : row.Request,
+                        SitemapLastMod = url.RemovalCheck ? null : url.SitemapLastMod ?? row.SitemapLastMod,
+                    };
+                }
+                else
+                {
+                    _frontier[fkey] = new FrontierRow
+                    {
+                        Classification = run.Classification, SourceId = Guid.Empty, UrlHash = url.UrlHash, Url = url.Url, Host = url.Host,
+                        Request = FrontierState.Pending, SitemapLastMod = url.RemovalCheck ? null : url.SitemapLastMod,
+                    };
+                }
+
                 _admittedOrder[key] = ++_order;
-                admitted.Add(updated);
+                admitted.Add(View(_claims[key]));
                 record = record with { Admitted = record.Admitted + 1, Seeds = record.Seeds + (url.Depth == 0 && !url.RemovalCheck ? 1 : 0) };
             }
 
@@ -173,14 +199,16 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
             var listed = new HashSet<string>(StringComparer.Ordinal);
             foreach (var seed in FrontierAdmission.OnePerIdentity(seeds))
             {
-                var key = (run.SourceId, run.Classification, seed.UrlHash);
-                if (_frontier.TryGetValue(key, out var row) && row.State == FrontierState.Idle && row.RunId != run.RunId
-                    && row.LastFetchedAt is { } fetched && (seed.SitemapLastMod is null || seed.SitemapLastMod <= fetched))
+                var key = (run.Classification, seed.UrlHash, run.SourceId);
+                var fkey = (run.Classification, seed.UrlHash);
+                if (_claims.TryGetValue(key, out var claim) && claim.State == FrontierState.Idle && claim.RunId != run.RunId
+                    && _frontier[fkey].LastFetchedAt is { } fetched && (seed.SitemapLastMod is null || seed.SitemapLastMod <= fetched))
                 {
-                    _frontier[key] = row with
+                    _claims[key] = claim with
                     {
-                        RunId = run.RunId, RemovalCheck = false, SitemapLastMod = seed.SitemapLastMod ?? row.SitemapLastMod, FetchUrl = seed.StoredFetchUrl ?? row.FetchUrl,
+                        RunId = run.RunId, RemovalCheck = false, Listed = claim.Listed || seed.SitemapLastMod is not null, FetchUrl = seed.StoredFetchUrl ?? claim.FetchUrl,
                     };
+                    _frontier[fkey] = _frontier[fkey] with { SitemapLastMod = seed.SitemapLastMod ?? _frontier[fkey].SitemapLastMod };
                     listed.Add(seed.UrlHash);
                 }
             }
@@ -193,25 +221,11 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
     {
         lock (_lock)
         {
-            IReadOnlyList<FrontierRow> rows = [.. _frontier.Values
-                .Where(r => r.SourceId == run.SourceId && r.Classification == run.Classification && r.State == FrontierState.Idle
-                    && r.RunId != run.RunId && r.SitemapLastMod is not null)
+            IReadOnlyList<FrontierRow> rows = [.. _claims.Values
+                .Where(c => c.SourceId == run.SourceId && c.Classification == run.Classification && c.State == FrontierState.Idle && c.RunId != run.RunId && c.Listed)
+                .Select(View)
                 .OrderBy(r => r.Url, StringComparer.Ordinal)];
             return Task.FromResult(rows);
-        }
-    }
-
-    public Task ClearSitemapLastModAsync(CrawlRunKey run, IReadOnlyList<string> urlHashes, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            foreach (var hash in urlHashes)
-            {
-                var key = (run.SourceId, run.Classification, hash);
-                _frontier[key] = _frontier[key] with { SitemapLastMod = null };
-            }
-
-            return Task.CompletedTask;
         }
     }
 
@@ -219,7 +233,7 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
     {
         lock (_lock)
         {
-            return Task.FromResult(_frontier.GetValueOrDefault((sourceId, classification, urlHash)));
+            return Task.FromResult(_claims.TryGetValue((classification, urlHash, sourceId), out var claim) ? View(claim) : null);
         }
     }
 
@@ -227,10 +241,10 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
     {
         lock (_lock)
         {
-            IReadOnlyList<HostLoad> loads = [.. _frontier.Values
-                .Where(r => r.SourceId == run.SourceId && r.Classification == run.Classification && r.RunId == run.RunId && r.State != FrontierState.Idle)
-                .GroupBy(r => r.Host, StringComparer.Ordinal)
-                .Select(g => new HostLoad(g.Key, g.Count(r => r.State == FrontierState.Pending), g.Count(r => r.State == FrontierState.Released)))];
+            IReadOnlyList<HostLoad> loads = [.. _claims.Values
+                .Where(c => c.SourceId == run.SourceId && c.Classification == run.Classification && c.RunId == run.RunId && c.State != FrontierState.Idle)
+                .GroupBy(c => c.Host, StringComparer.Ordinal)
+                .Select(g => new HostLoad(g.Key, g.Count(c => c.State == FrontierState.Pending), g.Count(c => c.State == FrontierState.Released)))];
             return Task.FromResult(loads);
         }
     }
@@ -239,13 +253,60 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
     {
         lock (_lock)
         {
-            var rows = _frontier
-                .Where(kv => kv.Key.Item1 == run.SourceId && kv.Value.RunId == run.RunId && kv.Value.Host == host && kv.Value.State == FrontierState.Pending)
-                .OrderByDescending(kv => kv.Value.RemovalCheck).ThenBy(kv => kv.Value.Depth).ThenBy(kv => _admittedOrder[kv.Key])
+            var candidates = _claims
+                .Where(kv => kv.Key.Item3 == run.SourceId && kv.Value.RunId == run.RunId && kv.Value.Host == host && kv.Value.State == FrontierState.Pending)
+                .Select(kv => (kv.Key, View: View(kv.Value)))
+                .Where(c => c.View.ServableBy(run.Freshness) || c.View.Request != FrontierState.Released || !HeldElsewhere(c.View))
+                .OrderByDescending(c => c.View.RemovalCheck).ThenBy(c => c.View.Depth).ThenBy(c => _admittedOrder[c.Key])
                 .Take(max)
                 .ToList();
-            IReadOnlyList<FrontierRow> released = [.. rows.Select(kv => _frontier[kv.Key] = kv.Value with { State = FrontierState.Released })];
-            return Task.FromResult(released);
+            var released = new List<FrontierRow>();
+            foreach (var (key, view) in candidates)
+            {
+                if (!view.ServableBy(run.Freshness))
+                {
+                    _frontier[(key.Item1, key.Item2)] = _frontier[(key.Item1, key.Item2)] with { Request = FrontierState.Released };
+                }
+
+                _claims[key] = _claims[key] with { State = FrontierState.Released };
+                released.Add(View(_claims[key]));
+            }
+
+            return Task.FromResult<IReadOnlyList<FrontierRow>>(released);
+        }
+    }
+
+    public Task<bool> TryTakeRequestAsync(CrawlRunKey run, string urlHash, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var key = (run.Classification, urlHash, run.SourceId);
+            if (!_claims.TryGetValue(key, out var claim) || claim.RunId != run.RunId || claim.State == FrontierState.Idle)
+            {
+                return Task.FromResult(false);
+            }
+
+            var view = View(claim);
+            if (view.Request == FrontierState.Released && HeldElsewhere(view))
+            {
+                return Task.FromResult(false);
+            }
+
+            _frontier[(run.Classification, urlHash)] = _frontier[(run.Classification, urlHash)] with { Request = FrontierState.Released };
+            _claims[key] = claim with { State = FrontierState.Released };
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task<IReadOnlyList<OpenClaim>> OpenClaimsAsync(string classification, string urlHash, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            IReadOnlyList<OpenClaim> claims = [.. _claims.Values
+                .Where(c => c.Classification == classification && c.UrlHash == urlHash && c.State != FrontierState.Idle)
+                .OrderBy(c => c.Depth).ThenBy(c => c.ClaimedAt).ThenBy(c => c.SourceId)
+                .Select(c => new OpenClaim(c.SourceId, c.RunId!.Value, c.Depth, c.RemovalCheck, c.FetchUrl, c.ClaimedAt!.Value, c.State))];
+            return Task.FromResult(claims);
         }
     }
 
@@ -253,9 +314,18 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
     {
         lock (_lock)
         {
-            var key = (run.SourceId, run.Classification, urlHash);
-            var row = _frontier[key] with { State = FrontierState.Idle };
-            _frontier[key] = facts is null ? row : Apply(row, facts);
+            var key = (run.Classification, urlHash, run.SourceId);
+            if (!_claims.TryGetValue(key, out var claim) || claim.RunId != run.RunId)
+            {
+                return Task.CompletedTask;
+            }
+
+            _claims[key] = claim with { State = FrontierState.Idle };
+            var fkey = (run.Classification, urlHash);
+            var row = _frontier[fkey];
+            _frontier[fkey] = facts is null
+                ? row with { Request = row.Request == FrontierState.Released ? FrontierState.Idle : row.Request }
+                : Apply(row with { Request = FrontierState.Idle }, facts);
             return Task.CompletedTask;
         }
     }
@@ -264,10 +334,15 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
     {
         lock (_lock)
         {
-            var key = (run.SourceId, run.Classification, target.UrlHash);
-            var row = _frontier.GetValueOrDefault(key)
-                ?? new FrontierRow { Classification = run.Classification, SourceId = run.SourceId, UrlHash = target.UrlHash, Url = target.Url, Host = target.Host };
-            _frontier[key] = Apply(row with { State = FrontierState.Idle, RunId = run.RunId, Depth = target.Depth, Leaf = target.Leaf, RemovalCheck = target.RemovalCheck }, facts);
+            var fkey = (run.Classification, target.UrlHash);
+            var row = _frontier.GetValueOrDefault(fkey)
+                ?? new FrontierRow { Classification = run.Classification, SourceId = Guid.Empty, UrlHash = target.UrlHash, Url = target.Url, Host = target.Host, Request = FrontierState.Idle };
+            _frontier[fkey] = Apply(row with { Request = row.Request == FrontierState.Released ? FrontierState.Released : FrontierState.Idle }, facts);
+            var key = (run.Classification, target.UrlHash, run.SourceId);
+            var claim = _claims.GetValueOrDefault(key)
+                ?? new FrontierRow { Classification = run.Classification, SourceId = run.SourceId, UrlHash = target.UrlHash, Url = target.Url, Host = target.Host, ClaimedAt = _time.GetUtcNow() };
+            _claims[key] = claim with { State = FrontierState.Idle, RunId = run.RunId, Depth = target.Depth, Leaf = target.Leaf, RemovalCheck = target.RemovalCheck };
+            _admittedOrder.TryAdd(key, ++_order);
             return Task.CompletedTask;
         }
     }
@@ -342,6 +417,20 @@ internal sealed class InMemoryCrawlStore : ICrawlFrontierStore, ICrawlRunStore
             return Task.CompletedTask;
         }
     }
+
+    /// <summary>The claim with its URL's frontier row (facts and request state).</summary>
+    private FrontierRow View(FrontierRow claim)
+    {
+        var row = _frontier[(claim.Classification, claim.UrlHash)];
+        return claim with
+        {
+            Request = row.Request, LastFetchedAt = row.LastFetchedAt, LastStatus = row.LastStatus, RedirectTo = row.RedirectTo, ETag = row.ETag,
+            LastModified = row.LastModified, ContentHash = row.ContentHash, SitemapLastMod = row.SitemapLastMod,
+        };
+    }
+
+    private bool HeldElsewhere(FrontierRow view) =>
+        _claims.Values.Any(o => o.Classification == view.Classification && o.UrlHash == view.UrlHash && o.State == FrontierState.Released && o.SourceId != view.SourceId);
 
     private static FrontierRow Apply(FrontierRow row, FrontierFacts facts) => row with
     {

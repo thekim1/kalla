@@ -117,7 +117,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
             removal.GetProperty("goneByReason").GetProperty("http.404").GetInt32().ShouldBe(1);
             report.RootElement.GetProperty("completeness").GetProperty("seeds").GetInt32().ShouldBe(2, "a removal check is no seed");
             (await Sql.ScalarAsync<long>(database.Connection(null), """
-                SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "RunId" = $2 AND "RemovalCheck" AND "Depth" = 0
+                SELECT count(*) FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "RunId" = $2 AND "RemovalCheck" AND "Depth" = 0
                 """, seed.SourceId, runId)).ShouldBe(1, "the removal check is flagged at depth 0");
         }
         finally
@@ -706,7 +706,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         Sql.ScalarAsync<bool>(database.Connection(null), """SELECT "Incremental" FROM content."CrawlRuns" WHERE "RunId" = $1""", runId);
 
     private Task<long> OpenRowsAsync(SourceSeed seed) =>
-        Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "State" <> 'idle'""", seed.SourceId);
+        Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "State" <> 'idle'""", seed.SourceId);
 
     private Task<long> SetsAsync(SourceSeed seed) =>
         Sql.ScalarAsync<long>(database.Connection(null),

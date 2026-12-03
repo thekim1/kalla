@@ -253,7 +253,7 @@ internal sealed class CrawlSourceRunner(
             return await runs.ContinueAsync(queue, job, identity.InstanceId, topUp.Continuation(context, opens), run.Id, null, cancellationToken);
         }
 
-        if (result.Enqueued + await RequeueReleasedAsync(source, run.Id, cancellationToken) > 0)
+        if (result.Enqueued + await RequeueReleasedAsync(source, run.Id, cancellationToken) > 0 || await WaitsForAnotherRunAsync(context, cancellationToken))
         {
             return new JobResult.Success();
         }
@@ -402,6 +402,17 @@ internal sealed class CrawlSourceRunner(
 
         var empty = verdict.Complete && !all.Any(d => d.DeletedAt is null && d.LastRunId == run.Id);
         return new CrawlReconcile(verdict, candidates, empty, JsonSerializer.Serialize(report, JsonSerializerOptions.Web));
+    }
+
+    /// <summary>
+    /// The run still has claims waiting for a response another run's job holds (§6.2) on a host its part of the run did not
+    /// end: nothing of its own moves, but they will be served. The finalizer finds them open with no job and comes back.
+    /// </summary>
+    private async Task<bool> WaitsForAnotherRunAsync(CrawlRunContext context, CancellationToken cancellationToken)
+    {
+        var record = await crawlRuns.GetAsync(context.Run.RunId, cancellationToken);
+        var ended = record?.PausedHosts.Where(p => p.Value.Count >= FetchTopUp.MaxPausesPerRun).Select(p => p.Key).ToHashSet(StringComparer.Ordinal) ?? [];
+        return (await frontier.HostLoadAsync(context.Run, cancellationToken)).Any(l => l.Pending > 0 && !ended.Contains(l.Host));
     }
 
     /// <summary>Records <c>rag.crawl.incomplete_runs</c> after a crawl report was written.</summary>

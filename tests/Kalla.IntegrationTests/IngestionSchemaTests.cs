@@ -260,13 +260,27 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
-    public async Task Frontier_depth_is_never_negative_now_that_removal_checks_have_their_own_flag()
+    public async Task The_frontier_is_shared_per_level_and_url_and_the_per_source_fields_are_on_the_claims()
     {
-        // #102: the removal check is CrawlFrontier.RemovalCheck; the Depth = -1 sentinel is gone, so a CHECK holds the rule.
-        var definition = await Sql.ScalarAsync<string>(database.Connection(null), """
-            SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'content."CrawlFrontier"'::regclass AND conname = 'CK_CrawlFrontier_Depth'
-            """);
-        definition.ShouldBe("""CHECK (("Depth" >= 0))""");
+        // A-50 (connectors design §6.1, data-model §2.2): one row per (level, URL) with the last response's facts.
+        (await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'content."CrawlFrontier"'::regclass AND contype = 'p'
+            """)).ShouldBe("""PRIMARY KEY ("Classification", "UrlHash")""");
+        (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema = 'content' AND table_name = 'CrawlFrontier' AND column_name IN ('SourceId', 'RunId', 'Depth', 'Leaf', 'RemovalCheck', 'FetchUrl')
+            """)).ShouldBe(0);
+        (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM pg_constraint WHERE conrelid = 'content."CrawlFrontier"'::regclass AND conname = 'CK_CrawlFrontier_Depth'
+            """)).ShouldBe(0);
+        // #102's rule (no Depth = -1 sentinel, the removal check has its flag) holds on the claims.
+        (await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'content."CrawlClaims"'::regclass AND conname = 'CK_CrawlClaims_Depth'
+            """)).ShouldBe("""CHECK (("Depth" >= 0))""");
+        (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema = 'content' AND table_name = 'CrawlClaims' AND column_name IN ('RemovalCheck', 'Listed', 'FetchUrl', 'State', 'Shared')
+            """)).ShouldBe(5);
     }
 
     [Fact]

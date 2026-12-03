@@ -25,16 +25,16 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider? tim
         content."CrawlClaims" c JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
         """;
 
-    // The frontier's last response serves the claim (FrontierRow.ServableBy): at or after the claim, or within the freshness window ($fresh seconds).
+    // The frontier's last response serves the claim (FrontierRow.ServableBy): at or after the claim, or within the freshness window ($6 seconds).
     private const string Servable = """
-        coalesce(f."LastFetchedAt" >= c."ClaimedAt" - make_interval(secs => {0}) AND f."RedirectTo" IS NULL
+        coalesce(f."LastFetchedAt" >= c."ClaimedAt" - make_interval(secs => $6) AND f."RedirectTo" IS NULL
                  AND (f."LastStatus" IN (404, 410) OR (f."LastStatus" IN (200, 304) AND f."ContentHash" IS NOT NULL)), false)
         """;
 
-    // Another claim's job holds the URL's request: a released claim whose run has not ended (a claim without a Runs row counts).
+    // Another source's claim ($2: this one's source) holds the URL's request: released, its run not ended (no Runs row counts as running).
     private const string HeldElsewhere = """
         EXISTS (SELECT 1 FROM content."CrawlClaims" o
-                WHERE o."Classification" = f."Classification" AND o."UrlHash" = f."UrlHash" AND o."State" = 'released' AND o."SourceId" <> {0}
+                WHERE o."Classification" = f."Classification" AND o."UrlHash" = f."UrlHash" AND o."State" = 'released' AND o."SourceId" <> $2
                   AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = o."RunId" AND r."State" <> 'running'))
         """;
 
@@ -67,7 +67,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider? tim
         SELECT $1, u.h, u.url, u.host, 'pending', u.lastmod
         FROM unnest($2::bytea[], $3::text[], $6::text[], $7::timestamptz[]) AS u(h, url, host, lastmod)
         ON CONFLICT ("Classification", "UrlHash") DO UPDATE
-           SET "State" = CASE WHEN f."State" = 'idle' AND (f."LastFetchedAt" IS NULL OR f."LastFetchedAt" < $4 - make_interval(secs => $5)) THEN 'pending'
+           SET "State" = CASE WHEN f."State" = 'idle' AND (f."LastFetchedAt" IS NULL OR f."LastFetchedAt" < $4::timestamptz - make_interval(secs => $5::float8)) THEN 'pending'
                               ELSE f."State" END,
                "SitemapLastMod" = coalesce(EXCLUDED."SitemapLastMod", f."SitemapLastMod")
         """;
@@ -122,13 +122,13 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider? tim
 
     // Removal checks first, then lowest depth (BFS). A claim the last response serves leaves the request alone; any other takes
     // it, unless another run's job holds it. SKIP LOCKED keeps two top-ups from releasing a claim, or taking a request, twice.
-    private static readonly string ReleaseSql = $"""
+    private const string ReleaseSql = $"""
         WITH next AS (
-            SELECT c."UrlHash" AS h, {Servable.Replace("{0}", "$6", StringComparison.Ordinal)} AS serve
+            SELECT c."UrlHash" AS h, {Servable} AS serve
             FROM {Joined}
             WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" = 'pending' AND f."Host" = $4
-              AND ({Servable.Replace("{0}", "$6", StringComparison.Ordinal)} OR f."State" IN ('pending', 'idle')
-                   OR NOT {HeldElsewhere.Replace("{0}", "$2", StringComparison.Ordinal)})
+              AND ({Servable} OR f."State" IN ('pending', 'idle')
+                   OR NOT {HeldElsewhere})
             ORDER BY c."RemovalCheck" DESC, c."Depth", f."Url"
             LIMIT $5
             FOR UPDATE OF c, f SKIP LOCKED
@@ -140,10 +140,10 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider? tim
         RETURNING c."UrlHash"
         """;
 
-    private static readonly string TakeSql = $"""
+    private const string TakeSql = $"""
         UPDATE content."CrawlFrontier" f SET "State" = 'released'
-        WHERE f."Classification" = $1 AND f."UrlHash" = $2
-          AND (f."State" IN ('pending', 'idle') OR NOT {HeldElsewhere.Replace("{0}", "$3", StringComparison.Ordinal)})
+        WHERE f."Classification" = $1 AND f."UrlHash" = $3
+          AND (f."State" IN ('pending', 'idle') OR NOT {HeldElsewhere})
         RETURNING 1
         """;
 
@@ -417,7 +417,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider? tim
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using (var take = new NpgsqlCommand(TakeSql, connection, transaction)
         {
-            Parameters = { Db.P(run.Classification), Db.P(Db.Bytes(urlHash)), Db.P(run.SourceId) },
+            Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)) },
         })
         {
             if (await take.ExecuteScalarAsync(cancellationToken) is null)

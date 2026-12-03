@@ -17,7 +17,7 @@
         "string",
         "null"
       ],
-      "description": "SHA-256 (hex) of the canonical URL: the key of the source's CrawlFrontier row (connectors design §6.0).",
+      "description": "SHA-256 (hex) of the canonical URL: with sourceId, the key of the source's CrawlClaims row on the shared frontier (connectors design §6.2).",
       "pattern": "^[0-9a-f]{64}$"
     },
     "uploadId": {

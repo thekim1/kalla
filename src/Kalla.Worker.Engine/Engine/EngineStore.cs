@@ -402,7 +402,7 @@ public sealed class EngineCommit : IAsyncDisposable
                                        "ExecutionId", "DurationMs", "CostUsd")
         VALUES ($1, $2, $3, $4, $5, coalesce($6, (
                     SELECT 'fetch.shared' FROM content."Runs" r
-                    JOIN content."CrawlClaims" c ON c."Classification" = $2 AND c."UrlHash" = sha256(convert_to($4, 'UTF8')) AND c."SourceId" = r."SourceId"
+                    JOIN content."CrawlClaims" c ON c."Classification" = $2::character varying AND c."UrlHash" = sha256(convert_to($4::text, 'UTF8')) AND c."SourceId" = r."SourceId"
                     WHERE r."Id" = $1 AND c."RunId" = $1 AND c."Shared")),
                 $7, $8, $9, $10, $11)
         """;
