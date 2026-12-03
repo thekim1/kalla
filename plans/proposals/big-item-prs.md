@@ -52,8 +52,7 @@ the parts. The second has no review unit.
 9. **Cross-stream item,** while the streams exist: the main session opens `int/<id>-<slug>`; stream b pushes
    `b/…-p<n>-…` against it from the other machine. The final PR is then not ownership-checked, so the per-part check
    is what enforces ownership. With [`items-instead-of-streams.md`](items-instead-of-streams.md) this case disappears:
-   an
-   item is vertical and has one primary.
+   an item is vertical and has one primary.
 
 **When to use it** (suggested thresholds): three or more parts, more than about 40 files or 2,000 lines, parts that
 would leave `main` half-done, or two agents on one item. Otherwise a plain PR. Cap a primary at 3 working days and
