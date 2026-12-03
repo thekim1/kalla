@@ -32,6 +32,8 @@ const props = defineProps<{
   clearable?: boolean
   sortKey?: string
   sortDir?: 'asc' | 'desc'
+  /** A total line under the rows (`tfoot`), drawn with the same cell slots and in medium weight. */
+  footRow?: Row
 }>()
 const emit = defineEmits<{ (e: 'row-click', row: Row): void; (e: 'clear'): void; (e: 'sort', key: string): void }>()
 
@@ -114,6 +116,23 @@ function open(row: Row, event: MouseEvent): void {
           </template>
         </tr>
       </tbody>
+      <tfoot v-if="footRow" class="font-medium max-md:block" data-test="foot-row">
+        <tr class="h-row border-t border-border max-md:block max-md:h-auto max-md:px-4 max-md:py-3">
+          <template v-for="(col, i) in columns" :key="col.key">
+            <th v-if="i === 0" scope="row" class="px-5 py-2 text-left font-medium max-md:block max-md:px-0 max-md:py-0 max-md:pb-1">
+              <slot :name="`cell-${col.key}`" :row="footRow" />
+            </th>
+            <td
+              v-else
+              class="px-3 py-2 align-middle last:px-5 max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:px-0 max-md:py-1 max-md:last:px-0"
+              :class="[col.align === 'right' ? 'tabular text-right max-md:text-right' : '', col.class]"
+            >
+              <span class="hidden text-caption font-normal text-fg-3 max-md:inline" :class="{ '!hidden': col.hideLabel }" aria-hidden="true">{{ col.label }}</span>
+              <span class="min-w-0"><slot :name="`cell-${col.key}`" :row="footRow" /></span>
+            </td>
+          </template>
+        </tr>
+      </tfoot>
     </table>
     <div v-if="rows.length === 0" class="border-t border-border px-5 py-8 text-center text-fg-2">
       <slot name="empty">

@@ -20,7 +20,7 @@ const timeSecondsFormatter = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 })
 
-const DASH = '—'
+export const DASH = '—'
 const NBSP = '\u00A0'
 
 function isMissing(value: number | null | undefined): value is null | undefined {

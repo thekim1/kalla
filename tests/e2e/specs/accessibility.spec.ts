@@ -530,6 +530,66 @@ test('the proposal card passes axe in each state, docked at 1,600 px and as a dr
   expect(csp, 'Content-Security-Policy violations').toEqual([])
 })
 
+test('the publish plan passes axe as a table and as one sentence, in the three themes at 1,440, 390 and 320 px (admin design §6.6, B-102)', async ({ page }) => {
+  test.setTimeout(240_000)
+  await login(page, 'rag-platform-admin')
+  // The demo seed's knowledge base: an upload source of Markdown documents on the platform's files pipeline.
+  const demo = ((await getJson(page, '/api/collections')).items ?? []).find((c: { name: string }) => c.name === 'Umeå kommun – exempel')
+  test.skip(!demo, 'needs the demo seed (scripts/Start-E2E.ps1)')
+  const source = await getJson(page, `/api/sources/${(await getJson(page, `/api/collections/${demo.id}/sources`))[0].id}`)
+  const pipeline = await getJson(page, `/api/pipelines/${source.pipelineId}`)
+  const published = pipeline.versions.find((v: { id: string }) => v.id === pipeline.publishedVersionId).definition.params
+
+  /** Plans a publication through the source page's drawer with these values and waits for the plan on its page. */
+  const plan = async (chunkTokens: number, ocr: string) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await ready(page, `/sources/${source.id}`)
+    await page.getByRole('main').getByRole('button', { name: 'Edit processing' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit processing' })
+    await drawer.getByRole('textbox', { name: 'Passage length (tokens)' }).fill(String(chunkTokens))
+    await drawer.getByRole('combobox', { name: 'Text recognition in scanned documents' }).selectOption(ocr)
+    await drawer.getByRole('button', { name: 'Publish…' }).click()
+    await expect(page).toHaveURL(/\/publications\//)
+    await expect(page.getByText('Working out what needs processing again')).toHaveCount(0, { timeout: 120_000 })
+    return new URL(page.url()).pathname
+  }
+  const scanAll = async (path: string, label: string) => {
+    for (const theme of themes) {
+      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 })
+        await ready(page, path)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await scan(page, `${label} ${theme} ${width}px`)
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+        expect.soft(overflow, `${width}px: ${label}`).toBe(false)
+      }
+    }
+  }
+  const otherOcr = published.ocr === 'force' ? 'off' : 'force'
+
+  // A changed passage length and OCR mode: the Markdown documents start again from Passages (OCR applies to the
+  // parser's documents only), so the table has one row, no Pages to read and no LLM tokens, and a total line.
+  const tablePath = await plan(published.chunkTokens === 500 ? 600 : 500, otherOcr)
+  const table = page.getByRole('table', { name: 'Documents processed again, by the step they start from' })
+  await expect(table).toBeVisible()
+  await expect(table.getByRole('columnheader')).toHaveText(['Starts from', 'Documents', 'Embedding tokens', 'Time'])
+  await expect(table.locator('tbody').getByRole('rowheader')).toHaveText(['Passages'])
+  await expect(table.locator('tfoot').getByRole('rowheader')).toHaveText('Total')
+  await expect(table.getByRole('link')).toHaveCount(0)
+  await expect(page.getByText('Estimated cost')).toBeVisible()
+  await scanAll(tablePath, 'publish plan table')
+
+  // Only the OCR mode changed: no document needs new work, the plan is that sentence alone and Confirm stays available.
+  await page.evaluate(([key]) => localStorage.removeItem(key), [themeStorageKey])
+  const sentencePath = await plan(published.chunkTokens, otherOcr)
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect(page.getByText(/^[\d\s\u00a0]+ documents? needs? no new work\.$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  await scanAll(sentencePath, 'publish plan without groups')
+  await page.evaluate(([key]) => localStorage.removeItem(key), [themeStorageKey])
+})
+
 test('all pages reflow at 320px and at 200 percent text size', async ({ page }) => {
   await login(page, 'rag-platform-admin')
   const pages = await allPages(page)
