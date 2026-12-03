@@ -777,7 +777,7 @@ public static class ToolServerEndpoints
         {
             throw AdminFaults.Field("residency", AdminErrorCodes.ToolServerRule, new Dictionary<string, string>
             {
-                ["rule"] = $"a server that may receive {request.Clearance} conversations cannot run at residency {server.Residency} (CK_ToolServers_Clearance)",
+                ["rule"] = $"a server that may receive {request.Clearance} conversations cannot run at residency {server.Residency}",
             });
         }
 
@@ -828,7 +828,7 @@ public static class ToolServerEndpoints
             {
                 ["rule"] = e.Code == ToolConnectionException.UrlRefused
                     ? "the URL must be absolute https without user information"
-                    : "the host must resolve into the mcp network (Tools:HostedNetworks)",
+                    : "the host must resolve into the network of the platform's hosted tool servers",
             });
         }
         catch (System.Net.Sockets.SocketException)

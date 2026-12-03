@@ -1372,6 +1372,19 @@ describe('Assistant: tools on Build (B-98; tools design §5.1 layer 2, §6.5)', 
     wrapper.unmount()
   })
 
+  it('does not call a granted tool not usable once the draft has loaded (#1325)', async () => {
+    signedInAs('rag-editor')
+    mocks()
+    toolMocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, tools: [{ toolId: 't2' }, { toolId: 't4' }] })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    // t2 is granted to the assistant's department (d1), t4 to none.
+    expect(wrapper.find('[data-test=tool-t2] [data-test=tool-not-usable]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=tool-t4] [data-test=tool-not-usable]').text()).toBe(ASSISTANT_TOOLS.notUsable)
+    wrapper.unmount()
+  })
+
   it('removes a linked tool, notes one that is no longer usable, and sends no limits when they did not change', async () => {
     signedInAs('rag-platform-admin')
     mocks()

@@ -128,7 +128,7 @@ async function revoke(departmentId: string, name: string): Promise<void> {
       <section class="grid gap-2" :aria-labelledby="`${uid}-departments`">
         <h3 :id="`${uid}-departments`" class="font-medium">{{ L.departments }}</h3>
         <p v-if="grants?.allDepartments" class="text-fg-2">{{ L.allDepartmentsHint }}</p>
-        <p v-if="grants && grants.grants.length === 0" class="text-fg-3">{{ L.noGrants }}</p>
+        <p v-if="grants && grants.grants.length === 0 && !grants.allDepartments" class="text-fg-3">{{ L.noGrants }}</p>
         <ul v-else-if="grants" class="divide-y divide-border rounded-card border border-border" data-test="grants">
           <li v-for="g in grants.grants" :key="g.departmentId" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5" :data-test="`grant-${g.departmentId}`">
             <span class="min-w-0">

@@ -97,9 +97,11 @@ async function act(kind: 'test' | 'discover' | 'check'): Promise<void> {
       ui.notify(L.discovered)
     } else {
       const result: DriftCheckResult = await api.toolServers.check(props.id)
-      ui.notify(result.ok ? L.checked(result) : L.checkFailed(result.error ?? ''))
+      ui.notify(result.ok ? L.checked(result) : (result.error === 'not_registered' ? L.checkNotRegistered : L.checkFailed(result.error ?? '')))
       server.data.value = await api.toolServers.get(props.id)
     }
+    // The connection test is a snapshot from before discovery or a check: its new and changed badges no longer hold (#1325).
+    if (kind !== 'test') test.value = null
     if (kind !== 'test' && server.data.value) await loadSide(server.data.value)
   } catch (e) {
     actionError.value = toolRefusal(e)
