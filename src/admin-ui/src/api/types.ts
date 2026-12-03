@@ -585,6 +585,25 @@ export interface DocumentSummary {
   sourceModifiedAt: IsoDateTime | null
   fetchedAt: IsoDateTime | null
   lastSeenAt: IsoDateTime
+  /** An e-mail's attachment (connectors design §10): its e-mail; null for any other document. */
+  parentDocumentId: string | null
+  /** The e-mail's subject (else its file name), shown as "Attachment of …". */
+  parentTitle: string | null
+}
+
+/**
+ * An e-mail's attachment (connectors design §10), as its e-mail's page and the Files list show it: the child document, its
+ * name, whether it is searchable, and the outcome and reason of its newest run item (null while its first fetch waits).
+ */
+export interface DocumentAttachment {
+  id: string
+  ordinal: number
+  displayName: string | null
+  mediaType: string | null
+  live: boolean
+  outcome: string | null
+  reason: string | null
+  outcomeAt: IsoDateTime | null
 }
 
 export interface Source extends SourceSummary {
@@ -672,6 +691,8 @@ export interface UploadFile {
   deletedAt: IsoDateTime | null
   /** When its current bytes passed a malware scan; null when they were not scanned (the scan is off, #535). */
   scannedAt?: IsoDateTime | null
+  /** An e-mail's attachments (connectors design §10), shown under its row; empty for other files and deleted ones. */
+  attachments?: DocumentAttachment[]
 }
 
 /** The `state` filter of `GET /api/sources/{id}/files` (admin design §5.5.7): processing is received, clean and unscanned, failed is refused and malware. */
@@ -946,12 +967,23 @@ export interface GenerationForecast {
 export interface DocumentDetail {
   id: string
   sourceId: string
+  identityKind: string
   title: string | null
   url: string | null
   displayName: string | null
   mediaType: string | null
+  parseOutcome: string | null
+  fetchedAt: IsoDateTime | null
   liveChunkSetId: string | null
   chunkSets: { id: string; state: string; chunkCount: number }[]
+  runItems: { runId: string; itemId: number; at: IsoDateTime; outcome: string; reason: string | null }[]
+  /** An attachment's e-mail (connectors design §10); null for any other document. */
+  parentDocumentId: string | null
+  parentTitle: string | null
+  attachmentOrdinal: number | null
+  depth: number
+  /** An e-mail's attachments in their order; empty for any other document. */
+  attachments: DocumentAttachment[]
 }
 
 /** `GET /api/documents/{id}/chunks`: the live chunk set's chunks (at most 1000; `truncated` when there are more). */

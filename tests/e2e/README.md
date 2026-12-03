@@ -34,6 +34,7 @@ npx playwright install chromium
 npx playwright test --project=pilot --project=accessibility
 npx playwright test --project=openwebui --no-deps   # after the pilot project on the same stack
 npx playwright test --project=upload                # on the same stack, needs nothing before it
+npx playwright test --project=email --no-deps       # after the accessibility project on the same stack (B-104)
 pwsh scripts/Start-E2E.ps1 -Setup   # the setup wizard's stack: Setup:Try on a fresh volume of its own
 npx playwright test --project=setup
 pwsh scripts/Start-E2E.ps1 -Stop    # stops either stack and removes both test volumes

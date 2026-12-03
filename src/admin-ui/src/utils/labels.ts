@@ -692,6 +692,8 @@ export const COLLECTION = {
   notLive: 'Not searchable',
   notUsed: 'No assistant uses the knowledge base yet.',
   onlyPii: 'Only documents with personal data',
+  /** A row's name opens the document's page (B-104). */
+  openDocument: (name: string) => `Show the document ${name}`,
   openSource: 'Open the source',
   owner: 'Owner',
   pii: 'Personal data',
@@ -734,6 +736,31 @@ export const COLLECTION = {
   },
   /** Content when an upload is the only source: the source folded to one line above the file list (§5.5.2). */
   uploadOnly: (name: string, documents: number, shown: string) => `${name} · Files · ${shown} ${documents === 1 ? 'document' : 'documents'}`,
+} as const
+
+/**
+ * A document's page, a panel over the knowledge base's Documents tab (B-104; connectors design §10): its facts, the e-mail an
+ * attachment belongs to, and an e-mail's attachments. An attachment follows its e-mail, so neither offers remove, replace or keep.
+ */
+export const DOCUMENT = {
+  address: 'Address',
+  /** Followed by the e-mail's subject as a link: "Attachment of Kallelse till sammanträde". */
+  attachmentOf: 'Attachment of',
+  attachments: 'Attachments',
+  attachmentsLead: 'Each attachment is a document of its own, searched and cited on its own. It is removed, replaced or kept with the e-mail.',
+  fallbackTitle: 'Document',
+  fetched: 'Fetched',
+  fileName: 'File name',
+  followsEmail: 'This attachment follows its e-mail: remove, replace or keep the e-mail to change it.',
+  loading: 'Loading the document …',
+  noSubject: 'the e-mail',
+  openAttachment: (name: string) => `Show the attachment ${name}`,
+  openEmail: (subject: string) => `Show the e-mail ${subject}`,
+  outcome: 'Outcome',
+  passages: 'Passages',
+  processing: 'Processing',
+  state: 'State',
+  type: 'Type',
 } as const
 
 /** The Sharing tab (admin design §5.5.2, §3.2, V35). */
@@ -1193,6 +1220,9 @@ export const PIPELINE = {
 
 /** Files and Quarantine on the source page (admin design §4.5, connectors §9, §11). */
 export const FILES = {
+  attachmentOf: (name: string) => `Attachment of ${name}`,
+  /** An e-mail's attachments under its row (B-104): child documents with no file of their own. */
+  attachmentsOf: (name: string) => `Attachments of ${name}`,
   choose: 'Choose files',
   chooseFolder: 'Choose folder',
   chosen: (n: number) => `${n} ${n === 1 ? 'file chosen' : 'files chosen'}`,
@@ -1221,6 +1251,7 @@ export const FILES = {
     usedBy: 'Used by',
     notUsed: 'No assistant uses the knowledge base yet.',
     delete: 'Remove',
+    attachments: 'Attachments',
   },
   detected: 'Detected',
   dropHere: 'Drag files or folders here',
@@ -2051,6 +2082,13 @@ export const RUN_OUTCOME_LABEL: Record<string, string> = {
   deleted: 'Removed',
   failed: 'Failed',
   skipped: 'Skipped',
+  degraded: 'Partly processed',
+  unsupported: 'Not supported',
+  'too-large': 'Too large',
+  encrypted: 'Encrypted',
+  malware: 'Malware',
+  blocked: 'Blocked',
+  superseded: 'Replaced by a newer version',
 }
 
 export const ASSISTANTS = {

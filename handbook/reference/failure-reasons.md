@@ -17,6 +17,34 @@ The worker's codes for a failed or refused run, command or preview, and the text
 
 A failure reason is the worker's code for why a run, a command or a preview failed or was refused, such as `upload.macro_enabled`. The admin UI shows the text of the code. A code that starts with `gateway.` or `parser.` and is not listed here gets the text of its prefix with the code after it, and any other unknown code a general text that names the code for support.
 
+## attachment.depth
+
+The failure reason `attachment.depth` is shown as “The attachment is nested too deep (an e-mail in an e-mail in an e-mail) and is not used.”
+
+## attachment.hash_mismatch
+
+The failure reason `attachment.hash_mismatch` is shown as “The attachment does not match what the e-mail held. Upload the e-mail again.”
+
+## attachment.limit
+
+The failure reason `attachment.limit` is shown as “The e-mail holds more attached e-mails than can be read, so this one is not used.”
+
+## attachment.missing
+
+The failure reason `attachment.missing` is shown as “The attachment’s content is missing. Upload the e-mail again.”
+
+## attachment.reference
+
+The failure reason `attachment.reference` is shown as “The attachment is only a link to a file elsewhere, so there is nothing to use.”
+
+## attachment.removed
+
+The failure reason `attachment.removed` is shown as “The attachment is no longer in the e-mail.”
+
+## attachment.too_large
+
+The failure reason `attachment.too_large` is shown as “The attachment is too large.”
+
 ## change.noise
 
 The failure reason `change.noise` is shown as “The page changed only in ways that do not affect its text, so nothing was processed again.”

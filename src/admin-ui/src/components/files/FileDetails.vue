@@ -2,13 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { DocumentChunk, UploadFile } from '@/api/types'
+import AttachmentList from '@/components/documents/AttachmentList.vue'
 import DetailRow from '@/components/ui/DetailRow.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { formatDateTime } from '@/utils/format'
-import { FILES } from '@/utils/labels'
+import { DOCUMENT, FILES } from '@/utils/labels'
 import { jobMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
 import { extensionOf } from '@/utils/uploads'
@@ -17,8 +18,9 @@ import { baseName, folderOf, notScanned, sizeText, stateTone } from './files'
 // A file's details (admin design §5.5.7): name and folder, size, type, uploaded by and when, replaced when, state and
 // reason; for an indexed file its document's passages (the count from `/api/documents/{id}`, the first few from
 // `/chunks`, which needs Edit), loaded when the panel opens; the assistants that use the knowledge base when the page
-// has them (`usedBy`, the collection page's list). Replace and Remove for an editor.
-const props = defineProps<{ open: boolean; file: UploadFile | null; canEdit: boolean; usedBy?: string }>()
+// has them (`usedBy`, the collection page's list). Replace and Remove for an editor. An e-mail lists its attachments (B-104;
+// connectors design §10): name, outcome and a link to each one's document page; they go with the e-mail.
+const props = defineProps<{ open: boolean; file: UploadFile | null; canEdit: boolean; usedBy?: string; collectionId: string }>()
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'replace', file: UploadFile): void
@@ -114,6 +116,12 @@ watch(
             </li>
           </ol>
         </template>
+      </section>
+
+      <section v-if="file.attachments?.length && !file.deletedAt" class="mt-5" data-test="detail-attachments">
+        <h3 class="mb-1 font-medium">{{ FILES.details.attachments }}</h3>
+        <p class="mb-3 text-small text-fg-2">{{ DOCUMENT.attachmentsLead }}</p>
+        <AttachmentList :attachments="file.attachments" :collection-id="collectionId" :label="FILES.attachmentsOf(file.fileName)" />
       </section>
     </template>
     <template v-if="file && editable" #footer>

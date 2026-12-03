@@ -42,6 +42,11 @@
       "message": "Add a description and a contact before publishing."
     },
     {
+      "code": "attachment_follows_parent",
+      "status": 409,
+      "message": "{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail."
+    },
+    {
       "code": "audience_above_ceiling",
       "status": 409,
       "message": "A client cannot reach an assistant or a collection at level {level}."

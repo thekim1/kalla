@@ -17,7 +17,10 @@ export default defineConfig({
     // Open WebUI against kalla-api (to-verify 47, 50, 134, 165): chats with an assistant the pilot journey publishes.
     { name: 'openwebui', testMatch: /openwebui\.spec\.ts/, dependencies: ['pilot'] },
     // Uploads into a knowledge base of files it creates itself (admin design §5.5.7, replace by name: B-83).
-    { name: 'upload', testMatch: /upload\.spec\.ts/ },
+    { name: 'upload', testMatch: /upload\.spec\.ts/, testIgnore: /email-upload\.spec\.ts/ },
+    // An uploaded e-mail and its attachments (B-104). After the accessibility project: its PDF attachment is a parser
+    // document on the platform's shared files pipeline, which the publish-plan check (B-102) expects to hold Markdown only.
+    { name: 'email', testMatch: /email-upload\.spec\.ts/, dependencies: ['accessibility'] },
     {
       name: 'setup',
       testMatch: /setup\.spec\.ts/,

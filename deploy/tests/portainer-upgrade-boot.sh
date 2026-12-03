@@ -75,6 +75,8 @@ while IFS= read -r var; do unset "$var"; done < <(compgen -e | grep -E '_IMAGE$|
 
 work="$(mktemp -d)"
 api_port=$((8543 + offset)); admin_port=$((9543 + offset))
+# The mcp network (from 0.13.0) on a subnet outside Docker's default pools: the default 172.30.17.0/24 lies inside
+# them, so on a runner whose earlier networks took 172.30.0.0/16 the new release's stack does not start.
 cat > "$work/test.env" <<EOF
 FORS_GATEWAY_PORT=$((8443 + offset))
 FORS_ADMIN_PORT=$((9443 + offset))
@@ -88,6 +90,7 @@ FORS_DATA_BIND=127.0.0.1
 KALLA_API_BIND=127.0.0.1
 KALLA_ADMIN_BIND=127.0.0.1
 KALLA_OPENWEBUI_BIND=127.0.0.1
+KALLA_MCP_SUBNET=10.216.18.0/24
 EOF
 # The variables the stack runs with: the earlier release's until the upgrade renames them (--rename-0.9). Before 0.9.0
 # the test's own are UME_* and UME_RAG_*, and Källa's services and volumes are rag-*.

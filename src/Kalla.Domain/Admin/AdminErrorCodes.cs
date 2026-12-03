@@ -43,6 +43,13 @@ public static class AdminErrorCodes
     /// <summary>V34: description and contact are required to publish.</summary>
     public static AdminErrorCode AssistantContactMissing { get; } = new("assistant_contact_missing", 409, "Add a description and a contact before publishing.");
 
+    /// <summary>
+    /// A delete, replace or restore that names an e-mail's attachment (connectors design §10): a child document follows its
+    /// e-mail and has no upload slot of its own, so it is deleted, replaced or kept only with the e-mail.
+    /// </summary>
+    public static AdminErrorCode AttachmentFollowsParent { get; } = new("attachment_follows_parent", 409,
+        "{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail.");
+
     /// <summary>V7: an audience client's ceiling is below the assistant's level <c>{level}</c>; <c>affected</c> lists the clients.</summary>
     public static AdminErrorCode AudienceAboveCeiling { get; } = new("audience_above_ceiling", 409, "A client cannot reach an assistant or a collection at level {level}.");
 
@@ -532,6 +539,7 @@ public static class AdminErrorCodes
         AssistantBelowCollection,
         AssistantBelowSkill,
         AssistantContactMissing,
+        AttachmentFollowsParent,
         AudienceAboveCeiling,
         ClientManagedByDeployment,
         ClientStoresHistory,

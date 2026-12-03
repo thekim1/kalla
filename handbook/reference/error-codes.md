@@ -55,6 +55,10 @@ The error code `assistant_contact_missing` comes with HTTP status 409. The admin
 
 The cross-rules that answer with `assistant_contact_missing`: [V34](v-rules.md#v34-publish-and-restore-resolve).
 
+## attachment_follows_parent
+
+The error code `attachment_follows_parent` comes with HTTP status 409. The admin UI shows “{name} is an attachment of an e-mail. It is removed, replaced or kept with its e-mail.” The admin API's own text is “{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail.”
+
 ## audience_above_ceiling
 
 The error code `audience_above_ceiling` comes with HTTP status 409. The admin UI shows “An app cannot reach an assistant or a knowledge base with the information class {level}.” The admin API's own text is “A client cannot reach an assistant or a collection at level {level}.”

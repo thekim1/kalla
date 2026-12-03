@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
-import type { DocumentDetail, Source, UploadFile, UploadSummary } from '@/api/types'
+import type { DocumentAttachment, DocumentDetail, Source, UploadFile, UploadSummary } from '@/api/types'
 import { useUiStore } from '@/stores/ui'
 import { FILES } from '@/utils/labels'
 import FilesPanel from './FilesPanel.vue'
 import { openMenu, signedInAs } from '@/test/helpers'
 
-const source = { id: 's1', type: 'upload', name: 'Blanketter', settings: { maxFileSizeMb: 20 } } as unknown as Source
+const source = { id: 's1', collectionId: 'c1', type: 'upload', name: 'Blanketter', settings: { maxFileSizeMb: 20 } } as unknown as Source
 const slot = (id: string, fileName: string, state: string, reason: string | null = null): UploadFile => ({
   id, fileName, bytes: 2_500_000, state, reason, documentId: null, uploadedBy: 'anna', uploadedAt: '2026-11-01T10:00:00Z', replacedAt: null, deletedAt: null,
 })
@@ -16,6 +16,10 @@ const summary = (overrides: Partial<UploadSummary> = {}): UploadSummary => ({
   total: 0, processing: 0, indexed: 0, failed: 0, bytes: 0, lastUploadAt: null, notScanned: 0, ...overrides,
 })
 const page = (items: UploadFile[], next: string | null = null) => ({ items, next })
+const detail = (overrides: Partial<DocumentDetail>): DocumentDetail => ({
+  id: 'd1', sourceId: 's1', identityKind: 'upload', title: null, url: null, displayName: null, mediaType: null, parseOutcome: 'ok', fetchedAt: null,
+  liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null, depth: 0, attachments: [], ...overrides,
+})
 
 function pick(wrapper: ReturnType<typeof mount>, test: string, files: File[]): Promise<void> {
   const input = wrapper.get(`[data-test=${test}]`).element as HTMLInputElement
@@ -526,10 +530,10 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
     const indexed: UploadFile = { ...slot('u1', 'HR/Policys/semester.pdf', 'indexed'), documentId: 'd1', replacedAt: '2026-11-03T08:00:00Z' }
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 1, failed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([indexed, slot('u2', 'gammal.doc', 'malware', 'upload.archive')]))
-    const document_: DocumentDetail = {
-      id: 'd1', sourceId: 's1', title: 'Semester', url: null, displayName: 'HR/Policys/semester.pdf', mediaType: 'application/pdf', liveChunkSetId: 'cs2',
+    const document_ = detail({
+      id: 'd1', title: 'Semester', displayName: 'HR/Policys/semester.pdf', mediaType: 'application/pdf', liveChunkSetId: 'cs2',
       chunkSets: [{ id: 'cs1', state: 'superseded', chunkCount: 3 }, { id: 'cs2', state: 'live', chunkCount: 12 }],
-    }
+    })
     const get = vi.spyOn(api.documents, 'get').mockResolvedValue(document_)
     const chunk = (n: number) => ({ id: `c${n}`, ordinal: n, headingPath: n === 1 ? 'Semester > Ansökan' : null, text: `Text ${n}`, tokenCount: 10, page: 1, pageEnd: 1, contentKind: 'text' })
     const chunks = vi.spyOn(api.documents, 'chunks').mockResolvedValue({ documentId: 'd1', chunkSetId: 'cs2', chunks: [1, 2, 3, 4, 5].map(chunk), truncated: false })
@@ -580,9 +584,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([{ ...slot('u1', 'a.pdf', 'indexed'), documentId: 'd1' }]))
-    vi.spyOn(api.documents, 'get').mockResolvedValue({
-      id: 'd1', sourceId: 's1', title: null, url: null, displayName: 'a.pdf', mediaType: null, liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 1 }],
-    })
+    vi.spyOn(api.documents, 'get').mockResolvedValue(detail({ id: 'd1', displayName: 'a.pdf', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 1 }] }))
     const chunks = vi.spyOn(api.documents, 'chunks')
     const wrapper = mount(FilesPanel, { props: { source, canEdit: false } })
     await flushPromises()
@@ -735,6 +737,54 @@ describe('Files: a known name replaces by default (admin design §5.5.7 point 6,
     expect(files).not.toHaveBeenCalledWith('s1', expect.objectContaining({ limit: 200 }))
     expect(wrapper.find('[data-test=known-files]').exists()).toBe(false)
     expect(sent).toHaveBeenLastCalledWith('b1', 1, expect.any(File), 'taxa.pdf', 'u1')
+    wrapper.unmount()
+  })
+
+  it('lists an e-mail\'s attachments under its row, each naming the e-mail and linking its own page, with no selection or actions (B-104)', async () => {
+    vi.useFakeTimers()
+    signedInAs('rag-editor')
+    const att = (id: string, displayName: string, outcome: string | null, reason: string | null = null): DocumentAttachment => ({
+      id, ordinal: Number(id.slice(1)), displayName, mediaType: null, live: outcome === 'added', outcome, reason, outcomeAt: null,
+    })
+    const mail: UploadFile = {
+      ...slot('u1', 'Nämnd/Kallelse.eml', 'indexed'), documentId: 'd1',
+      attachments: [att('a1', 'Protokoll 2026-10-15.pdf', 'added'), att('a2', 'arkiv.zip', 'unsupported', 'upload.archive'), att('a3', 'underlag.docx', null)],
+    }
+    vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 2 }))
+    const files = vi.spyOn(api.sources, 'files').mockResolvedValue(page([mail, { ...slot('u2', 'taxa.pdf', 'indexed'), attachments: [] }]))
+    vi.spyOn(api.documents, 'get').mockResolvedValue(detail({ id: 'd1', displayName: 'Nämnd/Kallelse.eml' }))
+    vi.spyOn(api.documents, 'chunks').mockResolvedValue({ documentId: 'd1', chunkSetId: null, chunks: [], truncated: false })
+    const wrapper = mount(FilesPanel, { props: { source, canEdit: true }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: document.body })
+    await flushPromises()
+
+    const list = wrapper.get('[data-test=attachments-u1]')
+    expect(list.attributes('aria-label')).toBe('Attachments of Nämnd/Kallelse.eml')
+    expect(wrapper.find('[data-test=attachments-u2]').exists()).toBe(false)
+    const rows = list.findAll('li')
+    expect(rows.map((r) => r.getComponent(RouterLinkStub).text())).toEqual(['Protokoll 2026-10-15.pdf', 'arkiv.zip', 'underlag.docx'])
+    expect(rows[0]!.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'collection', params: { id: 'c1' }, query: { tab: 'documents', document: 'a1' } })
+    expect(rows[0]!.text()).toContain('Attachment of Kallelse.eml')
+    expect(rows.map((r) => r.find('.badge').text())).toEqual(['New', 'Not supported', 'Processing'])
+    expect(rows[1]!.text()).toContain('Archives (such as zip files) are not accepted.')
+    // An attachment has no file of its own: no checkbox, no ⋯ menu with Replace or Remove.
+    for (const row of rows) {
+      expect(row.find('input[type=checkbox]').exists()).toBe(false)
+      expect(row.find('[data-test^=row-menu]').exists()).toBe(false)
+    }
+    expect(wrapper.findAll('[data-test^=row-menu-]').map((m) => m.attributes('data-test')).sort()).toEqual(['row-menu-u1', 'row-menu-u2'])
+
+    // An attachment still on its way keeps the list refreshing, though no file is processing.
+    expect(files).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(files).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+
+    // "Attachment of" opens the e-mail's details, which list the attachments with their links.
+    await rows[0]!.get('[data-test=attachment-parent-a1]').trigger('click')
+    await flushPromises()
+    const details = document.body.querySelector('[data-test=detail-attachments]')!
+    expect(details.querySelector('[aria-label="Attachments of Nämnd/Kallelse.eml"]')).not.toBeNull()
+    expect([...details.querySelectorAll('[data-test=attachment-outcome]')].map((b) => b.textContent!.trim())).toEqual(['New', 'Not supported', 'Processing'])
     wrapper.unmount()
   })
 })

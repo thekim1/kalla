@@ -22,6 +22,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   assistant_below_collection: 'The assistant’s information class is lower than the knowledge base {collection} ({level}). Raise the assistant’s class or remove the knowledge base.',
   assistant_below_skill: 'The assistant’s level is below a linked skill ({level}). Raise the assistant’s level or remove the skill.',
   assistant_contact_missing: 'Add a description and a contact before you publish.',
+  attachment_follows_parent: '{name} is an attachment of an e-mail. It is removed, replaced or kept with its e-mail.',
   audience_above_ceiling: 'An app cannot reach an assistant or a knowledge base with the information class {level}.',
   client_managed_by_deployment: 'The deployment manages this app’s key. To replace it, deploy a new one.',
   client_stores_history: 'An assistant with the class Sensitive cannot be offered in an app that saves chat history.',
@@ -166,6 +167,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
  * #117, issue #116). Shown on runs, commands and previews; an unknown code falls back to `jobMessage`'s generic text.
  */
 export const JOB_MESSAGES: Record<string, string> = {
+  'attachment.depth': 'The attachment is nested too deep (an e-mail in an e-mail in an e-mail) and is not used.',
+  'attachment.hash_mismatch': 'The attachment does not match what the e-mail held. Upload the e-mail again.',
+  'attachment.limit': 'The e-mail holds more attached e-mails than can be read, so this one is not used.',
+  'attachment.missing': 'The attachment’s content is missing. Upload the e-mail again.',
+  'attachment.reference': 'The attachment is only a link to a file elsewhere, so there is nothing to use.',
+  'attachment.removed': 'The attachment is no longer in the e-mail.',
+  'attachment.too_large': 'The attachment is too large.',
   'change.noise': 'The page changed only in ways that do not affect its text, so nothing was processed again.',
   'clamav.limit': 'The file is too large for the malware scan and is not used.',
   'clamav.timeout': 'The malware scan took too long. It is tried again later.',

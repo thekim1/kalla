@@ -89,7 +89,8 @@ public static class SourceEndpoints
                 var source = await Scoped(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 var settings = SourceRules.Settings(source.Type, request.Settings);
                 var effects = SourceRules.Effects(source, settings);
-                var documents = await admin.Db.Documents.AsNoTracking().CountAsync(d => d.SourceId == id && d.DeletedAt == null, ct);
+                // The deletion guard's count (connectors design §10, §13.2): an e-mail's attachments follow it, so they are left out.
+                var documents = await admin.Db.Documents.AsNoTracking().CountAsync(d => d.SourceId == id && d.DeletedAt == null && d.ParentDocumentId == null, ct);
                 var usedBy = await CollectionEndpoints.UsedByAsync(admin, source.CollectionId, ct);
                 string[] refetch = SourceRules.Refetches(source, settings) ? [SourceRules.Refetch] : [];
                 return new SourceImpact([.. effects.Select(e => JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())).Concat(refetch).Order(StringComparer.Ordinal)],
