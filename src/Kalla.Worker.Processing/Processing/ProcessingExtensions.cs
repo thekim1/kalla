@@ -33,6 +33,7 @@ public static class ProcessingExtensions
         services.TryAddSingleton<IParsePlanner, ParsePlanner>();
         services.TryAddSingleton(sp => new DetectStage(sp.GetService<IDocumentInspector>()));
         services.TryAddSingleton<HtmlExtractor>();
+        services.TryAddSingleton<SiteProfileLearner>();
         services.TryAddSingleton<Chunker>();
         services.TryAddSingleton<PiiPatterns>();
         services.TryAddSingleton(sp => new PersonalDataStage(sp.GetRequiredService<PiiPatterns>(), sp.GetService<INerClient>(),

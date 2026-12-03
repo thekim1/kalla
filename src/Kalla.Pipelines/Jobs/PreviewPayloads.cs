@@ -7,16 +7,17 @@ using Kalla.Pipelines.Schemas;
 namespace Kalla.Pipelines.Jobs;
 
 /// <summary>
-/// The P1 <c>preview</c> kinds (engine design §9.1, §11, §12; admin design §4.7; P1b README §7 O9: the preview kind is
-/// <c>stage-preview</c>, not admin §4.7's <c>node-preview</c>). The <c>site-profile</c> kind is P2.
+/// The <c>preview</c> kinds (engine design §9.1, §11, §12; admin design §4.7; P1b README §7 O9: the preview kind is
+/// <c>stage-preview</c>, not admin §4.7's <c>node-preview</c>), and from P2 <c>site-profile</c> (connectors design §5.6).
 /// </summary>
 public static class PreviewKinds
 {
     public const string StagePreview = "stage-preview";
     public const string Preflight = "preflight";
     public const string PublishPlan = "publish-plan";
+    public const string SiteProfile = "site-profile";
 
-    public static IReadOnlyList<string> All { get; } = [StagePreview, Preflight, PublishPlan];
+    public static IReadOnlyList<string> All { get; } = [StagePreview, Preflight, PublishPlan, SiteProfile];
 }
 
 /// <summary>
@@ -123,4 +124,35 @@ public sealed record PublishPlanPayload : JobPayload
 
     [Description("The draft to publish, or the superseded version a rollback re-publishes.")]
     public required Guid PipelineVersionId { get; init; }
+}
+
+/// <summary>
+/// <c>site-profile</c> (connectors design §5.6 <i>Learning</i>; admin design §4.7): learns the site profile of the host of
+/// <see cref="Url"/> at the job's level (<c>Classification</c>) when the host has none. 30–50 pages from the host's sitemaps,
+/// spread over its path sections, are fetched through the host budget and the profile is derived from them
+/// deterministically; a new host's profile is applied at once. A host that has a profile is left as it is. Dedup
+/// <see cref="JobDedupKeys.SiteProfileLearn"/>.
+/// </summary>
+[Description("Payload of a preview job of kind site-profile (connectors design §5.6): learns the site profile of the URL's host at the job's level from 30-50 sitemap pages and applies it when the host has none. Dedup site-profile-learn:{level}:{host}.")]
+public sealed record SiteProfileLearnPayload : JobPayload
+{
+    [JsonRequired]
+    [SchemaKeyword("const", "\"site-profile\"")]
+    public string Kind { get; init; } = PreviewKinds.SiteProfile;
+
+    [Description("A page of the host (a crawl source's start URL): its origin's robots.txt Sitemap: lines, /sitemap.xml and /sitemap_index.xml are read, and it is sampled itself.")]
+    [MaxLength(2048)]
+    [RegularExpression("^https?://")]
+    public required string Url { get; init; }
+
+    [Description("Further sitemaps of the host (a crawl source's sitemaps setting).")]
+    [MaxLength(20)]
+    [SchemaItems(MaxLength = 2048, Pattern = "^https?://")]
+    public IReadOnlyList<string> Sitemaps { get; init; } = [];
+
+    [Description("The crawl source whose first sync or preview set the learning off, if any.")]
+    public Guid? SourceId { get; init; }
+
+    [Description("The run whose first sync set the learning off: SiteProfileVersions.LearnedFromRunId.")]
+    public Guid? RunId { get; init; }
 }

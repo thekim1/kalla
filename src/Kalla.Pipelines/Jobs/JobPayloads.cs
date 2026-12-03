@@ -211,6 +211,12 @@ public static class JobDedupKeys
     /// <summary>An <c>edit-site-profile</c> for a host that has no profile yet has no id to key on.</summary>
     public static string SiteProfileHost(string level, string host) => $"site-profile:{level}:{host}";
 
+    /// <summary>
+    /// A <c>preview</c> <c>site-profile</c> learning of one host at one level (connectors design §5.6), kept apart from
+    /// <see cref="SiteProfileHost"/>, so a queued learning never stands in for an admin's first <c>edit-site-profile</c>.
+    /// </summary>
+    public static string SiteProfileLearn(string level, string host) => $"site-profile-learn:{level}:{host}";
+
     /// <summary>A <c>stage-preview</c> with <c>piiSpans</c> for one document's PII highlights; other previews have no key.</summary>
     public static string PiiPreview(Guid documentId) => $"pii-preview:{documentId}";
 
