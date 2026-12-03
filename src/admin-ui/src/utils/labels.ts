@@ -760,6 +760,27 @@ export const SHARING = {
   manageOnly: 'Only a department administrator can change the sharing.',
 } as const
 
+/** The Sharing tab's Access over MCP (knowledge design §4.2): the clients and groups that may search the knowledge base. */
+export const MCP_ACCESS = {
+  title: 'Access over MCP',
+  lead: 'Which MCP clients may search this knowledge base?',
+  ceiling: "A signed-in user still needs the knowledge base's information class to be within the client's highest information class.",
+  empty: 'No MCP client can search this knowledge base.',
+  kinds: { client: 'Client', group: 'Group', department: 'Department' } as Record<string, string>,
+  remove: 'Remove',
+  removeLabel: (name: string) => `Remove ${name}`,
+  client: 'Add client',
+  clientPlaceholder: 'Choose an MCP client',
+  clientOption: (name: string, ceiling: string) => `${name} (up to ${ceiling})`,
+  noClients: 'No MCP client is registered.',
+  group: 'Add group',
+  groupHint: "The value of the groups claim in the user's token.",
+  add: 'Add',
+  groupTooLong: 'At most 256 characters.',
+  tooMany: 'At most 50 clients and groups.',
+  saved: 'The access over MCP has been saved.',
+} as const
+
 /** The Topics tab (admin design §5.5.2): tags set by the sources' path rules. */
 export const TOPICS = {
   lead: 'A topic is a part of the knowledge base: the documents under an address or a folder, with a title, or of a file type. Assistants can limit a link to some topics.',
