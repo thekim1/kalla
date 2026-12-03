@@ -1,0 +1,11 @@
+# The hosted MCP server kalla-mcp-kommun (tools design §8.1, §8.3, §8.5; the mock fee calculator), HTTPS on 8443 with its
+# internal certificate (name kalla-mcp-kommun; create-secrets.sh --mcp-kommun), reached only by the in-process tool hub
+# of kalla-api and kalla-admin. It accepts only the tool identity kalla-tools' tokens for its own audience with the role
+# Tools.Invoke, checked against the sign-in provider's keys. In the overlay (../../example): Mcp__Authority in
+# kalla-mcp-kommun-config, and the cluster's Service CIDR as Tools__HostedNetworks__0 in kalla-api-config and
+# kalla-admin-config (the hub calls a server only at an address inside it). See docs/kubernetes.md, Tools.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - mcp-kommun.yaml
+  - networkpolicies.yaml

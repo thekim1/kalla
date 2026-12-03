@@ -38,6 +38,15 @@
 #                      cluster). Needed on the first run with --datastores
 #   --renderer         also the renderer's WebSocket path (components/renderer) and the worker's Render__Endpoint;
 #                      without it the endpoint is left out, so the worker refuses rendering instead of waiting
+#   --mcp-kommun       also the certificate of the hosted MCP server kalla-mcp-kommun (components/mcp-kommun)
+#   --tools-client-secret-file FILE
+#                      the tool identity kalla-tools' client secret on Keycloak (the realm additions
+#                      rag-additions.tools.json have the same value): Tools__ClientSecret of kalla-api and kalla-admin,
+#                      never the worker's. Kept on a re-run without the option
+#   --tools-certificate-file FILE
+#                      on Entra instead: kalla-tools' certificate as PKCS #12 (kalla-tools-entra.pfx in kalla-api's and
+#                      kalla-admin's certificates). Kept on a re-run without the option; to stop using it, delete it
+#                      from <certs dir>/api and <certs dir>/admin
 #   --certs-dir DIR [deploy/certs], --secrets-dir DIR [deploy/secrets]
 #   --generate-only    write the files and create no Kubernetes secret (needs no kubectl)
 #
@@ -45,13 +54,16 @@
 # credential key Gateway__Key of api, admin and worker, kalla-admin's setup secret Setup__Secret and, when sign-in is
 # declared instead of set in the setup wizard, its client secret Oidc__ClientSecret) and
 # kalla-<service>-certs (TLS certificate, the CAs it trusts, Data Protection certificate) for api, admin, worker and
-# migrations, kalla-parser-certs, and kalla-blob-key (the blob master key). The connection strings point at the
+# migrations, kalla-parser-certs (and kalla-mcp-kommun-certs with --mcp-kommun), and kalla-blob-key (the blob master
+# key). kalla-api's and kalla-admin's secrets also hold the tool-call audit key Security__ToolAuditKey and, with
+# --tools-client-secret-file, the tool identity's Tools__ClientSecret. The connection strings point at the
 # host "postgres" (--postgres-host for your own database) and are written again on every run from
 # <secrets dir>/postgres/<role>_password.
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-certs="$here/../certs"; secrets="$here/../secrets"; ns=""; datastores=0; renderer=0; generate_only=0
+certs="$here/../certs"; secrets="$here/../secrets"; ns=""; datastores=0; renderer=0; mcp_kommun=0; generate_only=0
+tools_secret_file=""; tools_certificate=""
 domain=""; api_host=""; admin_host=""; oidc_secret_file=""; oidc_refuse_guests=""
 backup_target=""; s3_credentials=""; s3_region=""
 postgres_host="postgres"
@@ -78,6 +90,9 @@ while [ $# -gt 0 ]; do
     --backup-s3-credentials-file) s3_credentials="$2"; shift 2;;
     --backup-s3-region) s3_region="$2"; shift 2;;
     --renderer) renderer=1; shift;;
+    --mcp-kommun) mcp_kommun=1; shift;;
+    --tools-client-secret-file) tools_secret_file="$2"; shift 2;;
+    --tools-certificate-file) tools_certificate="$2"; shift 2;;
     --certs-dir) certs="$2"; shift 2;;
     --secrets-dir) secrets="$2"; shift 2;;
     --generate-only) generate_only=1; shift;;
@@ -95,7 +110,7 @@ if [ -n "$domain" ]; then
 fi
 [ -n "$api_host" ] || die "--domain or --api-host is required (the host names go into the services' certificates)"
 case "$oidc_refuse_guests" in ""|true|false) ;; *) die "--oidc-refuse-guests must be true or false";; esac
-for f in "$oidc_secret_file" "$s3_credentials" ${ca_files[@]+"${ca_files[@]}"}; do
+for f in "$oidc_secret_file" "$s3_credentials" "$tools_secret_file" "$tools_certificate" ${ca_files[@]+"${ca_files[@]}"}; do
   [ -z "$f" ] || [ -r "$f" ] || die "cannot read $f"
 done
 if [ -n "$api_cert$api_key$adm_cert$adm_key" ]; then
@@ -118,6 +133,7 @@ if [ -n "$api_cert" ]; then
   cp "$api_cert" "$work/pki/api.crt"; cp "$api_key" "$work/pki/api.key"
   cp "$adm_cert" "$work/pki/admin.crt"; cp "$adm_key" "$work/pki/admin.key"
 fi
+[ -z "$tools_certificate" ] || cp "$tools_certificate" "$work/pki/kalla-tools-entra.pfx"
 
 # --- Values that follow a variable in the bootstrap: an option's file, else what the directories already hold --------
 # (kalla-bootstrap removes such a file when its variable is empty, which is right for a stack and wrong for a re-run here.)
@@ -136,6 +152,8 @@ done
 oidc_secret="$(held "$secrets/admin/Oidc__ClientSecret")"
 [ -z "$oidc_secret_file" ] || oidc_secret="$(held "$oidc_secret_file")"
 [ -n "$oidc_refuse_guests" ] || oidc_refuse_guests="$(held "$secrets/admin/Oidc__RefuseGuests")"
+tools_secret="$(held "$secrets/api/Tools__ClientSecret")"
+[ -z "$tools_secret_file" ] || tools_secret="$(held "$tools_secret_file")"
 s3_key=""; s3_key_secret=""
 if [ -n "$s3_credentials" ]; then
   s3_key="$(sed -n 1p "$s3_credentials" | tr -d '\r')"; s3_key_secret="$(sed -n 2p "$s3_credentials" | tr -d '\r')"
@@ -150,7 +168,8 @@ if ! env KALLA_BOOTSTRAP_CERTS="$certs" KALLA_BOOTSTRAP_SECRETS="$secrets" KALLA
     FORS_DOMAIN="$domain" KALLA_API_HOST="$api_host" KALLA_ADMIN_HOST="$admin_host" COMPOSE_PROFILES="$profiles" \
     KALLA_API_GATEWAY_KEY="${key[api]}" KALLA_ADMIN_GATEWAY_KEY="${key[admin]}" \
     KALLA_WORKER_GATEWAY_KEY="${key[worker]}" KALLA_OIDC_CLIENT_SECRET="$oidc_secret" \
-    KALLA_OIDC_REFUSE_GUESTS="$oidc_refuse_guests" KALLA_BACKUP_TARGET="$backup_target" \
+    KALLA_OIDC_REFUSE_GUESTS="$oidc_refuse_guests" KALLA_TOOLS_CLIENT_SECRET="$tools_secret" \
+    KALLA_BACKUP_TARGET="$backup_target" \
     KALLA_BACKUP_S3_KEY="$s3_key" KALLA_BACKUP_S3_KEY_SECRET="$s3_key_secret" KALLA_BACKUP_S3_REGION="$s3_region" \
     sh "$bootstrap" > "$work/bootstrap.log" 2>&1; then
   cat "$work/bootstrap.log" >&2
@@ -186,6 +205,7 @@ if [ "$generate_only" = 0 ]; then
   fi
   secret kalla-worker-certs "$certs/worker"
   secret kalla-parser-certs "$certs/parser"
+  [ "$mcp_kommun" = 0 ] || secret kalla-mcp-kommun-certs "$certs/mcp-kommun"
   apply kalla-blob-key --from-file="$secrets/keys/rag-blob-internal"
   if [ "$datastores" = 1 ]; then
     secret kalla-postgres-secrets "$secrets/postgres"

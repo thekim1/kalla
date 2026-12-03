@@ -6,7 +6,9 @@
 #   - nothing of Open WebUI is generated without the openwebui profile
 #   - a first run writes what the manifests' secrets hold: the connection strings to the host `postgres` (and to
 #     --postgres-host), certificates for the host names under --domain, the credential key of a service, the declared
-#     client secret, the S3 repository settings, the worker's Render__Endpoint only with --renderer
+#     client secret, the S3 repository settings, the worker's Render__Endpoint only with --renderer; the tool-call audit
+#     key and the tool identity's client secret and certificate for kalla-api and kalla-admin only, and kalla-mcp-kommun's
+#     certificate (A-56)
 #   - --ca-file reaches the trust store of kalla-api, kalla-admin, kalla-worker and kalla-migrate; your own certificates
 #     (--api-cert ...) are used instead of the internal CA's
 #   - a second run with none of the value options keeps every secret and every value: the keys, the client secret, the
@@ -28,7 +30,7 @@ ok() { echo "ok: $*"; }
 sums() { (cd "$1" && find certs secrets -type f | LC_ALL=C sort | xargs sha256sum); }
 
 printf 'api-key\n' > "$t/api.key"; printf 'worker-key\n' > "$t/worker.key"; printf 'client-secret\n' > "$t/oidc.secret"
-printf 'ACCESS\nSECRET\n' > "$t/s3.cred"
+printf 'ACCESS\nSECRET\n' > "$t/s3.cred"; printf 'tools-secret\n' > "$t/tools.secret"; printf 'not-a-real-pfx' > "$t/tools.pfx"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$t/other-ca.key" -out "$t/other-ca.pem" -days 1 -subj /CN=other-ca 2>/dev/null
 for n in api admin; do
   openssl req -x509 -newkey rsa:2048 -nodes -keyout "$t/$n-own.key" -out "$t/$n-own.crt" -days 1 -subj "/CN=own-$n" 2>/dev/null
@@ -39,7 +41,8 @@ c="$t/k/certs"; s="$t/k/secrets"
 echo "== first run"
 run --domain example.se --gateway-credential-key-file api="$t/api.key" --oidc-client-secret-file "$t/oidc.secret" \
   --oidc-refuse-guests false --ca-file "$t/other-ca.pem" --datastores --backup-target s3://s3.example.se/bucket/rag \
-  --backup-s3-credentials-file "$t/s3.cred" --renderer > "$t/first.log" 2>&1 || { cat "$t/first.log"; fail "the first run failed"; }
+  --backup-s3-credentials-file "$t/s3.cred" --renderer --mcp-kommun --tools-client-secret-file "$t/tools.secret" \
+  --tools-certificate-file "$t/tools.pfx" > "$t/first.log" 2>&1 || { cat "$t/first.log"; fail "the first run failed"; }
 for svc in api admin worker migrations; do
   grep -q '^Host=postgres;Database=ragdb;Username=kalla_' "$s/$svc/ConnectionStrings__ragdb" || fail "$svc: the connection string is not to the host postgres"
 done
@@ -62,10 +65,20 @@ for svc in api admin worker migrations; do
   grep -qF "$(sed -n 2p "$t/other-ca.pem")" "$c/$svc/ca.pem" || fail "$svc does not trust the CA of --ca-file"
 done
 ! grep -qF "$(sed -n 2p "$t/other-ca.pem")" "$c/parser/ca.pem" || fail "the parser trusts the CA of --ca-file"
+# The tool hub's secrets (tools design §4.6, §9.1): kalla-api and kalla-admin, never the worker.
+for svc in api admin; do
+  [ "$(cat "$s/$svc/Tools__ClientSecret")" = tools-secret ] || fail "$svc: Tools__ClientSecret"
+  cmp -s "$t/tools.pfx" "$c/$svc/kalla-tools-entra.pfx" || fail "$svc: the tool identity's certificate"
+  [ "$(wc -c < "$s/$svc/Security__ToolAuditKey")" -ge 32 ] || fail "$svc: no Security__ToolAuditKey of 32 characters or more"
+done
+cmp -s "$s/api/Security__ToolAuditKey" "$s/admin/Security__ToolAuditKey" || fail "kalla-api and kalla-admin have different tool audit keys"
+[ -z "$(find "$s/worker" "$c/worker" -name 'Tools__*' -o -name '*ToolAudit*' -o -name 'kalla-tools*')" ] || fail "the worker got a tool hub secret"
+[[ "$(san "$c/mcp-kommun/mcp-kommun.crt")" == *DNS:kalla-mcp-kommun* ]] || fail "kalla-mcp-kommun's certificate is not for kalla-mcp-kommun"
+grep -qF "$(sed -n 2p "$t/other-ca.pem")" "$c/mcp-kommun/ca.pem" || fail "kalla-mcp-kommun does not trust the CA of --ca-file"
 # Without the openwebui profile (Kubernetes has no Open WebUI) nothing of Open WebUI is generated.
 [ ! -e "$s/.openwebui-jwt-secret" ] && [ ! -e "$s/.openwebui-rag-api-key" ] && [ ! -e "$s/api/OpenWebUi__JwtSecret" ] \
   && [ -z "$(ls -A "$s/openwebui")" ] || fail "an Open WebUI secret was generated without the openwebui profile"
-ok "the first run wrote the connection strings, the certificates, the key, the declared sign-in, the repository and the trust"
+ok "the first run wrote the connection strings, the certificates, the key, the declared sign-in, the repository, the trust and the tool hub's secrets"
 sums "$t/k" > "$t/sums1"
 
 echo "== second run, no value options"
@@ -84,8 +97,8 @@ grep -q '^Host=db.example.se;' "$s/api/ConnectionStrings__ragdb" || fail "--post
 cmp -s "$c/api/api.crt" "$t/api-own.crt" || fail "your own certificate for kalla-api is not used"
 cmp -s "$c/admin/admin.key" "$t/admin-own.key" || fail "your own key for kalla-admin is not used"
 [ ! -e "$s/worker/Render__Endpoint" ] || fail "Render__Endpoint without --renderer"
-grep -Ev '^[0-9a-f]+  (certs/(api|admin|postgres)/|secrets/[a-z]+/ConnectionStrings__ragdb|secrets/worker/(Gateway__Key|Render__Endpoint)|certs/(worker|migrations)/ca\.pem|secrets/openwebui/ca\.pem)' "$t/sums1" > "$t/kept1"
-sums "$t/k" | grep -Ev '^[0-9a-f]+  (certs/(api|admin|postgres)/|secrets/[a-z]+/ConnectionStrings__ragdb|secrets/worker/(Gateway__Key|Render__Endpoint)|certs/(worker|migrations)/ca\.pem|secrets/openwebui/ca\.pem)' > "$t/kept3"
+grep -Ev '^[0-9a-f]+  (certs/(api|admin|postgres)/|secrets/[a-z]+/ConnectionStrings__ragdb|secrets/worker/(Gateway__Key|Render__Endpoint)|certs/(worker|migrations|mcp-kommun)/ca\.pem|secrets/openwebui/ca\.pem)' "$t/sums1" > "$t/kept1"
+sums "$t/k" | grep -Ev '^[0-9a-f]+  (certs/(api|admin|postgres)/|secrets/[a-z]+/ConnectionStrings__ragdb|secrets/worker/(Gateway__Key|Render__Endpoint)|certs/(worker|migrations|mcp-kommun)/ca\.pem|secrets/openwebui/ca\.pem)' > "$t/kept3"
 diff "$t/kept1" "$t/kept3" > "$t/diff" || { cut -c1-2,67- "$t/diff"; fail "the third run changed a file its options do not name"; }
 ok "a database host, a new key and your own certificates take effect; nothing else changed"
 

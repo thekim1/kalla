@@ -44,7 +44,9 @@ services:
       kalla.restart-unhealthy: "true"
 
 # The subnets deploy/host/docker-user-firewall.sh knows (CI compares them). backup is compose.backup.yaml's; llm and
-# kalla-edge hold the default routes of kalla-api and kalla-admin (llm) and of Open WebUI (kalla-edge), kalla-crawl the worker's.
+# kalla-edge hold the default routes of kalla-api and kalla-admin (llm) and of Open WebUI (kalla-edge), kalla-crawl the worker's,
+# mcp-kommun-egress kalla-mcp-kommun's (profile mcp; the hosted servers' egress networks take 172.30.8.0/21, tools design
+# §8.3). The mcp network's subnet is compose.rag.yaml's own (KALLA_MCP_SUBNET), since the tool hub checks it everywhere.
 networks:
   kalla-edge: {ipam: {config: [{subnet: 172.30.1.0/24}]}}
   kalla-data: {ipam: {config: [{subnet: 172.30.2.0/24}]}}
@@ -55,3 +57,4 @@ networks:
   kalla-mirror: {ipam: {config: [{subnet: 172.30.7.0/24}]}}
   backup: {ipam: {config: [{subnet: 172.30.16.0/24}]}}
   kalla-render: {ipam: {config: [{subnet: 172.30.18.0/24}]}}
+  mcp-kommun-egress: {ipam: {config: [{subnet: 172.30.8.0/24}]}}
