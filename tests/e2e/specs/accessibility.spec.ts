@@ -537,17 +537,24 @@ test('the publish plan passes axe as a table and as one sentence, in the three t
   const demo = ((await getJson(page, '/api/collections')).items ?? []).find((c: { name: string }) => c.name === 'Umeå kommun – exempel')
   test.skip(!demo, 'needs the demo seed (scripts/Start-E2E.ps1)')
   const source = await getJson(page, `/api/sources/${(await getJson(page, `/api/collections/${demo.id}/sources`))[0].id}`)
+  // The published values: the published version's parameters, the template's defaults for those it leaves out.
   const pipeline = await getJson(page, `/api/pipelines/${source.pipelineId}`)
-  const published = pipeline.versions.find((v: { id: string }) => v.id === pipeline.publishedVersionId).definition.params
+  const definition = pipeline.versions.find((v: { id: string }) => v.id === pipeline.publishedVersionId).definition
+  const schema = (await getJson(page, `/api/templates/${definition.template}/versions/${definition.templateVersion}`)).paramsSchema.properties
+  const value = (name: string) => String(definition.params[name] ?? schema[name].default)
+  const published = { chunkTokens: value('chunkTokens'), ocr: value('ocr') }
 
   /** Plans a publication through the source page's drawer with these values and waits for the plan on its page. */
-  const plan = async (chunkTokens: number, ocr: string) => {
+  const plan = async (values: (p: { chunkTokens: string; ocr: string }) => { chunkTokens: string; ocr: string }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await ready(page, `/sources/${source.id}`)
     await page.getByRole('main').getByRole('button', { name: 'Edit processing' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit processing' })
-    await drawer.getByRole('textbox', { name: 'Passage length (tokens)' }).fill(String(chunkTokens))
-    await drawer.getByRole('combobox', { name: 'Text recognition in scanned documents' }).selectOption(ocr)
+    const chunk = drawer.getByRole('textbox', { name: 'Passage length (tokens)' })
+    const ocr = drawer.getByRole('combobox', { name: 'Text recognition in scanned documents' })
+    const next = values(published)
+    await chunk.fill(next.chunkTokens)
+    await ocr.selectOption(next.ocr)
     await drawer.getByRole('button', { name: 'Publish…' }).click()
     await expect(page).toHaveURL(/\/publications\//)
     await expect(page.getByText('Working out what needs processing again')).toHaveCount(0, { timeout: 120_000 })
@@ -566,11 +573,10 @@ test('the publish plan passes axe as a table and as one sentence, in the three t
       }
     }
   }
-  const otherOcr = published.ocr === 'force' ? 'off' : 'force'
-
   // A changed passage length and OCR mode: the Markdown documents start again from Passages (OCR applies to the
   // parser's documents only), so the table has one row, no Pages to read and no LLM tokens, and a total line.
-  const tablePath = await plan(published.chunkTokens === 500 ? 600 : 500, otherOcr)
+  const otherOcr = (ocr: string) => (ocr === 'force' ? 'off' : 'force')
+  const tablePath = await plan((p) => ({ chunkTokens: p.chunkTokens === '500' ? '600' : '500', ocr: otherOcr(p.ocr) }))
   const table = page.getByRole('table', { name: 'Documents processed again, by the step they start from' })
   await expect(table).toBeVisible()
   await expect(table.getByRole('columnheader')).toHaveText(['Starts from', 'Documents', 'Embedding tokens', 'Time'])
@@ -582,7 +588,7 @@ test('the publish plan passes axe as a table and as one sentence, in the three t
 
   // Only the OCR mode changed: no document needs new work, the plan is that sentence alone and Confirm stays available.
   await page.evaluate(([key]) => localStorage.removeItem(key), [themeStorageKey])
-  const sentencePath = await plan(published.chunkTokens, otherOcr)
+  const sentencePath = await plan((p) => ({ chunkTokens: p.chunkTokens, ocr: otherOcr(p.ocr) }))
   await expect(page.getByRole('table')).toHaveCount(0)
   await expect(page.getByText(/^[\d\s\u00a0]+ documents? needs? no new work\.$/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirm' })).toBeEnabled()
