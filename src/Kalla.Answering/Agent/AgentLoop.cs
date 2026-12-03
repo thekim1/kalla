@@ -390,7 +390,12 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
                 request.Sink?.Status(status, true);
             }
 
-            text = Cut(text!, MaxResultChars);
+            text ??= "";
+            if (ran is not { Capped: true })
+            {
+                text = Cut(text, MaxResultChars);
+            }
+
             records.Add(new AgentCallRecord(step, parsed[i].Id, parsed[i].Name, parsed[i].Arguments, outcome, text)
             {
                 Index = first + i,
@@ -430,6 +435,11 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
         }
 
         var room = Math.Max(0, max - AgentToolTexts.Cut.Length - 1);
+        if (room > 0 && char.IsHighSurrogate(text[room - 1]))
+        {
+            room--; // never half a surrogate pair
+        }
+
         var cut = text[..room];
         var line = cut.LastIndexOf('\n');
         return (line > room / 2 ? cut[..line] : cut) + "\n" + AgentToolTexts.Cut;

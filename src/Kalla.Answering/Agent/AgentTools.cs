@@ -52,6 +52,12 @@ public sealed record AgentToolRun(Func<string> Text, string Outcome = AgentCallO
     public int? DurationMs { get; init; }
 
     public int? ResultBytes { get; init; }
+
+    /// <summary>
+    /// The tool capped its content itself before wrapping it (the hub's <c>&lt;tool_result&gt;</c>, <c>&lt;skill_file&gt;</c>;
+    /// §4.8), so the loop leaves the text whole: a second cut would drop the closing tag.
+    /// </summary>
+    public bool Capped { get; init; }
 }
 
 /// <summary>

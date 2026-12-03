@@ -112,7 +112,7 @@ public sealed record PreflightPayload : JobPayload
 /// <c>publish-plan</c> (engine design §12.1 step 1, §12.2): the re-processing plan and forecast of a pipeline version
 /// before publish or rollback. Dedup <see cref="JobDedupKeys.Plan"/>.
 /// </summary>
-[Description("Payload of a preview job of kind publish-plan (engine design §12.1, §12.2): the re-processing plan and forecast of publishing (or rolling back to) the pipeline version. P1: every live document of the affected sources. Dedup plan:{pipelineId}.")]
+[Description("Payload of a preview job of kind publish-plan (engine design §12.1, §12.2): the re-processing plan and forecast of publishing (or rolling back to) the pipeline version. Every live document of the affected sources, grouped by its first affected stage. Dedup plan:{pipelineId}.")]
 public sealed record PublishPlanPayload : JobPayload
 {
     [JsonRequired]

@@ -626,7 +626,15 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
     /// The call's ceiling (chat design §8.2, identity §4.7): the assistant's level, raised to the client's ceiling when the
     /// client stores history (every turn of such a client runs at that level).
     /// </summary>
-    public static Residency Ceiling(RagPrincipal who, AssistantEntry assistant, PolicySnapshot snapshot)
+    public static Residency Ceiling(RagPrincipal who, AssistantEntry assistant, PolicySnapshot snapshot) =>
+        ResidencyCeiling.ForLevel(EffectiveLevel(who, assistant, snapshot));
+
+    /// <summary>
+    /// The turn's effective level (chat design §8.2, tools design §5.3): the assistant's level, raised to the client's ceiling
+    /// when the client stores history, since the history it resends may hold what that level allows. The call's ceiling and the
+    /// tool policy of an agent run both read it.
+    /// </summary>
+    public static string EffectiveLevel(RagPrincipal who, AssistantEntry assistant, PolicySnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(who);
         ArgumentNullException.ThrowIfNull(assistant);
@@ -637,7 +645,7 @@ public sealed partial class ChatService(IPolicySnapshotSource snapshots, IAccess
             level = client.Ceiling;
         }
 
-        return ResidencyCeiling.ForLevel(level);
+        return level;
     }
 
     /// <summary>

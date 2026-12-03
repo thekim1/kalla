@@ -160,13 +160,14 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
         var tools = discovered.GetProperty("tools").EnumerateArray().ToList();
         tools.Select(t => t.GetProperty("name").GetString()).Order().ShouldBe([FakeMcpServer.CalculateFee, FakeMcpServer.ListFeeTypes]);
         tools.ShouldAllBe(t => t.GetProperty("state").GetString() == ToolStates.PendingApproval && !t.GetProperty("isAllowed").GetBoolean());
-        // The instructions are for the approvers only.
-        (await Ok(await stranger.GetAsync($"/api/tool-servers/{id}", Ct))).GetProperty("instructions").ValueKind.ShouldBe(JsonValueKind.Null);
+        // Nothing is granted yet: a viewer of the owner department who is no system owner reads neither the server nor a definition (#1295).
+        (await stranger.GetAsync($"/api/tool-servers/{id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         var fee = tools.Single(t => t.GetProperty("name").GetString() == FakeMcpServer.CalculateFee);
         var feeId = fee.GetProperty("id").GetGuid();
         var definition = fee.GetProperty("pendingDefinitionIds")[0].GetGuid();
-        var detail = await Ok(await stranger.GetAsync($"/api/tool-definitions/{definition}", Ct));
+        (await stranger.GetAsync($"/api/tool-definitions/{definition}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var detail = await Ok(await owner.GetAsync($"/api/tool-definitions/{definition}", Ct));
         detail.GetProperty("riskLevel").GetString().ShouldBe(ToolRiskLevels.Read);
         detail.GetProperty("warnings").GetArrayLength().ShouldBe(0);
 
@@ -200,11 +201,81 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
 
         var server = await Ok(await admin.GetAsync($"/api/tool-servers/{id}", Ct));
         server.GetProperty("state").GetString().ShouldBe(ToolServerStates.Active);
+        // Granted now: the viewer reads the server, but the instructions are for the approvers only.
+        (await Ok(await stranger.GetAsync($"/api/tool-servers/{id}", Ct))).GetProperty("instructions").ValueKind.ShouldBe(JsonValueKind.Null);
 
         await using var db = TestPostgres.Context(database.Connection(null));
         var actions = await db.AuditLog.AsNoTracking().Where(a => a.EntityId == id.ToString() || a.EntityId == feeId.ToString())
             .Select(a => a.EntityType + "." + a.Action).ToListAsync(Ct);
         actions.ShouldBe(["toolserver.create", "toolserver.discover", "tool.approve", "tool.approve", "tool.allow", "tool.grant"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Tool_definitions_are_read_by_the_departments_they_are_granted_to_and_by_the_server_s_owners_and_platform_admins()
+    {
+        // #1295 (admin design §3.3 "Who reads a tool's definition", user 2026-12-02).
+        var seed = await SeedAsync();
+        var other = await SeedAsync();
+        await using var fake = await FakeMcpServer.StartAsync("Instruktioner för godkännare.");
+        var (id, tools) = await ActiveServerAsync(seed, fake);
+        var fee = tools[FakeMcpServer.CalculateFee];
+        var types = tools[FakeMcpServer.ListFeeTypes];
+        using var admin = await As(RagRoles.PlatformAdmin, seed.Admin);
+        // calculate_fee is no longer granted to the seed's department; list_fee_types still is.
+        await Ok(await admin.DeleteAsync($"/api/tools/{fee}/grants/{seed.Department}", Ct));
+        var pinned = (await Ok(await admin.GetAsync($"/api/tools?serverId={id}", Ct))).EnumerateArray()
+            .ToDictionary(t => t.GetProperty("id").GetGuid(), t => t.GetProperty("pinnedDefinitionId").GetGuid());
+
+        using var granted = await As(RagRoles.Viewer, "granted-" + seed.Code, seed.Code);
+        using var elsewhere = await As(RagRoles.DepartmentAdmin, "elsewhere-" + other.Code, other.Code);
+        // A listed system owner whose own department has no grant at all.
+        using var owner = await As(RagRoles.Viewer, seed.Owner, other.Code);
+        var slug = Slug(seed);
+
+        // A viewer of the granted department: the server with only the granted tool, no URL, owners, approvers or pending definitions.
+        var list = await Ok(await granted.GetAsync($"/api/tool-servers?q={slug}", Ct));
+        list.GetProperty("items").GetArrayLength().ShouldBe(1);
+        list.GetProperty("items")[0].GetProperty("url").ValueKind.ShouldBe(JsonValueKind.Null);
+        list.GetProperty("items")[0].GetProperty("tools").GetInt32().ShouldBe(1);
+        var server = await Ok(await granted.GetAsync($"/api/tool-servers/{id}", Ct));
+        server.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("id").GetGuid()).ShouldBe([types]);
+        server.GetProperty("url").ValueKind.ShouldBe(JsonValueKind.Null);
+        server.GetProperty("systemOwnerSubjects").GetArrayLength().ShouldBe(0);
+        server.GetProperty("instructions").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await Ok(await granted.GetAsync($"/api/tools?serverId={id}", Ct))).EnumerateArray().Select(t => t.GetProperty("id").GetGuid()).ShouldBe([types]);
+        var definition = await Ok(await granted.GetAsync($"/api/tool-definitions/{pinned[types]}", Ct));
+        definition.GetProperty("toolName").GetString().ShouldBe(FakeMcpServer.ListFeeTypes);
+        definition.GetProperty("inputSchema").ValueKind.ShouldBe(JsonValueKind.Object);
+        definition.GetProperty("approved").GetBoolean().ShouldBeTrue();
+        definition.GetProperty("approvals").GetArrayLength().ShouldBe(0);
+        var grants = await Ok(await granted.GetAsync($"/api/tools/{types}/grants", Ct));
+        grants.GetProperty("grants")[0].GetProperty("grantedBy").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await granted.GetAsync($"/api/tool-definitions/{pinned[fee]}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await granted.GetAsync($"/api/tools/{fee}/grants", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // A department admin of another department: nothing of the server, every id 404.
+        (await Ok(await elsewhere.GetAsync($"/api/tool-servers?q={slug}", Ct))).GetProperty("items").GetArrayLength().ShouldBe(0);
+        (await elsewhere.GetAsync($"/api/tool-servers/{id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await Ok(await elsewhere.GetAsync($"/api/tools?serverId={id}", Ct))).GetArrayLength().ShouldBe(0);
+        (await elsewhere.GetAsync($"/api/tool-definitions/{pinned[types]}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await elsewhere.GetAsync($"/api/tools/{types}/grants", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // The listed owner reads every tool, the URL, the owners, the instructions and who approved and granted.
+        var owned = await Ok(await owner.GetAsync($"/api/tool-servers?q={slug}", Ct));
+        owned.GetProperty("items")[0].GetProperty("url").GetString().ShouldBe(fake.Endpoint.AbsoluteUri);
+        owned.GetProperty("items")[0].GetProperty("tools").GetInt32().ShouldBe(2);
+        var full = await Ok(await owner.GetAsync($"/api/tool-servers/{id}", Ct));
+        full.GetProperty("tools").GetArrayLength().ShouldBe(2);
+        full.GetProperty("systemOwnerSubjects").GetArrayLength().ShouldBe(2);
+        full.GetProperty("instructions").GetString().ShouldBe("Instruktioner för godkännare.");
+        (await Ok(await owner.GetAsync($"/api/tools?serverId={id}", Ct))).GetArrayLength().ShouldBe(2);
+        (await Ok(await owner.GetAsync($"/api/tool-definitions/{pinned[fee]}", Ct))).GetProperty("approvals").GetArrayLength().ShouldBe(2);
+        (await Ok(await owner.GetAsync($"/api/tools/{types}/grants", Ct))).GetProperty("grants")[0].GetProperty("grantedBy").GetString().ShouldBe(seed.Admin);
+
+        // A tool for every department is granted to the other department too.
+        await Ok(await admin.PutAsJsonAsync($"/api/tools/{fee}", new { isAllowed = true, allDepartments = true }, Ct));
+        (await Ok(await elsewhere.GetAsync($"/api/tools?serverId={id}", Ct))).EnumerateArray().Select(t => t.GetProperty("id").GetGuid()).ShouldBe([fee]);
+        (await Ok(await elsewhere.GetAsync($"/api/tool-definitions/{pinned[fee]}", Ct))).GetProperty("toolName").GetString().ShouldBe(FakeMcpServer.CalculateFee);
     }
 
     [Fact]
