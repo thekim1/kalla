@@ -97,7 +97,8 @@ if (chat)
     builder.Services.AddSingleton<Kalla.Infrastructure.Access.ISkillFileReader, Kalla.Infrastructure.Access.SkillFileReader>();
     builder.Services.AddSingleton(sp => new Kalla.Answering.Agent.AgentToolServices(sp.GetRequiredService<Kalla.Domain.Tools.IToolHub>(),
         sp.GetRequiredService<Kalla.Tools.ToolDisableList>().DisabledToolIds, sp.GetRequiredService<Kalla.Infrastructure.Access.ISkillFileReader>()));
-    builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName);
+    builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName)
+        .Validate(o => o.AgentKeepAlive > TimeSpan.Zero, Kalla.Answering.Chat.ChatOptions.AgentKeepAliveInvalid).ValidateOnStart();
     builder.Services.AddSingleton<ChatRateLimiter>();
     builder.Services.AddOptions<OpenWebUiOptions>().BindConfiguration(OpenWebUiOptions.SectionName);
     builder.Services.AddSingleton<ChatCallers>();

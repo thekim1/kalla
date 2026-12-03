@@ -47,6 +47,22 @@ public sealed partial class AnswerTransducer
             .Select(h => h.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Adds documents numbered after the transducer was made (an agent run's later searches, tools design §6.8): their numbers
+    /// become citable and their hosts linkable. A number already known keeps its document.
+    /// </summary>
+    public void Extend(IEnumerable<PromptSource> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        foreach (var source in sources)
+        {
+            if (_byNumber.TryAdd(source.Number, source) && Host(source.Citation.Url ?? source.Citation.DownloadUrl) is { } host)
+            {
+                _allowedHosts.Add(host.ToLowerInvariant());
+            }
+        }
+    }
+
     /// <summary>The documents cited so far, in display order.</summary>
     public IReadOnlyList<PromptSource> Cited => _cited;
 
