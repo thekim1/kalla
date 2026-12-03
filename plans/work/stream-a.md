@@ -238,7 +238,7 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 
 ## P2 wave 3: stream b's tools in the deployment (user, 2026-11-26; #1135)
 
-### [x] A-56 Tools in the deployment: the `mcp` network, `kalla-mcp-kommun`, the tool identity's credential, the audit key
+### [x] A-56 Tools in the deployment: the `mcp` network, `kalla-mcp-kommun`, the tool identity's credential, the audit key (#1308)
 - **Do:** `deploy/compose.mcp.yaml` (an overlay like `compose.ingestion.yaml`): `kalla-mcp-kommun` pinned by digest
   with the hardened anchor in zone `tools-hosted` (`cpu_shares` 256, `cpus` 0.5, `mem_limit` 384m), the internal `mcp`
   network with `kalla-api` and `kalla-admin` only (never the worker); the tool identity's credential in `kalla-api` and
