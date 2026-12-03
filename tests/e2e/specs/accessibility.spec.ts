@@ -236,6 +236,7 @@ test('the knowledge base page passes axe on each of its six tabs, and names a ta
   await expect(access.getByRole('button', { name: 'Remove e2e-group' })).toBeVisible()
   await scan(page, "the Sharing tab's Access over MCP with an unsaved group")
   await page.getByRole('button', { name: 'Discard' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
   await expect(access.getByText('e2e-group')).toBeHidden()
 })
 
