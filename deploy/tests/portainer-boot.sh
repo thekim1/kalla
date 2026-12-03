@@ -104,6 +104,8 @@ docker run --rm --network none -v "$work/proxy-certs:/c" --entrypoint sh \
   'openssl req -x509 -newkey rsa:2048 -nodes -keyout /c/tls.key -out /c/tls.crt -days 2 -subj /CN=boot.test \
      -addext "subjectAltName=DNS:llm.boot.test,DNS:llm-admin.boot.test,DNS:rag.boot.test,DNS:rag-admin.boot.test,DNS:chat.boot.test" \
      >/dev/null 2>&1 && chmod 644 /c/tls.key /c/tls.crt'
+# The mcp network gets a subnet of its own: release.yml boots this stack beside release-smoke.sh's, which keeps the
+# default (172.30.17.0/24), and a second network with the same fixed subnet on one host does not start.
 cat > "$work/test.env" <<EOF
 COMPOSE_PROFILES=clamav,openwebui,proxy
 KALLA_PROXY_CERTS_DIR=$work/proxy-certs
@@ -122,6 +124,7 @@ FORS_DATA_BIND=127.0.0.1
 KALLA_API_BIND=127.0.0.1
 KALLA_ADMIN_BIND=127.0.0.1
 KALLA_OPENWEBUI_BIND=127.0.0.1
+KALLA_MCP_SUBNET=${KALLA_MCP_SUBNET:-10.216.17.0/24}
 EOF
 
 compose=(docker compose -p "$project" -f "$stack" ${files[@]+"${files[@]}"} --env-file "$example" --env-file "$work/test.env")
