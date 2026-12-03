@@ -62,7 +62,7 @@ public sealed class SkillPackageTests
         Fields(Valid() with { Instructions = new string('x', 20_000) }).ShouldBeEmpty();
         var problems = SkillPackage.Check(Valid() with { Instructions = new string('x', 20_001) });
         problems.Single().Field.ShouldBe("instructions");
-        problems.Single().Rule.ShouldContain("20000");
+        problems.Single().Rule.ShouldBe($"the instructions are longer than {20_000.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("sv-SE"))} characters"); // #1317
     }
 
     [Theory]
