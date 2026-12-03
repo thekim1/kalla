@@ -19,6 +19,9 @@ public sealed record AgentTurn(RagPrincipal Who, AgentLimits Limits, int Context
     /// </summary>
     public IReadOnlyList<string>? Topics { get; init; }
 
+    /// <summary>How the run includes its skills (tools design §3.9): statically within the budget, else progressively.</summary>
+    public SkillInclusion Inclusion { get; init; } = SkillInclusion.Static;
+
     /// <summary><c>C</c> when neither the assistant nor the model sets it (§6.9).</summary>
     public const int DefaultContextTokens = 32_768;
 }
@@ -26,14 +29,14 @@ public sealed record AgentTurn(RagPrincipal Who, AgentLimits Limits, int Context
 /// <summary>
 /// The answer of an agent turn (tools design §6.1 steps 11–12), beside the RAG path's single call in
 /// <see cref="ChatService.OpenAnswerAsync"/>: the plan's prompt with the prefetched sources (step 9) and the agent frame
-/// (§6.2) goes into the <see cref="AgentLoop"/> with the built-ins <c>search_knowledge</c> and <c>current_date</c> (§6.3; the
-/// tools of <see cref="ToolPolicy.Visible"/> that this process can run: server tools, <c>load_skill</c> and
-/// <c>read_skill_file</c> come with B-94). The final text then takes the RAG answer's path (<see cref="ChatAnswer"/>: the
+/// (§6.2) goes into the <see cref="AgentLoop"/> with the run's tools step by step (<see cref="AgentRunTools"/>: the built-ins of
+/// §6.3, <c>load_skill</c> and <c>read_skill_file</c> of §3.8, and the server tools through the hub when this process has one).
+/// The final text then takes the RAG answer's path (<see cref="ChatAnswer"/>: the
 /// transducer, the citations renumbered by first use, §6.8) over the run-wide sources; a final step that wrote nothing gives
 /// the fixed sentence with the contact links and outcome <c>error</c> (§6.10).
 /// </summary>
 public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatClient gateway, TimeProvider time, IMeterFactory? meters = null,
-    Microsoft.Extensions.Logging.ILogger? logger = null)
+    Microsoft.Extensions.Logging.ILogger? logger = null, AgentToolServices? services = null)
 {
     /// <summary>The fixed sentence of a run without an answer (§6.10).</summary>
     public const string NoAnswer = "Jag kunde inte ta fram ett svar just nu.";
@@ -53,27 +56,23 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
     public static string? NoAnswerText(string text, string? assistantNotFound, string? platformNotFound) =>
         string.IsNullOrWhiteSpace(PromptBuilder.StripMarkers(text ?? "")) ? NoAnswer + FixedTexts.ContactLinks(assistantNotFound, platformNotFound) : null;
 
-    /// <summary>The built-ins a turn offers (§6.3), in name order.</summary>
-    internal IReadOnlyList<IAgentTool> Tools(ChatPlan plan, AgentTurn turn, RunSources sources, TurnUsage usage)
+    /// <summary>
+    /// The run's tools (§5.2, §6.3, §3.8): the policy state of the turn (the effective level of chat §8.2, the assistant's
+    /// department, the skill inclusion), the built-ins <c>search_knowledge</c> and <c>current_date</c>, and the hub and skill files
+    /// when this process has them. The run's deadline is the turn's receipt plus <c>maxSeconds</c> (§4.7 step 4).
+    /// </summary>
+    internal AgentRunTools Tools(ChatPlan plan, AgentTurn turn, RunSources sources, TurnUsage usage)
     {
-        var visible = ToolPolicy.Visible(new RunPolicyState(turn.Who, plan.Assistant, new HashSet<Guid>(plan.Skills.Select(s => s.VersionId)),
-            plan.Assistant.Classification, plan.Assistant.DepartmentId), turn.Snapshot);
-        var tools = new List<IAgentTool>();
-        foreach (var binding in visible.Where(b => b.BuiltIn is not null))
+        var state = new RunPolicyState(turn.Who, plan.Assistant, new HashSet<Guid>(), ChatService.EffectiveLevel(turn.Who, plan.Assistant, turn.Snapshot),
+            plan.Assistant.DepartmentId, turn.Inclusion);
+        var started = time.GetUtcNow() - plan.Timings.Elapsed;
+        return new AgentRunTools(state, turn.Snapshot, plan.Skills, builtIn => builtIn switch
         {
-            switch (binding.BuiltIn)
-            {
-                case BuiltInTool.SearchKnowledge:
-                    tools.Add(new SearchKnowledgeTool((request, ct) => knowledge.RetrieveAsync(turn.Who, request, usage.Add, ct), sources, turn.Collections,
-                        plan.Assistant.Id, plan.MessageId) { Topics = turn.Topics });
-                    break;
-                case BuiltInTool.CurrentDate:
-                    tools.Add(new CurrentDateTool(time));
-                    break;
-            }
-        }
-
-        return tools;
+            BuiltInTool.SearchKnowledge => new SearchKnowledgeTool((request, ct) => knowledge.RetrieveAsync(turn.Who, request, usage.Add, ct), sources, turn.Collections,
+                plan.Assistant.Id, plan.MessageId) { Topics = turn.Topics },
+            BuiltInTool.CurrentDate => new CurrentDateTool(time),
+            _ => null,
+        }, services, plan.MessageId, null, () => started + TimeSpan.FromSeconds(turn.Limits.MaxSeconds));
     }
 
     /// <summary>Runs the loop for <paramref name="plan"/> and opens its answer (§6.1 steps 11–12).</summary>
@@ -85,10 +84,12 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
             texts[PromptTexts.Degraded]);
         var model = plan.Assistant.Published!.GatewayModel;
         var prices = turn.Snapshot.ModelPrices;
+        var tools = Tools(plan, turn, sources, plan.Usage);
         var request = new AgentLoopRequest(model, plan.Ceiling, plan.MessageId, [.. plan.Prompt.Messages.Select(ToolStepMessage.From)],
-            Tools(plan, turn, sources, plan.Usage), turn.Limits, turn.ContextTokens, plan.MaxTokens, name => prices.GetValueOrDefault(name),
+            [], turn.Limits, turn.ContextTokens, plan.MaxTokens, name => prices.GetValueOrDefault(name),
             () => plan.Timings.Elapsed)
         {
+            ToolSet = tools,
             Temperature = plan.Settings.Temperature,
             Usage = plan.Usage.Add,
         };
