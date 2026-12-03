@@ -66,12 +66,14 @@ public sealed partial class PolicySnapshotStore(NpgsqlDataSource dataSource, Con
 
         var clients = new Dictionary<Guid, ClientEntry>();
         await ReadAsync(connection, transaction, """
-            SELECT "Id", "Name", "Kind", "ClassificationCeiling", "StoresHistory", "IsEnabled", "IsManagedByDeployment", "OAuthClientId" FROM config."Clients"
+            SELECT "Id", "Name", "Kind", "ClassificationCeiling", "StoresHistory", "IsEnabled", "IsManagedByDeployment", "OAuthClientId", "ToolPolicy"
+            FROM config."Clients"
             """, r =>
         {
             var entry = new ClientEntry(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6))
             {
                 OAuthClientId = r.IsDBNull(7) ? null : r.GetString(7),
+                ToolPolicy = r.GetString(8), // tools design §5.1 layer 4: none unless an admin set read
             };
             if (Levels.Rank(entry.Ceiling) is null)
             {

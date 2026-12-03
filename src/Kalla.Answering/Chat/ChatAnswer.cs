@@ -291,8 +291,19 @@ public sealed class ChatAnswer : IDisposable
             }
         }
 
-        var result = await agent.Result;
+        Agent.AgentLoopResult result;
+        try
+        {
+            result = await agent.Result;
+        }
+        catch
+        {
+            CompleteBroken(agent);
+            throw;
+        }
+
         Plan = agent.Complete(Plan, result);
+        _agentCompleted = true;
         transducer.Extend(agent.Sources.Sources);
         foreach (var item in Show(transducer.Flush()))
         {
@@ -366,6 +377,44 @@ public sealed class ChatAnswer : IDisposable
     /// Disposes the stream (which cancels the gateway's); a stream that was opened and never read to its end is recorded as
     /// broken off first (<see cref="RecordStream"/>).
     /// </summary>
+    /// <summary>
+    /// An agent answer that did not reach its end (a failure, a client that left): waits briefly for the cancelled run to stop and
+    /// puts what it did into <see cref="Plan"/> (§6.10, §6.11: its calls, tokens and sources are still the turn's). Called after
+    /// <see cref="Dispose"/>, before the aborted turn is written; a no-op for any other answer.
+    /// </summary>
+    public async Task SettleAsync()
+    {
+        if (_agent is not { } agent || _agentCompleted)
+        {
+            return;
+        }
+
+        try
+        {
+            await agent.Result.WaitAsync(SettleWait);
+        }
+        catch (Exception)
+        {
+            // Its failure is the reason the turn was aborted; it is observed here.
+        }
+
+        CompleteBroken(agent);
+    }
+
+    /// <summary>How long <see cref="SettleAsync"/> waits for a cancelled run to stop.</summary>
+    private static readonly TimeSpan SettleWait = TimeSpan.FromSeconds(5);
+
+    private bool _agentCompleted;
+
+    private void CompleteBroken(Agent.AgentStream agent)
+    {
+        if (!_agentCompleted && agent.Partial is { } partial)
+        {
+            Plan = agent.Complete(Plan, partial);
+            _agentCompleted = true;
+        }
+    }
+
     public void Dispose()
     {
         RecordStream(null, null);

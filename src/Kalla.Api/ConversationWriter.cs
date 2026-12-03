@@ -529,8 +529,11 @@ public sealed partial class ConversationWriter : BackgroundService
             day.Degraded += turn.Degraded is not null ? 1 : 0;
             day.UncitedAnswers += turn.Outcome == "answered" && turn.Sources.Count > 0 && !turn.Sources.Any(s => s.Used) ? 1 : 0;
             // Tools design §6.11, data-model §2.3: every call of the run, those that did not come back ok, and a limit hit.
-            day.ToolCalls += turn.ToolCalls.Count;
-            day.ToolErrors += turn.ToolCalls.Count(c => c.Outcome != Domain.Entities.ToolCallOutcomes.Ok);
+            // The calls the run counted against its limit, as rag.agent.tool_calls counts them: a call answered with the limit text
+            // (limit_reached, §6.6) keeps its row but is neither a call nor an error of the day.
+            var counted = turn.ToolCalls.Where(c => c.Outcome != Kalla.Answering.Agent.AgentCallOutcomes.LimitReached).ToList();
+            day.ToolCalls += counted.Count;
+            day.ToolErrors += counted.Count(c => c.Outcome != Domain.Entities.ToolCallOutcomes.Ok);
             day.AgentLimitHits += turn.AgentLimitHit ? 1 : 0;
             AddGap(gaps, turn); // where the day's NotFound and GeneralAnswers count it, so the gap rows add up to them
         }

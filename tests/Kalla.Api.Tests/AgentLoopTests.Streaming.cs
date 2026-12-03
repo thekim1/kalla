@@ -65,4 +65,21 @@ public sealed partial class AgentLoopTests
         sink.Statuses.ShouldBe([("Använder Avgiftskalkylatorn", false), ("Använder Avgiftskalkylatorn", true)]);
         new CurrentDateTool(TimeProvider.System).Status.ShouldBe("Kontrollerar datumet …");
     }
+
+    [Fact]
+    public async Task A_final_step_s_text_after_a_stray_call_is_still_shown_and_kept()
+    {
+        // The call limit makes step 2 the final one (tool_choice none); the model writes, calls anyway, and writes on (§6.10).
+        var (gateway, fake) = Fake(("stray", """
+            [[{"name":"get_overview","arguments":{}}],{"text":"Svaret börjar ","calls":[{"name":"get_overview","arguments":{}}],"after":"och slutar här.","final":true}]
+            """));
+        await using var _ = fake;
+        var sink = new RecordingSink();
+
+        var result = await new AgentLoop(Client(gateway)).RunAsync(
+            Request("fake-tools:stray", [new Counting("get_overview")], Kalla.Domain.Tools.AgentLimits.Defaults with { MaxToolCalls = 1 }) with { Sink = sink }, Ct);
+
+        result.Text.ShouldBe("Svaret börjar och slutar här.");
+        string.Concat(sink.Texts).ShouldBe("Svaret börjar och slutar här.");
+    }
 }

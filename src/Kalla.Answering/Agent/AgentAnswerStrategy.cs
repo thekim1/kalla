@@ -59,13 +59,14 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
         string.IsNullOrWhiteSpace(PromptBuilder.StripMarkers(text ?? "")) ? NoAnswer + FixedTexts.ContactLinks(assistantNotFound, platformNotFound) : null;
 
     /// <summary>
-    /// The run's tools (§5.2, §6.3, §3.8): the policy state of the turn (the assistant's level as the effective level, its
+    /// The run's tools (§5.2, §6.3, §3.8): the policy state of the turn (the effective level of chat §8.2, the assistant's
     /// department, the skill inclusion), the built-ins <c>search_knowledge</c> and <c>current_date</c>, and the hub and skill files
     /// when this process has them. The run's deadline is the turn's receipt plus <c>maxSeconds</c> (§4.7 step 4).
     /// </summary>
     internal AgentRunTools Tools(ChatPlan plan, AgentTurn turn, RunSources sources, TurnUsage usage)
     {
-        var state = new RunPolicyState(turn.Who, plan.Assistant, new HashSet<Guid>(), plan.Assistant.Classification, plan.Assistant.DepartmentId, turn.Inclusion);
+        var state = new RunPolicyState(turn.Who, plan.Assistant, new HashSet<Guid>(), ChatService.EffectiveLevel(turn.Who, plan.Assistant, turn.Snapshot),
+            plan.Assistant.DepartmentId, turn.Inclusion);
         var started = time.GetUtcNow() - plan.Timings.Elapsed;
         return new AgentRunTools(state, turn.Snapshot, plan.Skills, builtIn => builtIn switch
         {
