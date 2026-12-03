@@ -223,7 +223,7 @@ public sealed partial class AdminTestPanel(
                 LoadedSkills = [.. (plan.AgentResult?.LoadedSkillVersionIds ?? []).Select(v => plan.Skills.FirstOrDefault(s => s.VersionId == v)).OfType<IncludedSkill>()
                     .Select(s => s.SkillId)],
                 ToolCalls = [.. (plan.AgentResult?.Calls ?? []).Select(c => new TestToolCall(c.Name, c.Outcome, c.DurationMs, c.Arguments,
-                    c.Result.Length <= textLength ? c.Result : c.Result[..textLength]))],
+                    c.Result.Length <= textLength ? c.Result : c.Result[..(textLength - (char.IsHighSurrogate(c.Result[textLength - 1]) ? 1 : 0))]))],
             };
         }
         catch (ChatException ex) when (ex.Unavailable)
@@ -421,8 +421,13 @@ public sealed partial class AdminTestPanel(
             }
         }
 
-        // The admin-console row's id when the registry has it (§4.9: test traffic apart from real users' clients), at the turn's level.
-        var client = new ClientEntry(AdminConsoleRow(current)?.Id ?? Guid.CreateVersion7(), ClientName, Domain.Entities.ClientKinds.Internal, level, storesHistory, true);
+        // The admin-console row's id when the registry has it (§4.9: test traffic apart from real users' clients), at the turn's level,
+        // with its tool policy (read lets a draft's server tools run as they would for a client at read; none without the row).
+        var console = AdminConsoleRow(current);
+        var client = new ClientEntry(console?.Id ?? Guid.CreateVersion7(), ClientName, Domain.Entities.ClientKinds.Internal, level, storesHistory, true)
+        {
+            ToolPolicy = console?.ToolPolicy ?? Kalla.Domain.Tools.ClientToolPolicies.None,
+        };
         var clients = current.Clients.ToDictionary();
         clients[client.Id] = client;
         var assistants = current.Assistants.ToDictionary();

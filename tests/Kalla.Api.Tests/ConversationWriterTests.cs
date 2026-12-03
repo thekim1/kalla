@@ -162,6 +162,8 @@ public sealed class ConversationWriterTests(KnowledgeFixture db) : IClassFixture
                 new TurnToolCall(0, null, "builtin:current_date", null, null, null, hmac, 2, null, null, "ok"),
                 new TurnToolCall(1, server, "kommun_calculate_fee", tool, definition, skill, hmac, 40, 120, 35, "ok"),
                 new TurnToolCall(2, null, "no_such_tool", null, null, null, hmac, 2, null, null, "denied"),
+                // Past the call limit (§6.6): its row is kept, but the run did not count it, so neither does the day.
+                new TurnToolCall(3, null, "builtin:current_date", null, null, null, hmac, 2, null, null, "limit_reached"),
             ],
             AgentLimitHit = true,
         };
@@ -172,7 +174,7 @@ public sealed class ConversationWriterTests(KnowledgeFixture db) : IClassFixture
 
         await writer.WriteAsync([first, second], Ct);
 
-        (await CountAsync(api, $"""SELECT count(*) FROM chat."ToolCalls" WHERE "MessageId" = '{first.MessageId}'""")).ShouldBe(3);
+        (await CountAsync(api, $"""SELECT count(*) FROM chat."ToolCalls" WHERE "MessageId" = '{first.MessageId}'""")).ShouldBe(4);
         (await CountAsync(api, $"""
             SELECT count(*) FROM chat."ToolCalls" WHERE "MessageId" = '{first.MessageId}' AND "CallIndex" = 1 AND "ToolServerId" = '{server}'
                 AND "ToolName" = 'kommun_calculate_fee' AND "ToolId" = '{tool}' AND "DefinitionId" = '{definition}' AND "SkillVersionId" = '{skill}'
