@@ -1178,7 +1178,6 @@ export const FILES = {
   clearSkipped: 'Clear skipped',
   skipReasons: {
     type: 'This file type cannot be uploaded.',
-    deferred: 'E-mail files are not supported yet. Save the message as PDF.',
     'too-large': 'The file is larger than the limit.',
     empty: 'The file is empty.',
     path: 'The folder path is too long: at most 10 folder levels and 300 characters.',
@@ -3209,6 +3208,7 @@ export const SKILLS = {
   department: 'Department',
   platformSkill: 'The platform (every department may use it)',
   chooseDepartment: 'Choose a department',
+  departmentRequired: 'Choose the department that owns the skill.',
   level: 'Information class',
   levelRequired: 'Choose an information class.',
   description: 'Description',
@@ -3219,6 +3219,7 @@ export const SKILLS = {
   platform: 'Platform',
   sharedWithUs: 'Shared with us',
   draftChanged: 'draft has changes',
+  draftOnly: 'draft',
   created: (name: string) => `The skill ${name} has been created.`,
 } as const
 
@@ -3229,6 +3230,8 @@ export const SKILL = {
   servedVersion: (label: string) => `Served: version ${label}`,
   notServed: 'Not served',
   draftBadge: 'Draft changed',
+  /** A skill with a draft and no published version yet: nothing it changed from (#1317). */
+  draftNew: 'Draft',
   platformBadge: 'Platform skill',
   sharedBadge: 'Shared with us',
   readOnly: 'You see this skill through a share: it is read only, and assistants use its served version.',
@@ -3239,6 +3242,8 @@ export const SKILL = {
     none: 'Saving keeps a draft. Publish it as a version, then serve it to the assistants that link the skill.',
     served: (label: string) => `Version ${label} stays served until you publish and serve another version.`,
     fromLatest: (label: string) => `No draft: the form shows version ${label}. Saving starts a draft from it.`,
+    /** For a role that reads the skill but cannot edit it (#1317). */
+    readOnly: (label: string | null) => (label ? `The form shows version ${label}.` : 'The skill has no published version yet.'),
   },
   consequence: (label: string | null) =>
     label ? `Version ${label} stays served until you publish and serve another one` : 'Saving keeps a draft; publish and serve it to use it',
@@ -3252,7 +3257,7 @@ export const SKILL = {
   descriptionCount: (n: string) => `${n} of 1,024 characters`,
   descriptionLong: 'Above 300 characters: an assistant with many skills pays for the description on every question.',
   instructions: 'Instructions',
-  instructionsHint: (tokens: string, chars: string) => `About ${tokens} tokens (estimated) · ${chars} of 20,000 characters`,
+  instructionsHint: (tokens: string, chars: string) => `About ${tokens} tokens (estimated) · ${chars} of ${formatNumber(20_000)} characters`,
   instructionsLong: 'Above 12,000 characters the skill no longer fits the budget for including every skill’s instructions, so the assistant loads skills one at a time.',
   level: 'Information class',
   levelHint: 'At least the class of what the instructions say and of what a linked tool returns.',
@@ -3292,6 +3297,7 @@ export const SKILL = {
   publishLabelInvalid: 'Enter the version as three numbers, for example 1.2.0.',
   published: (label: string) => `Version ${label} has been published. Serve it when you have read the test questions.`,
   versionsLead: 'Every assistant that links the skill uses its served version. Serve a newer version, or roll back to an older one.',
+  versionsLeadReadOnly: 'Every assistant that links the skill uses its served version.',
   version: 'Version',
   state: 'State',
   publishedBy: 'Published by',

@@ -28,6 +28,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { actorText, formatDate, formatDateTime, formatNumber } from '@/utils/format'
 import { COMMON, LEVEL_LABEL, PAGE, SKILL, UNSAVED } from '@/utils/labels'
+import { ERROR_MESSAGES } from '@/utils/messages'
+import { problemMessage } from '@/utils/problem'
 import { compareLabels, estimateTokens, isVersionLabel, numbered, problemText, refusalLines, SKILL_LIMITS } from '@/utils/skills'
 
 // A skill (tools design §3.5–§3.7, §3.10; admin design §5.12): the draft editor of §3.6's workflow (description, the body
@@ -84,10 +86,12 @@ const hasDraft = computed(() => !!draft.value?.version)
 
 const tokens = computed(() => estimateTokens(instructions.value))
 const draftLead = computed(() => {
+  if (readOnly.value) return SKILL.draftLead.readOnly(latest.value)
   if (draft.value && !draft.value.version && latest.value) return SKILL.draftLead.fromLatest(latest.value)
   return served.value ? SKILL.draftLead.served(served.value) : SKILL.draftLead.none
 })
 const warnings = computed(() => (draft.value?.warnings ?? []).map(problemText))
+const advice = computed(() => (draft.value?.advice ?? []).map(problemText))
 
 function fill(d: SkillDraft | null): void {
   draft.value = d
@@ -181,6 +185,7 @@ async function confirmPending(): Promise<void> {
     if (p.kind === 'publish') {
       const published = await api.skills.publish(props.id, { versionLabel: versionLabel.value.trim(), version: draft.value!.version! })
       ui.notify(SKILL.published(published.label))
+      validation.value = null // the check was of a draft that is now a version (#1317)
       await load()
     } else if (p.kind === 'retire') {
       skill.data.value = await api.skills.retire(props.id, p.label, s.version)
@@ -222,11 +227,25 @@ function fillShares(s: Skill | null): void {
 function toggleShare(id: string, on: boolean): void {
   shareIds.value = on ? [...new Set([...shareIds.value, id])] : shareIds.value.filter((x) => x !== id)
 }
-const saveShares = () => act('shares', async () => {
-  await api.skills.setShares(props.id, { departmentIds: shareIds.value, version: skill.data.value!.version })
-  skill.data.value = await api.skills.get(props.id)
-  ui.notify(SKILL.sharingSaved)
-})
+/** A refused share list, shown beside the departments (#1317): the refusal and, listed, the assistants it names (tools §3.6). */
+const sharesRefusal = ref<{ message: string; assistants: string[] } | null>(null)
+async function saveShares(): Promise<void> {
+  busy.value = 'shares'
+  sharesRefusal.value = null
+  try {
+    await api.skills.setShares(props.id, { departmentIds: shareIds.value, version: skill.data.value!.version })
+    skill.data.value = await api.skills.get(props.id)
+    ui.notify(SKILL.sharingSaved)
+  } catch (e) {
+    const problem = isApiError(e) ? e.problem : undefined
+    const affected = Array.isArray(problem?.affected) ? (problem.affected as string[]) : []
+    sharesRefusal.value = affected.length
+      ? { message: ERROR_MESSAGES[String(problem?.code)] ?? problemMessage(e), assistants: affected }
+      : { message: refusalLines(e).join(' '), assistants: [] }
+  } finally {
+    busy.value = ''
+  }
+}
 const sharedEntry = (id: string) => skill.data.value?.sharedWith.find((x) => x.departmentId === id)
 watch(() => skill.data.value, fillShares)
 watch(shown, async (t) => {
@@ -240,6 +259,11 @@ function switchTab(next: Tab): void {
   tab.value = next
 }
 
+// A refusal is of what was sent: it goes once the user edits (#1317).
+watch(() => dirty.changes.value, () => {
+  refusal.value = []
+})
+
 onMounted(load)
 watch(() => props.id, () => {
   refusal.value = []
@@ -252,11 +276,11 @@ watch(() => props.id, () => {
   <AsyncState :loading="skill.loading.value && !skill.data.value" :error="skill.error.value" @retry="load">
     <template v-if="skill.data.value">
       <PageBreadcrumb :items="[{ label: PAGE.skills.title, to: { name: 'skills' } }]" />
-      <PageHeader :title="skill.data.value.name" :help-tab="tab">
+      <PageHeader :title="skill.data.value.name" :help-tab="shown">
         <UiBadge :label="LEVEL_LABEL[skill.data.value.classification]" />
         <UiBadge v-if="served" tone="ok" :label="SKILL.servedVersion(served)" data-test="served" />
         <UiBadge v-else :dot="false" :label="SKILL.notServed" data-test="not-served" />
-        <UiBadge v-if="hasDraft" :label="SKILL.draftBadge" data-test="draft-badge" />
+        <UiBadge v-if="hasDraft" :label="latest ? SKILL.draftBadge : SKILL.draftNew" data-test="draft-badge" />
         <UiBadge v-if="!skill.data.value.departmentId" tone="accent" :label="SKILL.platformBadge" />
         <UiBadge v-if="skill.data.value.shared" tone="accent" :label="SKILL.sharedBadge" />
         <template v-if="canEdit && hasDraft">
@@ -282,6 +306,9 @@ watch(() => props.id, () => {
         <p class="text-fg-2" data-test="draft-lead">{{ draftLead }}</p>
         <UiCard v-if="warnings.length" :title="SKILL.warnings" data-test="warnings">
           <ul class="ml-5 list-disc text-warn"><li v-for="w in warnings" :key="w">{{ w }}</li></ul>
+        </UiCard>
+        <UiCard v-if="advice.length && !validation" :title="SKILL.advice" data-test="advice">
+          <ul class="ml-5 list-disc text-fg-2"><li v-for="a in advice" :key="a">{{ a }}</li></ul>
         </UiCard>
         <UiCard v-if="validation" :title="SKILL.validate" data-test="validation">
           <p v-if="validation.valid" class="text-ok" role="status">{{ SKILL.valid }}</p>
@@ -328,7 +355,7 @@ watch(() => props.id, () => {
 
       <!-- Versions (§3.5): served, published and retired, newest first; the gate's report comes with B-96. -->
       <div v-else-if="shown === 'versions'" id="skill-panel-versions" role="tabpanel" aria-labelledby="skill-tab-versions" class="grid max-w-4xl gap-4">
-        <p class="text-fg-2">{{ SKILL.versionsLead }}</p>
+        <p class="text-fg-2">{{ canEdit ? SKILL.versionsLead : SKILL.versionsLeadReadOnly }}</p>
         <DataTable
           :columns="versionColumns" :rows="skill.data.value.versions" :row-key="(v) => v.label" :caption="SKILL.tabs.versions"
           :empty-text="SKILL.noVersions" data-test="versions"
@@ -338,7 +365,7 @@ watch(() => props.id, () => {
             <UiBadge v-if="row.served" tone="ok" :label="SKILL.servedState" />
             <UiBadge v-else :label="SKILL.versionStates[row.state] ?? row.state" />
           </template>
-          <template #cell-by="{ row }">{{ actorText(row.publishedBy) }}</template>
+          <template #cell-by="{ row }">{{ actorText(row.publishedBy, row.publishedByName) }}</template>
           <template #cell-when="{ row }"><span class="tabular text-fg-2">{{ formatDateTime(row.publishedAt) }}</span></template>
           <template #cell-actions="{ row }">
             <template v-if="canEdit && servable(row as SkillVersionSummary)">
@@ -369,11 +396,15 @@ watch(() => props.id, () => {
           <legend class="sr-only">{{ SKILL.tabs.sharing }}</legend>
           <CheckField
             v-for="d in shareCandidates" :key="d.id" :model-value="shareIds.includes(d.id)" :label="d.name"
-            :description="sharedEntry(d.id) ? SKILL.sharedBy(actorText(sharedEntry(d.id)!.sharedBy), formatDate(sharedEntry(d.id)!.sharedAt)) : undefined"
+            :description="sharedEntry(d.id) ? SKILL.sharedBy(actorText(sharedEntry(d.id)!.sharedBy, sharedEntry(d.id)!.sharedByName), formatDate(sharedEntry(d.id)!.sharedAt)) : undefined"
             @update:model-value="toggleShare(d.id, $event)"
           />
         </fieldset>
-        <SaveBar :changes="sharesDirty.changes.value" :saving="busy === 'shares'" @save="saveShares" @discard="fillShares(skill.data.value)" />
+        <div v-if="sharesRefusal" role="alert" class="rounded-control bg-danger-soft p-3 text-small text-danger" data-test="shares-refusal">
+          <p class="font-medium">{{ sharesRefusal.message }}</p>
+          <ul v-if="sharesRefusal.assistants.length" class="ml-5 list-disc"><li v-for="a in sharesRefusal.assistants" :key="a">{{ a }}</li></ul>
+        </div>
+        <SaveBar :changes="sharesDirty.changes.value" :saving="busy === 'shares'" @save="saveShares" @discard="fillShares(skill.data.value); sharesRefusal = null" />
       </div>
 
       <UiDialog :open="pending !== null" :title="pendingText.title" :description="pendingText.consequence" @update:open="!$event && (pending = null)">

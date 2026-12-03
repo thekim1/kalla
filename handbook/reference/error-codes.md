@@ -167,10 +167,6 @@ The error code `pii_not_flagged` comes with HTTP status 409. The admin UI shows 
 
 The error code `not_an_upload_source` comes with HTTP status 409. The admin UI shows “Files can only be uploaded to a source of the type Files.” The admin API's own text is “Files can only be uploaded to an upload source.”
 
-## upload_format_deferred
-
-The error code `upload_format_deferred` comes with HTTP status 415. The admin UI shows “Files of the type {extension} cannot be uploaded yet. Save the message as PDF.” The admin API's own text is “Files of type {extension} cannot be uploaded yet. Save the file as PDF or a newer Office format.”
-
 ## upload_type_refused
 
 The error code `upload_type_refused` comes with HTTP status 415. The admin UI shows “Files of the type {extension} cannot be uploaded.” The admin API's own text is “Files of type {extension} cannot be uploaded.”

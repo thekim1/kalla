@@ -160,11 +160,9 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
         }
 
         (await PutFileAsync(admin, batch, 1, "again.pdf", pdf)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        using (var legacy = await PutFileAsync(admin, batch, 2, "mejl.msg", pdf))
-        {
-            legacy.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
-            (await Json(legacy)).GetProperty("code").GetString().ShouldBe("upload_format_deferred");
-        }
+        // #1319: an e-mail uploads as any allowed type; the worker sniffs it.
+        (await PutFileAsync(admin, batch, 9, "mejl.msg", pdf)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PutFileAsync(admin, batch, 8, "svar.eml", pdf)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await PutFileAsync(admin, batch, 2, "program.exe", pdf)).StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
         using (var large = await PutFileAsync(admin, batch, 3, "stor.pdf", new byte[1024 * 1024 + 1]))
@@ -473,7 +471,7 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
 
         // The extension pre-check reads the file's segment, not a folder's.
         (await PutFileAsync(admin, batch, 10, "Rapport.pdf/readme", pdf)).StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
-        (await PutFileAsync(admin, batch, 10, "Arkiv.v2/mejl.msg", pdf)).StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        (await PutFileAsync(admin, batch, 10, "Arkiv.v2/program.exe", pdf)).StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
 
         using (var commit = await admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { files = new[] { 1, 2 } }, Ct))
         {

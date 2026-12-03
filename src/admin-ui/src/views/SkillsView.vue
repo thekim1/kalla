@@ -70,7 +70,7 @@ onMounted(async () => {
         <span :data-test="`served-${row.id}`">
           <UiBadge v-if="row.servedVersion" tone="ok" :label="row.servedVersion" />
           <span v-else class="text-fg-3">{{ SKILLS.notServed }}</span>
-          <span v-if="row.hasDraft" class="text-small text-fg-2"> · {{ SKILLS.draftChanged }}</span>
+          <span v-if="row.hasDraft" class="text-small text-fg-2"> · {{ row.servedVersion ? SKILLS.draftChanged : SKILLS.draftOnly }}</span>
         </span>
         <span class="block text-small text-fg-3 tabular">{{ formatDate(row.updatedAt) }}</span>
       </template>

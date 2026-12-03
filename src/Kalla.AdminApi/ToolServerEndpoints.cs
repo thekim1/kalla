@@ -937,6 +937,7 @@ public static class ToolServerEndpoints
         }
 
         var version = await admin.Db.ToolServers.AsNoTracking().Where(s => s.Id == server.Id).Select(s => s.Version).SingleAsync(ct);
+        var names = full ? await ActorNames.OfAsync(admin, ServerEntities(server.Id, toolIds), ct) : new Dictionary<string, string>();
         return new ToolServerDto(server.Id, server.Name, server.Slug, full ? server.Url : null, server.Hosting, server.AuthMode, full ? ScopeOf(server.AuthSettings) : null,
             server.Clearance, server.ResultClassification, server.Residency, server.ContainsThirdPartyText, server.TimeoutMs, server.MaxResponseBytes,
             server.MaxConcurrentCalls, server.OwnerDepartmentId, full ? server.OwnerTeamId : null, full ? server.SystemOwnerSubjects : [], server.ProtocolVersion,
@@ -946,8 +947,16 @@ public static class ToolServerEndpoints
             {
                 PendingDefinitionIds = [.. definitions.Where(d => d.ToolId == t.Id && Waiting(t, d.Id, d.CapturedAt, d.PreRegistered)).Select(d => d.Id)],
             })],
-            server.UpdatedAt, full ? server.UpdatedBy : null, version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            server.UpdatedAt, full ? server.UpdatedBy : null, version.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        {
+            SystemOwnerNames = full ? server.SystemOwnerSubjects.Where(names.ContainsKey).ToDictionary(o => o, o => names[o], StringComparer.Ordinal) : [],
+            UpdatedByName = full ? names.Name(server.UpdatedBy) : null,
+        };
     }
+
+    /// <summary>The audit entities whose actors name the people of a server's page: the server and its tools (#1325).</summary>
+    private static IEnumerable<(string, Guid)> ServerEntities(Guid serverId, IEnumerable<Guid> toolIds) =>
+        [(AuditEntityTypes.ToolServer, serverId), .. toolIds.Select(t => (AuditEntityTypes.Tool, t))];
 
     private static async Task<ToolDefinitionDto> DefinitionDetailAsync(AdminContext admin, Guid id, CancellationToken ct)
     {
@@ -964,24 +973,32 @@ public static class ToolServerEndpoints
         var approvals = await admin.Db.ToolApprovals.AsNoTracking().Where(a => a.ToolDefinitionId == id).OrderBy(a => a.ApproverKind).ToListAsync(ct);
         var pinned = tool.PinnedDefinitionId is { } p && p != id ? await admin.Db.ToolDefinitions.AsNoTracking().SingleOrDefaultAsync(d => d.Id == p, ct) : null;
         var schema = Element(definition.InputSchema);
+        var names = full ? await ActorNames.OfAsync(admin, ServerEntities(server.Id, [tool.Id]), ct) : new Dictionary<string, string>();
         return new ToolDefinitionDto(definition.Id, tool.Id, tool.Name, server.Id, server.Slug, tool.State, definition.Title, definition.Description, schema,
             definition.OutputSchema is null ? null : Element(definition.OutputSchema), definition.Annotations is null ? null : Element(definition.Annotations),
             Convert.ToHexStringLower(definition.DefinitionHash), RiskOf(definition), definition.PreRegistered, full ? definition.PreRegisteredBy : null, definition.CapturedAt,
             full ? definition.ObservationId : null, tool.PinnedDefinitionId == id, Entry(definition, approvals).IsApproved,
-            full ? [.. approvals.Select(a => new ToolApprovalDto(a.ApproverKind, a.Approver, a.Comment, a.ApprovedAt))] : [],
+            full ? [.. approvals.Select(a => new ToolApprovalDto(a.ApproverKind, a.Approver, a.Comment, a.ApprovedAt) { ApproverName = names.Name(a.Approver) })] : [],
             [.. ToolDefinitionWarnings.For(definition.Title, definition.Description, schema)],
             pinned is null ? null : new PinnedDefinitionDto(pinned.Id, pinned.Title, pinned.Description, Element(pinned.InputSchema),
-                pinned.Annotations is null ? null : Element(pinned.Annotations)));
+                pinned.Annotations is null ? null : Element(pinned.Annotations)))
+        {
+            PreRegisteredByName = full ? names.Name(definition.PreRegisteredBy) : null,
+        };
     }
 
-    private static async Task<IReadOnlyList<PreRegistrationDto>> PreRegistrationsAsync(AdminContext admin, Guid serverId, CancellationToken ct) =>
-        await (from d in admin.Db.ToolDefinitions.AsNoTracking()
+    private static async Task<IReadOnlyList<PreRegistrationDto>> PreRegistrationsAsync(AdminContext admin, Guid serverId, CancellationToken ct)
+    {
+        var rows = await (from d in admin.Db.ToolDefinitions.AsNoTracking()
                join t in admin.Db.Tools.AsNoTracking() on d.ToolId equals t.Id
                where t.ToolServerId == serverId && d.PreRegistered && t.PinnedDefinitionId != d.Id
                orderby t.Name, d.CapturedAt
                select new PreRegistrationDto(d.Id, t.Id, t.Name, d.PreRegisteredBy, d.CapturedAt,
                    admin.Db.ToolApprovals.Where(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.PlatformAdmin)
                        .Select(a => (DateTimeOffset?)a.ApprovedAt).FirstOrDefault())).ToListAsync(ct);
+        var names = await ActorNames.OfAsync(admin, ServerEntities(serverId, rows.Select(r => r.ToolId)), ct);
+        return [.. rows.Select(r => r with { PreRegisteredByName = names.Name(r.PreRegisteredBy) })];
+    }
 
     private static async Task<ToolGrantsDto> GrantsAsync(AdminContext admin, Tool tool, CancellationToken ct)
     {
@@ -993,7 +1010,8 @@ public static class ToolServerEndpoints
                             where g.ToolId == tool.Id
                             orderby d.Name
                             select new ToolGrantDto(g.DepartmentId, d.Name, full ? g.GrantedBy : null, g.GrantedAt)).ToListAsync(ct);
-        return new ToolGrantsDto(tool.Id, current.AllDepartments, grants);
+        var names = full ? await ActorNames.OfAsync(admin, [(AuditEntityTypes.Tool, tool.Id)], ct) : new Dictionary<string, string>();
+        return new ToolGrantsDto(tool.Id, current.AllDepartments, [.. grants.Select(g => g with { GrantedByName = names.Name(g.GrantedBy) })]);
     }
 
     /// <summary>A golden <c>tools/list</c>: the result object (<c>{ "tools": [...] }</c>) or its array, each entry read as an MCP tool.</summary>
@@ -1229,7 +1247,13 @@ public sealed record ToolServerSummary(Guid Id, string Name, string Slug, string
 public sealed record ToolServerDto(Guid Id, string Name, string Slug, string? Url, string Hosting, string AuthMode, string? Scope, string Clearance,
     string ResultClassification, string Residency, bool ContainsThirdPartyText, int TimeoutMs, int MaxResponseBytes, short MaxConcurrentCalls,
     Guid OwnerDepartmentId, Guid? OwnerTeamId, IReadOnlyList<string> SystemOwnerSubjects, string? ProtocolVersion, JsonElement? ServerInfo, string? Instructions,
-    DateTimeOffset? LastDiscoveredAt, string State, bool IsSystemOwner, IReadOnlyList<ToolDto> Tools, DateTimeOffset UpdatedAt, string? UpdatedBy, string Version);
+    DateTimeOffset? LastDiscoveredAt, string State, bool IsSystemOwner, IReadOnlyList<ToolDto> Tools, DateTimeOffset UpdatedAt, string? UpdatedBy, string Version)
+{
+    /// <summary>The system owners' names by subject, from the audit entries of the server and its tools (#1325); an owner with none is left out.</summary>
+    public IReadOnlyDictionary<string, string> SystemOwnerNames { get; init; } = new Dictionary<string, string>();
+
+    public string? UpdatedByName { get; init; }
+}
 
 /// <summary>
 /// A tool; <see cref="PendingDefinitionIds"/> are its definitions that wait for approval (new, drifted or pre-registered, not
@@ -1255,21 +1279,33 @@ public sealed record ToolServerTestTool(string Name, bool Registered, string? St
 public sealed record ToolServerTestDto(bool Ok, string? Error, string? ProtocolVersion, JsonElement? ServerInfo, IReadOnlyList<ToolServerTestTool> Tools,
     bool InstructionsChanged);
 
-public sealed record ToolApprovalDto(string ApproverKind, string Approver, string? Comment, DateTimeOffset ApprovedAt);
+public sealed record ToolApprovalDto(string ApproverKind, string Approver, string? Comment, DateTimeOffset ApprovedAt)
+{
+    public string? ApproverName { get; init; }
+}
 
 public sealed record PinnedDefinitionDto(Guid Id, string? Title, string? Description, JsonElement InputSchema, JsonElement? Annotations);
 
 public sealed record ToolDefinitionDto(Guid Id, Guid ToolId, string ToolName, Guid ServerId, string ServerSlug, string ToolState, string? Title, string? Description,
     JsonElement InputSchema, JsonElement? OutputSchema, JsonElement? Annotations, string Hash, string RiskLevel, bool PreRegistered, string? PreRegisteredBy,
     DateTimeOffset CapturedAt, long? ObservationId, bool Pinned, bool Approved, IReadOnlyList<ToolApprovalDto> Approvals,
-    IReadOnlyList<ToolDefinitionWarning> Warnings, PinnedDefinitionDto? PinnedDefinition);
+    IReadOnlyList<ToolDefinitionWarning> Warnings, PinnedDefinitionDto? PinnedDefinition)
+{
+    public string? PreRegisteredByName { get; init; }
+}
 
 public sealed record ToolWithdrawalDto(ToolDefinitionDto Definition, IReadOnlyList<BrokenAssistantDto> Affected);
 
-public sealed record PreRegistrationDto(Guid DefinitionId, Guid ToolId, string ToolName, string? PreRegisteredBy, DateTimeOffset CapturedAt, DateTimeOffset? ApprovedAt);
+public sealed record PreRegistrationDto(Guid DefinitionId, Guid ToolId, string ToolName, string? PreRegisteredBy, DateTimeOffset CapturedAt, DateTimeOffset? ApprovedAt)
+{
+    public string? PreRegisteredByName { get; init; }
+}
 
 /// <summary>A department grant; <see cref="GrantedBy"/> only for platform admins and the server's system owners.</summary>
-public sealed record ToolGrantDto(Guid DepartmentId, string DepartmentName, string? GrantedBy, DateTimeOffset GrantedAt);
+public sealed record ToolGrantDto(Guid DepartmentId, string DepartmentName, string? GrantedBy, DateTimeOffset GrantedAt)
+{
+    public string? GrantedByName { get; init; }
+}
 
 public sealed record ToolGrantsDto(Guid ToolId, bool AllDepartments, IReadOnlyList<ToolGrantDto> Grants);
 

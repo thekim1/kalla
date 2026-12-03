@@ -1508,6 +1508,7 @@ export interface SkillVersionSummary {
   classification: Level | null
   publishedAt: IsoDateTime | null
   publishedBy: string | null
+  publishedByName?: string | null
   gateRunId: string | null
 }
 
@@ -1515,6 +1516,7 @@ export interface SkillShare {
   departmentId: string
   departmentName: string
   sharedBy: string
+  sharedByName?: string | null
   sharedAt: IsoDateTime
 }
 
@@ -1578,6 +1580,8 @@ export interface SkillDraft {
   tokens: number
   nextLabel: string
   warnings: SkillProblem[]
+  /** Advice: worth a look, never stops a publish (#1317). */
+  advice?: SkillProblem[]
   updatedAt: IsoDateTime | null
 }
 
@@ -2430,6 +2434,7 @@ export interface ToolServer {
   ownerDepartmentId: string
   ownerTeamId: string | null
   systemOwnerSubjects: string[]
+  systemOwnerNames?: Record<string, string>
   protocolVersion: string | null
   serverInfo: Record<string, unknown> | null
   instructions: string | null
@@ -2494,6 +2499,7 @@ export interface ToolDefinitionWarning {
 export interface ToolApproval {
   approverKind: ToolApproverKind
   approver: string
+  approverName?: string | null
   comment: string | null
   approvedAt: IsoDateTime
 }
@@ -2553,6 +2559,7 @@ export interface ToolPreRegistration {
   toolId: string
   toolName: string
   preRegisteredBy: string | null
+  preRegisteredByName?: string | null
   capturedAt: IsoDateTime
   approvedAt: IsoDateTime | null
 }
@@ -2562,6 +2569,7 @@ export interface ToolGrant {
   departmentId: string
   departmentName: string
   grantedBy: string | null
+  grantedByName?: string | null
   grantedAt: IsoDateTime
 }
 

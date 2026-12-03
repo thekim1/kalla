@@ -133,7 +133,7 @@ async function revoke(departmentId: string, name: string): Promise<void> {
           <li v-for="g in grants.grants" :key="g.departmentId" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5" :data-test="`grant-${g.departmentId}`">
             <span class="min-w-0">
               <span class="block font-medium">{{ g.departmentName }}</span>
-              <span class="block text-small text-fg-2">{{ g.grantedBy ? L.grantedBy(actorText(g.grantedBy), formatDate(g.grantedAt)) : L.grantedOn(formatDate(g.grantedAt)) }}</span>
+              <span class="block text-small text-fg-2">{{ g.grantedBy ? L.grantedBy(actorText(g.grantedBy, g.grantedByName), formatDate(g.grantedAt)) : L.grantedOn(formatDate(g.grantedAt)) }}</span>
             </span>
             <UiButton
               v-if="platformAdmin" size="sm" variant="quiet" :loading="busy === g.departmentId" :aria-label="L.revokeFor(g.departmentName)"

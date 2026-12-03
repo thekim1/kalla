@@ -213,7 +213,7 @@ watch(() => props.id, () => {
             <DetailRow :label="L.thirdParty">{{ server.data.value.containsThirdPartyText ? L.yes : L.no }}</DetailRow>
             <DetailRow :label="L.owner">{{ departments.get(server.data.value.ownerDepartmentId) ?? '' }}</DetailRow>
             <DetailRow v-if="full" :label="L.systemOwners">
-              <span class="font-mono text-small">{{ server.data.value.systemOwnerSubjects.map((s) => actorText(s)).join(', ') || '—' }}</span>
+              <span class="font-mono text-small">{{ server.data.value.systemOwnerSubjects.map((s) => actorText(s, server.data.value?.systemOwnerNames?.[s])).join(', ') || '—' }}</span>
             </DetailRow>
             <DetailRow v-if="server.data.value.protocolVersion" :label="L.protocol">{{ server.data.value.protocolVersion }}</DetailRow>
             <DetailRow :label="L.lastDiscovered">
@@ -271,7 +271,7 @@ watch(() => props.id, () => {
             <li v-for="p in preRegistrations" :key="p.definitionId" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5" :data-test="`planned-${p.toolName}`">
               <span class="min-w-0">
                 <span class="block font-mono">{{ p.toolName }}</span>
-                <span class="block text-small text-fg-2">{{ L.preRegisteredBy(actorText(p.preRegisteredBy), formatDate(p.capturedAt)) }}</span>
+                <span class="block text-small text-fg-2">{{ L.preRegisteredBy(actorText(p.preRegisteredBy, p.preRegisteredByName), formatDate(p.capturedAt)) }}</span>
                 <span class="block text-small" :class="p.approvedAt ? 'text-ok' : 'text-warn'">{{ p.approvedAt ? L.preApproved(formatDate(p.approvedAt)) : L.preWaiting }}</span>
               </span>
               <UiButton size="sm" :variant="!p.approvedAt && platformAdmin ? 'primary' : 'secondary'" :aria-label="L.reviewFor(p.toolName)" @click="definitionId = p.definitionId">

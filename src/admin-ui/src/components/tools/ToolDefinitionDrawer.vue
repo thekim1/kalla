@@ -176,7 +176,7 @@ const rows = computed(() => {
             <span class="min-w-0">
               <span class="block font-medium">{{ L.approvalKinds[row.kind] }}</span>
               <span v-if="row.approval" class="block text-small text-fg-2">
-                {{ L.approvedBy(actorText(row.approval.approver), formatDateTime(row.approval.approvedAt)) }}<template v-if="row.approval.comment"> · {{ row.approval.comment }}</template>
+                {{ L.approvedBy(actorText(row.approval.approver, row.approval.approverName), formatDateTime(row.approval.approvedAt)) }}<template v-if="row.approval.comment"> · {{ row.approval.comment }}</template>
               </span>
               <span v-else-if="row.standsIn" class="block text-small text-fg-2">{{ L.standsForOwner }}</span>
               <span v-else class="block text-small text-fg-3">{{ L.notYet }}</span>

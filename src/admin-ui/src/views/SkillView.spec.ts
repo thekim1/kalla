@@ -19,7 +19,7 @@ const skill: Skill = {
   id: 's1', slug: 'bygglov', name: 'Bygglov', departmentId: 'd1', ownerTeamId: null, classification: 'internal', servedVersion: '1.1.0',
   draft: { updatedAt: '2026-11-30T10:00:00Z', updatedBy: 'anna', version: 'v7' },
   versions: [
-    { label: '1.2.0', state: 'published', served: false, classification: 'internal', publishedAt: '2026-11-29T10:00:00Z', publishedBy: 'anna', gateRunId: null },
+    { label: '1.2.0', state: 'published', served: false, classification: 'internal', publishedAt: '2026-11-29T10:00:00Z', publishedBy: 'anna', publishedByName: 'Anna Andersson', gateRunId: null },
     { label: '1.1.0', state: 'published', served: true, classification: 'internal', publishedAt: '2026-11-20T10:00:00Z', publishedBy: 'anna', gateRunId: null },
     { label: '1.0.0', state: 'published', served: false, classification: 'internal', publishedAt: '2026-11-10T10:00:00Z', publishedBy: 'anna', gateRunId: null },
     { label: '0.9.0', state: 'retired', served: false, classification: 'internal', publishedAt: '2026-11-01T10:00:00Z', publishedBy: 'anna', gateRunId: null },
@@ -165,6 +165,14 @@ describe('Skill: the editor (tools design §3.6)', () => {
     })
   })
 
+  it('keeps advice apart from what must be fixed before a publish (#1317)', async () => {
+    signedInAs('rag-skill-editor')
+    mocks({}, { warnings: [], advice: [{ code: 'skill_tests_too_few', params: null, affected: [] }] })
+    const wrapper = await open()
+    expect(wrapper.find('[data-test=warnings]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=advice]').text()).toContain(SKILL.advice)
+  })
+
   it('without a draft shows the latest version the next edit starts from, and no Publish', async () => {
     signedInAs('rag-skill-editor')
     mocks({ draft: null }, { version: null, warnings: [] })
@@ -289,6 +297,8 @@ describe('Skill: the editor (tools design §3.6)', () => {
     expect(wrapper.find('[data-test="version-menu-1.1.0"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="version-menu-0.9.0"]').exists()).toBe(false)
     expect(wrapper.get('[data-test=report]').text()).toContain(SKILL.reportLater)
+    // #1317: the publisher by name when the audit has one, else the id.
+    expect(wrapper.get('[data-test=versions]').text()).toContain('Anna Andersson')
 
     await wrapper.get('[data-test="serve-1.2.0"]').trigger('click')
     await flushPromises()
@@ -402,6 +412,10 @@ describe('Skill: each refusal in plain words (admin design §4.2)', () => {
     await wrapper.findAll('[data-test=shares] input')[0]!.setValue(false)
     await wrapper.get('[data-test=save-bar-save]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-test=refusal]').text()).toContain(`${ERROR_MESSAGES.skill_shared_in_use} (Kulturassistenten (Kultur))`)
+    // #1317: beside the departments, the assistants as a list.
+    const box = wrapper.get('[data-test=shares-refusal]')
+    expect(box.text()).toContain(ERROR_MESSAGES.skill_shared_in_use)
+    expect(box.findAll('li').map((li) => li.text())).toEqual(['Kulturassistenten (Kultur)'])
+    expect(wrapper.find('[data-test=refusal]').exists()).toBe(false)
   })
 })

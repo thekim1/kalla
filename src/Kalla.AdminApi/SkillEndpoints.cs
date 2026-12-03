@@ -667,18 +667,26 @@ public static class SkillEndpoints
             .Select(a => new LinkingAssistant(a.Id, a.Name, a.DepartmentName)).OrderBy(a => a.Name, StringComparer.Ordinal)];
     }
 
-    private static async Task<IReadOnlyList<SkillShareDto>> SharesAsync(AdminContext admin, Guid id, CancellationToken ct) =>
-        await (from s in admin.Db.SkillShares.AsNoTracking()
-               join d in admin.Db.Departments.AsNoTracking() on s.DepartmentId equals d.Id
-               where s.SkillId == id
-               orderby d.Name
-               select new SkillShareDto(s.DepartmentId, d.Name, s.SharedBy, s.SharedAt)).ToListAsync(ct);
+    private static async Task<IReadOnlyList<SkillShareDto>> SharesAsync(AdminContext admin, Guid id, CancellationToken ct)
+    {
+        var shares = await (from s in admin.Db.SkillShares.AsNoTracking()
+                            join d in admin.Db.Departments.AsNoTracking() on s.DepartmentId equals d.Id
+                            where s.SkillId == id
+                            orderby d.Name
+                            select new SkillShareDto(s.DepartmentId, d.Name, s.SharedBy, s.SharedAt)).ToListAsync(ct);
+        var names = await ActorNames.OfAsync(admin, [(AuditEntityTypes.Skill, id)], ct);
+        return [.. shares.Select(s => s with { SharedByName = names.Name(s.SharedBy) })];
+    }
 
     private static async Task<IReadOnlyList<SkillVersionSummary>> VersionsAsync(AdminContext admin, Skill skill, CancellationToken ct)
     {
         var rows = await admin.Db.SkillVersions.AsNoTracking().Where(v => v.SkillId == skill.Id && v.State != SkillVersionStates.Draft)
             .OrderByDescending(v => v.VersionMajor).ThenByDescending(v => v.VersionMinor).ThenByDescending(v => v.VersionPatch).ToListAsync(ct);
-        return [.. rows.Select(v => new SkillVersionSummary(v.VersionLabel!, v.State, v.Id == skill.ServedVersionId, ClassificationOf(v.Manifest), v.PublishedAt, v.PublishedBy, v.GateRunId))];
+        var names = await ActorNames.OfAsync(admin, [(AuditEntityTypes.Skill, skill.Id)], ct);
+        return [.. rows.Select(v => new SkillVersionSummary(v.VersionLabel!, v.State, v.Id == skill.ServedVersionId, ClassificationOf(v.Manifest), v.PublishedAt, v.PublishedBy, v.GateRunId)
+        {
+            PublishedByName = names.Name(v.PublishedBy),
+        })];
     }
 
     internal static async Task<SkillDto> DetailAsync(AdminContext admin, Skill skill, CancellationToken ct)
@@ -699,11 +707,15 @@ public static class SkillEndpoints
     {
         var files = await FilesAsync(admin, v.Id, ct);
         var tools = await admin.Db.SkillVersionLinks.AsNoTracking().Where(l => l.SkillVersionId == v.Id).Select(l => l.ToolId).ToListAsync(ct);
-        IReadOnlyList<RuleProblem> warnings = isDraft ? [.. await SkillRules.CheckAsync(admin, skill, v, publishing: false, ct), .. SkillRules.Advice(v)] : [];
+        IReadOnlyList<RuleProblem> warnings = isDraft ? [.. await SkillRules.CheckAsync(admin, skill, v, publishing: false, ct)] : [];
+        IReadOnlyList<RuleProblem> advice = isDraft ? [.. SkillRules.Advice(v)] : [];
         var next = SkillVersionLabel.Next(await LatestLabelAsync(admin, skill.Id, ct));
         return new SkillDraftDto(isDraft ? v.Version.ToString(CultureInfo.InvariantCulture) : null, v.Description, v.Instructions, v.License,
             ClassificationOf(v.Manifest) ?? skill.Classification, Json(v.Manifest), Json(v.TestQuestions), files, tools,
-            SkillPackage.EstimateTokens(v.Instructions), next.ToString(), [.. warnings.Select(ProblemDto.Of)], isDraft ? v.UpdatedAt : null);
+            SkillPackage.EstimateTokens(v.Instructions), next.ToString(), [.. warnings.Select(ProblemDto.Of)], isDraft ? v.UpdatedAt : null)
+        {
+            Advice = [.. advice.Select(ProblemDto.Of)],
+        };
     }
 
     /// <summary>
@@ -766,7 +778,10 @@ public static class SkillEndpoints
         var tools = await admin.Db.SkillVersionLinks.AsNoTracking().Where(l => l.SkillVersionId == v.Id).Select(l => l.ToolId).ToListAsync(ct);
         return new SkillVersionDto(v.VersionLabel!, v.State, v.Description, v.Instructions, v.License, ClassificationOf(v.Manifest), Json(v.Manifest),
             Json(v.TestQuestions), files, tools, v.ContentHash is null ? null : Convert.ToHexString(v.ContentHash).ToLowerInvariant(),
-            SkillPackage.EstimateTokens(v.Instructions), v.PublishedAt, v.PublishedBy, v.GateRunId);
+            SkillPackage.EstimateTokens(v.Instructions), v.PublishedAt, v.PublishedBy, v.GateRunId)
+        {
+            PublishedByName = (await ActorNames.OfAsync(admin, [(AuditEntityTypes.Skill, v.SkillId)], ct)).Name(v.PublishedBy),
+        };
     }
 
     private static async Task<IReadOnlyList<SkillFileDto>> FilesAsync(AdminContext admin, Guid versionId, CancellationToken ct) =>
@@ -1158,9 +1173,17 @@ public sealed record SkillSummary(Guid Id, string Slug, string Name, Guid? Depar
 
 public sealed record SkillDraftInfo(DateTimeOffset UpdatedAt, string? UpdatedBy, string Version);
 
-public sealed record SkillVersionSummary(string Label, string State, bool Served, string? Classification, DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId);
+public sealed record SkillVersionSummary(string Label, string State, bool Served, string? Classification, DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId)
+{
+    /// <summary>The publisher's name from the skill's audit entries (#1317), null when none has it.</summary>
+    public string? PublishedByName { get; init; }
+}
 
-public sealed record SkillShareDto(Guid DepartmentId, string DepartmentName, string SharedBy, DateTimeOffset SharedAt);
+public sealed record SkillShareDto(Guid DepartmentId, string DepartmentName, string SharedBy, DateTimeOffset SharedAt)
+{
+    /// <summary>The sharer's name from the skill's audit entries (#1317), null when none has it.</summary>
+    public string? SharedByName { get; init; }
+}
 
 /// <summary>
 /// A skill: <see cref="Shared"/> when the caller sees it through a share (read only, no draft, no share list);
@@ -1178,11 +1201,19 @@ public sealed record SkillFileDto(string Path, string MediaType, string Content,
 /// </summary>
 public sealed record SkillDraftDto(string? Version, string Description, string Instructions, string? License, string Classification, JsonElement Manifest,
     JsonElement TestQuestions, IReadOnlyList<SkillFileDto> Files, IReadOnlyList<Guid> ToolIds, int Tokens, string NextLabel, IReadOnlyList<ProblemDto> Warnings,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt)
+{
+    /// <summary>What is worth a look but never stops a publish (#1317: kept apart from <see cref="Warnings"/>, which do).</summary>
+    public IReadOnlyList<ProblemDto> Advice { get; init; } = [];
+}
 
 public sealed record SkillVersionDto(string Label, string State, string Description, string Instructions, string? License, string? Classification,
     JsonElement Manifest, JsonElement TestQuestions, IReadOnlyList<SkillFileDto> Files, IReadOnlyList<Guid> ToolIds, string? ContentHash, int Tokens,
-    DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId);
+    DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId)
+{
+    /// <summary>The publisher's name from the skill's audit entries (#1317), null when none has it.</summary>
+    public string? PublishedByName { get; init; }
+}
 
 /// <summary>Validate's answer: <see cref="Valid"/> when publish would pass the rules; the advice never blocks.</summary>
 public sealed record SkillValidationDto(bool Valid, IReadOnlyList<ProblemDto> Problems, IReadOnlyList<ProblemDto> Advice, int Tokens);
