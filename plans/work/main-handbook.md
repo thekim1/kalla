@@ -231,6 +231,18 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   worker engine's tests, which the change did touch, were run three times alone before the re-run.
 - **A path that no test reads belongs in `verify.yml`'s filter** (#1276): `handbook/` started the full backend suite
   for every page file until it was left out, as `docs/` and `plans/` are.
+- **A fixed subnet in the stack is a release-test hazard** (0.13.0, 2026-12-03): the `mcp` network's
+  `172.30.17.0/24` collided with the smoke stack beside the Portainer boot, then in the upgrade test, where the old
+  stack's own networks took `172.30.0.0/16` from Docker's default pools (172.17–172.31). Every test stack sets its own
+  subnet outside those pools (`10.216.x.0/24`); a new fixed network needs a line in each boot and upgrade test.
+- **What merges after the release preparation ships too** (B-104, 2026-12-03): look at `git log <preparation>..main`
+  before each dry run, fold late notes in a follow-up, run the browser tests on `main`'s tip, and ask for a quiet
+  `main` on the streams' pull requests. The browser run there found two faults the stream's own run had not.
+- **Playwright's `testMatch` is a substring match** (2026-12-03): `/upload\.spec\.ts/` also ran `email-upload` and
+  `topics-upload`, in an order that broke another spec's data. When changing a pattern, diff the `--list` (or the run's
+  test list) before and after: a stricter pattern dropped `topics-upload.spec.ts` without a word.
+- **The tag can come while a fix is in flight:** `thekim1` tagged a green dry run's commit while the session fixed what
+  the browser tests found. Say on the release's pull requests when a tag must wait, and name the commit.
 
 ### Code and deployment
 
