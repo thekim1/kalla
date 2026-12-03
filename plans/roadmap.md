@@ -80,7 +80,7 @@ table says "user".
 The code work is P2's waves (*P2 Broaden* below): wave 3 is in progress, waves 4 to 6 are built and on `main`,
 unreleased. Beside them, what is open without an input:
 
-- **Checks before go-live:** done 2026-11-16 (results in [`work/results-main.md`](work/results-main.md)) but for
+- **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
   live block's rows are listed in [`to-verify.md`](to-verify.md) under each step.
 - **Step 3 starts on working tools:** the grading tools ran end to end on a FakeGateway stack (2026-11-15: `answer` →
@@ -203,7 +203,7 @@ to anyone the main session runs the tools against a real model (M-23, to-verify 
 stays off until the user has asked the data protection officer.
 
 **Status:** built and on `main` since 2026-12-02: B-113 (#1257), B-114 (#1261), B-115 (#1262) and A-59 (#1274); M-23
-has run (to-verify #192, in `work/results-main.md`). Unreleased.
+has run (to-verify #192, in `work/results/main-192-…`). Unreleased.
 
 **Wave 6: the handbook** (user, 2026-12-02; Decisions "Handbook"). The documentation for the people who use the
 admin UI, written once and read three ways: Help pages in the admin, the website, and the admin assistant's

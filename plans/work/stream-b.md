@@ -4,7 +4,7 @@ Stream B owns the schema, the admin API, every admin page, retrieval, knowledge 
 (`.github/stream-ownership.txt`). Rules: [`../../AGENTS.md`](../../AGENTS.md). Context: [`../roadmap.md`](../roadmap.md).
 
 **How to use:** take the first item that is not ticked and not waiting. One PR per item (branch `b/<id>-<slug>`), and
-tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows in [`results-b.md`](results-b.md). If an item is
+tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows as files [`results/b-<row>-<slug>.md`](results/README.md). If an item is
 waiting, take the next one. Live items need the inputs named in *Waits on*; don't start them early.
 An item someone has started says **Taken** with the date and branch; leave it to them.
 
@@ -84,8 +84,8 @@ the Entra registrations) is stream a's A-56.
   (to-verify #55). M1's Entra and MCP-client questions (to-verify #54) need a tenant and the real clients: recorded as
   open with what each blocks. The pin of the chosen SDK version goes in `Directory.Packages.props` in a PR of its own
   (shared).
-- **Paths:** `plans/work/results-b.md`, `tests/spikes/**` (b's), `Directory.Packages.props` (own PR).
-- **Done when:** `results-b.md` has rows #53, #55 and the V1 answer with commands and links; the SDK version and the
+- **Paths:** `plans/work/results/b-*.md`, `tests/spikes/**` (b's), `Directory.Packages.props` (own PR).
+- **Done when:** `results/` has rows #53, #55 and the V1 answer with commands and links; the SDK version and the
   validator choice posted on #1135 for the main session to record in `postponed-decisions.md` (M1, V1) and the tools
   design (an API the design names that changed is listed there).
 - **Waits on:** nothing.

@@ -121,6 +121,11 @@ jobs:
         # changes/README.md: one file per pull request instead of appending to CHANGELOG.md's Unreleased.
         if: ${{ !cancelled() }}
         run: python3 -I scripts/unreleased.py check
+      - name: Results and decision lines are well-formed
+        # plans/work/results/ and plans/decisions-log/: one file per to-verify result and per dated decision line instead of
+        # appending to one file each (scripts/plan-entries.py; folded into plans/archive/ at a release).
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/plan-entries.py check
       - name: The registries are sorted
         # The error codes, their UI texts, the worker's failure texts, the groups of labels.ts and kalla-admin's lists of route
         # groups and services stay sorted by key, so two pull requests that each add an entry insert it at different places

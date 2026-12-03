@@ -3,7 +3,8 @@
 > The Decisions table as it stood in `01-general-idea.md` §10 until 2026-11-08, verbatim: every decision with its
 > date and who made it, and the status that says which later row changed it. It does not bind. What binds now is
 > [`../decisions.md`](../decisions.md), one entry per topic in the present tense; each entry names the rows it was
-> written from. New decisions are recorded there, with a dated line at the end of this log.
+> written from. New decisions are recorded there, with a dated line in [`../decisions-log/`](../decisions-log/README.md)
+> (one file per decision), folded to the end of this log at each release (`scripts/plan-entries.py fold`).
 
 ## 10. Decisions (2026-10-29)
 
@@ -143,6 +144,8 @@ into sections 2, 5, 5a, 6, 7, 8 and 9.
 ## Later decisions
 
 One line per decision recorded in [`../decisions.md`](../decisions.md) after 2026-11-08: date, who, entry, what changed.
+From 2026-12-03 a new line is a file in [`../decisions-log/`](../decisions-log/README.md) until the next release folds
+it here.
 
 - 2026-11-08, user: the table above is rewritten as `../decisions.md` (current state, one entry per topic) and kept
   here; design files may move by a scripted rewrite of their links ("Design documents: one layer").

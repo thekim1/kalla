@@ -357,8 +357,14 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **The plan ahead is only in `plans/roadmap.md`.** HANDOVER links to it; when a step lands or an input arrives, update
   the roadmap's critical path first.
 - **At each release** move the queues' ticked items to `plans/archive/work/to-v<version>.md` (unchanged, links fixed
-  for the depth), fold the release notes (`python3 scripts/unreleased.py fold`), and move the CHANGELOG's and upgrade
-  guide's *Unreleased* to the version.
+  for the depth), fold the release notes (`python3 scripts/unreleased.py fold`) and the results and decision lines
+  (`python3 -I scripts/plan-entries.py fold <version>`), and move the CHANGELOG's and upgrade guide's *Unreleased* to
+  the version.
+- **One file per entry where every change appended at the same end** (2026-12-03, from a measurement: 130 of 344
+  merges conflicted, most in such files): a to-verify result is a file in `plans/work/results/`
+  (`<stream>-<row>-<slug>.md`), a dated decision line a file in `plans/decisions-log/` (`<date>-<slug>.md`);
+  `scripts/plan-entries.py results` and `decisions` print them together. The registries the code appends to are kept
+  sorted instead (`scripts/check-sorted.py --fix`), and the handbook's manifest is no longer committed.
 - **Designs hold the specification.** History (answered questions, deferred items, milestones) goes to
   `plans/archive/design-history/<area>.md`; a moved section keeps its number and heading with a `Moved to [...]` line,
   which `scripts/check-doc-refs.py` follows. Non-binding papers go to `plans/proposals/` with a status line.

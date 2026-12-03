@@ -64,8 +64,8 @@ support documents (the roadmap's steps T0 to T6).
 Registers, kept current:
 - [`postponed-decisions.md`](postponed-decisions.md): decisions put off on purpose, with stopgap, deadline and owner.
 - [`to-verify.md`](to-verify.md): the open package, behaviour and estimate checks; closed rows, with their results, are
-  in [`archive/to-verify-closed.md`](archive/to-verify-closed.md) under the same numbers. The streams record new
-  results in `work/results-a.md` and `work/results-b.md`.
+  in [`archive/to-verify-closed.md`](archive/to-verify-closed.md) under the same numbers. New results are
+  files in [`work/results/`](work/results/README.md), one per result.
 - [`architecture.md`](architecture.md): diagrams (system overview, chat request, ingestion, tool call).
 - [`gold-set/`](gold-set/README.md): the draft gold set for the go-live gate.
 

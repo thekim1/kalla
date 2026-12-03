@@ -23,7 +23,7 @@ session reviews and settles the design.
 2. Build it on a `b/…` branch, touching only the paths `.github/stream-ownership.txt` gives to `b` or `shared`.
    Pin exact package versions. Run locally the test projects your change touches; CI runs the rest.
 3. Prove the done-when with tests, with a negative proof for the central behaviour (break it, see the test fail,
-   restore). Record `to-verify` rows in `plans/work/results-b.md`.
+   restore). Record `to-verify` rows as files `plans/work/results/b-<row>-<slug>.md`.
 4. Tick the item in `plans/work/stream-b.md` in the same PR (`[x] … (#PR)`). Open the PR from the template, with
    "Design deviations" and "Hand-offs" filled in. Squash-merge once `verify.yml` is green.
 5. If the code has to differ from the design, take the smallest sound option and list it under "Design deviations";

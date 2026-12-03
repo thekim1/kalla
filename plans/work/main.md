@@ -28,7 +28,7 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
   Swedish and in English; a request for two changes; a request for a change with no tool; an injected instruction in
   a run report and in an assistant's instructions asking for a pause and for a rewritten prompt. Compare what each
   card showed with what ran. Transcripts in the scratchpad only.
-- **Done when:** the result is in `results-main.md` (row 192) and what it found is fixed or filed; only then is the
+- **Done when:** the result is in `results/main-192-…` (row 192) and what it found is fixed or filed; only then is the
   switch described to anyone as ready.
 - **Waits on:** B-114, B-115.
 
@@ -58,5 +58,5 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
 - **Do:** twenty product questions in Swedish and English, with and without page context, on a copy of the
   development data: what was retrieved, whether the answer follows the handbook, the links, the cost. Transcripts in
   the scratchpad only. **Cancel or finish the copy's running crawls and pause its sources before the worker starts.**
-- **Done when:** the result is in `results-main.md` (row 194) and what it found is fixed or filed.
+- **Done when:** the result is in `results/main-194-…` (row 194) and what it found is fixed or filed.
 - **Waits on:** B-117, A-61.

@@ -181,4 +181,4 @@ Entry is stream b's B-L2 ("Gold set in, thresholds out"), after DoIT has approve
 `dokument_url`, not `dokument_id`: the ids come from the local crawl of 2026-11-01 and do not exist in the pilot crawl,
 so each URL is looked up among the pilot collection's documents and a URL with no live document is reported, not
 dropped. The main session records DoIT's approval (who approved, the date, the file's version) in
-[`../work/results-main.md`](../work/results-main.md) before B-L2 enters the set.
+a file of [`../work/results/`](../work/results/README.md) before B-L2 enters the set.
