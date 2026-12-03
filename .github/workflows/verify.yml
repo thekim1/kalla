@@ -122,9 +122,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I scripts/unreleased.py check
       - name: The registries are sorted
-        # The error codes, their UI texts, the worker's failure texts and the groups of labels.ts stay sorted by key, so two
-        # pull requests that each add an entry insert it at different places rather than both at the end
-        # (scripts/check-sorted.py; `--fix` sorts them).
+        # The error codes, their UI texts, the worker's failure texts, the groups of labels.ts and kalla-admin's lists of route
+        # groups and services stay sorted by key, so two pull requests that each add an entry insert it at different places
+        # rather than both at the end (scripts/check-sorted.py; `--fix` sorts them).
         if: ${{ !cancelled() }}
         run: python3 -I scripts/check-sorted.py
       - name: The handbook's generated reference is current

@@ -10,6 +10,8 @@ Checked, each by its key in ordinal (code point) order, as Python's sorted() and
   src/admin-ui/src/utils/labels.ts           the top-level keys of each multi-line group (`export const X = {` ... `}`)
                                              but those of LABELS_KEEP_ORDER (below); the groups themselves and the keys
                                              of nested objects keep their order
+  src/Kalla.AdminApi/AdminEndpoints.cs       the calls of MapAdminEndpoints (`api.MapX();`)
+  src/Kalla.AdminApi/AdminServices.cs        the calls of AddAdminServices (`builder.AddX();`)
 
 A member keeps the comment lines right above it. A multi-line TypeScript member ends with a comma, so that it can move.
 
@@ -28,6 +30,13 @@ ERROR_CODES_CS = "src/Kalla.Domain/Admin/AdminErrorCodes.cs"
 ERROR_CODES_JSON = "contracts/admin/v1/error-codes.json"
 MESSAGES = "src/admin-ui/src/utils/messages.ts"
 LABELS = "src/admin-ui/src/utils/labels.ts"
+# A method whose body is one call per line, sorted: (file, the method's declaration, the pattern of each line of its body).
+CALL_LISTS = [
+    ("src/Kalla.AdminApi/AdminEndpoints.cs", "    public static RouteGroupBuilder MapAdminEndpoints(this RouteGroupBuilder api)",
+     re.compile(r"^        api\.(Map\w+)\(\);$"), "        return api;"),
+    ("src/Kalla.AdminApi/AdminServices.cs", "    public static void AddAdminServices(this WebApplicationBuilder builder)",
+     re.compile(r"^        builder\.(Add\w+)\(\);$"), None),
+]
 MESSAGE_TABLES = ("ERROR_MESSAGES", "JOB_MESSAGES")
 # The groups of labels.ts that keep their order: each lists the values of one enumeration in that enumeration's order (the
 # roles from the platform admin down, the levels upwards, the run states as a run goes through them, the pages and the menu
@@ -186,6 +195,33 @@ def sort_cs(fix: bool) -> list[str]:
     return problems
 
 
+# ---------- C# call lists ----------
+
+def sort_calls(rel: str, declaration: str, call: re.Pattern[str], last: str | None, fix: bool) -> list[str]:
+    """The body of `declaration` (between its "    {" and "    }"): one call per line, sorted; `last` stays last."""
+    lines = read(rel)
+    at = next((i for i, line in enumerate(lines) if line == declaration), None)
+    if at is None or lines[at + 1] != "    {":
+        raise Unsortable(f"{rel}: expected '{declaration.strip()}' followed by '    {{'")
+    end = next((i for i in range(at + 2, len(lines)) if lines[i] == "    }"), None)
+    stop = end - 1 if last is not None else end
+    if end is None or (last is not None and lines[stop] != last):
+        raise Unsortable(f"{rel}: the body of '{declaration.strip()}' does not end as expected")
+    body = lines[at + 2:stop]
+    names = []
+    for n, line in enumerate(body, at + 3):
+        m = call.match(line)
+        if not m:
+            raise Unsortable(f"{rel}:{n}: one call per line in this list: {line.strip()[:60]}")
+        names.append(m.group(1))
+    if names == sorted(names):
+        return []
+    if fix:
+        lines[at + 2:stop] = sorted(body, key=lambda line: call.match(line).group(1))
+        write(rel, lines)
+    return [f"{rel}: calls out of order (first: {next(a for a, b in zip(names, sorted(names)) if a != b)})"]
+
+
 # ---------- error-codes.json ----------
 
 def sort_json(fix: bool) -> list[str]:
@@ -230,6 +266,8 @@ def main(argv: list[str]) -> int:
     fix = argv == ["--fix"]
     try:
         problems = sort_cs(fix) + sort_json(fix) + sort_ts(MESSAGES, MESSAGE_TABLES, fix) + sort_ts(LABELS, None, fix, LABELS_KEEP_ORDER)
+        for rel, declaration, call, last in CALL_LISTS:
+            problems += sort_calls(rel, declaration, call, last, fix)
     except Unsortable as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
