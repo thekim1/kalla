@@ -17,7 +17,8 @@ and its *Writes* switch, which ships off and stays off in a real deployment unti
 answered (B-113 to B-115, A-59); the handbook, the admin UI's documentation in the image, read under *Help* (A-60 to
 A-62, B-116 to B-118). **The handbook search ships off by default**: a platform admin switches it on under *Settings →
 Admin assistant*. Its recall@5 on this release's bundle is **86.5%** (Swedish 82.5%, English 90.5%; 126 questions,
-real embeddings). Ingestion: e-mail (`.eml`, `.msg`) with its attachments as child documents (A-48), site-profile
+real embeddings). Ingestion: e-mail (`.eml`, `.msg`) with its attachments as child documents (A-48), shown in the
+admin's Documents tab and Files list (B-104), site-profile
 learning (A-45), publish plans from effect tags shown as a table (A-52, B-102); the worker split into libraries (#511).
 The parser's opencv wheel bundles FFmpeg 9.0.2 (#818). On **Fors 0.14.0**, as 0.12.0. Twelve migrations; **Rolling
 update: no**: `kalla-migrate` keeps the old kalla-api, kalla-admin and worker out of the database until their new
@@ -460,6 +461,14 @@ guide](docs/upgrade-guide.md#0130)).
   knowledge base's) or by a value of the user's `groups` claim. Until now these rows could only be written in SQL, so no
   MCP client could search anything. `PUT /api/collections/{id}/audiences` saves the list, audited as
   `collection.audience`; the knowledge base's detail lists `audiences` for its owning department.
+- **An e-mail's attachments in the admin** (B-104; connectors design §10): the Documents tab shows an attachment with
+  "Attachment of *subject*" under its name, linking the e-mail; a row's name opens the document's page (`?document=`),
+  where an e-mail lists its attachments with their outcome and a link to each. The Files list shows an uploaded e-mail's
+  attachments under its row and in its details, with no selection, Replace or Remove. `GET /api/documents` gains
+  `parentDocumentId` and `parentTitle`; `GET /api/documents/{id}` gains the parent, `attachmentOrdinal`, `depth` and
+  `attachments`; `GET /api/sources/{id}/files` gains `attachments` per file. A delete, replace or restore that names an
+  attachment is refused with the new code `attachment_follows_parent` (409); the held list and the impact's document
+  count leave attachments out.
 
 ### Changed
 
@@ -642,6 +651,10 @@ guide](docs/upgrade-guide.md#0130)).
 - **`audience_above_ceiling` fits a knowledge base too** (#1190): the message now reads "An app cannot reach an
   assistant or a knowledge base with the information class {level}." A save of a knowledge base's MCP access replaces
   any `department` rows written in SQL; the audit entry names them.
+- **The release's boot and upgrade tests give the `mcp` network subnets of their own** (0.13.0's dry runs):
+  `portainer-boot.sh` `10.216.17.0/24` beside the smoke test, which keeps the default; `portainer-upgrade-boot.sh` and
+  `compose-upgrade-odd.sh` `10.216.18.0/24` and `10.216.19.0/24`, outside Docker's default pools, where the default
+  `172.30.17.0/24` can collide with a network made earlier (#1355). Test only; deployments are unchanged.
 
 ### Fixed
 

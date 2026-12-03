@@ -735,6 +735,20 @@ items.
 - **Read:** admin §5.2, §5.12; fors #129 (`src/admin-ui/src/components/layout/UserMenu.vue`, `AccessDialog.vue`,
   `components/ui/MenuButton.vue` at `a4e35f0`); Decisions "Admin UI in English".
 
+### [x] B-104 A child document in the admin: the documents list and the e-mail's page (after A-48) (#1347)
+- **Do:** connectors §10 *In the admin*: a child is a document of the source like any other; the documents list
+  (`GET /api/documents`, admin §4.5; the knowledge base's and the files' lists, §5.5.2, §5.5.7) shows it with
+  "Attachment of *subject*" under its name, linking the e-mail; the e-mail's document page lists its attachments
+  (name, outcome, link); neither offers delete, replace or hold for a child, and the admin API refuses them for a child
+  (it follows its parent; deletion-guard counts leave children out). Texts in `labels.ts` and `messages.ts`.
+- **Paths:** `src/Kalla.AdminApi/**`, `contracts/admin/**`, `src/admin-ui/**` (not `src/platform/**`), `labels.ts`,
+  `messages.ts`, `tests/**` (b's).
+- **Done when:** API tests: the list's parent fields, the e-mail's attachments, delete/replace/hold of a child refused;
+  Vitest for the list row and the attachments list; shown in a browser on the FakeGateway stack with an uploaded
+  `.eml` carrying a PDF.
+- **Waits on:** A-48 (child documents written), B-103 (the schema).
+- **Read:** connectors §9.3, §10; admin §4.5, §5.5.2, §5.5.7, §5.12; knowledge §10.3.
+
 ## Main session (`main.md`)
 
 ### [x] M-23 The admin assistant's writes against a real model (to-verify #192)
