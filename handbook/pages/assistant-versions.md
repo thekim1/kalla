@@ -4,7 +4,7 @@ kind: page
 route: assistant?tab=versions
 policy: read
 topics: [assistants, publishing]
-also: [version history, restore, roll back, compare versions, versioner, versionshistorik, återställ, återställa version, jämför versioner, tidigare version]
+also: [version history, restore, roll back, compare versions, versioner, versionshistorik, återställ, återställa version, jämför versioner, tidigare version, går inte att återställa, återställningen nekas, ingen återställningsknapp]
 since: 0.13.0
 generated: false
 ---

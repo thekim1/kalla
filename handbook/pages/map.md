@@ -4,7 +4,7 @@ kind: page
 route: map
 policy: read
 topics: [map, sharing]
-also: [department map, overview of knowledge bases, who uses what, responsible, channels, drawing, karta, avdelningskarta, kunskapsbaser, assistenter, kanaler, ansvarig, delning, delade kunskapsbaser]
+also: [department map, overview of knowledge bases, who uses what, responsible, channels, drawing, karta, avdelningskarta, kunskapsbaser, assistenter, kanaler, ansvarig, delning, delade kunskapsbaser, assistenten saknas på kartan, ingen källa visas, inget förvaltningsfilter]
 since: 0.13.0
 generated: false
 ---

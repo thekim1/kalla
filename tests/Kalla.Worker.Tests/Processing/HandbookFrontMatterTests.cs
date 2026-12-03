@@ -9,7 +9,8 @@ namespace Kalla.Worker.Tests.Processing;
 
 /// <summary>
 /// The handbook's Markdown (admin design §19.2, §19.3): front matter is taken off the text, and for a document of the handbook's source
-/// it becomes the chunks' topics and metadata (<c>kind</c>, <c>policy</c>, the admin route) with each chunk's Help address.
+/// it becomes the chunks' topics and metadata (<c>kind</c>, <c>policy</c>, the admin route) with each chunk's Help address, and its
+/// <c>also</c> synonyms go into every chunk's keyword text only (§19.2 rule 7).
 /// </summary>
 public sealed class HandbookFrontMatterTests
 {
@@ -50,6 +51,7 @@ public sealed class HandbookFrontMatterTests
         front.ShouldNotBeNull();
         (front.Kind, front.Policy, front.Route).ShouldBe(("page", "Read", "collections"));
         front.Topics.ShouldBe(["knowledge-bases", "sources", "Not A Tag"]);
+        front.Also.ShouldBe(["kunskapsbas", "a: b"]);
         body.ShouldStartWith("\n# Knowledge bases");
 
         FrontMatter.Split("# No front matter\n").FrontMatter.ShouldBeNull();
@@ -58,6 +60,7 @@ public sealed class HandbookFrontMatterTests
         var parsed = PlainTextParser.Parse(Encoding.UTF8.GetBytes(Page.ReplaceLineEndings("\n")), markdown: true);
         (parsed.FrontMatter!.Kind, parsed.FrontMatter.Policy, parsed.FrontMatter.Route).ShouldBe((front.Kind, front.Policy, front.Route));
         parsed.FrontMatter.Topics.ShouldBe(front.Topics);
+        parsed.FrontMatter.Also.ShouldBe(front.Also);
         parsed.Title.ShouldBe("Knowledge bases");
         parsed.Blocks.ShouldNotContain(b => b.Text.Contains("policy", StringComparison.Ordinal));
     }
@@ -93,6 +96,36 @@ public sealed class HandbookFrontMatterTests
         var other = Metadata.Apply([], StageInputs.Metadata("text/markdown", page, null, "pages/collections.md", null, null));
         (other.Page, other.Tags.Count).ShouldBe((null, 0));
         Chunker.Chunk(page, new ChunkOptions(), other).Chunks.ShouldAllBe(c => c.Metadata == null);
+    }
+
+    [Fact]
+    public void A_handbook_page_puts_its_also_words_in_the_keyword_text_only()
+    {
+        var cleaned = Cleaner.Clean(PlainTextParser.Parse(Encoding.UTF8.GetBytes(Page.ReplaceLineEndings("\n")), markdown: true));
+        var input = StageInputs.Metadata("text/markdown", cleaned, null, "pages/collections.md", null, null, handbook: true);
+        var metadata = Metadata.Apply([], input);
+        metadata.Also.ShouldBe(["kunskapsbas", "a: b"]);
+
+        var parts = SwedishDecompounder.Default.Split("kunskapsbas");
+        parts.ShouldNotBeEmpty();
+        var chunks = Chunker.Chunk(cleaned, new ChunkOptions(), metadata).Chunks;
+        var without = Chunker.Chunk(cleaned, new ChunkOptions(), metadata with { Also = null }).Chunks;
+        chunks.Count.ShouldBe(without.Count);
+        for (var i = 0; i < chunks.Count; i++)
+        {
+            chunks[i].SearchText.ShouldContain("kunskapsbas a: b");
+            parts.ShouldBeSubsetOf(chunks[i].SearchText.Split([' ', '\n'])); // and the decompounder's parts of an also word
+            chunks[i].Text.ShouldNotContain("kunskapsbas");
+            chunks[i].Prefix.ShouldNotContain("kunskapsbas");
+            (chunks[i].Text, chunks[i].Prefix, chunks[i].TextHash, chunks[i].TokenCount)
+                .ShouldBe((without[i].Text, without[i].Prefix, without[i].TextHash, without[i].TokenCount));
+            without[i].SearchText.ShouldNotContain("kunskapsbas");
+        }
+
+        // Not the handbook's source: the same page's also words reach nothing.
+        var other = Metadata.Apply([], StageInputs.Metadata("text/markdown", cleaned, null, "pages/collections.md", null, null));
+        other.Also.ShouldBeNull();
+        Chunker.Chunk(cleaned, new ChunkOptions(), other).Chunks.Select(c => c.SearchText).ShouldBe(without.Select(c => c.SearchText));
     }
 
     [Theory]

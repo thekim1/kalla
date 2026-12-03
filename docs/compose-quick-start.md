@@ -1,4 +1,4 @@
-# Quick start: the gateway and Källa on one host with Docker Compose
+# Quick start: the gateway and the platform on one host with Docker Compose
 
 The shortest path from an empty Linux host to a first knowledge base: two downloads, two setup scripts, two setup
 wizards. It covers the common case, Fors and Källa as two Compose projects on the same machine. Everything
@@ -77,7 +77,7 @@ Then sign in to the gateway's admin and **add a provider and its models**: at le
 model, hosted on-premises or in the EU (the gateway's `docs/providers-and-models.md`). Källa's keys allow only those
 two residencies.
 
-## 3. Källa's keys, from the gateway
+## 3. The services' credential keys, from the gateway
 
 Källa calls the gateway with three credential keys, one each for kalla-api, kalla-admin and kalla-worker. The gateway
 creates them from a manifest that ships with Källa, and writes their secrets to a directory that Källa's bootstrap
@@ -105,7 +105,7 @@ manifest can stay where it is.
 manifest*, pick the preset **Källa** and create it. The three secrets are shown once: put each in a file of its own
 and pass them with `--gateway-credential-key-file` ([Gateway credential keys](production-setup.md#gateway-credential-keys)).
 
-## 4. Källa
+## 4. Install and start the platform
 
 ```bash
 cd kalla-X.Y.Z

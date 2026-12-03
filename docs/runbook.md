@@ -91,7 +91,7 @@ assistant's gateway key. Nothing runs while no judge model is set (*Settings →
 - **Results:** each assistant's *Quality* tab; an answer score 5 points under its 28-day median is an item on Home's
   *Needs attention*.
 
-## Reading Källa's cost beside the gateway's
+## Reading the platform's cost beside the gateway's
 
 Källa meters its own model calls so editors can see what each assistant and knowledge base costs, per step and
 client. That is reporting only: **the gateway's usage report is the record for internal charging**, and the two never
@@ -143,7 +143,7 @@ row's department is the object's department when the call was made, so a moved o
 was. The CSV names objects, not gateway keys: note which key each assistant and knowledge base runs as (its page shows
 the key) before comparing with the gateway's export, which is per key.
 
-### The gateway's figures beside Källa's
+### The gateway's figures beside the platform's
 
 When kalla-admin's gateway context names the Integration API (`integration_api_url`, the gateway's
 `FORS_INTEGRATION_API_URL`) and its credential key has the scope `usage.read`, the Cost card of an object **with a gateway key** reads that

@@ -4,7 +4,7 @@ kind: page
 route: assistant?tab=quality
 policy: read
 topics: [assistants, quality, testing]
-also: [test questions, answer evaluation, content gaps, regression test, testfrågor, kvalitet, svarskvalitet, utvärdering, innehållsluckor, saknat innehåll]
+also: [test questions, answer evaluation, content gaps, regression test, testfrågor, kvalitet, svarskvalitet, utvärdering, innehållsluckor, saknat innehåll, testfrågan misslyckades, svaret ser rätt ut, inga siffror, kör testfrågor saknas]
 since: 0.13.0
 generated: false
 ---

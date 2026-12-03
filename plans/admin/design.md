@@ -3354,7 +3354,8 @@ Markdown under `handbook/`, English first (Decisions "Admin UI in English"), one
 **Front matter:** `title`, `kind` (`page`, `task`, `concept`, `reference`, `troubleshooting`, `operations`), `route`
 (a page file's admin route, with its tab), `policy` (the least policy that sees or can do what the file describes),
 `topics`, `also`, `since`, `generated`. The pipeline maps `topics` to the knowledge base's topics and `kind`,
-`policy` and `route` to chunk metadata.
+`policy` and `route` to chunk metadata, and adds `also` to every chunk's keyword text (`SearchText`), so a Swedish
+question finds an English section by its words (rule 7).
 
 **A page file's fixed sections:** *What it is for* · *Who sees it* · *What is on it* (one `###` per field, button or
 state: what it means, its default, its limits, the validation code it can raise) · *What you can do here* · *When

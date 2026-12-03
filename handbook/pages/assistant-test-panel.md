@@ -4,7 +4,7 @@ kind: page
 route: assistant?tab=build
 policy: read
 topics: [assistants, testing]
-also: [test panel, try the draft, test question, preview, testa assistent, testpanel, prova utkastet, förhandsgranska, testfråga]
+also: [test panel, try the draft, test question, preview, testa assistent, testpanel, prova utkastet, förhandsgranska, testfråga, testet svarar utan mina ändringar, testet hittade inget, testet nekas]
 since: 0.13.0
 generated: false
 ---

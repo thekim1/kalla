@@ -4,7 +4,7 @@ kind: page
 route: platform-models?tab=list
 policy: admin
 topics: [models, gateway]
-also: [gateway models, model list, language models, context window, model limits, test models, AI gateway, modell, modeller, språkmodell, språkmodeller, modellista, kontextfönster, AI-gateway, testmodeller]
+also: [gateway models, model list, language models, context window, model limits, test models, AI gateway, modell, modeller, språkmodell, språkmodeller, modellista, kontextfönster, AI-gateway, testmodeller, modellen saknas i listan, kan inte ändra modellens gränser, streck i stället för gränser]
 since: 0.13.0
 generated: false
 ---

@@ -4,7 +4,7 @@ kind: page
 route: overview
 policy: read
 topics: [home, monitoring]
-also: [overview, start page, dashboard, needs attention, get started, health, your access, översikt, startsida, hem, kräver uppmärksamhet, kom igång, hälsa, din behörighet, hämtningar, körningar]
+also: [overview, start page, dashboard, needs attention, get started, health, your access, översikt, startsida, hem, kräver uppmärksamhet, kom igång, hälsa, din behörighet, hämtningar, körningar, röd prick, gul prick, hälsan är röd, kräver uppmärksamhet saknas, checklistan kommer tillbaka, assistenten saknas]
 since: 0.13.0
 generated: false
 ---

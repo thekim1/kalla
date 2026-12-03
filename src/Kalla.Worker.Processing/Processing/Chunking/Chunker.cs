@@ -33,7 +33,8 @@ internal static class ChunkText
 /// section starts with whole trailing sentences up to the overlap (a list continues with its lead-in sentence); never
 /// across sections, tables or code. A short tail is merged (≤ 115 %) or the last two chunks re-split evenly; short sibling
 /// sections are packed together under their parent. Tables become <c>Kolumn: värde; …</c> row groups. Each chunk gets its
-/// <c>SearchText</c> from <see cref="SwedishDecompounder"/>, its <c>TextHash</c> and token count, the document's metadata,
+/// <c>SearchText</c> from <see cref="SwedishDecompounder"/> (with a handbook page's <c>also</c> words and their parts, admin design §19.2
+/// rule 7, which nothing else of the chunk holds), its <c>TextHash</c> and token count, the document's metadata,
 /// and its content kind (#129): <c>table</c> for a row group (<c>LargeTable</c> on the second and later groups of a table
 /// over <see cref="ChunkOptions.LargeTableRows"/> rows), <c>list</c> when list items are at least half of the body tokens,
 /// else <c>text</c>.
@@ -124,14 +125,16 @@ public sealed class Chunker(ITokenCounter tokens, SwedishDecompounder decompound
     {
         var text = draft.Body.Normalize(NormalizationForm.FormC);
         var embedded = ChunkText.Embedded(draft.Prefix, text);
-        var parts = compounds.Of(draft.Prefix, text);
+        var also = metadata.Also is { Count: > 0 } words ? string.Join(' ', words).Normalize(NormalizationForm.FormC) : null;
+        var parts = also is null ? compounds.Of(draft.Prefix, text) : compounds.Of(draft.Prefix, text, also);
+        var keywords = also is null ? parts : [also, .. parts];
         return new ChunkDraft
         {
             Ordinal = ordinal,
             Prefix = draft.Prefix,
             HeadingPath = string.Join(ChunkText.PathSeparator, draft.HeadingPath),
             Text = text,
-            SearchText = parts.Count == 0 ? text : text + "\n" + string.Join(' ', parts),
+            SearchText = keywords.Count == 0 ? text : text + "\n" + string.Join(' ', keywords),
             OverlapChars = draft.OverlapChars,
             TextHash = ProcessingJson.Sha256Hex(embedded),
             TokenCount = draft.Tokens ?? tokens.Count(embedded),

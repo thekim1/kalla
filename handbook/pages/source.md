@@ -4,7 +4,7 @@ kind: page
 route: source
 policy: read
 topics: [sources, knowledge-bases, processing]
-also: [source page, website, address list, upload source, fetch now, pause a source, schedule, crawl, processing, källa, källor, webbplats, adresslista, hämta nu, pausa källa, schema, webbkrypning, bearbetning, körning, karantän]
+also: [source page, website, address list, upload source, fetch now, pause a source, schedule, crawl, processing, källa, källor, webbplats, adresslista, hämta nu, pausa källa, schema, webbkrypning, bearbetning, körning, karantän, ingen hämta nu-knapp, hämtningen misslyckades, väntar på beslut om borttagning, bekräfta påverkan, starta källan igen, återuppta källan]
 since: 0.13.0
 generated: false
 ---

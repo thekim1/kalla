@@ -4,7 +4,7 @@ kind: page
 route: platform-settings
 policy: admin
 topics: [settings, platform]
-also: [platform settings, configuration, prompt texts, retention, deletion guard, role groups, personal data, data protection, admin assistant, inställningar, plattformsinställningar, konfiguration, prompttexter, gallring, lagringstid, raderingsskydd, rollgrupper, personuppgifter, dataskydd, adminassistent, webbhämtning, sökning]
+also: [platform settings, configuration, prompt texts, retention, deletion guard, role groups, personal data, data protection, admin assistant, inställningar, plattformsinställningar, konfiguration, prompttexter, gallring, lagringstid, raderingsskydd, rollgrupper, personuppgifter, dataskydd, adminassistent, webbhämtning, sökning, någon annan har ändrat, modellen nekas, rolländringen når inte användaren, gallra]
 since: 0.13.0
 generated: false
 ---

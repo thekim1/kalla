@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=overview
 policy: read
 topics: [knowledge-bases, sources, costs]
-also: [knowledge base overview, publish a knowledge base, add a source, add a website, crawl, delete a knowledge base, move a knowledge base, gateway key, kunskapsbas, publicera kunskapsbas, lägg till källa, webbplats, adresslista, ta bort kunskapsbas, byta förvaltning, kontaktperson, AI-nyckel, kostnad, kom igång]
+also: [knowledge base overview, publish a knowledge base, add a source, add a website, crawl, delete a knowledge base, move a knowledge base, gateway key, kunskapsbas, publicera kunskapsbas, lägg till källa, webbplats, adresslista, ta bort kunskapsbas, byta förvaltning, kontaktperson, AI-nyckel, kostnad, kom igång, ingen publiceringsknapp, kan inte ta bort kunskapsbasen, inte sparad, flytta kunskapsbas, flytta till annan förvaltning]
 since: 0.13.0
 generated: false
 ---

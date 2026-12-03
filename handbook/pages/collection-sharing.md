@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=sharing
 policy: read
 topics: [knowledge-bases, sharing]
-also: [share a knowledge base, shared use, other departments, whole organisation, dela kunskapsbas, delning, andra förvaltningar, hela kommunen, hela organisationen, utvalda förvaltningar]
+also: [share a knowledge base, shared use, other departments, whole organisation, dela kunskapsbas, delning, andra förvaltningar, hela kommunen, hela organisationen, utvalda förvaltningar, kan inte ändra delningen, delningen går inte att begränsa, annan förvaltning hittar inte kunskapsbasen]
 since: 0.13.0
 generated: false
 ---

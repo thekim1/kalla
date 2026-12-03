@@ -278,7 +278,7 @@ host, realm `fors`, and RAG's clients come from `deploy/keycloak/rag-additions.j
   the RAG networks reach them ([compose-quick-start.md](compose-quick-start.md#when-something-fails) has the
   check). RAG's `8543`/`9543` don't clash with the gateway's `8443`/`9443`/`10443`/`11443`.
 
-### 5.2 Standalone Källa with its own Keycloak
+### 5.2 Standalone, with its own Keycloak
 
 Decisions "Identity providers: AD and Entra ID through Keycloak, Källa standalone later". The repository ships only
 the realm file (`deploy/keycloak/standalone/10-rag-realm.json`, applied with keycloak-config-cli as in

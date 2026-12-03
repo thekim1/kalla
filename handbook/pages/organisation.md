@@ -4,7 +4,7 @@ kind: page
 route: organisation
 policy: read
 topics: [organisation]
-also: [departments, teams, member groups, organisation sync, cost centre, AI gateway, organisation, förvaltning, förvaltningar, avdelning, avdelningar, enhet, team, medlemsgrupper, kostnadsställe, synkronisering, organisationssynk, AI-gateway]
+also: [departments, teams, member groups, organisation sync, cost centre, AI gateway, organisation, förvaltning, förvaltningar, avdelning, avdelningar, enhet, team, medlemsgrupper, kostnadsställe, synkronisering, organisationssynk, AI-gateway, ser inte min förvaltning, inaktiv förvaltning, ändringen i gatewayen syns inte, nytt team, ny förvaltning, hämta nu saknas]
 since: 0.13.0
 generated: false
 ---
