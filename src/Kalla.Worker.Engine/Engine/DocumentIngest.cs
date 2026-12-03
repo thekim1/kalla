@@ -309,6 +309,12 @@ internal sealed partial class DocumentIngest(
         {
             if (await commit.FenceAsync(document.Id, document.Classification, executionId, document.ContentHash!, cancellationToken))
             {
+                // The claim first: an item written in this commit reads whether it was served by another request (fetch.shared).
+                if (frontier is not null)
+                {
+                    await commit.CompleteFrontierAsync(frontier, cancellationToken);
+                }
+
                 await commit.AddOutputsAsync(result.Outputs, cancellationToken);
                 switch (result)
                 {
@@ -326,11 +332,6 @@ internal sealed partial class DocumentIngest(
                         await commit.SetParseOutcomeAsync(document.Id, EngineText.Outcome(ended.Outcome), cancellationToken);
                         await commit.AddRunItemAsync(Item(runId, document, document.CanonicalIdentity, ended.Outcome, ended.Reason, pipelineVersionId), cancellationToken);
                         break;
-                }
-
-                if (frontier is not null)
-                {
-                    await commit.CompleteFrontierAsync(frontier, cancellationToken);
                 }
 
                 if (job is null || await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken))
@@ -383,11 +384,13 @@ internal sealed partial class DocumentIngest(
         CancellationToken cancellationToken)
     {
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
-        await commit.AddRunItemAsync(item with { CostUsd = usage?.PendingCostUsd }, cancellationToken);
+        // The claim first: the item reads whether it was served by another request (fetch.shared).
         if (frontier is not null)
         {
             await commit.CompleteFrontierAsync(frontier, cancellationToken);
         }
+
+        await commit.AddRunItemAsync(item with { CostUsd = usage?.PendingCostUsd }, cancellationToken);
 
         if (job is not null && !await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken))
         {

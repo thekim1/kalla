@@ -89,6 +89,7 @@ public static class EngineExtensions
         services.TryAddSingleton<ChunkSetSwap>();
         services.TryAddSingleton<ScanWait>();
         services.TryAddSingleton<DocumentIngest>();
+        services.TryAddSingleton<FrontierShare>();
         services.TryAddSingleton<UrlListSource>();
         services.TryAddSingleton<UploadSource>();
         services.TryAddSingleton<CrawlSourceRunner>();

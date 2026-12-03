@@ -12,8 +12,8 @@ public enum HostKind
 /// <summary>
 /// The run-time crawl values the host budget reads from <c>Settings.Crawl</c> (connectors design §5.2, §6.3):
 /// <c>MunicipalHosts</c> (exact names or <c>*.</c> suffixes, e.g. <c>umea.se</c>, <c>*.umea.se</c>) and
-/// <c>HostOverrides</c> (the politeness profile per host, §6.6), and <c>IncompleteRunsAlert</c> for the incomplete-traversal
-/// alert. Blocked hosts and ports are the egress policy's (<see cref="Egress.EgressPolicy"/>).
+/// <c>HostOverrides</c> (the politeness profile per host, §6.6), <c>IncompleteRunsAlert</c> for the incomplete-traversal
+/// alert and <c>FreshnessHours</c>, the shared frontier's freshness window (§6.2). Blocked hosts and ports are the egress policy's (<see cref="Egress.EgressPolicy"/>).
 /// </summary>
 public sealed record CrawlPolicy(IReadOnlyList<string> MunicipalHosts, IReadOnlyDictionary<string, HostPoliteness> HostOverrides)
 {
@@ -24,6 +24,15 @@ public sealed record CrawlPolicy(IReadOnlyList<string> MunicipalHosts, IReadOnly
 
     /// <summary><c>Settings.Crawl.IncompleteRunsAlert</c>: incomplete traversals in a row that raise the alert (§5.4).</summary>
     public int IncompleteRunsAlert { get; init; } = Deletion.TraversalCompleteness.DefaultAlertThreshold;
+
+    /// <summary>
+    /// <c>Settings.Crawl.FreshnessHours</c> (12): a claim whose URL was fetched within it is served from the frontier's last
+    /// response without a request (§6.2); manual and revalidating runs use 0.
+    /// </summary>
+    public double FreshnessHours { get; init; } = DefaultFreshnessHours;
+
+    /// <summary>The freshness window's default (data-model §2.1).</summary>
+    public const double DefaultFreshnessHours = 12;
 
     /// <summary><c>Crawl:UserAgent</c>: sent to every host whose profile sets none (§4, §6.6).</summary>
     public string UserAgent { get; init; } = Http.CrawlerIdentity.DefaultUserAgent;

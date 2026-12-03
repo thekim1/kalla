@@ -55,6 +55,7 @@ internal sealed class CrawlSourceRunner(
     RunStore runs,
     DocumentStore documents,
     DocumentIngest ingest,
+    FrontierShare share,
     ScanWait scanWait,
     ConnectorMetrics metrics,
     IJobQueue queue,
@@ -72,8 +73,8 @@ internal sealed class CrawlSourceRunner(
     };
 
     private const string ReleasedSql = """
-        SELECT "UrlHash" FROM content."CrawlFrontier"
-        WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "State" = 'released'
+        SELECT "UrlHash" FROM content."CrawlClaims"
+        WHERE "RunId" = $3 AND "Classification" = $1 AND "SourceId" = $2 AND "State" = 'released'
         """;
 
     // URLs of the run whose document the run did not see because they failed: a seed (whatever its outcome), or a URL at
@@ -81,11 +82,12 @@ internal sealed class CrawlSourceRunner(
     // not-seen candidates; their failures count toward persistent-failure (§5.4, §13.1). A URL skipped by a trap or the
     // page limit has no failed item and stays a candidate.
     private const string FailedInRunSql = """
-        SELECT d."Id" FROM content."CrawlFrontier" f
-        JOIN content."Documents" d ON d."SourceId" = f."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = f."UrlHash"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."RunId" = $3 AND NOT f."RemovalCheck"
+        SELECT d."Id" FROM content."CrawlClaims" c
+        JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
+        WHERE c."RunId" = $3 AND c."Classification" = $1 AND c."SourceId" = $2 AND NOT c."RemovalCheck"
           AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
-          AND (f."Depth" = 0 OR (
+          AND (c."Depth" = 0 OR (
               SELECT i."Outcome" FROM content."RunItems" i
               WHERE i."RunId" = $3 AND i."Identity" = f."Url" AND i."Outcome" <> 'superseded'
               ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1) = 'failed')
@@ -97,16 +99,18 @@ internal sealed class CrawlSourceRunner(
 
     // Live documents last reached deeper than the current maxDepth (a lowered limit, connectors design §12.3).
     private const string BeyondDepthSql = """
-        SELECT d."Id" FROM content."CrawlFrontier" f
-        JOIN content."Documents" d ON d."SourceId" = f."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = f."UrlHash"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."Depth" > $3 AND d."DeletedAt" IS NULL
+        SELECT d."Id" FROM content."CrawlClaims" c
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."Depth" > $3 AND d."DeletedAt" IS NULL
         """;
 
     // The run's removal checks and the latest item of each.
     private const string RemovalSql = """
         SELECT DISTINCT ON (i."Identity") i."Outcome", i."Reason"
-        FROM content."CrawlFrontier" f JOIN content."RunItems" i ON i."RunId" = f."RunId" AND i."Identity" = f."Url"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."RunId" = $3 AND f."RemovalCheck" AND i."Outcome" <> 'superseded'
+        FROM content."CrawlClaims" c
+        JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
+        JOIN content."RunItems" i ON i."RunId" = c."RunId" AND i."Identity" = f."Url"
+        WHERE c."RunId" = $3 AND c."Classification" = $1 AND c."SourceId" = $2 AND c."RemovalCheck" AND i."Outcome" <> 'superseded'
         ORDER BY i."Identity", i."CreatedAt" DESC, i."Id" DESC
         """;
 
@@ -265,10 +269,14 @@ internal sealed class CrawlSourceRunner(
     }
 
     /// <summary>
-    /// A <c>fetch</c> job of a crawl row. Transient outcomes requeue (the last attempt, or 24 h without a ClamAV verdict
-    /// (<see cref="ScanWait"/>), abandons the row with a <c>failed</c> item); a host that cannot be reached for the run
-    /// leaves a <c>skipped</c> item; a fetched URL goes through <see cref="DocumentIngest"/> with the row's completion in the
-    /// document's commit (a verified alias as <c>skipped</c> <c>identity.folded</c>), and the hosts are topped up after it.
+    /// A <c>fetch</c> job of a crawl claim (connectors design §6.2). A claim the frontier's last response serves (another
+    /// run's request, or one within the freshness window) is served from it without a request (<see cref="FrontierShare"/>,
+    /// run item fact <c>fetch.shared</c>). Otherwise the job takes the URL's request, or waits while another run's job holds
+    /// it, and requests it: transient outcomes requeue (the last attempt, or 24 h without a ClamAV verdict
+    /// (<see cref="ScanWait"/>), abandons the claim with a <c>failed</c> item); a host that cannot be reached for the run
+    /// leaves a <c>skipped</c> item; a fetched URL goes through <see cref="DocumentIngest"/> with the claim's and the URL's
+    /// completion in the document's commit (a verified alias as <c>skipped</c> <c>identity.folded</c>), the hosts are topped
+    /// up after it, and every other run's claim waiting on the URL gets its job.
     /// </summary>
     public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, CancellationToken cancellationToken)
     {
@@ -279,37 +287,71 @@ internal sealed class CrawlSourceRunner(
         var urlHash = payload.UrlHash ?? throw new ArgumentException("A crawl fetch has a frontier row.", nameof(payload));
         var context = await ContextAsync(source, run, cancellationToken);
         var row = await frontier.GetAsync(source.SourceId, source.Classification, urlHash, cancellationToken);
+        if (row is null || row.RunId != run.Id || row.State == FrontierState.Idle)
+        {
+            return new JobResult.Success();
+        }
+
+        var fetchMode = ContractJson.Deserialize<CrawlSettings>(source.Settings).FetchMode == FetchMode.Browser ? FetchModes.Browser : FetchModes.Http;
+        if (await share.OutcomeAsync(row, context.Run.Freshness, fetchMode, cancellationToken) is { } served
+            && await traversal.ServeAsync(context, row, served, cancellationToken) is { } shared)
+        {
+            return await DoneAsync(source, run, pipeline, job, context, shared, true, cancellationToken);
+        }
+
+        // A released claim the last response cannot serve holds the URL's request (ICrawlFrontierStore.ReleaseAsync); any
+        // other takes it, unless another run's job holds it: then it waits for that response.
+        var holds = row is { State: FrontierState.Released, Request: FrontierState.Released } && !row.ServableBy(context.Run.Freshness);
+        if (!holds && !await frontier.TryTakeRequestAsync(context.Run, urlHash, cancellationToken))
+        {
+            return new JobResult.TransientError(FrontierShare.Waiting, FrontierShare.WaitDelay, CountsAttempt: false);
+        }
+
+        JobResult result;
         switch (await traversal.ProcessAsync(context, urlHash, cancellationToken))
         {
             case CrawlFetchResult.Requeue requeue when (requeue.CountsAttempt && job.Attempts >= job.MaxAttempts) || scanWait.Expired(requeue.Reason, job):
                 await traversal.AbandonAsync(context, urlHash, cancellationToken);
-                return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, Outcome.Failed,
+                result = await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row.Url, cancellationToken), row.Url, Outcome.Failed,
                     requeue.Reason, run.PipelineVersionId, null, null, cancellationToken);
+                break;
             case CrawlFetchResult.Requeue requeue:
                 return new JobResult.TransientError(requeue.Reason, requeue.Delay, requeue.CountsAttempt);
             case CrawlFetchResult.NotReached notReached:
-                return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, Outcome.Skipped,
+                result = await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row.Url, cancellationToken), row.Url, Outcome.Skipped,
                     notReached.Reason, run.PipelineVersionId, null, null, cancellationToken);
+                break;
             case CrawlFetchResult.Done done:
-                var outcome = done.Fold.Kind == CanonicalFoldKind.Folded ? new FetchOutcome.Skipped(CrawlTraversal.Folded) : done.Outcome;
-                var fetched = done.Frontier.Row;
-                var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url,
-                    outcome is FetchOutcome.NotModified ? fetched.RedirectTo ?? fetched.Url : fetched.Url, Db.Bytes(fetched.UrlHash))
-                {
-                    Frontier = Completion(source, run, done.Frontier),
-                    UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip : null,
-                    SitemapLastMod = fetched.SitemapLastMod,
-                };
-                var result = await ingest.HandleAsync(fetch, outcome, cancellationToken);
-                if (result is JobResult.Committed)
-                {
-                    await traversal.CommittedAsync(context, done, cancellationToken);
-                }
-
-                return result;
+                result = await DoneAsync(source, run, pipeline, job, context, done, false, cancellationToken);
+                break;
             default:
                 return new JobResult.Success();
         }
+
+        await share.ServeWaitingAsync(source.Classification, urlHash, source.SourceId, cancellationToken);
+        return result;
+    }
+
+    /// <summary>A claim done for the run: the document, its run item and the claim's completion in one commit, then the top-up.</summary>
+    private async Task<JobResult> DoneAsync(SourceContext source, RunRow run, PipelineRun pipeline, LeasedJob job, CrawlRunContext context,
+        CrawlFetchResult.Done done, bool shared, CancellationToken cancellationToken)
+    {
+        var outcome = done.Fold.Kind == CanonicalFoldKind.Folded ? new FetchOutcome.Skipped(CrawlTraversal.Folded) : done.Outcome;
+        var fetched = done.Frontier.Row;
+        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url,
+            outcome is FetchOutcome.NotModified ? fetched.RedirectTo ?? fetched.Url : fetched.Url, Db.Bytes(fetched.UrlHash))
+        {
+            Frontier = Completion(source, run, done.Frontier) with { Shared = shared },
+            UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip : null,
+            SitemapLastMod = fetched.SitemapLastMod,
+        };
+        var result = await ingest.HandleAsync(fetch, outcome, cancellationToken);
+        if (result is JobResult.Committed)
+        {
+            await traversal.CommittedAsync(context, done, cancellationToken);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -380,9 +422,17 @@ internal sealed class CrawlSourceRunner(
         }
     }
 
-    private static CrawlRunContext Context(SourceContext source, RunRow run, CrawlRunMode mode) =>
-        new(new CrawlRunKey(source.SourceId, source.Classification, run.Id), source.DepartmentId, SyncJobs.Parse<SyncKind>(run.Kind),
-            SyncJobs.Parse<RunTrigger>(run.Trigger), source.Settings, mode.Revalidate, mode.Incremental);
+    /// <summary>
+    /// The run's context; its freshness window (§6.2) is <c>Settings.Crawl.FreshnessHours</c>, and zero for a manual run (it
+    /// fetches every URL) and a revalidating one (no answer from before the run stands in for its requests).
+    /// </summary>
+    private CrawlRunContext Context(SourceContext source, RunRow run, CrawlRunMode mode)
+    {
+        var trigger = SyncJobs.Parse<RunTrigger>(run.Trigger);
+        var freshness = trigger == RunTrigger.Manual || mode.Revalidate ? TimeSpan.Zero : TimeSpan.FromHours(policy.Current.FreshnessHours);
+        return new(new CrawlRunKey(source.SourceId, source.Classification, run.Id) { Freshness = freshness }, source.DepartmentId,
+            SyncJobs.Parse<SyncKind>(run.Kind), trigger, source.Settings, mode.Revalidate, mode.Incremental);
+    }
 
     private FrontierCompletion Completion(SourceContext source, RunRow run, FrontierDone done) =>
         new(source.SourceId, source.Classification, Db.Bytes(done.Row.UrlHash), run.Id, done.Facts?.FetchedAt ?? time.GetUtcNow(), done.Facts?.LastStatus,

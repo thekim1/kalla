@@ -110,12 +110,19 @@ public sealed class CrawlTraversal(
     /// <summary>Run item fact: the URL left the sitemap and was re-requested (§5.4).</summary>
     public const string RemovalCheck = "crawl.removal_check";
 
+    /// <summary>Run item fact: served from another request's response, or one within the freshness window (§6.2).</summary>
+    public const string FetchShared = "fetch.shared";
+
+    /// <summary>The nav-link claim cache's size per run and instance (performance pass §3.6).</summary>
+    public const int ClaimCacheSize = 100_000;
+
     /// <summary>Challenge pages from one host in a run before its part of the run ends (§5.3): the first only backs off.</summary>
     public const int ChallengesBeforePause = 2;
 
     private readonly ConcurrentDictionary<Guid, TrapDetector> _traps = new();
     private readonly SoftNotFoundFingerprints _softNotFound = new();
     private readonly ConcurrentDictionary<(Guid Run, string Host), int> _challenges = new();
+    private readonly ConcurrentDictionary<Guid, ClaimCache> _claimed = new();
 
     /// <summary>
     /// Opens the run's <c>CrawlRuns</c> row with the source's limits (kept when it exists: a resumed listing) and returns
@@ -221,13 +228,17 @@ public sealed class CrawlTraversal(
             return 0;
         }
 
+        // The claims upsert clears the claims' Listed and the URLs' sitemap lastmod (§6.2, Removal checks).
         var admitted = await frontier.AdmitAsync(context.Run, [.. left.Select(r => new FrontierAdmission(r.Url, r.Host, 0, r.Leaf, RemovalCheck: true, FetchUrl: r.FetchUrl))],
             cancellationToken);
-        await frontier.ClearSitemapLastModAsync(context.Run, [.. admitted.Admitted.Select(r => r.UrlHash)], cancellationToken);
         return admitted.Admitted.Count;
     }
 
-    /// <summary>The <c>fetch</c> job of one released frontier row.</summary>
+    /// <summary>
+    /// The <c>fetch</c> job of a released claim whose job holds the URL's request (§6.2): one request for every open claim on
+    /// the URL, to the path form of the claim it serves first (lowest depth, then earliest claim), a <c>HEAD</c> only when every
+    /// open claim is a removal check. The other claims are served from its response by their own jobs.
+    /// </summary>
     public async Task<CrawlFetchResult> ProcessAsync(CrawlRunContext context, string urlHash, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -238,7 +249,12 @@ public sealed class CrawlTraversal(
             return new CrawlFetchResult.Stale();
         }
 
-        var url = new Uri(row.RequestUrl);
+        var open = await frontier.OpenClaimsAsync(run.Classification, urlHash, cancellationToken);
+        var first = open.FirstOrDefault();
+        var plan = new RequestPlan(
+            new Uri(first is { FetchUrl: { } path } && first.SourceId != run.SourceId ? path : row.RequestUrl),
+            Head: row.RemovalCheck && open.All(c => c.RemovalCheck || (c.SourceId == run.SourceId && c.RunId == run.RunId)));
+        var url = plan.Url;
         var robotsEntry = await robots.GetAsync(url, cancellationToken);
         await budget.RecordRobotsAsync(row.Host, robotsEntry, cancellationToken);
         if (robotsEntry.Status == RobotsStatus.Unreachable && !robotsEntry.Ignored)
@@ -280,12 +296,45 @@ public sealed class CrawlTraversal(
 
         using (render)
         {
-            return await FetchInSlotAsync(context, row, url, browser, cancellationToken);
+            return await FetchInSlotAsync(context, row, plan, browser, cancellationToken);
         }
     }
 
+    /// <summary>
+    /// A claim served from the frontier's last response without a request (§6.2: another run's request, or one within the
+    /// freshness window), with the run item fact <c>fetch.shared</c>: the outcome the engine built from that response, the
+    /// page's stored outlinks admitted under this source's scope and depth (an HTML page without them is not served: null,
+    /// the claim's job requests it instead), a canonical folded when verified. Nothing is written to the frontier row.
+    /// </summary>
+    public async Task<CrawlFetchResult.Done?> ServeAsync(CrawlRunContext context, FrontierRow row, FetchOutcome outcome, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(outcome);
+        var hash = outcome switch
+        {
+            FetchOutcome.Content content => content.Raw.ContentHash,
+            FetchOutcome.NotModified => row.ContentHash,
+            _ => null,
+        };
+        PageLinks? links = null;
+        if (hash is not null)
+        {
+            links = await PageLinks.LoadAsync(blobs, context.Run.Classification, hash, cancellationToken);
+            if (links is null && outcome is FetchOutcome.Content { Raw.MediaType: var mediaType } && mediaType.Contains("html", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+        }
+
+        return await FinishAsync(context, row, new CrawlPage(outcome, links), [FetchShared], requested: false, null, cancellationToken) as CrawlFetchResult.Done;
+    }
+
+    /// <summary>Where the one request for a URL goes, and whether it is a removal check's <c>HEAD</c> (§6.2).</summary>
+    private sealed record RequestPlan(Uri Url, bool Head);
+
     /// <summary>The host slot and the fetch of a released row (the soft-404 probe first, once per host and run, on HTTP sources).</summary>
-    private async Task<CrawlFetchResult> FetchInSlotAsync(CrawlRunContext context, FrontierRow row, Uri url, bool browser, CancellationToken cancellationToken)
+    private async Task<CrawlFetchResult> FetchInSlotAsync(CrawlRunContext context, FrontierRow row, RequestPlan plan, bool browser, CancellationToken cancellationToken)
     {
         var run = context.Run;
         while (true)
@@ -313,11 +362,11 @@ public sealed class CrawlTraversal(
                         if (!browser && _softNotFound.Claim(run.RunId, row.Host))
                         {
                             // The host's first fetch in the run sends the soft-404 probe in this slot, then asks for its own.
-                            await ProbeNotFoundAsync(context, row, url, granted.Lease, cancellationToken);
+                            await ProbeNotFoundAsync(context, row, plan.Url, granted.Lease, cancellationToken);
                             continue;
                         }
 
-                        return await FetchAsync(context, row, granted.Lease, browser, cancellationToken);
+                        return await FetchAsync(context, row, plan, granted.Lease, browser, cancellationToken);
                     }
 
                 default:
@@ -363,6 +412,7 @@ public sealed class CrawlTraversal(
             continued: context.Kind == SyncKind.Continue);
         await runs.SetCompleteAsync(run.RunId, verdict.Complete, cancellationToken);
         _traps.TryRemove(run.RunId, out _);
+        _claimed.TryRemove(run.RunId, out _);
         _softNotFound.Drop(run.RunId);
         foreach (var key in _challenges.Keys.Where(k => k.Run == run.RunId))
         {
@@ -418,7 +468,8 @@ public sealed class CrawlTraversal(
         }
     }
 
-    private async Task<CrawlFetchResult> FetchAsync(CrawlRunContext context, FrontierRow row, HostLease lease, bool browser, CancellationToken cancellationToken)
+    private async Task<CrawlFetchResult> FetchAsync(CrawlRunContext context, FrontierRow row, RequestPlan plan, HostLease lease, bool browser,
+        CancellationToken cancellationToken)
     {
         var run = context.Run;
         var softNotFound = browser ? null : await _softNotFound.GetAsync(run.RunId, row.Host, cancellationToken);
@@ -426,7 +477,7 @@ public sealed class CrawlTraversal(
         // A 304 expands the stored outlinks; without them the page is fetched in full so its links are not lost.
         var conditional = hasValidators && row.ContentHash is { } stored && await blobs.ExistsAsync(PageLinks.KeyOf(run.Classification, stored), cancellationToken);
         // The request goes to the path form as found (#228); the identity, and so the document, stays the row's.
-        var item = new WorkItem(IdentityKind.Url, row.Url, new Uri(row.RequestUrl), row.Depth,
+        var item = new WorkItem(IdentityKind.Url, row.Url, plan.Url, row.Depth,
             new WorkHints(conditional ? new Validators(row.ETag, row.LastModified) : null, row.ContentHash, row.SitemapLastMod));
 
         var started = time.GetTimestamp();
@@ -435,9 +486,14 @@ public sealed class CrawlTraversal(
         CrawlPage page;
         if (row.RemovalCheck)
         {
-            // The removal check (§5.4): HEAD, GET when refused. A live URL is kept; a full traversal fetches it as usual
-            // so its content stays current, an incremental run only records it as reached.
             runFacts.Add(RemovalCheck);
+        }
+
+        if (plan.Head)
+        {
+            // The removal check (§5.4): HEAD, GET when refused. A live URL is kept; a full traversal fetches it as usual
+            // so its content stays current, an incremental run only records it as reached. Only when every open claim on the
+            // URL is a removal check: any other claim needs the GET, which answers the removal checks too (§6.2).
             var probe = await connector.ProbeAsync(context.FetchContext, item, softNotFound, cancellationToken);
             if (probe is null && context.Incremental)
             {
@@ -625,10 +681,20 @@ public sealed class CrawlTraversal(
             return 0;
         }
 
+        // The nav-link claim cache (§6.2): a URL this instance already admitted in the run skips the claims upsert; the upsert
+        // stays the authority for the first sighting on each instance, so the page counter stays exact.
+        var cache = _claimed.GetOrAdd(context.Run.RunId, _ => new ClaimCache(ClaimCacheSize));
+        admissions = [.. admissions.Where(a => !cache.Contains(a.UrlHash))];
+        if (admissions.Count == 0)
+        {
+            return 0;
+        }
+
         var result = await frontier.AdmitAsync(context.Run, admissions, cancellationToken);
         foreach (var admitted in result.Admitted)
         {
             traps.Admitted(new Uri(admitted.Url));
+            cache.Add(admitted.UrlHash);
         }
 
         return result.Admitted.Count;

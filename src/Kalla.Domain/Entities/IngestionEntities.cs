@@ -127,31 +127,23 @@ public static class CrawlFrontierStates
 }
 
 /// <summary>
-/// One URL of a source's crawl frontier (<c>content."CrawlFrontier"</c>). P1 keeps one frontier per source, keyed
-/// (<see cref="Classification"/>, <see cref="SourceId"/>, <see cref="UrlHash"/>) with the source's run, depth and leaf
-/// (connectors design §6.0); the shared (level, URL) key and <c>CrawlClaims</c> are P2.
+/// One URL of the shared crawl frontier (<c>content."CrawlFrontier"</c>, connectors design §6.1), keyed
+/// (<see cref="Classification"/>, <see cref="UrlHash"/>): the last response's facts, since one request serves every source
+/// that claims the URL (§6.2). The per-source fields are on <see cref="CrawlClaim"/>.
 /// </summary>
 public sealed class CrawlFrontierEntry
 {
     public required string Classification { get; set; }
-    public Guid SourceId { get; set; }
 
     /// <summary>SHA-256 of the canonical URL.</summary>
     public required byte[] UrlHash { get; set; }
 
     public required string Url { get; set; }
-
-    /// <summary>
-    /// The URL as found (canonical except the site profile's identity rule, connectors design §3.1 rule 10), null when it
-    /// equals <see cref="Url"/> (#228): the worker requests it, so <c>Documents.Url</c> keeps the readable path form.
-    /// </summary>
-    public string? FetchUrl { get; set; }
-
     public required string Host { get; set; }
+
+    /// <summary>The URL's request: <c>pending</c> (one is needed), <c>released</c> (a <c>fetch</c> job holds it), <c>idle</c>.</summary>
     public string State { get; set; } = CrawlFrontierStates.Pending;
-    public Guid? RunId { get; set; }
-    public short Depth { get; set; }
-    public bool Leaf { get; set; }
+
     public DateTimeOffset? NextFetchAt { get; set; }
     public DateTimeOffset? LastFetchedAt { get; set; }
     public short? LastStatus { get; set; }
@@ -163,18 +155,15 @@ public sealed class CrawlFrontierEntry
     public string? LastModified { get; set; }
     public byte[]? ContentHash { get; set; }
 
-    /// <summary>The sitemap's <c>lastmod</c>; cleared when the URL leaves the sitemap.</summary>
+    /// <summary>The URL's sitemap <c>lastmod</c>, as the last listing that held it gave it.</summary>
     public DateTimeOffset? SitemapLastMod { get; set; }
-
-    /// <summary>A removal-check row (#102); replaces the <c>Depth = -1</c> sentinel.</summary>
-    public bool RemovalCheck { get; set; }
 }
 
 /// <summary>
 /// One source's claim on a URL of the shared crawl frontier (<c>content."CrawlClaims"</c>, connectors design §6.1, §6.2;
 /// data-model §2.2), keyed (<see cref="Classification"/>, <see cref="UrlHash"/>, <see cref="SourceId"/>): the per-source
 /// fields of a frontier entry, so one request can serve every source that claims the URL. The removal check is the
-/// source's, so it is here (§6.2, <i>Removal checks</i>). B-100 adds the table; the worker uses it from A-50.
+/// source's, so it is here (§6.2, <i>Removal checks</i>).
 /// </summary>
 public sealed class CrawlClaim
 {
@@ -197,7 +186,22 @@ public sealed class CrawlClaim
     /// <summary>This claim is a removal check: the URL left the source's listing (§6.2, <i>Removal checks</i>).</summary>
     public bool RemovalCheck { get; set; }
 
+    /// <summary>
+    /// The URL as this source found it (canonical except the site profile's identity rule, connectors design §3.1 rule 10),
+    /// null when it equals the frontier's URL (#228): a request for the claim goes to it.
+    /// </summary>
+    public string? FetchUrl { get; set; }
+
     public DateTimeOffset ClaimedAt { get; set; }
+
+    /// <summary>
+    /// The claim in its run (<see cref="CrawlFrontierStates"/>): <c>pending</c> waiting, <c>released</c> a <c>fetch</c> job of
+    /// the source holds it, <c>idle</c> served for <see cref="RunId"/>.
+    /// </summary>
+    public string State { get; set; } = CrawlFrontierStates.Pending;
+
+    /// <summary>Served from another request's response (the run item's fact <c>fetch.shared</c>, §6.2).</summary>
+    public bool Shared { get; set; }
 }
 
 /// <summary>Per crawl run limits and report data (<c>content."CrawlRuns"</c>, connectors design §6.1, §5.5).</summary>

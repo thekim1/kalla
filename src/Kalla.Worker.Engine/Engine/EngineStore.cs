@@ -75,7 +75,10 @@ public sealed record RunItemRow(Guid RunId, string Classification, Guid? Documen
     public byte[]? ContentHash { get; init; }
 }
 
-/// <summary>The response facts the fetch writes to the source's frontier row, with <c>State = idle</c>.</summary>
+/// <summary>
+/// The source's claim done for the run (<c>CrawlClaims.State = idle</c>) and the URL's request with it: the response facts
+/// written to the shared frontier row, <c>State = idle</c> (connectors design §6.2).
+/// </summary>
 public sealed record FrontierCompletion(Guid SourceId, string Classification, byte[] UrlHash, Guid RunId, DateTimeOffset FetchedAt, short? Status,
     string? ETag, string? LastModified, byte[]? ContentHash)
 {
@@ -84,6 +87,12 @@ public sealed record FrontierCompletion(Guid SourceId, string Classification, by
 
     /// <summary>No request was made (a crawl's <c>lastmod</c> skip): only <c>State = idle</c>, the last fetch's facts stay.</summary>
     public bool KeepFacts { get; init; }
+
+    /// <summary>
+    /// Served from another request's response, or from one within the freshness window (§6.2): only the claim is done
+    /// (<c>Shared</c>, the run item's fact <c>fetch.shared</c>); the URL's request and facts are left alone.
+    /// </summary>
+    public bool Shared { get; init; }
 
     /// <summary>A crawl seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit.</summary>
     public bool SeedFailed { get; init; }
@@ -173,12 +182,12 @@ public sealed class DocumentStore(JobDatabase database)
         UPDATE content."Documents" SET "ConsecutiveFailures" = least("ConsecutiveFailures" + 1, 32000) WHERE "Id" = $1
         """;
 
-    // With the FetchUrl of the identity's frontier row (crawls and URL lists; #228).
+    // With the FetchUrl of the source's claim on the identity (crawls and URL lists; #228).
     private const string SourceDocumentsSql = """
         SELECT d."Id", d."CanonicalIdentity", d."LastRunId", d."LastSeenAt", d."ConsecutiveFailures", d."HeldAt", d."HeldBy", d."DeletedAt", d."PurgeAfter",
-               d."Url", f."FetchUrl"
+               d."Url", c."FetchUrl"
         FROM content."Documents" d
-        LEFT JOIN content."CrawlFrontier" f ON f."Classification" = d."Classification" AND f."SourceId" = d."SourceId" AND f."UrlHash" = d."IdentityHash"
+        LEFT JOIN content."CrawlClaims" c ON c."Classification" = d."Classification" AND c."SourceId" = d."SourceId" AND c."UrlHash" = d."IdentityHash"
         WHERE d."SourceId" = $1
         """;
 
@@ -386,10 +395,16 @@ public sealed class EngineCommit : IAsyncDisposable
 
     private const string OutcomeSql = """UPDATE content."Documents" SET "ParseOutcome" = $2 WHERE "Id" = $1""";
 
+    // An item without a reason of a URL its run's claim was served for by another request carries the fact fetch.shared
+    // (connectors design §6.2, engine design §10.2): the claim says so, whichever job writes the item.
     private const string RunItemSql = """
         INSERT INTO content."RunItems" ("RunId", "Classification", "DocumentId", "Identity", "Outcome", "Reason", "Strategy", "PipelineVersionId",
                                        "ExecutionId", "DurationMs", "CostUsd")
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        VALUES ($1, $2, $3, $4, $5, coalesce($6, (
+                    SELECT 'fetch.shared' FROM content."Runs" r
+                    JOIN content."CrawlClaims" c ON c."Classification" = $2 AND c."UrlHash" = sha256(convert_to($4, 'UTF8')) AND c."SourceId" = r."SourceId"
+                    WHERE r."Id" = $1 AND c."RunId" = $1 AND c."Shared")),
+                $7, $8, $9, $10, $11)
         """;
 
     // The slot of an upload item (connectors design §9.1), while it holds the item's bytes and is not deleted: indexed when the
@@ -405,16 +420,32 @@ public sealed class EngineCommit : IAsyncDisposable
          WHERE "Id" = $1 AND "Sha256" = $2 AND "DeletedAt" IS NULL AND (EXISTS (SELECT 1 FROM live) OR $4 IS NOT NULL)
         """;
 
+    // The claim is done for its run, and the URL's request with the response's facts ...
     private const string FrontierSql = """
+        WITH claim AS (
+            UPDATE content."CrawlClaims" SET "State" = 'idle', "Shared" = false
+            WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+            RETURNING 1)
         UPDATE content."CrawlFrontier"
            SET "State" = 'idle', "LastFetchedAt" = $5, "LastStatus" = $6, "ETag" = $7, "LastModified" = $8, "ContentHash" = coalesce($9, "ContentHash"),
                "RedirectTo" = $10
-         WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+         WHERE "Classification" = $1 AND "UrlHash" = $3 AND EXISTS (SELECT 1 FROM claim)
         """;
 
+    // ... or without a request (a lastmod skip): the request is done, the last response's facts stay ...
     private const string FrontierIdleSql = """
+        WITH claim AS (
+            UPDATE content."CrawlClaims" SET "State" = 'idle', "Shared" = false
+            WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+            RETURNING 1)
         UPDATE content."CrawlFrontier" SET "State" = 'idle'
-         WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+         WHERE "Classification" = $1 AND "UrlHash" = $3 AND "State" = 'released' AND EXISTS (SELECT 1 FROM claim)
+        """;
+
+    // ... or served from another request's response: only the claim, the request is not this job's.
+    private const string ClaimSharedSql = """
+        UPDATE content."CrawlClaims" SET "State" = 'idle', "Shared" = true
+        WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
         """;
 
     private const string SeedFailedSql = """UPDATE content."CrawlRuns" SET "SeedsFailed" = "SeedsFailed" + 1 WHERE "RunId" = $1""";
@@ -526,8 +557,8 @@ public sealed class EngineCommit : IAsyncDisposable
     public async Task CompleteFrontierAsync(FrontierCompletion completion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(completion);
-        await using (var command = completion.KeepFacts
-            ? new NpgsqlCommand(FrontierIdleSql, Connection, Transaction)
+        await using (var command = completion.Shared || completion.KeepFacts
+            ? new NpgsqlCommand(completion.Shared ? ClaimSharedSql : FrontierIdleSql, Connection, Transaction)
             {
                 Parameters = { Db.P(completion.Classification), Db.P(completion.SourceId), Db.P(completion.UrlHash), Db.P(completion.RunId) },
             }
