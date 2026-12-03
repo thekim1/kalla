@@ -8,8 +8,9 @@
 #
 # A bump is a proposal: whoever takes the pull request also moves the same pin wherever it is repeated before it is
 # merged (a Dockerfile's uv image in parser.yml and audit.yml; the pgvector image in the AppHost and the TestKit; the
-# Python base in the renderer spike's fixture), and regenerates the parser's LICENSES.md in the image for a parser
-# bump (scripts/licences.py; tests/test_licences.py fails otherwise).
+# Python base in the renderer spike's fixture; the MCP server template's NuGet pins in
+# templates/mcp-server/Directory.Packages.props, which TemplateTests holds equal to the root's), and regenerates the
+# parser's LICENSES.md in the image for a parser bump (scripts/licences.py; tests/test_licences.py fails otherwise).
 #
 # Not proposed, bumped by hand (the first run's pull requests, 2026-11-17, #828-#837):
 # - Major versions of npm, NuGet and uv packages: each needs its own look (TypeScript 7 was refused by typescript-eslint,
