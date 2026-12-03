@@ -173,11 +173,15 @@ attachments as child documents, macro-enabled Office files read as text, the sha
 from effect tags and the renderer's per-page burst. Each stream writes its queue items from the designs (queued in
 #1143: A-44 to A-56, B-84 to B-101).
 
-**Status (2026-12-02):** Tools and MCP: B-84 to B-93, B-97, B-99 and B-105 to B-107 are merged (B-90 #1223, B-91 #1256,
-B-92 #1255, B-97 #1228 with its browser run in #1300); B-95's code is merged (#1192) and its item is still open in the
-queue. B-92's follow-up, the cost reserve as a floor (#1291, Decisions of 2026-12-02), is in review (#1301) and comes
-before B-94. Open: B-94, B-96 and B-98, and A-56 (tools in the deployment). Ingestion breadth: A-44 (the worker split,
-#511), B-100 and B-103 are merged; A-45 to A-54 and B-101, B-102 and B-104 are open. Unreleased.
+**Status (2026-12-03):** Tools and MCP: B-84 to B-93, B-96 to B-99 and B-105 to B-107 are merged (B-90 #1223, B-91
+#1256, B-92 #1255, B-96 #1333, B-97 #1228 with its browser run in #1300, B-98 #1312 with its handbook pages in #1326).
+B-92's follow-up, the cost reserve as a floor (#1291, #1299), is merged (#1301), and tool definitions are read by granted
+departments only (#1295, #1304). B-94's code is merged in four parts (#1303, #1305, #1309, #1310); its item stays open
+for to-verify #52 (the status events in a real Open WebUI). #1309 also made `PolicySnapshotStore` read
+`Clients.ToolPolicy`: before it, every client was `none` and no chat turn could see a server tool. B-95's code is merged
+(#1192); its item waits on to-verify #187 with Claude as the MCP client. A-56, tools in the deployment, is merged
+(#1308). Ingestion breadth: A-44 (the worker split, #511), A-45 (#1306, #1316), A-48 (#1318, #1321), A-52 (#1307),
+B-100 and B-103 are merged; A-46, A-47, A-49 to A-51, A-53 to A-55 and B-101, B-102 and B-104 are open. Unreleased.
 
 **The MCP answers of 2026-11-30** (user, four questions on `proposals/mcp-simplification.md`): assistants link tools
 directly, so the tool path no longer waits on skills (B-105); four-eyes approval stays, with the drift timing fixed
