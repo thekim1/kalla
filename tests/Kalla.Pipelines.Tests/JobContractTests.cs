@@ -101,7 +101,18 @@ public sealed class JobContractTests
                     new PreflightCheckResult { Check = "pages", State = PreflightState.Warn, Code = "crawl.limit_pages", Facts = Repository.Json("""{"estimated":14100,"maxPages":10000}""") },
                 ],
             },
-            new PublishPlanResult { PipelineVersionId = Id, Documents = 1240, Sources = [new PublishPlanSource { SourceId = Id, Documents = 1240 }], ParserPages = 900, EmbeddingTokens = 2_100_000, EstimatedMinutes = 85, EstimatedCostUsd = 0.25m },
+            new PublishPlanResult
+            {
+                PipelineVersionId = Id, Documents = 1240, RekeyedOnly = 0,
+                Groups =
+                [
+                    new PublishPlanGroup { FromStage = "parse", Documents = 60, ParserPages = 900, EmbeddingTokens = 310_000, LlmTokens = 0, EstimatedMinutes = 60 },
+                    new PublishPlanGroup { FromStage = "chunk", Documents = 1180, ParserPages = 0, EmbeddingTokens = 2_100_000, LlmTokens = 0, EstimatedMinutes = 25 },
+                ],
+                ParserPages = 900, EmbeddingTokens = 2_410_000, EstimatedMinutes = 85, EstimatedCostUsd = 0.25m,
+                Sources = [new PublishPlanSource { SourceId = Id, Documents = 1240 }],
+            },
+            new PublishPlanResult { PipelineVersionId = Id, Documents = 12, RekeyedOnly = 12, Groups = [], Sources = [new PublishPlanSource { SourceId = Id, Documents = 12 }] },
             new EvalRunResult { EvaluationRunId = Id, ComparedRunId = Id, QuestionCount = 140, Found = 101, Wins = 4, Losses = 2, RecallAlert = true },
             new EvalSetResult { SetId = Id, Round = 2, Generated = 160, Kept = 96, Retired = 7, Tokens = 198_000 },
             new EvalOnDemandResult { Runs = [new EvaluationRunRef { Variant = EvaluationVariant.HybridNoDecompounder, EvaluationRunId = Id, QuestionCount = 140, Found = 101 }] },
@@ -260,6 +271,18 @@ public sealed class JobContractTests
         Check<PreflightResult>("""{"state":"fail","checks":[{"check":"egress","state":"fail","code":"Egress blocked"}]}""").ShouldNotBeEmpty();
         Check<StagePreviewResult>("""{"expiresAt":"2026-11-01T00:00:00Z","documents":[{"stages":[{"stage":"parse","state":"succeeded","output":"raw/internal/abc"}]}]}""").ShouldNotBeEmpty();
         Check<StagePreviewResult>("""{"expiresAt":"2026-11-01T00:00:00Z","documents":[{"stages":[{"stage":"parse","state":"done"}]}]}""").ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void A_publish_plan_is_grouped_by_stage_and_needs_its_groups_and_re_keyed_count()
+    {
+        var plan = $$"""{"pipelineVersionId":"{{G}}","documents":3,"rekeyedOnly":1,"groups":[{"fromStage":"chunk","documents":2,"parserPages":0,"embeddingTokens":800,"llmTokens":0,"estimatedMinutes":1}],"sources":[]}""";
+        Check<PublishPlanResult>(plan).ShouldBeEmpty();
+        Check<PublishPlanResult>($$"""{"pipelineVersionId":"{{G}}","documents":3,"sources":[]}""").ShouldNotBeEmpty("groups and rekeyedOnly are required");
+        Check<PublishPlanResult>(plan.Replace("\"chunk\"", "\"re-chunk\"", StringComparison.Ordinal)).ShouldNotBeEmpty("fromStage is a stage name");
+        Check<PublishPlanResult>(plan.Replace(",\"llmTokens\":0", "", StringComparison.Ordinal)).ShouldNotBeEmpty("a group carries every figure");
+        ContractSchemas.All.Single(c => c.Type == typeof(PublishPlanResult)).Export()["properties"]!.AsObject().ContainsKey("fromStage")
+            .ShouldBeFalse("P1's top-level fromStage goes: the groups replace it");
     }
 
     [Fact]
