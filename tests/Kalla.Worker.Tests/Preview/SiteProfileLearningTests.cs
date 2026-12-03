@@ -82,8 +82,9 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
                 .ShouldBe(1);
             var pages = requests.Where(r => r.Path.EndsWith(".html", StringComparison.Ordinal)).Select(r => r.At).Order().ToList();
             pages.Count.ShouldBeGreaterThanOrEqualTo(17);
-            // The slot spaces sends 100 ms apart; arrivals jitter on a loaded runner (79.7 ms seen), and unpaced fetches land a few ms apart.
-            pages.Zip(pages.Skip(1), (a, b) => Stopwatch.GetElapsedTime(a, b)).Min().ShouldBeGreaterThan(TimeSpan.FromMilliseconds(50));
+            // The slot spaces sends 100 ms apart. Arrivals jitter on a loaded runner (one late arrival left a 23 ms gap to the
+            // next), so the check is the whole span: paced, n pages take about (n - 1) x 100 ms; unpaced, a few ms in all.
+            Stopwatch.GetElapsedTime(pages[0], pages[^1]).ShouldBeGreaterThan(TimeSpan.FromMilliseconds(80 * (pages.Count - 1)));
 
             // A host that has a profile is not learned again by this path.
             var fetched = requests.Count;
