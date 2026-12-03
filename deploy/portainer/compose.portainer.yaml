@@ -166,7 +166,7 @@
 #     KALLA_TOOLS_CLIENT_SECRET  on Keycloak, the same value as in the realm additions rag-additions.tools.json
 #                             (docs/keycloak.md); kalla-api's and kalla-admin's secret file Tools__ClientSecret
 #     KALLA_TOOLS_CLIENT_ID, KALLA_MCP_KOMMUN_AUDIENCE  on Entra, the two registrations' application ids
-#     KALLA_MCP_SUBNET         the mcp network's subnet (172.30.17.0/24), only when that range is taken on the host
+#     KALLA_MCP_SUBNET         the mcp network's subnet (10.217.17.0/24), only when that range is taken on the host
 #                             A platform admin then registers https://kalla-mcp-kommun:8443/mcp (docs/portainer.md, Tools)
 # Escrow the keys a restored RAG database needs with deploy/escrow-keys.sh --project <stack> from the release bundle
 # (docs/portainer.md): without them it is unusable. This stack has no WAL archiving (pgBackRest): back up kalla-postgres
@@ -687,7 +687,7 @@ services:
       # network (Tools:HostedNetworks, its subnet below), as the tool identity Tools:ClientId (Keycloak: the client
       # kalla-tools; Entra: the application id of the registration kalla-tools). The credential is the secret file
       # Tools__ClientSecret (KALLA_TOOLS_CLIENT_SECRET) or, on Entra, the certificate kalla-tools-entra.pfx in /run/certs.
-      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-172.30.17.0/24}
+      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-10.217.17.0/24}
       Tools__ClientId: ${KALLA_TOOLS_CLIENT_ID:-kalla-tools}
     volumes:
       - {<<: *kalla-certs-mount, volume: {subpath: api}}
@@ -776,7 +776,7 @@ services:
       # network (Tools:HostedNetworks, its subnet below), as the tool identity Tools:ClientId (Keycloak: the client
       # kalla-tools; Entra: the application id of the registration kalla-tools). The credential is the secret file
       # Tools__ClientSecret (KALLA_TOOLS_CLIENT_SECRET) or, on Entra, the certificate kalla-tools-entra.pfx in /run/certs.
-      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-172.30.17.0/24}
+      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-10.217.17.0/24}
       Tools__ClientId: ${KALLA_TOOLS_CLIENT_ID:-kalla-tools}
     volumes:
       - {<<: *kalla-certs-mount, volume: {subpath: admin}}
@@ -2920,11 +2920,12 @@ networks:
   kalla-mirror: {driver: bridge}
   # The tool hub's way to the hosted MCP servers (tools design §2.2, §8.3): kalla-api, kalla-admin and the servers of the
   # profile mcp, never the worker. Its subnet is fixed because the hub calls a server only at an address inside it
-  # (Tools:HostedNetworks above); KALLA_MCP_SUBNET moves it when the range is taken on the host.
+  # (Tools:HostedNetworks above). The default lies outside Docker's default address pools (172.17-31.x, 192.168.x), so
+  # a network Docker made earlier never holds it (#1355); KALLA_MCP_SUBNET moves it when the range is taken on the host.
   mcp:
     driver: bridge
     internal: true
-    ipam: {config: [{subnet: "${KALLA_MCP_SUBNET:-172.30.17.0/24}"}]}
+    ipam: {config: [{subnet: "${KALLA_MCP_SUBNET:-10.217.17.0/24}"}]}
   # kalla-mcp-kommun's egress (profile mcp): the sign-in provider's keys and the OTLP endpoint (the host firewall's
   # allow-list with compose.hardened.yaml). It wraps no system yet; one it wraps is added to the allow-list.
   mcp-kommun-egress: {driver: bridge}

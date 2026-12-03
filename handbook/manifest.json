@@ -29,7 +29,7 @@
     {
       "path": "operations/network-and-ports.md",
       "source": "docs/network-and-ports.md",
-      "sha256": "b5f7476954750795348e6b9c936260b77a7ebc6faae8d32ef652e7075d0c21cb"
+      "sha256": "994ccede54da31047497f2f847145cd472ca101f78c026df7fbc183c21e45a0b"
     },
     {
       "path": "operations/portainer.md",
@@ -39,7 +39,7 @@
     {
       "path": "operations/production-setup.md",
       "source": "docs/production-setup.md",
-      "sha256": "8ca4009efb28730cfe62f4aa456b9981b15c075e81469e1cf8214e1af80f2dae"
+      "sha256": "b88289be514b0bcf8d06c68e5085eda6612af9bd33c0505a88b3e4daa8c6fdcc"
     },
     {
       "path": "operations/runbook.md",

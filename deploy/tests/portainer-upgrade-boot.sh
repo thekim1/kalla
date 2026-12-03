@@ -75,8 +75,8 @@ while IFS= read -r var; do unset "$var"; done < <(compgen -e | grep -E '_IMAGE$|
 
 work="$(mktemp -d)"
 api_port=$((8543 + offset)); admin_port=$((9543 + offset))
-# The mcp network (from 0.13.0) on a subnet outside Docker's default pools: the default 172.30.17.0/24 lies inside
-# them, so on a runner whose earlier networks took 172.30.0.0/16 the new release's stack does not start.
+# The mcp network (from 0.13.0) on a subnet of its own, outside Docker's default pools: 0.13.0's default 172.30.17.0/24
+# lay inside them, so on a runner whose earlier networks took 172.30.0.0/16 that release's stack did not start (#1355).
 cat > "$work/test.env" <<EOF
 FORS_GATEWAY_PORT=$((8443 + offset))
 FORS_ADMIN_PORT=$((9443 + offset))
