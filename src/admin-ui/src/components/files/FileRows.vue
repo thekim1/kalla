@@ -99,7 +99,7 @@ function toggle(id: string, on: boolean): void {
                 <span class="block text-small text-fg-3">
                   {{ DOCUMENT.attachmentOf }}
                   <button
-                    type="button" class="break-all text-accent-ink underline" :aria-label="FILES.openDetails(f.fileName)" :data-test="`attachment-parent-${a.id}`"
+                    type="button" class="inline-flex min-h-6 items-center break-all text-accent-ink underline" :aria-label="FILES.openDetails(f.fileName)" :data-test="`attachment-parent-${a.id}`"
                     @click="emit('open', f)"
                   >{{ baseName(f.fileName) }}</button>
                 </span>
