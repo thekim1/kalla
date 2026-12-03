@@ -149,7 +149,12 @@ function access(t: ToolSummary): string {
   return t.allDepartments ? `${L.allowed} · ${L.allDepartments}` : L.allowed
 }
 
-const testRow = (t: ToolServerTest['tools'][number]) => (!t.registered ? L.testNew : t.matchesPinned ? L.testSame : L.testChanged)
+/** A listed tool against the registered ones: new, as approved, waiting for its first approval, or changed since the approval. */
+function testRow(t: ToolServerTest['tools'][number]): string {
+  if (!t.registered) return L.testNew
+  if (t.matchesPinned) return L.testSame
+  return t.state === 'pending-approval' ? (L.toolStates['pending-approval'] ?? L.testChanged) : L.testChanged
+}
 
 onMounted(async () => {
   const names = await api.organisation.departmentNames().catch(() => [] as { id: string; name: string }[])
@@ -183,19 +188,19 @@ watch(() => props.id, () => {
       </div>
 
       <div class="grid gap-6">
-        <UiCard v-if="test" :title="L.testTitle" data-test="test-result">
+        <UiCard v-if="test" :title="L.testTitle" heading-id="tool-server-test" data-test="test-result">
           <p v-if="test.ok" role="status" class="text-ok">{{ L.testOk(test.tools.length) }}</p>
           <p v-else role="status" class="text-danger">{{ L.testFailed(test.error ?? '') }}</p>
           <ul v-if="test.tools.length" class="mt-2 grid gap-1">
             <li v-for="t in test.tools" :key="t.name" class="flex flex-wrap gap-2 text-small">
               <span class="font-mono">{{ t.name }}</span>
-              <UiBadge :tone="!t.registered ? 'accent' : t.matchesPinned ? 'ok' : 'warn'" :label="testRow(t)" />
+              <UiBadge :tone="!t.registered ? 'accent' : t.matchesPinned ? 'ok' : 'warn'" :label="testRow(t)" :data-test="`test-${t.name}`" />
             </li>
           </ul>
           <p v-if="test.instructionsChanged" class="mt-2 text-warn">{{ L.testInstructionsChanged }}</p>
         </UiCard>
 
-        <UiCard :title="L.details" data-test="details">
+        <UiCard :title="L.details" heading-id="tool-server-details" data-test="details">
           <dl class="grid gap-3 md:grid-cols-2">
             <DetailRow v-if="server.data.value.url" :label="L.address"><span class="break-all font-mono text-small">{{ server.data.value.url }}</span></DetailRow>
             <DetailRow :label="TOOL_SERVERS.slug"><span class="font-mono">{{ server.data.value.slug }}</span></DetailRow>
