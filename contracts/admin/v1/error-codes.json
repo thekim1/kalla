@@ -152,11 +152,6 @@
       "message": "Files can only be uploaded to an upload source."
     },
     {
-      "code": "upload_format_deferred",
-      "status": 415,
-      "message": "Files of type {extension} cannot be uploaded yet. Save the file as PDF or a newer Office format."
-    },
-    {
       "code": "upload_type_refused",
       "status": 415,
       "message": "Files of type {extension} cannot be uploaded."

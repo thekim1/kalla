@@ -6,16 +6,13 @@
 /** Extensions the worker accepts (mirror of `UploadEndpoints.Allowed`). */
 export const UPLOAD_EXTENSIONS: ReadonlySet<string> = new Set([
   '.pdf', '.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp', '.jpg', '.jpeg', '.png', '.tif', '.tiff', '.txt', '.md', '.csv', '.html', '.htm',
-  '.doc', '.xls', '.ppt', '.rtf',
+  '.doc', '.xls', '.ppt', '.rtf', '.eml', '.msg',
 ])
 
-/** Extensions refused as not supported yet (mirror of `UploadEndpoints.Deferred`). */
-export const DEFERRED_EXTENSIONS: ReadonlySet<string> = new Set(['.eml', '.msg'])
-
 /** The `accept` list of the file pickers. */
-export const UPLOAD_ACCEPT = [...UPLOAD_EXTENSIONS, ...DEFERRED_EXTENSIONS].join(',')
+export const UPLOAD_ACCEPT = [...UPLOAD_EXTENSIONS].join(',')
 
-export type SkipReason = 'type' | 'deferred' | 'too-large' | 'empty' | 'path'
+export type SkipReason = 'type' | 'too-large' | 'empty' | 'path'
 
 /** The API's limits on a relative path in `X-File-Name` (admin design §4.5). */
 export const MAX_PATH_LENGTH = 300
@@ -42,7 +39,6 @@ export function isNoise(name: string): boolean {
 /** Why a file is not sent, or null when it may be; `path` is its relative path (its name when it has no folder). */
 export function skipReason(file: File, maxFileBytes: number, path = file.name): SkipReason | null {
   const extension = extensionOf(file.name)
-  if (DEFERRED_EXTENSIONS.has(extension) && !UPLOAD_EXTENSIONS.has(extension)) return 'deferred'
   if (!UPLOAD_EXTENSIONS.has(extension)) return 'type'
   if (file.size === 0) return 'empty'
   if (file.size > maxFileBytes) return 'too-large'
