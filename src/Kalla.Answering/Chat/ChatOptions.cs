@@ -19,6 +19,10 @@ public sealed class ChatOptions
 
     /// <summary>The longest silence in a streamed agent run before a <c>: ping</c> line (tools design §6.7).</summary>
     public TimeSpan AgentKeepAlive { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>The start-up refusal of an <see cref="AgentKeepAlive"/> that is not above zero (a zero pings in a tight loop).</summary>
+    public const string AgentKeepAliveInvalid = "Chat:AgentKeepAlive must be greater than zero.";
+
     public int MessagesPerMinutePerUser { get; set; } = 20;
     public string[] AllowedLinkHosts { get; set; } = ["umea.se", "*.umea.se"];
 

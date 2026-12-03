@@ -97,6 +97,12 @@ public sealed record AgentLoopResult(string Text, string FinishReason, int Steps
 {
     /// <summary>Steps whose held text was never shown because a call followed it (§6.7, <c>rag.agent.holdback_discarded</c>).</summary>
     public int HoldBackDiscarded { get; init; }
+
+    /// <summary>
+    /// The run failed or was cancelled before its answer: what it did until then (steps, calls, tokens, spend), which the turn
+    /// still records (§6.10, §6.11); its text is empty.
+    /// </summary>
+    public bool Broken { get; init; }
 }
 
 /// <summary>
@@ -111,6 +117,11 @@ public interface IAgentStreamSink
     void Status(string description, bool done);
 
     void Text(string text);
+
+    /// <summary>The run failed or was cancelled after it started: what it did until then (<see cref="AgentLoopResult.Broken"/>).</summary>
+    void Broken(AgentLoopResult partial)
+    {
+    }
 }
 
 /// <summary>
@@ -161,63 +172,82 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
         long promptTokens = 0, completionTokens = 0;
         var discarded = 0;
         var price = request.Price(request.Model);
-        for (var step = 1; ; step++)
+        var step = 1;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            // §5.2: the step's tools from the state it starts with; every call of the step is authorised against this list.
-            var offered = set.ForStep();
-            var tools = offered.ToDictionary(t => t.Definition.Name, StringComparer.Ordinal);
-            var definitions = offered.Select(t => t.Definition).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
-            // §6.9, §6.5: the tools list is part of every step's prompt, so it counts in the context fit and in the cost estimate.
-            var toolChars = definitions.Sum(d => (long)d.Name.Length + d.Description.Length + d.Parameters.GetRawText().Length);
-            var toolTokens = (int)Math.Min(int.MaxValue, toolChars / PromptBuilder.CharsPerToken + definitions.Count * 4);
-            var final = definitions.Count == 0;
-            var maxTokens = request.OutputLimit;
-            // §6.9: the prompt fits C − R (R left out: the final answer's floor).
-            var budget = request.ContextTokens - (request.OutputLimit ?? request.FinalReserveTokens) - toolTokens;
-            questionIndex = Fit(messages, questionIndex, budget);
-            if (!final)
+            return await StepsAsync();
+        }
+        catch when (request.Sink is not null)
+        {
+            // §6.10, §6.11: a run broken off (a failure, a client that left) still records the calls it made.
+            request.Sink.Broken(new AgentLoopResult("", "error", step, calls, promptTokens, completionTokens, spent, limitHit, costUnknown, [.. records])
             {
-                // §6.5: every step gets what the cost limit leaves, at most R; the final answer never less than the floor.
-                var plan = request.Limits.PlanStep(calls, request.Elapsed(), request.StepTimeEstimate, spent, Characters(messages) + toolChars, price,
-                    request.OutputLimit, request.FinalReserveTokens, request.StepMinTokens);
-                maxTokens = plan.MaxTokens;
-                if (!plan.ToolStep)
+                HoldBackDiscarded = discarded,
+                Broken = true,
+            });
+            throw;
+        }
+
+        async Task<AgentLoopResult> StepsAsync()
+        {
+            for (; ; step++)
+            {
+                ct.ThrowIfCancellationRequested();
+                // §5.2: the step's tools from the state it starts with; every call of the step is authorised against this list.
+                var offered = set.ForStep();
+                var tools = offered.ToDictionary(t => t.Definition.Name, StringComparer.Ordinal);
+                var definitions = offered.Select(t => t.Definition).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
+                // §6.9, §6.5: the tools list is part of every step's prompt, so it counts in the context fit and in the cost estimate.
+                var toolChars = definitions.Sum(d => (long)d.Name.Length + d.Description.Length + d.Parameters.GetRawText().Length);
+                var toolTokens = (int)Math.Min(int.MaxValue, toolChars / PromptBuilder.CharsPerToken + definitions.Count * 4);
+                var final = definitions.Count == 0;
+                var maxTokens = request.OutputLimit;
+                // §6.9: the prompt fits C − R (R left out: the final answer's floor).
+                var budget = request.ContextTokens - (request.OutputLimit ?? request.FinalReserveTokens) - toolTokens;
+                questionIndex = Fit(messages, questionIndex, budget);
+                if (!final)
                 {
-                    final = true;
-                    limitHit = true;
-                    costUnknown |= plan.CostUnknown;
-                    messages.Add(ToolStepMessage.System(AgentLimits.FinalStepNote));
-                    questionIndex = Fit(messages, questionIndex, budget);
+                    // §6.5: every step gets what the cost limit leaves, at most R; the final answer never less than the floor.
+                    var plan = request.Limits.PlanStep(calls, request.Elapsed(), request.StepTimeEstimate, spent, Characters(messages) + toolChars, price,
+                        request.OutputLimit, request.FinalReserveTokens, request.StepMinTokens);
+                    maxTokens = plan.MaxTokens;
+                    if (!plan.ToolStep)
+                    {
+                        final = true;
+                        limitHit = true;
+                        costUnknown |= plan.CostUnknown;
+                        messages.Add(ToolStepMessage.System(AgentLimits.FinalStepNote));
+                        questionIndex = Fit(messages, questionIndex, budget);
+                    }
                 }
-            }
 
-            var read = await StepAsync(request, messages, definitions, step, final, maxTokens, ct);
-            discarded += read.Discarded ? 1 : 0;
-            promptTokens += read.Tokens.InputTokens;
-            completionTokens += read.Tokens.OutputTokens;
-            var answered = request.Price(read.Model);
-            var cost = CostEstimate.Calculate(read.Tokens.InputTokens, read.Tokens.CachedInputTokens, read.Tokens.OutputTokens, answered);
-            costUnknown |= cost is null;
-            spent += cost ?? request.HardCapUsd;
-            price = answered;
-            var parsed = read.Parser.Calls;
-            if (final || parsed.Count == 0)
-            {
-                // A final step that still asks for tools: its calls are ignored, its text delivered (§6.10).
-                return new AgentLoopResult(read.Parser.Text, read.Parser.FinishReason is null or "tool_calls" ? "stop" : read.Parser.FinishReason, step, calls,
-                    promptTokens, completionTokens, spent, limitHit, costUnknown, records) { HoldBackDiscarded = discarded };
-            }
+                var read = await StepAsync(request, messages, definitions, step, final, maxTokens, ct);
+                discarded += read.Discarded ? 1 : 0;
+                promptTokens += read.Tokens.InputTokens;
+                completionTokens += read.Tokens.OutputTokens;
+                var answered = request.Price(read.Model);
+                var cost = CostEstimate.Calculate(read.Tokens.InputTokens, read.Tokens.CachedInputTokens, read.Tokens.OutputTokens, answered);
+                costUnknown |= cost is null;
+                spent += cost ?? request.HardCapUsd;
+                price = answered;
+                var parsed = read.Parser.Calls;
+                if (final || parsed.Count == 0)
+                {
+                    // A final step that still asks for tools: its calls are ignored, its text delivered (§6.10).
+                    return new AgentLoopResult(read.Parser.Text, read.Parser.FinishReason is null or "tool_calls" ? "stop" : read.Parser.FinishReason, step, calls,
+                        promptTokens, completionTokens, spent, limitHit, costUnknown, records) { HoldBackDiscarded = discarded };
+                }
 
-            // A malformed call goes back cleaned (§6.10): the unknown name for none, "{}" for arguments that cannot run; the tool
-            // message answers it as invalid all the same.
-            messages.Add(ToolStepMessage.Assistant(read.Parser.Text,
-                [.. parsed.Select(c => new ToolCallRequest(c.Id, c.Name.Length == 0 ? UnknownToolName : c.Name, c.Problem is null ? c.Arguments : "{}"))]));
-            var results = await CallsAsync(request, tools, parsed, step, keys, records, request.Limits.MaxToolCalls - calls, ct);
-            calls += results.Counted;
-            messages.AddRange(results.Messages);
-            set.StepEnded();
-            CapRun(messages, questionIndex);
+                // A malformed call goes back cleaned (§6.10): the unknown name for none, "{}" for arguments that cannot run; the tool
+                // message answers it as invalid all the same.
+                messages.Add(ToolStepMessage.Assistant(read.Parser.Text,
+                    [.. parsed.Select(c => new ToolCallRequest(c.Id, c.Name.Length == 0 ? UnknownToolName : c.Name, c.Problem is null ? c.Arguments : "{}"))]));
+                var results = await CallsAsync(request, tools, parsed, step, keys, records, request.Limits.MaxToolCalls - calls, ct);
+                calls += results.Counted;
+                messages.AddRange(results.Messages);
+                set.StepEnded();
+                CapRun(messages, questionIndex);
+            }
         }
     }
 
@@ -254,7 +284,8 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
             await foreach (var item in gateway.ReadToolStepAsync(response, ct))
             {
                 called |= item is GatewayStreamEvent.ToolCallDelta;
-                if (parser.Add(item) is not { } text || sink is null || called)
+                // A final step's calls are ignored, so its text after a stray call is still the answer (§6.10).
+                if (parser.Add(item) is not { } text || sink is null || (called && !final))
                 {
                     continue;
                 }

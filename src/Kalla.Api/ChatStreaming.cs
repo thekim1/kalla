@@ -150,6 +150,7 @@ public sealed class ChatSse(ChatAnswer answer, bool openWebUi, bool includeUsage
         {
             if (!completed && aborted is not null)
             {
+                await answer.SettleAsync(); // an agent run broken off still records its calls (tools §6.10, §6.11)
                 await aborted(outcome, answer.Cited);
             }
         }
