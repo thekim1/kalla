@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Kalla.Domain.Entities;
@@ -8,14 +11,17 @@ using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.TestKit;
 using Kalla.Worker.Engine;
+using Kalla.Worker.Parsing;
 using Kalla.Worker.Preview;
+using Kalla.Worker.Processing.Detect;
+using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Tests.Connectors;
 using Kalla.Worker.Tests.Processing;
 
 namespace Kalla.Worker.Tests.Engine;
 
 /// <summary>
-/// P1b item 6's done-when (P1b README §3; engine design §12, §14, §19): <c>publish-plan</c> lists every live document of the
+/// P1b item 6 and A-52 (engine design §12, §14, §19): <c>publish-plan</c> groups every live document of the
 /// pipeline's sources with a forecast; a publish's <c>reprocess</c> swaps per document, so live answers use the old set of
 /// a document until its own swap; superseded sets are kept 14 days and a rollback within them swaps them back with no
 /// <c>parse</c> or <c>embed</c> job and no gateway call; a set past 14 days is purged (and that document re-runs from the
@@ -31,7 +37,7 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
     private readonly string _tag = Guid.NewGuid().ToString("N");
 
     [Fact]
-    public async Task Publish_plan_lists_every_live_document_of_the_pipelines_sources_with_a_forecast()
+    public async Task A_changed_chunk_size_plans_every_document_from_chunk_with_no_parser_pages_and_the_run_matches_the_plan()
     {
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
@@ -40,24 +46,97 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
             var draft = await DraftAsync(seed, """{"chunkTokens":200}""");
-            var tokens = await Sql.ScalarAsync<long>(database.Connection(null), """
-                SELECT sum(c."TokenCount") FROM content."Chunks" c JOIN content."Documents" d ON d."LiveChunkSetId" = c."ChunkSetId" WHERE d."SourceId" = $1
-                """, seed.SourceId);
+            var tokens = await LiveTokensAsync(seed);
 
-            var plan = await ResultAsync<PublishPlanResult>(await EnqueuePreviewAsync(seed,
-                new PublishPlanPayload { PipelineId = seed.PipelineId, PipelineVersionId = draft }));
+            var plan = await PlanAsync(seed, draft);
 
             plan.PipelineVersionId.ShouldBe(draft);
             plan.Documents.ShouldBe(2);
+            plan.RekeyedOnly.ShouldBe(0);
             plan.Sources.ShouldHaveSingleItem().ShouldBe(new PublishPlanSource { SourceId = seed.SourceId, Documents = 2 });
-            plan.FromStage.ShouldBe("parse");
-            plan.ParserPages.ShouldBe(0, "HTML pages need no parser");
-            plan.EmbeddingTokens.ShouldBe((int)tokens);
-            plan.EstimatedMinutes.ShouldBe((int)Math.Ceiling((2 * PublishPlan.SecondsPerDocument + tokens / PublishPlan.EmbeddingTokensPerSecond) / 60));
+            var minutes = (int)Math.Ceiling((2 * PublishPlan.SecondsPerDocument + tokens / PublishPlan.EmbeddingTokensPerSecond) / 60);
+            plan.Groups.ShouldHaveSingleItem().ShouldBe(new PublishPlanGroup
+            {
+                FromStage = "chunk", Documents = 2, ParserPages = 0, EmbeddingTokens = (int)tokens, LlmTokens = 0, EstimatedMinutes = minutes,
+            });
+            (plan.ParserPages, plan.EmbeddingTokens, plan.LlmTokens, plan.EstimatedMinutes).ShouldBe((0, (int)tokens, 0, minutes));
             plan.EstimatedCostUsd.ShouldBe(0m, "the worker has no price source");
+
+            var run = await PublishAndReprocessAsync(seed, draft);
+            run.ShouldBe(new RunCounters(RunStates.Succeeded, 0, plan.Groups.Sum(g => g.Documents), plan.RekeyedOnly, 0, 0, 0));
 
             var foreign = await EnqueuePreviewAsync(seed, new PublishPlanPayload { PipelineId = Guid.CreateVersion7(), PipelineVersionId = draft });
             (await TerminalAsync(foreign)).ShouldBe((JobStates.Failed, PublishPlan.VersionUnknown));
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task An_unchanged_draft_has_no_groups_and_its_run_only_re_keys()
+    {
+        await using var site = await SiteAsync();
+        var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: NoEval);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
+            var draft = await DraftAsync(seed, """{"chunkTokens":400,"ocr":"auto"}""");
+
+            var plan = await PlanAsync(seed, draft);
+
+            plan.Groups.ShouldBeEmpty();
+            (plan.Documents, plan.RekeyedOnly).ShouldBe((2, 2));
+            (plan.ParserPages, plan.EmbeddingTokens, plan.EstimatedMinutes).ShouldBe((0, 0, 0));
+
+            var runId = await PublishAndReprocessIdAsync(seed, draft);
+            (await EngineKit.WaitForRunAsync(database, runId)).ShouldBe(new RunCounters(RunStates.Succeeded, 0, 0, 2, 0, 0, 0));
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'unchanged' AND "Reason" = 'version.unaffected'
+                """, runId)).ShouldBe(2, "each live set is re-keyed to the new version");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_changed_ocr_mode_plans_the_parser_documents_from_parse_and_re_keys_the_html_ones()
+    {
+        await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(name.EndsWith(".pdf", StringComparison.Ordinal)
+            ? Results.Bytes(Encoding.ASCII.GetBytes($"%PDF-1.7\n% {name}-{_tag}\n%%EOF\n"), "application/pdf")
+            : EngineKit.Html(EngineKit.Page($"bygglov {name} {_tag}", $"Bygglov {_tag} krävs för nya byggnader."))));
+        var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b"), site.Url($"/p/kallelse-{_tag}.pdf")]);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: NoEval, services: services =>
+        {
+            services.AddSingleton<IParserConverter>(new OcrConverter());
+            services.AddSingleton<IParserBuild>(new FixedBuild("sha256:publish-plan"));
+            services.AddSingleton<IDocumentInspector>(new FakeInspector(new InspectFacts("pdf", 1, true, [new InspectPageSignals(1) { TextChars = 1000, ImageCoverage = 0 }])));
+        });
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(3);
+            var pages = await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT sum(coalesce("PageCount", 1)) FROM content."Documents" WHERE "SourceId" = $1 AND "MediaType" = 'application/pdf'
+                """, seed.SourceId);
+            var pdfTokens = await LiveTokensAsync(seed, "application/pdf");
+            var draft = await DraftAsync(seed, """{"ocr":"force"}""");
+
+            var plan = await PlanAsync(seed, draft);
+
+            (plan.Documents, plan.RekeyedOnly).ShouldBe((3, 2), "the HTML pages are only re-keyed");
+            var group = plan.Groups.ShouldHaveSingleItem();
+            (group.FromStage, group.Documents, group.ParserPages, group.EmbeddingTokens).ShouldBe(("parse", 1, (int)pages, (int)pdfTokens));
+            group.EstimatedMinutes.ShouldBe((int)Math.Ceiling((PublishPlan.SecondsPerDocument + pages * PublishPlan.SecondsPerParserPage
+                + pdfTokens / PublishPlan.EmbeddingTokensPerSecond) / 60));
+            plan.Documents.ShouldBe(plan.Groups.Sum(g => g.Documents) + plan.RekeyedOnly);
+
+            var run = await PublishAndReprocessAsync(seed, draft);
+            run.ShouldBe(new RunCounters(RunStates.Succeeded, 0, plan.Groups.Sum(g => g.Documents), plan.RekeyedOnly, 0, 0, 0),
+                "the run's counts match the plan's groups");
         }
         finally
         {
@@ -230,6 +309,48 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."PipelineVersions" SET "State" = 'superseded' WHERE "Id" = $1""", from);
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."PipelineVersions" SET "State" = 'published', "PublishedAt" = now() WHERE "Id" = $1""", to);
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."Pipelines" SET "PublishedVersionId" = $1 WHERE "Id" = $2""", to, seed.PipelineId);
+    }
+
+    private async Task<PublishPlanResult> PlanAsync(SourceSeed seed, Guid draft)
+    {
+        var plan = await ResultAsync<PublishPlanResult>(await EnqueuePreviewAsync(seed,
+            new PublishPlanPayload { PipelineId = seed.PipelineId, PipelineVersionId = draft }));
+        plan.Documents.ShouldBe(plan.Groups.Sum(g => g.Documents) + plan.RekeyedOnly, "documents = the groups' sum + rekeyedOnly");
+        plan.Groups.Select(g => g.FromStage).ShouldBe(plan.Groups.Select(g => g.FromStage).OrderBy(s => Kalla.Pipelines.Definitions.StageNames.Order.ToList().IndexOf(s)),
+            "groups in stage order");
+        (plan.ParserPages, plan.EmbeddingTokens, plan.LlmTokens, plan.EstimatedMinutes).ShouldBe(
+            (plan.Groups.Sum(g => g.ParserPages), plan.Groups.Sum(g => g.EmbeddingTokens), plan.Groups.Sum(g => g.LlmTokens), plan.Groups.Sum(g => g.EstimatedMinutes)),
+            "the top-level figures are the groups' sums");
+        return plan;
+    }
+
+    /// <summary>What the admin's confirm does (engine design §12.1 step 4) and the <c>reprocess</c> run it enqueues; returns the run id.</summary>
+    private async Task<Guid> PublishAndReprocessIdAsync(SourceSeed seed, Guid draft)
+    {
+        var published = await Sql.ScalarAsync<Guid>(database.Connection(null), """SELECT "PublishedVersionId" FROM config."Pipelines" WHERE "Id" = $1""", seed.PipelineId);
+        await RollBackAsync(seed, draft, published);
+        return await EngineKit.SyncNowAsync(database, seed, SyncKind.Reprocess, RunTrigger.Publish);
+    }
+
+    private async Task<RunCounters> PublishAndReprocessAsync(SourceSeed seed, Guid draft) =>
+        await EngineKit.WaitForRunAsync(database, await PublishAndReprocessIdAsync(seed, draft));
+
+    /// <summary>The tokens of the seed's live chunks, of one media type when given.</summary>
+    private Task<long> LiveTokensAsync(SourceSeed seed, string? mediaType = null) =>
+        Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT coalesce(sum(c."TokenCount"), 0)::bigint FROM content."Chunks" c JOIN content."Documents" d ON d."LiveChunkSetId" = c."ChunkSetId"
+            WHERE d."SourceId" = $1 AND ($2 = '' OR d."MediaType" = $2)
+            """, seed.SourceId, mediaType ?? string.Empty);
+
+    /// <summary>A parser whose text names the file and the OCR mode, so a changed OCR mode changes the chunks.</summary>
+    private sealed class OcrConverter : IParserConverter
+    {
+        public Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken)
+        {
+            var name = Encoding.ASCII.GetString(file.Span).Split('\n')[1];
+            var result = FakeConverter.Pages(options.Pages!.From, options.Pages.To);
+            return Task.FromResult(result with { Blocks = [.. result.Blocks.Select(b => b with { Md = $"{b.Md} {name} ocr {options.Ocr.Mode}" })] });
+        }
     }
 
     private async Task<Guid> DraftAsync(SourceSeed seed, string parameters)
