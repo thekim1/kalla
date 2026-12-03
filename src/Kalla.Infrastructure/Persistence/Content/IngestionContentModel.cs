@@ -73,7 +73,10 @@ internal static class IngestionContentModel
             e.Property(x => x.CreatedBy).HasMaxLength(200);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.Property(x => x.AppliedBy).HasMaxLength(200);
+            e.Property(x => x.Sample).HasColumnType("jsonb");
             e.HasIndex(x => new { x.SiteProfileId, x.Number }).IsUnique();
+            // The open proposals (admin Home's attention row, the site-profile list; data-model §2.2).
+            e.HasIndex(x => x.State).HasFilter("\"State\" = 'proposed'");
             e.HasOne<SiteProfile>().WithMany().HasForeignKey(x => x.SiteProfileId).OnDelete(DeleteBehavior.Cascade);
         });
 
