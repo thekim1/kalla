@@ -135,8 +135,8 @@ In this order:
    `platform/repo-and-deployment.md` §8.
 4. **A pilot** on one item of three parts that moves files more than it changes behaviour, for example sorting
    `Kalla.AdminApi`'s 101 root files into feature folders, splitting its three largest endpoint files (the split of
-   `AssistantEndpoints.cs` that #1328's hand-offs propose), and the same folders in `Kalla.AdminApi.Tests`. The pilot checks C1 to C3 on real pull requests, the ownership check on a part,
-   and what the final review looks like.
+   `AssistantEndpoints.cs` that #1328's hand-offs propose), and the same folders in `Kalla.AdminApi.Tests`. The pilot
+   checks C1 to C3 on real pull requests, the ownership check on a part, and what the final review looks like.
 5. **After the pilot:** correct this document's thresholds (parts, files, days) from what it showed, and move the
    lessons to `plans/work/main-handbook.md`.
 

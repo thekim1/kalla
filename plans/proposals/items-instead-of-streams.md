@@ -86,9 +86,9 @@ At a wave boundary, when few stream pull requests are open:
      `plans/work/prompts/` gets one start prompt.
    - A decision "Work is divided by item" in `decisions.md`, and the roadmap and `plans/README.md` follow.
    - The pull-request template loses its stream line.
-2. **One code pull request**, after #1328 (which changes the same map, `AGENTS.md` and the prompts): `.github/stream-ownership.txt` becomes the protected-paths list and
-   `scripts/check-ownership.py` checks it on every branch. Open `a/…` and `b/…` pull requests finish under their names:
-   the new check has no rule about those prefixes.
+2. **One code pull request**, after #1328 (which changes the same map, `AGENTS.md` and the prompts):
+   `.github/stream-ownership.txt` becomes the protected-paths list and `scripts/check-ownership.py` checks it on every
+   branch. Open `a/…` and `b/…` pull requests finish under their names: the new check has no rule about those prefixes.
 3. **Labels:** `stream-a` and `stream-b` are renamed to area labels on GitHub, open issues included.
 4. **The other machine:** its agent gets the new start prompt before its next item (an issue, as for the Källa
    rename).
