@@ -140,6 +140,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   limit_above_cap: '{field} is above the platform’s hard cap.',
   version_not_increasing: 'The version must be greater than every existing version ({latest}).',
   serve_breaks_assistants: 'Assistants that use the skill would break with this version. See the list.',
+  gate_not_finished: 'Version {version} is still being tested. Serve it when its report is ready.',
   skill_version_not_servable: 'Version {version} cannot be served.',
   skill_version_served: 'Version {version} is served. Serve another version before retiring it.',
   skill_shared_in_use: 'Assistants of the departments you remove use the skill. Remove the skill from them first.',

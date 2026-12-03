@@ -46,6 +46,9 @@ public sealed record AgentLoopRequest(
     /// </summary>
     public IAgentStreamSink? Sink { get; init; }
 
+    /// <summary>Every step's <c>x-fors-step</c> when set (the skill gate's <c>skill-gate</c>, tools §3.7); null: <c>agent-{n}</c>.</summary>
+    public string? StepName { get; init; }
+
     /// <summary><c>Agent:HoldBackChars</c> (§6.7): a step's text is held until a call delta, this many characters, or its end.</summary>
     public int HoldBackChars { get; init; } = AgentLoop.DefaultHoldBackChars;
 
@@ -278,7 +281,7 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
     private async Task<StepRead> StepAsync(AgentLoopRequest request, List<ToolStepMessage> messages, IReadOnlyList<GatewayTool> tools, int step, bool final,
         int? maxTokens, CancellationToken ct)
     {
-        var name = StepName(step);
+        var name = request.StepName ?? StepName(step);
         var call = new ToolStepRequest(request.Model, request.Ceiling, [.. messages], tools, final ? ToolChoice.None : ToolChoice.Auto, name, request.RunId)
         {
             SessionId = request.SessionId,

@@ -88,7 +88,7 @@ public sealed partial class AdminTestPanel(
     /// (<see cref="TextLength"/> in the panel, more for the answer judge, which reads the cited text).
     /// </summary>
     public async Task<AssistantTestResult> AnswerAsync(RagDbContext db, string actor, Domain.Entities.Assistant assistant, Domain.Entities.AssistantVersion version,
-        AssistantTestRequest request, string answerStep, CancellationToken ct, int textLength = TextLength)
+        AssistantTestRequest request, string answerStep, CancellationToken ct, int textLength = TextLength, PanelOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(assistant);
@@ -111,7 +111,19 @@ public sealed partial class AdminTestPanel(
         // The same for skills (V12): only those the department may use reach the panel's prompt, at their served versions.
         var usableSkills = await SkillRules.UsableAsync(db, assistant.DepartmentId, [.. version.Skills.Select(l => l.SkillId)], ct);
         var (view, client, notPublished) = View(current, assistant, version, linkable, usableSkills, audience, request.History.Count > 0);
-        var who = new RagPrincipal(SubjectKind.EntraUser, actor, null, null, client, CredentialKind.AccessToken, null,
+        if (options?.SkillVersion is { } tested && view.ToolCatalog.Skills.TryGetValue(tested.SkillId, out var testedSkill))
+        {
+            // The skill gate (tools §3.7): the version under test stands in for the skill's served one.
+            var skills = view.ToolCatalog.Skills.ToDictionary();
+            skills[tested.SkillId] = testedSkill with { ServedVersionId = tested.Id };
+            var versions = view.ToolCatalog.SkillVersions.ToDictionary();
+            versions[tested.Id] = tested;
+            view = view with { ToolCatalog = view.ToolCatalog with { Skills = skills, SkillVersions = versions } };
+        }
+
+        // A service run (the skill gate) calls as kalla-admin's own subject, so its tool calls are audited as the service's.
+        var who = new RagPrincipal(options?.ServiceSubject is null ? SubjectKind.EntraUser : SubjectKind.Application, options?.ServiceSubject ?? actor, null, null,
+            client, CredentialKind.AccessToken, null,
             new HashSet<string>(StringComparer.Ordinal), new MembershipFacts(new HashSet<Guid>(), new HashSet<string>(StringComparer.Ordinal), true), view.Version);
 
         var source = new FixedSnapshot(view);
@@ -137,6 +149,11 @@ public sealed partial class AdminTestPanel(
         try
         {
             var plan = await chat.PlanAsync(who, parsed, usage, ct);
+            if (options?.AgentStep is { } step && plan.Agent is { } turn)
+            {
+                plan = plan with { Agent = turn with { StepName = step } };
+            }
+
             GatewayAnswer? answer = null;
             string delivered;
             var filtered = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -560,3 +577,9 @@ public sealed record TestToolCall(string Tool, string State, int? DurationMs, st
 
 /// <summary>A skill the panel's prompt included: the skill, its name, the served version's label and the body's estimated tokens.</summary>
 public sealed record TestSkill(Guid Id, string Name, string? Version, int EstimatedTokens);
+
+/// <summary>
+/// How a service run answers through the panel (the skill gate, tools §3.7): a skill version that stands in for the skill's
+/// served one, the agent steps' <c>x-fors-step</c>, and the service subject its calls are made and audited as.
+/// </summary>
+public sealed record PanelOptions(SkillVersionEntry? SkillVersion = null, string? AgentStep = null, string? ServiceSubject = null);

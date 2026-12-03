@@ -239,7 +239,7 @@
     {
       "path": "reference/error-codes.md",
       "source": "handbook/reference/error-codes.md",
-      "sha256": "cbdd7381d3b56c4ac3532a68219f2415894513087cb8f0625c55dc68167f59f7"
+      "sha256": "50ac3f516da5adb02f6115c4c5ffb95e5b4994e148bcb85b42a6eb3f76b61143"
     },
     {
       "path": "reference/failure-reasons.md",
@@ -284,7 +284,7 @@
     {
       "path": "reference/v-rules.md",
       "source": "handbook/reference/v-rules.md",
-      "sha256": "ade2d265445aed68c00acbb4bf9718166c134a986fcdbc33ce9fcc4c31a22bf2"
+      "sha256": "0ead38a2df9c38339aed07c63ffe8485eaebb0f3a96777981bc707401e23bca1"
     }
   ]
 }

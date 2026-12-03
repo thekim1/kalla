@@ -437,6 +437,9 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode ServeBreaksAssistants { get; } = new("serve_breaks_assistants", 409, "Assistants that use the skill would break with this version.");
 
+    /// <summary>V18 (tools design §3.7): serve waits for the version's gate run (<c>{version}</c>) to finish.</summary>
+    public static AdminErrorCode GateNotFinished { get; } = new("gate_not_finished", 409, "The test run of version {version} has not finished. Serve it when its report is ready.");
+
     /// <summary>A retired version (or a draft) cannot be served; <c>{version}</c> names it.</summary>
     public static AdminErrorCode SkillVersionNotServable { get; } = new("skill_version_not_servable", 409, "Version {version} cannot be served.");
 
@@ -527,7 +530,7 @@ public static class AdminErrorCodes
             GatewayKeyInvalid, GatewayKeyResidency, GatewayKeyModel, GatewayKeyModelResidency, GatewayKeyEmbeddingResidency, GatewayKeyRequired, GatewayKeySystemPrompt, PeriodTooLong, TestAssistantUnavailable, TestBudgetExceeded, SignInNotConfigured,
             SetupCodeInvalid, SetupAttemptsExhausted, SetupSessionRequired, SetupTestRefused, SetupTestRequired, MoveNotConfirmed, MovePipelineDepartment, RunNotContinuable, SourceNotPausable,
             SkillFormat, SkillTestsTooFew, ToolGrantMissing, SkillBelowLink, AssistantBelowSkill, ToolClearance, ToolResultLevel, TooManySkills, SkillNotShared,
-            SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, SkillVersionNotServable, SkillVersionServed,
+            SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, GateNotFinished, SkillVersionNotServable, SkillVersionServed,
             SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired, AdminAssistantWritesOff, ActionGone,
             CollectionBuiltIn, ToolServerRule, SameApprover, NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants,
             ToolGrantInUse, ToolServerUnreachable, ToolDefinitionSuperseded, LimitAboveDefault, LimitAboveCap];

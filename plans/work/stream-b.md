@@ -339,7 +339,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-84.
 - **Read:** tools §7; knowledge §14; identity §7, §8, §11.1, §11.2; repo-and-deployment §3; to-verify #187, #54.
 
-### [ ] B-96 The skill gate (tools §3.7)
+### [x] B-96 The skill gate (tools §3.7)
 - **Do:** publishing a skill version starts its gate run in kalla-admin (one per version under an advisory lock,
   restarted after a restart): the models of the active assistants linking it (else `Settings.Tools.SkillGateModel`),
   each question through `Kalla.Answering` as the assistant would run it (the agent loop with the skill's read-only

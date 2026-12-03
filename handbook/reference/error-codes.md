@@ -607,6 +607,12 @@ The error code `serve_breaks_assistants` comes with HTTP status 409. The admin U
 
 The cross-rules that answer with `serve_breaks_assistants`: [V18](v-rules.md#v18-skill-versions-and-serving).
 
+## gate_not_finished
+
+The error code `gate_not_finished` comes with HTTP status 409. The admin UI shows “Version {version} is still being tested. Serve it when its report is ready.” The admin API's own text is “The test run of version {version} has not finished. Serve it when its report is ready.”
+
+The cross-rules that answer with `gate_not_finished`: [V18](v-rules.md#v18-skill-versions-and-serving).
+
 ## skill_version_not_servable
 
 The error code `skill_version_not_servable` comes with HTTP status 409. The admin UI shows “Version {version} cannot be served.” The admin API's own text is “Version {version} cannot be served.”
