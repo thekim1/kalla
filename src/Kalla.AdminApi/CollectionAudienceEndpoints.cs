@@ -58,7 +58,7 @@ public static class CollectionAudienceEndpoints
                     collection.UpdatedAt = admin.Now;
                     collection.UpdatedBy = admin.Actor;
                     return new AdminChange<Collection>(collection, "audience", AuditEntityTypes.Collection, collection.Id, before,
-                        new CollectionAudienceAudit([.. clientIds.Order()], [.. groups.Order(StringComparer.Ordinal)]))
+                        new CollectionAudienceAudit([.. clientIds.Order()], [.. groups.Order(StringComparer.Ordinal)], []))
                     {
                         DepartmentId = collection.DepartmentId, Classification = collection.Classification,
                     };
@@ -116,7 +116,8 @@ public static class CollectionAudienceEndpoints
 
     private static CollectionAudienceAudit AuditOf(IEnumerable<CollectionAudience> rows) => new(
         [.. rows.Where(r => r.Kind == CollectionAudienceKinds.Client && r.SubjectId is not null).Select(r => r.SubjectId!.Value).Order()],
-        [.. rows.Where(r => r.Kind == CollectionAudienceKinds.Group && r.GroupValue is not null).Select(r => r.GroupValue!).Order(StringComparer.Ordinal)]);
+        [.. rows.Where(r => r.Kind == CollectionAudienceKinds.Group && r.GroupValue is not null).Select(r => r.GroupValue!).Order(StringComparer.Ordinal)],
+        [.. rows.Where(r => r.Kind == CollectionAudienceKinds.Department && r.SubjectId is not null).Select(r => r.SubjectId!.Value).Order()]);
 }
 
 /// <summary>One audience of a collection: <c>clientId</c> and <c>clientName</c> for a client, <c>group</c> for a group.</summary>
@@ -128,7 +129,11 @@ public sealed record CollectionAudienceDto(string Kind)
     public Guid? DepartmentId { get; init; }
 }
 
-public sealed record CollectionAudienceAudit(IReadOnlyList<Guid> Clients, IReadOnlyList<string> Groups);
+/// <summary>
+/// The audit of a save: clients and groups, and the <c>department</c> rows (written outside the admin API) that a save
+/// replaces with the list, so that their removal is on record too.
+/// </summary>
+public sealed record CollectionAudienceAudit(IReadOnlyList<Guid> Clients, IReadOnlyList<string> Groups, IReadOnlyList<Guid> Departments);
 
 public sealed record CollectionAudienceEntry(string Kind, Guid? ClientId, string? Group);
 

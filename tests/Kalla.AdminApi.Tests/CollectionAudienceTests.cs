@@ -105,6 +105,29 @@ public sealed class CollectionAudienceTests(AdminDatabaseFixture database, Admin
     }
 
     [Fact]
+    public async Task A_save_replaces_a_department_row_written_outside_the_admin_and_the_audit_names_it()
+    {
+        var seed = await SeedAsync();
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.CollectionAudiences.Add(new CollectionAudience { CollectionId = seed.Collection, Kind = CollectionAudienceKinds.Department, SubjectId = seed.Owner });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var owner = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.OwnerCode);
+        using (var saved = await PutAsync(owner, seed.Collection, [new { kind = "group", group = "ks-bygg" }]))
+        {
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));
+            (await Json(saved)).GetProperty("audiences").EnumerateArray().Select(a => a.GetProperty("kind").GetString()).ShouldBe(["group"]);
+        }
+
+        await using var admin = TestPostgres.Context(database.Connection(RagDatabase.Admin));
+        var audit = await admin.AuditLog.AsNoTracking().Where(a => a.EntityType == "collection" && a.EntityId == seed.Collection.ToString() && a.Action == "audience")
+            .SingleAsync(Ct);
+        audit.Details!.ShouldContain(seed.Owner.ToString());
+    }
+
+    [Fact]
     public async Task A_client_that_is_not_an_mcp_client_or_does_not_exist_is_refused()
     {
         var seed = await SeedAsync();
