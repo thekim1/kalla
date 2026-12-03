@@ -42,6 +42,8 @@ With something still to choose from:
   backward-compatibility guards, shared fixtures and fakes), one PR each by the owning stream (2026-11-30).
 - [`mcp-use-cases.md`](proposals/mcp-use-cases.md): what `/mcp` and the tool hub can be used for, seven use cases
   with their set-up and what each needs first; which to pilot is the user's pick (2026-12-03).
+- [`opendata-umea-mcp.md`](proposals/opendata-umea-mcp.md): Umeå's open data portal through a read-only MCP server of
+  Källa's own, not the records in RAG; the trifecta rating, egress and quota are the user's to settle (2026-12-03).
 
 Adopted, being built (their rules are in the decisions and designs each names):
 - [`admin-ui-ux-pass.md`](proposals/admin-ui-ux-pass.md): a UX pass over every admin page with mockups; eleven
