@@ -57,7 +57,7 @@ public static class SkillGate
             var tools = kalla?["expected_tools"] is JsonArray t ? t.OfType<JsonValue>().Select(v => v.GetValue<string>()).ToList() : [];
             // Stored as document ids (picked in the admin UI, §3.7); an entry without one counts for nothing here.
             var documents = kalla?["expected_documents"] is JsonArray d
-                ? d.OfType<JsonObject>().Select(o => o["id"] is JsonValue v && v.TryGetValue<string>(out var s) && Guid.TryParse(s, out var g) ? g : Guid.Empty)
+                ? d.OfType<JsonObject>().Select(o => (o["document_id"] ?? o["id"]) is JsonValue v && v.TryGetValue<string>(out var s) && Guid.TryParse(s, out var g) ? g : Guid.Empty)
                     .Where(g => g != Guid.Empty).ToList()
                 : [];
             questions.Add(new Question(number, prompt, expect, tools, documents));
@@ -215,7 +215,15 @@ public sealed partial class SkillGateRunner(IServiceScopeFactory scopes, AdminTe
 
                 var result = await AnswerAsync(db, assistant, answering, tested, question, skill.Id, skillTools, id, run, ct);
                 db.EvaluationResults.Add(result);
-                await db.SaveChangesAsync(ct);
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+                {
+                    // Another run of the same gate (the background one, or a second instance) wrote this result first.
+                }
+
                 db.ChangeTracker.Clear();
             }
         }

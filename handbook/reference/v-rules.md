@@ -137,6 +137,7 @@ Cross-rule V17, “Query step ranges”, is checked on: publish; model sync; mod
 Cross-rule V18, “Skill versions and serving”, is checked on: skill publish/serve/rollback. When it fails, the admin UI shows:
 
 - [`version_not_increasing`](error-codes.md#version_not_increasing) (HTTP 409): “The version must be greater than every existing version ({latest}).”
+- [`gate_not_finished`](error-codes.md#gate_not_finished) (HTTP 409): “Version {version} is still being tested. Serve it when its report is ready.”
 - [`serve_breaks_assistants`](error-codes.md#serve_breaks_assistants) (HTTP 409): “Assistants that use the skill would break with this version. See the list.”
 
 ## V19: Skill tool grants
