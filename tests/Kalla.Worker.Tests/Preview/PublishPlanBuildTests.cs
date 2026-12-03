@@ -1,0 +1,46 @@
+using Kalla.Pipelines.Jobs;
+using Kalla.Worker.Preview;
+
+namespace Kalla.Worker.Tests.Preview;
+
+/// <summary>Engine design §12.2 (A-52): the plan's groups in stage order, their work from their stage on, and the sums.</summary>
+public sealed class PublishPlanBuildTests
+{
+    private static readonly Guid Version = Guid.CreateVersion7();
+    private static readonly Guid A = Guid.CreateVersion7();
+    private static readonly Guid B = Guid.CreateVersion7();
+
+    [Fact]
+    public void Groups_follow_the_stage_order_and_count_work_from_their_stage_on()
+    {
+        var plan = PublishPlan.Build(Version,
+        [
+            new PlanCohort(A, "html", "chunk", 1180, 1180, 2_100_000),
+            new PlanCohort(A, "parser", "parse", 60, 900, 310_000),
+            new PlanCohort(B, "html", "index", 5, 5, 4_000),
+            new PlanCohort(B, "parser", "chunk", 3, 40, 9_000),
+            new PlanCohort(B, "text", null, 7, 7, 1_000),
+        ]);
+
+        plan.Groups.Select(g => g.FromStage).ShouldBe(["parse", "chunk", "index"]);
+        plan.Groups[0].ShouldBe(new PublishPlanGroup { FromStage = "parse", Documents = 60, ParserPages = 900, EmbeddingTokens = 310_000, LlmTokens = 0, EstimatedMinutes = 48 });
+        plan.Groups[1].ShouldBe(new PublishPlanGroup { FromStage = "chunk", Documents = 1183, ParserPages = 0, EmbeddingTokens = 2_109_000, LlmTokens = 0, EstimatedMinutes = 24 },
+            "a group after parse reads no parser pages");
+        plan.Groups[2].ShouldBe(new PublishPlanGroup { FromStage = "index", Documents = 5, ParserPages = 0, EmbeddingTokens = 0, LlmTokens = 0, EstimatedMinutes = 1 },
+            "a group after embed embeds nothing");
+        (plan.Documents, plan.RekeyedOnly).ShouldBe((1255, 7));
+        plan.Documents.ShouldBe(plan.Groups.Sum(g => g.Documents) + plan.RekeyedOnly);
+        (plan.ParserPages, plan.EmbeddingTokens, plan.LlmTokens, plan.EstimatedMinutes).ShouldBe((900, 2_419_000, 0, 73));
+        plan.Sources.ShouldBe([new PublishPlanSource { SourceId = A, Documents = 1240 }, new PublishPlanSource { SourceId = B, Documents = 15 }]);
+    }
+
+    [Fact]
+    public void Nothing_to_do_has_no_groups_and_a_source_without_documents_still_counts()
+    {
+        var plan = PublishPlan.Build(Version, [new PlanCohort(A, "html", null, 4, 4, 800), new PlanCohort(B, null, "detect", 0, 0, 0)]);
+
+        plan.Groups.ShouldBeEmpty();
+        (plan.Documents, plan.RekeyedOnly, plan.EstimatedMinutes).ShouldBe((4, 4, 0));
+        plan.Sources.ShouldBe([new PublishPlanSource { SourceId = A, Documents = 4 }, new PublishPlanSource { SourceId = B, Documents = 0 }]);
+    }
+}

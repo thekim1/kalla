@@ -4177,6 +4177,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(253)
                         .HasColumnType("character varying(253)");
 
+                    b.Property<DateTimeOffset?>("LastLearnedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("NextLearnAfter")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PresetId")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -4217,6 +4223,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("LearnedFromRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Number")
                         .HasColumnType("integer");
 
@@ -4229,6 +4238,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("Sample")
+                        .HasColumnType("jsonb");
+
                     b.Property<Guid>("SiteProfileId")
                         .HasColumnType("uuid");
 
@@ -4239,14 +4251,17 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("State")
+                        .HasFilter("\"State\" = 'proposed'");
+
                     b.HasIndex("SiteProfileId", "Number")
                         .IsUnique();
 
                     b.ToTable("SiteProfileVersions", "content", t =>
                         {
-                            t.HasCheckConstraint("CK_SiteProfileVersions_Origin", "\"Origin\" IN ('manual', 'preset')");
+                            t.HasCheckConstraint("CK_SiteProfileVersions_Origin", "\"Origin\" IN ('learned', 'manual', 'preset')");
 
-                            t.HasCheckConstraint("CK_SiteProfileVersions_State", "\"State\" IN ('applied', 'superseded')");
+                            t.HasCheckConstraint("CK_SiteProfileVersions_State", "\"State\" IN ('proposed', 'applied', 'superseded', 'rejected')");
                         });
                 });
 

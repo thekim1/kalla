@@ -59,8 +59,8 @@ public sealed class CrawlHost
 }
 
 /// <summary>
-/// The site profile of a (level, host) (<c>content."SiteProfiles"</c>, connectors design §5.6). P1 stores manual and
-/// preset versions only; the learning columns (<c>LastLearnedAt</c>, <c>NextLearnAfter</c>) come with P2 (data-model §15).
+/// The site profile of a (level, host) (<c>content."SiteProfiles"</c>, connectors design §5.6): manual and preset versions,
+/// and from P2 learned ones, with the learning columns <see cref="LastLearnedAt"/> and <see cref="NextLearnAfter"/>.
 /// </summary>
 public sealed class SiteProfile
 {
@@ -74,28 +74,40 @@ public sealed class SiteProfile
     /// <summary>The applied <see cref="SiteProfileVersion"/>; apply and roll back move it.</summary>
     public Guid? AppliedVersionId { get; set; }
 
+    /// <summary>When the worker last learned a version of this host (P2; connectors design §5.6 <i>Learning</i>).</summary>
+    public DateTimeOffset? LastLearnedAt { get; set; }
+
+    /// <summary>No re-learning before this (at most weekly per host; connectors design §5.6 <i>Re-learning</i>).</summary>
+    public DateTimeOffset? NextLearnAfter { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>Origins of a site profile version in P1 (<c>learned</c> is P2).</summary>
+/// <summary>Origins of a site profile version (<c>learned</c> from P2: the worker derived it from a sample).</summary>
 public static class SiteProfileOrigins
 {
+    public const string Learned = "learned";
     public const string Manual = "manual";
     public const string Preset = "preset";
 
-    public static IReadOnlyList<string> All { get; } = [Manual, Preset];
+    public static IReadOnlyList<string> All { get; } = [Learned, Manual, Preset];
 }
 
-/// <summary>States of a site profile version in P1 (<c>proposed</c> and <c>rejected</c> are P2).</summary>
+/// <summary>
+/// States of a site profile version: <c>applied</c> and <c>superseded</c>, and from P2 <c>proposed</c> (a re-learned version
+/// whose check failed, waiting for a platform admin) and <c>rejected</c>.
+/// </summary>
 public static class SiteProfileVersionStates
 {
+    public const string Proposed = "proposed";
     public const string Applied = "applied";
     public const string Superseded = "superseded";
+    public const string Rejected = "rejected";
 
-    public static IReadOnlyList<string> All { get; } = [Applied, Superseded];
+    public static IReadOnlyList<string> All { get; } = [Proposed, Applied, Superseded, Rejected];
 }
 
-/// <summary>An immutable site profile version (<c>content."SiteProfileVersions"</c>). <c>LearnedFromRunId</c> and <c>Sample</c> are P2.</summary>
+/// <summary>An immutable site profile version (<c>content."SiteProfileVersions"</c>; data-model §2.2).</summary>
 public sealed class SiteProfileVersion
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -110,6 +122,15 @@ public sealed class SiteProfileVersion
 
     /// <summary><c>system:worker</c> or the admin's audit actor.</summary>
     public required string CreatedBy { get; set; }
+
+    /// <summary>The run whose sample a <c>learned</c> version came from, when a sync's run set it off (no FK: runs are purged).</summary>
+    public Guid? LearnedFromRunId { get; set; }
+
+    /// <summary>
+    /// A <c>learned</c> version's sample (<c>jsonb</c>, <c>contracts/site-profiles/v1/site-profile-sample.schema.json</c>): the
+    /// sampled URLs and sections, their count and the check result.
+    /// </summary>
+    public string? Sample { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? AppliedAt { get; set; }
