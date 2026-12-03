@@ -793,14 +793,29 @@ export interface Pipeline {
   version: string
 }
 
-/** contracts/jobs/v1/preview.publish-plan.result.schema.json */
+/** One group of a publish plan: the live documents whose first affected stage is `fromStage` (engine design §12.2). */
+export interface PublishPlanGroup {
+  fromStage: string
+  documents: number
+  parserPages: number
+  embeddingTokens: number
+  llmTokens: number
+  estimatedMinutes: number
+}
+
+/**
+ * contracts/jobs/v1/preview.publish-plan.result.schema.json: the groups in the template's stage order, `rekeyedOnly` the
+ * documents no change touches; the top-level forecasts are the groups' sums.
+ */
 export interface PublishPlan {
   pipelineVersionId: string
   documents: number
+  rekeyedOnly: number
+  groups: PublishPlanGroup[]
   sources: { sourceId: string; documents: number }[]
-  fromStage?: string
   parserPages?: number
   embeddingTokens?: number
+  llmTokens?: number
   estimatedMinutes?: number
   estimatedCostUsd?: number
 }
