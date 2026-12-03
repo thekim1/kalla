@@ -1178,7 +1178,6 @@ export const FILES = {
   clearSkipped: 'Clear skipped',
   skipReasons: {
     type: 'This file type cannot be uploaded.',
-    deferred: 'E-mail files are not supported yet. Save the message as PDF.',
     'too-large': 'The file is larger than the limit.',
     empty: 'The file is empty.',
     path: 'The folder path is too long: at most 10 folder levels and 300 characters.',

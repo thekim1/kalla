@@ -43,17 +43,15 @@ public static class UploadEndpoints
     /// <summary>An upload's relative path in all (<c>Uploads.FileName</c>, <c>Documents.DisplayName</c>: 300).</summary>
     public const int MaxFileNameLength = 300;
 
-    /// <summary>Extensions the worker accepts (connectors §9.2); legacy Word, Excel, PowerPoint and RTF are converted by the parser's LibreOffice.</summary>
+    /// <summary>
+    /// Extensions the worker accepts (connectors §9.2); legacy Word, Excel, PowerPoint and RTF are converted by the parser's
+    /// LibreOffice, and an e-mail (<c>.eml</c>, <c>.msg</c>, from P2 wave 3, #1319) becomes a document with its attachments as
+    /// child documents.
+    /// </summary>
     public static IReadOnlySet<string> Allowed { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".txt", ".md", ".csv", ".html", ".htm",
-        ".doc", ".xls", ".ppt", ".rtf",
-    };
-
-    /// <summary>E-mail, deferred to P2 (connectors §9.2: <c>upload.format_deferred</c>).</summary>
-    public static IReadOnlySet<string> Deferred { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ".eml", ".msg",
+        ".doc", ".xls", ".ppt", ".rtf", ".eml", ".msg",
     };
 
     public static RouteGroupBuilder MapUploads(this RouteGroupBuilder api)
@@ -234,11 +232,6 @@ public static class UploadEndpoints
                 var (_, source) = await OpenAsync(admin, blobs, batchId, ct, open: true);
                 var name = FileName(http.Request.Headers[FileNameHeader].ToString());
                 var extension = Path.GetExtension(name[(name.LastIndexOf('/') + 1)..]);
-                if (Deferred.Contains(extension))
-                {
-                    throw AdminFaults.Of(AdminErrorCodes.UploadFormatDeferred, new Dictionary<string, string> { ["extension"] = extension });
-                }
-
                 if (!Allowed.Contains(extension))
                 {
                     throw AdminFaults.Of(AdminErrorCodes.UploadTypeRefused, new Dictionary<string, string> { ["extension"] = extension.Length > 0 ? extension : "(none)" });
