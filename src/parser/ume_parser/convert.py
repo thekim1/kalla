@@ -9,6 +9,9 @@ the bomb pre-check):
   is cut out of the file first, so only its frames are decoded, and its pages are renumbered to the original frames.
 - **DOCX, PPTX, XLSX, ODT, ODS, ODP**: Docling's declarative backends (no models, no ranges).
 - **DOC, XLS, PPT, RTF**: LibreOffice converts the file to DOCX, XLSX or PPTX (`ume_parser.legacy`), then as above.
+- **EML, MSG** (§5): our splitter writes the attachments into the job directory under the limits of §5.3
+  (`ume_parser.mail`), then Docling's e-mail backend converts the body; the header lines it writes (subject, sender,
+  recipients, date) are replaced by one `email_header` block with the subject and the date.
 
 It returns the slot's part of `result.json` (the API process adds the request, input and build fields) and writes
 `docling.json.gz` into the job directory when asked for.
@@ -33,6 +36,7 @@ from typing import Any
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
+from docling.datamodel.backend_options import EmailBackendOptions
 from docling.datamodel.base_models import ConversionStatus, InputFormat
 from docling.datamodel.document import ConversionResult
 from docling.datamodel.pipeline_options import (
@@ -42,11 +46,11 @@ from docling.datamodel.pipeline_options import (
     TableStructureOptions,
     TesseractCliOcrOptions,
 )
-from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
-from docling_core.types.doc import DoclingDocument
+from docling.document_converter import DocumentConverter, EmailFormatOption, ImageFormatOption, PdfFormatOption
+from docling_core.types.doc import DocItemLabel, DoclingDocument
 from docling_core.types.io import DocumentStream
 
-from ume_parser import legacy, limits, signals, sniff, textlayer
+from ume_parser import legacy, limits, mail, signals, sniff, textlayer
 from ume_parser.assemble import (
     Assembled,
     area,
@@ -135,9 +139,19 @@ def build_declarative() -> DocumentConverter:
     return DocumentConverter(allowed_formats=_DECLARATIVE_FORMATS)
 
 
+def build_email() -> DocumentConverter:
+    """Docling's e-mail backend with no attachment list (names are data only, §5.2) and no calendar parts (they hold
+    the organizer's and the attendees' addresses, which never enter chunk text)."""
+    options = EmailBackendOptions(list_attachments=False, parse_calendar_invitations=False)
+    return DocumentConverter(
+        allowed_formats=[InputFormat.EMAIL],
+        format_options={InputFormat.EMAIL: EmailFormatOption(backend_options=options)},
+    )
+
+
 class Pipelines:
     """The warm pipelines of a slot: at most `cache_size` PDF/image option sets, least recently used evicted first,
-    and the declarative converter, built on first use."""
+    and the declarative and e-mail converters, built on first use."""
 
     def __init__(
         self, models_dir: Path, threads: int, default: Pipeline | None = None, cache_size: int = PIPELINE_CACHE_SIZE
@@ -145,6 +159,7 @@ class Pipelines:
         self._models_dir, self._threads, self._cache_size = models_dir, threads, cache_size
         self._cache: OrderedDict[OptionSet, Pipeline] = OrderedDict()
         self._declarative: DocumentConverter | None = None
+        self._email: DocumentConverter | None = None
         if default is not None:
             self._cache[DEFAULT_OPTIONS] = default
 
@@ -162,6 +177,11 @@ class Pipelines:
         if self._declarative is None:
             self._declarative = build_declarative()
         return self._declarative
+
+    def email(self) -> DocumentConverter:
+        if self._email is None:
+            self._email = build_email()
+        return self._email
 
 
 # --- Helpers --------------------------------------------------------------------------------------------------------
@@ -553,6 +573,87 @@ def _run_declarative(job: dict[str, Any], options: ConvertRequest, pipelines: Pi
     }
 
 
+# --- E-mail ---------------------------------------------------------------------------------------------------------
+
+# The lines Docling's e-mail backend writes after the subject (its title), in this order, each only when the header is
+# there (`docling/backend/email_backend.py`, `EmailDocumentBackend.convert`).
+_EMAIL_HEADER_LINES = ("From: ", "To: ", "Cc: ", "Date: ")
+
+
+def _email_header_refs(doc: DoclingDocument) -> set[str]:
+    """The items the e-mail backend writes before the body: the subject as the title, then From, To, Cc and Date."""
+    refs: set[str] = set()
+    texts = list(doc.texts)
+    position = 0
+    if texts and texts[0].label == DocItemLabel.TITLE:
+        refs.add(texts[0].self_ref)
+        position = 1
+    for prefix in _EMAIL_HEADER_LINES:
+        item = texts[position] if position < len(texts) else None
+        if item is not None and item.label == DocItemLabel.TEXT and item.text.startswith(prefix):
+            refs.add(item.self_ref)
+            position += 1
+    return refs
+
+
+def _run_email(job: dict[str, Any], options: ConvertRequest, pipelines: Pipelines, fmt: Format) -> dict[str, Any]:
+    split = mail.split(Path(job["input"]), fmt, Path(job["dir"]) / "att")
+    started = time.monotonic()
+    result = pipelines.email().convert(_stream(job, options, fmt, split.body), raises_on_error=False)
+    docling_ms = round((time.monotonic() - started) * 1000)
+    if result.status not in (ConversionStatus.SUCCESS, ConversionStatus.PARTIAL_SUCCESS):
+        raise ParserError("conversion_failed" if result.input.valid else "corrupt")
+
+    doc = result.document
+    assembled = assemble(doc, "html")
+    dropped = _email_header_refs(doc)
+    header = {
+        "kind": "email_header",
+        "level": None,
+        "level_source": None,
+        "page": None,
+        "page_end": None,
+        "bbox": None,
+        "layer": "body",
+        "md": split.header_text,
+        "ref": None,
+        "table": None,
+    }
+    body = [(b, assembled.texts[b["id"]]) for b in assembled.blocks if b["ref"] not in dropped]
+    blocks: list[dict[str, Any]] = []
+    texts: dict[str, str] = {}
+    renamed: dict[str, str] = {}
+    for block, text in [(header, split.header_text), *body]:
+        new_id = f"b{len(blocks)}"
+        if "id" in block:
+            renamed[block["id"]] = new_id
+        blocks.append({"id": new_id, **{k: v for k, v in block.items() if k != "id"}})
+        texts[new_id] = text
+    pictures = [{**p, "block": renamed[p["block"]]} for p in assembled.pictures if p["block"] in renamed]
+    kept_tables = {b["table"] for b in blocks if b["table"]}
+
+    if options.outputs.docling_json:
+        _write_docling_json(job, doc)
+    return {
+        "status": "success",
+        "pipeline": "docling",
+        "page_count": None,
+        "pages_requested": None,
+        "pages_completed": None,
+        "pages": [page_entry(None, None, None, blocks, texts)],
+        "blocks": blocks,
+        "tables": [t for t in assembled.tables if t["id"] in kept_tables],
+        "pictures": pictures,
+        "warnings": assembled.warnings,
+        "docling_ms": docling_ms,
+        "text_layer_ms": 0,
+        "signals_ms": 0,
+        "docling_json": options.outputs.docling_json,
+        "email": split.email,
+        "attachments": split.attachments,
+    }
+
+
 # --- Jobs -----------------------------------------------------------------------------------------------------------
 
 
@@ -585,8 +686,12 @@ def run_job(job: dict[str, Any], pipelines: Pipelines) -> dict[str, Any]:
         work_dir = Path(job["dir"]) / "legacy"
         converted = legacy.convert(Path(job["input"]), fmt, target, work_dir, options.deadline_ms / 1000)
         out = _run_declarative({**job, "input": str(converted)}, options, pipelines, target)
+    elif fmt in sniff.EMAIL:
+        out = _run_email(job, options, pipelines, fmt)
     else:
         out = _run_declarative(job, options, pipelines, fmt)
+    out.setdefault("email", None)
+    out.setdefault("attachments", None)
     out.update(
         format=fmt,
         media_type_sniffed=sniffed.media_type,
