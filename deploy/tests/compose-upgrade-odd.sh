@@ -132,7 +132,9 @@ grep -q "ok     project $project" "$work/doctor-before.log" || { cat "$work/doct
 ok "step 1: the new doctor.sh against the live env file: project $project, both host paths, exit 0"
 
 cp -p "$from/.env" "$to/.env"
-KALLA_STATE_DIR="$state" bash "$to/init-deployment.sh" --yes > "$work/init-new.log" 2>&1 \
+# The mcp network (from 0.13.0) on a subnet outside Docker's default pools, where the default 172.30.17.0/24 can
+# collide with a network the runner made earlier (the upgrade guide's KALLA_MCP_SUBNET step).
+KALLA_STATE_DIR="$state" bash "$to/init-deployment.sh" --set KALLA_MCP_SUBNET=10.216.19.0/24 --yes > "$work/init-new.log" 2>&1 \
   || { cat "$work/init-new.log" >&2; fail "the new init-deployment.sh failed"; }
 if [ ! -f "$state/.env" ] || [ -e "$to/.env" ]; then fail "the env file wasn't moved to the state directory"; fi
 grep -qx "COMPOSE_FILE='$to/compose.rag.yaml:$site'" "$state/.env" || fail "COMPOSE_FILE isn't the new bundle's with the site overlay: $(grep '^COMPOSE_FILE' "$state/.env")"
