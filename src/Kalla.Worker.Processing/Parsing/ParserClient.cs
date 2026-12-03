@@ -9,7 +9,8 @@ namespace Kalla.Worker.Parsing;
 /// <summary>
 /// The worker's client of the parser sidecar (plans/parser/design.md §7). <see cref="ConvertAsync"/> sends one document
 /// or page range as <c>multipart/form-data</c> (<c>file</c> + <c>options</c>) and reads the <c>multipart/mixed</c>
-/// answer: <c>result.json</c>, then <c>docling.json.gz</c> when Docling ran. <see cref="InspectAsync"/> sends the same
+/// answer: <c>result.json</c>, then <c>docling.json.gz</c> when Docling ran, then for an e-mail one part per attachment
+/// with bytes (<c>att-&lt;index&gt;</c>, §5.2). <see cref="InspectAsync"/> sends the same
 /// shape (options optional) and reads the page signals the parse plan is made from (§6.2); <see cref="NerAsync"/> sends
 /// text units as JSON and reads the persons' code-point spans (§7.8). A non-200 answer is thrown as
 /// <see cref="ParserException"/> with the contract's error body. The caller owns the <see cref="HttpClient"/>: its base
@@ -17,8 +18,11 @@ namespace Kalla.Worker.Parsing;
 /// </summary>
 public sealed class ParserClient(HttpClient http, JsonSerializerOptions? json = null)
 {
-    /// <summary>Largest part the client reads: the 60 MB Docling part; result.json is capped lower by the parser.</summary>
-    public const long MaxPartBytes = 60L * 1024 * 1024;
+    /// <summary>
+    /// Largest part the client reads: an e-mail's attachment, within the 90 MB the parser allows for all of a message's
+    /// attachments (§5.3); the Docling part is at most 60 MB and result.json is capped lower by the parser.
+    /// </summary>
+    public const long MaxPartBytes = 90L * 1024 * 1024;
 
     private static readonly Uri ConvertPath = new("v1/convert", UriKind.Relative);
     private static readonly Uri InspectPath = new("v1/inspect", UriKind.Relative);
@@ -31,10 +35,23 @@ public sealed class ParserClient(HttpClient http, JsonSerializerOptions? json = 
     /// Converts <paramref name="file"/>. The Docling JSON part, when present, is copied to
     /// <paramref name="doclingGzip"/> as sent (gzip), or skipped when it is null.
     /// </summary>
+    public Task<ParserConvertResult> ConvertAsync(
+        Stream file,
+        ParserConvertOptions options,
+        Stream? doclingGzip,
+        CancellationToken cancellationToken) =>
+        ConvertAsync(file, options, doclingGzip, attachmentPart: null, cancellationToken);
+
+    /// <summary>
+    /// Converts <paramref name="file"/> as above; each e-mail attachment part (§5.2) is handed to
+    /// <paramref name="attachmentPart"/> with its <c>Content-ID</c> (<c>att-&lt;index&gt;</c>) and its bytes, after the
+    /// result part, or skipped when it is null.
+    /// </summary>
     public async Task<ParserConvertResult> ConvertAsync(
         Stream file,
         ParserConvertOptions options,
         Stream? doclingGzip,
+        Func<string, Stream, CancellationToken, Task>? attachmentPart,
         CancellationToken cancellationToken)
     {
         using var content = Form(file, options);
@@ -62,6 +79,10 @@ public sealed class ParserClient(HttpClient http, JsonSerializerOptions? json = 
             else if (string.Equals(id, "docling", StringComparison.Ordinal) && doclingGzip is not null)
             {
                 await section.Body.CopyToAsync(doclingGzip, cancellationToken);
+            }
+            else if (id is not null && id.StartsWith("att-", StringComparison.Ordinal) && attachmentPart is not null)
+            {
+                await attachmentPart(id, section.Body, cancellationToken);
             }
             else
             {
