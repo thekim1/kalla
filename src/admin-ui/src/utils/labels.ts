@@ -3361,7 +3361,7 @@ export const ASSISTANT_SKILLS = {
 /** Tool servers (tools design §4.4, §4.5, §8.4; admin design §3.3): the list and the register form. */
 export const TOOL_SERVERS = {
   lead: 'MCP servers whose tools assistants and skills can use. A tool works only after two people have approved its definition and it is granted to a department.',
-  leadReader: 'The tool servers with tools granted to your departments. Ask the platform team for a server or a grant.',
+  leadReader: 'The tool servers with tools granted to your departments, and those you are a system owner of. Ask the platform team for a server or a grant.',
   list: 'Tool servers',
   empty: 'No tool server you can see yet.',
   register: 'Register server',
@@ -3463,6 +3463,7 @@ export const TOOL_SERVER = {
       r.added.length ? `New, waiting for approval: ${r.added.join(', ')}.` : '',
     ].filter(Boolean).join(' '),
   checkFailed: (reason: string) => `The check could not reach the server: ${reason}.`,
+  checkNotRegistered: 'The server is not in the tool catalog yet: discover its tools first, then check it.',
   preRegistrations: 'Planned changes',
   preRegistrationsLead: 'Before a release changes tool definitions, a system owner uploads its tools/list here and one platform admin approves it. The definition then moves when the server serves it, without turning the tool off.',
   noPreRegistrations: 'No planned change waits.',
@@ -3566,7 +3567,7 @@ export const TOOL_GRANTS = {
   granted: (name: string) => `Granted to ${name}.`,
   revoked: (name: string) => `The grant to ${name} has been revoked.`,
   inUse: 'Still used:',
-  rangeInvalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
+  rangeInvalid: (min: number, max: number) => `Enter a whole number from ${formatNumber(min)} to ${formatNumber(max)}.`,
 } as const
 
 /** Tools on the assistant's Build tab (B-98; tools design §5.1 layer 2, §6.5): direct links and the agent loop's limits. */
@@ -3592,7 +3593,6 @@ export const ASSISTANT_TOOLS = {
   maxParallelCalls: 'Calls at the same time',
   limitHint: (def: string, cap: string) => `Default ${def}, at most ${cap}`,
   limitInvalid: (min: string, max: string) => `Enter a number from ${min} to ${max}.`,
-  limitsSaved: 'The limits have been saved with the draft.',
 } as const
 
 /**

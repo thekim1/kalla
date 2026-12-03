@@ -1,7 +1,7 @@
 import { isApiError } from '@/api/client'
 import type { AgentLimits, BrokenAssistant, PinnedDefinition, ToolApproverKind, ToolDefinition } from '@/api/types'
 import { ERROR_MESSAGES, formatMessage } from './messages'
-import { problemLines } from './problem'
+import { mapFieldErrors, problemLines } from './problem'
 
 // Tool servers in the admin UI (tools design §4.4, §4.5, §6.5; B-98): the definition diff an approver reads, which approvals a
 // person can still give, and the agent loop's limits on the assistant page.
@@ -140,7 +140,11 @@ export function readLimits(values: Record<LimitField, string>, platformAdmin: bo
  * the change would break with its problems (V5, V6, V12, V13).
  */
 export function toolRefusal(error: unknown): string[] {
-  const lines = problemLines(error)
+  // A refusal of the request's fields (a planned tools/list upload's `tools`, #1325) says what was wrong with them, in place
+  // of the generic "check what you have filled in".
+  const fields = isApiError(error) ? Object.keys(error.fieldErrors) : []
+  const named = Object.values(mapFieldErrors(error, fields))
+  const lines = named.length ? named : problemLines(error)
   const assistants = isApiError(error) ? (error.problem?.assistants as BrokenAssistant[] | undefined) : undefined
   for (const a of Array.isArray(assistants) ? assistants : []) {
     const problems = a.problems.map((p) => {

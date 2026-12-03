@@ -80,4 +80,13 @@ describe('a refused tool change', () => {
     expect(lines[0]).toContain('Assistants that use the tool would break')
     expect(lines[1]).toBe('Bygglovsassistenten: An assistant can link at most 20 tools directly.')
   })
+
+  it('says why a planned tools/list upload was refused (#1325)', () => {
+    const error = new ApiError(400, 'POST', {
+      status: 400, code: 'validation',
+      errors: { tools: ['The tool server breaks a platform rule.'] },
+      errorCodes: { tools: [{ code: 'toolserver_rule', params: { rule: 'a pre-registration names only registered tools; unknown: x' } }] },
+    })
+    expect(toolRefusal(error)).toEqual(['The tool server breaks a platform rule: a pre-registration names only registered tools; unknown: x.'])
+  })
 })

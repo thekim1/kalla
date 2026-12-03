@@ -93,6 +93,24 @@ describe('a tool server (tools design §4.4, §4.5; admin design §3.3; B-98)', 
     expect(wrapper.get('[data-test=tools]').text()).toContain(TOOL_SERVER.toolsReader)
   })
 
+  it('drops the connection test once discovery has registered what it found (#1325)', async () => {
+    signedInAs('rag-platform-admin')
+    vi.spyOn(api.toolServers, 'preRegistrations').mockResolvedValue([])
+    vi.spyOn(api.tools, 'observations').mockResolvedValue({ items: [], next: null })
+    vi.spyOn(api.toolServers, 'test').mockResolvedValue({
+      ok: true, error: null, protocolVersion: '2025-06-18', serverInfo: null, instructionsChanged: false,
+      tools: [{ name: 'new_tool', registered: false, state: null, matchesPinned: false }],
+    })
+    vi.spyOn(api.toolServers, 'discover').mockResolvedValue(server)
+    const wrapper = await open()
+    await wrapper.get('[data-test=test]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test=test-result]').exists()).toBe(true)
+    await wrapper.get('[data-test=discover]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test=test-result]').exists()).toBe(false)
+  })
+
   it('says why discovery failed, in the words of messages.ts', async () => {
     signedInAs('rag-platform-admin')
     vi.spyOn(api.toolServers, 'preRegistrations').mockResolvedValue([])

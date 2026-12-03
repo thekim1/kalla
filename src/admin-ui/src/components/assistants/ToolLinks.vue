@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { api } from '@/api'
 import type { ToolSummary } from '@/api/types'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -40,11 +40,31 @@ async function readGrants(ids: string[]): Promise<void> {
   granted.value = new Set([...granted.value, ...found.filter((id): id is string => id !== null)])
 }
 
+/** The linked tools whose grant has been read for the current department. */
+const checked = new Set<string>()
+
+/**
+ * The linked tools' grants, for the not-usable note (#1325): read for each linked tool once the list, the department and the
+ * draft's links have arrived, whichever comes last, and again for a tool linked later or another department.
+ */
+async function readLinkedGrants(): Promise<void> {
+  if (!props.departmentId || tools.value.length === 0) return
+  const ids = props.modelValue.map((l) => l.toolId).filter((id) => !checked.has(id) && byId.value.get(id) && !byId.value.get(id)!.allDepartments)
+  ids.forEach((id) => checked.add(id))
+  await readGrants(ids)
+}
+
 onMounted(async () => {
   tools.value = await api.tools.list().catch(() => [])
-  // The linked tools' grants, for the not-usable note.
-  await readGrants(props.modelValue.map((l) => l.toolId).filter((id) => byId.value.get(id) && !byId.value.get(id)!.allDepartments))
+  await readLinkedGrants()
 })
+
+watch(() => props.departmentId, () => {
+  checked.clear()
+  granted.value = new Set()
+  void readLinkedGrants()
+})
+watch(() => props.modelValue.map((l) => l.toolId).join(','), () => void readLinkedGrants())
 
 async function openPicker(): Promise<void> {
   picking.value = true
