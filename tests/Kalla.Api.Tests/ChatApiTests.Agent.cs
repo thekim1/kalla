@@ -25,7 +25,7 @@ public sealed partial class ChatApiTests
 {
     /// <summary>The chat host on a snapshot whose assistant links a tool directly (so it uses tools) and whose model has a price.</summary>
     private WebApplicationFactory<Program> AgentHost(ConcurrentQueue<RecordedRequest> calls, Func<HttpMessageHandler>? gateway = null, bool openWebUi = false,
-        string? keepAlive = null)
+        string? keepAlive = null, bool priced = true)
     {
         var snapshot = Snapshot();
         var assistant = snapshot.Assistants[db.AssistantId];
@@ -35,10 +35,9 @@ public sealed partial class ChatApiTests
             {
                 [db.AssistantId] = assistant with { Published = assistant.Published! with { ToolIds = [Guid.NewGuid()] } },
             },
-            ModelPrices = new Dictionary<string, ModelPricesEntry>(snapshot.ModelPrices, StringComparer.Ordinal)
-            {
-                [assistant.Published!.GatewayModel] = new(0.10m, null, 0.10m),
-            },
+            ModelPrices = priced
+                ? new Dictionary<string, ModelPricesEntry>(snapshot.ModelPrices, StringComparer.Ordinal) { [assistant.Published!.GatewayModel] = new(0.10m, null, 0.10m) }
+                : snapshot.ModelPrices.Where(p => p.Key != assistant.Published!.GatewayModel).ToDictionary(StringComparer.Ordinal),
         };
         if (openWebUi)
         {
@@ -120,6 +119,7 @@ public sealed partial class ChatApiTests
             step.Headers.Add(GatewayHeaders.Residency, "Eu"); // the answer's residency, checked before a byte (chat §8.2)
             return Task.FromResult(step);
         }));
+        using var runs = Metric<long>(api, "rag.agent.runs");
         using var client = Client(api, db.IntegrationKey);
 
         using var response = await AskUme(client, "Behöver jag bygglov för en altan?", "{}");
@@ -127,6 +127,7 @@ public sealed partial class ChatApiTests
         var (body, kalla) = await KallaAnswerAsync(response);
         body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()!.ShouldStartWith(Kalla.Answering.Agent.AgentAnswerStrategy.NoAnswer);
         kalla.GetProperty("outcome").GetString().ShouldBe("error");
+        Tagged(runs, "outcome").ShouldBe(["error"]); // §10: the run that gave the fixed sentence is no answer
         // Eight calls (the third identical one on is answered without running), then the final step with tool_choice none.
         var steps = calls.Where(c => c.Header(GatewayHeaders.Step)?.StartsWith("agent-", StringComparison.Ordinal) == true).ToList();
         steps.Count.ShouldBe(9);
@@ -345,5 +346,26 @@ public sealed partial class ChatApiTests
         }
 
         return rows;
+    }
+
+    [Fact]
+    public async Task A_run_at_an_unknown_price_records_no_estimated_cost()
+    {
+        // §6.5, §10: a step of unknown price is charged the hard cap only to stop further tool steps; rag.agent.cost_usd records
+        // known cost, so this run records none.
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, priced: false);
+        using var runs = Metric<long>(api, "rag.agent.runs");
+        using var cost = Metric<double>(api, "rag.agent.cost_usd");
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions", new
+        {
+            model = "bygg", stream = false, messages = new[] { new { role = "user", content = "Vilket datum är det? fake-tools:steps-2" } },
+        }, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        runs.GetMeasurementSnapshot().ShouldHaveSingleItem();
+        cost.GetMeasurementSnapshot().ShouldBeEmpty();
     }
 }

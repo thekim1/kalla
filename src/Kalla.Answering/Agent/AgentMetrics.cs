@@ -36,8 +36,16 @@ internal sealed class AgentMetrics
         _skillMode = meter.CreateCounter<long>("rag.skills.mode", description: "Runs with skills by inclusion mode");
     }
 
-    /// <summary>The <c>rag.agent.runs</c> outcome of a run that ended: <c>limit_calls</c>, <c>limit_time</c>, <c>limit_cost</c> or <c>answered</c>.</summary>
-    public static string OutcomeOf(AgentLoopResult result) => result.LimitReason is { } reason ? "limit_" + reason : Answered;
+    /// <summary>
+    /// The <c>rag.agent.runs</c> outcome of a run that ended: <c>error</c> when its final answer has no visible text (the user
+    /// gets the fixed sentence, §6.10), else <c>limit_calls</c>, <c>limit_time</c>, <c>limit_cost</c> or <c>answered</c>.
+    /// </summary>
+    public static string OutcomeOf(AgentLoopResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return AgentAnswerStrategy.NoAnswerText(result.Text, null, null) is not null ? Error
+            : result.LimitReason is { } reason ? "limit_" + reason : Answered;
+    }
 
     public void Ran(AgentLoopResult result, string outcome, string level, string clientKind, TimeSpan elapsed)
     {
@@ -46,7 +54,11 @@ internal sealed class AgentMetrics
         _steps.Record(result.Steps, byLevel);
         _toolCalls.Record(result.ToolCalls, byLevel);
         _duration.Record(elapsed.TotalMilliseconds, byLevel);
-        _cost.Record((double)result.SpentUsd, byLevel);
+        if (!result.CostUnknown)
+        {
+            // A step of unknown price is charged the hard cap to stop further tool steps (§6.5); that is no estimate of cost.
+            _cost.Record((double)result.SpentUsd, byLevel);
+        }
         if (result.HoldBackDiscarded > 0)
         {
             _discarded.Add(result.HoldBackDiscarded);

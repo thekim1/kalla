@@ -140,10 +140,14 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
                 _builtIn?.Add(1, new KeyValuePair<string, object?>("tool", call.Name), new KeyValuePair<string, object?>("outcome", call.Outcome));
             }
 
-            _metrics?.Ran(result, AgentMetrics.OutcomeOf(result), level, clientKind, plan.Timings.Elapsed);
-            if (plan.Skills.Count > 0)
+            if (!result.Broken)
             {
-                _metrics?.SkillMode(turn.Inclusion == SkillInclusion.Progressive ? "progressive" : "static");
+                // A broken run's outcome (error, cancelled) is counted where it broke (RunAsync).
+                _metrics?.Ran(result, AgentMetrics.OutcomeOf(result), level, clientKind, plan.Timings.Elapsed);
+                if (plan.Skills.Count > 0)
+                {
+                    _metrics?.SkillMode(turn.Inclusion == SkillInclusion.Progressive ? "progressive" : "static");
+                }
             }
             return current with
             {
