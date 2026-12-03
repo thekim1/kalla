@@ -318,13 +318,13 @@ jobs:
           for files in "rag" "rag rolling"; do
             args=(); for f in $files; do args+=(-f "deploy/compose.$f.yaml"); done
             docker compose "${args[@]}" --profile mcp config --format json | jq -e '
-              .networks.mcp.internal == true and .networks.mcp.ipam.config[0].subnet == "172.30.17.0/24"
+              .networks.mcp.internal == true and .networks.mcp.ipam.config[0].subnet == "10.217.17.0/24"
               and ([.services | to_entries[] | select(.value.networks | has("mcp")) | .key | sub("-b$"; "")] | unique)
                 == ["kalla-admin", "kalla-api", "kalla-mcp-kommun"]
               and (.services["kalla-worker"].networks | has("mcp") | not)
               and (.services["kalla-mcp-kommun"].networks | keys) == ["mcp", "mcp-kommun-egress"]
               and ([.services | to_entries[] | select(.key | test("^kalla-(api|admin)(-b)?$"))
-                | .value.environment.Tools__HostedNetworks__0] | unique) == ["172.30.17.0/24"]' >/dev/null
+                | .value.environment.Tools__HostedNetworks__0] | unique) == ["10.217.17.0/24"]' >/dev/null
           done
       - name: Kubernetes manifests are up to date and render
         # docs/kubernetes.md: the config copies match deploy/postgres, and the base, the example overlay and the overlay
