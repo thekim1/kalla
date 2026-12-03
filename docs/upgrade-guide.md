@@ -23,6 +23,45 @@ and the release preparation folds the notes in here and writes the release's *Ro
 
 ## Unreleased
 
+## 0.13.0
+
+- **Rolling update: no** for the Portainer stack, from 0.12.0: the migration `HandbookKnowledgeBase` makes
+  `Collections.DepartmentId` nullable for the handbook's row, which 0.12.0's services cannot read, so `kalla-migrate`
+  keeps the old kalla-api, kalla-admin and worker out of the database until their new versions start (nothing to stop
+  by hand on one slot; with two slots or on Kubernetes, stop or scale them down first). Twelve migrations in all; no
+  variable is required, and the new ones have defaults. Paste this release's stack file (or set the image variables to
+  0.13.0's) and update the stack once. A Compose host follows *Upgrade procedure (Compose host)*.
+- **The gateway stays on Fors 0.14.0.** Nothing to do there.
+- **Upgrade tests:** the release boots 0.6.0's Portainer stack with its variables and applies this release's file over
+  it, and upgrades a 0.11.0 Compose host.
+- **The handbook search is off** after the upgrade: Help's pages are there, and a platform admin switches the search on
+  under *Settings → Admin assistant* when wanted. The admin assistant's *Writes* switch is off too; leave it off until
+  the data protection officer has answered (Decisions "Admin assistant").
+- **Home reads the backup status** (#1134): with `compose.backup.yaml`, kalla-admin mounts the host's `/var/lib/kalla`
+  read-only and reads `backup.prom` there. Nothing to set; install the host units (`deploy/host/install.sh`) if
+  `rag-backup-status.timer` isn't running, or Home says the backup status can't be read.
+- **`/mcp` and the realm's `Mcp.Use` scope** (B-95): `rag-additions.json` adds the client scope `Mcp.Use`; pull the
+  new file into the gateway's additions directory. kalla-api maps `/mcp` wherever `Rag__Roles` has `mcp` and an
+  authority is set, but serves no one until a platform admin registers an `mcp-client` and a knowledge base's
+  owners let it in under *Access over MCP* on the *Sharing* tab (#1190). Don't register one before a real MCP client
+  has been tried against your realm (to-verify #187). On Entra set `RagApi__McpScope` (env `KALLA_API_MCP_SCOPE`) to
+  `api://<kalla-api app id>/Mcp.Use`.
+- **Building the admin image from a clone has one more step** (`docs/production-setup.md`, *From a clone*): write
+  the handbook's bundle with `python3 -I scripts/handbook/generate.py --bundle src/Kalla.AdminApi/obj/handbook
+  --version <version>` before `dotnet publish … -p:PublishAdminUi=true`; the publish stops with a message without
+  it. Released images need nothing.
+- **A new internal network `mcp` with a fixed subnet** (A-56): kalla-api and kalla-admin join it on every deployment,
+  with or without tools, at 172.30.17.0/24. If the update stops with "Pool overlaps with other one on this address
+  space", another network on the host holds that range: set `KALLA_MCP_SUBNET` to a free /24
+  (`init-deployment.sh --set KALLA_MCP_SUBNET=...`, or the Portainer stack's variable) and update again. With
+  `--hardened`, the host firewall's rules for `mcp` and `mcp-kommun-egress` come from the new bundle's script: re-run
+  `sudo deploy/host/install.sh` from the new `deploy/`, as every upgrade does.
+- **The tool-call audit key is generated** (A-56): `kalla-bootstrap` writes `Security__ToolAuditKey` for kalla-api and
+  kalla-admin on the first update; the warning about a random key goes away. Nothing to do.
+- **Tools are opt-in** (A-56): nothing runs until you add the profile `mcp`. To run `kalla-mcp-kommun`, follow the
+  production setup's *Tools: hosted MCP servers* (Keycloak: `rag-additions.tools.json` and `KALLA_TOOLS_CLIENT_SECRET`,
+  the same value in both; `docs/keycloak.md`, *Tools*).
+
 ## 0.12.0
 
 - **Rolling update: yes** for the Portainer stack, from 0.11.0: one migration adds the nullable column
