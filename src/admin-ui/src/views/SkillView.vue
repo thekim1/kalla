@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { Level, Skill, SkillDraft, SkillEval, SkillEvals, SkillValidation, SkillVersionSummary } from '@/api/types'
+import type { Level, Skill, SkillDraft, SkillEval, SkillEvals, SkillGateEstimate, SkillGateReport, SkillValidation, SkillVersionSummary } from '@/api/types'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
 import SkillFiles, { type FileRow } from '@/components/skills/SkillFiles.vue'
 import SkillTestQuestions from '@/components/skills/SkillTestQuestions.vue'
@@ -26,7 +26,7 @@ import { isApiError } from '@/api/client'
 import { useLoadable } from '@/stores/loadable'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { actorText, formatDate, formatDateTime, formatNumber } from '@/utils/format'
+import { actorText, formatDate, formatDateTime, formatDecimal, formatNumber, formatRatio, formatUsdCost } from '@/utils/format'
 import { COMMON, LEVEL_LABEL, PAGE, SKILL, UNSAVED } from '@/utils/labels'
 import { ERROR_MESSAGES } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
@@ -35,8 +35,9 @@ import { compareLabels, estimateTokens, isVersionLabel, numbered, problemText, r
 // A skill (tools design §3.5–§3.7, §3.10; admin design §5.12): the draft editor of §3.6's workflow (description, the body
 // with a token estimate, files, tool links, level, test questions) with one save bar, Validate and Publish draft in the
 // header, Versions with Serve, Roll back and Retire, and the share list. Every refusal is shown in plain words with the
-// objects it names; serve's lists the assistants it would break. The gate report (B-96) is not built yet: the Versions tab
-// says so. Tool links are kept as loaded until the Tool servers page (B-98) lists tools to pick from.
+// objects it names; serve's lists the assistants it would break. The Versions tab shows a version's gate report (B-96, tools
+// §3.7): each model's retrieval, tool use and restraint against the served version, what got worse, Run again; the publish
+// dialog shows what the gate run will cost. Tool links are kept as loaded until the Tool servers page (B-98) lists tools to pick from.
 type Tab = 'draft' | 'versions' | 'sharing'
 const props = defineProps<{ id: string }>()
 const ui = useUiStore()
@@ -61,7 +62,7 @@ const dirty = useDirty(() => ({
   files: files.value, questions: questions.value,
 }))
 
-const busy = ref<'' | 'save' | 'validate' | 'shares'>('')
+const busy = ref<'' | 'save' | 'validate' | 'shares' | 'report'>('')
 /** The last refusal, line by line (admin design §4.2, §4.6). */
 const refusal = ref<string[]>([])
 const validation = ref<SkillValidation | null>(null)
@@ -165,9 +166,21 @@ const pendingText = computed(() => {
   return { title: SKILL.retireTitle(p.label), consequence: SKILL.retireConsequence, confirm: SKILL.retire }
 })
 
+/** The publish dialog's cost of the gate run (tools design §3.7). */
+const estimate = ref<SkillGateEstimate | null>(null)
+const estimateText = computed(() => {
+  const e = estimate.value
+  if (!e) return ''
+  if (e.models.length === 0) return SKILL.estimateNoModels
+  const models = SKILL.modelCount(e.models.length)
+  return e.estimatedUsd === null ? SKILL.estimateUnknown(formatNumber(e.questions), models) : SKILL.estimate(formatNumber(e.questions), models, formatUsdCost(e.estimatedUsd))
+})
+
 function ask(p: Pending): void {
   pending.value = p
   pendingRefusal.value = []
+  estimate.value = null
+  if (p.kind === 'publish') void api.skills.gateEstimate(props.id).then((e) => (estimate.value = e)).catch(() => undefined)
   versionLabel.value = draft.value?.nextLabel ?? '1.0.0'
   versionLabelError.value = undefined
 }
@@ -214,6 +227,52 @@ const versionColumns: Column[] = [
 ]
 const servable = (v: SkillVersionSummary) => v.state === 'published' && !v.served
 const forward = (v: SkillVersionSummary) => !served.value || compareLabels(v.label, served.value) > 0
+
+// The gate report (tools design §3.7, admin design §7.2): of the version chosen (the newest that is not retired), polled
+// while its run is going; Run again for an editor; Serve once it has finished.
+const REPORT_POLL_MS = 5000
+const reportLabel = ref<string | null>(null)
+const report = ref<SkillGateReport | null>(null)
+const reportMissing = ref(false)
+const reportBusy = ref(false)
+const reportOptions = computed(() => (skill.data.value?.versions ?? []).map((v) => ({ value: v.label, label: v.label })))
+const reportVersion = computed(() => skill.data.value?.versions.find((v) => v.label === reportLabel.value) ?? null)
+let poll: ReturnType<typeof setTimeout> | undefined
+async function loadReport(): Promise<void> {
+  clearTimeout(poll)
+  const label = reportLabel.value
+  if (!label) {
+    report.value = null
+    return
+  }
+  try {
+    report.value = await api.skills.gate(props.id, label)
+    reportMissing.value = false
+  } catch (e) {
+    if (!isApiError(e) || e.status !== 404) throw e
+    report.value = null
+    reportMissing.value = true
+  }
+  if (report.value?.state === 'running') poll = setTimeout(() => void loadReport(), REPORT_POLL_MS)
+}
+const runAgain = () => act('report', async () => {
+  report.value = await api.skills.runGate(props.id, reportLabel.value!)
+  reportMissing.value = false
+  ui.notify(SKILL.runAgainStarted)
+  if (report.value.state === 'running') poll = setTimeout(() => void loadReport(), REPORT_POLL_MS)
+})
+watch([shown, () => skill.data.value?.versions], ([t]) => {
+  if (t !== 'versions') return
+  const versions = skill.data.value?.versions ?? []
+  if (!reportLabel.value || !versions.some((v) => v.label === reportLabel.value)) {
+    reportLabel.value = (versions.find((v) => v.state !== 'retired') ?? versions[0])?.label ?? null
+  }
+  void loadReport()
+}, { immediate: true })
+watch(reportLabel, () => void loadReport())
+onUnmounted(() => clearTimeout(poll))
+/** A share (0–1) with the compared run's, as the report's line says it. */
+const measureLine = (value: number | null, questions: number) => SKILL.measureValue(formatRatio(value), formatNumber(questions))
 
 // Sharing (§3.6): the departments whose assistants may link the skill, with one save bar.
 const departmentNames = ref<{ id: string; name: string }[]>([])
@@ -382,9 +441,71 @@ watch(() => props.id, () => {
             </template>
           </template>
         </DataTable>
-        <section class="grid gap-1" aria-labelledby="skill-report" data-test="report">
-          <h3 id="skill-report" class="font-medium">{{ SKILL.report }}</h3>
-          <p class="text-fg-3">{{ SKILL.reportLater }}</p>
+        <section v-if="reportOptions.length" class="grid gap-3" aria-labelledby="skill-report" data-test="report">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <h3 id="skill-report" class="font-medium">{{ SKILL.report }}</h3>
+            <div class="flex flex-wrap items-end gap-2">
+              <SelectField
+                id="skill-report-version" :model-value="reportLabel ?? ''" class="w-40" :label="SKILL.reportVersion" :options="reportOptions"
+                data-test="report-version" @update:model-value="reportLabel = $event"
+              />
+              <UiButton v-if="canEdit && reportVersion?.state === 'published'" icon="replay" :loading="busy === 'report'" data-test="run-again" @click="runAgain">
+                {{ SKILL.runAgain }}
+              </UiButton>
+              <UiButton
+                v-if="canEdit && report?.state === 'finished' && reportVersion && servable(reportVersion) && forward(reportVersion)" variant="primary"
+                data-test="report-serve" @click="ask({ kind: 'serve', label: reportVersion.label })"
+              >
+                {{ SKILL.serveFromReport(reportVersion.label) }}
+              </UiButton>
+            </div>
+          </div>
+          <p v-if="reportMissing" class="text-fg-3" data-test="report-none">{{ SKILL.reportNone }}</p>
+          <template v-else-if="report">
+            <p v-if="report.state === 'running'" role="status" class="text-fg-2" data-test="report-running">{{ SKILL.reportRunning(formatNumber(report.questions)) }}</p>
+            <template v-else>
+              <p class="text-fg-2" data-test="report-finished">{{ SKILL.reportFinished(formatDateTime(report.finishedAt)) }} {{ SKILL.reportCompared(report.comparedVersion) }}</p>
+              <p v-if="report.models.length === 0" class="text-fg-3" data-test="report-no-models">{{ SKILL.reportNoModels }}</p>
+              <div class="grid gap-3 md:grid-cols-2">
+                <UiCard v-for="m in report.models" :key="m.model" :title="SKILL.reportModel(m.model)" :data-test="`report-model-${m.model}`">
+                  <dl class="grid gap-2 text-small">
+                    <div>
+                      <dt class="font-medium">{{ SKILL.retrieval }}</dt>
+                      <dd v-if="m.retrieval.questions === 0" class="text-fg-3">{{ SKILL.noQuestions }}</dd>
+                      <dd v-else-if="m.retrieval.tooFew" class="text-fg-3" data-test="retrieval-too-few">{{ SKILL.tooFew }}</dd>
+                      <dd v-else data-test="retrieval">
+                        {{ SKILL.retrievalValue(formatRatio(m.retrieval.recallAt10), formatDecimal(m.retrieval.mrr ?? 0, 2, 2)) }}
+                        <span v-if="m.retrieval.comparedRecallAt10 !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.retrieval.comparedRecallAt10)) }}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="font-medium">{{ SKILL.toolUse }}</dt>
+                      <dd v-if="m.toolUse.questions === 0" class="text-fg-3">{{ SKILL.noQuestions }}</dd>
+                      <dd v-else data-test="tool-use">
+                        {{ measureLine(m.toolUse.value, m.toolUse.questions) }}
+                        <span v-if="m.toolUse.compared !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.toolUse.compared)) }}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="font-medium">{{ SKILL.restraint }}</dt>
+                      <dd v-if="m.restraint.questions === 0" class="text-fg-3">{{ SKILL.noQuestions }}</dd>
+                      <dd v-else data-test="restraint">
+                        {{ measureLine(m.restraint.value, m.restraint.questions) }}
+                        <span v-if="m.restraint.compared !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.restraint.compared)) }}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                </UiCard>
+              </div>
+              <div v-if="report.models.length" class="grid gap-1" data-test="report-worse">
+                <h4 class="font-medium">{{ SKILL.worse }}</h4>
+                <p v-if="report.worse.length === 0" class="text-fg-3">{{ SKILL.worseNone }}</p>
+                <ul v-else class="ml-5 list-disc text-warn">
+                  <li v-for="w in report.worse" :key="`${w.question}-${w.model}-${w.measure}`">{{ SKILL.worseLine(w.question, w.model, SKILL.measures[w.measure] ?? w.measure) }}</li>
+                </ul>
+              </div>
+            </template>
+          </template>
         </section>
       </div>
 
@@ -412,6 +533,7 @@ watch(() => props.id, () => {
           v-if="pending?.kind === 'publish'" id="skill-version-label" v-model="versionLabel" short :label="SKILL.publishLabel"
           :hint="SKILL.publishLabelHint(latest)" :error="versionLabelError" data-test="version-label"
         />
+        <p v-if="pending?.kind === 'publish' && estimateText" class="text-small text-fg-2" data-test="gate-estimate">{{ estimateText }}</p>
         <div v-if="pendingRefusal.length" role="alert" class="rounded-control bg-danger-soft p-3 text-small text-danger" data-test="dialog-refusal">
           <ul class="ml-5 list-disc"><li v-for="line in pendingRefusal" :key="line">{{ line }}</li></ul>
         </div>
