@@ -117,6 +117,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | annotated-types | 0.8.0 | MIT | `LICENSE` | runtime |
 | anyio | 4.15.1 | MIT | `LICENSE` | runtime |
 | attrs | 26.1.0 | MIT | `LICENSE` | runtime |
+| beautifulsoup4 | 4.15.0 | MIT License | `AUTHORS`, `LICENSE` | runtime |
 | boolean-py | 5.0 | BSD-2-Clause | `LICENSE.txt`, `README.rst`, `CHANGELOG.rst` | test |
 | cachecontrol | 0.14.4 | Apache-2.0 | `LICENSE.txt` | test |
 | certifi | 2026.10.19 | Mozilla Public License 2.0 (MPL 2.0) | `LICENSE` | runtime |
@@ -151,6 +152,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | latex2mathml | 3.81.1 | MIT | - | runtime |
 | license-expression | 30.4.4 | Apache-2.0 | `apache-2.0.LICENSE`, `NOTICE`, `AUTHORS.rst`, `CHANGELOG.rst`, `CODE_OF_CONDUCT.rst`, `README.rst` | test |
 | lxml | 6.1.3 | BSD-3-Clause | `LICENSE.txt`, `LICENSES.txt` | runtime |
+| mail-parser | 4.11.0 | Apache-2.0 | `LICENSE.txt`, `NOTICE.txt` | runtime |
 | markdown-it-py | 4.2.0 | MIT License | `LICENSE`, `LICENSE.markdown-it` | runtime |
 | markupsafe | 3.0.4 | BSD-3-Clause | `LICENSE.txt` | runtime |
 | mdurl | 0.1.2 | MIT License | - | runtime |
@@ -159,6 +161,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | networkx | 3.7 | BSD-3-Clause | `LICENSE.txt` | runtime |
 | numpy | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | `LICENSE.txt`, `numpy/_core/include/numpy/libdivide/LICENSE.txt`, `numpy/_core/src/common/pythoncapi-compat/COPYING`, `numpy/_core/src/highway/LICENSE`, `numpy/_core/src/multiarray/dragon4_LICENSE.txt`, `numpy/_core/src/npysort/x86-simd-sort/LICENSE.md`, `numpy/_core/src/umath/svml/LICENSE`, `numpy/fft/pocketfft/LICENSE.md`, `numpy/linalg/lapack_lite/LICENSE.txt`, `numpy/ma/LICENSE`, `numpy/random/LICENSE.md`, `numpy/random/src/distributions/LICENSE.md`, `numpy/random/src/mt19937/LICENSE.md`, `numpy/random/src/pcg64/LICENSE.md`, `numpy/random/src/philox/LICENSE.md`, `numpy/random/src/sfc64/LICENSE.md`, `numpy/random/src/splitmix64/LICENSE.md` | runtime |
 | odfdo | 3.27.2 | Apache-2.0 | `LICENSE`, `NOTICE.txt` | runtime |
+| olefile | 0.47 | BSD License | - | runtime |
 | opencv-python-headless | 5.1.0.95 | Apache Software License | `LICENSE-3RD-PARTY.txt`, `LICENSE.txt` | runtime |
 | openpyxl | 3.1.5 | MIT License | `LICENCE.rst` | runtime |
 | opentelemetry-api | 1.45.2 | Apache-2.0 | `LICENSE` | runtime |
@@ -186,6 +189,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | python-docx | 1.2.0 | MIT License | `LICENSE` | runtime |
 | python-dotenv | 1.2.4 | BSD-3-Clause | `LICENSE` | runtime |
 | python-multipart | 0.0.34 | Apache-2.0 | `LICENSE.txt` | runtime |
+| python-oxmsg | 0.0.2 | MIT License | `LICENSE.txt` | runtime |
 | python-pptx | 1.0.2 | MIT License | `LICENSE` | runtime |
 | pyyaml | 6.0.3 | MIT License | `LICENSE` | runtime |
 | referencing | 0.37.0 | MIT | `COPYING` | runtime |
@@ -201,6 +205,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | shellingham | 1.5.4 | ISC License (ISCL) | `LICENSE` | runtime |
 | six | 1.17.0 | MIT License | `LICENSE` | runtime |
 | sortedcontainers | 2.4.0 | Apache Software License | - | test |
+| soupsieve | 4.1.3 | MIT | `LICENSE.md` | runtime |
 | starlette | 1.9.0 | BSD-3-Clause | `LICENSE.md` | runtime |
 | sympy | 1.14.0 | BSD License | `LICENSE`, `AUTHORS` | runtime |
 | tabulate | 0.10.0 | MIT | `LICENSE` | runtime |

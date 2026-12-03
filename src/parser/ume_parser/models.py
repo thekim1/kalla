@@ -18,7 +18,9 @@ from ume_parser import limits
 CONTRACT = "parser/v1"
 
 Pipeline = Literal["text_layer", "docling"]
-Format = Literal["pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff", "doc", "xls", "ppt", "rtf"]
+Format = Literal[
+    "pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff", "doc", "xls", "ppt", "rtf", "eml", "msg"
+]
 BlockKind = Literal[
     "title",
     "heading",
@@ -32,6 +34,7 @@ BlockKind = Literal[
     "footnote",
     "page_header",
     "page_footer",
+    "email_header",
 ]
 LevelSource = Literal["style", "layout", "font_size", "html", "markdown"]
 Layer = Literal["body", "furniture"]
@@ -236,6 +239,36 @@ class Build(_Result):
     build_hash: str
 
 
+class Email(_Result):
+    """An e-mail's metadata (§5.2). Only the subject and the date are in a block (`email_header`); the worker decides
+    what else enters chunk text."""
+
+    subject: str | None
+    date: str | None = Field(description="ISO 8601 with the header's offset")
+    from_: str | None = Field(alias="from")
+    to: list[str]
+    cc: list[str]
+    message_id: str | None
+    in_reply_to: str | None
+
+
+class EmailAttachment(_Result):
+    """One attachment of an e-mail (§5.2), in the message's order. Its bytes are the response part `part`; a skipped
+    attachment has no bytes and no part. `name` is data only (sanitised), never a path."""
+
+    index: int = Field(ge=1)
+    name: str = Field(max_length=200)
+    media_type_declared: str | None
+    media_type_sniffed: str | None
+    bytes: int | None
+    sha256: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+    kind: Literal["file", "message"] = Field(description="message: an attached e-mail, as message/rfc822 bytes")
+    part: str | None = Field(pattern=r"^att-[0-9]+$", description="Content-ID of the response part with the bytes")
+    skipped: Literal["reference", "limit"] | None = Field(
+        description="reference: a link to a file elsewhere; limit: past the embedded messages rebuilt per .msg"
+    )
+
+
 class ConvertResult(_Result):
     """`result.json`, the first part of a `/v1/convert` response (§7.3)."""
 
@@ -253,6 +286,10 @@ class ConvertResult(_Result):
     timings: Timings
     build: Build
     markdown: str | None = Field(description="the document Markdown with page markers, when outputs.markdown is set")
+    email: Email | None = Field(description="e-mail only (§5.2)")
+    attachments: list[EmailAttachment] | None = Field(
+        description="e-mail only (§5.2): one multipart part per attachment that is not skipped"
+    )
 
 
 # --- Inspect --------------------------------------------------------------------------------------------------------
@@ -422,6 +459,10 @@ class Limits(_Result):
     ner_max_text_chars: int
     ner_max_request_chars: int
     ner_deadline_ms: int
+    max_attachments: int
+    max_attachment_bytes: int
+    max_mime_depth: int
+    max_embedded_messages: int
 
 
 class Formats(_Result):

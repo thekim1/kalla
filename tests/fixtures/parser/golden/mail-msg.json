@@ -1,0 +1,155 @@
+{
+  "contract": "parser/v1",
+  "request_id": "case-mail-msg",
+  "status": "success",
+  "input": {
+    "format": "msg",
+    "media_type_sniffed": "application/vnd.ms-outlook",
+    "sha256": "53d2aef72503f7c9ca24e538741bbbc79c15dddd5447b1977187d1bb1a0ca1a2",
+    "bytes": 14848,
+    "page_count": null,
+    "pages_requested": null,
+    "pages_completed": null,
+    "pipeline": "docling"
+  },
+  "pages": [
+    {
+      "page": null,
+      "label": null,
+      "width": null,
+      "height": null,
+      "signals": {
+        "chars": 225,
+        "furniture_chars": 0,
+        "garbled_score": 0.0,
+        "text_layer_chars": null,
+        "image_coverage": null,
+        "ocr_applied": "none",
+        "ocr_confidence": null,
+        "table_count": 0,
+        "table_area_ratio": 0.0,
+        "picture_area_ratio": 0.0,
+        "empty": false
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b0",
+      "kind": "email_header",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Kallelse till sammanträde med byggnadsnämnden\n2026-10-30 07:00",
+      "ref": null,
+      "table": null
+    },
+    {
+      "id": "b1",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Hej,",
+      "ref": "#/texts/5",
+      "table": null
+    },
+    {
+      "id": "b2",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Härmed kallas ledamöterna till sammanträde med byggnadsnämnden den 12 november i Stadshuset.",
+      "ref": "#/texts/6",
+      "table": null
+    },
+    {
+      "id": "b3",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Protokollet från förra sammanträdet finns som bilaga.",
+      "ref": "#/texts/7",
+      "table": null
+    },
+    {
+      "id": "b4",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Med vänliga hälsningar\nNämndsekreteraren",
+      "ref": "#/texts/8",
+      "table": null
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "warnings": [],
+  "markdown": "Kallelse till sammanträde med byggnadsnämnden\n2026-10-30 07:00\n\nHej,\n\nHärmed kallas ledamöterna till sammanträde med byggnadsnämnden den 12 november i Stadshuset.\n\nProtokollet från förra sammanträdet finns som bilaga.\n\nMed vänliga hälsningar\nNämndsekreteraren\n",
+  "email": {
+    "subject": "Kallelse till sammanträde med byggnadsnämnden",
+    "date": "2026-10-30T07:00:00+00:00",
+    "from": "Nämndsekreteraren <registrator@example.org>",
+    "to": [
+      "Byggnadsnämnden <namnd@example.org>"
+    ],
+    "cc": [
+      "Stadsarkivet <arkiv@example.org>"
+    ],
+    "message_id": "<kallelse-2026-10-30@example.org>",
+    "in_reply_to": null
+  },
+  "attachments": [
+    {
+      "index": 1,
+      "name": "Protokoll 2026-10-15.pdf",
+      "media_type_declared": "application/pdf",
+      "media_type_sniffed": "application/pdf",
+      "bytes": 667,
+      "sha256": "d49a6b42f1243e7070cc2af82027088c9d9acb4e340504ab446dcc4c0dba95fa",
+      "kind": "file",
+      "part": "att-1",
+      "skipped": null
+    },
+    {
+      "index": 2,
+      "name": "handling.pdf",
+      "media_type_declared": "application/pdf",
+      "media_type_sniffed": null,
+      "bytes": null,
+      "sha256": null,
+      "kind": "file",
+      "part": null,
+      "skipped": "reference"
+    },
+    {
+      "index": 3,
+      "name": "Yttrande om detaljplan för Ön",
+      "media_type_declared": "message/rfc822",
+      "media_type_sniffed": "message/rfc822",
+      "bytes": 1670,
+      "sha256": "51d312302d604fdd5b66d96b0ef899c455d6f0a81fc5fb074f155461ba631ddb",
+      "kind": "message",
+      "part": "att-3",
+      "skipped": null
+    }
+  ]
+}
