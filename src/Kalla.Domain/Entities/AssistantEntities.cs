@@ -110,6 +110,12 @@ public sealed class AssistantTemplate
     /// <summary>Offered when an assistant is created; an inactive template is kept but not offered.</summary>
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// The information class (<see cref="Kalla.Domain.Classification"/>) the create form preselects with this template, which
+    /// the admin can change; null preselects none. Only a suggestion: the assistant's own class is what binds.
+    /// </summary>
+    public string? Classification { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
     public string? UpdatedBy { get; set; }
     public uint Version { get; set; }

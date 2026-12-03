@@ -562,6 +562,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Classification")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -607,6 +611,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.ToTable("AssistantTemplates", "config", t =>
                         {
+                            t.HasCheckConstraint("CK_AssistantTemplates_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
+
                             t.HasCheckConstraint("CK_AssistantTemplates_Name", "btrim(\"Name\") <> ''");
                         });
                 });
