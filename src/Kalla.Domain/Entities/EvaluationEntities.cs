@@ -96,7 +96,16 @@ public static class EvaluationRunKinds
     /// <summary>The worker's retrieval runs, over a collection's set.</summary>
     public static IReadOnlyList<string> Retrieval { get; } = [PublishReport, Nightly, OnDemand];
 
-    public static IReadOnlyList<string> All { get; } = [PublishReport, Nightly, OnDemand, AssistantTests, Answers];
+    /// <summary>
+    /// A skill version's gate (tools design §3.7, P2): run by kalla-admin after a publish or on Run again, no set,
+    /// <c>SubjectId</c> = the skill version; its results are per question and model (<see cref="EvaluationResult.Model"/>).
+    /// </summary>
+    public const string SkillGate = "skill-gate";
+
+    /// <summary>The kalla-admin runs with a subject and no set: over an assistant, or a skill version's gate.</summary>
+    public static IReadOnlyList<string> Subjects { get; } = [AssistantTests, Answers, SkillGate];
+
+    public static IReadOnlyList<string> All { get; } = [PublishReport, Nightly, OnDemand, AssistantTests, Answers, SkillGate];
 }
 
 /// <summary>Retrieval variants of a run (weakness review §2: the P1a three-way gold-set run).</summary>
@@ -120,7 +129,7 @@ public sealed class EvaluationRun
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    /// <summary>The evaluation set of a retrieval run; null only for the runs over an assistant (<see cref="EvaluationRunKinds.Assistant"/>).</summary>
+    /// <summary>The evaluation set of a retrieval run; null only for kalla-admin's runs with a subject (<see cref="EvaluationRunKinds.Subjects"/>).</summary>
     public Guid? SetId { get; set; }
 
     public required string Classification { get; set; }
@@ -213,6 +222,15 @@ public sealed class EvaluationResult
 
     /// <summary><c>assistant-tests</c>: the judge's short reason.</summary>
     public string? JudgeNote { get; set; }
+
+    /// <summary><c>skill-gate</c>: the model the question ran on (one result per question and model, tools design §3.7).</summary>
+    public string? Model { get; set; }
+
+    /// <summary><c>skill-gate</c>, a question with expected tools: an expected tool was called and answered ok; else null.</summary>
+    public bool? ToolUse { get; set; }
+
+    /// <summary><c>skill-gate</c>, a question the skill should not answer: no tool of the skill was called (nor the skill loaded); else null.</summary>
+    public bool? Restrained { get; set; }
 }
 
 /// <summary>The answer judge's verdict on an expected behaviour (admin design §7.4).</summary>
