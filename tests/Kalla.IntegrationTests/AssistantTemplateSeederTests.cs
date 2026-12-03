@@ -28,11 +28,16 @@ public sealed class AssistantTemplateSeederTests(RagDatabaseFixture container)
 
         (await AssistantTemplateSeeder.SeedAsync(db, TimeProvider.System, Ct)).ShouldBe(3);
         var templates = await db.AssistantTemplates.AsNoTracking().OrderBy(t => t.Name).ToListAsync(Ct);
-        templates.Select(t => t.Name).ShouldBe([AssistantTemplateSeeder.GeneralAdvice, AssistantTemplateSeeder.CaseHandling, AssistantTemplateSeeder.InternalPolicy]);
+        templates.Select(t => t.Name).ShouldBe([AssistantTemplateSeeder.CaseHandling, AssistantTemplateSeeder.GeneralAdvice, AssistantTemplateSeeder.InternalPolicy]);
         templates.ShouldAllBe(t => t.IsActive && t.UpdatedBy == AssistantTemplateSeeder.Actor && t.NotFound == "{}" && t.QuerySteps == "{}" && t.Description.Length > 0);
         templates.Single(t => t.Name == AssistantTemplateSeeder.GeneralAdvice).SystemPrompt.ShouldBe("Svara kort.");
         templates.Single(t => t.Name == AssistantTemplateSeeder.InternalPolicy).SystemPrompt.ShouldBe(AssistantTemplateSeeder.InternalPolicyPrompt);
         templates.Single(t => t.Name == AssistantTemplateSeeder.CaseHandling).SystemPrompt.ShouldBe(AssistantTemplateSeeder.CaseHandlingPrompt);
+        // English names and descriptions (admin UI text), each with the class the create form preselects.
+        templates.Select(t => (t.Name, t.Classification)).ShouldBe([
+            (AssistantTemplateSeeder.CaseHandling, Classification.Internal), (AssistantTemplateSeeder.GeneralAdvice, Classification.Public),
+            (AssistantTemplateSeeder.InternalPolicy, Classification.Internal)]);
+        templates.Single(t => t.Name == AssistantTemplateSeeder.GeneralAdvice).Description.ShouldBe(AssistantTemplateSeeder.GeneralAdviceDescription);
 
         // The platform team removes one and edits another; the next deploy changes neither.
         await db.AssistantTemplates.Where(t => t.Name == AssistantTemplateSeeder.CaseHandling).ExecuteDeleteAsync(Ct);

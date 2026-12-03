@@ -1355,6 +1355,7 @@ export const PLATFORM = {
     notFound: 'When nothing is found',
     querySteps: 'Query steps',
     isActive: 'Offered when an assistant is created',
+    classification: 'Information class',
     oAuthClientId: 'OAuth client ID',
     classificationCeiling: 'Highest information class',
     storesHistory: 'Stores chat history',
@@ -1402,6 +1403,7 @@ export const PLATFORM = {
       'Each night every published assistant whose knowledge bases have test questions answers up to this many, and the judge model checks each answer: as many answers and judge calls, charged to the assistant’s gateway key. Switched off, no assistant gets a run.',
     notFound: 'The texts and links shown when the search finds nothing: sv, en and links [{ title, url }]. Empty: the platform’s texts.',
     querySteps: 'As an assistant’s query steps. Empty: the platform’s defaults.',
+    classification: 'Preselected when an assistant is created from this template; the admin can change it. Empty: none.',
     platformAdmin:
       'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id. A role in the sign-in token counts too, and the deployment’s break-glass group for platform administrators always applies.',
     departmentAdmin: 'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id.',

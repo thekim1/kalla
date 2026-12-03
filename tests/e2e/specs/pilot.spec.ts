@@ -119,6 +119,9 @@ for (const mode of ['mouse', 'keyboard'] as const) {
     const drawer = page.getByRole('dialog', { name: 'Create assistant' })
     await act.fill(drawer.getByRole('textbox', { name: 'Name', exact: true }), assistant)
     await act.select(drawer.getByRole('combobox', { name: 'Department' }), { label: 'Kommunledningskontoret' })
+    // The seeded Citizen service template is chosen at first, and it preselects its information class.
+    await expect(drawer.getByRole('radio', { name: /^Citizen service/ })).toBeChecked()
+    await expect(drawer.getByRole('radio', { name: /^Public/ })).toBeChecked()
     await act.check(drawer.getByRole('radio', { name: /^Public/ }))
     await act.fill(drawer.getByRole('textbox', { name: 'Description' }), 'Svarar på frågor om testwebbplatsen.')
     await act.fill(drawer.getByRole('textbox', { name: 'Contact person', exact: true }), 'Anna Andersson')

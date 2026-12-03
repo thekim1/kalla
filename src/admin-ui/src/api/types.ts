@@ -1487,6 +1487,8 @@ export interface AssistantTemplate {
   querySteps: Record<string, unknown>
   /** Offered when an assistant is created. */
   isActive: boolean
+  /** The information class the create form preselects with this template; null: none. */
+  classification: Level | null
   updatedAt: IsoDateTime
   updatedBy: string | null
   version: string
