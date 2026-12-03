@@ -278,7 +278,7 @@ public sealed partial class SkillGateRunner(IServiceScopeFactory scopes, AdminTe
     /// The assistants the gate answers as (§3.7): one active assistant per distinct model among those whose published version
     /// links the skill, the first by name.
     /// </summary>
-    private static async Task<IReadOnlyList<(Assistant Assistant, AssistantVersion Published)>> AssistantsAsync(RagDbContext db, Guid skillId, CancellationToken ct)
+    internal static async Task<IReadOnlyList<(Assistant Assistant, AssistantVersion Published)>> AssistantsAsync(RagDbContext db, Guid skillId, CancellationToken ct)
     {
         var rows = await (from a in db.Assistants.AsNoTracking()
                           join v in db.AssistantVersions.AsNoTracking() on a.PublishedVersionId equals v.Id

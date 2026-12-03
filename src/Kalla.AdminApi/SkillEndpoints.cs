@@ -330,6 +330,16 @@ public static class SkillEndpoints
             .RequireAuthorization(AdminPolicies.Read).WithName("GetSkillGate")
             .WithSummary("The version's gate report (tools design §3.7): per model retrieval, tool use and restraint, against the served version's last run");
 
+        skills.MapGet("/{id:guid}/draft/gate-estimate", async (Guid id, AdminContext admin, CancellationToken ct) =>
+            {
+                await LoadWritableAsync(admin, id, ct);
+                var draft = await admin.Db.SkillVersions.AsNoTracking().SingleOrDefaultAsync(v => v.SkillId == id && v.State == SkillVersionStates.Draft, ct)
+                    ?? throw AdminFaults.Of(AdminErrorCodes.NoDraft);
+                return await GateEstimateAsync(admin, draft, ct);
+            })
+            .RequireAuthorization(AdminPolicies.EditSkills).WithName("EstimateSkillGate")
+            .WithSummary("What publishing the draft would cost in gate runs (tools design §3.7): questions × models × steps at the models' prices");
+
         skills.MapPost("/{id:guid}/versions/{label}/gate", async (Guid id, string label, AdminContext admin, SkillGateRunner gates, CancellationToken ct) =>
             {
                 var skill = await LoadWritableAsync(admin, id, ct);
@@ -694,6 +704,29 @@ public static class SkillEndpoints
         return new SkillDraftDto(isDraft ? v.Version.ToString(CultureInfo.InvariantCulture) : null, v.Description, v.Instructions, v.License,
             ClassificationOf(v.Manifest) ?? skill.Classification, Json(v.Manifest), Json(v.TestQuestions), files, tools,
             SkillPackage.EstimateTokens(v.Instructions), next.ToString(), [.. warnings.Select(ProblemDto.Of)], isDraft ? v.UpdatedAt : null);
+    }
+
+    /// <summary>
+    /// The gate's cost before a publish (tools design §3.7): every test question on every model of the active linking
+    /// assistants, each answered in at most <see cref="SkillGateEstimateDto.StepsPerQuestion"/> steps (a tool step and the final
+    /// answer when the draft links tools, else one) of about <see cref="SkillGateEstimateDto.InputTokensPerStep"/> input and
+    /// <see cref="SkillGateEstimateDto.OutputTokensPerStep"/> output tokens. Null cost when a model's price is unknown.
+    /// </summary>
+    internal static async Task<SkillGateEstimateDto> GateEstimateAsync(AdminContext admin, SkillVersion draft, CancellationToken ct)
+    {
+        var questions = SkillGate.Questions(draft.TestQuestions).Count;
+        var models = (await SkillGateRunner.AssistantsAsync(admin.Db, draft.SkillId, ct)).Select(a => a.Published.GatewayModel!).ToList();
+        var steps = await admin.Db.SkillVersionLinks.AsNoTracking().AnyAsync(l => l.SkillVersionId == draft.Id, ct) ? 2 : 1;
+        var prices = await admin.Db.GatewayModels.AsNoTracking().Where(m => models.Contains(m.Name))
+            .ToDictionaryAsync(m => m.Name, m => new Kalla.Domain.Access.ModelPricesEntry(m.InputPerMillionUsd, m.CachedInputPerMillionUsd, m.OutputPerMillionUsd), StringComparer.Ordinal, ct);
+        decimal? total = 0m;
+        foreach (var model in models)
+        {
+            var perStep = CostEstimate.Calculate(SkillGateEstimateDto.InputTokensPerStep, 0, SkillGateEstimateDto.OutputTokensPerStep, prices.GetValueOrDefault(model));
+            total = perStep is { } cost && total is { } sum ? sum + (cost * steps * questions) : null;
+        }
+
+        return new SkillGateEstimateDto(questions, models, steps, total is { } t ? Math.Round(t, 4) : null);
     }
 
     /// <summary>The gate report of run <paramref name="runId"/> (tools design §3.7): per model, against the compared run.</summary>
@@ -1319,3 +1352,16 @@ public sealed record SkillGateChangeDto(string Question, string Model, string Me
 /// </summary>
 public sealed record SkillGateReportDto(Guid RunId, string State, int Questions, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string? ComparedVersion,
     IReadOnlyList<SkillGateModelDto> Models, IReadOnlyList<SkillGateChangeDto> Worse);
+
+/// <summary>
+/// What publishing a draft costs in gate runs (tools design §3.7): its questions, the models they run on, the steps per
+/// question and the estimated total in USD (null when a model's price is unknown; zero without a model).
+/// </summary>
+public sealed record SkillGateEstimateDto(int Questions, IReadOnlyList<string> Models, int StepsPerQuestion, decimal? EstimatedUsd)
+{
+    /// <summary>The input tokens a step is estimated at: the skill and the question with retrieved passages.</summary>
+    public const int InputTokensPerStep = 4_000;
+
+    /// <summary>The output tokens a step is estimated at.</summary>
+    public const int OutputTokensPerStep = 500;
+}
