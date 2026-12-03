@@ -132,7 +132,7 @@ public static class ChatEndpoints
                 {
                     if (!parsed.Stream)
                     {
-                        var answer = await service.CompleteAsync(who, parsed, usage, ct, timings);
+                        var answer = await service.CompleteAsync(who, parsed, usage, ct, timings, conversation.Issued);
                         await Enqueue(answer.Plan!, answer.Cited, answer.PromptTokens, answer.CompletionTokens);
                         var kalla = Kalla(answer.Plan!, answer.Cited);
                         // §3.8, §9.8, §9.9: the JSON answer is written when the follow-up and escalation calls have returned or their
@@ -153,7 +153,7 @@ public static class ChatEndpoints
                         return Json(answer, kalla);
                     }
 
-                    var plan = await service.PlanAsync(who, parsed, usage, ct, timings);
+                    var plan = await service.PlanAsync(who, parsed, usage, ct, timings, conversation.Issued);
                     // §8.2: status and residency are checked here, before our first byte; a refusal is still a JSON error.
                     var streamed = await service.OpenAnswerAsync(plan, stream: true, ct);
                     var followUps = service.FollowUpCount(plan, parsed.Kalla);
@@ -249,7 +249,42 @@ public static class ChatEndpoints
             UserExternalId = who.Client.Kind == "open-webui" ? Header(http, "X-Rag-Owui-User-Message-Id") : null,
             AnswerExternalId = who.Client.Kind == "open-webui" ? Header(http, "X-Rag-Owui-Message-Id") : null,
             Nearest = plan.Nearest, // §12.1: the content-gap count's key (Decisions "Content-gap report"); only its ids are written
+            ToolCalls = ToolCalls(http, plan.AgentResult),
+            AgentLimitHit = plan.AgentResult?.LimitHit == true,
         };
+    }
+
+    /// <summary>
+    /// The agent run's calls for <c>chat."ToolCalls"</c> (tools design §6.11): metadata only, a built-in named <c>builtin:&lt;name&gt;</c>,
+    /// and <c>ArgumentsHmac</c> as the hub's audit row computes it (§9), so the two rows of a server call carry the same value.
+    /// Arguments that are not JSON are hashed as their text.
+    /// </summary>
+    internal static IReadOnlyList<TurnToolCall> ToolCalls(HttpContext http, Kalla.Answering.Agent.AgentLoopResult? result)
+    {
+        if (result is null || result.Calls.Count == 0)
+        {
+            return [];
+        }
+
+        var hmac = http.RequestServices.GetService<Kalla.Tools.Audit.ToolAuditHmac>();
+        return [.. result.Calls.Select(c => new TurnToolCall((short)Math.Min(c.Index, short.MaxValue), c.ToolServerId,
+            Domain.Tools.BuiltInToolNames.IsBuiltIn(c.Name) ? "builtin:" + c.Name : Cap(c.Name), c.ToolId, c.DefinitionId, c.SkillVersionId, hmac?.Arguments(Arguments(c.Arguments)),
+            System.Text.Encoding.UTF8.GetByteCount(c.Arguments), c.ResultBytes, c.DurationMs, c.Outcome))];
+
+        static string Cap(string name) => name.Length <= 200 ? name : name[..200];
+
+        static System.Text.Json.JsonElement Arguments(string raw)
+        {
+            try
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(raw);
+                return json.RootElement.Clone();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return System.Text.Json.JsonSerializer.SerializeToElement(raw);
+            }
+        }
     }
 
     /// <summary>The <c>chat.completion</c> object (§3.3); with <paramref name="kalla"/> (§3.8) a top-level <c>kalla</c> member after <c>usage</c>.</summary>

@@ -209,22 +209,22 @@
     {
       "path": "pages/skill-draft.md",
       "source": "handbook/pages/skill-draft.md",
-      "sha256": "59458f0ef75cb238627a9b7492a4ac09d72167a0586d90fbea1aee5cfc59c8ca"
+      "sha256": "b3fe457e8af3d79ed93153f6cfcd38146d29f030a6d31a2ec47032b102865734"
     },
     {
       "path": "pages/skill-sharing.md",
       "source": "handbook/pages/skill-sharing.md",
-      "sha256": "7b7530ddcf719cd85ab4c312baecfe2da5f404c734d2a0e7eedae4020e75ae78"
+      "sha256": "2c694a1d92b5af41b19ec2390fe1276939f91b22abac5f73a37418cdb13ccfe0"
     },
     {
       "path": "pages/skill-versions.md",
       "source": "handbook/pages/skill-versions.md",
-      "sha256": "18dc28af90a106d29e45f7be93dd3b8eb6d4b5cd441c7a95e265610b63a75844"
+      "sha256": "cc618c22ce66295db8b4b1cc7ea43fe753dd1ffc8bbef772cfddc16af71a3cd5"
     },
     {
       "path": "pages/skills.md",
       "source": "handbook/pages/skills.md",
-      "sha256": "c0cdd631e45c13383858bd559332416525d9d8a6d59b97844c157b0db3214fe8"
+      "sha256": "fd2e780a031c15fb6eaf91f58132be06216268bb1e396accb5bfdb0faf181672"
     },
     {
       "path": "pages/source.md",
@@ -254,7 +254,7 @@
     {
       "path": "reference/metrics.md",
       "source": "handbook/reference/metrics.md",
-      "sha256": "8c9429aadc1e2f022b4a113b8c62361cd77288a9c881c787ff90fe83d249ce9f"
+      "sha256": "4c33d0bd81c8f665d009f4e1d7ce158d9a85c4bed4a02c1e51f63f5837fc59a3"
     },
     {
       "path": "reference/needs-attention.md",

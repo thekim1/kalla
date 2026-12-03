@@ -36,8 +36,26 @@ PACKAGES = (
     "transformers",
     "pypdfium2",
 )
-SUPPORTED_FORMATS = ("pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff")
-DEFERRED_FORMATS = ("doc", "xls", "ppt", "rtf", "eml", "msg")
+# Every format the parser names is converted (design §3): `format_deferred` is left for nothing since P2 wave 3.
+SUPPORTED_FORMATS = (
+    "pdf",
+    "docx",
+    "pptx",
+    "xlsx",
+    "odt",
+    "ods",
+    "odp",
+    "jpeg",
+    "png",
+    "tiff",
+    "doc",
+    "xls",
+    "ppt",
+    "rtf",
+    "eml",
+    "msg",
+)
+DEFERRED_FORMATS: tuple[str, ...] = ()
 
 router = APIRouter()
 

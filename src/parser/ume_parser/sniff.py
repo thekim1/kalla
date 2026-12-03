@@ -1,16 +1,20 @@
 """Format sniffing (parser design §3): the parser trusts its own result, not the declared type.
 
 Two steps. `sniff` runs in the API process on the first `HEAD_BYTES` and parses nothing: it names PDF, JPEG, PNG,
-TIFF and RTF, refuses e-mail, archives, executables and unknown inputs, and leaves an OLE compound file or a zip for
-the next step. `sniff_ole` (API process) names an OLE file: `EncryptedPackage` among its stream names is a
-password-protected OOXML package (`encrypted`); else the root entry's CLSID, or failing that the main stream's name
-(`WordDocument`, `PowerPoint Document`, `Workbook`/`Book`), names legacy Word, PowerPoint or Excel; anything else
-(`.msg`) is `format_deferred`. It reads the header and one directory entry, nothing more. `classify_zip` reads a
-zip's central directory and runs in a slot or the inspect process, never in the API process (a hostile directory can
-be large): it names DOCX, PPTX, XLSX, ODT, ODS and ODP and refuses macro-enabled OOXML and every other zip.
+TIFF, RTF and an RFC 5322 message (`eml`), refuses archives, executables and unknown inputs, and leaves an OLE compound
+file or a zip for the next step. `sniff_ole` (API process) names an OLE file: the root entry's CLSID names legacy Word,
+Excel or PowerPoint, or an Outlook message; else an Outlook message's property streams name `.msg`; else
+`EncryptedPackage` among its stream names is a password-protected OOXML package (`encrypted`); else the main stream's
+name (`WordDocument`, `PowerPoint Document`, `Workbook`/`Book`) names legacy Word, PowerPoint or Excel; anything else is
+`unsupported_format`. The `.msg` names come before the others because names are searched in the whole file, and an
+attached document by value carries its own. It parses nothing beyond the header and the root entry. `classify_zip`
+reads a zip's central directory and runs in a slot or the inspect process, never in the API process (a hostile
+directory can be large): it names DOCX, PPTX, XLSX, ODT, ODS and ODP and refuses macro-enabled OOXML and every other
+zip.
 
 Legacy Word, Excel, PowerPoint and RTF are converted to their OOXML counterpart by LibreOffice in the slot (`LEGACY`,
-`ume_parser.legacy`); e-mail and `.msg` stay P2 (Z1) and are refused as `format_deferred`.
+`ume_parser.legacy`); `.eml` and `.msg` go to Docling's e-mail backend with our attachment splitter (`ume_parser.mail`,
+§5).
 """
 
 import mmap
@@ -45,7 +49,10 @@ _OLE_ROOTS: dict[uuid.UUID, "Format"] = {
     uuid.UUID("00020906-0000-0000-C000-000000000046"): "doc",
     uuid.UUID("00020820-0000-0000-C000-000000000046"): "xls",
     uuid.UUID("64818D10-4F9B-11CF-86EA-00AA00B929E8"): "ppt",
+    uuid.UUID("00020D0B-0000-0000-C000-000000000046"): "msg",
 }
+# An Outlook message without a root CLSID: its property stream and a property value stream (MS-OXMSG 2.1).
+_MSG_STREAMS = ("__properties_version1.0".encode("utf-16-le"), "__substg1.0_".encode("utf-16-le"))
 # Without a root CLSID, the main stream's name (an embedded object is a storage of its own, so a file may hold
 # several of these names; the first in this order wins).
 _OLE_STREAMS: tuple[tuple[bytes, "Format"], ...] = (
@@ -70,6 +77,8 @@ MEDIA_TYPES: dict[Format, str] = {
     "xls": "application/vnd.ms-excel",
     "ppt": "application/vnd.ms-powerpoint",
     "rtf": "application/rtf",
+    "eml": "message/rfc822",
+    "msg": "application/vnd.ms-outlook",
 }
 EXTENSIONS: dict[Format, set[str]] = {f: {f} for f in MEDIA_TYPES} | {"jpeg": {"jpeg", "jpg"}, "tiff": {"tiff", "tif"}}
 # Formats whose pages can be requested as ranges (§8): PDF pages and TIFF frames.
@@ -78,6 +87,7 @@ DECLARATIVE: frozenset[Format] = frozenset({"docx", "pptx", "xlsx", "odt", "ods"
 # Legacy formats and the OOXML format LibreOffice converts each to before the declarative backend reads it.
 LEGACY: dict[Format, Format] = {"doc": "docx", "xls": "xlsx", "ppt": "pptx", "rtf": "docx"}
 IMAGES: frozenset[Format] = frozenset({"jpeg", "png", "tiff"})
+EMAIL: frozenset[Format] = frozenset({"eml", "msg"})
 
 _OOXML_MAIN: dict[str, Format] = {
     "word/document.xml": "docx",
@@ -116,8 +126,10 @@ def sniff(head: bytes) -> Sniffed:
         return of("tiff")
     if head.startswith(b"{\\rtf"):
         return of("rtf")
-    if head.startswith(_OLE) or _EMAIL_HEADERS.match(head):
-        raise ParserError("format_deferred")
+    if _EMAIL_HEADERS.match(head):
+        return of("eml")
+    if head.startswith(_OLE):
+        raise ParserError("unsupported_format", reason="unknown")  # named by sniff_ole, which needs the whole file
     if head.startswith(_ZIP):
         return ZIP
     if head.startswith(_ARCHIVES) or head[257:262] == b"ustar":
@@ -135,18 +147,20 @@ def sniff_file(path: Path, head: bytes) -> Sniffed:
 
 
 def sniff_ole(path: Path) -> Sniffed:
-    """Legacy Word, Excel or PowerPoint by their main stream's name; `encrypted` for a password-protected OOXML package,
-    else `format_deferred` (`.msg` and other compound files)."""
+    """Legacy Word, Excel or PowerPoint, or an Outlook message; `encrypted` for a password-protected OOXML package, else
+    `unsupported_format` (another compound file)."""
     with path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        if data.find(_ENCRYPTED_PACKAGE) >= 0:
-            raise ParserError("encrypted")
         root = _ole_root(data)
         if root is not None:
             return of(root)
+        if all(data.find(name) >= 0 for name in _MSG_STREAMS):
+            return of("msg")
+        if data.find(_ENCRYPTED_PACKAGE) >= 0:
+            raise ParserError("encrypted")
         for name, fmt in _OLE_STREAMS:
             if data.find(name) >= 0:
                 return of(fmt)
-    raise ParserError("format_deferred")
+    raise ParserError("unsupported_format", reason="unknown")
 
 
 def _ole_root(data: mmap.mmap) -> "Format | None":

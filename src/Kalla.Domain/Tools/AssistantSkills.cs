@@ -9,6 +9,12 @@ namespace Kalla.Domain.Tools;
 /// </summary>
 public sealed record IncludedSkill(Guid SkillId, Guid VersionId, string Name, string? Version, string Body)
 {
+    /// <summary>The version's description, the progressive catalogue's line (tools design §6.2).</summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>The version's files (paths and hashes), <c>read_skill_file</c>'s enum (§3.8).</summary>
+    public IReadOnlyList<SkillFileEntry> Files { get; init; } = [];
+
     /// <summary>The body's estimated tokens, ⌈characters ÷ 3⌉ (chat design §6.3), as V12 counts them.</summary>
     public int EstimatedTokens => SkillPackage.EstimateTokens(Body);
 }
@@ -35,6 +41,38 @@ public static class AssistantSkills
     /// <summary>V12 (tools design §3.9): the skill bodies of an assistant on the RAG path, in estimated tokens.</summary>
     public const int MaxRagTokens = 6_000;
 
+    /// <summary><c>Settings.Tools.StaticSkillTokens</c>' code default (tools design §3.4, §3.9): an agent's static budget.</summary>
+    public const int StaticSkillTokens = 4_000;
+
+    /// <summary>
+    /// How an agent includes its skills (tools design §3.9): every body statically while they total at most
+    /// <paramref name="budget"/> estimated tokens, else all of them progressively (catalogue and <c>load_skill</c>; no mixing).
+    /// </summary>
+    public static SkillInclusion Inclusion(IReadOnlyList<IncludedSkill> skills, int budget = StaticSkillTokens) =>
+        EstimatedTokens(skills) <= budget ? SkillInclusion.Static : SkillInclusion.Progressive;
+
+    /// <summary>
+    /// The progressive catalogue (tools design §6.2): <c>&lt;available_skills&gt;</c> with each skill's name and description in
+    /// link order, the descriptions tag-neutralised (§3.8 <i>Trust</i>); empty without skills.
+    /// </summary>
+    public static string Catalogue(IReadOnlyList<IncludedSkill> skills)
+    {
+        ArgumentNullException.ThrowIfNull(skills);
+        if (skills.Count == 0)
+        {
+            return "";
+        }
+
+        var text = new StringBuilder("<available_skills>\n");
+        foreach (var skill in skills)
+        {
+            text.Append("<skill><name>").Append(skill.Name).Append("</name><description>")
+                .Append(PromptTags.Neutralise(skill.Description.ReplaceLineEndings(" ").Trim())).Append("</description></skill>\n");
+        }
+
+        return text.Append("</available_skills>").ToString();
+    }
+
     /// <summary>
     /// Each link of <paramref name="published"/> with its skill's served version, in link order; a skill missing from the
     /// snapshot or not served yet is left out (nothing to include), and a skill linked twice counts once.
@@ -42,7 +80,11 @@ public static class AssistantSkills
     public static IReadOnlyList<IncludedSkill> Served(PublishedVersionEntry? published, ToolCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        return [.. Resolve(published, catalog).Select(l => new IncludedSkill(l.Skill.Id, l.Version.Id, l.Skill.Slug, l.Version.Label, l.Version.Instructions))];
+        return [.. Resolve(published, catalog).Select(l => new IncludedSkill(l.Skill.Id, l.Version.Id, l.Skill.Slug, l.Version.Label, l.Version.Instructions)
+        {
+            Description = l.Version.Description,
+            Files = l.Version.Files,
+        })];
     }
 
     /// <summary>

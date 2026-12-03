@@ -75,6 +75,12 @@ public sealed record ChatPlan(Guid MessageId, string Model, DateTimeOffset Creat
     /// <summary>The agent run once it has ended (its steps, calls and spend); null on the RAG path and before the run.</summary>
     public Agent.AgentLoopResult? AgentResult { get; init; }
 
+    /// <summary>
+    /// The conversation's issued id when the turn has one (chat design §11.1): the agent run's <c>x-fors-session</c> and the hub's
+    /// audit (tools design §2.3, §6.4). Null for an Open WebUI chat (its row id is the writer's) and the test panel.
+    /// </summary>
+    public Guid? ConversationId { get; init; }
+
     /// <summary>The skills the prompt includes, at their served versions in link order (tools design §3.9); empty: none.</summary>
     public IReadOnlyList<Kalla.Domain.Tools.IncludedSkill> Skills { get; init; } = [];
 

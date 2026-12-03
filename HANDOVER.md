@@ -5,8 +5,10 @@ release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`). **On `ma
 (stream b's tools B-84 to B-89, B-93, B-99, B-100, B-103; stream a's worker split A-44), the MCP simplification's
 design text (#1193, #1194), the **admin assistant** as P2 wave 4 (Decisions "Admin assistant", admin §18, tools §17),
 **wave 5, writes through the assistant** (admin §18.11 to §18.15; B-113 to B-115, A-59; merged 2026-12-02, the switch
-off by default), and **the handbook's first half of wave 6** (Decisions "Handbook", admin §19: A-60, A-61 and A-62,
-every page file written). Three machines have worked on it: `~/research/rag`
+off by default), and **wave 6, the handbook, complete** (Decisions "Handbook", admin §19: A-60 to A-62, every page
+file; B-116 the built-in knowledge base, B-117 `search_handbook`, B-118 Help; M-24's evaluation set in review; **the
+handbook search is not switched on in a release before the user says so**). Stream b's wave 3 has moved on since
+(B-90 to B-92, B-97 merged; B-94 in four parts and B-98 in review). Three machines have worked on it: `~/research/rag`
 (the user's), `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s (stream b, stream a, the releases,
 and a coordinating session that writes proposals). Several sessions post as `ume-nichlas` at the same hour: look
 before you write. *Start here* says what does not travel between machines. Branch `main`, remote `origin` =
@@ -31,7 +33,7 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
    `plans/archive/work/`), results in `results-a.md`, `results-b.md` and `results-main.md`.
 5. The design for the area at hand (map in `plans/README.md`). History is in `plans/archive/` and doesn't bind.
 
-## Start here (the session after 2026-12-02, day)
+## Start here (the session after 2026-12-03, early)
 
 **What does not travel between machines:**
 - **Claude Code's own memory stays on the machine it was written on.** Everything that binds is in
@@ -71,48 +73,59 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Next session: B-116, then the rest of wave 6** (2026-12-02, day). Waves 5 and 6's pull requests are all merged
-and every worktree is gone. In this order:
+**Next session** (2026-12-03). Wave 6 is built and merged (B-116 #1287, B-117 #1293, B-118 #1296, the Costs
+follow-up #1292); M-24, M-25 and M-26 are done. In this order:
 
-1. **B-116** (the built-in knowledge base and the bundle sync; admin §19.1). The user decided its open point:
-   `Collections.DepartmentId` becomes nullable, null meaning platform-owned as for skills; the compiler points at
-   about 137 reads in 92 files. It adds grants and touches stream b's and stream a's paths: a `main-session/` branch,
-   said on an issue first (stream b is `thekim1`'s machine). Then **B-117** (`search_handbook`) and **B-118** (Help).
-   **The handbook search is not switched on before every page file and the generated reference exist**: both exist
-   now (`check.py --release` passes on `main` and runs in `release.yml`).
-2. **M-24** (the evaluation set; waits on B-116), **M-25** (real models; waits on B-117), **M-26** (the admin design
-   follows the pages: the list is in `plans/work/main.md`; the user chose it on 2026-12-02).
-3. **Stream b's open pull requests**, each answered as a comment on 2026-12-02, none approved (the user's word is
-   needed for each): #1256 (B-91; both two-approver holes closed as read; the user's decision on who reads tool
-   definitions is on it), #1255 (B-92; topics and malformed calls fixed; **the two agent-loop decisions of tools
-   §6.5 and §6.9 are not built in it**, so agent mode makes no tool step at ordinary prices until they are), #1223
-   (B-90; both main findings fixed; asked whether the SDK logs server text at Error), #1228 (B-97; the role fix is
-   in; its `admin-ui` was red on the runner), #1253 (one new test commit, not re-read), #1275 (the browser tests run
-   locally, never in CI: the user confirmed the decision; three wording points on it). When #1275 is in, the two
-   *How to* lines below lose `-f e2e=true`.
-4. **#1271** (25 faults in the pages the handbook was read against) and **#1260** (ten in the assistants pages) are
-   stream b's; when one is fixed, its sentence in `handbook/pages/` follows.
-5. **If there is time:** a release dry run from `main` (the bundle step and the new `check.py --release` step in
-   `release.yml` have only been run by hand); the assistants pages read as `rag-reviewer`, `rag-pipeline-editor` and
-   `rag-skill-editor` (the first two sign in on a FakeGateway stack; A-62's writers used them; there is no
-   `rag-editor` user in the realm).
+1. **#1298 (M-24) waits on `thekim1`'s re-read.** `thekim1` requested changes (two points in `run.py`: unscored
+   questions, an evaluation already running); both fixed in `c4fdb7ca` with the description and a reply. My approval was
+   dismissed by that push: when `thekim1`'s change request is lifted and CI is green, **ask the user again by number**
+   (the standing word covers only a merge of `main`).
+2. **Stream b's open pull requests, all reviewed as comments on 2026-12-03 (main findings checked in the code):**
+   - **Approved as `Crotalus` on the user's word, merge left to `thekim1`** (the permission check refused merging stream
+     b's from here): #1301 (the agent loop's 2,000-token floor and no fixed step limit, the user's #1270 decision;
+     closes #1291, #1299), #1304 (tool definitions by grant, #1295), #1306 (A-45's schema).
+   - **Points to fix, read again when they change:** #1303 (B-94 part 1: **the run's tool level ignores the ceiling of a
+     client that keeps history**, a security point; the loop's 16,000-character cut breaks the `</tool_result>` wrapper),
+     #1305 (part 2: final-step text lost after a stray call; a failure mid-stream skips `Complete`; `Chat:AgentKeepAlive`
+     unvalidated), #1309 (part 3: the test panel's client has no tool policy, so it never calls a server tool; aborted
+     turns lose their tool-call rows; the day's `ToolCalls` counts refused calls), #1310 (part 4: `rag.agent.runs` counts
+     a no-answer run as answered; the cost histogram takes the fail-closed placeholder; two fixtures pass by
+     construction), #1312 (B-98: superseded definitions show as waiting; Home tells a platform admin about write tools
+     they can't approve; red ownership check for its handbook skeletons, #1311), #1308 (A-56: a firewall script exits
+     silently without its env file; deviations 1 and 3 need design text, below).
+3. **Design text the main session owes** (one plans pull request): A-56's deviations (a Compose profile instead of
+   `compose.mcp.yaml`, tools §8.5; an egress network for kalla-mcp-kommun), and data-model's "CHECKs hold P1 values
+   only" line (stale since A-45). Settle them when #1308 and #1306 are in.
+4. **M-25's findings are filed:** #1313 (stream a: developer notes in the bundle, Swedish symptom words in `also:`,
+   "källa" matching the product name's headings, the coverage threshold's direction) and #1314 (stream b: the page
+   context's tab, UI labels verbatim, built routes, weak searches unsaid). **#1271** and **#1260** (page faults) still
+   stream b's; a fixed one's sentence in `handbook/pages/` follows. **#1288** (a flaky worker gauge test, stream a's).
+5. **The Skills pages carry 55 `TODO`s** (B-97's skeletons): `check.py --release` fails until they are written, so **a
+   release needs them first** (stream b's or a handbook pass).
+6. **If there is time:** a release dry run from `main` (the bundle step and `check.py --release` still only run by hand;
+   it now also wants the Skills pages); the assistants pages read as `rag-reviewer`, `rag-pipeline-editor` and
+   `rag-skill-editor`.
 
-**What the user decided on 2026-12-02 (day)** (the question tool, the recommended option each time; the dated lines
-are in `plans/archive/decisions-log.md`):
+**What the user decided on 2026-12-02 (evening) and 2026-12-03** (the question tool, the recommended option each time;
+the dated lines are in `plans/archive/decisions-log.md`):
 
-- **B-116:** a nullable `DepartmentId` (Decisions "Handbook", admin §19.1, data-model §2.1).
-- **A-61's release check** goes into `release.yml` with A-62's last pull request (done in this handover's).
-- **The agent loop** (tools §6.5, §6.9): the cost reserve is a floor of 2,000 output tokens and the final step gets
-  what the limit leaves; no fixed 1,024-token step limit, every step gets what the cost limit leaves.
-- **The runners:** while one of the main session's pull requests runs, it cancels other branches' queued `Verify`
-  runs and re-runs them afterwards (`scratchpad/alone.sh`; said on #1249).
-- **The handbook and the *Writes* switch:** described as it is, off by default, with "leave it off until your
-  organisation has decided, with its data protection officer". **Still described to nobody as ready.**
-- **Who reads a tool's definition:** the roles of the departments it is granted to; platform admins and listed
-  owners all (admin §3.3).
-- **Design and pages:** the design follows the page, the dropped ideas kept as a list (M-26).
-- **Feedback:** a platform administrator cannot mark feedback, and the page is to say who can (#1271).
-- **Confirmed:** Decisions "E2E runs locally" (#1275, `thekim1`'s).
+- **B-116's null department:** explained and kept; with the database enforcing it (`CK_Collections_Department`, one
+  handbook row) and the read-only guard in one place with a test over every write route (a reviewer's comment the user
+  passed on, agreed).
+- **M-24:** recall@5 is a release check run by the main session before the tag (`scripts/evaluation/handbook/run.py
+  --threshold 0.80`), the number (with Swedish and English) in the release notes; it moves to the nightly workflow when
+  the test host exists.
+- **The handbook's jobs** form one more fairness bucket in the job queue (no department).
+- **Help's contents** are reached through *Help* in the user menu and in the Ctrl K search.
+- **The worker's gateway key** set in `kalla-apphost-dev` (the same interim key as the admin's) for M-24 and M-25.
+- **Approvals:** #1283, #1286, #1287 (twice, the second under a standing word), #1292, #1293, #1296 (twice), #1298
+  (dismissed by the fix push), #1301, #1304, #1306.
+
+**What M-24 and M-25 found** (rows 193 and 194 of `results-main.md`): **recall@5 84.1% by page** (English 93.7%,
+**Swedish 74.6%**, step 0's twenty 95%). Against `gpt-6-luna` and `claude-haiku-5-5` the handbook was searched for
+every product question and for no deployment question; the answer followed the handbook 15 and 11 of 18 times (one
+wrong: the coverage threshold's direction reversed); every rendered `/help` link opened an existing anchor; $0.0002 to
+$0.0023 a turn. The Swedish gap is the main thing to improve (#1313).
 
 **What a real model still gets wrong** (two EU models through Fors, 2026-12-01; #1235 has the table):
 
@@ -127,7 +140,7 @@ are in `plans/archive/decisions-log.md`):
   million a six-step turn would be about $0.09 uncached and the $0.05 limit ends it early.
 - **`<system>` is not a reserved tag** (tools §3.8). Not obeyed by either model.
 
-**How to run the assistant against a real model on this machine:** `Gateway:Services:admin:Key` is set in the
+**How to run the assistant against a real model on this machine:** `Gateway:Services:admin:Key` and (since 2026-12-02) `Gateway:Services:worker:Key` are set in the
 `kalla-apphost-dev` user secrets (the interim gateway's key; the user's choice, ceiling `Eu`). **Clean the copy before
 any worker exists** (the AppHost cannot start without the worker): copy the development volume (handbook, *Local
 stack*), open the copy in an offline container (`docker run -d --network none -v <copy>:/var/lib/postgresql -e
@@ -141,19 +154,18 @@ default client name (403, error 1010): a script that calls it sets a plain `User
 Playwright script in the scratchpad that typed each question in the panel and read `config."PendingAdminActions"` and
 the audit log afterwards; transcripts stay in the scratchpad.
 
-**Open when this was written** (2026-12-02, afternoon), in order:
+**Open when this was written** (2026-12-03, morning), in order:
 
-1. **Nothing of this machine's is open** but this handover's pull request. No worktree, no stack, no test volume.
-2. **Stream b's and `thekim1`'s open pull requests:** #1256, #1255, #1228, #1223, #1253, #1275 (*Next session*, 3),
-   and Dependabot's #1268 (docling 2.152.0; approved by `thekim1`, its `parser-image` and `contract` checks red, not
-   looked into).
-3. **The runners** (`thekim1`'s machine, 11 GB) cannot carry two `backend` jobs at once, nor a full `Verify` (six
-   jobs) without test timeouts: #1263's `backend` was killed three times and #1276's full run failed `admin-ui` on
-   5-second timeouts and one unrelated backend test; each passed when re-run with the queue kept clear.
-4. **Flaky tests filed:** #1273 (`AssistantTestPanelUsageTests`, a cost sum off by 0.00000014 once in CI). Seen once
-   each and passed on the re-run, not filed: `ChatApiTests.The_follow_up_wire_matches_its_golden_file`,
-   `FetchPathTests.An_https_page_redirecting_to_http_is_a_downgrade`,
-   `SetupTestSignInTests.A_deployment_that_drops_its_authority_before_the_callback_gets_no_secret_sent`.
+1. **This machine:** this handover's pull request. No stack runs. The cleaned copy `kalla-m25-copy` is kept (the handbook
+   embedded with real vectors, the settings at `claude-haiku-5-5` / EU): reuse it for a real-model check, or `docker
+   volume rm kalla-m25-copy`. Local branches of this session are removed.
+2. **#1298** and stream b's nine (*Next session*, 1 and 2), and Dependabot's #1268 (docling 2.152 changes the parser's
+   output; `thekim1` said so on it).
+3. **The runners** cannot carry two `backend` jobs or a full `Verify` beside anything else; the queue-clearing loop
+   (`scratchpad/alone.sh <pr>`) was used for each of the session's pull requests and cancelled nothing this time.
+4. **Flaky, seen once each and passed on the re-run:** #1288 (filed), #1201 (twice on #1293, noted on it),
+   `GatewayClientTests.The_ceiling_is_…`, `RedisRateLimitStoreTests.While_Redis_is_down_…`, `WritePathTests.A_lock_held_…`
+   (#1226's class), `ChunkSetSaltTests` and `ActingAsKeyEngineTests` under local parallel load.
 5. **Carried over, not looked at since 2026-11-30** (check each before relying on it): #1084's timing; #1147; Fors
    #143; the NVDA pass on 0.12.0 (the user's team); the chat stage metrics of chat §17 and a filter for files not
    scanned for malware, neither queued; B-83's hand-off; #1024; the docs issues #993 and #995; #925's steps 2 to 4;
@@ -218,6 +230,36 @@ the audit log afterwards; transcripts stay in the scratchpad.
 - **Tests that share the job queue:** the nightly purge re-queues `delete-source` for every deleted source with live
   content (#884), so a test that queues a command for a deleted source can lose its lease (#897).
 - **The demo seed's slug in a test:** `openwebui.spec.ts` leaves out the assistant named `demo-assistent` (#882).
+
+## What the session of 2026-12-02 (evening) to 2026-12-03 did
+
+On `~/research/rag`, as the main session: the rest of wave 6 built and merged, M-24 to M-26 done, stream b's nine
+pull requests reviewed.
+
+- **Merged, each approved as `Crotalus` on the user's word:** #1283 (the last handover), #1286 (M-26: the admin design
+  follows the pages, 21 dropped ideas under *Not built* in `plans/archive/design-history/admin.md`), #1287 (B-116),
+  #1292 (Costs names the handbook's group *Platform*, not "null"), #1293 (B-117), #1296 (B-118). **In review:** #1298
+  (M-24).
+- **How:** one implementor per item in its own worktree (B-116; B-118 beside it, then B-117 on B-116's branch, B-118's
+  search box on B-117's), a writer for M-26 and one for M-24's 126 questions; every report checked by reading the diff,
+  the main findings in the code, the full backend suite run locally as CI runs it before each push (4,348 to 4,414 tests),
+  Vitest, `vue-tsc -b`, and the screenshots. B-116's design was tightened on the user's word after a reviewer's comment:
+  a check constraint and a unique index for the null department, and the read-only guard as one middleware with a test
+  that lists every write route. **The full accessibility project ran locally on B-118** (19 of 19).
+- **M-25 and M-24 on real models:** on a copy of the development data cleaned offline (five runs, five sources, one
+  job), the worker started only after the queue held nothing but the handbook's sync; 0 fetches of any site.
+- **Filed:** #1285 (B-116 announced to stream b), #1288, #1299 (B-92 merged without the #1270 decisions; #1301 fixes
+  it), #1313, #1314. **Reviews posted:** #1256 (a real CI failure: a session-level advisory lock), #1255, #1223 (green
+  after re-runs), and all nine of the morning's.
+- **Went wrong:**
+  - **B-116's first CI run was red on a type error** that the brief's typecheck (`vue-tsc` without `-b`) could not see.
+  - **A watcher was started for #1295**, a number typed instead of copied (it stopped before cancelling anything).
+  - **The real-model run first failed** for want of the worker's gateway key; the user chose to set it.
+  - **A command chain removed M-24's worktree after a refused merge** (`;` instead of `&&`; nothing was lost).
+  - **#1296 needed a second approval:** taking `main` after B-97 also needed two small Skills fixes, which the standing
+    word didn't cover; asked again.
+  - **Merging stream b's three approved pull requests was refused** by the permission check; left to `thekim1`.
+- **Lessons** went into the handbook (*Pull requests and GitHub*, *CI and releases*, *Browser checks and this harness*).
 
 ## What the session of 2026-12-02 (day) did
 
@@ -365,10 +407,12 @@ On `~/research/rag`, as the main session: the admin assistant's improvements lan
 
 ## How to
 
-- **A release:** the preparation as #788 did it (*Unreleased* in `CHANGELOG.md` and `docs/upgrade-guide.md` under the
+- **A release:** run `scripts/evaluation/handbook/run.py --threshold 0.80` on a real-embedding stack and put recall@5
+  (with Swedish and English) in the notes; run the browser tests locally (Decisions "E2E runs locally"; `tests/e2e`);
+  `check.py --release` needs the Skills pages written. Then the preparation as #788 did it (*Unreleased* in `CHANGELOG.md` and `docs/upgrade-guide.md` under the
   version, `docs/portainer.md`'s version, the ticked queue items to `plans/archive/work/to-v<version>.md`, the
   roadmap's table; `scripts/unreleased.py fold` moves `changes/` in); **after it is squash-merged**, the dry run on
-  `main` itself (`gh workflow run release.yml --ref main -f version=X.Y.Z-dryrun -f e2e=true`), then an annotated tag
+  `main` itself (`gh workflow run release.yml --ref main -f version=X.Y.Z-dryrun`), then an annotated tag
   on **that same commit**, with nothing merged in between: the tag run's `gate` matches the dry run by commit, and a
   dry run on the release branch never matches the squash commit (0.11.0's ran on `3b8f85f6`, its tag is `a3076ed4`;
   #1114's review). With the user's go-ahead; pushed by `thekim1` or the user: release tags are protected, *Start
@@ -377,7 +421,7 @@ On `~/research/rag`, as the main session: the admin assistant's improvements lan
   releases*). The upgrade boot test starts from `release.yml`'s `UPGRADE_FROM` (0.6.0); its images must still be on
   ghcr.io.
 - **Show a deploy change before a release:** a dry run from the branch (`gh workflow run release.yml --ref <branch>
-  -f version=X.Y.Z-dryrun -f e2e=true`, about 30 minutes, with the runners idle). The boot-only run
+  -f version=X.Y.Z-dryrun`, about 30 minutes, with the runners idle). The boot-only run
   (`-f portainer_boot=X.Y.Z`) takes minutes but uses that version's images already on ghcr.io, so it only fits a change
   that needs no new image.
 - **Rebuild the Portainer stack:** `sh deploy/portainer/build-stack.sh v0.13.0` (Fors's release; or its next one);
@@ -408,23 +452,27 @@ On `~/research/rag`, as the main session: the admin assistant's improvements lan
   simplification's design text and items (#1193, #1194), wave 4 complete (the admin assistant), **wave 5 complete**
   (B-113 #1257, B-114 #1261, B-115 #1262, A-59 #1274, the key picker #1259; the *Writes* switch off by default),
   **the handbook** (A-60 #1254 and #1264, A-61 #1263, A-62 #1278 to #1282: 28 page files, the generated reference,
-  the checks, the bundle in the admin image), opencv 5.1.0.95 (#1258), #1250 to #1252, #1276, and `thekim1`'s
-  Dependabot merges #1266, #1267 and #1269.
-- **Queues:** stream b: wave 3's tools (B-90 in review, #1223; B-91, #1256; B-92, #1255; B-97, #1228; B-94, B-96,
-  B-98 open; B-95 merged, #1192), the serving side of ingestion breadth (B-101, B-102, B-104), and **wave 6's second
-  half (B-116 to B-118, open; B-116's question is answered)**; B-42 to B-46 wait on live checks, the B-L items on the
-  gold set. Stream a: ingestion breadth (A-45 to A-54), A-56, the live block (A-L1 to A-L10), A-34 and A-35's live
-  checks; A-59 to A-62 are ticked. Main: M-4, **M-24, M-25, M-26**. Check a queue file before relying on this line.
-- **Open issues that matter:** #1271 (25 faults in the pages the handbook was read against) and #1260 (ten in the
-  assistants pages), both stream b's; #1273 (a flaky test); #1191 (ownership of the generated stack file, #1202),
+  the checks, the bundle in the admin image), **wave 6's second half** (B-116 #1287 with `Collections.DepartmentId`
+  nullable and the read-only guard, B-117 #1293, B-118 #1296, #1292), M-26 (#1286), stream b's B-90 (#1223), B-91
+  (#1256), B-92 (#1255), B-97 (#1228), #1290, #1294, #1289, opencv 5.1.0.95 (#1258), #1250 to #1252, #1276, #1275
+  (the browser tests run locally, never in CI), and `thekim1`'s Dependabot merges #1266, #1267 and #1269.
+- **Queues:** stream b: wave 3's tools (B-94 in four pull requests, B-98 #1312, B-96 open; B-90 to B-92, B-95, B-97
+  merged), the serving side of ingestion breadth (B-101, B-102, B-104); **wave 6 ticked (B-116 to B-118)**; B-42 to
+  B-46 wait on live checks, the B-L items on the gold set. Stream a: ingestion breadth (A-45 #1306 approved, A-46 to
+  A-54), A-56 (#1308), the live block (A-L1 to A-L10), A-34 and A-35's live checks. Main: M-4; **M-24 (#1298), M-25,
+  M-26 done**. Check a queue file before relying on this line.
+- **Open issues that matter:** #1313 and #1314 (M-25's findings), #1271 (25 faults in the pages the handbook was read
+  against) and #1260 (ten in the assistants pages), both stream b's; #1285 (B-116's announcement; can be closed);
+  #1288 and #1273 (flaky tests); #1191 (ownership of the generated stack file, #1202),
   #1190 and #1189 (B-95's follow-ups), #1199 (CI's SDK and MTP), #1200 and #1201 (flaky), #1135 (wave 3), #1147,
   #1084 (the timing, P7), #993, #995 (docs), #333, #100 (the grading script for the go-live gate), #48. In Fors: #143
   (the upgrade script), proposals #108 and #109, #99, #91, a flaky test #124.
 - **Dependabot works:** grouped pull requests; `.github/dependabot.yml`'s header lists where a pin is repeated.
   Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
-- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone on `main`, **no other
-  worktree** (every one of waves 5 and 6 is removed with its branch). No stack is running and no test volume is left
-  (`kalla-a62-handbook` and `kalla-a59-e2e` are removed). About forty local branches of earlier sessions are still
+- **The user's machine (`~/research/rag`), not the machine of session 56:** the main clone on `main`; the worktree
+  `../rag-m24` is #1298's (remove it with its branch once merged); this handover's worktree is removed after its merge.
+  No stack is running; the cleaned copy `kalla-m25-copy` is kept (*Open when this was written*). The user secrets
+  `kalla-apphost-dev` now hold the worker's gateway key too. About forty local branches of earlier sessions are still
   in the clone; their pull requests are long merged and they can go. Screenshots: `~/research/assistant-panel-shots/`
   (`wave5/`); A-62's screenshots and text dumps were in the session's scratchpad and are not kept. Docker works
   without sudo; there is no sudo; Docker Desktop may have to be started from WSL (handbook).

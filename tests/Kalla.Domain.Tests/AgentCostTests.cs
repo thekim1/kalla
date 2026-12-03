@@ -28,6 +28,50 @@ public sealed class AgentCostTests
     [Fact]
     public void On_prem_models_cost_nothing() => CostEstimate.Calculate(1_000_000, 0, 1_000_000, new ModelPricesEntry(0m, 0m, 0m)).ShouldBe(0m);
 
+    // Tools design §6.5 (user, 2026-12-02): input $1 and output $1 per million, a 3,000-character prompt (1,000 tokens = $0.001).
+    // reserve = 0.001 + 2,000 × 1e-6 = 0.003; left = 0.05 − spent − 0.001; a tool step while left − reserve ≥ 256 × 1e-6.
+    private static readonly ModelPricesEntry Dollar = new(1m, null, 1m);
+
+    [Theory]
+    [InlineData("0.045744", 16_384, true, 256)] // left − reserve buys exactly 256 tokens: allowed, and that is its max_tokens
+    [InlineData("0.04574401", 16_384, false, 3_255)] // a hundred-millionth more: the final step, with what the limit leaves (3,255.99)
+    [InlineData("0.049", 16_384, false, 2_000)] // the limit leaves less than the floor: the final step still gets 2,000
+    [InlineData("0.049", 1_000, false, 1_000)] // ... but never more than R
+    [InlineData("0", 16_384, true, 16_384)] // a step gets R when the limit leaves more (46,000 tokens)
+    [InlineData("0", null, true, 46_000)] // R left out: what the limit leaves
+    public void A_step_gets_what_the_cost_limit_leaves_after_the_floor(string spent, int? outputLimit, bool toolStep, int maxTokens) =>
+        AgentLimits.Defaults.PlanStep(0, TimeSpan.Zero, AgentLimits.DefaultStepTimeEstimate, decimal.Parse(spent, System.Globalization.CultureInfo.InvariantCulture), 3_000,
+            Dollar, outputLimit).ShouldBe(new AgentStepPlan(toolStep, maxTokens, false));
+
+    [Fact]
+    public void An_ordinary_price_allows_a_tool_step_at_the_default_limit()
+    {
+        // #1291: $3 / $15 per million, a 6,000-character prompt ($0.006), R = 16,384: left 0.044, reserve 0.036, 0.008 left buys
+        // 533 tokens. With the old reserve (16,384 × 15e-6 = $0.25) no tool step was ever allowed.
+        var plan = AgentLimits.Defaults.PlanStep(0, TimeSpan.Zero, AgentLimits.DefaultStepTimeEstimate, 0m, 6_000, new ModelPricesEntry(3m, null, 15m), 16_384);
+        plan.ShouldBe(new AgentStepPlan(true, 533, false));
+    }
+
+    [Fact]
+    public void Calls_and_the_clock_end_with_the_final_step_and_its_share()
+    {
+        AgentLimits.Defaults.PlanStep(8, TimeSpan.Zero, AgentLimits.DefaultStepTimeEstimate, 0m, 3_000, Dollar, null).ShouldBe(new AgentStepPlan(false, 49_000, false));
+        AgentLimits.Defaults.PlanStep(0, TimeSpan.FromSeconds(52.001), AgentLimits.DefaultStepTimeEstimate, 0m, 3_000, Dollar, 4_096)
+            .ShouldBe(new AgentStepPlan(false, 4_096, false));
+        AgentLimits.Defaults.PlanStep(7, TimeSpan.FromSeconds(52), AgentLimits.DefaultStepTimeEstimate, 0m, 3_000, Dollar, 4_096).ToolStep.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_unknown_price_fails_closed_and_a_free_one_leaves_R_uncut()
+    {
+        AgentLimits.Defaults.PlanStep(0, TimeSpan.Zero, AgentLimits.DefaultStepTimeEstimate, 0m, 3_000, null, 4_096).ShouldBe(new AgentStepPlan(false, 4_096, true));
+        AgentLimits.Defaults.PlanStep(0, TimeSpan.Zero, AgentLimits.DefaultStepTimeEstimate, 0m, 3_000, Dollar with { OutputPerMillionUsd = null }, null)
+            .ShouldBe(new AgentStepPlan(false, null, true));
+        var free = new ModelPricesEntry(0m, 0m, 0m);
+        AgentLimits.Defaults.PlanStep(0, TimeSpan.Zero, AgentLimits.DefaultStepTimeEstimate, 0m, 3_000_000, free, 4_096).ShouldBe(new AgentStepPlan(true, 4_096, false));
+        AgentLimits.Defaults.PlanStep(8, TimeSpan.Zero, AgentLimits.DefaultStepTimeEstimate, 0m, 3_000_000, free, null).ShouldBe(new AgentStepPlan(false, null, false));
+    }
+
     [Fact]
     public void An_unknown_price_is_null()
     {
