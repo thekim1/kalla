@@ -301,7 +301,7 @@ ceiling, saves the switch off too. The save bar says "The assistant can propose 
 ### Search the handbook
 
 *Search the handbook*, under *Handbook* in the *Admin assistant* section of *Settings*, is one switch for the whole
-platform, on by default and shown whether the assistant is on or not. With it on, the assistant searches the handbook
+platform, off by default and shown whether the assistant is on or not. With it on, the assistant searches the handbook
 before it explains how the platform works, and Help has a search box; the note beside the switch says so. With it off,
 the assistant does not search the handbook and Help's search box is gone, but the Help pages stay. The switch hides the
 search only: the built-in Källa handbook knowledge base is still brought up to date with each release, and platform

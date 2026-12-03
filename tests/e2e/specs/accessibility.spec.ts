@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { adminUiUrl, getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
 
 const themes = ['light', 'dark', 'lumen'] as const
 const themeStorageKey = 'ume-theme'
@@ -544,7 +544,29 @@ test('all pages reflow at 320px and at 200 percent text size', async ({ page }) 
   }
 })
 
-test('Help passes axe on its contents, a page and its search results in each theme at 1,440, 390 and 320 px, and is reached and read with the keyboard (admin design §19.4, B-118)', async ({ page }) => {
+/**
+ * Switches `Settings.AdminAssistant.Handbook` on (off by default, admin design §19.1) as the platform administrator, in a context of
+ * its own, the rest of the group as it is.
+ */
+async function switchHandbookOn(browser: Browser): Promise<void> {
+  const context = await browser.newContext({ baseURL: adminUiUrl, ignoreHTTPSErrors: true })
+  try {
+    const admin = await context.newPage()
+    await login(admin, 'rag-platform-admin')
+    const current = await getJson(admin, '/api/settings/admin-assistant')
+    if (current.handbook === 'on') return
+    const saved = await put(admin, '/api/settings/admin-assistant', {
+      model: current.model ?? '', ceiling: current.ceiling ?? '', gatewayKeyId: current.gatewayKeyId ?? null, limits: current.limits,
+      writes: current.writes, handbook: 'on', version: current.version,
+    })
+    expect(saved.status(), `PUT /api/settings/admin-assistant: ${await saved.text()}`).toBe(200)
+  } finally {
+    await context.close()
+  }
+}
+
+test('Help passes axe on its contents, a page and its search results in each theme at 1,440, 390 and 320 px, and is reached and read with the keyboard (admin design §19.4, B-118)', async ({ page, browser }) => {
+  await switchHandbookOn(browser)
   await login(page, 'rag-viewer')
   const handbook = await getJson(page, '/api/handbook')
   expect(handbook.available, 'kalla-admin serves the handbook (Handbook:Path names a bundle: generate.py --bundle)').toBe(true)

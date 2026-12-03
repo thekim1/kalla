@@ -16,10 +16,10 @@ namespace Kalla.AdminApi;
 /// kalla-admin's credential key), the limits per user message and whether it may propose changes (<see cref="Writes"/>, §18.11;
 /// off by default). The assistant is on only when the model and the ceiling are both set. A stored value this code cannot read
 /// counts as unset, so a damaged group switches the assistant off, and a <c>writes</c> value other than <c>on</c> is off.
-/// <see cref="Handbook"/> (§19.1) is on by default, and only <c>off</c> switches it off: off, the handbook search and Help's search box are
+/// <see cref="Handbook"/> (§19.1) is off by default, and only <c>on</c> switches it on: off, the handbook search and Help's search box are
 /// absent; the handbook's knowledge base is kept in step with the release either way.
 /// </summary>
-public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, bool Writes, bool Handbook = true)
+public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, bool Writes, bool Handbook = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -59,7 +59,7 @@ public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? 
                 : AdminAssistantLimits.Defaults;
             return new AdminAssistantConfig(string.IsNullOrWhiteSpace(stored.Model) ? null : stored.Model.Trim(),
                 AdminAssistantCeilings.Parse(stored.Ceiling) is { } ceiling ? ResidencyCeiling.ToHeader(ceiling) : null, stored.GatewayKeyId, limits,
-                stored.Writes == AdminAssistantWrites.On, stored.Handbook != AdminAssistantHandbook.Off);
+                stored.Writes == AdminAssistantWrites.On, stored.Handbook == AdminAssistantHandbook.On);
         }
         catch (JsonException)
         {
@@ -108,7 +108,7 @@ public static class AdminAssistantWrites
 }
 
 /// <summary>
-/// <c>Settings.AdminAssistant.Handbook</c>' values (admin design §19.1): <c>on</c> by default; <c>off</c> hides the handbook search and Help's
+/// <c>Settings.AdminAssistant.Handbook</c>' values (admin design §19.1): <c>off</c> by default, which hides the handbook search and Help's
 /// search box. Platform admins.
 /// </summary>
 public static class AdminAssistantHandbook
@@ -134,11 +134,11 @@ public static class AdminAssistantCeilings
 
 /// <summary>
 /// <c>GET /api/settings/admin-assistant</c>: the group with the limits in effect, the writes switch (<c>off</c> or <c>on</c>),
-/// whether the assistant is on, and the row's version; <see cref="Handbook"/> is the handbook switch (<c>on</c> or <c>off</c>, §19.1).
+/// whether the assistant is on, and the row's version; <see cref="Handbook"/> is the handbook switch (<c>off</c> or <c>on</c>, §19.1).
 /// </summary>
 public sealed record AdminAssistantSettings(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, string Writes, bool Enabled, string Version)
 {
-    public string Handbook { get; init; } = AdminAssistantHandbook.On;
+    public string Handbook { get; init; } = AdminAssistantHandbook.Off;
 
     public static AdminAssistantSettings Of(PlatformSettings s)
     {
@@ -155,8 +155,8 @@ public sealed record AdminAssistantSettings(string? Model, string? Ceiling, Guid
 /// <summary>
 /// <c>PUT /api/settings/admin-assistant</c> (admin design §18.6, §18.11): an empty model or ceiling unsets it (and switches the
 /// assistant off); the ceiling is <c>Eu</c> or <c>OnPrem</c>; the limits within the hard caps (V30); <c>writes</c> is <c>off</c>
-/// (the default when left out) or <c>on</c>, anything else <c>invalid_value</c>; <c>handbook</c> is <c>on</c> (the default when left out) or
-/// <c>off</c>. V32 runs on save (<see cref="AdminAssistantRules"/>).
+/// (the default when left out) or <c>on</c>, anything else <c>invalid_value</c>; <c>handbook</c> is <c>off</c> (the default when left out) or
+/// <c>on</c>. V32 runs on save (<see cref="AdminAssistantRules"/>).
 /// </summary>
 public sealed record AdminAssistantSettingsRequest : SettingsRequest
 {
@@ -174,14 +174,14 @@ public sealed record AdminAssistantSettingsRequest : SettingsRequest
     [Required, AllowedValues(AdminAssistantWrites.Off, AdminAssistantWrites.On)]
     public string Writes { get; init; } = AdminAssistantWrites.Off;
 
-    /// <summary>The handbook search and Help's search box (admin design §19.1): <c>on</c> or <c>off</c>.</summary>
+    /// <summary>The handbook search and Help's search box (admin design §19.1): <c>off</c> or <c>on</c>.</summary>
     [Required, AllowedValues(AdminAssistantHandbook.Off, AdminAssistantHandbook.On)]
-    public string Handbook { get; init; } = AdminAssistantHandbook.On;
+    public string Handbook { get; init; } = AdminAssistantHandbook.Off;
 
     /// <summary>The group to store: blanks unset, the model trimmed.</summary>
     public AdminAssistantConfig ToConfig() => new(string.IsNullOrWhiteSpace(Model) ? null : Model.Trim(), string.IsNullOrEmpty(Ceiling) ? null : Ceiling,
         GatewayKeyId, new AdminAssistantLimits(Limits.MaxToolCalls, Limits.MaxSeconds, Limits.MaxCostUsd), Writes == AdminAssistantWrites.On,
-        Handbook != AdminAssistantHandbook.Off);
+        Handbook == AdminAssistantHandbook.On);
 }
 
 /// <summary>V30 for the admin assistant's limits: at least one call and one second, and each value at most its hard cap (§18.5).</summary>

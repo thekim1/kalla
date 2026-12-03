@@ -28,6 +28,7 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync(query);
         try
         {
+            await SetHandbookAsync(on: true);
             var day = StockholmTime.DayOf(host.Clock.GetUtcNow());
             var before = await DayAsync(day);
             foreach (var role in RagRoles.All)
@@ -75,6 +76,9 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync("publish " + Code());
         try
         {
+            // The handbook with live content, but the switch left out: off by default, so no search box.
+            (await viewer.GetFromJsonAsync<JsonElement>("/api/handbook", Ct)).GetProperty("search").GetBoolean().ShouldBeFalse();
+            await SetHandbookAsync(on: true);
             (await viewer.GetFromJsonAsync<JsonElement>("/api/handbook", Ct)).GetProperty("search").GetBoolean().ShouldBeTrue();
             await SetHandbookAsync(on: false);
             (await viewer.GetFromJsonAsync<JsonElement>("/api/handbook", Ct)).GetProperty("search").GetBoolean().ShouldBeFalse();
@@ -84,7 +88,6 @@ public sealed partial class AdminAssistantTests
         }
         finally
         {
-            await SetHandbookAsync(on: true);
             await RemoveHandbookAsync(seed);
         }
     }

@@ -347,22 +347,24 @@ public sealed class HandbookTests(AdminDatabaseFixture database, HandbookTests.H
     }
 
     [Fact]
-    public async Task The_handbook_setting_is_on_by_default_and_saved_off()
+    public async Task The_handbook_setting_is_off_by_default_and_saved_on()
     {
         using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.PlatformAdmin);
         var current = await admin.GetFromJsonAsync<JsonElement>("/api/settings/admin-assistant", Ct);
         var version = current.GetProperty("version").GetString();
         var limits = current.GetProperty("limits");
         using var saved = await admin.PutAsJsonAsync("/api/settings/admin-assistant",
-            new { model = "", ceiling = "", limits, writes = "off", handbook = "off", version }, Ct);
+            new { model = "", ceiling = "", limits, writes = "off", handbook = "on", version }, Ct);
         saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));
-        (await Json(saved)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.Off);
+        (await Json(saved)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.On);
         var back = await admin.GetFromJsonAsync<JsonElement>("/api/settings/admin-assistant", Ct);
         using var restored = await admin.PutAsJsonAsync("/api/settings/admin-assistant",
             new { model = "", ceiling = "", limits, writes = "off", version = back.GetProperty("version").GetString() }, Ct);
-        (await Json(restored)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.On);
-        AdminAssistantConfig.Parse(null).Handbook.ShouldBeTrue();
-        AdminAssistantConfig.Parse("""{"handbook":"off"}""").Handbook.ShouldBeFalse();
+        (await Json(restored)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.Off);
+        AdminAssistantConfig.Parse(null).Handbook.ShouldBeFalse();
+        AdminAssistantConfig.Parse("""{"model":"m","ceiling":"Eu"}""").Handbook.ShouldBeFalse();
+        AdminAssistantConfig.Parse("""{"handbook":"yes"}""").Handbook.ShouldBeFalse();
+        AdminAssistantConfig.Parse("""{"handbook":"on"}""").Handbook.ShouldBeTrue();
     }
 
     private static async Task<JsonElement> Json(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
