@@ -346,10 +346,20 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
             UpdatedAt = DateTimeOffset.UtcNow,
         };
         // The loop needs the model's price (tools design §6.5: an unknown price goes straight to the final step).
-        var model = "fors/agent-" + code.ToLowerInvariant();
-        db.AddRange(department, collection, assistant, pipeline, source,
-            new GatewayModel { Name = model, Residencies = ["OnPrem", "Eu"], InputPerMillionUsd = 0.10m, OutputPerMillionUsd = 0.10m, SupportsTools = true });
+        const string model = "fors/chat-eu"; // one the FakeGateway serves; its mirror row gets a price for this test and is put back after
+        db.AddRange(department, collection, assistant, pipeline, source);
+        var row = await db.GatewayModels.SingleOrDefaultAsync(m => m.Name == model, Ct);
+        (decimal?, decimal?, bool)? before = row is null ? null : (row.InputPerMillionUsd, row.OutputPerMillionUsd, row.SupportsTools);
+        if (row is null)
+        {
+            row = new GatewayModel { Name = model, Residencies = ["Eu"] };
+            db.GatewayModels.Add(row);
+        }
+
+        (row.InputPerMillionUsd, row.OutputPerMillionUsd, row.SupportsTools) = (0.10m, 0.10m, true);
         await db.SaveChangesAsync(Ct);
+        try
+        {
         var word = "ag" + code.ToLowerInvariant() + "altan";
         await writer.AddDocumentAsync(new FixtureDocumentSpec
         {
@@ -379,7 +389,21 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
         (call.GetProperty("tool").GetString(), call.GetProperty("state").GetString(), call.GetProperty("arguments").GetString())
             .ShouldBe((Kalla.Domain.Tools.BuiltInToolNames.CurrentDate, "ok", "{}"));
         call.GetProperty("resultExcerpt").GetString()!.ShouldContain("Europe/Stockholm");
-        result.GetProperty("answer").GetProperty("delivered").GetString().ShouldBe(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(1));
+        result.GetProperty("answer").GetProperty("delivered").GetString()!.ShouldEndWith(fakegateway::Kalla.FakeGateway.FakeChatScripts.ScriptedAnswer(1)); // after the caveat when the search was degraded
         _chatCalls.Select(c => c.Header("x-fors-step")).Where(s => s is not null && s.StartsWith("agent-", StringComparison.Ordinal)).ShouldBe(["agent-1", "agent-2"]);
+        }
+        finally
+        {
+            if (before is { } was)
+            {
+                (row.InputPerMillionUsd, row.OutputPerMillionUsd, row.SupportsTools) = was;
+            }
+            else
+            {
+                db.GatewayModels.Remove(row);
+            }
+
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
     }
 }
