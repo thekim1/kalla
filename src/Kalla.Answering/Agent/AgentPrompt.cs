@@ -38,14 +38,17 @@ public static class AgentPrompt
     }
 
     /// <summary>
-    /// The system message (§6.2): the frame, the instructions, the language line, the contact routes and the static skills, in
-    /// that order; each part after the frame only when it has text.
+    /// The system message (§6.2): the frame, the instructions, the language line, the contact routes and the skills, in that
+    /// order; each part after the frame only when it has text. Static inclusion appends every body as
+    /// <c>&lt;skill_content&gt;</c>; progressive inclusion (§3.9) the <c>&lt;available_skills&gt;</c> catalogue, with the
+    /// frame's line that tells the model to load a matching skill.
     /// </summary>
     public static string System(string assistantName, string? systemPrompt, string language, bool forceSwedish, string contactRoutes,
-        IReadOnlyList<IncludedSkill> skills)
+        IReadOnlyList<IncludedSkill> skills, SkillInclusion inclusion = SkillInclusion.Static)
     {
         ArgumentNullException.ThrowIfNull(skills);
-        var text = Frame(assistantName, progressive: false, forceSwedish) +
+        var progressive = inclusion == SkillInclusion.Progressive && skills.Count > 0;
+        var text = Frame(assistantName, progressive, forceSwedish) +
                    (string.IsNullOrWhiteSpace(systemPrompt) ? "" : "\n\n" + systemPrompt.Trim()) +
                    "\n\nAnvändarens språk: " + (language == LanguageGuess.English && !forceSwedish ? "engelska." : "svenska.");
         if (!string.IsNullOrWhiteSpace(contactRoutes))
@@ -55,7 +58,7 @@ public static class AgentPrompt
 
         if (skills.Count > 0)
         {
-            text += "\n\n" + AssistantSkills.Blocks(skills);
+            text += "\n\n" + (progressive ? AssistantSkills.Catalogue(skills) : AssistantSkills.Blocks(skills));
         }
 
         return text;

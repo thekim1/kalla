@@ -115,7 +115,17 @@ public sealed record SkillEntry(Guid Id, string Slug, string Classification, Gui
 /// its body (the <c>SKILL.md</c> text after the frontmatter, tools design §3.1), which the RAG path and a static agent include
 /// as <c>&lt;skill_content&gt;</c> (§3.9).
 /// </summary>
-public sealed record SkillVersionEntry(Guid Id, Guid SkillId, IReadOnlyList<Guid> ToolIds, bool HasFiles = false, string? Label = null, string Instructions = "");
+public sealed record SkillVersionEntry(Guid Id, Guid SkillId, IReadOnlyList<Guid> ToolIds, bool HasFiles = false, string? Label = null, string Instructions = "")
+{
+    /// <summary>The version's <c>description</c>, the progressive catalogue's line (tools design §3.8, §6.2).</summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>The version's files by path, in path order (<c>SkillVersionFiles</c>; the contents are read on demand, §3.3).</summary>
+    public IReadOnlyList<SkillFileEntry> Files { get; init; } = [];
+}
+
+/// <summary>A skill version's file in the snapshot (tools design §3.3): its path and the SHA-256 of its content (hex), the cache key.</summary>
+public sealed record SkillFileEntry(string Path, string Sha256);
 
 /// <summary>A link of an assistant's published version to a skill (<c>AssistantVersions.Skills</c>, tools design §5.1 layer 3).</summary>
 public sealed record AssistantSkillLink(Guid SkillId, IReadOnlyList<Guid> ExcludedToolIds)

@@ -73,6 +73,34 @@ The metric `rag.agent.builtin` is a counter. Agent calls of the built-in tools b
 
 The metric `rag.agent.cost_unknown` is a counter. Agent steps costed at the hard cap because the model's price is unknown.
 
+## rag.agent.cost_usd
+
+The metric `rag.agent.cost_usd` is a histogram, in US dollars. Estimated model cost per agent run.
+
+## rag.agent.duration
+
+The metric `rag.agent.duration` is a histogram, in milliseconds. Agent run time from receipt to the end of its last step.
+
+## rag.agent.holdback_discarded
+
+The metric `rag.agent.holdback_discarded` is a counter. Steps whose held text was never shown because a tool call followed.
+
+## rag.agent.repeat_calls
+
+The metric `rag.agent.repeat_calls` is a counter. Identical tool calls answered without running.
+
+## rag.agent.runs
+
+The metric `rag.agent.runs` is a counter. Agent runs by outcome, level and client kind.
+
+## rag.agent.steps
+
+The metric `rag.agent.steps` is a histogram. Model calls per agent run.
+
+## rag.agent.tool_calls
+
+The metric `rag.agent.tool_calls` is a histogram. Tool calls per agent run (built-ins included).
+
 ## rag.chat.condense
 
 The metric `rag.chat.condense` is a counter. Condense calls and skips by kind and outcome.
@@ -224,6 +252,10 @@ The metric `rag.retrieval.rerank_unavailable` is a counter. Searches that asked 
 ## rag.retrieval.search_unavailable
 
 The metric `rag.retrieval.search_unavailable` is a counter. Searches refused for want of a slot or a statement that timed out, by reason.
+
+## rag.skills.mode
+
+The metric `rag.skills.mode` is a counter. Runs with skills by inclusion mode.
 
 ## rag.tools.audit.dropped
 
