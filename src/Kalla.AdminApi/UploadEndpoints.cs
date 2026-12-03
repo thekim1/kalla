@@ -128,7 +128,7 @@ public static class UploadEndpoints
                 // A live e-mail's attachments under its row (connectors design §10); a deleted file's went with it.
                 var attachments = deleted == true
                     ? []
-                    : await DocumentAttachments.OfAsync(admin, [.. page.Select(f => f.Upload.DocumentId).OfType<Guid>()], ct);
+                    : await DocumentAttachments.OfAsync(admin, id, [.. page.Select(f => f.Upload.DocumentId).OfType<Guid>()], ct);
                 return new KeysetPage<UploadFileDto, string?>(
                     [.. page.Select(f => UploadFileDto.Of(f.Upload, f.Upload.DocumentId is { } d ? attachments.GetValueOrDefault(d) : null))], next);
             })

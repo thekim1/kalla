@@ -74,7 +74,7 @@ public static class DocumentEndpoints
                         d.PiiClearedAt != null,
                         admin.Db.ChunkSets.Any(cs => cs.DocumentId == d.Id && cs.PiiFlagged && cs.State == ChunkSetStates.Held),
                         d.HeldAt != null, d.LiveChunkSetId != null, d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
-                        d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault()))
+                        d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId && p.SourceId == d.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault()))
                     .ToListAsync(ct);
                 return KeysetPage.From(rows, take, d => d.Id);
             })
@@ -92,9 +92,9 @@ public static class DocumentEndpoints
                     .ToListAsync(ct);
                 var live = sets.FirstOrDefault(cs => cs.Id == document.LiveChunkSetId);
                 var parentTitle = document.ParentDocumentId is { } parent
-                    ? await admin.Db.Documents.AsNoTracking().Where(p => p.Id == parent).Select(p => p.Title ?? p.DisplayName).FirstOrDefaultAsync(ct)
+                    ? await admin.Db.Documents.AsNoTracking().Where(p => p.Id == parent && p.SourceId == document.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefaultAsync(ct)
                     : null;
-                var attachments = (await DocumentAttachments.OfAsync(admin, [document.Id], ct)).GetValueOrDefault(document.Id) ?? [];
+                var attachments = (await DocumentAttachments.OfAsync(admin, document.SourceId, [document.Id], ct)).GetValueOrDefault(document.Id) ?? [];
                 return new DocumentDetail(
                     document.Id, document.SourceId, document.Classification, document.IdentityKind, document.CanonicalIdentity, document.Title,
                     document.Url, document.DisplayName, document.MediaType, document.Language, document.PageCount, document.ParseStrategy,
@@ -290,8 +290,13 @@ public sealed record DocumentAttachment(Guid Id, short Ordinal, string? DisplayN
 /// </summary>
 public static class DocumentAttachments
 {
-    /// <summary>The attachments of each of <paramref name="parentIds"/> that has any, in their order.</summary>
-    public static async Task<Dictionary<Guid, List<DocumentAttachment>>> OfAsync(AdminContext admin, IReadOnlyCollection<Guid> parentIds, CancellationToken ct)
+    /// <summary>
+    /// The attachments of each of <paramref name="parentIds"/> that has any, in their order; only those of
+    /// <paramref name="sourceId"/> (a child shares its e-mail's source; kept here too, so a broken link never shows another
+    /// source's file).
+    /// </summary>
+    public static async Task<Dictionary<Guid, List<DocumentAttachment>>> OfAsync(AdminContext admin, Guid sourceId, IReadOnlyCollection<Guid> parentIds,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(admin);
         if (parentIds.Count == 0)
@@ -301,7 +306,7 @@ public static class DocumentAttachments
 
         var ids = parentIds.ToArray();
         var rows = await admin.Db.Documents.AsNoTracking()
-            .Where(c => c.ParentDocumentId != null && ids.Contains(c.ParentDocumentId.Value) && c.DeletedAt == null)
+            .Where(c => c.SourceId == sourceId && c.ParentDocumentId != null && ids.Contains(c.ParentDocumentId.Value) && c.DeletedAt == null)
             .OrderBy(c => c.AttachmentOrdinal)
             .Select(c => new
             {
