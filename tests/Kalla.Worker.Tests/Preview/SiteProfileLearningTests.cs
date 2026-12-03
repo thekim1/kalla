@@ -1,0 +1,254 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Kalla.Domain.Entities;
+using SiteProfile = Kalla.Pipelines.SiteProfiles.SiteProfile;
+using Kalla.Domain.Ports;
+using Kalla.Pipelines.Jobs;
+using Kalla.Pipelines.Json;
+using Kalla.Pipelines.SiteProfiles;
+using Kalla.TestKit;
+using Kalla.Worker.Commands;
+using Kalla.Worker.Processing.Html;
+using Kalla.Worker.Tests.Connectors;
+using Kalla.Worker.Tests.Engine;
+using Kalla.Worker.Tests.Processing;
+
+namespace Kalla.Worker.Tests.Preview;
+
+/// <summary>
+/// A-45's done-when (connectors design §5.6 <i>Learning</i>; to-verify #137, fixture part): a <c>preview</c> <c>site-profile</c>
+/// over the saved umea.se pages, served by a local fixture host with a sitemap, learns and applies the Sitevision values
+/// (identity rule verified on the node-id URLs) as a <c>learned</c> version with its sample, the learning dates and an audit
+/// entry; its fetches are paced by the host budget (<c>CrawlHosts</c>); a host that has a profile is not learned again; the
+/// stage preview's before/after names the learned version; and a crawl's first sync on a host without a profile sets the
+/// learning off.
+/// </summary>
+[Collection(RagDatabaseGroup2.Name)]
+public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
+{
+    private const string StartPath = "/byggaboochmiljo.4.1c16b00a1742340e02ea2a.html";
+
+    [Fact]
+    public async Task The_umea_fixture_host_learns_the_sitevision_profile_and_applies_it_once()
+    {
+        var requests = new ConcurrentQueue<(string Path, long At)>();
+        await using var site = await UmeaSiteAsync(requests);
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            var result = await ResultAsync<SiteProfileLearnResult>(await LearnAsync(seed, site.Url(StartPath)));
+
+            result.Outcome.ShouldBe(SiteProfileLearnOutcome.Applied);
+            result.Host.ShouldBe("site.test");
+            result.Version.ShouldBe(1);
+            result.Sampled.ShouldBe(17, "the 17 HTML pages of the sitemap; the PDF is not HTML");
+            result.FellToBody.ShouldBe(0);
+
+            var row = await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT v."Origin" || '|' || v."State" || '|' || v."CreatedBy" || '|' || v."AppliedBy" || '|' || coalesce(p."PresetId", '-') || '|'
+                       || (p."AppliedVersionId" = v."Id")::text || '|' || (p."NextLearnAfter" - p."LastLearnedAt")::text || '|' || (v."LearnedFromRunId" IS NULL)::text
+                FROM content."SiteProfiles" p JOIN content."SiteProfileVersions" v ON v."SiteProfileId" = p."Id" WHERE p."Id" = $1
+                """, result.SiteProfileId);
+            row.ShouldBe("learned|applied|system:worker|system:worker|sitevision|true|7 days|true");
+
+            var profile = ContractJson.Deserialize<SiteProfile>(JsonDocument.Parse(await Sql.ScalarAsync<string>(database.Connection(null),
+                """SELECT "Profile"::text FROM content."SiteProfileVersions" WHERE "Id" = $1""", result.VersionId!.Value)).RootElement);
+            // to-verify #137: the hand-checked umea.se profile, but for the robots.txt parameters set by hand there.
+            ContractJson.Serialize(profile).ShouldBe(ContractJson.Serialize(UmeaCorpusTests.UmeaProfile with { IgnoreQueryParams = [] }));
+            profile.IdentityRule!.Verified.ShouldBeTrue("the node-id URLs extract to the full pages' output hash");
+
+            var sample = ContractJson.Deserialize<SiteProfileSample>(JsonDocument.Parse(await Sql.ScalarAsync<string>(database.Connection(null),
+                """SELECT "Sample"::text FROM content."SiteProfileVersions" WHERE "Id" = $1""", result.VersionId!.Value)).RootElement);
+            sample.Count.ShouldBe(17);
+            sample.Listed.ShouldBe(18);
+            sample.Cms.ShouldBe("sitevision");
+            sample.Identity.ShouldNotBeNull();
+            sample.Identity.Answered.ShouldBeGreaterThanOrEqualTo(2);
+            sample.Identity.Matched.ShouldBe(sample.Identity.Answered);
+            sample.Pages.ShouldAllBe(p => p.Root == SampleRoots.Profile);
+
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT "Actor" || '|' || "Action" || '|' || "EntityType" || '|' || "Classification" || '|' || ("Details" -> 'after' ->> 'origin')
+                FROM audit."AuditLog" WHERE "EntityId" = $1
+                """, result.SiteProfileId.ToString("D"))).ShouldBe($"system:worker|{LearnedSiteProfiles.AuditAction}|siteprofile|{seed.Classification}|learned");
+
+            // Each sampled fetch took its slot in the host's budget (CrawlHosts, a municipal host: 10 req/s).
+            (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlHosts" WHERE "Host" = $1""", site.Url("/").Authority))
+                .ShouldBe(1);
+            var pages = requests.Where(r => r.Path.EndsWith(".html", StringComparison.Ordinal)).Select(r => r.At).Order().ToList();
+            pages.Count.ShouldBeGreaterThanOrEqualTo(17);
+            // The slot spaces sends 100 ms apart. Arrivals jitter on a loaded runner (one late arrival left a 23 ms gap to the
+            // next), so the check is the whole span: paced, n pages take about (n - 1) x 100 ms; unpaced, a few ms in all.
+            Stopwatch.GetElapsedTime(pages[0], pages[^1]).ShouldBeGreaterThan(TimeSpan.FromMilliseconds(80 * (pages.Count - 1)));
+
+            // A host that has a profile is not learned again by this path.
+            var fetched = requests.Count;
+            var again = await ResultAsync<SiteProfileLearnResult>(await LearnAsync(seed, site.Url(StartPath)));
+            again.Outcome.ShouldBe(SiteProfileLearnOutcome.Exists);
+            again.VersionId.ShouldBe(result.VersionId);
+            requests.Count.ShouldBe(fetched, "nothing is fetched for a host with a profile");
+            (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1""",
+                result.SiteProfileId)).ShouldBe(1);
+
+            // The stage preview's before/after uses the learned version.
+            var preview = await ResultAsync<StagePreviewResult>(await EnqueueAsync(seed, new StagePreviewPayload
+            {
+                PipelineVersionId = seed.VersionId,
+                CollectionId = seed.CollectionId,
+                SourceId = seed.SourceId,
+                Urls = [site.Url("/byggaboochmiljo/avfallochatervinning/hamtning.4.27a2de8b172da059ace15f4.html").AbsoluteUri],
+                UntilStage = "parse",
+            }));
+            var before = preview.Documents.ShouldHaveSingleItem().SiteProfile.ShouldNotBeNull();
+            before.Origin.ShouldBe(SiteProfileOrigin.Learned);
+            before.SiteProfileVersionId.ShouldBe(result.VersionId);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+            // The collection's other tests expect site.test without a profile.
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        }
+    }
+
+    [Fact]
+    public async Task A_crawls_first_sync_on_a_host_without_a_profile_sets_learning_off()
+    {
+        await using var site = await UmeaSiteAsync(new ConcurrentQueue<(string, long)>());
+        var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri }, maxPages = 3, maxDepth = 0, crawlWindow = "00:00-00:00" });
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
+            settings: new Dictionary<string, string?> { ["Crawl:LearnSiteProfiles"] = "true" });
+        try
+        {
+            var runId = await EngineKit.SyncNowAsync(database, seed);
+            await EngineKit.WaitForRunAsync(database, runId, TimeSpan.FromSeconds(120));
+
+            var learning = await Sql.ScalarAsync<Guid>(database.Connection(null), """
+                SELECT "Id" FROM content."Jobs" WHERE "Class" = 'preview' AND "DedupKey" = $1
+                """, JobDedupKeys.SiteProfileLearn(seed.Classification, "site.test"));
+            (await ResultAsync<SiteProfileLearnResult>(learning)).Outcome.ShouldBe(SiteProfileLearnOutcome.Applied);
+            (await Sql.ScalarAsync<Guid>(database.Connection(null), """
+                SELECT v."LearnedFromRunId" FROM content."SiteProfiles" p JOIN content."SiteProfileVersions" v ON v."Id" = p."AppliedVersionId"
+                WHERE p."Host" = 'site.test' AND p."Classification" = $1
+                """, seed.Classification)).ShouldBe(runId);
+
+            // The learning's follow-up re-processes the pages the first run stored before the profile was applied.
+            await WaitForNoSyncAsync(seed);
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."Runs" WHERE "SourceId" = $1 AND "Trigger" = 'site-profile'
+                """, seed.SourceId)).ShouldBe(1);
+
+            // The next sync finds the profile and enqueues no learning.
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "Class" = 'preview'""");
+            await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed), TimeSpan.FromSeconds(120));
+            (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."Jobs" WHERE "Class" = 'preview'""")).ShouldBe(0);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+            // The collection's other tests expect site.test without a profile.
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
+        }
+    }
+
+    /// <summary>
+    /// The saved umea.se pages under their own paths, a sitemap with their <c>lastmod</c> (HTML and the PDF), and the node-id
+    /// paths: the three saved node-id pages, every other page's id-only path serving the page itself.
+    /// </summary>
+    private static async Task<TestSite> UmeaSiteAsync(ConcurrentQueue<(string Path, long At)> requests)
+    {
+        TestSite? self = null;
+        var byPath = UmeaCorpusTests.Manifest.ToDictionary(p => new Uri(p.Url).AbsolutePath, StringComparer.Ordinal);
+        var site = await TestSite.StartAsync(app =>
+        {
+            app.Use(async (context, next) =>
+            {
+                requests.Enqueue((context.Request.Path.Value ?? "", Stopwatch.GetTimestamp()));
+                await next(context);
+            });
+            app.MapGet("/robots.txt", () => Results.Text($"User-agent: *\nAllow: /\nSitemap: {self!.Url("/sitemap.xml")}\n"));
+            app.MapGet("/sitemap.xml", () => Results.Text(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+                + string.Concat(UmeaCorpusTests.Manifest.Where(p => p.SitemapLastmod is not null)
+                    .Select(p => $"<url><loc>{self!.Url(new Uri(p.Url).PathAndQuery)}</loc><lastmod>{p.SitemapLastmod:yyyy-MM-ddTHH:mm:sszzz}</lastmod></url>\n"))
+                + "</urlset>\n", "application/xml"));
+            app.MapFallback("{**path}", (HttpContext context) =>
+            {
+                var path = context.Request.Path.Value ?? "/";
+                if (!byPath.TryGetValue(path, out var page))
+                {
+                    var full = UmeaCorpusTests.Manifest.FirstOrDefault(p => p.MediaType == "text/html"
+                        && SiteProfileLearner.IdOnlyPath(SitevisionPreset.Profile.IdentityRule!, new Uri(p.Url).AbsolutePath) == path);
+                    if (full is null)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    page = full;
+                }
+
+                return Results.File(File.ReadAllBytes(Path.Combine(UmeaCorpusTests.Pages, page.File)),
+                    page.MediaType == "text/html" ? "text/html; charset=utf-8" : page.MediaType);
+            });
+        });
+        self = site;
+        return site;
+    }
+
+    private async Task WaitForNoSyncAsync(SourceSeed seed)
+    {
+        var waited = Stopwatch.StartNew();
+        while (await Sql.ScalarAsync<long>(database.Connection(null), """
+                   SELECT (SELECT count(*) FROM content."Jobs" WHERE "Class" = 'sync' AND "State" IN ('queued', 'running') AND "Payload" ->> 'sourceId' = $1)
+                        + (SELECT count(*) FROM content."Runs" WHERE "SourceId" = $2 AND "State" = 'running')
+                   """, seed.SourceId.ToString(), seed.SourceId) > 0)
+        {
+            if (waited.Elapsed > TimeSpan.FromSeconds(120))
+            {
+                var state = await Sql.ScalarAsync<string>(database.Connection(null), """
+                    SELECT coalesce(string_agg("Kind" || ':' || "Trigger" || ':' || "State" || ':' || coalesce("Phase", '-'), ', '), '-')
+                           || ' / ' || coalesce((SELECT string_agg(j."Class" || ':' || j."State" || ':' || coalesce(j."LastError", '-'), ', ') FROM content."Jobs" j
+                                                 WHERE j."State" IN ('queued', 'running')), '-')
+                    FROM content."Runs" WHERE "SourceId" = $1
+                    """, seed.SourceId);
+                throw new TimeoutException("the source's syncs are still running: " + state);
+            }
+
+            await Task.Delay(200, Ct);
+        }
+    }
+
+    private Task<Guid> LearnAsync(SourceSeed seed, Uri url) => EnqueueAsync(seed, new SiteProfileLearnPayload { Url = url.AbsoluteUri, SourceId = seed.SourceId });
+
+    private async Task<Guid> EnqueueAsync<T>(SourceSeed seed, T payload)
+    {
+        var job = new JobRequest(JobClasses.Preview, seed.DepartmentId, seed.Classification, ContractJson.Serialize(payload));
+        (await database.Queue(RagDatabase.Admin).EnqueueAsync([job], null, Ct)).ShouldContain(job.Id);
+        return job.Id;
+    }
+
+    private async Task<T> ResultAsync<T>(Guid jobId)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            var row = await Sql.JobAsync(database.Connection(null), jobId);
+            if (row.State is JobStates.Succeeded or JobStates.Failed or JobStates.Dead)
+            {
+                (row.State, row.LastError).ShouldBe((JobStates.Succeeded, (string?)null),
+                    string.Join("\n", EngineKit.Logs.GetSnapshot().Where(e => e.Message.Contains("Site-profile", StringComparison.Ordinal)).TakeLast(8).Select(e => e.Message)));
+                using var json = JsonDocument.Parse(row.Result!);
+                return ContractJson.Deserialize<T>(json.RootElement);
+            }
+
+            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(150), $"preview job {jobId} is still {row.State}");
+            await Task.Delay(100, Ct);
+        }
+    }
+}

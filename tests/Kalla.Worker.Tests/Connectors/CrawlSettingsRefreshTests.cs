@@ -97,7 +97,7 @@ public sealed class CrawlSettingsRefreshTests(RagDatabaseFixture database) : Dat
             services.AddSingleton<IDnsResolver>(_site.Resolver());
             services.Replace(ServiceDescriptor.Singleton(sp => new PlatformCrawlSettingsSource(sp.GetRequiredService<JobDatabase>(),
                 sp.GetRequiredService<IOptions<CrawlOptions>>(), _clock, sp.GetRequiredService<ILogger<PlatformCrawlSettingsSource>>())));
-        }, new Dictionary<string, string?> { ["Crawl:AllowedPrivateRanges"] = "127.0.0.1/32" }, _logs, engine: true);
+        }, new Dictionary<string, string?> { ["Crawl:AllowedPrivateRanges"] = "127.0.0.1/32", ["Crawl:LearnSiteProfiles"] = "false" }, _logs, engine: true);
         var guard = worker.Services.GetRequiredService<IEgressGuard>();
         await Commands.WaitUntilAsync(() => Task.FromResult(Allows(guard, new Uri($"http://{TestSite.Host}:{SentinelPort}/"))), TimeSpan.FromSeconds(60));
         return worker;

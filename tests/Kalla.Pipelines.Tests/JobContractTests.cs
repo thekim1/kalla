@@ -139,7 +139,7 @@ public sealed class JobContractTests
     [Fact]
     public void Kinds_names_and_enums_are_the_documented_strings()
     {
-        PreviewKinds.All.ShouldBe(["stage-preview", "preflight", "publish-plan"]);
+        PreviewKinds.All.ShouldBe(["stage-preview", "preflight", "publish-plan", "site-profile"]);
         EvalKinds.All.ShouldBe(["generate-set", "top-up-set", "publish-report", "nightly", "on-demand"]);
         CommandKinds.All.ShouldBe(
         [

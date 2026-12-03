@@ -370,7 +370,9 @@ internal sealed class PreviewSegment(
         return new PreviewSiteProfile
         {
             Host = host,
-            Origin = profile is null ? SiteProfileOrigin.Preset : SiteProfileOrigin.Manual,
+            Origin = profile is null ? SiteProfileOrigin.Preset
+                : await siteProfiles.OriginAsync(profile.Value.Id, cancellationToken) == Domain.Entities.SiteProfileOrigins.Learned ? SiteProfileOrigin.Learned
+                : SiteProfileOrigin.Manual,
             SiteProfileVersionId = profile?.Id,
             PresetId = preset,
             Before = before.Path,

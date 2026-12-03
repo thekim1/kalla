@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kalla.local/contracts/jobs/v1/preview.site-profile.payload.schema.json",
+  "title": "preview site-profile job payload",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "site-profile"
+    },
+    "url": {
+      "type": "string",
+      "description": "A page of the host (a crawl source's start URL): its origin's robots.txt Sitemap: lines, /sitemap.xml and /sitemap_index.xml are read, and it is sampled itself.",
+      "maxLength": 2048,
+      "pattern": "^https?://"
+    },
+    "sitemaps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^https?://"
+      },
+      "description": "Further sitemaps of the host (a crawl source's sitemaps setting).",
+      "maxItems": 20,
+      "default": []
+    },
+    "sourceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The crawl source whose first sync or preview set the learning off, if any."
+    },
+    "runId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "The run whose first sync set the learning off: SiteProfileVersions.LearnedFromRunId."
+    },
+    "minBuild": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The oldest worker build that may run the job; an older instance requeues it without an attempt (engine design §9.1).",
+      "maxLength": 100
+    },
+    "traceparent": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "traceparent of the job that enqueued this continuation; the job's span links to it (engine design §17).",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    }
+  },
+  "required": [
+    "kind",
+    "url"
+  ],
+  "description": "Payload of a preview job of kind site-profile (connectors design §5.6): learns the site profile of the URL's host at the job's level from 30-50 sitemap pages and applies it when the host has none. Dedup site-profile-learn:{level}:{host}."
+}
