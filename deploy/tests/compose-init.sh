@@ -126,7 +126,9 @@ echo "== the host firewall's subnets are compose.hardened.yaml's"
 init --domain example.se --gateway-url https://llm.example.se --backup-target local --hardened --profiles clamav,render,mcp --yes
 json | jq -r '.networks | to_entries[] | "\(.key) \(.value.ipam.config[0].subnet)"' | sort > "$work/subnets"
 bash "$d/host/docker-user-firewall.sh" --print-subnets | sort | diff -u "$work/subnets" - || fail "the subnets differ"
-ok "every network of the hardened stack has the firewall's subnet"
+# Without an env file the script still prints its subnets (#1308: env_value must not end it under set -e and pipefail).
+[ -n "$(bash "$d/host/docker-user-firewall.sh" --print-subnets --env-file "$work/no-such.env")" ] || fail "no subnets without an env file"
+ok "every network of the hardened stack has the firewall's subnet, also without an env file"
 echo "== --data-root"
 rm -f "$env"; root="$work/data"
 # A project of its own: the runners' daemon may hold kalla_kalla-* volumes of other tests, which --data-root refuses.

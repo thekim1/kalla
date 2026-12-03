@@ -84,8 +84,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# KEY's last value in deploy/.env, its quotes removed (init-deployment.sh writes KEY='value'); read, never sourced.
-env_value() { sed -n "s/^$1=//p" "$env_file" 2>/dev/null | tail -n 1 | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/'; }
+# KEY's last value in deploy/.env, its quotes removed (init-deployment.sh writes KEY='value'); read, never sourced. Empty when
+# the file is missing or unreadable (|| true: under pipefail and set -e a failing sed would end the script silently).
+env_value() { { sed -n "s/^$1=//p" "$env_file" 2>/dev/null || true; } | tail -n 1 | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/'; }
 # The mcp network's subnet follows compose.rag.yaml's KALLA_MCP_SUBNET (a --subnet mcp=... wins).
 mcp_subnet="$(env_value KALLA_MCP_SUBNET)"
 if [ -n "$mcp_subnet" ] && [[ " ${subnet_given:-} " != *" mcp "* ]]; then subnet[mcp]="$mcp_subnet"; fi
