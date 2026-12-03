@@ -125,7 +125,12 @@ public static class UploadEndpoints
                         ? new FileCursor(order, page[^1].SortName, null, page[^1].Upload.Id)
                         : new FileCursor(order, null, page[^1].Upload.UploadedAt, page[^1].Upload.Id))
                     : null;
-                return new KeysetPage<UploadFileDto, string?>([.. page.Select(f => UploadFileDto.Of(f.Upload))], next);
+                // A live e-mail's attachments under its row (connectors design §10); a deleted file's went with it.
+                var attachments = deleted == true
+                    ? []
+                    : await DocumentAttachments.OfAsync(admin, [.. page.Select(f => f.Upload.DocumentId).OfType<Guid>()], ct);
+                return new KeysetPage<UploadFileDto, string?>(
+                    [.. page.Select(f => UploadFileDto.Of(f.Upload, f.Upload.DocumentId is { } d ? attachments.GetValueOrDefault(d) : null))], next);
             })
             .RequireAuthorization(AdminPolicies.Read).WithTags("Uploads").WithName("ListSourceFiles")
             .WithSummary("A source's upload slots (keyset; q, state processing|indexed|failed, sort name|uploaded; deleted=true for deleted ones)");
@@ -182,6 +187,8 @@ public static class UploadEndpoints
 
                 var since = admin.Now - RestoreGrace;
                 var slots = await admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == source.Id && ids.Contains(u.Id)).ToListAsync(ct);
+                // An e-mail's attachment comes back with its e-mail (connectors design §10).
+                await DocumentAttachments.RefuseAsync(admin, source.Id, [.. ids.Except(slots.Select(s => s.Id))], ct);
                 foreach (var uploadId in ids)
                 {
                     var slot = slots.SingleOrDefault(s => s.Id == uploadId) ?? throw AdminFaults.Field("uploadIds", AdminErrorCodes.NotFound);
@@ -240,9 +247,19 @@ public static class UploadEndpoints
                 Guid? replaces = null;
                 if (http.Request.Headers[UploadIdHeader].ToString() is { Length: > 0 } slot)
                 {
-                    replaces = Guid.TryParse(slot, out var parsed) && await admin.Db.Uploads.AsNoTracking().AnyAsync(u => u.Id == parsed && u.SourceId == source.Id && u.DeletedAt == null, ct)
-                        ? parsed
-                        : throw AdminFaults.Field(UploadIdHeader, AdminErrorCodes.InvalidValue);
+                    if (!Guid.TryParse(slot, out var parsed))
+                    {
+                        throw AdminFaults.Field(UploadIdHeader, AdminErrorCodes.InvalidValue);
+                    }
+
+                    if (!await admin.Db.Uploads.AsNoTracking().AnyAsync(u => u.Id == parsed && u.SourceId == source.Id && u.DeletedAt == null, ct))
+                    {
+                        // An e-mail's attachment is replaced with its e-mail (connectors design §10).
+                        await DocumentAttachments.RefuseAsync(admin, source.Id, [parsed], ct);
+                        throw AdminFaults.Field(UploadIdHeader, AdminErrorCodes.InvalidValue);
+                    }
+
+                    replaces = parsed;
                 }
 
                 if (await blobs.ExistsAsync(FileKey(batchId, number), ct))
@@ -314,6 +331,8 @@ public static class UploadEndpoints
                     var live = await admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == source.Id && u.DeletedAt == null && deletes.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
                     if (live.Count != deletes.Count)
                     {
+                        // An e-mail's attachment is deleted with its e-mail (connectors design §10).
+                        await DocumentAttachments.RefuseAsync(admin, source.Id, [.. deletes.Except(live)], ct);
                         throw AdminFaults.Field("deletes", AdminErrorCodes.InvalidValue);
                     }
                 }
@@ -618,12 +637,14 @@ public sealed class FileRequestSizeLimit : IRequestSizeLimitMetadata
 /// <summary>
 /// An upload slot as the Files list shows it: its path, size, state with its reason, the document, who and when.
 /// <see cref="ScannedAt"/> is when its current bytes passed a malware scan; null for a slot that was not scanned (#535).
+/// <see cref="Attachments"/>: an e-mail's attachments (connectors design §10), child documents with no slot of their own,
+/// shown under its row; empty for any other file and in the deleted list.
 /// </summary>
 public sealed record UploadFileDto(Guid Id, string FileName, long Bytes, string State, string? Reason, Guid? DocumentId, string? UploadedBy, DateTimeOffset UploadedAt,
-    DateTimeOffset? ReplacedAt, DateTimeOffset? DeletedAt, DateTimeOffset? ScannedAt)
+    DateTimeOffset? ReplacedAt, DateTimeOffset? DeletedAt, DateTimeOffset? ScannedAt, IReadOnlyList<DocumentAttachment> Attachments)
 {
-    internal static UploadFileDto Of(Upload u) =>
-        new(u.Id, u.FileName, u.Bytes, u.State, u.Reason, u.DocumentId, u.UploadedBy, u.UploadedAt, u.ReplacedAt, u.DeletedAt, u.ScannedAt);
+    internal static UploadFileDto Of(Upload u, IReadOnlyList<DocumentAttachment>? attachments = null) =>
+        new(u.Id, u.FileName, u.Bytes, u.State, u.Reason, u.DocumentId, u.UploadedBy, u.UploadedAt, u.ReplacedAt, u.DeletedAt, u.ScannedAt, attachments ?? []);
 }
 
 /// <summary>The list's <c>state</c> filter (admin design §5.5.7): each value and the <see cref="UploadStates"/> it covers.</summary>

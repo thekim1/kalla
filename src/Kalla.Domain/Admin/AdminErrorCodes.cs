@@ -518,6 +518,13 @@ public static class AdminErrorCodes
     public static AdminErrorCode CollectionBuiltIn { get; } = new("collection_built_in", 409,
         "The handbook's knowledge base is built in and read-only. Each release brings its content.");
 
+    /// <summary>
+    /// A delete, replace or restore that names an e-mail's attachment (connectors design §10): a child document follows its
+    /// e-mail and has no upload slot of its own, so it is deleted, replaced or kept only with the e-mail.
+    /// </summary>
+    public static AdminErrorCode AttachmentFollowsParent { get; } = new("attachment_follows_parent", 409,
+        "{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail.");
+
     public static IReadOnlyList<AdminErrorCode> All { get; } =
         [InvalidValue, PlatformRule, NotFound, ConcurrentChange, AlreadyExists, InUse, ConfigBusy, SyncOff, SyncFailed, ModelResidency, ModelNotListed,
             GatewayUnavailable, GatewayKeyMissing, PolicyRule, NotInScope, NoEmbeddingProfile, CollectionInUse, CollectionLevelConflict, AssistantBelowCollection,
@@ -533,5 +540,5 @@ public static class AdminErrorCodes
             SkillBodiesTooLong, LethalTrifecta, ModelNoTools, PriceUnknown, VersionNotIncreasing, ServeBreaksAssistants, GateNotFinished, SkillVersionNotServable, SkillVersionServed,
             SkillSharedInUse, TooManyTools, ToolNotGranted, AdminAssistantOff, TurnInProgress, ConversationRequired, AdminAssistantWritesOff, ActionGone,
             CollectionBuiltIn, ToolServerRule, SameApprover, NotSystemOwner, WriteToolRefused, ToolNotApproved, ToolChangeBreaksAssistants,
-            ToolGrantInUse, ToolServerUnreachable, ToolDefinitionSuperseded, LimitAboveDefault, LimitAboveCap];
+            ToolGrantInUse, ToolServerUnreachable, ToolDefinitionSuperseded, LimitAboveDefault, LimitAboveCap, AttachmentFollowsParent];
 }

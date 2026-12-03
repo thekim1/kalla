@@ -126,11 +126,17 @@ function stopPolling(): void {
   pollTimer = null
 }
 
+/**
+ * Something shown is still on its way: a file the summary counts as processing, or an e-mail's attachment whose first fetch
+ * has no outcome yet (B-104: an e-mail is indexed before its attachments are).
+ */
+const processing = (): boolean => (summary.value?.processing ?? 0) > 0 || files.value.some((f) => f.attachments?.some((a) => a.outcome === null))
+
 /** The next refresh in 3 s; `force` after a change that starts processing, before the summary says so. */
 function schedule(force = false): void {
   stopPolling()
   if (!active || document.hidden) return
-  if (force || (summary.value?.processing ?? 0) > 0) pollTimer = setTimeout(() => void tick(), POLL_MS)
+  if (force || processing()) pollTimer = setTimeout(() => void tick(), POLL_MS)
 }
 
 async function tick(): Promise<void> {
@@ -141,7 +147,7 @@ async function tick(): Promise<void> {
 
 function visibilityChanged(): void {
   if (document.hidden) stopPolling()
-  else if ((summary.value?.processing ?? 0) > 0) void tick()
+  else if (processing()) void tick()
 }
 
 /** After an upload, a removal, a restore or a retry: the summary and rows now, then polling while anything processes. */
@@ -286,11 +292,13 @@ defineExpose({ upload })
     <p v-if="loaded && files.length === 0" class="text-fg-2" data-test="files-empty">{{ q || state ? FILES.noMatches : FILES.empty }}</p>
     <FileRows
       v-else v-model:selected="selected" :files="files" :grouped="sort === 'name'" :can-edit="canEdit" :show-deleted="showDeleted" :can-restore="canRestore"
-      @open="open" @replace="replace" @restore="restoring = $event" @delete="confirmRemove([$event.id])"
+      :collection-id="source.collectionId" @open="open" @replace="replace" @restore="restoring = $event" @delete="confirmRemove([$event.id])"
     />
     <UiButton v-if="next" class="mt-3" size="sm" data-test="files-more" @click="load('more')">{{ FILES.more }}</UiButton>
 
-    <FileDetails v-model:open="detailsOpen" :file="details" :can-edit="canEdit" :used-by="usedBy" @replace="replace" @delete="removeOne" />
+    <FileDetails
+      v-model:open="detailsOpen" :file="details" :can-edit="canEdit" :used-by="usedBy" :collection-id="source.collectionId" @replace="replace" @delete="removeOne"
+    />
     <ConfirmDialog
       :open="removing.length > 0" :title="FILES.deleteTitle(removing.length)" :consequence="FILES.deleteConsequence"
       :confirm-label="FILES.deleteSelected(removing.length)" danger :action="remove" @update:open="(o: boolean) => { if (!o) removing = [] }"

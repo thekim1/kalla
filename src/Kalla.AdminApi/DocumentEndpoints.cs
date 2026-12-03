@@ -73,7 +73,8 @@ public static class DocumentEndpoints
                             && (cs.State == ChunkSetStates.Held || (cs.State == ChunkSetStates.Live && cs.Id == d.LiveChunkSetId))),
                         d.PiiClearedAt != null,
                         admin.Db.ChunkSets.Any(cs => cs.DocumentId == d.Id && cs.PiiFlagged && cs.State == ChunkSetStates.Held),
-                        d.HeldAt != null, d.LiveChunkSetId != null, d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt))
+                        d.HeldAt != null, d.LiveChunkSetId != null, d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
+                        d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault()))
                     .ToListAsync(ct);
                 return KeysetPage.From(rows, take, d => d.Id);
             })
@@ -90,16 +91,20 @@ public static class DocumentEndpoints
                     .Select(i => new DocumentRunItem(i.RunId, i.Id, i.CreatedAt, i.Outcome, i.Reason, i.Strategy, i.DurationMs))
                     .ToListAsync(ct);
                 var live = sets.FirstOrDefault(cs => cs.Id == document.LiveChunkSetId);
+                var parentTitle = document.ParentDocumentId is { } parent
+                    ? await admin.Db.Documents.AsNoTracking().Where(p => p.Id == parent).Select(p => p.Title ?? p.DisplayName).FirstOrDefaultAsync(ct)
+                    : null;
+                var attachments = (await DocumentAttachments.OfAsync(admin, [document.Id], ct)).GetValueOrDefault(document.Id) ?? [];
                 return new DocumentDetail(
                     document.Id, document.SourceId, document.Classification, document.IdentityKind, document.CanonicalIdentity, document.Title,
                     document.Url, document.DisplayName, document.MediaType, document.Language, document.PageCount, document.ParseStrategy,
                     document.ParseOutcome, document.PipelineVersionId, document.SiteProfileVersionId, document.LiveChunkSetId,
                     live is null ? null : PiiState.Of(live), document.PiiClearedAt, document.PiiClearedBy, document.HeldAt, document.HeldBy,
                     document.SourceModifiedAt, document.FetchedAt, document.FirstSeenAt, document.LastSeenAt,
-                    [.. sets.Select(ChunkSetDto.Of)], items);
+                    [.. sets.Select(ChunkSetDto.Of)], items, document.ParentDocumentId, parentTitle, document.AttachmentOrdinal, document.Depth, attachments);
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetDocument")
-            .WithSummary("A document: its chunk sets (pipeline and site-profile version), PII state and run items of 90 days");
+            .WithSummary("A document: its chunk sets (pipeline and site-profile version), PII state, run items of 90 days, its e-mail and its attachments");
 
         documents.MapGet("/{id:guid}/chunks", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
@@ -160,7 +165,8 @@ public static class DocumentEndpoints
             {
                 _ = await SourceEndpoints.Readable(admin).AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 var take = Keyset.Take(limit);
-                var query = admin.Db.Documents.AsNoTracking().Where(d => d.SourceId == id && d.DeletedAt == null && d.HeldAt != null);
+                // A child is never held on its own (connectors design §10: it follows its e-mail), so the list names e-mails, not their attachments.
+                var query = admin.Db.Documents.AsNoTracking().Where(d => d.SourceId == id && d.DeletedAt == null && d.HeldAt != null && d.ParentDocumentId == null);
                 if (after is { } last)
                 {
                     query = query.Where(d => d.Id.CompareTo(last) > 0);
@@ -225,11 +231,13 @@ public static class PiiFilters
 
 /// <summary>
 /// A document in a list. <see cref="PiiHeld"/>: a flagged chunk set is held for personal data now, also after an earlier
-/// clearance (a later version flagged again, processing §9.5), so it can be cleared again.
+/// clearance (a later version flagged again, processing §9.5), so it can be cleared again. An e-mail's attachment (connectors
+/// design §10) names its e-mail: <see cref="ParentDocumentId"/> and <see cref="ParentTitle"/> (the e-mail's subject, else its
+/// file name), which the list shows as "Attachment of <i>subject</i>".
 /// </summary>
 public sealed record DocumentSummary(
     Guid Id, Guid SourceId, string? Title, string? Url, string? DisplayName, string? MediaType, string? ParseOutcome, bool PiiFlagged, bool PiiCleared, bool PiiHeld,
-    bool Held, bool Live, DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset LastSeenAt);
+    bool Held, bool Live, DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset LastSeenAt, Guid? ParentDocumentId, string? ParentTitle);
 
 /// <summary>A chunk set's PII state: flagged, counts per type, fired rules and the fired types (numbers and type names only, never values).</summary>
 public sealed record PiiState(bool Flagged, DateTimeOffset? FlaggedAt, IReadOnlyDictionary<string, int> Counts, int RulesFired, IReadOnlyList<string> TypesFired)
@@ -256,12 +264,83 @@ public sealed record ChunkSetDto(
 
 public sealed record DocumentRunItem(Guid RunId, long ItemId, DateTimeOffset At, string Outcome, string? Reason, string? Strategy, int? DurationMs);
 
+/// <summary>
+/// A document's page. For an e-mail's attachment (connectors design §10) also its e-mail (<see cref="ParentDocumentId"/>,
+/// <see cref="ParentTitle"/>), its place in it and its depth; for an e-mail its <see cref="Attachments"/>, in their order.
+/// </summary>
 public sealed record DocumentDetail(
     Guid Id, Guid SourceId, string Classification, string IdentityKind, string CanonicalIdentity, string? Title, string? Url, string? DisplayName,
     string? MediaType, string? Language, int? PageCount, string? ParseStrategy, string? ParseOutcome, Guid? PipelineVersionId, Guid? SiteProfileVersionId,
     Guid? LiveChunkSetId, PiiState? LivePii, DateTimeOffset? PiiClearedAt, string? PiiClearedBy, DateTimeOffset? HeldAt, string? HeldBy,
     DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt,
-    IReadOnlyList<ChunkSetDto> ChunkSets, IReadOnlyList<DocumentRunItem> RunItems);
+    IReadOnlyList<ChunkSetDto> ChunkSets, IReadOnlyList<DocumentRunItem> RunItems, Guid? ParentDocumentId, string? ParentTitle, short? AttachmentOrdinal,
+    short Depth, IReadOnlyList<DocumentAttachment> Attachments);
+
+/// <summary>
+/// An e-mail's attachment as its e-mail's page and the Files list show it (connectors design §10): the child document, its
+/// name, whether it is searchable, and its outcome: the outcome and reason of its newest run item (null while its first
+/// fetch is queued). A child's outcome is on its run item and its document, never on the e-mail's upload slot.
+/// </summary>
+public sealed record DocumentAttachment(Guid Id, short Ordinal, string? DisplayName, string? MediaType, bool Live, string? Outcome, string? Reason, DateTimeOffset? OutcomeAt);
+
+/// <summary>
+/// The attachments of e-mails (connectors design §10, admin design §4.5): the child documents that are not deleted, by their
+/// place in the e-mail, each with the outcome of its newest run item. Also the refusal of a delete, replace or restore that
+/// names a child: it has no upload slot and follows its e-mail (<c>attachment_follows_parent</c>).
+/// </summary>
+public static class DocumentAttachments
+{
+    /// <summary>The attachments of each of <paramref name="parentIds"/> that has any, in their order.</summary>
+    public static async Task<Dictionary<Guid, List<DocumentAttachment>>> OfAsync(AdminContext admin, IReadOnlyCollection<Guid> parentIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        if (parentIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = parentIds.ToArray();
+        var rows = await admin.Db.Documents.AsNoTracking()
+            .Where(c => c.ParentDocumentId != null && ids.Contains(c.ParentDocumentId.Value) && c.DeletedAt == null)
+            .OrderBy(c => c.AttachmentOrdinal)
+            .Select(c => new
+            {
+                Parent = c.ParentDocumentId!.Value,
+                c.Id,
+                Ordinal = c.AttachmentOrdinal ?? 0,
+                c.DisplayName,
+                c.MediaType,
+                Live = c.LiveChunkSetId != null,
+                Last = admin.Db.RunItems.Where(i => i.DocumentId == c.Id).OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id)
+                    .Select(i => new { i.Outcome, i.Reason, i.CreatedAt }).FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+        return rows.GroupBy(r => r.Parent).ToDictionary(g => g.Key, g => g.Select(r =>
+            new DocumentAttachment(r.Id, r.Ordinal, r.DisplayName, r.MediaType, r.Live, r.Last?.Outcome, r.Last?.Reason, r.Last?.CreatedAt)).ToList());
+    }
+
+    /// <summary>
+    /// Refuses (409 <c>attachment_follows_parent</c>) when one of <paramref name="ids"/> is an attachment of the source: the id a
+    /// child carries in the Files list is its document's, and a child is deleted, replaced or kept only with its e-mail.
+    /// </summary>
+    public static async Task RefuseAsync(AdminContext admin, Guid sourceId, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var wanted = ids.ToArray();
+        var child = await admin.Db.Documents.AsNoTracking()
+            .Where(d => d.SourceId == sourceId && d.ParentDocumentId != null && wanted.Contains(d.Id))
+            .Select(d => new { d.DisplayName, d.Id }).FirstOrDefaultAsync(ct);
+        if (child is not null)
+        {
+            throw AdminFaults.Of(AdminErrorCodes.AttachmentFollowsParent, new Dictionary<string, string> { ["name"] = child.DisplayName ?? child.Id.ToString() });
+        }
+    }
+}
 
 public sealed record ChunkDto(Guid Id, int Ordinal, string? HeadingPath, string Text, int TokenCount, int? Page, int? PageEnd, string ContentKind);
 

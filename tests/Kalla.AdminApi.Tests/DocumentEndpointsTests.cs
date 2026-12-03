@@ -305,4 +305,117 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         Valid<RejectDeletionCommand>(job);
         Field(job, "kind").ShouldBe("reject-deletion");
     }
+
+    private sealed record Mail(Guid Email, Guid Pdf, Guid Zip, Guid Removed);
+
+    /// <summary>
+    /// An e-mail in the seed's source with three attachments (connectors design §10): a searchable PDF whose newest run item is
+    /// <c>added</c> (an older one <c>failed</c>), a zip ended <c>unsupported</c> <c>upload.archive</c>, and one removed from the e-mail.
+    /// The PDF carries a hold, which a child never gets from the worker, so the held list is seen to leave it out.
+    /// </summary>
+    private async Task<Mail> SeedMailAsync(Seed seed)
+    {
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var source = await db.Sources.AsNoTracking().SingleAsync(s => s.Id == seed.Source, Ct);
+        var collection = await db.Collections.AsNoTracking().SingleAsync(c => c.Id == source.CollectionId, Ct);
+        var version = await db.PipelineVersions.AsNoTracking().SingleAsync(v => v.PipelineId == source.PipelineId, Ct);
+        var identity = $"https://www.umea.se/{seed.Code}/kallelse.eml";
+        var email = new Document
+        {
+            SourceId = seed.Source, Classification = Classification.Public, IdentityKind = IdentityKinds.Url, CanonicalIdentity = identity,
+            IdentityHash = SHA256.HashData(Encoding.UTF8.GetBytes(identity)), Title = "Kallelse till sammanträde", Url = identity, MediaType = "message/rfc822",
+            ParseOutcome = "ok", LastSeenAt = DateTimeOffset.UtcNow,
+        };
+        db.Documents.Add(email);
+        await db.SaveChangesAsync(Ct);
+        Document Child(short ordinal, string name, DateTimeOffset? deleted = null) => new()
+        {
+            SourceId = seed.Source, Classification = Classification.Public, IdentityKind = IdentityKinds.Attachment, CanonicalIdentity = $"{identity}#att/{ordinal}",
+            IdentityHash = SHA256.HashData(Encoding.UTF8.GetBytes($"{identity}#att/{ordinal}")), DisplayName = name, ParentDocumentId = email.Id,
+            AttachmentOrdinal = ordinal, Depth = 1, LastSeenAt = DateTimeOffset.UtcNow, DeletedAt = deleted,
+        };
+        var zip = Child(2, "arkiv.zip");
+        var pdf = Child(1, "Protokoll 2026-10-15.pdf");
+        pdf.MediaType = "application/pdf";
+        pdf.HeldAt = DateTimeOffset.UtcNow;
+        var removed = Child(3, "borttagen.pdf", DateTimeOffset.UtcNow);
+        db.Documents.AddRange(zip, pdf, removed);
+        await db.SaveChangesAsync(Ct);
+        var set = new ChunkSet
+        {
+            DocumentId = pdf.Id, Classification = Classification.Public, CollectionId = collection.Id, PipelineVersionId = version.Id,
+            EmbeddingProfileId = collection.EmbeddingProfileId, ContentHash = RandomNumberGenerator.GetBytes(32), InputHash = RandomNumberGenerator.GetBytes(32),
+            State = ChunkSetStates.Live, ChunkCount = 3, CreatedAt = DateTimeOffset.UtcNow, LiveAt = DateTimeOffset.UtcNow,
+        };
+        db.ChunkSets.Add(set);
+        await db.SaveChangesAsync(Ct);
+        pdf.LiveChunkSetId = set.Id;
+        var now = DateTimeOffset.UtcNow;
+        RunItem Item(Document d, string outcome, string? reason, DateTimeOffset at) => new()
+        {
+            RunId = seed.Finished, CreatedAt = at, Classification = Classification.Public, DocumentId = d.Id, Identity = d.CanonicalIdentity, Outcome = outcome, Reason = reason,
+        };
+        db.RunItems.AddRange(Item(pdf, "failed", "parser.timeout", now.AddHours(-3)), Item(pdf, "added", null, now.AddHours(-2)),
+            Item(zip, "unsupported", "upload.archive", now.AddHours(-2)));
+        await db.SaveChangesAsync(Ct);
+        return new Mail(email.Id, pdf.Id, zip.Id, removed.Id);
+    }
+
+    [Fact]
+    public async Task An_attachment_names_its_e_mail_in_the_list_and_the_e_mail_s_page_lists_its_attachments()
+    {
+        // B-104, connectors design §10 "In the admin": a child is a document of the source like any other, with its e-mail.
+        var seed = await SeedAsync();
+        var mail = await SeedMailAsync(seed);
+        using var viewer = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.Viewer, seed.Code);
+
+        var list = await viewer.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}&limit=200", Ct);
+        Ids(list).ShouldBe([seed.Flagged, seed.Clean, seed.Held, mail.Email, mail.Pdf, mail.Zip], ignoreOrder: true); // the removed one is not listed
+        var rows = list.GetProperty("items").EnumerateArray().ToDictionary(d => d.GetProperty("id").GetGuid());
+        foreach (var child in new[] { mail.Pdf, mail.Zip })
+        {
+            (rows[child].GetProperty("parentDocumentId").GetGuid(), rows[child].GetProperty("parentTitle").GetString()).ShouldBe((mail.Email, "Kallelse till sammanträde"));
+        }
+
+        rows[mail.Email].GetProperty("parentDocumentId").ValueKind.ShouldBe(JsonValueKind.Null);
+        rows[mail.Email].GetProperty("parentTitle").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // The e-mail's page: its attachments in their order, each with its name, whether it is searchable and its newest outcome.
+        var email = await viewer.GetFromJsonAsync<JsonElement>($"/api/documents/{mail.Email}", Ct);
+        email.GetProperty("parentDocumentId").ValueKind.ShouldBe(JsonValueKind.Null);
+        email.GetProperty("depth").GetInt32().ShouldBe(0);
+        email.GetProperty("attachments").EnumerateArray()
+            .Select(a => (a.GetProperty("id").GetGuid(), a.GetProperty("ordinal").GetInt32(), a.GetProperty("displayName").GetString(), a.GetProperty("live").GetBoolean(),
+                a.GetProperty("outcome").GetString(), a.GetProperty("reason").GetString()))
+            .ShouldBe([(mail.Pdf, 1, "Protokoll 2026-10-15.pdf", true, "added", null), (mail.Zip, 2, "arkiv.zip", false, "unsupported", "upload.archive")]);
+
+        // The attachment's page names its e-mail and its place there, and has no attachments of its own.
+        var pdf = await viewer.GetFromJsonAsync<JsonElement>($"/api/documents/{mail.Pdf}", Ct);
+        (pdf.GetProperty("parentDocumentId").GetGuid(), pdf.GetProperty("parentTitle").GetString(), pdf.GetProperty("attachmentOrdinal").GetInt32(),
+            pdf.GetProperty("depth").GetInt32(), pdf.GetProperty("identityKind").GetString()).ShouldBe((mail.Email, "Kallelse till sammanträde", 1, 1, "attachment"));
+        pdf.GetProperty("attachments").GetArrayLength().ShouldBe(0);
+        (await viewer.GetAsync($"/api/documents/{mail.Removed}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_child_is_never_held_on_its_own_and_the_deletion_guard_s_count_leaves_children_out()
+    {
+        // Connectors design §10: a child can't be held on its own, and deletion-guard counts leave children out.
+        var seed = await SeedAsync();
+        await SeedMailAsync(seed);
+        var factory = host.Factory;
+        using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, seed.Code);
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
+
+        var held = await viewer.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.Source}/held", Ct);
+        Ids(held).ShouldBe([seed.Held]); // the held child is not listed: it follows its e-mail
+
+        // The impact of a settings change counts the documents a scope change may remove: the e-mail, not its attachments.
+        using var impact = await editor.PostAsJsonAsync($"/api/sources/{seed.Source}/impact",
+            new { settings = new { urls = new[] { $"https://www.umea.se/{seed.Code}" } } }, Ct);
+        impact.StatusCode.ShouldBe(HttpStatusCode.OK, await impact.Content.ReadAsStringAsync(Ct));
+        (await Json(impact)).GetProperty("liveDocuments").GetInt32().ShouldBe(4); // flagged, clean, held and the e-mail
+        await using var db = TestPostgres.Context(database.Connection(null));
+        (await db.Documents.CountAsync(d => d.SourceId == seed.Source && d.DeletedAt == null, Ct)).ShouldBe(6);
+    }
 }

@@ -24,7 +24,7 @@ function document(overrides: Partial<DocumentSummary>): DocumentSummary {
   return {
     id: 'doc', sourceId: 's1', title: 'Altan', url: 'https://www.umea.se/altan', displayName: null, mediaType: 'text/html', parseOutcome: 'ok',
     piiFlagged: false, piiCleared: false, piiHeld: false, held: false, live: true, sourceModifiedAt: null, fetchedAt: '2026-11-01T02:14:00Z', lastSeenAt: '2026-11-01T02:14:00Z',
-    ...overrides,
+    parentDocumentId: null, parentTitle: null, ...overrides,
   }
 }
 
@@ -105,6 +105,47 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ collectionId: 'c1' }))
     expect(wrapper.text()).toContain('Altan')
     expect(wrapper.text()).not.toContain('No documents yet')
+  })
+
+  it('shows an attachment as "Attachment of" its e-mail, linking the e-mail\'s page, and opens a document\'s page from ?document= (B-104)', async () => {
+    signedInAs('rag-department-admin')
+    route.query = { tab: 'documents', document: 'mail' }
+    vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+    vi.spyOn(api.collections, 'sources').mockResolvedValue([])
+    vi.spyOn(api.collections, 'evaluation').mockResolvedValue({ hasSet: false, questions: [], latestRuns: [] })
+    vi.spyOn(api.collections, 'setup').mockResolvedValue(null as never)
+    vi.spyOn(api.documents, 'list').mockResolvedValue({
+      items: [
+        document({ id: 'mail', title: 'Kallelse till sammanträde', url: null, displayName: 'Kallelse.eml' }),
+        document({ id: 'pdf', title: 'Protokoll', url: null, displayName: 'Protokoll.pdf', parentDocumentId: 'mail', parentTitle: 'Kallelse till sammanträde' }),
+      ],
+      next: null,
+    })
+    const get = vi.spyOn(api.documents, 'get').mockResolvedValue({
+      id: 'mail', sourceId: 's1', identityKind: 'upload', title: 'Kallelse till sammanträde', url: null, displayName: 'Kallelse.eml', mediaType: 'message/rfc822',
+      parseOutcome: 'ok', fetchedAt: null, liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null,
+      depth: 0, attachments: [{ id: 'pdf', ordinal: 1, displayName: 'Protokoll.pdf', mediaType: 'application/pdf', live: true, outcome: 'added', reason: null, outcomeAt: null }],
+    })
+
+    const wrapper = mount(CollectionView, { props: { id: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: globalThis.document.body })
+    await flushPromises()
+
+    // The list: the attachment's row names its e-mail by subject under its own name, and links the e-mail's page.
+    const of = wrapper.get('[data-test=attachment-of-pdf]')
+    expect(of.text().replace(/\s+/g, ' ')).toBe('Attachment of Kallelse till sammanträde')
+    expect(of.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'collection', params: { id: 'c1' }, query: { tab: 'documents', document: 'mail' } })
+    expect(wrapper.find('[data-test=attachment-of-mail]').exists()).toBe(false)
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[1]!.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'collection', params: { id: 'c1' }, query: { tab: 'documents', document: 'pdf' } })
+
+    // ?document= opens the e-mail's page over the tab: its attachments, and no remove, replace or keep anywhere.
+    expect(get).toHaveBeenCalledWith('mail')
+    const page = globalThis.document.body.querySelector('dialog')!
+    expect(page.querySelector('h2')!.textContent).toBe('Kallelse till sammanträde')
+    expect(page.querySelector('[data-test=attachment-pdf]')!.textContent).toContain('Protokoll.pdf')
+    const buttons = [...page.querySelectorAll('button')].map((b) => b.textContent!.trim())
+    expect(buttons).toEqual(['close']) // the close button's icon only
+    for (const action of ['Remove', 'Replace', 'Keep']) expect(page.textContent).not.toContain(action)
   })
 
   it('shows the document count, the last fetch with its result and the latest quality on the overview', async () => {

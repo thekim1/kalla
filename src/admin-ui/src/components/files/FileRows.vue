@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { UploadFile } from '@/api/types'
+import { attachmentName, documentRoute, outcomeText, outcomeTone } from '@/components/documents/documents'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import CheckField from '@/components/ui/CheckField.vue'
 import MenuButton, { type MenuItem } from '@/components/ui/MenuButton.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { formatDateTime } from '@/utils/format'
-import { FILES } from '@/utils/labels'
+import { DOCUMENT, FILES } from '@/utils/labels'
 import { jobMessage } from '@/utils/messages'
 import { baseName, groupByFolder, restorable, sizeText, stateTone } from './files'
 
 // The rows of the Files list (admin design §5.5.7): grouped under folder headers when sorted by name (files without a
-// folder first, under no header), else one list with each file's whole path. A row's name opens its details.
+// folder first, under no header), else one list with each file's whole path. A row's name opens its details. An e-mail's
+// attachments (B-104; connectors design §10) are listed under its row: each names the e-mail and links its own document
+// page, with its outcome; they have no file of their own, so no selection and no Replace or Remove.
 const props = defineProps<{
   files: UploadFile[]
   grouped: boolean
@@ -20,6 +23,8 @@ const props = defineProps<{
   canEdit: boolean
   showDeleted: boolean
   canRestore: boolean
+  /** The source's knowledge base, whose Documents tab shows an attachment's page. */
+  collectionId: string
 }>()
 const emit = defineEmits<{
   (e: 'update:selected', value: string[]): void
@@ -78,6 +83,31 @@ function toggle(id: string, on: boolean): void {
             </UiButton>
             <span v-else class="text-small text-fg-3" :data-test="`restore-expired-${f.id}`">{{ FILES.restoreExpired }}</span>
           </template>
+          <ul
+            v-if="!showDeleted && f.attachments?.length" class="grid basis-full gap-2 pl-8 max-md:pl-4" :aria-label="FILES.attachmentsOf(f.fileName)"
+            :data-test="`attachments-${f.id}`"
+          >
+            <li v-for="a in f.attachments" :key="a.id" class="flex flex-wrap items-center gap-3" :data-test="`attachment-${a.id}`">
+              <AppIcon name="attach_file" :size="18" class="text-fg-3" />
+              <span class="min-w-0 flex-1">
+                <RouterLink
+                  :to="documentRoute(collectionId, a.id)" class="block break-all font-medium hover:underline" lang="sv"
+                  :aria-label="DOCUMENT.openAttachment(attachmentName(a))" :data-test="`attachment-link-${a.id}`"
+                >
+                  {{ attachmentName(a) }}
+                </RouterLink>
+                <span class="block text-small text-fg-3">
+                  {{ DOCUMENT.attachmentOf }}
+                  <button
+                    type="button" class="break-all text-accent-ink underline" :aria-label="FILES.openDetails(f.fileName)" :data-test="`attachment-parent-${a.id}`"
+                    @click="emit('open', f)"
+                  >{{ baseName(f.fileName) }}</button>
+                </span>
+                <span v-if="a.reason" class="block text-small text-fg-2">{{ jobMessage(a.reason) }}</span>
+              </span>
+              <UiBadge :tone="outcomeTone(a)" :label="outcomeText(a)" />
+            </li>
+          </ul>
         </li>
       </ul>
     </section>
