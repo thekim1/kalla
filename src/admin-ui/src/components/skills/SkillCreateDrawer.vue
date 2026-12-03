@@ -41,7 +41,8 @@ watch(
     slug.value = ''
     level.value = ''
     description.value = ''
-    departmentId.value = props.departments.length === 1 && !props.platform ? props.departments[0]!.id : ''
+    const active = props.departments.filter((d) => d.isActive)
+    departmentId.value = active.length === 1 && !props.platform ? active[0]!.id : ''
     form.clear()
   },
 )

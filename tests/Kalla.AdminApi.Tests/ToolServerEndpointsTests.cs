@@ -271,6 +271,13 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
         (await Ok(await owner.GetAsync($"/api/tools?serverId={id}", Ct))).GetArrayLength().ShouldBe(2);
         (await Ok(await owner.GetAsync($"/api/tool-definitions/{pinned[fee]}", Ct))).GetProperty("approvals").GetArrayLength().ShouldBe(2);
         (await Ok(await owner.GetAsync($"/api/tools/{types}/grants", Ct))).GetProperty("grants")[0].GetProperty("grantedBy").GetString().ShouldBe(seed.Admin);
+        // #1325: the people by name, from the server's and its tools' audit entries (every test user is "Test user").
+        (await Ok(await owner.GetAsync($"/api/tools/{types}/grants", Ct))).GetProperty("grants")[0].GetProperty("grantedByName").GetString().ShouldBe("Test user");
+        (await Ok(await owner.GetAsync($"/api/tool-definitions/{pinned[fee]}", Ct))).GetProperty("approvals").EnumerateArray()
+            .Select(a => a.GetProperty("approverName").GetString()).ShouldAllBe(n => n == "Test user");
+        full.GetProperty("systemOwnerNames").EnumerateObject().Select(o => o.Value.GetString()).ShouldNotBeEmpty();
+        // A reader of the granted department gets no names, as it gets no ids.
+        server.GetProperty("systemOwnerNames").EnumerateObject().ShouldBeEmpty();
 
         // A tool for every department is granted to the other department too.
         await Ok(await admin.PutAsJsonAsync($"/api/tools/{fee}", new { isAllowed = true, allDepartments = true }, Ct));

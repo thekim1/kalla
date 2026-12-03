@@ -237,6 +237,9 @@ public sealed class SkillEndpointsTests(AdminDatabaseFixture database, AdminHost
         var served = await OkJson(await ServeAsync(editor, id, "1.0.0"));
         served.GetProperty("servedVersion").GetString().ShouldBe("1.0.0");
         served.GetProperty("versions")[0].GetProperty("served").GetBoolean().ShouldBeTrue();
+        // #1317: the publisher by name from the skill's audit entries.
+        served.GetProperty("versions")[0].GetProperty("publishedByName").GetString().ShouldBe("Test user");
+        (await editor.GetFromJsonAsync<JsonElement>($"/api/skills/{id}/versions/1.0.0", Ct)).GetProperty("publishedByName").GetString().ShouldBe("Test user");
         (await editor.GetFromJsonAsync<JsonElement>($"/api/skills/{id}/versions/1.0.0", Ct)).GetProperty("files").GetArrayLength().ShouldBe(1);
         (await editor.GetAsync($"/api/skills/{id}/versions/9.9.9", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
