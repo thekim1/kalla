@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=content
 policy: read
 topics: [knowledge-bases, sources, files]
-also: [sources, upload files, upload a folder, replace a file, remove a file, restore a file, file list, källor, ladda upp filer, ladda upp mapp, ersätta fil, ta bort fil, återställa fil, filer, dokument, uppladdning]
+also: [sources, upload files, upload a folder, replace a file, remove a file, restore a file, file list, källor, ladda upp filer, ladda upp mapp, ersätta fil, ta bort fil, återställa fil, filer, dokument, uppladdning, inget uppladdningsfält, filen hoppades över, filen misslyckades, kan inte återställa filen]
 since: 0.13.0
 generated: false
 ---

@@ -4,7 +4,7 @@ kind: page
 route: publication
 policy: read
 topics: [processing, publishing, evaluation]
-also: [processing change, publish processing, plan, reprocessing, roll back, restore a version, bearbetning, publicering, publicera bearbetning, plan, ombearbetning, återställa version, rulla tillbaka]
+also: [processing change, publish processing, plan, reprocessing, roll back, restore a version, bearbetning, publicering, publicera bearbetning, plan, ombearbetning, återställa version, rulla tillbaka, ingen bekräfta-knapp, bearbetningen har ändrats, ingen återställningsknapp]
 since: 0.13.0
 generated: false
 ---

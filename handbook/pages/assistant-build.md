@@ -4,7 +4,7 @@ kind: page
 route: assistant?tab=build
 policy: read
 topics: [assistants, publishing]
-also: [assistant draft, instructions, system prompt, prompt, publish, general knowledge, tools, add tool, agent loop, tool call limits, assistent, utkast, instruktioner, systemprompt, kunskapsbas, kunskapsbaser, publicera, allmän kunskap, språkmodell, arkivera, ta bort assistent, verktyg, lägg till verktyg, agentloop, gränser för verktygsanrop]
+also: [assistant draft, instructions, system prompt, prompt, publish, general knowledge, tools, add tool, agent loop, tool call limits, assistent, utkast, instruktioner, systemprompt, kunskapsbas, kunskapsbaser, publicera, allmän kunskap, språkmodell, arkivera, ta bort assistent, verktyg, lägg till verktyg, agentloop, gränser för verktygsanrop, publicera är gråmarkerad, går inte att publicera, ingen publiceringsknapp, åtgärda innan publicering, äldre version, någon annan har ändrat]
 since: 0.13.0
 generated: false
 ---

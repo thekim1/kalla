@@ -4,7 +4,7 @@ kind: page
 route: platform-clients?tab=keys
 policy: admin
 topics: [platform-clients, keys]
-also: [all keys, API keys, key list, key status, expired key, revoked key, keys, nycklar, alla nycklar, API-nyckel, API-nycklar, nyckelstatus, utgången nyckel, spärrad nyckel, återkallad nyckel]
+also: [all keys, API keys, key list, key status, expired key, revoked key, keys, nycklar, alla nycklar, API-nyckel, API-nycklar, nyckelstatus, utgången nyckel, spärrad nyckel, återkallad nyckel, nyckeln fungerar inte, två nycklar med samma namn, hittar inte förvaltningens nycklar]
 since: 0.13.0
 generated: false
 ---

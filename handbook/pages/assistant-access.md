@@ -4,7 +4,7 @@ kind: page
 route: assistant?tab=access
 policy: read
 topics: [assistants, access, apps]
-also: [audience, who can use the assistant, apps, clients, retention, model name, check access, åtkomst, behörighet, vem kan använda, appar, klienter, lagring, lagringstid, modellnamn, kontrollera åtkomst]
+also: [audience, who can use the assistant, apps, clients, retention, model name, check access, åtkomst, behörighet, vem kan använda, appar, klienter, lagring, lagringstid, modellnamn, kontrollera åtkomst, syns inte i appen, assistenten syns inte, appen nekas, kan inte ändra appar, kan inte ändra lagring]
 since: 0.13.0
 generated: false
 ---

@@ -4,7 +4,7 @@ kind: page
 route: run
 policy: read
 topics: [runs, sources]
-also: [fetch, sync, crawl, crawl report, deletion decision, removal, cancel a run, continue a run, körning, hämtning, synk, genomsökning, crawlrapport, borttagning, beslut om borttagning, avbryt körning, fortsätt körning]
+also: [fetch, sync, crawl, crawl report, deletion decision, removal, cancel a run, continue a run, körning, hämtning, synk, genomsökning, crawlrapport, borttagning, beslut om borttagning, avbryt körning, fortsätt körning, dokumenten tas inte bort, borttagna sidor finns kvar, ingen fortsätt-knapp, körningen finns inte längre, behåll dokumenten]
 since: 0.13.0
 generated: false
 ---

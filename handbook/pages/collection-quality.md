@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=quality
 policy: read
 topics: [knowledge-bases, evaluation, search]
-also: [test questions, evaluation, recall, accuracy, search settings, tune the search, found nothing, age decay, testfrågor, utvärdering, träffsäkerhet, sökinställningar, finjustera sökningen, hittade inget, åldersavtagande, sökkvalitet]
+also: [test questions, evaluation, recall, accuracy, search settings, tune the search, found nothing, age decay, testfrågor, utvärdering, träffsäkerhet, sökinställningar, finjustera sökningen, hittade inget, åldersavtagande, sökkvalitet, hittade inget för ofta, för många svar att den hittade inget, höja gränsen, sänka gränsen, träffsäkerheten sjönk, sämre träffsäkerhet, fälten är gråa]
 since: 0.13.0
 generated: false
 ---
@@ -234,6 +234,22 @@ A lower accuracy in *Latest evaluation* means fewer expected documents came amon
 is compared with. The questions that got worse are listed with their places before and after. Common causes are changed
 search settings, a changed processing, or documents that were removed or changed. Differences of a few percentage points
 may be chance. Restore the earlier settings, or for a processing change use *Restore* on its publication.
+
+### Why does the assistant answer that it found nothing too often?
+
+Too many answers that the assistant found nothing means the knowledge base's *Coverage threshold for “found nothing”* is
+too strict: **raise** *Largest distance*, or **lower** *Lowest keyword score*, in *Tune the search*. A question counts as
+covered when its best result is no further away than *Largest distance* or, when a *Lowest keyword score* is set, when its
+best keyword score reaches that score; only a question that is covered by neither gets the found-nothing answer. The
+opposite symptom, answers built on results that do not really fit the question, means the threshold is too loose: lower
+*Largest distance* or raise *Lowest keyword score*.
+
+Don't guess the numbers. When the test questions include some that have no answer, *Proposed limits for “found nothing”*
+in the *Latest evaluation* card proposes the two values that best separate the questions with an answer from those
+without, and *Use in Tune the search* fills them in. Check the effect with *Try without saving* before *Save changes*,
+then run the evaluation again. A found-nothing answer can also mean that the documents the question needs are not in the
+knowledge base at all: look at the *Content gaps* card on the assistant's [Quality tab](assistant-quality.md#content-gaps)
+before changing the threshold.
 
 ### Why are the fields greyed out?
 

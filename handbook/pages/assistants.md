@@ -4,7 +4,7 @@ kind: page
 route: assistants
 policy: read
 topics: [assistants]
-also: [assistant list, chatbot, create an assistant, new assistant, assistent, assistenter, chattbot, AI-assistent, skapa assistent, ny assistent]
+also: [assistant list, chatbot, create an assistant, new assistant, assistent, assistenter, chattbot, AI-assistent, skapa assistent, ny assistent, ingen knapp för att skapa assistent, assistenten saknas i listan, bara utkast, syns inte i appen]
 since: 0.13.0
 generated: false
 ---

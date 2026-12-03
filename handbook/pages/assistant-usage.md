@@ -4,7 +4,7 @@ kind: page
 route: assistant?tab=usage
 policy: read
 topics: [assistants, costs, usage]
-also: [statistics, use, cost, questions, ratings, thumbs, användning, statistik, kostnad, kostnader, frågor, betyg, tumme upp, tumme ner]
+also: [statistics, use, cost, questions, ratings, thumbs, användning, statistik, kostnad, kostnader, frågor, betyg, tumme upp, tumme ner, fel i användningskortet, kostnad men inga frågor, antalet frågor skiljer sig]
 since: 0.13.0
 generated: false
 ---

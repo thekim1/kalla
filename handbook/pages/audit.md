@@ -4,7 +4,7 @@ kind: page
 route: audit
 policy: manage
 topics: [audit]
-also: [audit trail, history, change log, who changed what, event log, granskningslogg, logg, loggen, ändringslogg, historik, händelser, spårbarhet, vem ändrade, vem gjorde]
+also: [audit trail, history, change log, who changed what, event log, granskningslogg, logg, loggen, ändringslogg, historik, händelser, spårbarhet, vem ändrade, vem gjorde, granskningsloggen är tom, id i stället för namn, kan inte öppna granskningsloggen]
 since: 0.13.0
 generated: false
 ---

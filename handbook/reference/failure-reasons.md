@@ -3,7 +3,7 @@ title: Failure reasons
 kind: reference
 policy: read
 topics: [runs, errors]
-also: [worker error, failed run, felorsak, misslyckad körning]
+also: [worker error, failed run, felorsak, misslyckad körning, varför misslyckades, fel vid hämtning]
 since: 0.13.0
 generated: true
 sources: [src/admin-ui/src/utils/messages.ts]

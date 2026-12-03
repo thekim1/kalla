@@ -65,7 +65,9 @@ matches by its fixed part: `*Needs attention*`. Copy a label from `labels.ts`, t
 ## How are synonyms, pictures and links written?
 
 7. Synonyms once, in the `also` line of the front matter, with the Swedish words staff use, so that a Swedish question
-   finds an English section through them.
+   finds an English section through them. Name the symptoms too, the way a person asks about them (`inga dokument`,
+   `inga betyg`, `byta förvaltning`): each _Why …?_ section's symptom in Swedish. The pipeline adds the `also` words to
+   the keyword text of every chunk of the file; they are never shown.
 8. No fact only in a picture.
 9. A page file ends with Related. Links are relative Markdown links, written as they resolve in this repository: to
    another handbook file (`../reference/error-codes.md#not_found`) or to an operations page by its `docs/` path

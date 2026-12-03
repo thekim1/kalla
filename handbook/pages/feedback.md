@@ -4,7 +4,7 @@ kind: page
 route: feedback
 policy: feedback
 topics: [feedback, assistants]
-also: [ratings, rating, thumbs, thumbs up, thumbs down, reason, review, handled, Open WebUI import, user feedback, återkoppling, feedback, betyg, omdöme, synpunkter, tumme upp, tumme ner, tummen upp, tummen ner, hanterad, markera som hanterad, uppföljning]
+also: [ratings, rating, thumbs, thumbs up, thumbs down, reason, review, handled, Open WebUI import, user feedback, återkoppling, feedback, betyg, omdöme, synpunkter, tumme upp, tumme ner, tummen upp, tummen ner, hanterad, markera som hanterad, uppföljning, inga betyg, inga tummar, betygen kommer inte, ingen markera som hanterad, siffrorna stämmer inte, kommentaren syns inte]
 since: 0.13.0
 generated: false
 ---

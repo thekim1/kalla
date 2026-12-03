@@ -4,7 +4,7 @@ kind: page
 route: costs
 policy: manage
 topics: [costs, usage]
-also: [cost, spending, charging, internal charging, cost report, CSV, export, estimate, gateway cost, US dollars, kostnad, kostnader, kostnadsrapport, kostnadsuppföljning, internfakturering, debitering, fakturering, utgifter, förvaltning, exportera, uppskattad kostnad]
+also: [cost, spending, charging, internal charging, cost report, CSV, export, estimate, gateway cost, US dollars, kostnad, kostnader, kostnadsrapport, kostnadsuppföljning, internfakturering, debitering, fakturering, utgifter, förvaltning, exportera, uppskattad kostnad, perioden är för lång, kostnaderna skiljer sig från gatewayen, kostnaden hamnar på gamla förvaltningen, kostnader saknas i menyn]
 since: 0.13.0
 generated: false
 ---
