@@ -3363,8 +3363,8 @@ something looks wrong* · *Related*.
 **Kept true by checks** (`scripts/handbook/check.py` in `verify.yml`'s guard job; `generate.py --check` beside it):
 every router route has a page file and every page file's `route` exists; every marked label exists in `labels.ts`;
 every internal link resolves; a section above 600 words is an error, above 350 a warning; one `#` per file and no
-heading level skipped; no section starts with "above", "below" or "this page"; the manifest and the generated
-reference are current. A `TODO` left in a page file fails the release check (`check.py --release`), not the pull
+heading level skipped; no section starts with "above", "below" or "this page"; the generated reference is current
+and the bundle's manifest can be built (it is written only into the bundle, never committed). A `TODO` left in a page file fails the release check (`check.py --release`), not the pull
 request; `release.yml` runs it from the pull request that writes the last area's page files (A-62; user, 2026-12-02:
 wired in earlier it would fail every release until then). The pull request
 template gets a line *Handbook:* (the files changed, or "no user-visible change").

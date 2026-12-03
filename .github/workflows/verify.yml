@@ -127,10 +127,10 @@ jobs:
         # (scripts/check-sorted.py; `--fix` sorts them).
         if: ${{ !cancelled() }}
         run: python3 -I scripts/check-sorted.py
-      - name: The handbook's generated reference and manifest are current
-        # admin design §19.2: handbook/reference/ and handbook/manifest.json are written from the code tables and the
-        # docs/ pages they list (scripts/handbook/generate.py); a change to a source regenerates them in the same pull
-        # request.
+      - name: The handbook's generated reference is current
+        # admin design §19.2: handbook/reference/ is written from the code tables it lists (scripts/handbook/generate.py);
+        # a change to a source regenerates it in the same pull request. The bundle's manifest is built in memory here and
+        # written only into a bundle (release.yml, the AppHost), never committed.
         if: ${{ !cancelled() }}
         run: python3 -I scripts/handbook/generate.py --check
       - name: The handbook keeps its rules

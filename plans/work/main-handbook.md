@@ -156,13 +156,11 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   `--delete-branch`, retarget with `gh api -X PATCH …/pulls/<n> -f base=main`, merge `main` in, and ask for the
   approval after that push. A branch that needs two unmerged bases (A-59) stays local until both are in.
 - **Once the handbook's checks are on `main`** (A-60), a change to a label, a message, an error code, a setting, a
-  security event, a metric or a `docs/` page needs `python3 -I scripts/handbook/generate.py` in the same pull request;
-  two pull requests that both change `handbook/manifest.json` conflict there, and the second regenerates.
+  security event or a metric needs `python3 -I scripts/handbook/generate.py` in the same pull request. The manifest is
+  no longer committed (2026-12-03: it conflicted in 12 merges), so a page file or a `docs/` page needs no regeneration;
+  two pull requests conflict only where both change one generated reference file.
 - **A red `backend` or `parser` with exit 137, or a step with no conclusion and no log, is the runner** (four times
   on 2026-12-02 with nine pull requests open): wait until nothing is `in_progress`, then `gh run rerun <run> --failed`.
-- **The handbook's manifest merges line by line** (2026-12-02): five pull requests that each wrote other page files
-  were open at once and merged one after another with no conflict and no regeneration, and `generate.py --check`
-  stayed at 0 stale on `main`. Only two changes to the *same* file (or to one generated reference file) conflict.
 - **Ask for an approval by number, after the pull request exists** (2026-12-02): "continue to approve" was said
   before A-59's pull request was opened and was used for it. Offer a standing word in the question instead ("each of
   these named ones, when it is updated only by a merge of `main` and green"); the user took it twice.

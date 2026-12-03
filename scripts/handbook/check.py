@@ -6,7 +6,8 @@ route or tab without a page file (generate.py's ROUTES_WITHOUT_PAGE lists the ro
 (single-asterisk italics) that is not a text of labels.ts; a relative link that does not resolve, or leaves the
 bundle; a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with
 "above", "below" or "this page"; front matter that is missing, malformed, lacks a required field or has a `kind` its
-folder does not hold; a page file without its fixed sections; a stale generated reference file or manifest. Warnings: a
+folder does not hold; a page file without its fixed sections; a stale generated reference file, or a bundle the generator
+cannot build. Warnings: a
 section above 350 words.
 
 Usage:
