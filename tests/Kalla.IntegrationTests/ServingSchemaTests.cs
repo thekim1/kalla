@@ -351,7 +351,7 @@ public sealed class ServingSchemaTests(RagDatabaseFixture database)
 
         foreach (var (sql, constraint) in new[]
                  {
-                     ($"""UPDATE content."EvaluationRuns" SET "Kind" = 'skill-gate' WHERE "Id" = '{runId}'""", "CK_EvaluationRuns_Kind"),
+                     ($"""UPDATE content."EvaluationRuns" SET "Kind" = 'weekly' WHERE "Id" = '{runId}'""", "CK_EvaluationRuns_Kind"),
                      // B-58: a run over an assistant has no set.
                      ($"""UPDATE content."EvaluationRuns" SET "Kind" = 'answers' WHERE "Id" = '{runId}'""", "CK_EvaluationRuns_Set"),
                      ($"""UPDATE content."EvaluationRuns" SET "Variant" = 'keyword' WHERE "Id" = '{runId}'""", "CK_EvaluationRuns_Variant"),
