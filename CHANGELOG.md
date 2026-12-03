@@ -6,6 +6,679 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## Unreleased
 
+## 0.13.0 (2026-12-03)
+
+**P2 waves 3 to 6: tools and MCP, the admin assistant, and the handbook.** New: skills and hosted MCP tool servers with
+their approvals, grants and drift checks, and the agent loop that lets an assistant call them (B-84 to B-107; nothing
+runs until a platform admin registers a server, and only read-only tools are approved); the platform MCP server
+`/mcp`, with *Access over MCP* on a knowledge base's *Sharing* tab (#1190); the admin assistant, which reads as the
+signed-in user with thirteen read tools (B-108 to B-111; off until a platform admin chooses a model and a ceiling),
+and its *Writes* switch, which ships off and stays off in a real deployment until the data protection officer has
+answered (B-113 to B-115, A-59); the handbook, the admin UI's documentation in the image, read under *Help* (A-60 to
+A-62, B-116 to B-118). **The handbook search ships off by default**: a platform admin switches it on under *Settings →
+Admin assistant*. Its recall@5 on this release's bundle is **86.5%** (Swedish 82.5%, English 90.5%; 126 questions,
+real embeddings). Ingestion: e-mail (`.eml`, `.msg`) with its attachments as child documents (A-48), site-profile
+learning (A-45), publish plans from effect tags shown as a table (A-52, B-102); the worker split into libraries (#511).
+The parser's opencv wheel bundles FFmpeg 9.0.2 (#818). On **Fors 0.14.0**, as 0.12.0. Twelve migrations; **Rolling
+update: no**: `kalla-migrate` keeps the old kalla-api, kalla-admin and worker out of the database until their new
+versions start, with nothing to stop by hand. No variable is required; the new ones have defaults ([upgrade
+guide](docs/upgrade-guide.md#0130)).
+
+### Added
+
+- **Backup items on Home** (#1134): platform admins see in *Needs attention* what `deploy/doctor.sh` blocks on in the
+  backups: no pgBackRest stanza, the WAL archive behind (over 5 minutes, or more than 2 segments waiting), no full
+  backup or none in 26 hours, and a `backup.prom` that can't be read or is 10 minutes old. kalla-admin reads
+  `backup.prom` from `/var/lib/kalla`, which `compose.backup.yaml` mounts read-only (`Backup:StatusFile`); without that
+  overlay no backup item is raised. `backup.prom` gains `rag_backup_wal_ready_segments`.
+- **The skills and tools schema** (B-86, #1135): one migration adds `config."Skills"`, `SkillVersions`,
+  `SkillVersionFiles`, `SkillVersionLinks`, `SkillShares`, `ToolServers` (with `CK_ToolServers_Clearance`: a
+  `sensitive` server runs on-prem, an `internal` one on-prem or in the EU, an external one is `public`), `Tools`,
+  `ToolDefinitions`, `ToolApprovals` and `ToolDepartmentGrants`, each with the config outbox trigger (draft skill
+  versions skipped); `audit."ToolCallEvents"` and `audit."ToolDefinitionObservations"`; and `AssistantVersions.Skills`
+  (at most 20 links), also in the view `PublishedAssistantVersions`. kalla-admin manages the tables, kalla-api reads
+  them and appends the tool audit, the worker reads none. Nothing uses them yet (B-87 onwards).
+- **Tool policy and the tools' pure rules in `Kalla.Domain`** (B-85, #1135): `ToolPolicy.Visible` and `Authorize` over
+  `RunPolicyState` and the config snapshot, with tools design §5.1's four layers (server, skill, assistant, client),
+  built-ins passing by construction and names sorted; the clearance, result level and residency rules of §5.3;
+  `LethalTrifecta.Evaluate` (§5.4); the definition hash over RFC 8785 canonical JSON (§4.4, `icons` and `_meta`
+  excluded); model names `{serverSlug}_{toolName}` with the 55 + 8-hex cut (§6.4); `CostEstimate` (the gateway's text
+  formula) and `AgentLimits` (§6.5); `SwedishCalendar`. No behaviour changes yet: the tool tables and the hub follow
+  (B-86, B-89). `CanonicalJson` moved from `Kalla.Pipelines` to `Kalla.Domain` unchanged.
+- **`kalla-mcp-kommun`, the first hosted MCP server** (B-93, tools design §8.1, §8.5): the project
+  `src/Kalla.Mcp.Kommun` with the mock fee calculator's tools `list_fee_types` and `calculate_fee` (read-only,
+  idempotent, closed-world; structured results that name their source and validity date and say `sample_data: true`).
+  Stateless Streamable HTTP on `/mcp`; an app-only token for its own audience with the role `Tools.Invoke` (401 without
+  a valid token, 403 for another audience, a missing role or a user's token); tariffs as data in
+  `Data/tariffs/*.json`, checked against `Contracts/tariff.schema.json` at start (an invalid file stops the server);
+  `/health/live`, `/health/ready`, `/version`. Its golden `tools/list` is `Contracts/tools.golden.json`, and
+  `tests/Kalla.Mcp.Kommun.Tests` holds the contract tests. The AppHost runs it as `mcp-kommun` against the local
+  Keycloak. Not yet in a deployment: the Compose overlay and the image come with A-56, the realm's client, role and
+  client scope with B-89.
+- **The crawl claims table** (B-100, #1135): one migration adds `content."CrawlClaims"`, one source's claim on a URL of
+  the shared crawl frontier (key (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth`, `Leaf`, `Listed`,
+  `RemovalCheck`, `ClaimedAt`; index on `RunId`). The worker reads and writes it, kalla-admin reads it. Nothing uses it
+  yet: A-50 re-keys `CrawlFrontier` and moves the crawl onto it.
+- **Skills in the admin API** (B-87, #1135): `/api/skills` creates a skill (a platform skill, with no department, by a
+  platform admin only) with one draft: description, body, license, level, up to 20 text files under `references/` or
+  `assets/`, up to 15 tool links, test questions as `evals/evals.json` and `kalla.json`, checked against the new
+  `contracts/skill/v1/manifest.schema.json` (a `collections` member is refused). Saving refuses the format and limits
+  of tools §3.1 and §3.4 (ASCII name, description ≤ 1,024, body ≤ 20,000 characters, reserved tags, paths, `scripts/`)
+  with `skill_format` and returns the links' grants and levels as warnings; **validate** lists what publish would
+  refuse; **publish** makes an immutable version whose label is greater than every existing one; **serve** and
+  **rollback** re-check every assistant whose published version links the skill (V4, V5, V6, V12, V13, V14) and refuse
+  with the list (`serve_breaks_assistants`); **retire**; and the share list, whose removal of a department is refused
+  while one of its assistants links the skill. Audited as `create`, `update`, `draft.save`, `publish`, `serve`,
+  `rollback`, `retire` and `share` on `skill`. *Settings → Role groups* gains **Skill editors** (`rag-skill-editor`).
+- **Skills on assistants** (B-88): an assistant draft links skills (`skills: [{ skillId, excludedToolIds }]` on
+  `PUT /api/assistants/{id}/draft`; absent keeps the links), checked on save as warnings and on publish and restore as
+  refusals (V4, V12, and V34: a linked skill exists and is served). On the RAG path every linked skill's served body is
+  appended to the system prompt as `<skill_content name="…">` in link order and counts in the mandatory part; more than
+  6,000 estimated tokens of bodies is refused (`skill_bodies_too_long`). kalla-api's snapshot carries the served
+  versions, so serving or rolling back a skill reaches the next turn without republishing an assistant. The tag
+  neutraliser now also breaks the skill and tool tags in sources. The detail carries `usesTools`, versions and the
+  diff carry the skills, a copy keeps the skills the target department may use, and the test panel lists the skills
+  it included.
+- **The tool hub's connection layer** (B-89, tools design §4.1–§4.4, §4.6): the library `src/Kalla.Tools`, run in
+  process by the chat role of kalla-api and by kalla-admin (never the worker). One pooled MCP client per tool server and
+  config version (Streamable HTTP only, no client capabilities, no redirects, recreated after a closed transport or a
+  session 404, closed after 10 minutes idle, at most `Tools:MaxPooledClients`, default 50); the tool identity
+  `kalla-tools` asks the OIDC authority (`Tools:Authority`, default `Oidc:Authority`) for a client-credentials token per
+  server scope, signed with the certificate `Tools:CertificatePath` when it is mounted, otherwise with the client secret
+  `Tools:ClientSecret`; a server's host must resolve into `Tools:HostedNetworks` (the `mcp` network) on every
+  connection; every connection re-lists the tools and holds back a tool whose definition changed or vanished (event
+  5012 and a row in `audit."ToolDefinitionObservations"`); a refused credential or a failed token is event 5013 and no
+  request. Readiness fails while an active server needs the credential and there is none, or the certificate expires
+  within 7 days. The policy snapshot now carries the tool servers, tools and their pinned definitions. The Keycloak dev
+  realm gains `kalla-tools`, `kalla-mcp-kommun` (client role `Tools.Invoke`) and the client scope `kalla-mcp-kommun`,
+  and `deploy/keycloak/rag-additions.tools.json` holds the same rows for a shared realm; the AppHost wires them.
+  `FakeMcpServer` in `Kalla.TestKit` is the tool server of the tests.
+- **The MCP server template `kalla-mcp-server`** (B-99): `templates/mcp-server/`, packaged as `Kalla.Templates`
+  (`templates/Kalla.Templates.csproj`), makes a hosted MCP server for a team's own repository with
+  `dotnet new kalla-mcp-server -n Kalla.Mcp.<Name>`: tools design §8.1's tree and conventions (stateless `/mcp`, an
+  app-only JWT with `Tools.Invoke` for `kalla-mcp-<name>`, health and version endpoints, OpenTelemetry, JSON logs, a
+  chiseled non-root image), one sample tool, the golden `tools/list` in `contracts/tools.golden.json`, the contract,
+  auth and `ReadOnly` tests, and a verify workflow. `tests/Kalla.Mcp.Kommun.Tests` packs it, generates a server into a
+  temporary directory and runs that server's contract tests.
+- **E-mail attachments as child documents: the schema and the serving side** (B-103, #1135): one migration adds the
+  `attachment` identity kind to `content."Documents"` with `ParentDocumentId` (foreign key to the e-mail, `ON DELETE
+  CASCADE`: purging an e-mail purges its attachments), `AttachmentOrdinal`, `Depth` (default 0) and the check
+  `CK_Documents_Attachment` (the three set together, depth 1 or 2, and only for an attachment). The Knowledge API cites
+  an attachment by its file name with `parent` `{ id, title }`; its `url`, `download_url` and `source_type` follow the
+  e-mail at the top of the chain (an uploaded e-mail's attachment is downloaded by grant, a crawled one's links to the
+  e-mail and is not served), and it is visible only while its e-mails are. The chat label reads "Bilaga *name* i
+  *subject*" / "Attachment *name* in *subject*". A macro-enabled Office file is never served: no `download_url`, and
+  `GET /v1/documents/{id}/content` answers 404 `content_not_served`. Nothing writes attachments yet (A-48).
+- **The platform MCP server `/mcp`** (B-95; tools design §7): the `mcp` role of kalla-api serves `search_knowledge` and
+  `list_collections` to MCP clients over stateless Streamable HTTP, for users signed in at the deployment's identity
+  provider with the delegated scope `Mcp.Use` (`RagApi:Authority`, default the admin's `Oidc:Authority`;
+  `RagApi:McpScope`, default `Mcp.Use`). Only clients registered as `mcp-client` (by their token's `azp`) are served,
+  capped by their ceiling and by the new collection audiences (`config."CollectionAudiences"`); download links last an
+  hour. The protected-resource metadata is at `/.well-known/oauth-protected-resource/mcp`. Unknown clients raise
+  security event 5009; `Mcp:CallsPerMinutePerUser` (60) limits tool calls per user.
+- **The admin assistant's tool registry and its first three tools** (B-108, admin design §18.3, §18.4):
+  `AdminToolRegistry` in `Kalla.AdminApi` lists the tools a user may call (`AdminToolPolicy`, the routes' policies
+  from the permission matrix, sorted by name) and calls one by name in the user's own request: arguments checked
+  against the tool's closed JSON Schema (`invalid_arguments`), a refused or unknown name `denied` with event 6006
+  through the routes' throttle, an object outside the user's departments `not_found`. `get_overview`,
+  `list_assistants` and `get_assistant` run the queries of `GET /api/overview`, `GET /api/assistants` and
+  `GET /api/assistants/{id}`, which moved out of the route lambdas unchanged, and return at most `limit` rows (20, at
+  most 50) with the total, instructions cut at 8,000 characters, every object with its admin UI path, the level of
+  the objects returned and their links. Nothing calls the registry yet: the loop and its routes follow (B-109).
+- **The admin assistant's knowledge base tools** (B-110, first part; admin design §18.4): `list_collections` (`view`
+  mine, shared or all, and `q`), `get_collection` and `list_sources` run the queries of `GET /api/collections`,
+  `GET /api/collections/{id}` and `GET /api/collections/{id}/sources`, which moved out of the route lambdas unchanged.
+  A department a knowledge base is shared with gets its shared summary only from `get_collection`, as from the route,
+  and no sources (`not_found`). Results hold at most `limit` rows with the total, every knowledge base, source,
+  linking assistant and latest run with its admin UI path, and the level of the objects returned. Nothing calls the
+  registry yet (B-109).
+- **Direct tool links on assistants** (B-105): an assistant version links approved tools directly, without a skill
+  (`AssistantVersions.Tools`, `[{ toolId }]`, at most 20; migration `AssistantDirectTools`, also on the view
+  `PublishedAssistantVersions`). `PUT /api/assistants/{id}/draft` takes `tools: [{ toolId }]` (absent keeps the links;
+  more than 20 refused as `too_many_tools`); V12 warns on save and refuses on publish a tool that is not active, not
+  allowed or not granted to the assistant's department (`tool_not_granted`), and V5, V6, V13 (`lethal_trifecta`,
+  naming the tool) and V14 now consider the direct tools with the skills' tools. A direct link alone makes the
+  assistant use tools (`usesTools`, the agent mode); the tool policy lets a direct link pass layers 2 and 3, listing a
+  tool linked both directly and through a skill once. Versions, the diff (`toolsAdded`, `toolsRemoved`), restore and
+  the next draft carry the links, and a copy keeps the tools granted to the target department.
+- **User menu** (B-112, as Fors #129): the user card at the bottom of the side menu is now a menu button. Its menu
+  holds the theme (Light, Dark, Lumen; it was above the card and missing between 768 and 1,024 px), *Your access* (the
+  roles and departments of the session, the same as Home's) and *Sign out*. On a phone the card in the Menu sheet opens
+  the same menu as a sheet with a Close button. The theme's storage key and the three themes are unchanged.
+- **The admin assistant's loop, routes, settings and conversation row** (B-109, admin design §18.2, §18.5–§18.8):
+  `GET /api/admin-assistant/capabilities` (`{ "enabled": false }` while off) and `POST /api/admin-assistant/chat`, one
+  turn as `text/event-stream` with the events `status`, `tool_read`, `delta`, `done` and `error`
+  (`contracts/admin/v1/admin-assistant-stream.json`), policy `Read`, 15 turns a minute per user, one turn at a time per
+  conversation (409 `turn_in_progress`), text messages only and a new conversation with one message (400
+  `conversation_required`). `AdminAgentLoop` runs the caller's visible tools through Fors with the shared tool-calling
+  parts (`x-fors-step: admin-assistant-{n}`, the turn as `x-fors-run-id`, the conversation as `x-fors-session`), within
+  the agent limits and a final step with `tool_choice: none`, text held back while a step may still call tools (tools
+  design §6.7), every result wrapped as untrusted (event 5014 on a neutralised tag). `Settings.AdminAssistant`
+  (`GET/PUT /api/settings/admin-assistant`, platform admins): the model (V32: a chat model with tool support, servable
+  at the ceiling and listed for the key), the ceiling (`Eu` or `OnPrem`, no default), an optional gateway key and the
+  limits (V30); the assistant stays off (409 `admin_assistant_off`) until a model and a ceiling are chosen.
+  `config."AdminAssistantConversations"` keeps one row per conversation with its session and ceiling and no content: a
+  `sensitive` result or page sets it to `OnPrem` before the next model call, and without an on-prem model the turn ends
+  with `residency_not_met`; sign-out and the retention step remove the rows. Metrics `rag.admin.assistant.turns`,
+  `.tool_calls`, `.step.duration`, `.tokens`, `.cost_usd`. FakeGateway's demo answer reads Home for a question about a
+  sync, a run or a failure. A FakeGateway script step `{"text": …, "calls": […]}` writes text before its calls.
+- **The admin assistant's panel** (B-111, admin design §18.9): while `GET /api/admin-assistant/capabilities` says the
+  assistant is on, the top bar has an *Assistant* button beside search and search lists it. From 1,280 px the panel is
+  docked on the right beside the page (440 px, resizable 360–600 px with the pointer or the arrow keys, but never so
+  wide that the page gets less room than at 1,280 px with 440 px); below that it is a drawer. It answers in a strict
+  Markdown subset with links to admin pages only, shows what it checked and each answer's model, residency, tokens and
+  cost, offers starter prompts for the page, sends the page's object as context (removable), says when a chat has gone
+  on-prem only, and has *Scope*, *New chat* and *Stop*. Messages stay in memory: only the panel's open state and width
+  are kept in the browser (`ume-assistant-panel`). Off, or when the capabilities can't be read, nothing of it shows.
+  The answers come with B-109.
+- **The admin assistant's run and content-gap tools** (B-110, second part; admin design §18.4): `list_runs` (a source's
+  runs newest first, paged by the route's `after` cursor), `get_run` (one run with its crawl report as JSON text cut at
+  8,000 characters) and `get_content_gaps` (an assistant's content-gap report for `from` to `to`) run the queries of
+  `GET /api/sources/{id}/runs`, `GET /api/runs/{id}` and `GET /api/assistants/{id}/gaps`, which moved out of the route
+  lambdas unchanged. Each object comes with its admin UI path, and the level is that of the run's source and knowledge
+  base, or of the assistant and the knowledge bases the report names. Arguments a route refuses with its 400 (a period
+  ending before it starts or longer than 400 days, an unknown cursor) give the tool's `invalid_arguments`. Nothing
+  calls the registry yet (B-109).
+- **The admin assistant's cost and access tools** (B-110, last part; admin design §18.4): `get_object_costs` (one
+  assistant's or one knowledge base's cost for a period, `kind` picking the route; a knowledge base's cost for its
+  owning department only), `get_cost_report` (the cost report of the user's departments with the route's period,
+  department and kind filters; `Manage`) and `explain_access` (why an assistant is or isn't available to a client and a
+  subject; `Manage`) run the queries of `GET /api/assistants/{id}/costs`, `GET /api/collections/{id}/costs`,
+  `GET /api/costs` and `POST /api/access/explain`, which moved out of the route lambdas unchanged. Cost results are
+  `internal` at least; a `rag-editor` gets `get_object_costs` but not the report or explain access. With these the
+  registry holds the twelve tools of §18.4. Nothing calls it yet (B-109).
+- **Settings: the Admin assistant section** (A-57, admin design §18.6, §18.9): `/plattform/settings/admin-assistant`
+  in the Settings page's *Platform* group, and in search (Ctrl K). The model (chat models with tool support, those the
+  key may not use or the ceiling does not allow greyed out), the ceiling as two radio cards *EU* and *On-prem* with
+  neither chosen until one is saved and the sentence about what is sent and the data protection assessment beside it,
+  *Switch off* to clear both, the optional gateway key (the assigned keys of every department; none runs the calls as
+  the admin service's own key) and the three limits per question with their units and hard caps. While the saved
+  model or ceiling is unset the section says the assistant is off. The server's refusals show on their fields, and
+  after a save the top-bar *Assistant* button appears or goes without a reload.
+- **The admin assistant in the docs** (A-58): `docs/how-it-works.md` says what the assistant is and is not (reads as
+  the signed-in user, changes nothing, keeps no transcript, links only to admin pages), what its twelve read tools
+  cover, how the panel works, what a tightened chat is and what to expect of real models; `docs/production-setup.md`
+  has switching it on (model, ceiling and what each choice sends where, the DPIA condition, the optional gateway key,
+  the limits); `docs/runbook.md` has its cost in the gateway, its metrics, turn and tool-call outcomes and security
+  events 6006 and 5014, which `docs/security-events.md` now describes for the assistant too.
+- **The handbook's layout, generator and checks** (A-60): `handbook/` holds the documentation for the people who use
+  the admin UI (admin design §19.2), with `handbook/README.md` stating the writing rules, the front matter and the
+  folders. `scripts/handbook/generate.py` writes the reference from the code (error codes and messages, the V-rules,
+  Needs attention kinds, settings, roles and policies, run states, failure reasons, deny codes, security events,
+  metrics, the glossary) and `handbook/manifest.json` (per file its path, source and SHA-256; the `docs/` pages are
+  listed as `operations/`). `scripts/handbook/check.py` checks routes, marked labels, links, section length, headings
+  and front matter; both run in `verify.yml`'s guard job. The website publishes the handbook under `/docs/handbook/`.
+  Nothing is searched yet.
+- **The admin image carries the handbook** (A-60; admin design §19.1): `release.yml` writes the handbook's bundle
+  (`handbook/` with `manifest.json`, the release's version and each file's SHA-256) and the admin publish adds it to
+  the image. Nothing reads it yet. The pull request template has a *Handbook* section.
+- **The handbook's page files, and the assistants written** (A-61): every admin route and tab has a page file in
+  `handbook/pages/` (admin design §19.2). `scripts/handbook/generate.py --pages` writes the skeleton of a missing one
+  from the router and the page's view (front matter, the fixed sections, one `TODO` per field, button, column and
+  state) and never overwrites a file that exists; `check.py` now fails on a route or tab without a page file and on a
+  page file whose route or tab does not exist, and `check.py --release` on a `TODO` left in one. The assistants' pages
+  are written: the list, the assistant's *Build*, *Quality*, *Versions*, *Access* and *Usage* tabs, and the test
+  panel; the other areas' pages are skeletons until A-62.
+- **The admin assistant's confirmation protocol for writes, shipped off** (B-113, admin design §18.11, §18.14):
+  `Settings.AdminAssistant.Writes` (`off` by default, `on`; `GET/PUT /api/settings/admin-assistant`, platform admins)
+  and `capabilities.writes`. With writes on, a write tool the user's own role allows is listed; its call never runs in
+  the loop: the tool's preview runs as the user, a pending action is stored in the new `config."PendingAdminActions"`
+  (five minutes, one unconsumed per conversation, a new proposal replaces the old), the stream sends
+  `confirmation_required` (a card of fixed texts and stored values), and one final step with `tool_choice: none` ends
+  the turn `proposed`. A second write call in a step, or one beside reads, gets `one_change_at_a_time`; one in a turn
+  that neutralised reserved tags gets `confirm_with_user_first`. `POST /api/admin-assistant/actions/{id}` with
+  `{ "decision": "apply" | "reject" }` consumes the action of the caller's own session and subject in one statement
+  (404 `action_gone` otherwise, 6006 for another session's or subject's), decides the tool's policy again and runs the
+  stored arguments through the route's own write with the stored version (409 `concurrent_change`); with writes off it
+  answers 409 `admin_assistant_writes_off`. `audit."AuditLog"."Origin"` is `admin-assistant` for such a write, with the
+  action's id in `Details`. The one-turn lock moves to the conversation's row (`TurnStartedAt`, stale after 120 s), so
+  two `kalla-admin` instances share it. Metric `rag.admin.assistant.actions{tool, outcome}`. No write tool ships yet
+  (B-114). FakeGateway's `fake-tools:propose [tool] [id]` makes the fake model call a write tool.
+- **The admin assistant's first five write tools, shipped off** (B-114, admin design §18.12): with
+  `Settings.AdminAssistant.Writes` on, a user with `Edit` gets `pause_source`, `resume_source`, `sync_source`,
+  `cancel_run` and `save_assistant_draft`. Each mirrors its route (`POST /api/sources/{id}/pause`, `/resume`, `/sync`,
+  `POST /api/runs/{id}/cancel`, `PUT /api/assistants/{id}/draft`): the route's write is now one method that the route
+  and the tool's confirmed change both call, beside a preview half that runs the route's checks without saving, so the
+  policy, the department scope, the refusals (`source_not_pausable`, `source_paused`, `run_not_active`), the version
+  check and the audit entry are the route's own. A card shows fixed texts per tool and field, in the admin UI's words
+  (a source is fetched; states, phases and times as the pages write them), and stored values only: the source with its
+  knowledge base, schedule and next scheduled fetch; the last fetch and the fetch that starts; the run with its
+  progress; the draft's changed fields before and after with every V-rule finding as a warning.
+  `save_assistant_draft` never publishes and takes only the instructions, the model or the knowledge bases to change;
+  every field it is not given keeps the draft's value, or the published version's. A sync expects the source as the
+  preview saw it, a cancel the run's state, a draft save the draft (without one, the assistant): a change since is
+  `concurrent_change`. With writes on, the assistant's frame no longer sends the user to the page for these changes.
+- **The admin assistant's proposal card** (B-115; admin design §18.13): with writes on, a change the assistant proposes
+  shows in the panel as a card where the turn ended: the server's title, the object as a link, the changes as a before
+  and after table (a long text such as an assistant's instructions as a line diff, folded past ten lines), the warnings,
+  *Apply* and *Reject*, and the time left. The title, the labels and the warnings are the server's fixed texts and the
+  values are shown as plain text; nothing of a card is stored in the browser. A card shows what the server said
+  (*Applied* with a link to the page, *Rejected*, *Changed by someone else* with *Preview again*, or why it was not
+  applied) and turns *Expired* or *Replaced* by itself; only a waiting card can be applied, focus never lands on
+  *Apply*, and Enter in the input only sends questions. After *Applied*, an open assistant, source or run page of the
+  object changed reloads, or, with unsaved edits, says *This was changed elsewhere* and keeps them. The Scope line says
+  the assistant can propose changes while writes are on.
+- **The admin assistant's *Writes* switch and the audit log's origin** (A-59; admin design §18.11, §18.13, §18.14):
+  *Settings → Admin assistant* has a switch *Let the assistant propose changes*, shown only while a model and a
+  ceiling are chosen, off by default, with the sentence that each change is shown first and runs only when the person
+  confirms it, as that person; the form always sends `writes`, and sends `off` while the assistant is off. `GET
+  /api/audit` and `GET /api/audit/{id}` return each entry's `origin` (`admin-assistant` or null), and `GET /api/audit`
+  takes `origin=pages|admin-assistant` (anything else `400 invalid_value`) within the route's department scope. The
+  *Audit log* shows *via the assistant* beside the actor and in the detail, and has an *Origin* chip (*All*, *The
+  pages*, *The assistant*) kept in the address. The *Admin assistant* and *Network* sections' descriptions say what
+  they hold. `production-setup.md`, `runbook.md`, `security-events.md` and `how-it-works.md` describe the switch, the
+  five changes and what is never proposed, the data protection sentence, the origin, `rag.admin.assistant.actions`'
+  outcomes, the card's refusals and 6006 for a confirmation of another session's action. No upgrade step.
+- **Handbook:** the pages for knowledge bases (the list and the six tabs), a source and a publication are written
+  (A-62), read against the running pages as five roles on a FakeGateway stack.
+- **Handbook:** the pages for a run, Home and the Map are written (A-62), read against the running pages as five
+  roles on a FakeGateway stack.
+- **Handbook:** the pages for Costs and Feedback are written (A-62), read against the running pages as five roles
+  on a FakeGateway stack.
+- **Handbook:** the pages for Organisation, the Audit log and *Apps and keys* (both tabs) are written (A-62), read
+  against the running pages as five roles on a FakeGateway stack.
+- **Handbook:** the pages for *Models* (both tabs) and *Settings* are written (A-62), read against the running pages
+  as three users on a FakeGateway stack. No page file holds a `TODO` once the five areas are in.
+- **The tool hub executes calls** (B-90, tools design §4.7–§4.11, §9, §10): `IToolHub.CallAsync` in kalla-api's chat
+  role and kalla-admin re-checks the tool policy over the run's own state and the process's registry (a refusal is
+  `denied` with event 5002 and its tool reason), validates the arguments (a JSON object of at most
+  `Tools:MaxArgumentBytes`, 8 KiB) against the pinned input schema with a 50 ms pattern timeout, applies three rate
+  limits a minute (the tool's `CallsPerMinute`, its `CallsPerMinutePerUser`, 60 per subject over all tools; in memory,
+  in Redis when `ConnectionStrings:redis` is set), a bulkhead per server (`MaxConcurrentCalls`, 1 s wait) with a
+  circuit that opens after 5 failures for 30 s, calls with the earlier of the run's deadline and the server's
+  `TimeoutMs`, aborts a response over `MaxResponseBytes` (`too_large`, event 5015), and retries once only when the
+  connection could not be made to a read-only, idempotent tool. Results are normalised (images, audio, binary resources
+  and links replaced, NFC, controls removed, reserved tags neutralised with event 5014, cut to `Tools:MaxResultChars`,
+  16,000) and wrapped in `<tool_result … trust="untrusted|municipal">`. Every call writes one row to
+  `audit."ToolCallEvents"` in batches, with an HMAC of the arguments under the new secret `Security:ToolAuditKey` and
+  never the arguments or the result. Metrics `rag.tools.*` and `rag.mcp.requests`, span `rag.tools.call`.
+  `Tools:AllowWrite` must stay false. A pooled client in steady use re-verifies before a call once
+  `Tools:VerifyInterval` (5 min) has passed, so a changed definition is not called after that.
+- **The handbook's built-in knowledge base** (B-116; admin design §19.1): on start kalla-admin creates the *Källa
+  handbook* knowledge base and its *Handbook* upload source (fixed ids, no department, `public`, the default embedding
+  profile) and keeps it in step with the bundle the image carries (`Handbook:Path`, default `handbook/` beside the
+  binaries): new and changed Markdown files go in as an ordinary upload batch, files no longer listed are removed, and
+  a start with the same manifest enqueues nothing. Without a bundle or an embedding profile it waits. Platform admins
+  see it on *Knowledge bases*, marked *Built in*, read-only; nobody else sees it, and every change to it or its source
+  (edit, share, publish, move, delete, pause, upload, link to an assistant) is refused with the new error code
+  `collection_built_in`. `Collections.Kind` (`standard`, `handbook`) and `Collections.DepartmentId` nullable, with a
+  check that only the one handbook has no department; the handbook's jobs and usage rows have no department and count
+  in the platform-wide cost report only. The worker takes a Markdown file's front matter off its text and, for the
+  handbook's files, maps `topics` to the chunks' topics and `kind`, `policy`, the admin route and the chunk's Help
+  address (`/help/<page>#<section>`) to the new `Chunks.Metadata`. A development stack gets the bundle from a Debug
+  build of the AppHost (`docs/local-development.md`).
+- **The admin assistant searches the handbook** (B-117; admin design §19.3): a thirteenth read tool, `search_handbook`,
+  finds the handbook's best sections for a question through the retrieval test's core, fixed to the built-in *Källa
+  handbook* knowledge base: per section the page's title, its file, the heading, its Help address
+  (`/help/<page>#<section>`, which the answer may link), the text cut at 2,000 characters, the page's policy and the
+  handbook's version; at most 5 (10 asked for). Every role with access to the admin may use it, the one tool whose
+  policy (`Read`) is not its route's. It is listed while the assistant is on, *Search the handbook* is on and the
+  handbook has live content with an embedding profile. The assistant is told to search it for how the platform works
+  and to say when it has nothing, and, on a page, which handbook file belongs to that page. Its query embedding counts
+  against the question's cost limit and in the caption's cost. Only counts are kept: the metric
+  `rag.admin.assistant.handbook_searches{outcome}` (`found`, `missed`) and one row per day in the new table
+  `config."HandbookSearchDays"` (kept two years by the retention step); never the question, a page or a user. The
+  shared search (`HandbookSearch`) is ready for Help's search box (B-118).
+- **Tool servers in the admin API** (B-91): `/api/tool-servers` registers a hosted MCP server (V22: the clearance its
+  residency can hold, a host in the `mcp` network), tests the connection and discovers its tools, each new one pending
+  approval with its definition and the server's instructions kept for the approvers only.
+  `/api/tool-definitions/{id}/approvals` takes the platform admin's approval (with the heuristic warnings and the
+  read-only confirmation; write tools are refused) and a listed system owner's, by two different people; withdrawing
+  one disables the tool. System owners pre-register a coming release's `tools/list`, which one platform admin
+  approves. `/api/tools` allows tools and grants them to departments; a revoke or a change that would break a
+  published assistant is refused with the assistants named. `/api/tool-observations` lists what the hub saw differ
+  from the pins.
+- **The drift leader** (B-91): kalla-admin re-lists every active tool server every `Tools:DriftCheckInterval` (15 min),
+  and a server with an approved pre-registration every `Tools:PreRegisteredCheckInterval` (30 s) for 24 hours: a
+  pre-registered definition is repinned (`tool.repin`), anything else disables the tool for every process through the
+  outbox within a minute. **Check now** (`POST /api/tool-servers/{id}/check`) re-lists at once.
+- **Admin UI: Skills, and skills on the assistant page** (B-97): a *Skills* page in *Build* lists the skills of your
+  departments, those shared with them and the platform's, with *Create skill*. A skill's page has the draft editor
+  (description, instructions with a token estimate, level, licence, files, test questions; tool links kept as loaded),
+  *Validate* and *Publish draft* (a version label greater than every existing one), *Versions* with *Serve*, *Roll back*
+  and *Retire*, and *Sharing*. Every refusal is shown in plain words, and a serve that would break assistants names them
+  with their problems. The assistant's *Build* tab links skills in order, shows each one's served version, size and
+  tools, **Uses tools**, and whether the skills are included statically or loaded on demand; the header shows **Uses
+  tools** and *Compare* lists skills added and removed. The gate report, the limits and choosing excluded tools come
+  with the skill gate, the agent loop and the Tool servers page.
+- **The agent loop, part 1** (B-92, #1255; tools design §6.1–§6.6, §6.8–§6.10): an assistant that uses tools now answers
+  through `AgentAnswerStrategy` instead of the RAG path. The prefetch's sources go into the first prompt under
+  the agent frame, the loop offers the built-ins `search_knowledge` (run-wide source numbers) and `current_date`, runs
+  calls in parallel up to `maxParallelCalls`, stops at the call, clock and cost limits with a final `tool_choice: none`
+  step (an unknown price fails closed), answers the third identical call without running it, and keeps the prompt within
+  the context budget. Each step is `x-fors-step: agent-{n}`. The limits are set per assistant with
+  `PUT /api/assistants/{id}/limits` (`QuerySteps.agent`, audited `assistant.limits`; above the defaults only a platform
+  admin, never above the hard caps: `limit_above_default`, `limit_above_cap`). Server tools, skills in a turn, status
+  events and stored tool calls follow in B-94.
+- **Help in the admin UI** (B-118, admin design §19.4): `/help` lists the handbook's pages by group and `/help/<page>`
+  shows one (the bundle path without `.md`, such as `/help/pages/assistants#what-it-is-for`), with a table of contents,
+  links between handbook pages that stay in Help, the bundle's images and the handbook's version at the foot. Every page
+  header's ⋯ menu has *Help*, which opens that page's handbook page, the shown tab's on a page with tabs. kalla-admin
+  serves the bundle under `Handbook:Path` (default `handbook/` beside its binaries, where the image has it) at
+  `GET /api/handbook` and `GET /api/handbook/files/{path}` to every signed-in role, only the files the manifest lists; a
+  deployment without the bundle shows "Help is not available in this deployment". A search box on the contents and on
+  each page searches the handbook's knowledge base (`POST /api/handbook/search`, the words in the body, not counted),
+  shown while the handbook search is available. *Help* is also in the user menu and in the Ctrl K search, with every
+  handbook page by its title.
+- **Site-profile learning columns** (A-45, A-46): `content."SiteProfiles"` gets `LastLearnedAt` and
+  `NextLearnAfter`; `content."SiteProfileVersions"` gets `LearnedFromRunId` and `Sample jsonb`, the origin
+  `learned`, the states `proposed` and `rejected`, and an index of the open proposals (data-model §2.2). Migration
+  `SiteProfileLearning`; existing profiles keep their versions.
+- **The handbook's Skills pages** (admin design §19.2; #1311): `skills`, `skill?tab=draft`, `skill?tab=versions` and
+  `skill?tab=sharing` are written, read against the running pages as each role that sees them, so
+  `scripts/handbook/check.py --release` passes. No upgrade step.
+- **The parser converts e-mail** (A-48, part 1; parser design §5): `.eml` and `.msg` are sniffed (`message/rfc822`;
+  an Outlook message by its root CLSID or its property streams) and converted: Docling's e-mail backend reads the body
+  (no attachment list, no calendar parts), our splitter returns the attachments (`.eml` by the standard library, `.msg`
+  by python-oxmsg 0.0.2 with embedded messages rebuilt as RFC 822; inline images under 50 KB referenced from the HTML
+  body dropped; reference attachments listed `skipped: "reference"`). The result has an `email_header` block (subject
+  and date only), `email` metadata and `attachments[]`, and the response one `att-<index>` part per attachment with
+  bytes; the limits `attachments` (100), `attachment_bytes` (1.5 × the input, at most 90 MB) and `mime_depth` (10) give
+  `limit_exceeded`. `/v1/info` lists every named format as supported and none as deferred; an OLE file the sniffer
+  cannot name is `unsupported_format` `unknown` instead of `format_deferred`. New parser packages: mail-parser 4.11.0,
+  python-oxmsg 0.0.2, olefile 0.47, beautifulsoup4 4.15.0, soupsieve 4.1.3. The worker still refuses e-mail until
+  part 2 (child documents) is merged.
+- **Assistants call server tools and use skills in a chat turn** (B-94, part 1): the agent loop offers a directly linked
+  tool, or a linked skill's tools, through the tool hub, which checks, limits, calls, normalises and audits every call.
+  Skills within 4,000 estimated tokens are included in the prompt with their tools offered from the first step; above
+  that the model sees a catalogue and loads a skill with `load_skill`, whose tools are offered from the next step.
+  `read_skill_file` reads a loaded skill's reference files (tools design §3.8, §3.9, §5.2, §6.1, §6.6).
+- **An assistant's answer streams while it uses tools** (B-94, part 2): the answer of an assistant that uses tools
+  starts streaming as soon as the first model call is checked. Open WebUI shows a status line for each tool call (a
+  fixed text per built-in, the tool's approved title for a server tool), other clients get none, and a silent run
+  sends a `: ping` comment every 10 seconds (`Chat:AgentKeepAlive`). Text a step writes before it calls a tool is held
+  back and not shown unless it runs past 200 characters (tools design §6.7).
+- **Tool calls are recorded and counted, and the test panel runs tools** (B-94, part 3): every call of an agent turn
+  gets a `chat."ToolCalls"` row with its metadata only (tool, outcome, duration, sizes and the arguments' HMAC, the
+  same value as the tool audit's), never the arguments or the result; the day's totals count tool calls, failed calls
+  and runs that hit a limit. The admin test panel answers a version that uses tools through the agent loop and shows
+  each call, its outcome, the arguments and the start of the result, and how the skills were included (tools design
+  §6.11, admin design §4.9).
+- **Agent runs are measured and the injection fixtures run in CI** (B-94, part 4): `rag.agent.runs` counts runs by
+  outcome (`answered`, `limit_calls`, `limit_time`, `limit_cost`, `error`, `cancelled`), level and client kind, with
+  per-run steps, calls, duration and estimated cost, held-back text that was discarded, repeated calls and
+  `rag.skills.mode`; the deterministic prompt-injection fixtures of tools design §11.3 run with the backend tests.
+- **Tools in the deployment** (A-56, tools design §2.2, §4.6, §8.3): the hosted MCP server `kalla-mcp-kommun` runs
+  with the Compose profile `mcp` (Compose, the Portainer stack) or the Kubernetes component `components/mcp-kommun`,
+  in zone `tools-hosted` (0.5 CPU, 384 MB), on the internal network `mcp` with kalla-api and kalla-admin only, never
+  the worker; the tool hub's `Tools:HostedNetworks` is that network's fixed subnet (172.30.17.0/24,
+  `KALLA_MCP_SUBNET`). Its own network `mcp-kommun-egress` (172.30.8.0/24 with `--hardened`) reaches only the sign-in
+  provider's keys and the OTLP endpoint. `kalla-bootstrap` issues its certificate, generates the tool-call audit key
+  (`Security__ToolAuditKey` of kalla-api and kalla-admin, also on an existing deployment), writes the tool identity's
+  `Tools__ClientSecret` for kalla-api and kalla-admin from the optional `KALLA_TOOLS_CLIENT_SECRET`, and copies an
+  Entra certificate `kalla-tools-entra.pfx` from the PKI directory. New optional variables, each with a default:
+  `KALLA_TOOLS_CLIENT_SECRET`, `KALLA_TOOLS_CLIENT_ID`, `KALLA_MCP_KOMMUN_AUDIENCE`, `KALLA_MCP_SUBNET`,
+  `KALLA_MCP_KOMMUN_IMAGE`, and `KALLA_API_MCP_SCOPE` (`RagApi__McpScope`, #1189). The release builds, pins and
+  scans the image `kalla/mcp-kommun`; `infra/entra/tools.bicep` holds approval package 2's registrations
+  (`kalla-tools` with a certificate, `kalla-mcp-kommun` with the app role `Tools.Invoke`), applied only with
+  `includeTools`. `deploy/tests/compose-mcp.sh` checks a running server's reachability.
+- **Tool servers in the admin UI** (B-98): a *Tool servers* page under Build (platform and department admins, skill
+  editors) lists the servers, and a platform admin registers one. A server's page, open to every role so that a listed
+  system owner can reach it, has the connection test, discovery and **Check now**. Its tools table shows each tool's
+  state, kind and access. The definition drawer shows what the model reads, the heuristic warnings and the diff against
+  the approved definition after drift, and takes the platform admin's approval (with the read-only confirmation) or the
+  system owner's. A second approval by the same person is refused in the drawer's own words. Withdrawing an approval
+  names the assistants that lose the tool. The access drawer allows the tool, grants and revokes departments and sets
+  the rate limits. System owners upload planned changes, and platform admins see what the tool hub observed.
+- **Tools on the assistant page** (B-98): the Build tab links and unlinks tools directly (active, allowed and granted to
+  the assistant's department, at most 20). It also shows the agent loop's limits (tool calls, seconds, cost, calls at
+  the same time), up to the defaults or, for a platform admin, up to the hard caps; they are saved with the draft.
+- **Home's tool items** (B-98): *Needs attention* raises a tool turned off by drift (`tool_drift`) and the definitions
+  waiting for an approval the person can still give (`tool_approvals`), for platform admins and the server's system
+  owners, and links each to the tool server.
+- **The handbook's tool server pages** (admin design §19.2; #1311): `tool-servers` and `tool-server` are written, read
+  against the running pages as each role that sees them, and the assistant's *Build* tab gains *Tools* and *Limits of
+  the agent loop*; `check.py --release` and the admin UI's `help.spec.ts` pass again. No upgrade step.
+- **Site-profile learning** (A-45; connectors design §5.6): a `preview` job of kind `site-profile` learns the site
+  profile of a (level, host) without one from 30-50 sitemap pages spread over its path sections, fetched through the
+  host budget, and applies it as a `learned` version (sample, audit entry, `LastLearnedAt`/`NextLearnAfter`). A
+  crawl's first sync on such a host enqueues it; `Crawl:LearnSiteProfiles` (default `true`) switches that off. The
+  stage preview's before/after names a learned version as `learned`.
+- **E-mail attachments become child documents** (A-48, part 2; connectors design §10): uploaded and crawled `.eml` and
+  `.msg` are no longer `format_deferred`. In the e-mail's `parse` job each attachment part is written to its raw blob
+  (`raw/{level}/{sha256}`); the e-mail's fenced commit upserts the child `Documents` rows (`attachment`,
+  `<parent>#att/<n>`, `ParentDocumentId`, `AttachmentOrdinal`, `Depth`, the sanitised name as `DisplayName`),
+  soft-deletes the children whose ordinal is gone (`deleted` `attachment.removed`) and queues one `fetch` per new or
+  changed child (`fetch.payload` gains `attachment`). The child's fetch scans it with ClamAV, sniffs it and applies
+  the upload type rules (an archive is `unsupported` `upload.archive`, a finding `malware` with its quarantine and a
+  degraded run), then runs the source's pipeline with its own run item. Past depth 2 an attachment is `skipped`
+  `attachment.depth`; a reference `skipped` `attachment.reference`. Deleting an e-mail (upload delete, confirmed
+  deletion) soft-deletes every descendant in the same transaction; the deletion guard counts leave children out. An
+  e-mail's title is its subject.
+- **The skill gate** (B-96, tools §3.7): publishing a skill version runs its test questions on the models of the active
+  assistants that link the skill, as they would answer with the new version (`x-fors-step: skill-gate`, temperature 0,
+  tools through the admin's hub as the gate's service subject). The report gives each model's retrieval (recall@10,
+  MRR), tool use and restraint against the served version's last run and lists what got worse; *Run again* starts a
+  new run; a run a restart left unfinished is started again. Serve waits for the version's run (`gate_not_finished`,
+  V18). The cost of the runs is estimated before a publish (`GET …/draft/gate-estimate`).
+- **The skill gate's report in the admin UI** (B-96, tools §3.7, admin §7.2): a skill's Versions tab shows the chosen
+  version's test run, each model's retrieval, tool use and restraint against the served version, and the questions that
+  got worse; *Run again* starts a new run, *Serve* is offered once it has finished, and the publish dialog says what the
+  run will cost.
+- **Access over MCP on a knowledge base's Sharing tab** (#1190): a department administrator chooses which MCP clients
+  may search a knowledge base over `/mcp`, by client (an `mcp-client` whose highest information class reaches the
+  knowledge base's) or by a value of the user's `groups` claim. Until now these rows could only be written in SQL, so no
+  MCP client could search anything. `PUT /api/collections/{id}/audiences` saves the list, audited as
+  `collection.audience`; the knowledge base's detail lists `audiences` for its owning department.
+
+### Changed
+
+- **CI runner host: old Docker leftovers are removed** (#1140): `scripts/ci/runner-docker-cleanup.sh` and its timer,
+  installed on the runner host by hand (`docs/ci-runner.md`), remove old unused networks, stopped containers and test
+  stacks, so cancelled jobs no longer use up Docker's address pools ("fully subnetted"). `release.yml`'s `build` and
+  `verify.yml`'s `backend` prune old networks when they start, and `release.yml` removes its boot tests' stacks in an
+  `if: always()` step.
+- **The worker's first library, `Kalla.Worker.Core`** (#511, step 1): the job contracts (handler, result, context,
+  usage, gateway refusals, options, metrics, running jobs, the reaper), the plain-SQL helpers and the media types with
+  their parse routes move out of `Kalla.Worker` into a class library at the bottom of the worker. Same process, image
+  and `Kalla.Worker.dll`; nothing to do for operators. An architecture test checks which worker assemblies each may
+  reference.
+- **The worker's processing stages become the library `Kalla.Worker.Processing`** (#511, step 2): parse with the parser
+  client, clean, detect, HTML extraction, chunking with the BGE-M3 token counter, personal data, embedding and their
+  stores move out of `Kalla.Worker` into a class library that references only `Kalla.Worker.Core` among the worker's
+  projects, never the connectors. Same process, image and `Kalla.Worker.dll`; nothing to do for operators.
+- **The worker's connectors become the library `Kalla.Worker.Connectors`** (#511, step 3): crawl, render, HTTP fetch,
+  egress, hosts, robots, sitemaps, uploads, URL lists, malware scanning, deletion and their stores move out of
+  `Kalla.Worker` into a class library that references only `Kalla.Worker.Core` among the worker's projects. The egress
+  types (the crawl HTTP client, the egress guard, the DNS resolver) are internal to it, and an architecture test checks
+  that no other worker assembly opens a raw socket, HTTP handler or Playwright. Same process, image and
+  `Kalla.Worker.dll`, with Playwright's driver and libatomic still in the image; nothing to do for operators.
+- **The worker's engine becomes the library `Kalla.Worker.Engine`** (#511, step 4): the pipeline engine (sync, fetch,
+  parse and embed handlers, runs, the index writer, the scheduler, the reconciler, the drift sweep, HNSW index health)
+  and the command kinds move out of `Kalla.Worker` into a class library that references only `Kalla.Worker.Core`,
+  `.Processing` and `.Connectors` among the worker's projects, checked by the architecture test. The preview and
+  evaluation are registered by the host, no longer by the engine. Same process, image and `Kalla.Worker.dll`; nothing to
+  do for operators.
+- **The worker's evaluation and preview become the library `Kalla.Worker.Evaluation`** (#511, step 5): the retrieval
+  evaluation (handler, runner, scoring, nightly schedule, set generation) and the preview (handler, stages, preflight,
+  publish plan, blob sweep) move out of `Kalla.Worker` into a class library that references only `Kalla.Worker.Core`,
+  `.Processing`, `.Connectors` and `.Engine` among the worker's projects, checked by the architecture test. Same
+  process, image and `Kalla.Worker.dll`; nothing to do for operators.
+- **Model checks say why the gateway was unavailable** (#1115): when an admin save's model check answers
+  `gateway_unavailable`, kalla-admin logs a warning with the cause (time-out, HTTP status and gateway code, a refused
+  residency or a missing echo). The check's wait for `GET /v1/models` is the new optional `Gateway:ListModelsTimeout`
+  (default 5 s, as before).
+- **The worker libraries' types are internal unless another project uses them** (#511, step 6, the last): CA1515 is on
+  in `Kalla.Worker.Core`, `.Processing`, `.Connectors`, `.Engine` and `.Evaluation`
+  (`src/Kalla.Worker.Libraries.globalconfig`), so a new public type there fails the build. 195 types became internal;
+  the ones the host, a library above, `Kalla.Benchmarks` or `Kalla.ContractTests` uses, or a public member exposes,
+  stay public and are listed in each library's `PublicSurface.cs`. No behaviour changes; nothing to do for operators.
+- **`Kalla.Mcp.Hosting` and `Kalla.Mcp.Testing`, the shared projects of hosted MCP servers** (B-107, tools design
+  §8.1): `kalla-mcp-kommun`'s `/mcp` set-up (`AddKallaMcpServer`, `MapKallaMcp`), its JWT check, `ToolCallGuard`,
+  `ToolResults` and the standalone service defaults move to `src/Kalla.Mcp.Hosting`, and its contract, auth,
+  golden-file and convention test helpers to `src/Kalla.Mcp.Testing`, whose golden check hashes with `Kalla.Domain`'s
+  `ToolDefinitionHash` and `CanonicalJson` as the hub does. The template `kalla-mcp-server` now carries copies of the
+  two projects, stamped with the Källa version in `KALLA_VERSION`, and a test fails when the copies differ. Every input
+  schema is closed (`"additionalProperties": false`, no `null` in types, items or defaults), so `list_fee_types` and
+  `calculate_fee` advertise new definitions (`Contracts/tools.golden.json`). `ToolCallGuard` validates the arguments in
+  one pass and logs a tool's unexpected exception with the tool's name and the exception's type, never the arguments.
+- **Shared tool-calling parts for the agent loops** (#1203): `GatewayChatClient.OpenToolStepAsync` and
+  `ReadToolStepAsync` make a streamed chat call with function tools (`tools`, `tool_choice`, assistant `tool_calls` and
+  `tool` messages, `x-fors-step` as given, `x-fors-run-id`, `x-fors-session`) and surface the call fragments;
+  `ToolCallStreamParser` puts them together into calls and reports malformed arguments per call; `ResultNormaliser`
+  (`Kalla.Tools`) normalises, neutralises, cuts and wraps a tool result as `<tool_result>`; `RepeatedToolCalls` finds
+  the third identical call; security event 5014 `rag.content.tag_neutralised` is defined for the loops to raise. The
+  RAG answer path sends the same bytes as before. FakeGateway answers a call that offers tools with scripted tool modes
+  (`fake-tools:<mode>` in the question, or a script under `FakeGateway:ChatScripts:<step family>`) and, without one, a
+  small demo answer.
+- **Admin UI dependencies:** the admin UI's lock takes glob 14.0.6 and minimatch 11.0.9 (npm `overrides`, were
+  14.0.3 and 11.0.3) for GHSA-qxr8-q827-836c, and cross-spawn 7.1.2 (was 7.0.6) for GHSA-ghv9-86vm-4v8m. Development
+  tooling only; the built bundle is unchanged.
+- **The lethal-trifecta check fails closed on free text** (B-106): a tool's input schema now takes free text when an
+  object schema leaves `additionalProperties` absent or `true`, an array has no `items`, a schema names no type, or a
+  string is reachable through `patternProperties`, `prefixItems` or a local `$ref` (`#/$defs/…`, `#/definitions/…`).
+  Any other `$ref`, a `$ref` cycle and a schema the walk can't resolve count as free text. An open-world tool whose
+  schema isn't closed this way now makes the exfiltration leg true, so publishing an assistant with it may be refused
+  with `lethal_trifecta` where it was accepted before.
+- **The Assistant button is at the right end of the top bar** (admin design §18.9; user, 2026-12-01): it sat beside
+  search, in the middle of the bar, while its panel opens at the right edge. On a phone it stays the last control,
+  after search.
+- **The admin assistant, tuned against real models** (admin §18.4, §18.5; `gpt-6-luna` and `claude-haiku-5-5`
+  through Fors): the frame now says how many tool calls a question has, that ids are never invented, that a change
+  request gets the page and not an investigation, that routes are copied and never built, and that the answer follows
+  the question's language also when the data is Swedish. `get_overview`'s attention items say what their kind means
+  (`meaning`) and give the object's own page (`objectRoute`); the tool descriptions say where to start, that sources
+  have no search by name, where a run's failure is in its report, and that `explain_access` never takes a person's
+  name.
+- **Admin assistant: tests for the rest of its loop** (admin design §18.5, §18.6, §18.10): a turn on the assigned
+  gateway key and on kalla-admin's credential key, the 48,000-character cap over a turn's results, the browser closing
+  the connection (cancelled, nothing more written, the conversation free again), the gateway's
+  `context_length_exceeded` and 402 as `limit_reached` and `budget_exceeded`, at most four tool calls at once, and
+  injected text in a run report, a knowledge base's and a source's name and a document title neutralised (5014) and
+  wrapped as untrusted.
+- **The admin assistant's panel, four fixes from use** (admin §18.9): on an assistant's page, `Manage` now offers *Who
+  can use this assistant, and why might someone be refused?* in place of *Why can't this person use the assistant?*,
+  and other pages drop the access starter, since no tool finds a person by name. Escape closes the docked panel too,
+  with focus back on the top bar's *Assistant* button; the conversation and the typed question survive reopening.
+  *Scope* is a disclosure that shows its sentence as a line under the header instead of a popover over the
+  conversation. A second skip link, *Open assistant*, opens the panel with focus in its input.
+- **The admin assistant docks from 1,536 px** (admin §18.9): below that it is the drawer over the page, as pages built
+  on `md:` breakpoints were squeezed beside the docked panel at 1,280–1,535 px.
+- **The admin assistant links only the admin routes it was given** (admin §18.2, §18.9): each `tool_read` event lists
+  in `routes[]` every admin route its tool result gave the model, and the panel keeps them in memory with the
+  conversation, beside the page context sent. A link in an answer is a link only when its path, without the query, is
+  one of those or one of the list pages (`/`, `/assistants`, `/collections`, `/costs`, `/feedback`, `/organisation`);
+  any other admin path shows as its label in plain text, so a route the model built or mistyped never leads anywhere.
+- **The admin assistant's three refusals have one sentence each in the admin UI's texts** (`admin_assistant_off`,
+  `turn_in_progress`, `conversation_required`): the panel's table takes them from the contract's table. No visible
+  change.
+- **The dated npm exception for picomatch is gone** (#853): GitHub withdrew the advisory (GHSA-fc5q-39xc-vjpf) on
+  2026-11-18 and the admin UI's production audit reports nothing, so nothing is excepted there any more.
+- **The parser takes opencv-python-headless 5.1.0.95** (#818): the wheel bundles FFmpeg 9.0.2 instead of 8.1.2, which
+  clears the image scan's excepted FFmpeg findings of the 4.14 wheel and one more that the scanner added on 2026-11-28.
+  Thirteen newer FFmpeg findings are fixed only in FFmpeg 9.1, which no opencv wheel ships yet: they are excepted
+  until 2027-01-31, for the same reason as before (FFmpeg is reached only through video capture, which the parser
+  never calls). The wheel no longer bundles OpenSSL 1.1.1k. Docling's calls into cv2 are unchanged. Nothing to do on
+  upgrade.
+- **The admin assistant's key picker asks once** (admin design §18.9): `GET /api/gateway/keys/all` (platform
+  admin) lists every department's assigned gateway keys, each department with its keys exactly as
+  `GET /api/gateway/keys?departmentId=` lists them, so the *Admin assistant* section of Settings makes one request
+  instead of one per department. A key of an inactive department is now listed, not selectable, with its reason; a
+  key the gateway names no department for is not listed. The per-department route is unchanged.
+- **Who published a version, by name** (#1253): an assistant's Versions tab names the person who published or created
+  each version, from the assistant's audit entries (`publishedByName`, `createdByName` in
+  `GET /api/assistants/{id}/versions`); the subject id is shown only when the audit log has no name. Compare and the
+  ⋯ menu sit on one line.
+- **CI:** a pull request that changes only `handbook/` no longer starts the `backend` job; the guard job checks the
+  handbook, and no backend test reads it.
+- **Release check:** `release.yml` fails on a `TODO` left in a handbook page file (`check.py --release`), now that
+  every page file is written (A-62).
+- **The browser tests run locally, never in CI** (Decisions "E2E runs locally"; user, 2026-12-02): `release.yml` has no
+  e2e job and its dry run no `e2e` input, and the `RELEASE_E2E` variable is no longer read; `e2e.yml` runs only by hand.
+  A change to the admin UI, its API or `tests/e2e` runs them on `scripts/Start-E2E.ps1`'s stack before the push, and
+  its pull request says which ran.
+- **Website: Källa's mark is a K, and the docs are wider** (user, 2026-12-02): the header's mark and the favicon say
+  *K* instead of *U*; a docs page is up to 1600 px wide instead of 1280 (its header and footer too), so the text column
+  holds about 1000 px on a wide screen and tables need less sideways scrolling.
+- **Browser tests survive the shared runner's network changes** (#1272): Chromium failed requests in flight with
+  `net::ERR_NETWORK_CHANGED` whenever the other runner's job changed Docker networks, so pages showed "The server cannot
+  be reached" and the pilot journey failed at random steps. The specs now send the admin UI's GETs through Playwright,
+  load a page or the sign-in form again when a network change took it, and write failed requests and page errors to the
+  test output.
+- **Publish plans from effect tags** (A-52): the `publish-plan` preview now gives each live document of the pipeline's
+  sources its first affected stage, from the parameters that differ between the published and the candidate version
+  and apply to the document's route, and from the stage versions that differ; the rest are only re-keyed. The result
+  (`contracts/jobs/v1/preview.publish-plan.result.schema.json`) has `groups[]` in stage order (`fromStage`,
+  `documents`, `parserPages`, `embeddingTokens`, `llmTokens`, `estimatedMinutes`), `rekeyedOnly`, the sums and
+  `sources[]`; P1's top-level `fromStage` is gone. A changed chunk size plans every document from *Chunk* with no
+  parser pages; a changed OCR mode plans only the parser documents.
+- **The agent loop makes tool steps at ordinary model prices** (#1291, #1299): the cost reserve is a floor of 2,000
+  output tokens for the final answer instead of its full length, a tool step runs while the cost limit still buys it
+  256 tokens after that floor, and every step's `max_tokens` is what the limit leaves, at most the answer length (no
+  fixed 1,024 for an intermediate step). Before, an assistant using tools on a model at $10–15 per million output went
+  straight to its final step under the $0.05 default and never called a tool (tools design §6.5, §6.9).
+- **Tool definitions readable by granted departments only** (#1295): the admin API's tool-server reads (the server list
+  and detail, `/api/tools`, a tool's grants, `/api/tool-definitions/{id}`) show a caller the tools granted to one of
+  its departments (a grant or *all departments*), and only their pinned definitions. Platform admins and a server's
+  listed system owners read every tool, with the server's URL, owners, instructions, approvers and pending
+  definitions; anyone else gets 404 for what is not granted to them.
+- **The handbook's Swedish search** (admin design §19.2 rule 7; #1313): a handbook file's `also:` words now reach the
+  keyword search (every chunk's `SearchText`; nothing shown changes), where before the pipeline dropped them. The page
+  files' `also:` lines name each *Why …?* section's symptom in Swedish and the reference files' Swedish words for their
+  subject; `docs/local-development.md` and `docs/test-host.md` (the team's own notes) are no longer in the bundle; the
+  quick start's, the runbook's and the network page's headings no longer name only the product, which matched questions
+  about a source (*källa*); the knowledge base's *Quality* page states the found-nothing threshold's direction in a
+  troubleshooting section. On that change's bundle the handbook's recall@5 (M-24's 126 questions, real embeddings) rose
+  from 84.1% (Swedish 74.6%) to 87.3% (Swedish 81.0%); the release's own figure is in the summary above. A deployment
+  re-indexes the handbook files that changed on its next start; no upgrade step.
+- **E-mail can be uploaded** (#1319): `.eml` and `.msg` pass the admin's upload pre-check like any allowed type (the
+  worker sniffs them and makes the attachments child documents, A-48); the error code `upload_format_deferred` is gone.
+- **The handbook search is off by default** (admin design §19.1): `Settings.AdminAssistant.Handbook` is `off` when it
+  has not been saved, so the admin assistant's `search_handbook` is not listed and Help has no search box until a
+  platform administrator switches *Search the handbook* on under *Settings → Admin assistant*. Help's pages stay, and
+  the handbook's knowledge base is still brought up to date with each release. No upgrade step: no release before this
+  one had the switch.
+- **CI builds on .NET SDK 10.0.403** (#1199): SDK 10.0.401 ran no tests through `dotnet test` on
+  Microsoft.Testing.Platform 2.5.1. The MCP server template's README says to use 10.0.1xx or 10.0.403 and later.
+- **The publish plan as a table** (B-102): a pipeline publication's *Plan* shows one row per group of the worker's
+  grouped plan (engine §12.2), by the step the documents start from (*Read*, *Passages*, ...), with documents, pages
+  to read, embedding tokens and time, a total line and the estimated cost under it. A zero is a dash, a column with
+  only zeros is left out (*LLM tokens* appears only when a group has any), and "N documents need no new work" names the
+  documents that are only re-keyed. A plan with nothing to process again shows that sentence alone, and *Confirm*
+  stays available. The one-line plan (documents, time, pages) is gone.
+- **The handbook's Publication page describes the plan as a table** (#1341, after B-102): *Starts from*, the columns,
+  the *Total* line, *Time* in place of *Estimated time*, and a plan with nothing to process. The unused label
+  *Estimated time* is gone.
+- **`audience_above_ceiling` fits a knowledge base too** (#1190): the message now reads "An app cannot reach an
+  assistant or a knowledge base with the information class {level}." A save of a knowledge base's MCP access replaces
+  any `department` rows written in SQL; the audit entry names them.
+
+### Fixed
+
+- **A grouped menu's sheet on phones keeps its items in a list** (the user menu's theme choices): the group role is
+  on the wrapper, so a screen reader hears a list of three and the accessibility check (axe `listitem`) passes.
+- **A model row added by hand no longer hides the gateway's** (#1236): when the gateway lists a model or alias of the
+  same name, the next model sync turns the hand-made row into the gateway's, with its tool support, prices and
+  residencies. A hand-made row of a name the gateway does not list is kept. Nothing to do on upgrade.
+- **Admin UI waits for its data before it speaks** (#1253): Home shows a loading line until its overview has come (and
+  Try again when it fails), not a page with only the greeting; a knowledge base's Quality tile shows a dash until the
+  evaluation has been read, not *Not measured*; an assistant's knowledge bases show a loading line until their names
+  are known, not their ids.
+- **Used by, one assistant per line** (#1253): on a knowledge base's Overview, the assistants that use it are a list,
+  so a long name that wraps no longer leaves a comma at the start or the edge of a line.
+- **Admin UI: filter chips' focus ring goes round the whole chip** (user, 2026-12-02): a chip's focus ring was drawn
+  round the select inside it and cut through the filter's name ("Kind:"). It now goes round the whole chip, and the ×'s
+  ring stays inside the chip. A chip is at most 20rem wide, so a long value (an assistant's name) ends in "…" instead
+  of widening the chip to its longest option.
+- **Admin UI: the Audit log's text filter has its focus ring round the whole chip** (user, 2026-12-02): like the select
+  chips in #1289, the text chip's ring was drawn round the field inside it and cut through the filter's name; it now
+  goes round the whole chip, and the ×'s ring stays inside it.
+- **Costs names the handbook's group *Platform*** (B-116's follow-up; admin design §19.1): the platform-owned handbook's
+  embedding cost, which has no department, showed on the platform-wide report under an empty heading with "Total for
+  null"; its group is now *Platform*, as *Knowledge bases* names the handbook's owner.
+- **Tool server pages fixed** (#1325): a tool granted to the assistant's department is no longer called "not usable"
+  after a reload; a refused planned `tools/list` upload says why; rule errors no longer name internal constraints or
+  configuration keys; the connection test card goes after discovery or *Check now*; rate-limit ranges are formatted;
+  the access panel no longer says "Not granted to any department" for a tool for every department; the list's lead
+  names system owners; *Check now* on a server not in the catalog yet says to discover its tools first.
+- **Skills and tool server pages show people by name** (#1317, #1325): who published, shared, approved, granted or
+  uploaded, and a server's system owners, by the name in the object's audit entries instead of the user id.
+- **Skills pages fixed** (#1317): a skill never published shows *Draft*, not *Draft changed*; advice is kept apart from
+  what must be fixed before a publish; the instructions limit reads "20 000" and names *instructions*; the check card
+  goes after a publish and a refusal once the form is edited; read-only roles no longer read editing sentences; Help
+  opens the tab that is shown; the create panel leaves out inactive departments and says which field is missing; a
+  share list refused for assistants in use says so beside the departments and lists them.
+
 ## 0.12.0 (2026-11-28)
 
 **P2 wave 2 and a Compose host layout every script knows.** New: the drawn Map (B-67), unused assistants on Home
