@@ -54,7 +54,7 @@ Finished items move to [`../archive/work/`](../archive/work/) at each release; f
   release notes.
 - **Waits on:** A-62, B-116.
 
-### [ ] M-25 `search_handbook` against real models (to-verify #194)
+### [x] M-25 `search_handbook` against real models (to-verify #194)
 - **Do:** twenty product questions in Swedish and English, with and without page context, on a copy of the
   development data: what was retrieved, whether the answer follows the handbook, the links, the cost. Transcripts in
   the scratchpad only. **Cancel or finish the copy's running crawls and pause its sources before the worker starts.**
