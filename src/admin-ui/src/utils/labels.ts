@@ -1115,8 +1115,6 @@ export const PUBLICATION = {
   nothingToDo: 'No document needs new work.',
   planNote: 'The search uses the old passages until each document is done. Steps that have not changed are reused at no cost.',
   estimatedCost: 'Estimated cost',
-  /** Not shown since B-102 (the table's Time column); kept while handbook/pages/publication.md names it (stream a's page). */
-  estimatedTime: 'Estimated time',
   affected: 'Affected sources',
   documents: (n: string) => `${n} documents`,
   waiting: 'Waiting',
