@@ -96,3 +96,11 @@ The *Needs attention* item `backup_wal_behind` reads “Backups: the WAL archive
 ## backup_old
 
 The *Needs attention* item `backup_old` reads “Backups: there is no full backup of the database” or “Backups: no backup in the last {hours} hours, the newest is from {newestAt}”. It is raised for: no full backup, or no backup in the last 26 hours.
+
+## tool_drift
+
+The *Needs attention* item `tool_drift` reads “The tool {tool} is no longer listed by {name}, so it is turned off” or “The tool {tool} of {name} changed its definition unexpectedly and is turned off until two people approve it again”. It is raised for: a tool disabled after its server listed it at another definition, or not at all.
+
+## tool_approvals
+
+The *Needs attention* item `tool_approvals` reads “1 tool definition waits for your approval on {name}: {tools}” or “{definitions} tool definitions wait for your approval on {name}: {tools}”. It is raised for: a tool server's definitions waiting for an approval the caller can give.

@@ -1909,7 +1909,7 @@ export interface OverviewHealth {
 /** One Needs-attention item (admin design §5.5.1): its kind, the object it is about and the figures its text names. */
 export interface AttentionItem {
   kind: string
-  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync' | 'backup'
+  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync' | 'backup' | 'tool_server'
   objectId: string | null
   objectName: string
   departmentId: string | null
@@ -2362,4 +2362,231 @@ export interface AdminAssistantSettingsRequest {
   writes: AdminAssistantWrites
   handbook: AdminAssistantHandbook
   version: string
+}
+
+// ---------- Tool servers (tools design §4.4, §4.5, §8.4; admin design §3.3, §4.5 "Skills and tool servers") ----------
+
+export type ToolServerState = 'pending-approval' | 'active' | 'disabled'
+export type ToolState = 'active' | 'pending-approval' | 'disabled-changed' | 'removed'
+export type ToolApproverKind = 'platform-admin' | 'system-owner'
+
+/**
+ * `GET /api/tool-servers`: a server with the counts of the tools the caller reads (#1295); `url` only for platform admins and
+ * the server's system owners.
+ */
+export interface ToolServerSummary {
+  id: string
+  name: string
+  slug: string
+  url: string | null
+  state: ToolServerState
+  clearance: Level
+  resultClassification: Level
+  residency: string
+  containsThirdPartyText: boolean
+  ownerDepartmentId: string
+  tools: number
+  notActive: number
+  lastDiscoveredAt: IsoDateTime | null
+  updatedAt: IsoDateTime
+}
+
+/** A tool; `pendingDefinitionIds` (definitions waiting for approval: new, drifted or pre-registered, not superseded, not yet approved) only for platform admins and system owners. */
+export interface ToolSummary {
+  id: string
+  serverId: string
+  serverSlug: string
+  name: string
+  title: string | null
+  state: ToolState
+  riskLevel: 'read' | 'write'
+  isAllowed: boolean
+  allDepartments: boolean
+  callsPerMinute: number
+  callsPerMinutePerUser: number
+  pinnedDefinitionId: string | null
+  pendingDefinitionIds: string[]
+}
+
+/**
+ * `GET /api/tool-servers/{id}`. The URL, scope, owner team, system owners, server info, instructions and `updatedBy` only for
+ * platform admins and its system owners, who read every tool; anyone else reads the tools granted to its departments.
+ */
+export interface ToolServer {
+  id: string
+  name: string
+  slug: string
+  url: string | null
+  hosting: string
+  authMode: string
+  scope: string | null
+  clearance: Level
+  resultClassification: Level
+  residency: string
+  containsThirdPartyText: boolean
+  timeoutMs: number
+  maxResponseBytes: number
+  maxConcurrentCalls: number
+  ownerDepartmentId: string
+  ownerTeamId: string | null
+  systemOwnerSubjects: string[]
+  protocolVersion: string | null
+  serverInfo: Record<string, unknown> | null
+  instructions: string | null
+  lastDiscoveredAt: IsoDateTime | null
+  state: ToolServerState
+  isSystemOwner: boolean
+  tools: ToolSummary[]
+  updatedAt: IsoDateTime
+  updatedBy: string | null
+  version: string
+}
+
+/** `POST`/`PUT /api/tool-servers[/{id}]` (V22). */
+export interface ToolServerRequest {
+  name: string
+  slug: string
+  url: string
+  scope: string | null
+  clearance: Level
+  resultClassification: Level
+  residency: string
+  containsThirdPartyText: boolean
+  ownerDepartmentId: string
+  ownerTeamId: string | null
+  systemOwnerSubjects: string[]
+  /** Update only: `active` or `disabled`. */
+  state?: 'active' | 'disabled' | null
+  /** Update only. */
+  version?: string
+}
+
+/** `POST /api/tool-servers/{id}/test`: nothing is stored; `error` is a short reason, never the server's text. */
+export interface ToolServerTest {
+  ok: boolean
+  error: string | null
+  protocolVersion: string | null
+  serverInfo: Record<string, unknown> | null
+  tools: { name: string; registered: boolean; state: ToolState | null; matchesPinned: boolean }[]
+  instructionsChanged: boolean
+}
+
+/** `POST /api/tool-servers/{id}/check` (Check now). */
+export interface DriftCheckResult {
+  serverId: string
+  ok: boolean
+  error: string | null
+  listed: number
+  repinned: string[]
+  disabled: string[]
+  added: string[]
+  instructionsChanged: boolean
+  checkedAt: IsoDateTime
+}
+
+/** A heuristic warning on a definition (tools design §4.5): never a refusal. */
+export interface ToolDefinitionWarning {
+  code: string
+  where: string
+  match: string | null
+}
+
+export interface ToolApproval {
+  approverKind: ToolApproverKind
+  approver: string
+  comment: string | null
+  approvedAt: IsoDateTime
+}
+
+/** The definition to compare with: the pinned one, when the definition shown is another. */
+export interface PinnedDefinition {
+  id: string
+  title: string | null
+  description: string | null
+  inputSchema: unknown
+  annotations: unknown
+}
+
+/**
+ * `GET /api/tool-definitions/{id}`. Anyone but a platform admin or a system owner reads only the pinned definition of a tool
+ * granted to its departments, without the approvals (#1295).
+ */
+export interface ToolDefinition {
+  id: string
+  toolId: string
+  toolName: string
+  serverId: string
+  serverSlug: string
+  toolState: ToolState
+  title: string | null
+  description: string | null
+  inputSchema: unknown
+  outputSchema: unknown
+  annotations: unknown
+  hash: string
+  riskLevel: 'read' | 'write'
+  preRegistered: boolean
+  preRegisteredBy: string | null
+  capturedAt: IsoDateTime
+  observationId: number | null
+  pinned: boolean
+  approved: boolean
+  approvals: ToolApproval[]
+  warnings: ToolDefinitionWarning[]
+  pinnedDefinition: PinnedDefinition | null
+}
+
+/** An assistant a tool change breaks, with its problems (V5, V6, V12, V13). */
+export interface BrokenAssistant {
+  id: string
+  name: string
+  problems: { code: string; params?: Record<string, string> | null; affected: string[] }[]
+}
+
+export interface ToolWithdrawal {
+  definition: ToolDefinition
+  affected: BrokenAssistant[]
+}
+
+export interface ToolPreRegistration {
+  definitionId: string
+  toolId: string
+  toolName: string
+  preRegisteredBy: string | null
+  capturedAt: IsoDateTime
+  approvedAt: IsoDateTime | null
+}
+
+/** `grantedBy` only for platform admins and the server's system owners. */
+export interface ToolGrant {
+  departmentId: string
+  departmentName: string
+  grantedBy: string | null
+  grantedAt: IsoDateTime
+}
+
+export interface ToolGrants {
+  toolId: string
+  allDepartments: boolean
+  grants: ToolGrant[]
+}
+
+/** `GET /api/tool-observations` (platform admins): what the hub saw differing from the pins. */
+export interface ToolObservation {
+  id: number
+  toolServerId: string
+  toolId: string | null
+  toolName: string | null
+  kind: string
+  observedHash: string | null
+  definition: string | null
+  observedAt: IsoDateTime
+}
+
+/** The agent loop's limits (`QuerySteps.agent`, tools design §6.5; `PUT /api/assistants/{id}/limits`). */
+export interface AgentLimits {
+  maxToolCalls: number
+  maxSeconds: number
+  maxCostUsd: number
+  maxParallelCalls: number
 }

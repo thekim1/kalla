@@ -249,7 +249,7 @@
     {
       "path": "reference/glossary.md",
       "source": "handbook/reference/glossary.md",
-      "sha256": "0f055fee19c70b97c81e8d36e9f29f46095e873de6cd1873810b40a6535599ee"
+      "sha256": "e376c1806c05f7a1f7a910c18e38829a87862dd4fca28069d18c8325ae7904ce"
     },
     {
       "path": "reference/metrics.md",
@@ -259,7 +259,7 @@
     {
       "path": "reference/needs-attention.md",
       "source": "handbook/reference/needs-attention.md",
-      "sha256": "e70af4516960ab59daf81b490255d66f84364348f8d1ab2bb3e0ca026e8f08a3"
+      "sha256": "7cb290f45588afa527ac23ef26c85959676309f3e0a909e30637378e123f755a"
     },
     {
       "path": "reference/roles-and-policies.md",

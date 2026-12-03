@@ -45,6 +45,10 @@ export function attentionLink(item: AttentionItem): RouteLocationRaw | null {
       return item.objectName === 'models' ? { name: 'platform-models' } : { name: 'organisation' }
     case 'platform_model':
       return { name: 'platform-settings', params: { section: SETTINGS_SECTION[item.objectName] ?? 'evaluation' } }
+    case 'tool_drift':
+    case 'tool_approvals':
+      // The tool server's page, where the definitions are reviewed and approved (B-98).
+      return item.objectId ? { name: 'tool-server', params: { id: item.objectId } } : null
     case 'backup_status_stale':
     case 'backup_stanza':
     case 'backup_wal_behind':
