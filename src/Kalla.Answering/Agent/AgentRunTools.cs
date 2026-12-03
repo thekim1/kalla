@@ -212,6 +212,9 @@ public sealed class AgentRunTools : IAgentToolSet
         /// <summary>A file's characters at most in the result (§3.8, §4.8).</summary>
         private const int MaxChars = 16_000;
 
+        /// <summary>The content is capped before it is wrapped, so the loop keeps <c>&lt;/skill_file&gt;</c>.</summary>
+        public async Task<AgentToolRun> CallAsync(AgentToolCall call, CancellationToken ct) => new(await RunAsync(call.Arguments, ct)) { Capped = true };
+
         public const string Truncated = "[…avkortat…]";
 
         public static ReadSkillFileTool? For(List<IncludedSkill> skills, ISkillFileReader files)
@@ -268,7 +271,9 @@ public sealed class AgentRunTools : IAgentToolSet
             var content = await files.ReadAsync(skill.VersionId, file, ct) ?? throw new InvalidOperationException("A skill file in the snapshot is missing.");
             if (content.Length > MaxChars)
             {
-                content = content[..(MaxChars - Truncated.Length - 1)] + "\n" + Truncated;
+                var room = MaxChars - Truncated.Length - 1;
+                room -= char.IsHighSurrogate(content[room - 1]) ? 1 : 0;
+                content = content[..room] + "\n" + Truncated;
             }
 
             var text = $"<skill_file name=\"{skill.Name}\" path=\"{file.Path}\">\n{content}\n</skill_file>";
@@ -295,6 +300,7 @@ public sealed class AgentRunTools : IAgentToolSet
             var text = outcome.ModelText;
             return new AgentToolRun(() => text, outcome.Outcome)
             {
+                Capped = true,
                 ToolId = binding.ToolId,
                 DefinitionId = binding.DefinitionId,
                 SkillVersionId = binding.SkillVersionId,
