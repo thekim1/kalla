@@ -132,7 +132,7 @@ describe('The Topics tab (admin design §5.5.2; Decisions "Topics editor")', () 
       ({ publicationId: `pub-${id}`, pipelineId: id, draftVersionId: 'd', draftNumber: 2, copiedOnWrite: id === 'p2' }))
     const publication = (id: string, documents: number, sourceIds: string[]): Publication => ({
       id, state: 'succeeded', lastError: null, pipelineId: id, pipelineVersionId: 'v', draftNumber: 2, draftState: 'draft', version: `ver-${id}`,
-      published: false, superseded: false, plan: { pipelineVersionId: 'v', documents, sources: sourceIds.map((sourceId) => ({ sourceId, documents })) },
+      published: false, superseded: false, plan: { pipelineVersionId: 'v', documents, rekeyedOnly: 0, groups: [], sources: sourceIds.map((sourceId) => ({ sourceId, documents })) },
     })
     vi.spyOn(api.publications, 'get').mockImplementation(async (id: string) =>
       id === 'pub-p1' ? publication(id, 2323, ['s1']) : publication(id, 9, ['s2', 'other']))
@@ -204,7 +204,7 @@ describe('The Topics tab (admin design §5.5.2; Decisions "Topics editor")', () 
     const plan = vi.spyOn(api.pipelines, 'plan').mockResolvedValue({ publicationId: 'pub', pipelineId: 'p1', draftVersionId: 'd', draftNumber: 2, copiedOnWrite: false })
     vi.spyOn(api.publications, 'get').mockResolvedValue({
       id: 'pub', state: 'succeeded', lastError: null, pipelineId: 'p1', pipelineVersionId: 'v', draftNumber: 2, draftState: 'draft', version: 'ver',
-      published: false, superseded: false, plan: { pipelineVersionId: 'v', documents: 2323, sources: [{ sourceId: 's1', documents: 2323 }] },
+      published: false, superseded: false, plan: { pipelineVersionId: 'v', documents: 2323, rekeyedOnly: 0, groups: [], sources: [{ sourceId: 's1', documents: 2323 }] },
     })
     const confirm = vi.spyOn(api.publications, 'confirm').mockResolvedValue({} as Publication)
     const wrapper = mountTab()
@@ -250,7 +250,7 @@ describe('The Topics tab (admin design §5.5.2; Decisions "Topics editor")', () 
     const plan = vi.spyOn(api.pipelines, 'plan').mockImplementation(async (id: string) => ({ publicationId: `pub-${id}`, pipelineId: id, draftVersionId: 'd', draftNumber: 2, copiedOnWrite: false }))
     vi.spyOn(api.publications, 'get').mockImplementation(async (id: string) => ({
       id, state: 'succeeded', lastError: null, pipelineId: id, pipelineVersionId: 'v', draftNumber: 2, draftState: 'draft', version: `ver-${id}`,
-      published: false, superseded: false, plan: { pipelineVersionId: 'v', documents: 10, sources: [] },
+      published: false, superseded: false, plan: { pipelineVersionId: 'v', documents: 10, rekeyedOnly: 0, groups: [], sources: [] },
     }))
     const confirm = vi.spyOn(api.publications, 'confirm').mockResolvedValue({} as Publication)
     const wrapper = mountTab()
@@ -301,7 +301,7 @@ describe('The Topics tab after review (#1075, #1076)', () => {
   const definition = (pathRules: unknown[]) => ({ schema: 1, template: 'website', templateVersion: 1, params: { pathRules } })
   const publication = (id: string): Publication => ({
     id, state: 'succeeded', lastError: null, pipelineId: id, pipelineVersionId: 'v', draftNumber: 2, draftState: 'draft', version: `ver-${id}`,
-    published: false, superseded: false, plan: { pipelineVersionId: 'v', documents: 5, sources: [{ sourceId: 's1', documents: 5 }] },
+    published: false, superseded: false, plan: { pipelineVersionId: 'v', documents: 5, rekeyedOnly: 0, groups: [], sources: [{ sourceId: 's1', documents: 5 }] },
   })
   /** Two processings, s1 on p1 and s2 on p2; p1 has a draft someone left. */
   function plans() {

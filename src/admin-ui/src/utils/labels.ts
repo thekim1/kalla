@@ -1098,12 +1098,25 @@ export const PUBLICATION = {
   supersededHint: 'There is a newer plan for the same processing. Open that one instead.',
   plan: 'Plan',
   planning: 'Working out what needs processing again',
-  planSummary: (documents: string, sources: number) => `${documents} documents in ${sources} ${sources === 1 ? 'source' : 'sources'} are processed again.`,
+  /** The plan table (§6.6 step 2, B-102): one row per group of the result, by the step it starts from, and a total line. */
+  planCaption: 'Documents processed again, by the step they start from',
+  planColumns: {
+    fromStage: 'Starts from', documents: 'Documents', parserPages: 'Pages to read', embeddingTokens: 'Embedding tokens', llmTokens: 'LLM tokens',
+    estimatedMinutes: 'Time',
+  },
+  total: 'Total',
+  /** A conservative estimate in minutes: `~25 min`, `~1 h`, `~1 h 25 min`. */
+  time: (n: number) => {
+    const hours = Math.floor(n / 60)
+    const minutes = n % 60
+    return hours === 0 ? `~${minutes} min` : minutes === 0 ? `~${hours} h` : `~${hours} h ${minutes} min`
+  },
+  rekeyed: (n: string, count: number) => `${n} ${count === 1 ? 'document needs' : 'documents need'} no new work.`,
+  nothingToDo: 'No document needs new work.',
   planNote: 'The search uses the old passages until each document is done. Steps that have not changed are reused at no cost.',
-  estimatedTime: 'Estimated time',
-  minutes: (n: number) => (n < 60 ? `about ${n} min` : `about ${formatDecimal(Math.round(n / 6) / 10, 1)} h`),
   estimatedCost: 'Estimated cost',
-  parserPages: 'Pages to read',
+  /** Not shown since B-102 (the table's Time column); kept while handbook/pages/publication.md names it (stream a's page). */
+  estimatedTime: 'Estimated time',
   affected: 'Affected sources',
   documents: (n: string) => `${n} documents`,
   waiting: 'Waiting',
