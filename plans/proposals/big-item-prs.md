@@ -123,8 +123,10 @@ branch runs only the guard job", with the same wording in `README.md` and `repo-
 
 In this order:
 
-1. **#1324's changes first** (sorted registries, generated handbook files not committed, per-file results): they
-   remove most of the conflicts a long-lived primary would collect.
+1. **#1324's changes first** (#1328: sorted registries, the handbook manifest not committed, per-file results,
+   `scripts/inflight.py`): they remove most of the conflicts a long-lived primary would collect. #1328 also adds steps
+   to `verify.yml`'s guard job, so the CI changes below are written on top of it. #1328 is itself shape C: one draft,
+   one commit per point, full CI once.
 2. **The CI changes C1 to C4 and C8** in one pull request to `.github/workflows/`; `scripts/ci/verify-local.sh` (C6) in
    another.
 3. **The rule:** the main session adds the text above to `AGENTS.md`, with C5's exception to "don't dispatch workflows
@@ -132,13 +134,18 @@ In this order:
    another branch, and a draft, runs only the guard job". The same wording goes into `README.md` and
    `platform/repo-and-deployment.md` §8.
 4. **A pilot** on one item of three parts that moves files more than it changes behaviour, for example sorting
-   `Kalla.AdminApi`'s 101 root files into feature folders, splitting its three largest endpoint files, and the same
-   folders in `Kalla.AdminApi.Tests`. The pilot checks C1 to C3 on real pull requests, the ownership check on a part,
+   `Kalla.AdminApi`'s 101 root files into feature folders, splitting its three largest endpoint files (the split of
+   `AssistantEndpoints.cs` that #1328's hand-offs propose), and the same folders in `Kalla.AdminApi.Tests`. The pilot checks C1 to C3 on real pull requests, the ownership check on a part,
    and what the final review looks like.
 5. **After the pilot:** correct this document's thresholds (parts, files, days) from what it showed, and move the
    lessons to `plans/work/main-handbook.md`.
 
 ## Open after adoption
+
+- **`scripts/inflight.py` and parts** (#1328). It lists every open pull request, drafts and parts included, so it
+  serves as the register of what is taken. For a part it needs `--base <the primary's branch>`, and it leaves out only
+  the branch's own pull request: the primary, which holds every merged part's files, then shows as an overlap. Either
+  it learns to leave out the base branch's pull request too, or the rule says to read past that line.
 
 - Whether a part needs a second agent's review at all when it is a pure move.
 - Whether the primary should merge into `main` as a merge commit, so the parts stay bisectable. Squash is proposed

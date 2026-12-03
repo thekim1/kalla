@@ -86,7 +86,7 @@ At a wave boundary, when few stream pull requests are open:
      `plans/work/prompts/` gets one start prompt.
    - A decision "Work is divided by item" in `decisions.md`, and the roadmap and `plans/README.md` follow.
    - The pull-request template loses its stream line.
-2. **One code pull request:** `.github/stream-ownership.txt` becomes the protected-paths list and
+2. **One code pull request**, after #1328 (which changes the same map, `AGENTS.md` and the prompts): `.github/stream-ownership.txt` becomes the protected-paths list and
    `scripts/check-ownership.py` checks it on every branch. Open `a/…` and `b/…` pull requests finish under their names:
    the new check has no rule about those prefixes.
 3. **Labels:** `stream-a` and `stream-b` are renamed to area labels on GitHub, open issues included.
@@ -103,5 +103,7 @@ The text for `AGENTS.md` in [`big-item-prs.md`](big-item-prs.md) then reads `wor
 - **Who reviews:** today the main session reviews stream pull requests. With the main session also taking items, a
   change needs a reviewer that didn't write it; whether that is another session on the same machine or always the
   other machine is not settled here.
-- **`plans/work/results-*.md`:** #1324 already turns them into one file per result; they then lose their stream
-  suffix.
+- **The results files** (#1328): they become `plans/work/results/<stream>-<row>-<slug>.md`, owned through the
+  rules `results/a-*.md` and `results/b-*.md`. Without streams the prefix has no owner to name: new files drop it (or
+  take the item's ID), the two rules go, and `scripts/plan-entries.py` accepts both forms until the next release
+  folds the old ones.
