@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
 import type { Department, Level, Skill } from '@/api/types'
+import AppIcon from '@/components/ui/AppIcon.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import SelectField from '@/components/ui/SelectField.vue'
 import TextAreaField from '@/components/ui/TextAreaField.vue'
@@ -27,7 +28,8 @@ const description = ref('')
 const saving = ref(false)
 const form = useFormErrors({ name: 'skill-name', slug: 'skill-slug', departmentId: 'skill-department', classification: 'skill-level-public' })
 const departmentOptions = computed(() => [
-  ...props.departments.map((d) => ({ value: d.id, label: d.name })),
+  // An inactive department owns nothing new (#1317), as the share list leaves it out.
+  ...props.departments.filter((d) => d.isActive).map((d) => ({ value: d.id, label: d.name })),
   ...(props.platform ? [{ value: PLATFORM, label: SKILLS.platformSkill }] : []),
 ])
 
@@ -47,7 +49,7 @@ watch(
 async function save(): Promise<void> {
   if (!form.validate({
     name: !name.value.trim() && SKILLS.nameRequired,
-    departmentId: !departmentId.value && SKILLS.chooseDepartment,
+    departmentId: !departmentId.value && SKILLS.departmentRequired,
     classification: !level.value && SKILLS.levelRequired,
   })) return
   saving.value = true
@@ -81,7 +83,9 @@ async function save(): Promise<void> {
           <input :id="`skill-level-${l}`" v-model="level" type="radio" name="skill-level" :value="l" class="mt-1" />
           <span><span class="block font-medium">{{ LEVEL_LABEL[l] }}</span><span class="block text-small text-fg-2">{{ LEVEL_HELP[l] }}</span></span>
         </label>
-        <p v-if="form.errors.classification" class="text-small text-danger">{{ form.errors.classification }}</p>
+        <p v-if="form.errors.classification" class="flex items-start gap-1 text-small text-danger" data-test="level-error">
+          <AppIcon name="error" :size="16" filled class="mt-px" />{{ form.errors.classification }}
+        </p>
       </fieldset>
       <TextAreaField id="skill-description" v-model="description" :label="SKILLS.description" :hint="SKILLS.descriptionHint" />
       <InlineError v-if="form.formError.value" :message="form.formError.value" />
