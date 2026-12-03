@@ -66,12 +66,17 @@ public sealed class ParserContainer : IAsyncLifetime
     }
 
     /// <summary>
-    /// <see cref="ParserClient.ConvertAsync"/> of the file at <paramref name="path"/>, retried while the parser answers
+    /// <c>ParserClient.ConvertAsync</c> of the file at <paramref name="path"/>, retried while the parser answers
     /// <c>not_ready</c>: the slot can pass <see cref="RequireReadyAsync"/> and then recycle on RSS growth from the previous
     /// conversion (to-verify #65). Each attempt waits for readiness again, reopens the file and empties
     /// <paramref name="docling"/>. Bounded by <see cref="ReadyTimeout"/>; any other answer is returned or thrown as it is.
     /// </summary>
-    public async Task<ParserConvertResult> ConvertWhenReadyAsync(string path, ParserConvertOptions options, MemoryStream? docling, bool strict = true)
+    public async Task<ParserConvertResult> ConvertWhenReadyAsync(
+        string path,
+        ParserConvertOptions options,
+        MemoryStream? docling,
+        bool strict = true,
+        Dictionary<string, byte[]>? attachments = null)
     {
         var ct = TestContext.Current.CancellationToken;
         var deadline = DateTimeOffset.UtcNow + ReadyTimeout;
@@ -79,10 +84,16 @@ public sealed class ParserContainer : IAsyncLifetime
         {
             await RequireReadyAsync();
             docling?.SetLength(0);
+            attachments?.Clear();
             await using var file = File.OpenRead(path);
             try
             {
-                return await Client(strict).ConvertAsync(file, options, docling, ct);
+                return await Client(strict).ConvertAsync(file, options, docling, attachments is null ? null : async (id, body, token) =>
+                {
+                    using var copy = new MemoryStream();
+                    await body.CopyToAsync(copy, token);
+                    attachments[id] = copy.ToArray();
+                }, ct);
             }
             catch (ParserException e) when (e.Error?.Error.Code == "not_ready" && DateTimeOffset.UtcNow < deadline)
             {
