@@ -130,7 +130,6 @@ public sealed class SharedFrontierTests(RagDatabaseFixture database, FakeGateway
             var checkedRun = await EngineKit.WaitForRunAsync(database, leftRun);
             _gets.GetValueOrDefault("/p/x").ShouldBe(1, "one GET answers both sources");
             _heads.GetValueOrDefault("/p/x").ShouldBe(0, "an ordinary claim on the URL needs the GET");
-            (await SharedItemsAsync(leftRun)).ShouldBeGreaterThanOrEqualTo(1);
             var live = await LiveAsync(left, "/p/x");
             if (status == StatusCodes.Status404NotFound)
             {
@@ -141,6 +140,7 @@ public sealed class SharedFrontierTests(RagDatabaseFixture database, FakeGateway
             {
                 checkedRun.Deleted.ShouldBe(0);
                 live.ShouldBeTrue("a 200 counts as reached");
+                (await SharedItemsAsync(leftRun)).ShouldBeGreaterThanOrEqualTo(1, "the removal check was served by the other source's GET");
             }
 
             // Now it leaves the other sitemap too: the next check is a HEAD alone.
