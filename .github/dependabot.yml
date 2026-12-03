@@ -92,5 +92,8 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Not taken (user, 2026-12-03, #1268): its OCR glues words with stray punctuation on the scanned fixtures.
+      - dependency-name: "docling-slim*"
+        versions: [">=2.152.0, <2.153.0"]
     groups:
       parser-minor: {patterns: ["*"], update-types: [minor, patch]}
