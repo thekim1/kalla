@@ -3463,6 +3463,9 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   themes at 1,440, 390 and 320 px.
 - **The handbook's own evaluation set** (the main session, with the tasks: about 120 questions in Swedish and
   English with the section that answers each), run with the platform's evaluation; recall@5 is a release check and
-  a number in the release notes (to-verify #193).
+  a number in the release notes (to-verify #193). As built (M-24): `scripts/evaluation/handbook/` holds the set, its
+  checker and `run.py`, which the main session runs before the tag on a stack embedding through the gateway (user,
+  2026-12-02); recall is by page, the platform's evaluation counting documents; the threshold is 80%, under the first run's 84.1%
+  (2026-12-02).
 - **With real models** (the main session, to-verify #194): twenty product questions in Swedish and English, with
   and without page context: what was retrieved, whether the answer follows the handbook, the links, the cost.
