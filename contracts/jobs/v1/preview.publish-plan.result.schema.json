@@ -13,6 +13,105 @@
       "minimum": 0,
       "maximum": 2147483647
     },
+    "rekeyedOnly": {
+      "type": "integer",
+      "description": "Documents no changed parameter or stage version touches: their live sets are only re-keyed.",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fromStage": {
+            "type": "string",
+            "description": "The first affected stage: a stage name of the template's manifest (engine design §3.2).",
+            "enum": [
+              "fetch",
+              "scan",
+              "detect",
+              "parse",
+              "clean",
+              "chunk",
+              "personal-data",
+              "embed",
+              "index"
+            ]
+          },
+          "documents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "parserPages": {
+            "type": "integer",
+            "description": "Pages the parser reads: the parser-bound documents' pages when the group starts at parse or earlier.",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "embeddingTokens": {
+            "type": "integer",
+            "description": "Tokens to embed, from the documents' current chunk counts, when the group starts at embed or earlier.",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "llmTokens": {
+            "type": "integer",
+            "description": "Tokens of LLM-calling stages (none yet).",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "estimatedMinutes": {
+            "type": "integer",
+            "description": "Conservative time estimate in minutes.",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "fromStage",
+          "documents",
+          "parserPages",
+          "embeddingTokens",
+          "llmTokens",
+          "estimatedMinutes"
+        ]
+      },
+      "description": "One entry per first affected stage that has documents, in the template's stage order; empty when there is nothing to do."
+    },
+    "parserPages": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0
+    },
+    "embeddingTokens": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0
+    },
+    "llmTokens": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0
+    },
+    "estimatedMinutes": {
+      "type": "integer",
+      "description": "Conservative time estimate in minutes.",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0
+    },
+    "estimatedCostUsd": {
+      "type": "number",
+      "description": "For the whole plan (one price list, not per group).",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 0
+    },
     "sources": {
       "type": "array",
       "items": {
@@ -33,53 +132,14 @@
           "documents"
         ]
       }
-    },
-    "fromStage": {
-      "type": "string",
-      "description": "The first stage the forecast counts from (P1: parse; per-stage groups are P2).",
-      "enum": [
-        "fetch",
-        "scan",
-        "detect",
-        "parse",
-        "clean",
-        "chunk",
-        "personal-data",
-        "embed",
-        "index"
-      ],
-      "default": "parse"
-    },
-    "parserPages": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 2147483647,
-      "default": 0
-    },
-    "embeddingTokens": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 2147483647,
-      "default": 0
-    },
-    "estimatedMinutes": {
-      "type": "integer",
-      "description": "Conservative time estimate in minutes.",
-      "minimum": 0,
-      "maximum": 2147483647,
-      "default": 0
-    },
-    "estimatedCostUsd": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1000000,
-      "default": 0
     }
   },
   "required": [
     "pipelineVersionId",
     "documents",
+    "rekeyedOnly",
+    "groups",
     "sources"
   ],
-  "description": "Result of a preview job of kind publish-plan (engine design §12.2): the documents to re-process and the forecast. P1: every live document of the affected sources from parse; unchanged stages are then served from the caches."
+  "description": "Result of a preview job of kind publish-plan (engine design §12.2): the live documents of the affected sources grouped by their first affected stage, with the forecast per group and in sum. documents = the groups' documents + rekeyedOnly; the top-level parserPages, embeddingTokens, llmTokens and estimatedMinutes are the groups' sums. Numbers and codes only."
 }
