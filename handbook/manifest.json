@@ -239,12 +239,12 @@
     {
       "path": "reference/error-codes.md",
       "source": "handbook/reference/error-codes.md",
-      "sha256": "529e06c9c584376a2b1e95daa9f988cd1baab112d4f9735f2517ccd3378ef0ff"
+      "sha256": "3b7ec83d17f48ad3d46c29bb284419ff898df6299e8e440c4082737af0645d0b"
     },
     {
       "path": "reference/failure-reasons.md",
       "source": "handbook/reference/failure-reasons.md",
-      "sha256": "5a1e2138738ec58b82a97d44eb322b36a11b41d933548e8e473d22da31660e8b"
+      "sha256": "6f7cd6f89db3d5a4df1132ee84b7eccd26ec9e3f6c44c5c3244751b7a7daaf35"
     },
     {
       "path": "reference/glossary.md",

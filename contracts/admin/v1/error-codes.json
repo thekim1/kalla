@@ -715,6 +715,11 @@
       "code": "limit_above_cap",
       "status": 409,
       "message": "{field} is above the platform\u0027s hard cap."
+    },
+    {
+      "code": "attachment_follows_parent",
+      "status": 409,
+      "message": "{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail."
     }
   ]
 }

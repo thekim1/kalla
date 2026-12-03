@@ -128,7 +128,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** A-46 (the command contracts).
 - **Read:** connectors §5.6; admin §4.5 (*Site profiles*), §4.7, §5.5.1, §5.8.
 
-### [ ] B-104 A child document in the admin: the documents list and the e-mail's page (after A-48)
+### [x] B-104 A child document in the admin: the documents list and the e-mail's page (after A-48) (#1347)
 - **Do:** connectors §10 *In the admin*: a child is a document of the source like any other; the documents list
   (`GET /api/documents`, admin §4.5; the knowledge base's and the files' lists, §5.5.2, §5.5.7) shows it with
   "Attachment of *subject*" under its name, linking the e-mail; the e-mail's document page lists its attachments

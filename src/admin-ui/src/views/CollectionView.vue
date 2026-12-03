@@ -40,10 +40,12 @@ import CostCard from '@/components/costs/CostCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatDecimal, formatNumber, quietZero } from '@/utils/format'
-import { COLLECTION, COLLECTIONS, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MOVE_DEPARTMENT, PAGE, RUN_STATE_LABEL, SOURCE, SOURCE_TYPE_LABEL, UNSAVED } from '@/utils/labels'
+import { COLLECTION, COLLECTIONS, DELETE, DOCUMENT, EDIT_DRAWER, LEVEL_LABEL, MENU, MOVE_DEPARTMENT, PAGE, RUN_STATE_LABEL, SOURCE, SOURCE_TYPE_LABEL, UNSAVED } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { problemMessage } from '@/utils/problem'
 import PiiActions from '@/components/documents/PiiActions.vue'
+import DocumentDrawer from '@/components/documents/DocumentDrawer.vue'
+import { DOCUMENT_QUERY, documentRoute } from '@/components/documents/documents'
 
 // The knowledge base (admin design §5.5.2, UX pass UX2 C): six tabs. Overview (four tiles, then Get started, the sources,
 // the Gateway key, Cost and Feedback on documents cards), Content (the sources and an upload source's file list, §5.5.7;
@@ -82,7 +84,23 @@ const parseTab = (value: unknown): Tab => (TABS.includes(value as Tab) ? (value 
  * Opened as `?tab=files` (Create knowledge base with Files, an old link): Content, with the file list asked for, so a
  * missing upload source is said beside Add files.
  */
-const openedOnFiles = useRoute()?.query.tab === 'files'
+const route = useRoute()
+const openedOnFiles = route?.query.tab === 'files'
+/**
+ * The document whose page is open over the Documents tab (`?document=`, B-104): a row's name, an attachment's e-mail or an
+ * e-mail's attachment opens it, so a reload or a shared link shows the same document.
+ */
+const openDocumentId = computed(() => {
+  const id = route?.query[DOCUMENT_QUERY]
+  return typeof id === 'string' && id ? id : null
+})
+function closeDocument(): void {
+  if (!route || !router?.replace) return
+  const query = { ...route.query }
+  delete query[DOCUMENT_QUERY]
+  void router.replace({ query })
+}
+const documentName = (row: DocumentSummary) => row.title ?? row.displayName ?? row.url ?? row.id
 /** The tab is kept in `?tab=` (the setup checklist links to them; a reload keeps it). */
 const tab = useTabQuery(TABS, ALIASES)
 // A tab with unsaved changes (its form's save bar, admin design §5.12 *Saving*) asks before the tab changes.
@@ -563,8 +581,21 @@ onMounted(load)
         >
           <DataTable :columns="documentColumns" :rows="documents.items.value" :row-key="(d) => d.id" :caption="COLLECTION.documents">
             <template #cell-title="{ row }">
-              <span class="font-medium" lang="sv">{{ row.title ?? row.displayName ?? row.url }}</span>
+              <RouterLink
+                :to="documentRoute(props.id, row.id)" class="font-medium hover:underline" lang="sv" :aria-label="COLLECTION.openDocument(documentName(row))"
+                :data-test="`document-${row.id}`"
+              >
+                {{ documentName(row) }}
+              </RouterLink>
               <span v-if="row.url" class="block text-small text-fg-3">{{ row.url }}</span>
+              <!-- An e-mail's attachment names its e-mail (connectors design §10), linking the e-mail's page. -->
+              <span v-if="row.parentDocumentId" class="block text-small text-fg-2" :data-test="`attachment-of-${row.id}`">
+                {{ DOCUMENT.attachmentOf }}
+                <RouterLink
+                  :to="documentRoute(props.id, row.parentDocumentId)" class="text-accent-ink underline" lang="sv"
+                  :aria-label="DOCUMENT.openEmail(row.parentTitle ?? DOCUMENT.noSubject)" :data-test="`parent-${row.id}`"
+                >{{ row.parentTitle ?? DOCUMENT.noSubject }}</RouterLink>
+              </span>
             </template>
             <template #cell-fetched="{ row }"><span class="tabular text-fg-2">{{ formatDateTime(row.fetchedAt) }}</span></template>
             <template #cell-state="{ row }">
@@ -582,6 +613,7 @@ onMounted(load)
           </DataTable>
           <UiButton v-if="documents.next.value" class="mt-4" :loading="documents.loading.value" @click="documents.more()">{{ COLLECTION.more }}</UiButton>
         </AsyncState>
+        <DocumentDrawer :collection-id="props.id" :document-id="openDocumentId" @close="closeDocument" />
       </div>
       <SourceDrawer v-model:open="adding" :collection="collection.data.value" @saved="sourceSaved" />
       <CollectionEditDrawer v-if="canEdit" v-model:open="editing" :collection="collection.data.value" @saved="edited" />

@@ -707,4 +707,87 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
 
         (await check.AuditLog.AsNoTracking().CountAsync(a => a.EntityType == "source" && a.EntityId == sourceId.ToString() && a.Action == "upload-restore", Ct)).ShouldBe(1);
     }
+
+    [Fact]
+    public async Task An_e_mail_s_attachments_show_under_its_file_and_are_never_deleted_replaced_or_restored_on_their_own()
+    {
+        // B-104, connectors design §10: an uploaded e-mail's attachments are child documents with no upload slot; the Files list
+        // shows them under the e-mail's row, and a delete, replace or restore that names one is refused: it follows its e-mail.
+        var (sourceId, code) = await UploadSourceAsync();
+        var now = DateTimeOffset.UtcNow;
+        Upload Slot(string name) => new()
+        {
+            SourceId = sourceId, Classification = Classification.Internal, BatchId = Guid.CreateVersion7(), FileName = name, Bytes = 6581,
+            Sha256 = RandomNumberGenerator.GetBytes(32), State = UploadStates.Indexed, UploadedBy = "anna", UploadedAt = now,
+        };
+        var (mail, other) = (Slot("Kallelse.eml"), Slot("taxa.pdf"));
+        Document Doc(string identity, string kind, string? name) => new()
+        {
+            SourceId = sourceId, Classification = Classification.Internal, IdentityKind = kind, CanonicalIdentity = identity,
+            IdentityHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)), DisplayName = name, LastSeenAt = now,
+        };
+        var email = Doc($"upload:{mail.Id}", IdentityKinds.Upload, "Kallelse.eml");
+        email.Title = "Kallelse till sammanträde";
+        Document Child(short ordinal, string name)
+        {
+            var child = Doc($"upload:{mail.Id}#att/{ordinal}", IdentityKinds.Attachment, name);
+            (child.ParentDocumentId, child.AttachmentOrdinal, child.Depth) = (email.Id, ordinal, 1);
+            return child;
+        }
+
+        var (pdf, queued) = (Child(1, "Protokoll 2026-10-15.pdf"), Child(2, "underlag.docx"));
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.Documents.Add(email);
+            await db.SaveChangesAsync(Ct);
+            db.Documents.AddRange(pdf, queued);
+            mail.DocumentId = email.Id;
+            db.Uploads.AddRange(mail, other);
+            var run = new Run { SourceId = sourceId, Classification = Classification.Internal, Kind = "sync", Trigger = "upload", State = RunStates.Succeeded, StartedAt = now };
+            db.Runs.Add(run);
+            await db.SaveChangesAsync(Ct);
+            db.RunItems.Add(new RunItem
+            {
+                RunId = run.Id, CreatedAt = now, Classification = Classification.Internal, DocumentId = pdf.Id, Identity = pdf.CanonicalIdentity, Outcome = "added",
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var factory = host.Factory;
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, code);
+        using var platformAdmin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin, code);
+
+        var files = (await Json(await admin.GetAsync($"/api/sources/{sourceId}/files", Ct))).GetProperty("items").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("fileName").GetString()!);
+        files["Kallelse.eml"].GetProperty("attachments").EnumerateArray()
+            .Select(a => (a.GetProperty("id").GetGuid(), a.GetProperty("displayName").GetString(), a.GetProperty("outcome").GetString()))
+            .ShouldBe([(pdf.Id, "Protokoll 2026-10-15.pdf", "added"), (queued.Id, "underlag.docx", null)]); // the second is still on its way
+        files["taxa.pdf"].GetProperty("attachments").GetArrayLength().ShouldBe(0);
+
+        async Task Refused(HttpResponseMessage response, string why)
+        {
+            using (response)
+            {
+                response.StatusCode.ShouldBe(HttpStatusCode.Conflict, why);
+                var problem = await Json(response);
+                (problem.GetProperty("code").GetString(), problem.GetProperty("params").GetProperty("name").GetString())
+                    .ShouldBe(("attachment_follows_parent", "Protokoll 2026-10-15.pdf"), why);
+            }
+        }
+
+        using var create = await admin.PostAsync($"/api/sources/{sourceId}/upload-batches", null, Ct);
+        var batch = (await Json(create)).GetProperty("batchId").GetGuid();
+        await Refused(await PutFileAsync(admin, batch, 1, "Protokoll 2026-10-15.pdf", "%PDF-1.7 ny"u8.ToArray(), replaces: pdf.Id), "replace");
+        await Refused(await admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { deletes = new[] { pdf.Id } }, Ct), "delete");
+        await Refused(await admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { deletes = new[] { other.Id, pdf.Id } }, Ct), "delete with a file");
+        await Refused(await platformAdmin.PostAsJsonAsync($"/api/sources/{sourceId}/files/restore", new { uploadIds = new[] { pdf.Id } }, Ct), "restore");
+
+        // An id that is neither a slot nor an attachment stays a plain invalid value.
+        using var unknown = await admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { deletes = new[] { Guid.CreateVersion7() } }, Ct);
+        unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // The e-mail itself is deleted as any file, and its attachments go with it in the worker (connectors design §10).
+        using var deleted = await admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { deletes = new[] { mail.Id } }, Ct);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.OK, await deleted.Content.ReadAsStringAsync(Ct));
+    }
 }

@@ -734,6 +734,33 @@ export const COLLECTION = {
   live: 'Searchable',
   notLive: 'Not searchable',
   more: 'Show more',
+  /** A row's name opens the document's page (B-104). */
+  openDocument: (name: string) => `Show the document ${name}`,
+} as const
+
+/**
+ * A document's page, a panel over the knowledge base's Documents tab (B-104; connectors design §10): its facts, the e-mail an
+ * attachment belongs to, and an e-mail's attachments. An attachment follows its e-mail, so neither offers remove, replace or keep.
+ */
+export const DOCUMENT = {
+  fallbackTitle: 'Document',
+  /** Followed by the e-mail's subject as a link: "Attachment of Kallelse till sammanträde". */
+  attachmentOf: 'Attachment of',
+  openEmail: (subject: string) => `Show the e-mail ${subject}`,
+  noSubject: 'the e-mail',
+  type: 'Type',
+  address: 'Address',
+  fileName: 'File name',
+  state: 'State',
+  outcome: 'Outcome',
+  fetched: 'Fetched',
+  passages: 'Passages',
+  attachments: 'Attachments',
+  attachmentsLead: 'Each attachment is a document of its own, searched and cited on its own. It is removed, replaced or kept with the e-mail.',
+  followsEmail: 'This attachment follows its e-mail: remove, replace or keep the e-mail to change it.',
+  processing: 'Processing',
+  openAttachment: (name: string) => `Show the attachment ${name}`,
+  loading: 'Loading the document …',
 } as const
 
 /** The Sharing tab (admin design §5.5.2, §3.2, V35). */
@@ -1246,7 +1273,11 @@ export const FILES = {
     usedBy: 'Used by',
     notUsed: 'No assistant uses the knowledge base yet.',
     delete: 'Remove',
+    attachments: 'Attachments',
   },
+  /** An e-mail's attachments under its row (B-104): child documents with no file of their own. */
+  attachmentsOf: (name: string) => `Attachments of ${name}`,
+  attachmentOf: (name: string) => `Attachment of ${name}`,
   chosen: (n: number) => `${n} ${n === 1 ? 'file chosen' : 'files chosen'}`,
   upload: (n: number) => `Upload ${n} ${n === 1 ? 'file' : 'files'}`,
   uploading: 'Uploading',
@@ -2051,6 +2082,13 @@ export const RUN_OUTCOME_LABEL: Record<string, string> = {
   deleted: 'Removed',
   failed: 'Failed',
   skipped: 'Skipped',
+  degraded: 'Partly processed',
+  unsupported: 'Not supported',
+  'too-large': 'Too large',
+  encrypted: 'Encrypted',
+  malware: 'Malware',
+  blocked: 'Blocked',
+  superseded: 'Replaced by a newer version',
 }
 
 export const ASSISTANTS = {
