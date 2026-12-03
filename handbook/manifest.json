@@ -232,6 +232,16 @@
       "sha256": "81f3819d212b3280f7ddaf6a0d1f4b03544e7bfa577fd58c392c64a1840bf2a9"
     },
     {
+      "path": "pages/tool-server.md",
+      "source": "handbook/pages/tool-server.md",
+      "sha256": "e36fc3fab4586bcecf097fe78cdc745c31926bf7f6b35cc9312472203a222269"
+    },
+    {
+      "path": "pages/tool-servers.md",
+      "source": "handbook/pages/tool-servers.md",
+      "sha256": "f6e4c7bfddf21f4b3d5f99cf8127654ded992202d2fed7ff47e2164cd31600a5"
+    },
+    {
       "path": "reference/deny-codes.md",
       "source": "handbook/reference/deny-codes.md",
       "sha256": "c62e33403a6187cd845af16ffd36a8f774ecf4d86894b0589019ae4c2d718ac4"
@@ -249,7 +259,7 @@
     {
       "path": "reference/glossary.md",
       "source": "handbook/reference/glossary.md",
-      "sha256": "0f055fee19c70b97c81e8d36e9f29f46095e873de6cd1873810b40a6535599ee"
+      "sha256": "e376c1806c05f7a1f7a910c18e38829a87862dd4fca28069d18c8325ae7904ce"
     },
     {
       "path": "reference/metrics.md",
@@ -259,7 +269,7 @@
     {
       "path": "reference/needs-attention.md",
       "source": "handbook/reference/needs-attention.md",
-      "sha256": "e70af4516960ab59daf81b490255d66f84364348f8d1ab2bb3e0ca026e8f08a3"
+      "sha256": "7cb290f45588afa527ac23ef26c85959676309f3e0a909e30637378e123f755a"
     },
     {
       "path": "reference/roles-and-policies.md",

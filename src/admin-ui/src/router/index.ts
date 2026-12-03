@@ -4,7 +4,7 @@ import type { Role } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { APP, PAGE } from '@/utils/labels'
 import { platformRoutes } from '@/platform/routes'
-import { ALL_ROLES, FEEDBACK_ROLES, MANAGE_ROLES, SKILL_ROLES } from './nav'
+import { ALL_ROLES, FEEDBACK_ROLES, MANAGE_ROLES, SKILL_ROLES, TOOL_SERVER_ROLES } from './nav'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -32,6 +32,11 @@ export const routes: RouteRecordRaw[] = [
   { path: '/assistants/:id', name: 'assistant', component: () => import('@/views/AssistantView.vue'), props: true, meta: { title: PAGE.assistants.title, roles: ALL_ROLES } },
   { path: '/skills', name: 'skills', component: () => import('@/views/SkillsView.vue'), meta: { title: PAGE.skills.title, roles: SKILL_ROLES } },
   { path: '/skills/:id', name: 'skill', component: () => import('@/views/SkillView.vue'), props: true, meta: { title: PAGE.skills.title, roles: SKILL_ROLES } },
+  { path: '/tool-servers', name: 'tool-servers', component: () => import('@/views/ToolServersView.vue'), meta: { title: PAGE.toolServers.title, roles: TOOL_SERVER_ROLES } },
+  {
+    path: '/tool-servers/:id', name: 'tool-server', component: () => import('@/views/ToolServerView.vue'), props: true,
+    meta: { title: PAGE.toolServers.title, roles: ALL_ROLES },
+  },
   { path: '/sources/:id', name: 'source', component: () => import('@/views/SourceView.vue'), props: true, meta: { title: PAGE.source.title, roles: ALL_ROLES } },
   { path: '/publications/:id', name: 'publication', component: () => import('@/views/PublicationView.vue'), props: true, meta: { title: PAGE.publication.title, roles: ALL_ROLES } },
   { path: '/runs/:id', name: 'run', component: () => import('@/views/RunView.vue'), props: true, meta: { title: PAGE.run.title, roles: ALL_ROLES } },

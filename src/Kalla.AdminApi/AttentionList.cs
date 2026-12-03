@@ -70,6 +70,12 @@ public static class AttentionKinds
 
     /// <summary>No full backup, or no backup in the last 26 hours (#1134).</summary>
     public const string BackupOld = "backup_old";
+
+    /// <summary>A tool disabled after its server listed it at another definition, or not at all (tools design §4.4; B-98).</summary>
+    public const string ToolDrift = "tool_drift";
+
+    /// <summary>A tool server's definitions waiting for an approval the caller can give (tools design §4.5; B-98).</summary>
+    public const string ToolApprovals = "tool_approvals";
 }
 
 /// <summary>What an <see cref="AttentionItem"/> is about; the admin UI links each to its page.</summary>
@@ -83,6 +89,7 @@ public static class AttentionObjects
     public const string Setting = "setting";
     public const string Sync = "sync";
     public const string Backup = "backup";
+    public const string ToolServer = "tool_server";
 }
 
 /// <summary>
@@ -149,6 +156,8 @@ public static class AttentionList
         items.AddRange(await AnswersAsync(admin, ct));
         items.AddRange(await DocumentsDownvotedAsync(admin, ct));
         items.AddRange(await UnusedAssistantsAsync(admin, ct));
+        items.AddRange(await ToolDriftAsync(admin, ct));
+        items.AddRange(await ToolApprovalsAsync(admin, ct));
         if (admin.IsPlatformAdmin)
         {
             items.AddRange(await FeedbackImportAsync(admin, ct));
@@ -552,6 +561,79 @@ public static class AttentionList
             .. rows.Select(r => new AttentionItem(AttentionKinds.AssistantUnused, AttentionObjects.Assistant, r.Id, r.Name, r.DepartmentId,
                 r.LastUsed is { } day ? new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : r.PublishedAt,
                 Details(("days", UnusedDays), ("lastUsed", r.LastUsed?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))))),
+        ];
+    }
+
+    /// <summary>
+    /// The tool servers whose tools the caller looks after (admin design §5.5.1 "Tool drift and pending approvals"; tools design
+    /// §4.4: the notification goes to platform admins and system owners): every server for a platform admin, else those that list
+    /// the caller as a system owner.
+    /// </summary>
+    private static IQueryable<ToolServer> ToolServersLookedAfter(AdminContext admin)
+    {
+        var servers = admin.Db.ToolServers.AsNoTracking();
+        if (admin.IsPlatformAdmin)
+        {
+            return servers;
+        }
+
+        var actor = admin.Actor;
+        return servers.Where(s => s.SystemOwnerSubjects.Contains(actor));
+    }
+
+    /// <summary>
+    /// Tool drift (tools design §4.4): one item per tool the drift leader disabled (<c>disabled-changed</c>) or marked
+    /// <c>removed</c>, since its newest observation; for platform admins and the server's system owners.
+    /// </summary>
+    private static async Task<List<AttentionItem>> ToolDriftAsync(AdminContext admin, CancellationToken ct)
+    {
+        var db = admin.Db;
+        var rows = await (from t in db.Tools.AsNoTracking()
+                          join s in ToolServersLookedAfter(admin) on t.ToolServerId equals s.Id
+                          where t.State == ToolStates.DisabledChanged || t.State == ToolStates.Removed
+                          orderby s.Name, t.Name
+                          select new
+                          {
+                              ServerId = s.Id, Server = s.Name, s.OwnerDepartmentId, Tool = t.Name, t.State,
+                              Since = db.ToolDefinitionObservations.Where(o => o.ToolId == t.Id).Max(o => (DateTimeOffset?)o.ObservedAt),
+                          }).ToListAsync(ct);
+        return
+        [
+            .. rows.Select(r => new AttentionItem(AttentionKinds.ToolDrift, AttentionObjects.ToolServer, r.ServerId, r.Server, r.OwnerDepartmentId, r.Since,
+                Details(("tool", r.Tool), ("state", r.State)))),
+        ];
+    }
+
+    /// <summary>
+    /// Pending approvals (tools design §4.5): per tool server, the definitions that wait for an approval the caller can give. A
+    /// definition waits while it is not superseded (no pin yet, the pin itself while its tool is <c>pending-approval</c>, or newer
+    /// than the pin) and its tool is not removed; a platform admin gives the <c>platform-admin</c> approval, a listed system owner
+    /// the <c>system-owner</c> one of a definition that is not pre-registered; never a second approval by the same person, nor the
+    /// approval of one's own pre-registration.
+    /// </summary>
+    private static async Task<List<AttentionItem>> ToolApprovalsAsync(AdminContext admin, CancellationToken ct)
+    {
+        var db = admin.Db;
+        var actor = admin.Actor;
+        var platformAdmin = admin.IsPlatformAdmin;
+        var rows = await (from d in db.ToolDefinitions.AsNoTracking()
+                          join t in db.Tools.AsNoTracking() on d.ToolId equals t.Id
+                          join s in ToolServersLookedAfter(admin) on t.ToolServerId equals s.Id
+                          where t.State != ToolStates.Removed
+                                && (t.PinnedDefinitionId == null
+                                    || (d.Id == t.PinnedDefinitionId && t.State == ToolStates.PendingApproval)
+                                    || d.CapturedAt > db.ToolDefinitions.Where(p => p.Id == t.PinnedDefinitionId).Select(p => p.CapturedAt).FirstOrDefault())
+                                && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.Approver == actor)
+                                && !(d.PreRegistered && d.PreRegisteredBy == actor)
+                                && ((platformAdmin && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.PlatformAdmin))
+                                    || (s.SystemOwnerSubjects.Contains(actor) && !d.PreRegistered
+                                        && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.SystemOwner)))
+                          select new { ServerId = s.Id, Server = s.Name, s.OwnerDepartmentId, Tool = t.Name, d.CapturedAt }).ToListAsync(ct);
+        return
+        [
+            .. rows.GroupBy(r => r.ServerId).OrderBy(g => g.First().Server, StringComparer.Ordinal).Select(g => new AttentionItem(AttentionKinds.ToolApprovals,
+                AttentionObjects.ToolServer, g.Key, g.First().Server, g.First().OwnerDepartmentId, g.Min(r => r.CapturedAt),
+                Details(("definitions", g.Count()), ("tools", string.Join(", ", g.Select(r => r.Tool).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)))))),
         ];
     }
 

@@ -5,7 +5,7 @@ const themes = ['light', 'dark', 'lumen'] as const
 const themeStorageKey = 'ume-theme'
 
 /** Every page of src/admin-ui/src/router (and platform/routes.ts), plus the 404 page. Keep in sync with the router. */
-const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/feedback', '/audit', '/organisation',
+const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/tool-servers', '/feedback', '/audit', '/organisation',
   '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection',
   '/plattform/settings/site-profiles', '/plattform/settings/admin-assistant', '/plattform/gateway-models', '/help', '/forbidden', '/no-such-page']
 
@@ -32,6 +32,9 @@ async function allPages(page: Page): Promise<string[]> {
   // A skill's tabs when one exists (the skills test below makes one).
   const skill = await first('/api/skills')
   if (skill) pages.push(`/skills/${skill.id}`, `/skills/${skill.id}?tab=versions`, `/skills/${skill.id}?tab=sharing`)
+  // A tool server when one exists (the tool servers test below registers one).
+  const server = await first('/api/tool-servers')
+  if (server) pages.push(`/tool-servers/${server.id}`)
   return pages
 }
 
@@ -782,4 +785,81 @@ test('the skill pages pass axe in the three themes and at three widths, and work
   await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0)
+})
+
+/**
+ * The stack's kalla-mcp-kommun registered once as a tool server (B-98) and discovered, so its two tools wait for approval and
+ * the page has tools, Review and the planned changes; discovery may fail on a stack without the server, and the pages are
+ * scanned all the same.
+ */
+async function aToolServer(page: Page): Promise<{ id: string }> {
+  const mine = ((await getJson(page, '/api/tool-servers?q=a11y')).items ?? [])[0]
+  if (mine) return mine
+  const department = (await getJson(page, '/api/organisation/departments'))[0]
+  const created = await post(page, '/api/tool-servers', {
+    name: 'Tillgänglighetstest verktyg', slug: 'a11y', url: process.env.MCP_KOMMUN_URL ?? 'https://localhost:7405/mcp', scope: 'kalla-mcp-kommun',
+    clearance: 'internal', resultClassification: 'internal', residency: 'OnPrem', containsThirdPartyText: false, ownerDepartmentId: department.id,
+    systemOwnerSubjects: ['a11y-owner'],
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const server = await created.json()
+  await post(page, `/api/tool-servers/${server.id}/discover`)
+  return server
+}
+
+test('the tool server pages pass axe in the three themes and at three widths, and work with the keyboard (B-98)', async ({ page }) => {
+  await login(page, 'rag-platform-admin')
+  const server = await aToolServer(page)
+  const tools = (await getJson(page, `/api/tool-servers/${server.id}`)).tools ?? []
+  const assistant = ((await getJson(page, '/api/assistants')).items ?? []).find((a: { state: string }) => a.state !== 'archived')
+  const scanDialog = async (label: string, open: () => Promise<void>) => {
+    await open()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await scan(page, label)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const path of ['/tool-servers', `/tool-servers/${server.id}`]) {
+        await ready(page, path)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await scan(page, `tool servers ${theme} ${width}px ${path}`)
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+        expect.soft(overflow, `${width}px: ${path}`).toBe(false)
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await ready(page, '/tool-servers')
+    await scanDialog(`register server drawer ${theme}`, () => page.getByRole('main').getByRole('button', { name: 'Register server' }).click())
+    await ready(page, `/tool-servers/${server.id}`)
+    await scanDialog(`edit server drawer ${theme}`, () => page.getByRole('button', { name: 'Edit server' }).click())
+    if (tools.length) {
+      const name = tools[0].name
+      await scanDialog(`access drawer ${theme}`, () => page.getByRole('button', { name: `Access to ${name}` }).click())
+      const review = page.getByRole('button', { name: `Review the definition of ${name}` })
+      if (await review.count()) await scanDialog(`definition drawer ${theme}`, () => review.first().click())
+    }
+    if (assistant) {
+      await ready(page, `/assistants/${assistant.id}`)
+      await scanDialog(`add a tool drawer ${theme}`, () => page.getByRole('button', { name: 'Add tool' }).click())
+    }
+  }
+  // The keyboard: the connection test, then a definition opened and closed from the tools table.
+  await ready(page, `/tool-servers/${server.id}`)
+  await page.getByRole('button', { name: 'Test connection' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Connection test' })).toBeVisible()
+  if (tools.length) {
+    const review = page.getByRole('button', { name: `Review the definition of ${tools[0].name}` }).first()
+    if (await review.count()) {
+      await review.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(review).toBeFocused()
+    }
+  }
 })

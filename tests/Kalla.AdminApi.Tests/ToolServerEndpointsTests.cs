@@ -279,6 +279,71 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
     }
 
     [Fact]
+    public async Task Home_raises_tool_drift_and_the_approvals_each_person_can_still_give_to_platform_admins_and_system_owners_only()
+    {
+        // B-98 (admin design §5.5.1 "Tool drift and pending approvals"; tools design §4.4, §4.5).
+        var seed = await SeedAsync();
+        await using var fake = await FakeMcpServer.StartAsync();
+        using var admin = await As(RagRoles.PlatformAdmin, seed.Admin);
+        using var owner = await As(RagRoles.Viewer, seed.Owner, seed.Code);
+        using var stranger = await As(RagRoles.DepartmentAdmin, "stranger-" + seed.Code, seed.Code);
+        var server = (await Ok(await admin.PostAsJsonAsync("/api/tool-servers", Server(seed, fake.Endpoint, Slug(seed)), Ct), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var discovered = await Ok(await admin.PostAsync($"/api/tool-servers/{server}/discover", null, Ct));
+        var definitions = discovered.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("pendingDefinitionIds")[0].GetGuid()).ToList();
+
+        // Two new tools: both people have two definitions to approve; a department admin who owns nothing sees no tool item.
+        var pending = (await ToolItemsAsync(admin, server)).ShouldHaveSingleItem();
+        pending.GetProperty("kind").GetString().ShouldBe("tool_approvals");
+        pending.GetProperty("objectType").GetString().ShouldBe("tool_server");
+        pending.GetProperty("departmentId").GetGuid().ShouldBe(seed.Department);
+        pending.GetProperty("details").GetProperty("definitions").GetString().ShouldBe("2");
+        pending.GetProperty("details").GetProperty("tools").GetString().ShouldBe($"{FakeMcpServer.CalculateFee}, {FakeMcpServer.ListFeeTypes}");
+        (await ToolItemsAsync(owner, server)).ShouldHaveSingleItem().GetProperty("details").GetProperty("definitions").GetString().ShouldBe("2");
+        (await ToolItemsAsync(stranger, server)).ShouldBeEmpty();
+
+        // The platform admin's approvals: gone for the admin, still waiting for the system owner.
+        foreach (var definition in definitions)
+        {
+            await Ok(await admin.PostAsJsonAsync($"/api/tool-definitions/{definition}/approvals", new { approverKind = "platform-admin", readOnlyConfirmed = true }, Ct));
+        }
+
+        (await ToolItemsAsync(admin, server)).ShouldBeEmpty();
+        (await ToolItemsAsync(owner, server)).ShouldHaveSingleItem().GetProperty("details").GetProperty("definitions").GetString().ShouldBe("2");
+        foreach (var definition in definitions)
+        {
+            await Ok(await owner.PostAsJsonAsync($"/api/tool-definitions/{definition}/approvals", new { approverKind = "system-owner" }, Ct));
+        }
+
+        (await ToolItemsAsync(owner, server)).ShouldBeEmpty();
+
+        // Unexpected drift disables calculate_fee: a drift item for both; after discovery its new definition waits for both again.
+        fake.ChangeAfterLists = 0;
+        fake.Mode = FakeMcpMode.ChangedDefinition;
+        await Ok(await owner.PostAsync($"/api/tool-servers/{server}/check", null, Ct));
+        var drift = (await ToolItemsAsync(admin, server)).ShouldHaveSingleItem();
+        drift.GetProperty("kind").GetString().ShouldBe("tool_drift");
+        drift.GetProperty("details").GetProperty("tool").GetString().ShouldBe(FakeMcpServer.CalculateFee);
+        drift.GetProperty("details").GetProperty("state").GetString().ShouldBe(ToolStates.DisabledChanged);
+        drift.GetProperty("since").ValueKind.ShouldBe(JsonValueKind.String);
+        (await ToolItemsAsync(owner, server)).ShouldHaveSingleItem().GetProperty("kind").GetString().ShouldBe("tool_drift");
+        (await ToolItemsAsync(stranger, server)).ShouldBeEmpty();
+
+        await Ok(await admin.PostAsync($"/api/tool-servers/{server}/discover", null, Ct));
+        var afterDiscovery = await ToolItemsAsync(owner, server);
+        afterDiscovery.Select(i => i.GetProperty("kind").GetString()).Order().ShouldBe(["tool_approvals", "tool_drift"]);
+        afterDiscovery.Single(i => i.GetProperty("kind").GetString() == "tool_approvals").GetProperty("details").GetProperty("tools").GetString()
+            .ShouldBe(FakeMcpServer.CalculateFee);
+    }
+
+    /// <summary>The tool items of <c>GET /api/overview</c>'s attention list about <paramref name="server"/>, as the client sees them.</summary>
+    private static async Task<List<JsonElement>> ToolItemsAsync(HttpClient client, Guid server)
+    {
+        var overview = await Ok(await client.GetAsync("/api/overview", Ct));
+        return [.. overview.GetProperty("attention").EnumerateArray()
+            .Where(i => i.GetProperty("objectType").GetString() == "tool_server" && i.GetProperty("objectId").GetGuid() == server)];
+    }
+
+    [Fact]
     public async Task A_write_tool_cannot_be_approved_by_a_platform_admin_nor_allowed()
     {
         var seed = await SeedAsync();

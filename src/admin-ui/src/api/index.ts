@@ -136,6 +136,19 @@ import type {
   SkillValidation,
   SkillVersion,
   SkillVersionSummary,
+  AgentLimits,
+  DriftCheckResult,
+  ToolApproverKind,
+  ToolDefinition,
+  ToolGrants,
+  ToolObservation,
+  ToolPreRegistration,
+  ToolServer,
+  ToolServerRequest,
+  ToolServerSummary,
+  ToolServerTest,
+  ToolSummary,
+  ToolWithdrawal,
 } from './types'
 import { handbookFileUrl } from '@/utils/help'
 import { encodeFileName } from '@/utils/uploads'
@@ -277,9 +290,13 @@ export const api = {
       gatewayModel: string | null; systemPrompt: string; collectionLinks: CollectionLink[]; querySteps: Record<string, unknown>; notFound: Record<string, unknown>
       /** Absent: the draft's skill links stay as they are (B-88). */
       skills?: SkillLink[]
+      /** Tools linked directly (B-105); absent: the draft's stay as they are. */
+      tools?: { toolId: string }[]
       version: string | null
     }) =>
       http.put<AssistantDraft>(`/api/assistants/${id}/draft`, body),
+    /** The draft's agent limits (tools design §6.5, V14): up to the defaults, a platform admin up to the hard caps. */
+    limits: (id: string, body: AgentLimits & { version: string }) => http.put<AssistantDraft>(`/api/assistants/${id}/limits`, body),
     update: (id: string, body: AssistantUpdate) => http.put<Assistant>(`/api/assistants/${id}`, body),
     /** #811: what moving it to another department does (platform admins). */
     moveImpact: (id: string, body: MoveRequest) => http.post<MoveImpact>(`/api/assistants/${id}/move/impact`, body),
@@ -322,6 +339,39 @@ export const api = {
       http.post<Skill>(`/api/skills/${id}/versions/${encodeURIComponent(label)}/retire`, { version }),
     shares: (id: string) => http.get<SkillShare[]>(`/api/skills/${id}/shares`),
     setShares: (id: string, body: { departmentIds: string[]; version: string }) => http.put<SkillShare[]>(`/api/skills/${id}/shares`, body),
+  },
+  /**
+   * Tool servers (tools design §4.4, §4.5; B-91, B-98): register, test, discover, Check now, pre-registrations. Reads show the
+   * tools granted to the caller's departments; platform admins and a server's system owners read every tool (#1295).
+   */
+  toolServers: {
+    list: (query: { q?: string; page?: number; pageSize?: number } = {}) => http.get<Page<ToolServerSummary>>('/api/tool-servers', query),
+    get: (id: string) => http.get<ToolServer>(`/api/tool-servers/${id}`),
+    create: (body: ToolServerRequest) => http.post<ToolServer>('/api/tool-servers', body),
+    update: (id: string, body: ToolServerRequest) => http.put<ToolServer>(`/api/tool-servers/${id}`, body),
+    test: (id: string) => http.post<ToolServerTest>(`/api/tool-servers/${id}/test`),
+    discover: (id: string) => http.post<ToolServer>(`/api/tool-servers/${id}/discover`),
+    check: (id: string) => http.post<DriftCheckResult>(`/api/tool-servers/${id}/check`),
+    preRegistrations: (id: string) => http.get<ToolPreRegistration[]>(`/api/tool-servers/${id}/pre-registrations`),
+    /** A listed system owner uploads the golden `tools/list` (its result object or its `tools` array). */
+    preRegister: (id: string, tools: unknown) => http.post<ToolPreRegistration[]>(`/api/tool-servers/${id}/pre-registrations`, { tools }),
+  },
+  toolDefinitions: {
+    get: (id: string) => http.get<ToolDefinition>(`/api/tool-definitions/${id}`),
+    approve: (id: string, body: { approverKind: ToolApproverKind; comment?: string | null; readOnlyConfirmed?: boolean }) =>
+      http.post<ToolDefinition>(`/api/tool-definitions/${id}/approvals`, body),
+    withdraw: (id: string, kind: ToolApproverKind) => http.del<ToolWithdrawal>(`/api/tool-definitions/${id}/approvals/${kind}`),
+  },
+  tools: {
+    list: (serverId?: string) => http.get<ToolSummary[]>('/api/tools', { serverId }),
+    update: (id: string, body: { isAllowed: boolean; allDepartments: boolean; callsPerMinute?: number | null; callsPerMinutePerUser?: number | null }) =>
+      http.put<ToolSummary>(`/api/tools/${id}`, body),
+    grants: (id: string) => http.get<ToolGrants>(`/api/tools/${id}/grants`),
+    grant: (id: string, departmentId: string) => http.put<ToolGrants>(`/api/tools/${id}/grants/${departmentId}`),
+    revoke: (id: string, departmentId: string) => http.del<ToolGrants>(`/api/tools/${id}/grants/${departmentId}`),
+    /** Platform admins: what the hub saw that differed from the pins, newest first. */
+    observations: (query: { serverId?: string; toolId?: string; after?: number; limit?: number } = {}) =>
+      http.get<KeysetPage<ToolObservation, number | null>>('/api/tool-observations', query),
   },
   dataProtection: {
     get: (level: string) => http.get<DataProtectionPolicy>(`/api/data-protection/${level}`),

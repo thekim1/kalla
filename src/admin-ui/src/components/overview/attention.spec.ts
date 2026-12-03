@@ -24,3 +24,24 @@ describe('the evaluation items\' links (admin design §5.5.1, §5.5.2; #1049)', 
     }
   })
 })
+
+describe('the tool items (admin design §5.5.1 "Tool drift and pending approvals"; B-98)', () => {
+  const item = (kind: string, details: Record<string, string>): AttentionItem => ({
+    kind, objectType: 'tool_server', objectId: 's1', objectName: 'Kommunens verktyg', departmentId: 'd1', since: null, details,
+  })
+
+  it('says which tool drifted or which definitions wait, and opens the tool server', () => {
+    const drift = item('tool_drift', { tool: 'calculate_fee', state: 'disabled-changed' })
+    expect(ATTENTION.kinds.tool_drift!(drift.details, drift.objectName)).toBe(
+      'The tool calculate_fee of Kommunens verktyg changed its definition unexpectedly and is turned off until two people approve it again',
+    )
+    expect(ATTENTION.kinds.tool_drift!({ tool: 'calculate_fee', state: 'removed' }, 'Kommunens verktyg')).toBe(
+      'The tool calculate_fee is no longer listed by Kommunens verktyg, so it is turned off',
+    )
+    const approvals = item('tool_approvals', { definitions: '2', tools: 'calculate_fee, list_fee_types' })
+    expect(ATTENTION.kinds.tool_approvals!(approvals.details, approvals.objectName)).toBe(
+      '2 tool definitions wait for your approval on Kommunens verktyg: calculate_fee, list_fee_types',
+    )
+    for (const i of [drift, approvals]) expect(attentionLink(i)).toEqual({ name: 'tool-server', params: { id: 's1' } })
+  })
+})
