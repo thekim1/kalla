@@ -1,14 +1,15 @@
 #!/bin/sh
 # One-shot bootstrap of the RAG part of compose.portainer.yaml (the gateway's stack plus RAG, one Portainer stack).
 # The bootstrap of every deployment form (below), after the gateway's deploy/portainer/bootstrap.sh: creates
-# RAG's internal CA, its service certificates, the Data Protection certificate, the database passwords, the key pepper,
-# the api's keys, kalla-admin's setup secret, the worker's crawl key pepper, the renderer's WebSocket path and the blob
-# master key in the kalla-certs and kalla-secrets volumes, and copies the static configuration into kalla-config. Idempotent:
+# RAG's internal CA, its service certificates (kalla-mcp-kommun's among them), the Data Protection certificate, the
+# database passwords, the key pepper, the api's keys, kalla-admin's setup secret, the tool-call audit key of kalla-api and
+# kalla-admin, the worker's crawl key pepper, the renderer's WebSocket path and the blob master key in the kalla-certs and
+# kalla-secrets volumes, and copies the static configuration into kalla-config. Idempotent:
 # existing secrets are never overwritten (a new pepper, key or Data Protection certificate would break existing data);
 # service certificates are re-issued when they expire within 30 days or their host names change (the checklist at the
 # end names the services to restart, and every certificate that expires within 60 days). Files that follow a variable
 # (the gateway credential keys, also taken from the gateway's manifest secrets; the OIDC client secrets and refusing
-# guests, when the stack declares its sign-in instead of the setup wizard; the names of the retired variables the stack
+# guests, when the stack declares its sign-in instead of the setup wizard; the tool identity's client secret; the names of the retired variables the stack
 # still sets) are written again on every start, and removed when the variable is empty.
 #
 # Trust: the services that call out (kalla-api, kalla-admin, kalla-worker) trust RAG's CA plus the gateway's (its fors-certs
@@ -28,7 +29,8 @@
 #   KALLA_BOOTSTRAP_INTEGRATION_SECRETS      the gateway's manifest keys (/integration-secrets)
 #   KALLA_BOOTSTRAP_PKI                      the operator's own certificates for the public listeners: api.crt and
 #                                              api.key, admin.crt and admin.key (/pki); a pair found there is used
-#                                              instead of one from the internal CA
+#                                              instead of one from the internal CA. Also the tool identity's Entra
+#                                              certificate kalla-tools-entra.pfx, copied to kalla-api and kalla-admin
 #   KALLA_BOOTSTRAP_OWN=no                   leave every file owned by the caller and create no blob directories
 #                                              (Kubernetes: the files become secrets, never mounts)
 #   KALLA_POSTGRES_HOST                      the database's host name in its certificate and the connection strings
@@ -103,7 +105,7 @@ W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 # The host names come resolved from the stack file: FORS_DOMAIN's defaults unless a KALLA_*_HOST is set.
 : "${KALLA_API_HOST:?Set FORS_DOMAIN or KALLA_API_HOST (public hostname of kalla-api)}"
 ADMIN_HOST="${KALLA_ADMIN_HOST:-$KALLA_API_HOST}"
-for d in postgres api admin worker parser migrations; do mkdir -p "$C/$d"; done
+for d in postgres api admin worker parser migrations mcp-kommun; do mkdir -p "$C/$d"; done
 for d in postgres api admin worker migrations keys renderer openwebui openwebui-feedback; do mkdir -p "$S/$d"; done
 rand() { openssl rand -hex 32; }
 quiet() { "$@" >/dev/null 2>&1; }
@@ -146,6 +148,10 @@ public api "DNS:kalla-api,DNS:localhost,DNS:$KALLA_API_HOST"
 public admin "DNS:kalla-admin,DNS:localhost,DNS:$ADMIN_HOST"
 issue worker "DNS:kalla-worker,DNS:localhost"
 issue parser "DNS:kalla-parser,DNS:localhost"
+# The hosted MCP server of the profile mcp (tools design §8.3), which the tool hub reaches over https on the mcp network.
+# Issued whether or not the profile is on, as the parser's is: it costs nothing, and turning the profile on needs no
+# second run.
+issue mcp-kommun "DNS:kalla-mcp-kommun,DNS:localhost"
 
 if [ ! -f "$C/data-protection.pfx" ]; then
   quiet openssl req -x509 -newkey rsa:3072 -nodes -keyout "$W/dp.key" -out "$W/dp.crt" -days 3650 -subj /CN=kalla-data-protection
@@ -165,7 +171,15 @@ for f in "$T"/*.pem; do
   [ -f "$f" ] || continue
   cat "$f" >> "$W/trust.pem"; cat "$f" >> "$C/migrations/ca.pem"
 done
-for d in api admin worker; do cp "$W/trust.pem" "$C/$d/ca.pem"; done
+# kalla-mcp-kommun calls out too: the sign-in provider's keys, which may be signed by the gateway's or an operator's CA.
+for d in api admin worker mcp-kommun; do cp "$W/trust.pem" "$C/$d/ca.pem"; done
+# The tool identity's Entra certificate (tools design §4.6), when the operator gives it with the PKI certificates: the
+# tool hub of kalla-api and kalla-admin signs its client-credentials assertion with it, and prefers it to a client secret.
+# Never the worker's. Copied on every run, so a renewed one is picked up; to stop using it, delete it from the PKI
+# directory and from api/ and admin/ in kalla-certs.
+if [ -f "$P/kalla-tools-entra.pfx" ]; then
+  for d in api admin; do cp "$P/kalla-tools-entra.pfx" "$C/$d/kalla-tools-entra.pfx"; done
+fi
 
 # --- Database (connection pools per instance, data-model §1.1: api 12, admin 5, worker 10, migrator 2) ---------------
 for role in bootstrap migrator api admin worker; do
@@ -189,6 +203,10 @@ for d in migrations api admin; do tr -d '\n' < "$S/.pepper" > "$S/$d/Security__K
 # kalla-admin's setup secret (identity design §19): the setup code is derived from it. Kept, but not worth backing up: a
 # new one only changes the setup codes printed from then on.
 [ -f "$S/admin/Setup__Secret" ] || rand > "$S/admin/Setup__Secret"
+# The tool-call audit key (tools design §9.1): the HMAC of a call's arguments and of the rate limits' keys, one key for
+# kalla-api and kalla-admin so their audit rows can be matched. Generated once, also into a deployment that predates it.
+[ -f "$S/.tool-audit-key" ] || rand > "$S/.tool-audit-key"
+for d in api admin; do tr -d '\n' < "$S/.tool-audit-key" > "$S/$d/Security__ToolAuditKey"; done
 # Open WebUI's own secrets are generated in its block below, only with the openwebui profile.
 [ -f "$S/worker/Security__CrawlKeyPepper" ] || rand | tr -d '\n' > "$S/worker/Security__CrawlKeyPepper"
 # The renderer's secret WebSocket path (connectors design §8.3): the worker gets the endpoint only while the render
@@ -274,6 +292,10 @@ esac
 # shows that it is set. Unset, the setup wizard's stored secret applies.
 put api OpenWebUi__Oidc__ClientSecret "${KALLA_OPENWEBUI_OIDC_CLIENT_SECRET:-}"
 put admin OpenWebUi__Oidc__ClientSecret "${KALLA_OPENWEBUI_OIDC_CLIENT_SECRET:-}"
+# The tool identity kalla-tools' client secret on Keycloak (tools design §4.6; the realm additions
+# rag-additions.tools.json take the same value): the tool hub in kalla-api and kalla-admin only, never the worker.
+put api Tools__ClientSecret "${KALLA_TOOLS_CLIENT_SECRET:-}"
+put admin Tools__ClientSecret "${KALLA_TOOLS_CLIENT_SECRET:-}"
 # Retired variables the stack still sets (Decisions "Deployment values across releases"): the stack file lists their
 # names in KALLA_RETIRED_SET. They are named on the checklist with what replaced each, and kalla-admin gets the names
 # (Deployment:RetiredVariables) for the notice on its Home page. A variable that is no longer read is added here and
@@ -446,6 +468,7 @@ chmod 0750 /blobs/rag /blobs/spool
 chown -R 999:999 "$C/postgres" "$S/postgres"
 [ ! -d "$S/pgbackrest" ] || chown -R 999:999 "$S/pgbackrest"
 chown -R 10001:10001 "$C/parser"
+chown -R 1654:1654 "$C/mcp-kommun"
 chown -R 10002:10002 "$S/renderer"
 chown -R 1000:1000 "$S/openwebui" /openwebui-data
 chmod 0700 "$S/openwebui"
@@ -515,6 +538,15 @@ case ",${COMPOSE_PROFILES:-}," in
     # Optional (identity design §19): unset, Open WebUI's client secret is the setup wizard's; only a placeholder is noted.
     case "${KALLA_OPENWEBUI_OIDC_CLIENT_SECRET:-}" in *example.se*|*CHANGE*)
       note "KALLA_OPENWEBUI_OIDC_CLIENT_SECRET is still an example value: set the real secret, or empty it for the setup wizard" ;; esac ;;
+esac
+# The hosted MCP servers (profile mcp, tools design §4.6, §8.1): kalla-mcp-kommun checks tokens against the declared
+# sign-in provider and the tool hub asks it for them as kalla-tools, with a certificate or a client secret.
+case ",${COMPOSE_PROFILES:-}," in
+  *,mcp,*)
+    [ -n "${KALLA_OIDC_AUTHORITY:-}" ] || note "KALLA_OIDC_AUTHORITY: the profile mcp needs the sign-in provider declared; without it kalla-mcp-kommun does not start"
+    if [ ! -s "$S/api/Tools__ClientSecret" ] && [ ! -f "$C/api/kalla-tools-entra.pfx" ]; then
+      note "KALLA_TOOLS_CLIENT_SECRET: the profile mcp runs kalla-mcp-kommun, but the tool identity kalla-tools has no credential (Keycloak: its client secret; Entra: kalla-tools-entra.pfx with the PKI certificates), so no tool call can be made"
+    fi ;;
 esac
 if [ -n "$todo" ]; then
   echo "kalla-bootstrap: still to do ($guide):$todo"

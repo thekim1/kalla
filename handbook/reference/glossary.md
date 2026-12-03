@@ -96,6 +96,7 @@ The admin UI's pages are in its side menu. Each row is one page, by the name the
 | *Settings* | How the platform answers, fetches and keeps content |
 | *Assistants* | The assistants that answer in the apps that use the platform |
 | *Skills* | Know-how and tools that assistants use, versioned and served |
+| *Tool servers* | MCP servers, their tools, approvals and the departments they are granted to |
 | *Audit log* | Who changed what, and when |
 | *Feedback* | Thumbs up and down on the answers of your assistants |
 | *Costs* | What assistants and knowledge bases cost, per department and step |

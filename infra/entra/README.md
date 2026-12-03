@@ -14,10 +14,15 @@ registration, and it requests no Graph application permission for RAG.
 | `kalla-open-webui` registration | `open-webui.bicep` | single tenant; Web redirect URI `https://<open webui host>/oauth/oidc/login/callback`; optional ID-token claims `email`, `acct`; delegated Microsoft Graph `openid profile email` |
 | its service principal | `open-webui.bicep` | `appRoleAssignmentRequired = true` |
 | security groups | `main.bicep` | `Källa pilot users`, `Källa platform admins`, `Källa department admins – <pilot department>` (names to agree with IT) |
+| **Package 2** (P2 tools, only with `includeTools = true`): `kalla-tools` registration | `tools.bicep` | single tenant; the tool hub's identity for client credentials with a certificate (`keyCredentials`: the public certificate of `kalla-tools-entra.pfx`, parameters `toolsCertificate`, `toolsCertificateStart`, `toolsCertificateEnd`); no redirect URI, no delegated permission, no secret |
+| its service principal | `tools.bicep` | – |
+| `kalla-mcp-<name>` registration per hosted MCP server (`mcpServers`, default `kommun`) | `tools.bicep` | single tenant; identifier URI `api://kalla-mcp-<name>`; v2 access tokens (`aud` = its application id); app role `Tools.Invoke` for applications (id from `guid('kalla-mcp-<name>', 'Tools.Invoke')`) |
+| its service principal | `tools.bicep` | `appRoleAssignmentRequired = true` |
 
 App role ids are derived from the role values (`guid('kalla-admin', value)`), so they never change between runs. The
-identity that applies the templates is made an owner of every object, so it can update them on the next run. Package 2
-(`kalla-api`, `kalla-ingestion`, `kalla-tools`, the MCP server registrations) is not here.
+identity that applies the templates is made an owner of every object, so it can update them on the next run. Package 2's
+tool registrations (`kalla-tools`, `kalla-mcp-<name>`) are in `tools.bicep` and applied only with `includeTools = true`
+in the parameter file, once a tenant and the certificate exist; `kalla-api` and `kalla-ingestion` are not here yet.
 
 A deployment replaces whole arrays (`appRoles`, `redirectUris`, `optionalClaims`): a change made by hand in the portal
 to one of these registrations is overwritten on the next apply, and the plan shows it first. To retire an app role,
@@ -41,6 +46,11 @@ with the object ids filled in (`entra.py next-steps`):
 4. **Group membership** of the pilot groups: maintained by IT, not by IaC.
 5. **`departmentCodes` claim** on `kalla-admin`: a claims-mapping policy from the user attribute that holds the
    cost-centre code (the gateway's `docs/identity-and-roles.md`, Entra ID step 4), by IT.
+6. **Package 2 only: `Tools.Invoke` for `kalla-tools`** on each `kalla-mcp-<name>` (an application permission, so it
+   is an app role assignment to `kalla-tools`' service principal; the summary prints the `az rest` command). Then the
+   deployment's `KALLA_TOOLS_CLIENT_ID` (kalla-tools' application id), `KALLA_MCP_KOMMUN_AUDIENCE` (kalla-mcp-kommun's)
+   and the certificate with its key as `kalla-tools-entra.pfx` (`docs/production-setup.md`, *Tools*). The certificate
+   is created by the operator (`openssl req -x509 ...`, two years at most); only its public part is a parameter here.
 
 ## Identities and settings (one-time, part of the approval)
 

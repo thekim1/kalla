@@ -935,6 +935,55 @@ Many `invalid` or `concurrent_change` against few `applied` mean the cards go st
 | 6006 `rag.admin.access.denied` with `Method` `POST` and `Path` `admin-assistant/actions` | *Apply* or *Reject* was sent for a proposal that belongs to another sign-in session or another person; nothing ran, and the request answered `404 action_gone`. The browser sends only the cards it showed, so this is a card from before the person signed in again (another tab still open), or a replayed or forged request. Throttled with the other 6006 of the person | See who (`Actor`, `SourceAddress`). One right after signing in again is harmless; a series is not: treat it as the alert for repeated 6006 |
 | 5014 `rag.content.tag_neutralised` with `SourceKind` `tool_result` | Text a tool returned (a crawled title or address, a run's error, instructions another editor wrote) held reserved tags, which were neutralised before the model read it; `ResourceId` is `admin-assistant/<tool>`. With proposed changes on, the rest of that question proposes nothing (`confirm_with_user_first`) | Once in a while is harmless. Repeated from one tool: the event names only the tool, so ask the person what they were looking at, and find the text that carries the tags (often a crawled page's title) |
 
+## Tools: hosted MCP servers
+
+Assistants with tools call them through the tool hub inside kalla-api and kalla-admin, as the tool identity
+`kalla-tools`. The first server is `kalla-mcp-kommun` (profile `mcp`; [production setup](production-setup.md#tools-hosted-mcp-servers-optional)
+has the deployment, the credential and the network). The admin UI has no page for tool servers yet, so a platform
+admin works with the admin API (`/api/tool-servers`, `/api/tool-definitions`, `/api/tools`; its OpenAPI document, tag
+*Tool servers*). Nothing a server offers is callable before it is approved, allowed and granted.
+
+**Registering a server and approving its tools** (tools design §4.4, §4.5):
+
+1. `POST /api/tool-servers`: name, slug (the tools' prefix for the model, `kommun`), URL
+   `https://kalla-mcp-kommun:8443/mcp`, auth `client-credentials` with the scope (Keycloak `kalla-mcp-kommun`, Entra
+   `api://kalla-mcp-kommun/.default`), clearance, result level, residency, owner team and the system owners (their
+   `oid`). The URL must resolve into the `mcp` network (`Tools:HostedNetworks`), or it is refused.
+2. `POST /api/tool-servers/{id}/test`, then `/discover`: kalla-admin connects as `kalla-tools` and stores every tool as
+   *pending approval*. A failed test names the step (TLS, token, `401`/`403` from the server, transport).
+3. Each tool's definition needs two approvals by two different people:
+   `POST /api/tool-definitions/{id}/approvals` with `platform-admin` (security: the description and schema, which the
+   page's heuristics warn about) and with `system-owner` (correctness, by a listed system owner).
+4. `PUT /api/tools/{id}` allows it, and `PUT /api/tools/{id}/grants/{departmentId}` grants it to a department. Then an
+   editor links it to a skill or an assistant.
+
+**A planned change** (a release of the server with a changed tool): before deploying it, a system owner uploads the
+new golden `tools/list` (`POST /api/tool-servers/{id}/pre-registrations`, from the server's
+`Contracts/tools.golden.json`) and one platform admin approves it; after the deploy, kalla-admin re-lists the server
+every 30 s and moves the pin when it sees the new definition (*Check now*: `POST /api/tool-servers/{id}/check`). A
+release that changes no definition (new tariffs) needs nothing.
+
+**Drift** (a definition the hub did not expect): the process that saw it disables the tool at once and emits **5012**;
+kalla-admin re-lists every active server every 15 minutes as well. The tool stays off until it is approved again
+(both approvals), from the observation (`GET /api/tool-observations`).
+
+| Event ([security-events.md](security-events.md)) | What it means | What to do |
+|---|---|---|
+| **5012** `rag.tool.definition_changed` | A tool changed, was removed or added (or the server's instructions changed) without a pre-registration; the tool is off | Ask the server's owner whether the release was planned. Planned: pre-register and approve it. Not planned: treat the server as suspect, disable it, and review the diff before approving again |
+| **5013** `rag.tool.upstream_refused` | The server refused the hub's token (`unauthorized`, `forbidden`), or the hub got none (`token_failed`, `credential_unavailable`), or TLS failed (`tls`); the server is off for the circuit's 30 s | `token_failed`: the secret differs between Källa and the realm (`KALLA_TOOLS_CLIENT_SECRET`, [keycloak.md](keycloak.md#tools)), the certificate is not the registration's, or the provider is down. `forbidden`: the role `Tools.Invoke` or the scope is missing (the realm additions, or the Entra assignment). `credential_unavailable`: neither a secret nor a certificate is mounted. `tls`: the server's certificate (`kalla-certs/mcp-kommun`) is not the internal CA's |
+| **5014** `rag.content.tag_neutralised` with `SourceKind` `tool_result` or `tool_description` | Reserved tags in a tool's result or description were neutralised before a model read them | Once in a while is harmless. Repeated from one tool: tell its system owner; a description with them should not have been approved |
+| **5015** `rag.tool.result_refused` | A result was refused: `too_large`, `level_refused` (the server's result level is above the conversation's), `protocol_error` | `level_refused`: the server's or the assistant's levels are set wrong, not an attack; `too_large` and `protocol_error` repeated: the server's owner |
+
+**The tool identity's certificate (Entra) is about to expire.** kalla-api and kalla-admin report it in `/health/ready`:
+*degraded* within 30 days, and within 7 days *unhealthy*, so they stop being ready while any active server uses
+client credentials. Renew it in time: a new certificate, its public part added to `kalla-tools` (package 2's
+`toolsCertificate` parameters, or by hand), the new `kalla-tools-entra.pfx` in the PKI directory, `dc up -d` (the
+bootstrap copies it), then `dc restart kalla-api kalla-admin`, and remove the old public key from the registration.
+A Keycloak client secret has no expiry; rotate it in both places ([keycloak.md](keycloak.md#tools)).
+
+**The hosted server itself** runs like the parser: `dc logs kalla-mcp-kommun`, its health in `dc ps`. It logs no
+arguments. When it is down, its tools fail as *unavailable* and the assistant answers without them.
+
 ## Sign-in and the setup wizard
 
 kalla-admin's sign-in provider, client and secret, and Open WebUI's, are set in the setup wizard (identity design §19;
@@ -1041,6 +1090,12 @@ open it again; the next re-open needs another new value.
   `init-deployment.sh --gateway-credential-key-file SERVICE=FILE`, `dc up -d`, and restart that service
   ([production-setup.md](production-setup.md), *Gateway credential keys*, which also lists each key's settings). Gateway
   `401` answers in one service's log mean its key expired, was revoked or the rotation's grace period ended first.
+- **The tool-call audit key** (`kalla-secrets/.tool-audit-key`, copied to `api/` and `admin/` as
+  `Security__ToolAuditKey`): generated once, the key of the arguments' HMAC in the tool-call audit. A new one (delete
+  the three files, `dc up -d`, restart kalla-api and kalla-admin) only makes later hashes unmatchable with earlier ones.
+- **The tool identity's credential** (`kalla-tools`): on Keycloak the secret file `Tools__ClientSecret` of kalla-api and
+  kalla-admin from `KALLA_TOOLS_CLIENT_SECRET`, the same value as in the realm ([keycloak.md](keycloak.md#tools)); on
+  Entra `kalla-tools-entra.pfx` from the PKI directory (*Tools: hosted MCP servers*). Never in the worker.
 - **The OIDC client secrets** of kalla-admin and Open WebUI: rotated through a re-open of the setup wizard, or where they
   are declared (*Sign-in and the setup wizard*). `kalla-secrets/admin/Setup__Secret` only derives setup codes: it needs
   no backup or rotation.

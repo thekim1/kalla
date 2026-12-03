@@ -48,6 +48,11 @@ export const MANAGE_ROLES: Role[] = rolesFor('manage')
 export const FEEDBACK_ROLES: Role[] = rolesFor('feedback')
 /** Skills (admin design §3.3's Skills row): every role but the pipeline editor. */
 export const SKILL_ROLES: Role[] = rolesFor('read-skills')
+/**
+ * Tool servers (admin design §3.3's Tool servers row): platform admins, department admins and skill editors, which are the
+ * holders of EditSkills. A server's page is open to every role, since a listed system owner may hold any rag-* role.
+ */
+export const TOOL_SERVER_ROLES: Role[] = rolesFor('edit-skills')
 
 /**
  * Grouped by what people do there (admin design §5.2, UX pass UX1 A), filtered by role: Home alone at the top with its
@@ -103,6 +108,16 @@ export const navGroups: NavGroup[] = [
         keywords: [...NAV_KEYWORDS.skills],
         roles: SKILL_ROLES,
         children: ['skill'],
+      },
+      {
+        // Tool servers in Build (admin design §5.2, §5.3; tools design §4.4, §4.5).
+        name: 'tool-servers',
+        label: PAGE.toolServers.title,
+        icon: 'build',
+        description: PAGE.toolServers.description,
+        keywords: [...NAV_KEYWORDS.toolServers],
+        roles: TOOL_SERVER_ROLES,
+        children: ['tool-server'],
       },
     ],
   },

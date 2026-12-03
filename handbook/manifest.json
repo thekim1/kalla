@@ -19,32 +19,32 @@
     {
       "path": "operations/keycloak.md",
       "source": "docs/keycloak.md",
-      "sha256": "581b83e8749660bb149714056fbd8e0dc628ffe30a63939b39672dc7d75a1ee5"
+      "sha256": "522cccb95038d2eadd75732c5eb9186ea9649f5d58ab77c9b753c84565134377"
     },
     {
       "path": "operations/kubernetes.md",
       "source": "docs/kubernetes.md",
-      "sha256": "131c97506e7915df9e3645cc935d64c752a23a693fc8fec14fc5bba6185b4d61"
+      "sha256": "fe7e625e7cce328abe8a5514529114b43d34b202b2b6bc11d304655b98b98da5"
     },
     {
       "path": "operations/network-and-ports.md",
       "source": "docs/network-and-ports.md",
-      "sha256": "8efb52253a6c88d8ce2ccc01792306851fdbdcf395ea23d047665aea5697409f"
+      "sha256": "b5f7476954750795348e6b9c936260b77a7ebc6faae8d32ef652e7075d0c21cb"
     },
     {
       "path": "operations/portainer.md",
       "source": "docs/portainer.md",
-      "sha256": "5a2239ad6fa401c7cd83a7641c497d1896fe2d3dcb1c953ea8e98725d51fd093"
+      "sha256": "9646dc803bbcca84f1ce3e9810c570a1db0f39f2c3df3a95b945dcd9e10412cb"
     },
     {
       "path": "operations/production-setup.md",
       "source": "docs/production-setup.md",
-      "sha256": "f095a11c930a746d4f9ba82a265d6e679f8bd34883ea7f96763b875d31f3043d"
+      "sha256": "66b99c9fd5fa72b9afa4a4f939942c4f8ca299ad0d6cbfc00498336328b8c7a8"
     },
     {
       "path": "operations/runbook.md",
       "source": "docs/runbook.md",
-      "sha256": "18bfd1af2af7dfb741e05975b885b4fac4821510395e33943fe1a591bb9539c3"
+      "sha256": "0cf4deab8fb751c4d44b61197e1af7ebe0fd7964c1d0a97e7aad8ac0f4de1b20"
     },
     {
       "path": "operations/security-events.md",
@@ -69,7 +69,7 @@
     {
       "path": "pages/assistant-build.md",
       "source": "handbook/pages/assistant-build.md",
-      "sha256": "e021287871dcda2117a6f4f67f52e07e3468cf2dcfeba3a045e29aad3b99b184"
+      "sha256": "0b4a690ede81a59b38e9c079262cac650a17d76514f5a1c8d577ac7f503f2827"
     },
     {
       "path": "pages/assistant-quality.md",
@@ -222,6 +222,16 @@
       "sha256": "2f8ecb8552174a7b7ae22a8eae6e427a4d509b22753966fdfbc857bc0a660b16"
     },
     {
+      "path": "pages/tool-server.md",
+      "source": "handbook/pages/tool-server.md",
+      "sha256": "a7bed126cb7029c6679578b4a917ef1737ae54b58915fb01b9a1543f65ee0959"
+    },
+    {
+      "path": "pages/tool-servers.md",
+      "source": "handbook/pages/tool-servers.md",
+      "sha256": "6152950854d74e8f539776ca55b909c59b25be1d7c240548405f899a25e0bf18"
+    },
+    {
       "path": "reference/deny-codes.md",
       "source": "handbook/reference/deny-codes.md",
       "sha256": "2c5455c7ed52eb3d629d5c6374bd14ad12270c142852f39350576650f0346efd"
@@ -239,7 +249,7 @@
     {
       "path": "reference/glossary.md",
       "source": "handbook/reference/glossary.md",
-      "sha256": "e841cc2f6f3f19f308e5dac0e80a8c9ec2001b73d0e52ab78de20576ba6527b7"
+      "sha256": "84a9dd46aadd324bb07e7a363e1814f91decc5968dc8cd2d39ff5ba778b9759c"
     },
     {
       "path": "reference/metrics.md",
@@ -249,7 +259,7 @@
     {
       "path": "reference/needs-attention.md",
       "source": "handbook/reference/needs-attention.md",
-      "sha256": "1f9217e571ae97f0e0a73c84ed780543114be0837a01285b9512a0c8c0248a2d"
+      "sha256": "3bc18101e5f8c2f80bb5657de4caa5f3411f8c140a4c00e1120549c8e2f3150a"
     },
     {
       "path": "reference/roles-and-policies.md",
