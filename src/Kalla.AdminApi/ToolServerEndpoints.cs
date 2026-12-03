@@ -84,7 +84,13 @@ public static class ToolServerEndpoints
     {
         servers.MapGet("", async ([AsParameters] PageQuery page, AdminContext admin, CancellationToken ct) =>
             {
+                var readable = ReadableTools(admin);
                 var query = admin.Db.ToolServers.AsNoTracking();
+                if (!admin.IsPlatformAdmin)
+                {
+                    query = query.Where(s => readable.Any(t => t.ToolServerId == s.Id));
+                }
+
                 if (!string.IsNullOrWhiteSpace(page.Q))
                 {
                     var q = Like.Contains(page.Q.Trim());
@@ -94,20 +100,30 @@ public static class ToolServerEndpoints
                 var total = await query.CountAsync(ct);
                 var rows = await query.OrderBy(s => s.Name).ThenBy(s => s.Id).Skip(page.Skip).Take(page.Take).ToListAsync(ct);
                 var ids = rows.Select(s => s.Id).ToList();
-                var counts = await admin.Db.Tools.AsNoTracking().Where(t => ids.Contains(t.ToolServerId))
+                var counts = await readable.Where(t => ids.Contains(t.ToolServerId))
                     .GroupBy(t => t.ToolServerId).Select(g => new { g.Key, Tools = g.Count(), Pending = g.Count(t => t.State != ToolStates.Active) }).ToListAsync(ct);
                 return new PageDto<ToolServerSummary>([.. rows.Select(s =>
                 {
                     var c = counts.SingleOrDefault(x => x.Key == s.Id);
-                    return new ToolServerSummary(s.Id, s.Name, s.Slug, s.Url, s.State, s.Clearance, s.ResultClassification, s.Residency, s.ContainsThirdPartyText,
+                    return new ToolServerSummary(s.Id, s.Name, s.Slug, ReadsAll(admin, s) ? s.Url : null, s.State, s.Clearance, s.ResultClassification, s.Residency, s.ContainsThirdPartyText,
                         s.OwnerDepartmentId, c?.Tools ?? 0, c?.Pending ?? 0, s.LastDiscoveredAt, s.UpdatedAt);
                 })], total);
             })
-            .RequireAuthorization(AdminPolicies.Read).WithName("ListToolServers").WithSummary("Registered tool servers with their tool counts");
+            .RequireAuthorization(AdminPolicies.Read).WithName("ListToolServers")
+            .WithSummary("Registered tool servers with the counts of the tools the caller reads: a server shows when one of its tools is granted to the caller's departments");
 
-        servers.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) => await DetailAsync(admin, await LoadAsync(admin, id, ct), ct))
+        servers.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
+            {
+                var server = await LoadAsync(admin, id, ct);
+                if (!ReadsAll(admin, server) && !await ReadableTools(admin).AnyAsync(t => t.ToolServerId == id, ct))
+                {
+                    throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                }
+
+                return await DetailAsync(admin, server, ct);
+            })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetToolServer")
-            .WithSummary("One tool server with its tools; its instructions only for platform admins and its system owners");
+            .WithSummary("One tool server with the tools the caller reads; its URL, owners and instructions only for platform admins and its system owners");
 
         servers.MapPost("", async (ToolServerRequest request, AdminContext admin, HostedEndpointGuard guard, CancellationToken ct) =>
             {
@@ -346,7 +362,8 @@ public static class ToolServerEndpoints
     {
         definitions.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) => await DefinitionDetailAsync(admin, id, ct))
             .RequireAuthorization(AdminPolicies.Read).WithName("GetToolDefinition")
-            .WithSummary("A definition with its approvals, the heuristic warnings and the pinned definition to compare with");
+            .WithSummary("A definition with its approvals, the heuristic warnings and the pinned definition to compare with; "
+                + "for a caller who is neither a platform admin nor the server's system owner only the pinned definition of a tool granted to its departments, without the approvals");
 
         definitions.MapPost("/{id:guid}/approvals", async (Guid id, ToolApprovalRequest request, AdminContext admin, DefinitionDriftMonitor monitor, CancellationToken ct) =>
             {
@@ -375,7 +392,7 @@ public static class ToolServerEndpoints
     {
         tools.MapGet("", async ([AsParameters] ToolQuery query, AdminContext admin, CancellationToken ct) =>
             {
-                var rows = from t in admin.Db.Tools.AsNoTracking()
+                var rows = from t in ReadableTools(admin)
                            join s in admin.Db.ToolServers.AsNoTracking() on t.ToolServerId equals s.Id
                            select new { Tool = t, Server = s };
                 if (query.ServerId is { } server)
@@ -386,7 +403,8 @@ public static class ToolServerEndpoints
                 var list = await rows.OrderBy(r => r.Server.Slug).ThenBy(r => r.Tool.Name).Take(Keyset.MaxLimit * 5).ToListAsync(ct);
                 return list.Select(r => ToolDto.Of(r.Tool, r.Server)).ToList();
             })
-            .RequireAuthorization(AdminPolicies.Read).WithName("ListTools").WithSummary("Every registered tool with its server, state and grants");
+            .RequireAuthorization(AdminPolicies.Read).WithName("ListTools")
+            .WithSummary("The tools the caller reads (granted to one of its departments; every tool for platform admins and a server's system owners)");
 
         tools.MapPut("/{id:guid}", async (Guid id, ToolUpdateRequest request, AdminContext admin, CancellationToken ct) =>
             {
@@ -443,10 +461,11 @@ public static class ToolServerEndpoints
 
         tools.MapGet("/{id:guid}/grants", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                var tool = await admin.Db.Tools.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                var tool = await ReadableTools(admin).SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 return await GrantsAsync(admin, tool, ct);
             })
-            .RequireAuthorization(AdminPolicies.Read).WithName("GetToolGrants").WithSummary("The departments the tool is granted to");
+            .RequireAuthorization(AdminPolicies.Read).WithName("GetToolGrants")
+            .WithSummary("The departments a tool the caller reads is granted to; who granted it only for platform admins and the server's system owners");
 
         tools.MapPut("/{id:guid}/grants/{departmentId:guid}", async (Guid id, Guid departmentId, AdminContext admin, CancellationToken ct) =>
             {
@@ -852,24 +871,56 @@ public static class ToolServerEndpoints
 
     private static bool IsSystemOwner(AdminContext admin, ToolServer server) => server.SystemOwnerSubjects.Contains(admin.Actor, StringComparer.Ordinal);
 
+    /// <summary>
+    /// Whether the caller reads every tool of <paramref name="server"/> with its URL, owners, approvals and pending definitions
+    /// (admin design §3.3 "Who reads a tool's definition"): a platform admin or one of the server's listed system owners.
+    /// </summary>
+    private static bool ReadsAll(AdminContext admin, ToolServer server) => admin.IsPlatformAdmin || IsSystemOwner(admin, server);
+
+    /// <summary>
+    /// The tools the caller reads (admin design §3.3 "Who reads a tool's definition", #1295): every tool for a platform admin;
+    /// else those granted to one of the caller's departments (a <c>ToolDepartmentGrants</c> row or <c>AllDepartments</c>, the
+    /// ones it can link) and every tool of a server that lists the caller as a system owner. Their state is not considered.
+    /// </summary>
+    internal static IQueryable<Tool> ReadableTools(AdminContext admin)
+    {
+        var tools = admin.Db.Tools.AsNoTracking();
+        if (admin.IsPlatformAdmin)
+        {
+            return tools;
+        }
+
+        var actor = admin.Actor;
+        var departments = admin.Departments().Select(d => d.Id);
+        var granted = admin.Db.ToolDepartmentGrants.Where(g => departments.Contains(g.DepartmentId)).Select(g => g.ToolId);
+        var owned = admin.Db.ToolServers.Where(s => s.SystemOwnerSubjects.Contains(actor)).Select(s => s.Id);
+        return tools.Where(t => t.AllDepartments || granted.Contains(t.Id) || owned.Contains(t.ToolServerId));
+    }
+
+    /// <summary>
+    /// The server as the caller reads it (#1295): a platform admin or a listed system owner every tool, the URL, the auth scope, the
+    /// system owners, the instructions and each tool's pending definitions; anyone else the tools it reads (<see cref="ReadableTools"/>)
+    /// and the server's name, slug, levels, residency and state.
+    /// </summary>
     private static async Task<ToolServerDto> DetailAsync(AdminContext admin, ToolServer server, CancellationToken ct)
     {
-        var tools = await admin.Db.Tools.AsNoTracking().Where(t => t.ToolServerId == server.Id).OrderBy(t => t.Name).ToListAsync(ct);
+        var full = ReadsAll(admin, server);
+        var tools = await (full ? admin.Db.Tools.AsNoTracking() : ReadableTools(admin)).Where(t => t.ToolServerId == server.Id).OrderBy(t => t.Name).ToListAsync(ct);
         var toolIds = tools.Select(t => t.Id).ToList();
-        var definitions = await admin.Db.ToolDefinitions.AsNoTracking().Where(d => toolIds.Contains(d.ToolId))
-            .Select(d => new { d.Id, d.ToolId, d.PreRegistered }).ToListAsync(ct);
-        var owner = IsSystemOwner(admin, server);
+        var definitions = full
+            ? await admin.Db.ToolDefinitions.AsNoTracking().Where(d => toolIds.Contains(d.ToolId)).Select(d => new { d.Id, d.ToolId }).ToListAsync(ct)
+            : [];
         var version = await admin.Db.ToolServers.AsNoTracking().Where(s => s.Id == server.Id).Select(s => s.Version).SingleAsync(ct);
-        return new ToolServerDto(server.Id, server.Name, server.Slug, server.Url, server.Hosting, server.AuthMode, ScopeOf(server.AuthSettings), server.Clearance,
-            server.ResultClassification, server.Residency, server.ContainsThirdPartyText, server.TimeoutMs, server.MaxResponseBytes, server.MaxConcurrentCalls,
-            server.OwnerDepartmentId, server.OwnerTeamId, server.SystemOwnerSubjects, server.ProtocolVersion,
-            server.ServerInfo is null ? null : JsonDocument.Parse(server.ServerInfo).RootElement.Clone(),
-            admin.IsPlatformAdmin || owner ? server.InstructionsSnapshot : null, server.LastDiscoveredAt, server.State, owner,
+        return new ToolServerDto(server.Id, server.Name, server.Slug, full ? server.Url : null, server.Hosting, server.AuthMode, full ? ScopeOf(server.AuthSettings) : null,
+            server.Clearance, server.ResultClassification, server.Residency, server.ContainsThirdPartyText, server.TimeoutMs, server.MaxResponseBytes,
+            server.MaxConcurrentCalls, server.OwnerDepartmentId, full ? server.OwnerTeamId : null, full ? server.SystemOwnerSubjects : [], server.ProtocolVersion,
+            !full || server.ServerInfo is null ? null : JsonDocument.Parse(server.ServerInfo).RootElement.Clone(),
+            full ? server.InstructionsSnapshot : null, server.LastDiscoveredAt, server.State, IsSystemOwner(admin, server),
             [.. tools.Select(t => ToolDto.Of(t, server) with
             {
                 PendingDefinitionIds = [.. definitions.Where(d => d.ToolId == t.Id && d.Id != t.PinnedDefinitionId).Select(d => d.Id)],
             })],
-            server.UpdatedAt, server.UpdatedBy, version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            server.UpdatedAt, full ? server.UpdatedBy : null, version.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static async Task<ToolDefinitionDto> DefinitionDetailAsync(AdminContext admin, Guid id, CancellationToken ct)
@@ -877,14 +928,21 @@ public static class ToolServerEndpoints
         var definition = await admin.Db.ToolDefinitions.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
         var tool = await admin.Db.Tools.AsNoTracking().SingleAsync(t => t.Id == definition.ToolId, ct);
         var server = await admin.Db.ToolServers.AsNoTracking().SingleAsync(s => s.Id == tool.ToolServerId, ct);
+        var full = ReadsAll(admin, server);
+        if (!full && (tool.PinnedDefinitionId != id || !await ReadableTools(admin).AnyAsync(t => t.Id == tool.Id, ct)))
+        {
+            // #1295: anyone else reads the pinned definition of a tool granted to one of its departments, never a pending one.
+            throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        }
+
         var approvals = await admin.Db.ToolApprovals.AsNoTracking().Where(a => a.ToolDefinitionId == id).OrderBy(a => a.ApproverKind).ToListAsync(ct);
         var pinned = tool.PinnedDefinitionId is { } p && p != id ? await admin.Db.ToolDefinitions.AsNoTracking().SingleOrDefaultAsync(d => d.Id == p, ct) : null;
         var schema = Element(definition.InputSchema);
         return new ToolDefinitionDto(definition.Id, tool.Id, tool.Name, server.Id, server.Slug, tool.State, definition.Title, definition.Description, schema,
             definition.OutputSchema is null ? null : Element(definition.OutputSchema), definition.Annotations is null ? null : Element(definition.Annotations),
-            Convert.ToHexStringLower(definition.DefinitionHash), RiskOf(definition), definition.PreRegistered, definition.PreRegisteredBy, definition.CapturedAt,
-            definition.ObservationId, tool.PinnedDefinitionId == id, Entry(definition, approvals).IsApproved,
-            [.. approvals.Select(a => new ToolApprovalDto(a.ApproverKind, a.Approver, a.Comment, a.ApprovedAt))],
+            Convert.ToHexStringLower(definition.DefinitionHash), RiskOf(definition), definition.PreRegistered, full ? definition.PreRegisteredBy : null, definition.CapturedAt,
+            full ? definition.ObservationId : null, tool.PinnedDefinitionId == id, Entry(definition, approvals).IsApproved,
+            full ? [.. approvals.Select(a => new ToolApprovalDto(a.ApproverKind, a.Approver, a.Comment, a.ApprovedAt))] : [],
             [.. ToolDefinitionWarnings.For(definition.Title, definition.Description, schema)],
             pinned is null ? null : new PinnedDefinitionDto(pinned.Id, pinned.Title, pinned.Description, Element(pinned.InputSchema),
                 pinned.Annotations is null ? null : Element(pinned.Annotations)));
@@ -902,11 +960,13 @@ public static class ToolServerEndpoints
     private static async Task<ToolGrantsDto> GrantsAsync(AdminContext admin, Tool tool, CancellationToken ct)
     {
         var current = await admin.Db.Tools.AsNoTracking().SingleAsync(t => t.Id == tool.Id, ct);
+        var server = await admin.Db.ToolServers.AsNoTracking().SingleAsync(s => s.Id == tool.ToolServerId, ct);
+        var full = ReadsAll(admin, server);
         var grants = await (from g in admin.Db.ToolDepartmentGrants.AsNoTracking()
                             join d in admin.Db.Departments.AsNoTracking() on g.DepartmentId equals d.Id
                             where g.ToolId == tool.Id
                             orderby d.Name
-                            select new ToolGrantDto(g.DepartmentId, d.Name, g.GrantedBy, g.GrantedAt)).ToListAsync(ct);
+                            select new ToolGrantDto(g.DepartmentId, d.Name, full ? g.GrantedBy : null, g.GrantedAt)).ToListAsync(ct);
         return new ToolGrantsDto(tool.Id, current.AllDepartments, grants);
     }
 
@@ -1131,11 +1191,16 @@ public sealed record ToolUpdateRequest : AdminRequest
     public int? CallsPerMinutePerUser { get; init; }
 }
 
-public sealed record ToolServerSummary(Guid Id, string Name, string Slug, string Url, string State, string Clearance, string ResultClassification, string Residency,
+/// <summary>A server in the list; <see cref="Url"/> only for platform admins and its system owners, the counts of the tools the caller reads.</summary>
+public sealed record ToolServerSummary(Guid Id, string Name, string Slug, string? Url, string State, string Clearance, string ResultClassification, string Residency,
     bool ContainsThirdPartyText, Guid OwnerDepartmentId, int Tools, int NotActive, DateTimeOffset? LastDiscoveredAt, DateTimeOffset UpdatedAt);
 
-/// <summary>A tool server; <see cref="Instructions"/> only for platform admins and its system owners, never sent to a model.</summary>
-public sealed record ToolServerDto(Guid Id, string Name, string Slug, string Url, string Hosting, string AuthMode, string? Scope, string Clearance,
+/// <summary>
+/// A tool server; <see cref="Url"/>, <see cref="Scope"/>, <see cref="OwnerTeamId"/>, <see cref="SystemOwnerSubjects"/>, <see cref="ServerInfo"/>,
+/// <see cref="UpdatedBy"/>, the tools' pending definitions and <see cref="Instructions"/> (never sent to a model) only for platform admins and its
+/// system owners, who also read every tool; anyone else reads the tools granted to its departments (#1295).
+/// </summary>
+public sealed record ToolServerDto(Guid Id, string Name, string Slug, string? Url, string Hosting, string AuthMode, string? Scope, string Clearance,
     string ResultClassification, string Residency, bool ContainsThirdPartyText, int TimeoutMs, int MaxResponseBytes, short MaxConcurrentCalls,
     Guid OwnerDepartmentId, Guid? OwnerTeamId, IReadOnlyList<string> SystemOwnerSubjects, string? ProtocolVersion, JsonElement? ServerInfo, string? Instructions,
     DateTimeOffset? LastDiscoveredAt, string State, bool IsSystemOwner, IReadOnlyList<ToolDto> Tools, DateTimeOffset UpdatedAt, string? UpdatedBy, string Version);
@@ -1174,7 +1239,8 @@ public sealed record ToolWithdrawalDto(ToolDefinitionDto Definition, IReadOnlyLi
 
 public sealed record PreRegistrationDto(Guid DefinitionId, Guid ToolId, string ToolName, string? PreRegisteredBy, DateTimeOffset CapturedAt, DateTimeOffset? ApprovedAt);
 
-public sealed record ToolGrantDto(Guid DepartmentId, string DepartmentName, string GrantedBy, DateTimeOffset GrantedAt);
+/// <summary>A department grant; <see cref="GrantedBy"/> only for platform admins and the server's system owners.</summary>
+public sealed record ToolGrantDto(Guid DepartmentId, string DepartmentName, string? GrantedBy, DateTimeOffset GrantedAt);
 
 public sealed record ToolGrantsDto(Guid ToolId, bool AllDepartments, IReadOnlyList<ToolGrantDto> Grants);
 

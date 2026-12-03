@@ -425,8 +425,11 @@ public sealed record PreflightCheckResult
     public JsonElement? Facts { get; init; }
 }
 
-/// <summary>Result of <c>publish-plan</c> (engine design §12.2): in P1 every live document of the affected sources, re-processed from <c>parse</c>.</summary>
-[Description("Result of a preview job of kind publish-plan (engine design §12.2): the documents to re-process and the forecast. P1: every live document of the affected sources from parse; unchanged stages are then served from the caches.")]
+/// <summary>
+/// Result of <c>publish-plan</c> (engine design §12.2, P2): every live document of the affected sources, grouped by its
+/// first affected stage, with the forecast per group and in sum. Numbers and codes only; the admin's table words them.
+/// </summary>
+[Description("Result of a preview job of kind publish-plan (engine design §12.2): the live documents of the affected sources grouped by their first affected stage, with the forecast per group and in sum. documents = the groups' documents + rekeyedOnly; the top-level parserPages, embeddingTokens, llmTokens and estimatedMinutes are the groups' sums. Numbers and codes only.")]
 public sealed record PublishPlanResult
 {
     public required Guid PipelineVersionId { get; init; }
@@ -434,11 +437,12 @@ public sealed record PublishPlanResult
     [Range(0, int.MaxValue)]
     public required int Documents { get; init; }
 
-    public required IReadOnlyList<PublishPlanSource> Sources { get; init; }
+    [Description("Documents no changed parameter or stage version touches: their live sets are only re-keyed.")]
+    [Range(0, int.MaxValue)]
+    public required int RekeyedOnly { get; init; }
 
-    [Description("The first stage the forecast counts from (P1: parse; per-stage groups are P2).")]
-    [SchemaKeyword("enum", ContractPatterns.StageEnum)]
-    public string FromStage { get; init; } = "parse";
+    [Description("One entry per first affected stage that has documents, in the template's stage order; empty when there is nothing to do.")]
+    public required IReadOnlyList<PublishPlanGroup> Groups { get; init; }
 
     [Range(0, int.MaxValue)]
     public int ParserPages { get; init; }
@@ -446,12 +450,45 @@ public sealed record PublishPlanResult
     [Range(0, int.MaxValue)]
     public int EmbeddingTokens { get; init; }
 
+    [Range(0, int.MaxValue)]
+    public int LlmTokens { get; init; }
+
     [Description("Conservative time estimate in minutes.")]
     [Range(0, int.MaxValue)]
     public int EstimatedMinutes { get; init; }
 
+    [Description("For the whole plan (one price list, not per group).")]
     [Range(0.0, 1_000_000.0)]
     public decimal EstimatedCostUsd { get; init; }
+
+    public required IReadOnlyList<PublishPlanSource> Sources { get; init; }
+}
+
+/// <summary>The documents of a publish plan with one first affected stage, and the work from that stage on (engine design §12.2).</summary>
+public sealed record PublishPlanGroup
+{
+    [Description("The first affected stage: a stage name of the template's manifest (engine design §3.2).")]
+    [SchemaKeyword("enum", ContractPatterns.StageEnum)]
+    public required string FromStage { get; init; }
+
+    [Range(0, int.MaxValue)]
+    public required int Documents { get; init; }
+
+    [Description("Pages the parser reads: the parser-bound documents' pages when the group starts at parse or earlier.")]
+    [Range(0, int.MaxValue)]
+    public required int ParserPages { get; init; }
+
+    [Description("Tokens to embed, from the documents' current chunk counts, when the group starts at embed or earlier.")]
+    [Range(0, int.MaxValue)]
+    public required int EmbeddingTokens { get; init; }
+
+    [Description("Tokens of LLM-calling stages (none yet).")]
+    [Range(0, int.MaxValue)]
+    public required int LlmTokens { get; init; }
+
+    [Description("Conservative time estimate in minutes.")]
+    [Range(0, int.MaxValue)]
+    public required int EstimatedMinutes { get; init; }
 }
 
 public sealed record PublishPlanSource
