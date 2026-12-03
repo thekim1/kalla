@@ -33,6 +33,9 @@ gateway's conventions for names, config keys, claims, key format and security ev
 
 ## Working in a stream
 
+- **Look for overlap first.** When you start an item, run `python3 -I scripts/inflight.py <the paths it names>` (or
+  `--branch` once you have changes): it lists the open pull requests that change the same files. Where one does, say
+  on it what you are about to change, build on its branch or wait for it, rather than meet it in a conflict.
 - **Owned paths.** `.github/stream-ownership.txt` assigns every path to stream `a`, stream `b`, `shared` or `main`, and
   CI checks each PR against it by branch prefix. When you need a change in a path you don't own, open a GitHub issue
   labelled `stream-a` or `stream-b` for the owner. Build against the agreed contract in the meantime.
