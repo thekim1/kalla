@@ -365,7 +365,7 @@ the Entra registrations) is stream a's A-56.
 - **Waits on:** B-87, B-88 (B-96 for the report, B-92 for the limits; the page ships without them and gains them).
 - **Read:** tools §3.5–§3.7; admin §5.3, §5.5.4, §5.12; Decisions "Admin UI in English".
 
-### [ ] B-98 The admin UI: tool servers, approvals, grants, drift, and Home's attention items
+### [x] B-98 The admin UI: tool servers, approvals, grants, drift, and Home's attention items (#1312)
 - **Do:** the Tool servers page (register, connection test, discovered tools, the approval form with the heuristic
   warnings and the two-person rule, pre-registrations for system owners, grants per department, observations with the
   definition diff and re-approval, **Check now**); on the assistant page a **Tools** section to link and unlink granted
