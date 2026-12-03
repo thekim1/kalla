@@ -96,7 +96,8 @@ def main() -> int:
         SELECT coalesce(json_object_agg(u."FileName", u."DocumentId"), '{{}}')
         FROM content."Uploads" u
         WHERE u."SourceId" = {lit(target['source'])} AND u."DeletedAt" IS NULL AND u."DocumentId" IS NOT NULL""")
-    missing = sorted({q["page"] for q in questions} - set(documents))
+    pages = {q["page"] for q in questions} | {a["page"] for q in questions for a in q.get("also", [])}
+    missing = sorted(pages - set(documents))
     if missing:
         print(f"{len(missing)} page(s) of the set have no live handbook document: {', '.join(missing)}", file=sys.stderr)
         return 2
@@ -104,6 +105,13 @@ def main() -> int:
     def expected(q: dict) -> list[str]:
         pages = [q["page"]] + [a["page"] for a in q.get("also", [])]
         return list(dict.fromkeys(documents[p] for p in pages if p in documents))
+
+    running = db.run(f"""
+        SELECT 1 FROM content."Jobs" WHERE "DedupKey" = 'eval:' || {lit(target['id'])} AND "State" = 'running'""")
+    if running:
+        print("An evaluation of the handbook is already running; it cannot read this set. Run again when it has finished.",
+              file=sys.stderr)
+        return 2
 
     rows = ",\n".join(
         f"({lit(q['id'])}, {lit(q['question'])}, ARRAY[{', '.join(lit(d) for d in expected(q))}]::uuid[])" for q in questions)
@@ -166,17 +174,17 @@ def report(questions: list[dict], ranks: dict, run: dict, args: argparse.Namespa
         return hits / len(group) if group else 0.0
 
     scored = [q for q in questions if q["id"] in ranks]
-    overall = recall(scored)
+    overall = recall(questions)  # a question without a result counts as a miss
     by = {name: defaultdict(list) for name in ("lang", "kind")}
-    for q in scored:
+    for q in questions:
         for name in by:
             by[name][q[name]].append(q)
-    baseline = [q for q in scored if q.get("baseline")]
-    misses = [q for q in scored if (ranks.get(q["id"]) or 99) > 5]
+    baseline = [q for q in questions if q.get("baseline")]
+    misses = [q for q in questions if (ranks.get(q["id"]) or 99) > 5]
 
     lines = [f"# The handbook's evaluation (run {run['id']}, k = {run['k']})", "",
-             f"**recall@5: {overall:.1%}** ({len(scored) - len(misses)} of {len(scored)} questions; "
-             f"{len(questions) - len(scored)} without a result)", ""]
+             f"**recall@5: {overall:.1%}** ({len(questions) - len(misses)} of {len(questions)} questions; "
+             f"{len(questions) - len(scored)} without a result, counted as misses)", ""]
     if args.threshold is not None:
         lines += [f"Threshold {args.threshold:.0%}: {'passed' if overall >= args.threshold else 'FAILED'}", ""]
     lines += ["| Group | Questions | recall@5 |", "|---|---|---|"]
@@ -190,7 +198,7 @@ def report(questions: list[dict], ranks: dict, run: dict, args: argparse.Namespa
     (args.out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (args.out / "results.json").write_text(json.dumps(
         {"run": run["id"], "k": run["k"], "recall_at_5": overall, "ranks": ranks}, indent=2) + "\n", encoding="utf-8")
-    print(f"recall@5 {overall:.1%} over {len(scored)} questions; report in {args.out / 'report.md'}")
+    print(f"recall@5 {overall:.1%} over {len(questions)} questions ({len(questions) - len(scored)} without a result); report in {args.out / 'report.md'}")
     if args.threshold is not None and overall < args.threshold:
         return 1
     return 0
