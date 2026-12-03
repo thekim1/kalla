@@ -314,6 +314,13 @@ internal sealed partial class DocumentIngest(
                 {
                     case SegmentResult.Embed embed:
                         await commit.SetFactsAsync(document.Id, embed.Facts, cancellationToken);
+                        if (embed.Attachments is { } attachments)
+                        {
+                            // An e-mail's attachments become its child documents in this fenced commit (connectors §10 step 2).
+                            await AttachmentChildren.WriteAsync(commit, queue, source, runId, pipelineVersionId, document, attachments, time.GetUtcNow(),
+                                cancellationToken);
+                        }
+
                         await commit.EnqueueAsync(queue, [SyncJobs.Embed(source, document, executionId, pipelineVersionId, runId, embed.PersonalDataKey,
                             embed.ParseRuleKey)], cancellationToken);
                         break;

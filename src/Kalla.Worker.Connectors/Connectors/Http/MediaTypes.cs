@@ -12,11 +12,10 @@ public static class MediaTypes
     /// <summary>Parsed in-process from text: not malware-scanned (§11).</summary>
     public static IReadOnlySet<string> Text { get; } = new HashSet<string>(StringComparer.Ordinal) { "text/plain", "text/markdown", "text/csv" };
 
-    /// <summary>Legacy Office, RTF and e-mail: <c>format_deferred</c> in P1 (Z1, §9.2).</summary>
+    /// <summary>Crawled legacy Office and RTF: <c>format_deferred</c> (Z1, §9.2). E-mail is fetched since P2 wave 3 (§10).</summary>
     public static IReadOnlySet<string> Deferred { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint", "application/rtf", "text/rtf",
-        "message/rfc822", "application/vnd.ms-outlook",
     };
 
     /// <summary>HTML, text and the P1 document formats (PDF, OOXML, ODF); images are excluded from fetches by default (§5.2).</summary>
@@ -28,6 +27,8 @@ public static class MediaTypes
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet",
         "application/vnd.oasis.opendocument.presentation",
+        // E-mail with its attachments as child documents (§10), uploaded and crawled.
+        "message/rfc822", "application/vnd.ms-outlook",
     };
 
     /// <summary>

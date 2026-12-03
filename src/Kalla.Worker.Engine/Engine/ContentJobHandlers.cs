@@ -27,7 +27,7 @@ public static class StageResults
 /// continuation. A job of a run that is no longer running, or of a paused source, ends without effect.
 /// </summary>
 internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
-    ConfigVersionState config) : IJobHandler
+    AttachmentSource attachments, ConfigVersionState config) : IJobHandler
 {
     public string JobClass => JobClasses.Fetch;
 
@@ -52,6 +52,8 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             var pipeline = await sources.VersionAsync(versionId, source.Type, cancellationToken);
             return source.Type switch
             {
+                // An e-mail's attachment, whatever the source type (connectors §10).
+                _ when payload.Attachment is not null => await attachments.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),
                 SourceTypes.UrlList when payload.UrlHash is not null => await urlLists.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),
                 SourceTypes.Crawl when payload.UrlHash is not null => await crawls.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),
                 SourceTypes.Upload when payload.UploadId is not null => await uploads.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),

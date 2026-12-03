@@ -146,6 +146,9 @@ internal static class StageBypass
 /// <summary>Where a segment ended.</summary>
 internal abstract record SegmentResult(IReadOnlyList<NodeOutputRecord> Outputs)
 {
+    /// <summary>An e-mail's attachments, for the child documents its commit writes (connectors §10 step 2); null otherwise.</summary>
+    public IReadOnlyList<DocAttachment>? Attachments { get; init; }
+
     /// <summary>Through <c>personal-data</c>: the <c>embed</c> job continues from <paramref name="PersonalDataKey"/>.</summary>
     internal sealed record Embed(byte[] PersonalDataKey, DocumentFacts Facts, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs)
     {
@@ -259,7 +262,9 @@ internal sealed class ProcessingSegment(
             Salt = stage => StageBypass.Covers(input.BypassFrom, stage) ? salt : null,
             DetectKey = detectKey,
             StopBeforeParserRoute = !isParseJob,
-            Progress = parseKey => isParseJob ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey), input.Slice) : null,
+            Progress = parseKey => isParseJob
+                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), level))
+                : null,
             RequestId = document.CurrentExecutionId?.ToString("N") ?? Guid.CreateVersion7().ToString("N"),
         };
 
@@ -272,6 +277,7 @@ internal sealed class ProcessingSegment(
         return new SegmentResult.Embed(run.PersonalDataKey!, Facts(run.Detected!, run.Parsed, run.Cleaned, run.ParseKey, input), store.Written)
         {
             ParseRuleKey = ChunkSetSalt.Of(ChunkSetSalt.Rule(AdminParseRuleSet.Key(run.ParseContext!.Rules)), forcedExecutionId),
+            Attachments = run.Parsed?.Attachments,
         };
     }
 

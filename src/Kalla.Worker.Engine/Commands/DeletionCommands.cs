@@ -180,6 +180,8 @@ internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue que
         }
 
         await CommandCommit.ExecuteAsync(commit, SoftDeleteChunksSql, cancellationToken, Db.P(sets.ToArray()), Db.P(at));
+        // An e-mail's attachments follow it (connectors §10); they are no proposals of their own.
+        await AttachmentChildren.SoftDeleteAsync(commit.Connection, commit.Transaction, [.. deleted.Select(d => d.Id)], now, cancellationToken);
         var reasons = waiting.Proposals.ToDictionary(p => p.DocumentId, p => p.Reason);
         foreach (var (documentId, canonicalIdentity) in deleted)
         {
