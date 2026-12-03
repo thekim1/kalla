@@ -64,8 +64,8 @@ public sealed class TemplateTests
             Assert.Contains("\"Audience\": \"kalla-mcp-probe\"", await File.ReadAllTextAsync(Path.Combine(output, "src", Name, "appsettings.json"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
             // Build and the generated contract tests: tools/list = golden, golden examples, auth, ReadOnly, lint. The test
-            // app runs as an executable of its own, as scripts/ci/backend-tests.sh runs this repository's: the runner's SDK
-            // (10.0.401) reported "Zero tests ran" for `dotnet test` on Microsoft.Testing.Platform 2.5.1 where the app run
+            // app runs as an executable of its own, as scripts/ci/backend-tests.sh runs this repository's: SDK
+            // 10.0.401 reports "Zero tests ran" for `dotnet test` on Microsoft.Testing.Platform 2.5.1 where the app run
             // directly finds them all. A run with no test fails here too, with the SDK and the resolved packages.
             await RunAsync(output, describe: true, "build", $"{Name}.slnx", "--nologo");
             var log = await RunAsync(output, describe: true, Path.Combine(output, "tests", $"{Name}.Tests", "bin", "Debug", "net10.0", $"{Name}.Tests.dll"));
