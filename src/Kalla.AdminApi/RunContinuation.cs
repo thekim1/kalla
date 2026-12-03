@@ -40,16 +40,19 @@ public static class RunContinuation
     }
 
     /// <summary>
-    /// The run's frontier rows still open, or a page whose latest item in the run failed and whose row the run still holds:
+    /// The run's claims still open, or a page whose latest item in the run failed and whose claim the run still holds:
     /// what the worker takes over. RunItems is partitioned by day, so the scan is bounded to the run's days.
     /// </summary>
     private static async Task<bool> LeftSomethingAsync(AdminContext admin, Run run, CancellationToken ct)
     {
-        var frontier = admin.Db.CrawlFrontier.AsNoTracking().Where(f => f.Classification == run.Classification && f.SourceId == run.SourceId && f.RunId == run.Id);
-        if (await frontier.AnyAsync(f => f.State != CrawlFrontierStates.Idle, ct))
+        var claims = admin.Db.CrawlClaims.AsNoTracking().Where(c => c.RunId == run.Id && c.Classification == run.Classification && c.SourceId == run.SourceId);
+        if (await claims.AnyAsync(c => c.State != CrawlFrontierStates.Idle, ct))
         {
             return true;
         }
+
+        var frontier = admin.Db.CrawlFrontier.AsNoTracking()
+            .Where(f => claims.Any(c => c.Classification == f.Classification && c.UrlHash == f.UrlHash));
 
         var from = run.StartedAt.UtcDateTime.Date;
         var to = (run.FinishedAt ?? DateTimeOffset.UtcNow).UtcDateTime.Date.AddDays(1);

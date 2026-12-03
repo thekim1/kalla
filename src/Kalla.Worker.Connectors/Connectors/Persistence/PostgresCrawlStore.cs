@@ -124,11 +124,11 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider? tim
     // it, unless another run's job holds it. SKIP LOCKED keeps two top-ups from releasing a claim, or taking a request, twice.
     private static readonly string ReleaseSql = $"""
         WITH next AS (
-            SELECT c."UrlHash" AS h, {string.Format(System.Globalization.CultureInfo.InvariantCulture, Servable, "$6")} AS serve
+            SELECT c."UrlHash" AS h, {Servable.Replace("{0}", "$6", StringComparison.Ordinal)} AS serve
             FROM {Joined}
             WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" = 'pending' AND f."Host" = $4
-              AND ({string.Format(System.Globalization.CultureInfo.InvariantCulture, Servable, "$6")} OR f."State" IN ('pending', 'idle')
-                   OR NOT {string.Format(System.Globalization.CultureInfo.InvariantCulture, HeldElsewhere, "$2")})
+              AND ({Servable.Replace("{0}", "$6", StringComparison.Ordinal)} OR f."State" IN ('pending', 'idle')
+                   OR NOT {HeldElsewhere.Replace("{0}", "$2", StringComparison.Ordinal)})
             ORDER BY c."RemovalCheck" DESC, c."Depth", f."Url"
             LIMIT $5
             FOR UPDATE OF c, f SKIP LOCKED
@@ -143,7 +143,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider? tim
     private static readonly string TakeSql = $"""
         UPDATE content."CrawlFrontier" f SET "State" = 'released'
         WHERE f."Classification" = $1 AND f."UrlHash" = $2
-          AND (f."State" IN ('pending', 'idle') OR NOT {string.Format(System.Globalization.CultureInfo.InvariantCulture, HeldElsewhere, "$3")})
+          AND (f."State" IN ('pending', 'idle') OR NOT {HeldElsewhere.Replace("{0}", "$3", StringComparison.Ordinal)})
         RETURNING 1
         """;
 

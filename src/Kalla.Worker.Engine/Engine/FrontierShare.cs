@@ -1,4 +1,5 @@
 using Npgsql;
+using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;

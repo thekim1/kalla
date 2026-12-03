@@ -73,6 +73,8 @@ using System.Diagnostics.CodeAnalysis;
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.Crawl.ICrawlFrontierStore",
     Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.Crawl.OpenClaim",
+    Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.Crawl.ICrawlRunStore",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Connectors.Crawl.ISiteProfileReader",

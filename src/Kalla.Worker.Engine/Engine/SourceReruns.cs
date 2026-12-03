@@ -61,12 +61,13 @@ internal sealed class SourceReruns(
             FROM content."RunItems" i
             WHERE i."RunId" = $3 AND i."Outcome" <> 'superseded'
             ORDER BY i."Identity", i."CreatedAt" DESC, i."Id" DESC)
-        SELECT f."Url", f."FetchUrl", f."Host", f."Depth", f."Leaf", f."RemovalCheck", f."SitemapLastMod", f."State" <> 'idle'
-        FROM content."CrawlFrontier" f
+        SELECT f."Url", c."FetchUrl", f."Host", c."Depth", c."Leaf", c."RemovalCheck", f."SitemapLastMod", c."State" <> 'idle'
+        FROM content."CrawlClaims" c
+        JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
         LEFT JOIN last ON last."Identity" = f."Url"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."RunId" = $3
-          AND (f."State" <> 'idle' OR last."Outcome" = 'failed')
-        ORDER BY f."Depth", f."Url"
+        WHERE c."RunId" = $3 AND c."Classification" = $1 AND c."SourceId" = $2
+          AND (c."State" <> 'idle' OR last."Outcome" = 'failed')
+        ORDER BY c."Depth", f."Url"
         """;
 
     /// <summary>A reprocess iteration yields after this many documents (engine design §9.2).</summary>
@@ -75,15 +76,15 @@ internal sealed class SourceReruns(
     private const int Page = 100;
 
     // The latest item of each identity in the source's earlier runs; those that failed, unless their document is deleted. With
-    // the URL it was found or fetched under: its frontier row's FetchUrl (UrlHash = SHA-256 of the identity), else Documents.Url.
+    // the URL it was found or fetched under: the source's claim's FetchUrl (UrlHash = SHA-256 of the identity), else Documents.Url.
     private const string FailedSql = """
-        SELECT last."Identity", last."DocumentId", last."Reason", coalesce(f."FetchUrl", d."Url") FROM (
+        SELECT last."Identity", last."DocumentId", last."Reason", coalesce(c."FetchUrl", d."Url") FROM (
             SELECT DISTINCT ON (i."Identity") i."Identity", i."DocumentId", i."Reason", i."Outcome"
             FROM content."RunItems" i JOIN content."Runs" r ON r."Id" = i."RunId"
             WHERE r."SourceId" = $1 AND i."RunId" <> $2 AND i."Outcome" <> 'superseded'
             ORDER BY i."Identity", i."CreatedAt" DESC, i."Id" DESC) last
         LEFT JOIN content."Documents" d ON d."Id" = last."DocumentId"
-        LEFT JOIN content."CrawlFrontier" f ON f."Classification" = $3 AND f."SourceId" = $1 AND f."UrlHash" = sha256(convert_to(last."Identity", 'UTF8'))
+        LEFT JOIN content."CrawlClaims" c ON c."Classification" = $3 AND c."SourceId" = $1 AND c."UrlHash" = sha256(convert_to(last."Identity", 'UTF8'))
         WHERE last."Outcome" = 'failed' AND d."DeletedAt" IS NULL
         ORDER BY last."Identity"
         """;
@@ -256,7 +257,7 @@ internal sealed class SourceReruns(
         await frontier.AdmitAsync(key, [.. work.Where(w => listed.Contains(w.CanonicalIdentity)).Select(w => new FrontierAdmission(w.CanonicalIdentity, w.Url!.Authority, 0, false))],
             cancellationToken);
         await runs.SetPhaseAsync(run.Id, RunPhases.Fetch, null, cancellationToken);
-        await urlLists.TopUpAsync(source, run.Id, null, cancellationToken);
+        await urlLists.TopUpAsync(source, run, null, cancellationToken);
     }
 
     /// <summary>

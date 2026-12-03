@@ -41,6 +41,8 @@ internal sealed class UrlListSource(
     RenderSlots renders,
     RunStore runs,
     DocumentIngest ingest,
+    FrontierShare share,
+    ICrawlPolicySource policy,
     IJobQueue queue,
     JobDatabase database,
     WorkerIdentity identity,
@@ -58,13 +60,26 @@ internal sealed class UrlListSource(
         """;
 
     private const string ReleasedSql = """
-        SELECT "UrlHash" FROM content."CrawlFrontier"
-        WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "State" = 'released'
+        SELECT "UrlHash" FROM content."CrawlClaims"
+        WHERE "RunId" = $3 AND "Classification" = $1 AND "SourceId" = $2 AND "State" = 'released'
         """;
+
+    /// <summary>
+    /// The run's claims key; its freshness window (§6.2) is <c>Settings.Crawl.FreshnessHours</c>, zero for a manual run and for
+    /// one whose <c>fetchMode</c>, <c>readySelector</c> or <c>scrollToLoad</c> changed (every page fetched again, §12.3).
+    /// </summary>
+    private async Task<CrawlRunKey> KeyAsync(SourceContext source, Guid runId, string trigger, CancellationToken cancellationToken)
+    {
+        var fresh = trigger != RunTriggers.Manual && !(await SettingsEffects.SinceAppliedAsync(database, source.SourceId, runId, cancellationToken)).Fetch;
+        return new CrawlRunKey(source.SourceId, source.Classification, runId)
+        {
+            Freshness = fresh ? TimeSpan.FromHours(policy.Current.FreshnessHours) : TimeSpan.Zero,
+        };
+    }
 
     public async Task<JobResult> ListAsync(SourceContext source, RunRow run, SyncPayload payload, LeasedJob job, CancellationToken cancellationToken)
     {
-        var key = new CrawlRunKey(source.SourceId, source.Classification, run.Id);
+        var key = await KeyAsync(source, run.Id, run.Trigger, cancellationToken);
         await crawlRuns.StartAsync(new CrawlRunRecord
         {
             RunId = run.Id,
@@ -115,7 +130,7 @@ internal sealed class UrlListSource(
                     break;
                 case ListingEvent<UrlListCheckpoint>.Done:
                     await runs.SetPhaseAsync(run.Id, RunPhases.Fetch, null, cancellationToken);
-                    await TopUpAsync(source, run.Id, null, cancellationToken);
+                    await TopUpAsync(source, run, null, cancellationToken);
                     return new JobResult.Success();
             }
         }
@@ -124,9 +139,11 @@ internal sealed class UrlListSource(
     }
 
     /// <summary>Tops up one host (after its fetch ended) or every host of the run; re-enqueues released rows without a job.</summary>
-    public async Task TopUpAsync(SourceContext source, Guid runId, string? host, CancellationToken cancellationToken)
+    public async Task TopUpAsync(SourceContext source, RunRow run, string? host, CancellationToken cancellationToken)
     {
-        var key = new CrawlRunKey(source.SourceId, source.Classification, runId);
+        ArgumentNullException.ThrowIfNull(run);
+        var runId = run.Id;
+        var key = await KeyAsync(source, runId, run.Trigger, cancellationToken);
         foreach (var load in await frontier.HostLoadAsync(key, cancellationToken))
         {
             var want = options.Value.FetchBatchPerHost - load.Released;
@@ -156,12 +173,40 @@ internal sealed class UrlListSource(
     public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, CancellationToken cancellationToken)
     {
         var row = await frontier.GetAsync(source.SourceId, source.Classification, payload.UrlHash!, cancellationToken);
-        if (row is null || row.RunId != run.Id || row.State != FrontierState.Released)
+        if (row is null || row.RunId != run.Id || row.State == FrontierState.Idle)
         {
             return new JobResult.Success();
         }
 
         var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url, row.Url, Db.Bytes(row.UrlHash));
+        // One request serves every source that claims the URL (§6.2): served from the frontier's last response when it can,
+        // else the job takes the request, or waits while another run's job holds it.
+        var key = await KeyAsync(source, run.Id, run.Trigger, cancellationToken);
+        var fetchMode = UrlListConnector.Settings(source.Settings).FetchMode == FetchMode.Browser ? FetchModes.Browser : FetchModes.Http;
+        if (await share.OutcomeAsync(row, key.Freshness, fetchMode, cancellationToken) is { } served)
+        {
+            var shared = fetch with
+            {
+                Frontier = new FrontierCompletion(source.SourceId, source.Classification, Db.Bytes(row.UrlHash), run.Id, time.GetUtcNow(), null, null, null, null)
+                {
+                    Shared = true,
+                },
+            };
+            var result = await ingest.HandleAsync(shared, served, cancellationToken);
+            if (result is JobResult.Committed)
+            {
+                await TopUpAsync(source, run, row.Host, cancellationToken);
+            }
+
+            return result;
+        }
+
+        var holds = row is { State: FrontierState.Released, Request: FrontierState.Released } && !row.ServableBy(key.Freshness);
+        if (!holds && !await frontier.TryTakeRequestAsync(key, row.UrlHash, cancellationToken))
+        {
+            return new JobResult.TransientError(FrontierShare.Waiting, FrontierShare.WaitDelay, CountsAttempt: false);
+        }
+
         RenderLease? render = null;
         if (UrlListConnector.Settings(source.Settings).FetchMode == FetchMode.Browser)
         {
@@ -177,7 +222,13 @@ internal sealed class UrlListSource(
 
         using (render)
         {
-            return await FetchInSlotAsync(source, run, fetch, row, cancellationToken);
+            var result = await FetchInSlotAsync(source, run, fetch, row, cancellationToken);
+            if (result is not JobResult.TransientError)
+            {
+                await share.ServeWaitingAsync(source.Classification, row.UrlHash, source.SourceId, cancellationToken);
+            }
+
+            return result;
         }
     }
 
@@ -215,7 +266,7 @@ internal sealed class UrlListSource(
 
         if (result is JobResult.Committed)
         {
-            await TopUpAsync(source, run.Id, row.Host, cancellationToken);
+            await TopUpAsync(source, run, row.Host, cancellationToken);
         }
 
         return result;

@@ -177,7 +177,7 @@ internal sealed partial class SyncJobHandler(
 
     private async Task<JobResult> TopUpAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
     {
-        await urlLists.TopUpAsync(source, run.Id, null, cancellationToken);
+        await urlLists.TopUpAsync(source, run, null, cancellationToken);
         return new JobResult.Success();
     }
 

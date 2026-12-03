@@ -250,7 +250,7 @@ public sealed class CrawlTraversal(
         }
 
         var open = await frontier.OpenClaimsAsync(run.Classification, urlHash, cancellationToken);
-        var first = open.FirstOrDefault();
+        var first = open.Count > 0 ? open[0] : null;
         var plan = new RequestPlan(
             new Uri(first is { FetchUrl: { } path } && first.SourceId != run.SourceId ? path : row.RequestUrl),
             Head: row.RemovalCheck && open.All(c => c.RemovalCheck || (c.SourceId == run.SourceId && c.RunId == run.RunId)));
