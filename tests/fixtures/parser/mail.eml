@@ -5,13 +5,12 @@ Subject: Kallelse till =?utf-8?q?sammantr=C3=A4de_med_byggnadsn=C3=A4mnden?=
 Date: Fri, 30 Oct 2026 08:00:00 +0100
 Message-ID: <kallelse-2026-10-30@example.org>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============4035632044350524974=="
+Content-Type: multipart/mixed; boundary="=_kallelse_0"
 
---===============4035632044350524974==
-Content-Type: multipart/alternative;
- boundary="===============3835396099558803846=="
+--=_kallelse_0
+Content-Type: multipart/alternative; boundary="=_kallelse_1"
 
---===============3835396099558803846==
+--=_kallelse_1
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -25,12 +24,11 @@ Protokollet fr=C3=A5n f=C3=B6rra sammantr=C3=A4det finns som bilaga.
 Med v=C3=A4nliga h=C3=A4lsningar
 N=C3=A4mndsekreteraren
 
---===============3835396099558803846==
+--=_kallelse_1
 MIME-Version: 1.0
-Content-Type: multipart/related;
- boundary="===============5601305408412795516=="
+Content-Type: multipart/related; boundary="=_kallelse_2"
 
---===============5601305408412795516==
+--=_kallelse_2
 Content-Type: text/html; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -40,7 +38,7 @@ llet fr=C3=A5n f=C3=B6rra sammantr=C3=A4det finns som bilaga.</p><p>Med v=C3=
 =A4nliga h=C3=A4lsningar<br>N=C3=A4mndsekreteraren</p><img src=3D"cid:logo@ko=
 mmun.example.org"></body></html>
 
---===============5601305408412795516==
+--=_kallelse_2
 Content-Type: image/png
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="logo.png"
@@ -50,11 +48,11 @@ MIME-Version: 1.0
 iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNkiFrAQApgIkn1qIZR
 DUNKAwAvSQEaFf4m+QAAAABJRU5ErkJggg==
 
---===============5601305408412795516==--
+--=_kallelse_2--
 
---===============3835396099558803846==--
+--=_kallelse_1--
 
---===============4035632044350524974==
+--=_kallelse_0
 Content-Type: application/pdf
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="Protokoll 2026-10-15.pdf"
@@ -73,8 +71,8 @@ MDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDY0IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAg
 biAKMDAwMDAwMDIxOCAwMDAwMCBuIAowMDAwMDAwMzQ0IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1Np
 emUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDg0CiUlRU9GCg==
 
---===============4035632044350524974==
-Content-Type: message/rfc822
+--=_kallelse_0
+Content-Type: message/rfc822; boundary="=_kallelse_3"
 Content-Transfer-Encoding: 8bit
 Content-Disposition: attachment; filename="Vidarebefordrat.eml"
 MIME-Version: 1.0
@@ -86,15 +84,15 @@ Subject: Yttrande om detaljplan =?utf-8?q?f=C3=B6r_=C3=96n?=
 Date: Fri, 30 Oct 2026 08:00:00 +0100
 Message-ID: <kallelse-2026-10-30@example.org>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============6022160669873325207=="
+Content-Type: multipart/mixed; boundary="=_kallelse_4"
 
---===============6022160669873325207==
+--=_kallelse_4
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: 7bit
 
 Yttrandet bifogas.
 
---===============6022160669873325207==
+--=_kallelse_4
 Content-Type: application/pdf
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="yttrande.pdf"
@@ -113,8 +111,8 @@ MCBuIAowMDAwMDAwMDY0IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAgbiAKMDAwMDAwMDIxOCAw
 MDAwMCBuIAowMDAwMDAwMzQ0IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAg
 UiA+PgpzdGFydHhyZWYKNDY5CiUlRU9GCg==
 
---===============6022160669873325207==
-Content-Type: message/rfc822
+--=_kallelse_4
+Content-Type: message/rfc822; boundary="=_kallelse_5"
 Content-Transfer-Encoding: 8bit
 Content-Disposition: attachment; filename="underlag.eml"
 MIME-Version: 1.0
@@ -126,15 +124,15 @@ Subject: Underlag till yttrandet
 Date: Fri, 30 Oct 2026 08:00:00 +0100
 Message-ID: <kallelse-2026-10-30@example.org>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============4768949695280005309=="
+Content-Type: multipart/mixed; boundary="=_kallelse_6"
 
---===============4768949695280005309==
+--=_kallelse_6
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: 7bit
 
 Kartan bifogas.
 
---===============4768949695280005309==
+--=_kallelse_6
 Content-Type: application/pdf
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="karta.pdf"
@@ -153,16 +151,16 @@ IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAgbiAKMDAwMDAwMDIxOCAwMDAwMCBuIAowMDAwMDAw
 MzQ0IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYK
 NDU0CiUlRU9GCg==
 
---===============4768949695280005309==--
+--=_kallelse_6--
 
---===============6022160669873325207==--
+--=_kallelse_4--
 
---===============4035632044350524974==
+--=_kallelse_0
 Content-Type: message/external-body; access-type="URL";
- URL="https://example.org/handling.pdf"
+ url="https://example.org/handling.pdf"; boundary="=_kallelse_7"
 Content-Disposition: attachment; filename="handling.pdf"
 
 Content-Type: application/pdf
 
 
---===============4035632044350524974==--
+--=_kallelse_0--

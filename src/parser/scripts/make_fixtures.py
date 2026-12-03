@@ -715,6 +715,13 @@ def _mime_message(
     return message
 
 
+def _message_bytes(message: EmailMessage, name: str) -> bytes:
+    """The message with fixed MIME boundaries instead of random ones, so every run writes the same bytes."""
+    for number, part in enumerate(p for p in message.walk() if p.is_multipart()):
+        part.set_boundary(f"=_{name}_{number}")
+    return message.as_bytes()
+
+
 def mail_eml() -> bytes:
     """An e-mail with a plain and an HTML body, an inline logo (dropped), a PDF attachment, an attached e-mail that
     has a PDF and an e-mail of its own attached (the worker's depth rule), and a reference attachment."""
@@ -726,7 +733,7 @@ def mail_eml() -> bytes:
         "Yttrandet bifogas.\n",
         [
             ("yttrande.pdf", "application/pdf", _attachment_pdf(FORWARDED_PDF_TEXT)),
-            ("underlag.eml", "message/rfc822", inner.as_bytes()),
+            ("underlag.eml", "message/rfc822", _message_bytes(inner, "underlag")),
         ],
     )
     message = _mime_message(
@@ -734,7 +741,7 @@ def mail_eml() -> bytes:
         MAIL_BODY,
         [
             ("Protokoll 2026-10-15.pdf", "application/pdf", _attachment_pdf(MAIL_PDF_TEXT)),
-            ("Vidarebefordrat.eml", "message/rfc822", forwarded.as_bytes()),
+            ("Vidarebefordrat.eml", "message/rfc822", _message_bytes(forwarded, "vidarebefordrat")),
         ],
         html=MAIL_HTML,
         logo=True,
@@ -747,7 +754,7 @@ def mail_eml() -> bytes:
     phantom.set_payload("")
     reference.set_payload([phantom])
     message.attach(reference)
-    return message.as_bytes()
+    return _message_bytes(message, "kallelse")
 
 
 # A minimal Compound File Binary writer (MS-CFB, version 3: 512-byte sectors, a mini stream for streams under 4 KiB),

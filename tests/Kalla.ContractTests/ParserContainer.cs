@@ -66,7 +66,7 @@ public sealed class ParserContainer : IAsyncLifetime
     }
 
     /// <summary>
-    /// <see cref="ParserClient.ConvertAsync"/> of the file at <paramref name="path"/>, retried while the parser answers
+    /// <c>ParserClient.ConvertAsync</c> of the file at <paramref name="path"/>, retried while the parser answers
     /// <c>not_ready</c>: the slot can pass <see cref="RequireReadyAsync"/> and then recycle on RSS growth from the previous
     /// conversion (to-verify #65). Each attempt waits for readiness again, reopens the file and empties
     /// <paramref name="docling"/>. Bounded by <see cref="ReadyTimeout"/>; any other answer is returned or thrown as it is.

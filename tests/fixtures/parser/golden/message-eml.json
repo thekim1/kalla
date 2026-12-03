@@ -1,0 +1,80 @@
+{
+  "contract": "parser/v1",
+  "request_id": "case-message-eml",
+  "status": "success",
+  "input": {
+    "format": "eml",
+    "media_type_sniffed": "message/rfc822",
+    "sha256": "380e3861b87e010bc9603b82ea8b07307cbcdd81ec0660bc7beda798b332fee7",
+    "bytes": 203,
+    "page_count": null,
+    "pages_requested": null,
+    "pages_completed": null,
+    "pipeline": "docling"
+  },
+  "pages": [
+    {
+      "page": null,
+      "label": null,
+      "width": null,
+      "height": null,
+      "signals": {
+        "chars": 47,
+        "furniture_chars": 0,
+        "garbled_score": 0.0,
+        "text_layer_chars": null,
+        "image_coverage": null,
+        "ocr_applied": "none",
+        "ocr_confidence": null,
+        "table_count": 0,
+        "table_area_ratio": 0.0,
+        "picture_area_ratio": 0.0,
+        "empty": false
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b0",
+      "kind": "email_header",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Kallelse\n2026-10-30 08:00",
+      "ref": null,
+      "table": null
+    },
+    {
+      "id": "b1",
+      "kind": "paragraph",
+      "level": null,
+      "level_source": null,
+      "page": null,
+      "page_end": null,
+      "bbox": null,
+      "layer": "body",
+      "md": "Kallelse till sammanträde.",
+      "ref": "#/texts/4",
+      "table": null
+    }
+  ],
+  "tables": [],
+  "pictures": [],
+  "warnings": [],
+  "markdown": "Kallelse\n2026-10-30 08:00\n\nKallelse till sammanträde.\n",
+  "email": {
+    "subject": "Kallelse",
+    "date": "2026-10-30T08:00:00+01:00",
+    "from": "registrator@example.org",
+    "to": [
+      "namnd@example.org"
+    ],
+    "cc": [],
+    "message_id": null,
+    "in_reply_to": null
+  },
+  "attachments": []
+}

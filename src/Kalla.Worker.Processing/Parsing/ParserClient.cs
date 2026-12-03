@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Kalla.Worker.Parsing;
 
 /// <summary>
-/// The worker's client of the parser sidecar (plans/parser/design.md §7). <see cref="ConvertAsync"/> sends one document
+/// The worker's client of the parser sidecar (plans/parser/design.md §7). <c>ConvertAsync</c> sends one document
 /// or page range as <c>multipart/form-data</c> (<c>file</c> + <c>options</c>) and reads the <c>multipart/mixed</c>
 /// answer: <c>result.json</c>, then <c>docling.json.gz</c> when Docling ran, then for an e-mail one part per attachment
 /// with bytes (<c>att-&lt;index&gt;</c>, §5.2). <see cref="InspectAsync"/> sends the same

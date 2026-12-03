@@ -92,6 +92,13 @@ def test_metadata_holds_the_addresses_and_the_header_text_does_not(tmp_path, nam
     assert not any(a in split.header_text for a in ADDRESSES + NAMES)
 
 
+def test_a_rebuilt_message_is_the_same_bytes_every_time(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    first = _split(tmp_path / "a", fixture_bytes("mail.msg"), "msg").attachments[2]["sha256"]
+    assert _split(tmp_path / "b", fixture_bytes("mail.msg"), "msg").attachments[2]["sha256"] == first
+
+
 def test_the_embedded_message_limit_skips_the_rest(tmp_path, monkeypatch):
     monkeypatch.setattr(mail, "MAX_EMBEDDED_MESSAGES", 0)
     split = _split(tmp_path, fixture_bytes("mail.msg"), "msg")

@@ -303,7 +303,20 @@ def _rebuild(msg: OxMessage, budget: _Budget) -> bytes:
                 subtype=subtype or "octet-stream",
                 filename=_one_line(name) if name else None,
             )
+    _fixed_boundaries(out)
     return out.as_bytes(policy=_GENERATOR_POLICY)
+
+
+def _fixed_boundaries(message: EmailMessage) -> None:
+    """Boundaries from the content instead of random ones, so the same `.msg` gives the same bytes (and SHA-256) every
+    time. `=_` cannot occur in base64 or quoted-printable text."""
+    digest = hashlib.sha256()
+    for part in message.walk():
+        if not part.is_multipart():
+            payload = part.get_payload()
+            digest.update(payload.encode("utf-8", "surrogateescape") if isinstance(payload, str) else b"")
+    for number, part in enumerate(p for p in message.walk() if p.is_multipart()):
+        part.set_boundary(f"=_kalla_{number}_{digest.hexdigest()[:24]}")
 
 
 def _msg_attachments(msg: OxMessage, budget: _Budget, *, count: bool = True) -> list[Attachment]:
