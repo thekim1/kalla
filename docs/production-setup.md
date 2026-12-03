@@ -558,6 +558,50 @@ Chromium refuses to start ("No usable sandbox") and the renderer restarts in a l
 that is what happens; do not turn the sandbox off, agree a fix with IT (an AppArmor profile for the renderer, or the
 sysctl). One browser serves every render; launch-server exits when Chromium does and Docker restarts it.
 
+## Tools: hosted MCP servers (optional)
+
+Assistants with tools call them through the tool hub inside kalla-api (chat) and kalla-admin (registration, discovery,
+drift checks, the test panel), and the first tools are those of the hosted MCP server **`kalla-mcp-kommun`** (the mock
+fee calculator: sample data, marked so in every result). Nothing of it runs until you ask for it: the service has the
+Compose profile `mcp`.
+
+- **Network.** It is on the internal network `mcp` with kalla-api and kalla-admin only, never the worker, and the hub
+  calls a server only at an address inside that network's subnet (`Tools__HostedNetworks__0`). The subnet is fixed,
+  `172.30.17.0/24`; where the range is taken on the host (`up` stops with "Pool overlaps with other one on this address
+  space"), choose a free one with `--set KALLA_MCP_SUBNET=172.31.250.0/24` (any free /24). Its other network,
+  `mcp-kommun-egress`, reaches only the sign-in provider (its keys) and the OTLP endpoint; with `--hardened` the host
+  firewall holds it to those ([network-and-ports.md](network-and-ports.md#31-per-docker-network)). Zone
+  `tools-hosted`: 0.5 CPU, 384 MB, CPU weight 256.
+- **Tokens.** The hub asks the sign-in provider for a client-credentials token as the tool identity **`kalla-tools`**,
+  for one server's audience; the server accepts only those, with the role `Tools.Invoke`. So the profile needs the
+  provider declared (`--oidc-authority`; a provider set only in the setup wizard is not enough) and `kalla-tools` a
+  credential, which only kalla-api and kalla-admin get (never the worker):
+  - **Keycloak** (the shared realm, or a standalone one): the realm additions `rag-additions.tools.json` create
+    `kalla-tools`, `kalla-mcp-kommun`, its role and its client scope ([keycloak.md](keycloak.md#tools)). Choose a
+    secret (`openssl rand -hex 32`), put it in the gateway operator's env file as `KALLA_TOOLS_CLIENT_SECRET` beside
+    that file, and the same value here: `--set-file KALLA_TOOLS_CLIENT_SECRET=FILE`. `kalla-bootstrap` writes it as the
+    secret file `Tools__ClientSecret` of kalla-api and kalla-admin, and removes it when the variable is emptied.
+  - **Entra ID**: the registrations `kalla-tools` (with a certificate) and `kalla-mcp-kommun` (app role `Tools.Invoke`
+    assigned to `kalla-tools`) are approval package 2 in [`infra/entra/`](../infra/entra/README.md). Put the
+    certificate with its private key, as PKCS #12 without a password, in your PKI directory as
+    `kalla-tools-entra.pfx` (`--set KALLA_PKI_DIR=...`, the directory of your own listener certificates);
+    `kalla-bootstrap` copies it to kalla-api and kalla-admin, where the hub prefers it to a client secret. Set
+    `--set KALLA_TOOLS_CLIENT_ID=<kalla-tools' application id>`, `--set KALLA_MCP_KOMMUN_AUDIENCE=<kalla-mcp-kommun's
+    application id>` and the tenant (`KALLA_OIDC_TENANT_ID`). kalla-api and kalla-admin warn 30 days before the
+    certificate expires and stop being ready within 7 days of it ([runbook](runbook.md#tools-hosted-mcp-servers)).
+- **The image.** `kalla-mcp-kommun` is released from 0.13.0 on. Before that the stack's default is a placeholder that
+  pulls nothing: build it (`dotnet publish src/Kalla.Mcp.Kommun -c Release -t:PublishContainer --os linux --arch x64`)
+  and set `KALLA_MCP_KOMMUN_IMAGE`.
+- **Turning it on:** `init-deployment.sh --profiles clamav,mcp --oidc-authority URL --set-file
+  KALLA_TOOLS_CLIENT_SECRET=FILE` (with your other profiles), then `docker compose --env-file /etc/kalla/.env up -d
+  --wait`. kalla-bootstrap's checklist names a missing provider or credential. Then a platform admin registers the
+  server and approves its tools ([runbook](runbook.md#tools-hosted-mcp-servers)): URL `https://kalla-mcp-kommun:8443/mcp`,
+  authentication *client credentials* with the scope `kalla-mcp-kommun` (Keycloak) or `api://kalla-mcp-kommun/.default`
+  (Entra). **Turning it off:** the profile list without `mcp`, `up -d`, then `docker compose --env-file /etc/kalla/.env
+  rm -sf kalla-mcp-kommun`; disable the server in the admin first, or its tools fail as unavailable.
+- **The audit key.** `kalla-bootstrap` generates the tool-call audit key (`Security__ToolAuditKey` of kalla-api and
+  kalla-admin, the key of the arguments' HMAC in the tool-call audit) once, with or without the profile. Nothing to do.
+
 ## Embedding request size
 
 The worker sends at most 64 chunks per embedding request, with no cap on the request's total tokens. From v0.9.0 the
@@ -701,7 +745,7 @@ and [portainer.md](portainer.md) for a first deploy and each upgrade step by ste
 **On a new VM** (Docker and Portainer installed, nothing else):
 
 1. **Take the release's file:** the `compose.portainer.yaml` asset of the GitHub release (or the repository's copy at
-   the release tag). It pins the gateway's images (the gateway release it was built from: Fors `v0.14.0` for Källa `0.12.0`, `v0.13.0` for
+   the release tag). It pins the gateway's images (the gateway release it was built from: Fors `v0.14.0` for Källa `0.13.0` and `0.12.0`, `v0.13.0` for
    `0.10.0` and `0.11.0`, `v0.12.2` for `0.9.1` and `0.9.2`, `v0.12.1` for `0.9.0`, `v0.11.0` for `0.7.0` and `0.8.0`) and Källa's by digest, so no image
    variable is needed.
 2. **Registry:** none needed. Källa's images on `ghcr.io/thekim1/kalla/*` and the gateway's are public.

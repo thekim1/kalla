@@ -44,12 +44,19 @@ public sealed class StageRuleTests
         ProcessingMediaTypes.IsInspected(mediaType).ShouldBeFalse();
     }
 
+    [Fact]
+    public void An_unknown_compound_file_stays_deferred() =>
+        ProcessingMediaTypes.Route(ProcessingMediaTypes.Ole).ShouldBe(ParseRoute.Deferred);
+
     [Theory]
-    [InlineData(ProcessingMediaTypes.Ole)]
-    [InlineData("application/vnd.ms-outlook")]
-    [InlineData(ProcessingMediaTypes.Eml)]
-    public void Email_and_unknown_compound_files_stay_deferred(string mediaType) =>
-        ProcessingMediaTypes.Route(mediaType).ShouldBe(ParseRoute.Deferred);
+    [InlineData(ProcessingMediaTypes.Msg, ".msg")]
+    [InlineData(ProcessingMediaTypes.Eml, ".eml")]
+    public void Email_goes_to_the_parser_uninspected(string mediaType, string extension)
+    {
+        ProcessingMediaTypes.Route(mediaType).ShouldBe(ParseRoute.Parser);
+        ProcessingMediaTypes.FileExtension(mediaType).ShouldBe(extension);
+        ProcessingMediaTypes.IsInspected(mediaType).ShouldBeFalse();
+    }
 
     [Theory]
     [InlineData("word/document.xml", ProcessingMediaTypes.Docx)]
@@ -71,7 +78,7 @@ public sealed class StageRuleTests
     public async Task Detect_refuses_deferred_and_unsupported_types_before_parsing()
     {
         var detect = new DetectStage();
-        (await Should.ThrowAsync<StageFatalException>(() => detect.RunAsync(new RawContent(new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 }, "application/vnd.ms-outlook"), Ct)))
+        (await Should.ThrowAsync<StageFatalException>(() => detect.RunAsync(new RawContent(new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 }, "application/octet-stream"), Ct)))
             .Reason.ShouldBe("parser.format_deferred");
         (await Should.ThrowAsync<StageFatalException>(() => detect.RunAsync(new RawContent("MZ\x90\0"u8.ToArray(), "application/x-msdownload"), Ct)))
             .Outcome.ShouldBe(RunItemOutcome.Unsupported);

@@ -2494,8 +2494,18 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("Model")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Question")
                         .HasColumnType("text");
+
+                    b.Property<bool?>("Restrained")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("ToolUse")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Verdict")
                         .HasMaxLength(10)
@@ -2611,7 +2621,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasIndex(new[] { "SubjectId", "StartedAt" }, "IX_EvaluationRuns_Assistant")
                         .IsDescending(false, true)
-                        .HasFilter("\"Kind\" IN ('assistant-tests', 'answers')");
+                        .HasFilter("\"Kind\" IN ('assistant-tests', 'answers', 'skill-gate')");
 
                     b.ToTable("EvaluationRuns", "content", t =>
                         {
@@ -2621,11 +2631,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_EvaluationRuns_K", "\"K\" BETWEEN 1 AND 100");
 
-                            t.HasCheckConstraint("CK_EvaluationRuns_Kind", "\"Kind\" IN ('publish-report', 'nightly', 'on-demand', 'assistant-tests', 'answers')");
+                            t.HasCheckConstraint("CK_EvaluationRuns_Kind", "\"Kind\" IN ('publish-report', 'nightly', 'on-demand', 'assistant-tests', 'answers', 'skill-gate')");
 
                             t.HasCheckConstraint("CK_EvaluationRuns_Metrics", "\"RecallAtK\" BETWEEN 0 AND 1 AND \"Mrr\" BETWEEN 0 AND 1 AND \"Faithfulness\" BETWEEN 0 AND 1 AND \"CitationPrecision\" BETWEEN 0 AND 1");
 
-                            t.HasCheckConstraint("CK_EvaluationRuns_Set", "(\"Kind\" IN ('assistant-tests', 'answers')) = (\"SetId\" IS NULL) AND (\"Kind\" NOT IN ('assistant-tests', 'answers') OR \"SubjectId\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_EvaluationRuns_Set", "(\"Kind\" IN ('assistant-tests', 'answers', 'skill-gate')) = (\"SetId\" IS NULL) AND (\"Kind\" NOT IN ('assistant-tests', 'answers', 'skill-gate') OR \"SubjectId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_EvaluationRuns_Variant", "\"Variant\" IN ('hybrid', 'vector', 'hybrid-no-decompounder')");
                         });

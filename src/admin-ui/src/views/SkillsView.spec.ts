@@ -16,7 +16,7 @@ const row = (overrides: Partial<SkillSummary>): SkillSummary => ({
 })
 
 function mocks(items: SkillSummary[]) {
-  vi.spyOn(api.organisation, 'departments').mockResolvedValue([department({ id: 'd1', name: 'Bygg' })])
+  vi.spyOn(api.organisation, 'departments').mockResolvedValue([department({ id: 'd1', name: 'Bygg' }), department({ id: 'd3', name: 'Nedlagd', isActive: false })])
   vi.spyOn(api.organisation, 'departmentNames').mockResolvedValue([{ id: 'd1', name: 'Bygg' }, { id: 'd2', name: 'Kultur' }])
   vi.spyOn(api.skills, 'list').mockResolvedValue({ total: items.length, items })
 }
@@ -34,7 +34,7 @@ describe('Skills (tools design §3.6; admin design §5.3)', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.get('[data-test=owner-s1]').text()).toBe('Bygg')
-    expect(wrapper.get('[data-test=served-s1]').text()).toBe(`${SKILLS.notServed} · ${SKILLS.draftChanged}`)
+    expect(wrapper.get('[data-test=served-s1]').text()).toBe(`${SKILLS.notServed} · ${SKILLS.draftOnly}`)
     expect(wrapper.get('[data-test=owner-s2]').text()).toBe('Kultur')
     expect(wrapper.get('[data-test=shared-s2]').text()).toBe(SKILLS.sharedWithUs)
     expect(wrapper.get('[data-test=served-s2]').text()).toBe('1.2.0')
@@ -55,8 +55,10 @@ describe('Skills (tools design §3.6; admin design §5.3)', () => {
     const form = document.body.querySelector<HTMLFormElement>('#skill-create')!
     form.dispatchEvent(new Event('submit'))
     await flushPromises()
-    // Name, department and level are asked for first.
+    // Name, department and level are asked for first; the department's error is not its placeholder (#1317).
     expect(form.textContent).toContain(SKILLS.nameRequired)
+    expect(form.textContent).toContain(SKILLS.departmentRequired)
+    expect(form.querySelector('[data-test=level-error] .icon')).not.toBeNull()
     expect(form.textContent).toContain(SKILLS.levelRequired)
     expect(create).not.toHaveBeenCalled()
 
@@ -65,6 +67,8 @@ describe('Skills (tools design §3.6; admin design §5.3)', () => {
     name.dispatchEvent(new Event('input'))
     const select = document.body.querySelector<HTMLSelectElement>('#skill-department')!
     expect([...select.options].map((o) => o.text)).toContain(SKILLS.platformSkill)
+    // An inactive department owns nothing new (#1317).
+    expect([...select.options].map((o) => o.text)).not.toContain('Nedlagd')
     select.value = 'platform'
     select.dispatchEvent(new Event('change'))
     const level = document.body.querySelector<HTMLInputElement>('#skill-level-public')!

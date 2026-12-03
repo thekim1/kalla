@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
-import type { Assistant, AssistantDraft, ClientSummary, SkillSummary, SkillVersion, VersionDiff } from '@/api/types'
+import type { Assistant, AssistantDraft, ClientSummary, SkillSummary, SkillVersion, ToolSummary, VersionDiff } from '@/api/types'
 import { collectionSummary } from '@/test/fixtures'
 import { button, openMenu, signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_SKILLS, MODEL_AVAILABILITY, UNSAVED } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TOOLS, MODEL_AVAILABILITY, UNSAVED } from '@/utils/labels'
 import AssistantView from './AssistantView.vue'
 
 // `?tab=` through a route the tests set; tab changes go to router.replace.
@@ -54,6 +54,7 @@ function mocks() {
   vi.spyOn(api.assistantTests, 'questions').mockResolvedValue([])
   vi.spyOn(api.assistants, 'diff').mockResolvedValue(versionDiff)
   vi.spyOn(api.skills, 'list').mockResolvedValue({ total: 0, items: [] })
+  vi.spyOn(api.tools, 'list').mockResolvedValue([])
 }
 
 /** Publish draft opens its dialog (B-82); this presses its Publish, after ticking V36's confirmation when asked. */
@@ -177,7 +178,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     await flushPromises()
 
     expect(save).toHaveBeenCalledWith('a1', {
-      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort.', collectionLinks: [{ collectionId: 'c1', tags: ['bygglov'] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, skills: [], version: 'd7',
+      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort.', collectionLinks: [{ collectionId: 'c1', tags: ['bygglov'] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, skills: [], tools: [], version: 'd7',
     })
     expect(wrapper.find('[data-test=warnings]').exists()).toBe(false)
     wrapper.unmount()
@@ -471,7 +472,7 @@ describe('Assistant (admin design §5.5.4; #278 slice 3)', () => {
     await wrapper.get('[data-test=save-bar-save]').trigger('click')
     await flushPromises()
     expect(save).toHaveBeenCalledWith('a1', {
-      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort och tydligt.', collectionLinks: [{ collectionId: 'c1', tags: [] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, skills: [], version: null,
+      gatewayModel: 'fors/chat-eu', systemPrompt: 'Svara kort och tydligt.', collectionLinks: [{ collectionId: 'c1', tags: [] }], querySteps: { answer: { generalKnowledge: 'off' } }, notFound: {}, skills: [], tools: [], version: null,
     })
   })
 
@@ -1310,6 +1311,99 @@ describe('Assistant: skills on Build (admin design §5.5.4; tools design §3.9, 
     // Read only: no picker, no row menu.
     expect(wrapper.find('[data-test=add-skill]').exists()).toBe(false)
     expect(wrapper.find('[data-test=skill-s2] [data-test=menu-button]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('Assistant: tools on Build (B-98; tools design §5.1 layer 2, §6.5)', () => {
+  const tool = (id: string, name: string, over: Partial<ToolSummary> = {}): ToolSummary => ({
+    id, serverId: 's1', serverSlug: 'kommun', name, title: null, state: 'active', riskLevel: 'read', isAllowed: true, allDepartments: false,
+    callsPerMinute: 600, callsPerMinutePerUser: 30, pinnedDefinitionId: 'p-' + id, pendingDefinitionIds: [], ...over,
+  })
+
+  function toolMocks() {
+    vi.spyOn(api.tools, 'list').mockResolvedValue([
+      tool('t1', 'list_fee_types', { allDepartments: true }), tool('t2', 'calculate_fee'), tool('t3', 'pending_tool', { state: 'pending-approval' }),
+      tool('t4', 'other_department'),
+    ])
+    vi.spyOn(api.tools, 'grants').mockImplementation(async (id: string) => ({
+      toolId: id, allDepartments: false,
+      grants: id === 't2' ? [{ departmentId: 'd1', departmentName: 'Stadsbyggnad', grantedBy: null, grantedAt: '2026-12-01T10:00:00Z' }] : [],
+    }))
+  }
+
+  it('links a granted tool, shows the limits and saves both: the links with the draft, the limits after it', async () => {
+    signedInAs('rag-editor')
+    mocks()
+    toolMocks()
+    const save = vi.spyOn(api.assistants, 'saveDraft').mockResolvedValue({ ...draft, tools: [{ toolId: 't2' }], warnings: [], version: 'd8' })
+    const limits = vi.spyOn(api.assistants, 'limits').mockResolvedValue({ ...draft, tools: [{ toolId: 't2' }], querySteps: { agent: { maxToolCalls: 5, maxSeconds: 60, maxCostUsd: 0.05, maxParallelCalls: 4 } }, warnings: [], version: 'd9' })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=tools]').text()).toContain(ASSISTANT_TOOLS.none)
+    expect(wrapper.find('[data-test=agent-limits]').exists()).toBe(false)
+
+    await wrapper.get('[data-test=add-tool]').trigger('click')
+    await flushPromises()
+    const picker = document.body.querySelector('[data-test=tool-picker]')!.textContent!
+    // Active, allowed and granted to the assistant's department (d1): for every department, or by a grant.
+    expect(picker).toContain('kommun/list_fee_types')
+    expect(picker).toContain('kommun/calculate_fee')
+    expect(picker).not.toContain('pending_tool')
+    expect(picker).not.toContain('other_department')
+    document.body.querySelector<HTMLButtonElement>('[data-test=pick-t2]')!.click()
+    await flushPromises()
+    expect(wrapper.get('[data-test=tool-t2]').text()).toContain('kommun/calculate_fee')
+
+    // The limits: an editor may lower the defaults, not raise them (V14).
+    expect(wrapper.find('[data-test=agent-limits]').exists()).toBe(true)
+    await wrapper.get('#agent-limit-maxToolCalls').setValue('12')
+    await wrapper.get('[data-test=save-bar-save]').trigger('click')
+    await flushPromises()
+    expect(save).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-test=agent-limits]').text()).toContain(ASSISTANT_TOOLS.limitInvalid('1', '8'))
+
+    await wrapper.get('#agent-limit-maxToolCalls').setValue('5')
+    await wrapper.get('[data-test=save-bar-save]').trigger('click')
+    await flushPromises()
+    expect(save.mock.calls[0]![1].tools).toEqual([{ toolId: 't2' }])
+    expect(limits).toHaveBeenCalledWith('a1', { maxToolCalls: 5, maxSeconds: 60, maxCostUsd: 0.05, maxParallelCalls: 4, version: 'd8' })
+    expect((wrapper.get('#agent-limit-maxToolCalls').element as HTMLInputElement).value).toBe('5')
+    wrapper.unmount()
+  })
+
+  it('does not call a granted tool not usable once the draft has loaded (#1325)', async () => {
+    signedInAs('rag-editor')
+    mocks()
+    toolMocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, tools: [{ toolId: 't2' }, { toolId: 't4' }] })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    // t2 is granted to the assistant's department (d1), t4 to none.
+    expect(wrapper.find('[data-test=tool-t2] [data-test=tool-not-usable]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=tool-t4] [data-test=tool-not-usable]').text()).toBe(ASSISTANT_TOOLS.notUsable)
+    wrapper.unmount()
+  })
+
+  it('removes a linked tool, notes one that is no longer usable, and sends no limits when they did not change', async () => {
+    signedInAs('rag-platform-admin')
+    mocks()
+    toolMocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, tools: [{ toolId: 't3' }, { toolId: 't1' }] })
+    const save = vi.spyOn(api.assistants, 'saveDraft').mockResolvedValue({ ...draft, tools: [{ toolId: 't1' }], warnings: [], version: 'd8' })
+    const limits = vi.spyOn(api.assistants, 'limits')
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=tool-t3] [data-test=tool-not-usable]').text()).toBe(ASSISTANT_TOOLS.notUsable)
+    expect(wrapper.find('[data-test=tool-t1] [data-test=tool-not-usable]').exists()).toBe(false)
+    // A platform admin's hint names the hard cap.
+    expect(wrapper.get('[data-test=agent-limits]').text()).toContain(ASSISTANT_TOOLS.limitHint('8', '20'))
+
+    await wrapper.get('[data-test=remove-tool-t3]').trigger('click')
+    await wrapper.get('[data-test=save-bar-save]').trigger('click')
+    await flushPromises()
+    expect(save.mock.calls[0]![1].tools).toEqual([{ toolId: 't1' }])
+    expect(limits).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

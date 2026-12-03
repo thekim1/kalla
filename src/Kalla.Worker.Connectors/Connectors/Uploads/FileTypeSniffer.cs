@@ -11,7 +11,7 @@ internal enum FileClass
     /// <summary>An allowed P1 type.</summary>
     Allowed,
 
-    /// <summary>E-mail (<c>.eml</c>, Outlook <c>.msg</c>): <c>upload.format_deferred</c> (Z1).</summary>
+    /// <summary>A type a later wave builds: <c>upload.format_deferred</c> (none since e-mail is read, P2 wave 3).</summary>
     Deferred,
 
     /// <summary><c>.docm</c>, <c>.xlsm</c>, <c>.pptm</c> and other macro-enabled OOXML: <c>upload.macro_enabled</c>.</summary>
@@ -31,8 +31,8 @@ internal sealed record SniffedType(string? MediaType, FileClass Class);
 /// <summary>
 /// Type sniffing by magic bytes (connectors design §9.2): PDF, PNG, JPEG, TIFF; ZIP containers by their
 /// <c>[Content_Types].xml</c> main part (OOXML, incl. macro-enabled types) or <c>mimetype</c> entry (ODF), else an
-/// archive; OLE compound files by the root entry's CLSID (Word, Excel, PowerPoint, Outlook <c>.msg</c>: deferred);
-/// RTF and e-mail headers deferred; other archives and executables refused; text by a UTF-8 heuristic, HTML by its
+/// archive; OLE compound files by the root entry's CLSID (Word, Excel, PowerPoint, Outlook <c>.msg</c>);
+/// RTF and e-mail headers (<c>message/rfc822</c>); other archives and executables refused; text by a UTF-8 heuristic, HTML by its
 /// opening tag, Markdown and CSV by extension. Reads at most the container's index and two small entries.
 /// </summary>
 internal static class FileTypeSniffer
@@ -221,17 +221,14 @@ internal static class FileTypeSniffer
                 file.Position = 0;
                 if (OleRoots.TryGetValue(new Guid(clsid), out var type))
                 {
-                    return new(type, LegacyClass(type));
+                    return new(type, FileClass.Allowed);
                 }
             }
         }
 
         file.Position = 0;
-        return LegacyExtensions.TryGetValue(extension, out var byName) ? new(byName, LegacyClass(byName)) : new(null, FileClass.Unknown);
+        return LegacyExtensions.TryGetValue(extension, out var byName) ? new(byName, FileClass.Allowed) : new(null, FileClass.Unknown);
     }
-
-    /// <summary>Legacy Word, Excel and PowerPoint go to the parser (LibreOffice); Outlook <c>.msg</c> stays deferred.</summary>
-    private static FileClass LegacyClass(string mediaType) => mediaType == "application/vnd.ms-outlook" ? FileClass.Deferred : FileClass.Allowed;
 
     private static SniffedType Text(ReadOnlySpan<byte> head, string extension)
     {
@@ -260,7 +257,7 @@ internal static class FileTypeSniffer
 
         if (MailHeaders.Any(h => start.StartsWith(h, StringComparison.OrdinalIgnoreCase)) && (start.Contains("\n\n", StringComparison.Ordinal) || start.Contains("\r\n\r\n", StringComparison.Ordinal)))
         {
-            return new("message/rfc822", FileClass.Deferred);
+            return new("message/rfc822", FileClass.Allowed);
         }
 
         var type = extension.ToLowerInvariant() switch
@@ -300,7 +297,7 @@ internal static class UploadTypeCheck
         [".png"] = "image/png", [".tif"] = "image/tiff", [".tiff"] = "image/tiff", [".txt"] = "text/plain",
         [".md"] = "text/markdown", [".csv"] = "text/csv", [".html"] = "text/html", [".htm"] = "text/html",
         [".doc"] = "application/msword", [".xls"] = "application/vnd.ms-excel", [".ppt"] = "application/vnd.ms-powerpoint",
-        [".rtf"] = "application/rtf",
+        [".rtf"] = "application/rtf", [".eml"] = "message/rfc822", [".msg"] = "application/vnd.ms-outlook",
     };
 
     public static TypeVerdict Check(SniffedType sniffed, string fileName, string? declaredMediaType)

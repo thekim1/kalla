@@ -4,7 +4,7 @@ kind: page
 route: collections
 policy: read
 topics: [knowledge-bases]
-also: [knowledge base list, collection, create a knowledge base, new knowledge base, kunskapsbas, kunskapsbaser, kunskapsbank, samling, skapa kunskapsbas, ny kunskapsbas, delad kunskapsbas, informationsklass]
+also: [knowledge base list, collection, create a knowledge base, new knowledge base, kunskapsbas, kunskapsbaser, kunskapsbank, samling, skapa kunskapsbas, ny kunskapsbas, delad kunskapsbas, informationsklass, ingen knapp för att skapa kunskapsbas, kunskapsbasen saknas i listan, noll dokument, filkällan skapades inte]
 since: 0.13.0
 generated: false
 ---

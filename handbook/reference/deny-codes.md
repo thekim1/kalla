@@ -3,7 +3,7 @@ title: Deny codes
 kind: reference
 policy: read
 topics: [access, assistants]
-also: [access denied, refused, nekad åtkomst, åtkomst]
+also: [access denied, refused, nekad åtkomst, åtkomst, får inte använda, nekas]
 since: 0.13.0
 generated: true
 sources: [src/Kalla.Domain/Access/AccessModel.cs, src/admin-ui/src/utils/labels.ts]

@@ -9,8 +9,7 @@ public sealed record AdminErrorCode(string Code, int Status, string Message);
 
 /// <summary>
 /// Every admin error code. Exported as <c>contracts/admin/v1/error-codes.json</c>; CI checks that the admin UI has a
-/// Swedish text for each. Keep the members and <see cref="All"/> sorted by code, so that additions do not meet at the end;
-/// checked by <c>scripts/check-sorted.py</c> (<c>--fix</c> sorts them).
+/// Swedish text for each.
 /// </summary>
 public static class AdminErrorCodes
 {
@@ -45,7 +44,7 @@ public static class AdminErrorCodes
     public static AdminErrorCode AssistantContactMissing { get; } = new("assistant_contact_missing", 409, "Add a description and a contact before publishing.");
 
     /// <summary>V7: an audience client's ceiling is below the assistant's level <c>{level}</c>; <c>affected</c> lists the clients.</summary>
-    public static AdminErrorCode AudienceAboveCeiling { get; } = new("audience_above_ceiling", 409, "A client cannot show an assistant at level {level}.");
+    public static AdminErrorCode AudienceAboveCeiling { get; } = new("audience_above_ceiling", 409, "A client cannot reach an assistant or a collection at level {level}.");
 
     /// <summary>The deployment's own client (identity design §5.2): its key is the deployment's, not the admin's (M-17 C4).</summary>
     public static AdminErrorCode ClientManagedByDeployment { get; } = new("client_managed_by_deployment", 409, "The deployment manages this client's key; deploy a new one to replace it.");
@@ -103,6 +102,9 @@ public static class AdminErrorCodes
 
     /// <summary>A file restore names a slot that is not deleted, past the 14-day grace, or whose bytes are gone (connectors §9.3).</summary>
     public static AdminErrorCode FileNotRestorable { get; } = new("file_not_restorable", 409, "The file {name} cannot be restored: it is not deleted, or its 14 days have passed.");
+
+    /// <summary>V18 (tools design §3.7): serve waits for the version's gate run (<c>{version}</c>) to finish.</summary>
+    public static AdminErrorCode GateNotFinished { get; } = new("gate_not_finished", 409, "The test run of version {version} has not finished. Serve it when its report is ready.");
 
     /// <summary><see cref="GatewayKeyModelResidency"/> for an embedding model, which an object uses as its knowledge base's embedding profile's (#720).</summary>
     public static AdminErrorCode GatewayKeyEmbeddingResidency { get; } = new("gateway_key_embedding_residency", 409,
@@ -498,9 +500,6 @@ public static class AdminErrorCodes
     /// <summary>The commit names file <c>{n}</c>, which the batch does not hold.</summary>
     public static AdminErrorCode UploadFileMissing { get; } = new("upload_file_missing", 400, "File {n} has not been uploaded to the batch.");
 
-    /// <summary>Connectors §9.2: a legacy format (<c>{extension}</c>) deferred to P2.</summary>
-    public static AdminErrorCode UploadFormatDeferred { get; } = new("upload_format_deferred", 415, "Files of type {extension} cannot be uploaded yet. Save the file as PDF or a newer Office format.");
-
     /// <summary>The file is larger than the source's limit (<c>{mb}</c> MB).</summary>
     public static AdminErrorCode UploadTooLarge { get; } = new("upload_too_large", 413, "The file is larger than {mb} MB.");
 
@@ -550,6 +549,7 @@ public static class AdminErrorCodes
         DraftIsOnlyVersion,
         EvaluationModelUnset,
         FileNotRestorable,
+        GateNotFinished,
         GatewayKeyEmbeddingResidency,
         GatewayKeyInvalid,
         GatewayKeyMissing,
@@ -660,7 +660,6 @@ public static class AdminErrorCodes
         UploadBatchTooLarge,
         UploadFileExists,
         UploadFileMissing,
-        UploadFormatDeferred,
         UploadTooLarge,
         UploadTypeRefused,
         VersionLinkMissing,

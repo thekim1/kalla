@@ -44,7 +44,7 @@
     {
       "code": "audience_above_ceiling",
       "status": 409,
-      "message": "A client cannot show an assistant at level {level}."
+      "message": "A client cannot reach an assistant or a collection at level {level}."
     },
     {
       "code": "client_managed_by_deployment",
@@ -125,6 +125,11 @@
       "code": "file_not_restorable",
       "status": 409,
       "message": "The file {name} cannot be restored: it is not deleted, or its 14 days have passed."
+    },
+    {
+      "code": "gate_not_finished",
+      "status": 409,
+      "message": "The test run of version {version} has not finished. Serve it when its report is ready."
     },
     {
       "code": "gateway_key_embedding_residency",
@@ -675,11 +680,6 @@
       "code": "upload_file_missing",
       "status": 400,
       "message": "File {n} has not been uploaded to the batch."
-    },
-    {
-      "code": "upload_format_deferred",
-      "status": 415,
-      "message": "Files of type {extension} cannot be uploaded yet. Save the file as PDF or a newer Office format."
     },
     {
       "code": "upload_too_large",

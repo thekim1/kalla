@@ -247,7 +247,7 @@ public static class SkillEndpoints
             .RequireAuthorization(AdminPolicies.EditSkills).WithName("ValidateSkillDraft")
             .WithSummary("Check the saved draft as publish would: format, limits, reserved tags, tool links visible to the department, level ≥ links, test questions");
 
-        skills.MapPost("/{id:guid}/draft/publish", async (Guid id, SkillPublishRequest request, AdminContext admin, CancellationToken ct) =>
+        skills.MapPost("/{id:guid}/draft/publish", async (Guid id, SkillPublishRequest request, AdminContext admin, SkillGateRunner gates, CancellationToken ct) =>
             {
                 var published = await admin.WriteAsync(async attempt =>
                 {
@@ -289,7 +289,10 @@ public static class SkillEndpoints
                         DepartmentId = skill.DepartmentId, Classification = ClassificationOf(draft.Manifest),
                     };
                 }, ct);
-                return await VersionDtoAsync(admin, published, ct);
+                // Tools design §3.7: the gate run starts with the publish (serve waits for it, V18).
+                var owner = await admin.Db.Skills.AsNoTracking().SingleAsync(s => s.Id == id, ct);
+                await gates.StartAsync(admin.Db, owner, published, ct);
+                return await VersionDtoAsync(admin, await admin.Db.SkillVersions.AsNoTracking().SingleAsync(v => v.Id == published.Id, ct), ct);
             })
             .RequireAuthorization(AdminPolicies.EditSkills).WithName("PublishSkill")
             .WithSummary("Publish the draft as an immutable version whose label is greater than every existing one (V18)");
@@ -317,6 +320,40 @@ public static class SkillEndpoints
                 await DetailAsync(admin, await ServeAsync(admin, id, request, rollback: true, ct), ct))
             .RequireAuthorization(AdminPolicies.EditSkills).WithName("RollBackSkill")
             .WithSummary("Serve an older published version again (V18, same checks as serve)");
+
+        skills.MapGet("/{id:guid}/versions/{label}/gate", async (Guid id, string label, AdminContext admin, CancellationToken ct) =>
+            {
+                await LoadVisibleAsync(admin, id, ct);
+                var version = await LoadVersionAsync(admin, id, label, ct, tracked: false);
+                return version.GateRunId is { } run ? Results.Ok(await GateReportAsync(admin, run, ct)) : Results.NotFound();
+            })
+            .RequireAuthorization(AdminPolicies.Read).WithName("GetSkillGate")
+            .WithSummary("The version's gate report (tools design §3.7): per model retrieval, tool use and restraint, against the served version's last run");
+
+        skills.MapGet("/{id:guid}/draft/gate-estimate", async (Guid id, AdminContext admin, CancellationToken ct) =>
+            {
+                await LoadWritableAsync(admin, id, ct);
+                var draft = await admin.Db.SkillVersions.AsNoTracking().SingleOrDefaultAsync(v => v.SkillId == id && v.State == SkillVersionStates.Draft, ct)
+                    ?? throw AdminFaults.Of(AdminErrorCodes.NoDraft);
+                return await GateEstimateAsync(admin, draft, ct);
+            })
+            .RequireAuthorization(AdminPolicies.EditSkills).WithName("EstimateSkillGate")
+            .WithSummary("What publishing the draft would cost in gate runs (tools design §3.7): questions × models × steps at the models' prices");
+
+        skills.MapPost("/{id:guid}/versions/{label}/gate", async (Guid id, string label, AdminContext admin, SkillGateRunner gates, CancellationToken ct) =>
+            {
+                var skill = await LoadWritableAsync(admin, id, ct);
+                var version = await LoadVersionAsync(admin, id, label, ct, tracked: false);
+                if (version.State == SkillVersionStates.Draft)
+                {
+                    throw AdminFaults.Of(AdminErrorCodes.NotFound);
+                }
+
+                var run = await gates.StartAsync(admin.Db, skill, version, ct);
+                return await GateReportAsync(admin, run.Id, ct);
+            })
+            .RequireAuthorization(AdminPolicies.EditSkills).WithName("RunSkillGate")
+            .WithSummary("Run again (tools design §3.7): a new gate run of the version, unless one is going");
 
         skills.MapPost("/{id:guid}/versions/{label}/retire", async (Guid id, string label, SkillVersionRequest request, AdminContext admin, CancellationToken ct) =>
             {
@@ -429,6 +466,12 @@ public static class SkillEndpoints
             if (rollback ? direction >= 0 : direction <= 0)
             {
                 throw AdminFaults.Field("versionLabel", AdminErrorCodes.InvalidValue);
+            }
+
+            // V18 (tools design §3.7): serve waits for the version's gate run; a roll back goes to a version that was out before.
+            if (!rollback && !await admin.Db.EvaluationRuns.AsNoTracking().AnyAsync(r => r.Id == version.GateRunId && r.FinishedAt != null, attempt))
+            {
+                throw AdminFaults.Of(AdminErrorCodes.GateNotFinished, new Dictionary<string, string> { ["version"] = version.VersionLabel! });
             }
 
             var broken = await SkillRules.ServeProblemsAsync(admin, skill, version, attempt);
@@ -624,18 +667,26 @@ public static class SkillEndpoints
             .Select(a => new LinkingAssistant(a.Id, a.Name, a.DepartmentName)).OrderBy(a => a.Name, StringComparer.Ordinal)];
     }
 
-    private static async Task<IReadOnlyList<SkillShareDto>> SharesAsync(AdminContext admin, Guid id, CancellationToken ct) =>
-        await (from s in admin.Db.SkillShares.AsNoTracking()
-               join d in admin.Db.Departments.AsNoTracking() on s.DepartmentId equals d.Id
-               where s.SkillId == id
-               orderby d.Name
-               select new SkillShareDto(s.DepartmentId, d.Name, s.SharedBy, s.SharedAt)).ToListAsync(ct);
+    private static async Task<IReadOnlyList<SkillShareDto>> SharesAsync(AdminContext admin, Guid id, CancellationToken ct)
+    {
+        var shares = await (from s in admin.Db.SkillShares.AsNoTracking()
+                            join d in admin.Db.Departments.AsNoTracking() on s.DepartmentId equals d.Id
+                            where s.SkillId == id
+                            orderby d.Name
+                            select new SkillShareDto(s.DepartmentId, d.Name, s.SharedBy, s.SharedAt)).ToListAsync(ct);
+        var names = await ActorNames.OfAsync(admin, [(AuditEntityTypes.Skill, id)], ct);
+        return [.. shares.Select(s => s with { SharedByName = names.Name(s.SharedBy) })];
+    }
 
     private static async Task<IReadOnlyList<SkillVersionSummary>> VersionsAsync(AdminContext admin, Skill skill, CancellationToken ct)
     {
         var rows = await admin.Db.SkillVersions.AsNoTracking().Where(v => v.SkillId == skill.Id && v.State != SkillVersionStates.Draft)
             .OrderByDescending(v => v.VersionMajor).ThenByDescending(v => v.VersionMinor).ThenByDescending(v => v.VersionPatch).ToListAsync(ct);
-        return [.. rows.Select(v => new SkillVersionSummary(v.VersionLabel!, v.State, v.Id == skill.ServedVersionId, ClassificationOf(v.Manifest), v.PublishedAt, v.PublishedBy, v.GateRunId))];
+        var names = await ActorNames.OfAsync(admin, [(AuditEntityTypes.Skill, skill.Id)], ct);
+        return [.. rows.Select(v => new SkillVersionSummary(v.VersionLabel!, v.State, v.Id == skill.ServedVersionId, ClassificationOf(v.Manifest), v.PublishedAt, v.PublishedBy, v.GateRunId)
+        {
+            PublishedByName = names.Name(v.PublishedBy),
+        })];
     }
 
     internal static async Task<SkillDto> DetailAsync(AdminContext admin, Skill skill, CancellationToken ct)
@@ -656,11 +707,69 @@ public static class SkillEndpoints
     {
         var files = await FilesAsync(admin, v.Id, ct);
         var tools = await admin.Db.SkillVersionLinks.AsNoTracking().Where(l => l.SkillVersionId == v.Id).Select(l => l.ToolId).ToListAsync(ct);
-        IReadOnlyList<RuleProblem> warnings = isDraft ? [.. await SkillRules.CheckAsync(admin, skill, v, publishing: false, ct), .. SkillRules.Advice(v)] : [];
+        IReadOnlyList<RuleProblem> warnings = isDraft ? [.. await SkillRules.CheckAsync(admin, skill, v, publishing: false, ct)] : [];
+        IReadOnlyList<RuleProblem> advice = isDraft ? [.. SkillRules.Advice(v)] : [];
         var next = SkillVersionLabel.Next(await LatestLabelAsync(admin, skill.Id, ct));
         return new SkillDraftDto(isDraft ? v.Version.ToString(CultureInfo.InvariantCulture) : null, v.Description, v.Instructions, v.License,
             ClassificationOf(v.Manifest) ?? skill.Classification, Json(v.Manifest), Json(v.TestQuestions), files, tools,
-            SkillPackage.EstimateTokens(v.Instructions), next.ToString(), [.. warnings.Select(ProblemDto.Of)], isDraft ? v.UpdatedAt : null);
+            SkillPackage.EstimateTokens(v.Instructions), next.ToString(), [.. warnings.Select(ProblemDto.Of)], isDraft ? v.UpdatedAt : null)
+        {
+            Advice = [.. advice.Select(ProblemDto.Of)],
+        };
+    }
+
+    /// <summary>
+    /// The gate's cost before a publish (tools design §3.7): every test question on every model of the active linking
+    /// assistants, each answered in at most <see cref="SkillGateEstimateDto.StepsPerQuestion"/> steps (a tool step and the final
+    /// answer when the draft links tools, else one) of about <see cref="SkillGateEstimateDto.InputTokensPerStep"/> input and
+    /// <see cref="SkillGateEstimateDto.OutputTokensPerStep"/> output tokens. Null cost when a model's price is unknown.
+    /// </summary>
+    internal static async Task<SkillGateEstimateDto> GateEstimateAsync(AdminContext admin, SkillVersion draft, CancellationToken ct)
+    {
+        var questions = SkillGate.Questions(draft.TestQuestions).Count;
+        var models = (await SkillGateRunner.AssistantsAsync(admin.Db, draft.SkillId, ct)).Select(a => a.Published.GatewayModel!).ToList();
+        var steps = await admin.Db.SkillVersionLinks.AsNoTracking().AnyAsync(l => l.SkillVersionId == draft.Id, ct) ? 2 : 1;
+        var prices = await admin.Db.GatewayModels.AsNoTracking().Where(m => models.Contains(m.Name))
+            .ToDictionaryAsync(m => m.Name, m => new Kalla.Domain.Access.ModelPricesEntry(m.InputPerMillionUsd, m.CachedInputPerMillionUsd, m.OutputPerMillionUsd), StringComparer.Ordinal, ct);
+        decimal? total = 0m;
+        foreach (var model in models)
+        {
+            var perStep = CostEstimate.Calculate(SkillGateEstimateDto.InputTokensPerStep, 0, SkillGateEstimateDto.OutputTokensPerStep, prices.GetValueOrDefault(model));
+            total = perStep is { } cost && total is { } sum ? sum + (cost * steps * questions) : null;
+        }
+
+        return new SkillGateEstimateDto(questions, models, steps, total is { } t ? Math.Round(t, 4) : null);
+    }
+
+    /// <summary>The gate report of run <paramref name="runId"/> (tools design §3.7): per model, against the compared run.</summary>
+    internal static async Task<SkillGateReportDto> GateReportAsync(AdminContext admin, Guid runId, CancellationToken ct)
+    {
+        var run = await admin.Db.EvaluationRuns.AsNoTracking().SingleAsync(r => r.Id == runId, ct);
+        var results = await admin.Db.EvaluationResults.AsNoTracking().Where(r => r.RunId == runId).ToListAsync(ct);
+        var compared = run.ComparedRunId is { } c ? await admin.Db.EvaluationResults.AsNoTracking().Where(r => r.RunId == c).ToListAsync(ct) : [];
+        var comparedVersion = run.ComparedRunId is { } cr
+            ? await (from r in admin.Db.EvaluationRuns.AsNoTracking()
+                     join v in admin.Db.SkillVersions.AsNoTracking() on r.SubjectId equals v.Id
+                     where r.Id == cr
+                     select v.VersionLabel).SingleOrDefaultAsync(ct)
+            : null;
+        var models = results.Select(r => r.Model).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(model =>
+        {
+            var mine = results.Where(r => r.Model == model).ToList();
+            var theirs = compared.Where(r => r.Model == model).ToList();
+            var (recall, mrr, retrievalCount) = SkillGateReport.Retrieval(mine);
+            var (comparedRecall, comparedMrr, _) = SkillGateReport.Retrieval(theirs);
+            var tooFew = retrievalCount < SkillGate.MinRetrievalQuestions;
+            var (toolUse, toolCount) = SkillGateReport.Share(mine.Select(r => r.ToolUse));
+            var (restraint, restraintCount) = SkillGateReport.Share(mine.Select(r => r.Restrained));
+            return new SkillGateModelDto(model,
+                new SkillGateRetrievalDto(retrievalCount, tooFew, tooFew ? null : recall, tooFew ? null : mrr, comparedRecall, comparedMrr),
+                new SkillGateMeasureDto(toolCount, toolUse, SkillGateReport.Share(theirs.Select(r => r.ToolUse)).Share),
+                new SkillGateMeasureDto(restraintCount, restraint, SkillGateReport.Share(theirs.Select(r => r.Restrained)).Share));
+        }).ToList();
+        var worse = SkillGateReport.Changes(results, compared).Where(x => !x.Better).Select(x => new SkillGateChangeDto(x.Question, x.Model, x.Measure)).ToList();
+        return new SkillGateReportDto(run.Id, run.FinishedAt is null ? "running" : "finished", run.QuestionCount ?? 0, run.StartedAt, run.FinishedAt, comparedVersion,
+            models, worse);
     }
 
     private static async Task<SkillVersionDto> VersionDtoAsync(AdminContext admin, SkillVersion v, CancellationToken ct)
@@ -669,7 +778,10 @@ public static class SkillEndpoints
         var tools = await admin.Db.SkillVersionLinks.AsNoTracking().Where(l => l.SkillVersionId == v.Id).Select(l => l.ToolId).ToListAsync(ct);
         return new SkillVersionDto(v.VersionLabel!, v.State, v.Description, v.Instructions, v.License, ClassificationOf(v.Manifest), Json(v.Manifest),
             Json(v.TestQuestions), files, tools, v.ContentHash is null ? null : Convert.ToHexString(v.ContentHash).ToLowerInvariant(),
-            SkillPackage.EstimateTokens(v.Instructions), v.PublishedAt, v.PublishedBy, v.GateRunId);
+            SkillPackage.EstimateTokens(v.Instructions), v.PublishedAt, v.PublishedBy, v.GateRunId)
+        {
+            PublishedByName = (await ActorNames.OfAsync(admin, [(AuditEntityTypes.Skill, v.SkillId)], ct)).Name(v.PublishedBy),
+        };
     }
 
     private static async Task<IReadOnlyList<SkillFileDto>> FilesAsync(AdminContext admin, Guid versionId, CancellationToken ct) =>
@@ -1061,9 +1173,17 @@ public sealed record SkillSummary(Guid Id, string Slug, string Name, Guid? Depar
 
 public sealed record SkillDraftInfo(DateTimeOffset UpdatedAt, string? UpdatedBy, string Version);
 
-public sealed record SkillVersionSummary(string Label, string State, bool Served, string? Classification, DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId);
+public sealed record SkillVersionSummary(string Label, string State, bool Served, string? Classification, DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId)
+{
+    /// <summary>The publisher's name from the skill's audit entries (#1317), null when none has it.</summary>
+    public string? PublishedByName { get; init; }
+}
 
-public sealed record SkillShareDto(Guid DepartmentId, string DepartmentName, string SharedBy, DateTimeOffset SharedAt);
+public sealed record SkillShareDto(Guid DepartmentId, string DepartmentName, string SharedBy, DateTimeOffset SharedAt)
+{
+    /// <summary>The sharer's name from the skill's audit entries (#1317), null when none has it.</summary>
+    public string? SharedByName { get; init; }
+}
 
 /// <summary>
 /// A skill: <see cref="Shared"/> when the caller sees it through a share (read only, no draft, no share list);
@@ -1081,11 +1201,19 @@ public sealed record SkillFileDto(string Path, string MediaType, string Content,
 /// </summary>
 public sealed record SkillDraftDto(string? Version, string Description, string Instructions, string? License, string Classification, JsonElement Manifest,
     JsonElement TestQuestions, IReadOnlyList<SkillFileDto> Files, IReadOnlyList<Guid> ToolIds, int Tokens, string NextLabel, IReadOnlyList<ProblemDto> Warnings,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt)
+{
+    /// <summary>What is worth a look but never stops a publish (#1317: kept apart from <see cref="Warnings"/>, which do).</summary>
+    public IReadOnlyList<ProblemDto> Advice { get; init; } = [];
+}
 
 public sealed record SkillVersionDto(string Label, string State, string Description, string Instructions, string? License, string? Classification,
     JsonElement Manifest, JsonElement TestQuestions, IReadOnlyList<SkillFileDto> Files, IReadOnlyList<Guid> ToolIds, string? ContentHash, int Tokens,
-    DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId);
+    DateTimeOffset? PublishedAt, string? PublishedBy, Guid? GateRunId)
+{
+    /// <summary>The publisher's name from the skill's audit entries (#1317), null when none has it.</summary>
+    public string? PublishedByName { get; init; }
+}
 
 /// <summary>Validate's answer: <see cref="Valid"/> when publish would pass the rules; the advice never blocks.</summary>
 public sealed record SkillValidationDto(bool Valid, IReadOnlyList<ProblemDto> Problems, IReadOnlyList<ProblemDto> Advice, int Tokens);
@@ -1235,4 +1363,36 @@ public sealed record SkillSharesRequest : AdminRequest
     /// <summary>The skill's token.</summary>
     [Required]
     public string? Version { get; init; }
+}
+
+/// <summary>A measure on one model: how many questions have it, its value, and the compared run's on the same model.</summary>
+public sealed record SkillGateMeasureDto(int Questions, decimal? Value, decimal? Compared);
+
+/// <summary>Retrieval on one model: recall@10 and MRR with counts; <see cref="TooFew"/> below five questions (§3.7).</summary>
+public sealed record SkillGateRetrievalDto(int Questions, bool TooFew, decimal? RecallAt10, decimal? Mrr, decimal? ComparedRecallAt10, decimal? ComparedMrr);
+
+/// <summary>One model's report (tools design §3.7).</summary>
+public sealed record SkillGateModelDto(string Model, SkillGateRetrievalDto Retrieval, SkillGateMeasureDto ToolUse, SkillGateMeasureDto Restraint);
+
+/// <summary>A question that got worse on a model against the compared run, in one measure.</summary>
+public sealed record SkillGateChangeDto(string Question, string Model, string Measure);
+
+/// <summary>
+/// The gate report of a version (tools design §3.7, admin design §7.2): the run's state, the version it is compared with,
+/// each model's measures, and the questions that got worse.
+/// </summary>
+public sealed record SkillGateReportDto(Guid RunId, string State, int Questions, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string? ComparedVersion,
+    IReadOnlyList<SkillGateModelDto> Models, IReadOnlyList<SkillGateChangeDto> Worse);
+
+/// <summary>
+/// What publishing a draft costs in gate runs (tools design §3.7): its questions, the models they run on, the steps per
+/// question and the estimated total in USD (null when a model's price is unknown; zero without a model).
+/// </summary>
+public sealed record SkillGateEstimateDto(int Questions, IReadOnlyList<string> Models, int StepsPerQuestion, decimal? EstimatedUsd)
+{
+    /// <summary>The input tokens a step is estimated at: the skill and the question with retrieved passages.</summary>
+    public const int InputTokensPerStep = 4_000;
+
+    /// <summary>The output tokens a step is estimated at.</summary>
+    public const int OutputTokensPerStep = 500;
 }

@@ -1,10 +1,10 @@
 #
 # ---- Källa (added by the RAG repository's deploy/portainer/build-stack.sh) ------------------------------------------
 # The same stack also runs Källa: kalla-postgres, kalla-migrate, kalla-api (8543), kalla-admin (9543), kalla-worker,
-# kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav) and kalla-renderer (render). Its one-shot
-# kalla-bootstrap creates RAG's certificates and secrets in the volumes <stack>_kalla-certs and <stack>_kalla-secrets on first
-# start; the one-shot kalla-roles renames the database roles from before 0.9 (ume_rag_*) before kalla-migrate. Keep the
-# stack name: the gateway's volumes are found by it.
+# kalla-parser and, with their profiles in COMPOSE_PROFILES, kalla-clamav (clamav), kalla-renderer (render) and
+# kalla-mcp-kommun (mcp). Its one-shot kalla-bootstrap creates RAG's certificates and secrets in the volumes
+# <stack>_kalla-certs and <stack>_kalla-secrets on first start; the one-shot kalla-roles renames the database roles from
+# before 0.9 (ume_rag_*) before kalla-migrate. Keep the stack name: the gateway's volumes are found by it.
 #
 # Start from deploy/portainer/stack.env.example (Portainer: "Load variables from .env file"); after each deploy the end
 # of kalla-bootstrap's log lists what is still missing. The gateway's image variables above are not needed: this file pins
@@ -92,6 +92,14 @@
 #                             every name (SAN or wildcard), readable by uid 101; renewing it: replace both files and
 #                             restart kalla-proxy. Then bind the other published ports to 127.0.0.1 (the *_BIND
 #                             variables) and list the proxy as a trusted proxy in both admins (docs/portainer.md)
+#   COMPOSE_PROFILES=clamav,mcp  also kalla-mcp-kommun, the hosted MCP server for tools (the mock fee calculator), on
+#                             the internal network mcp with kalla-api and kalla-admin only. It needs the sign-in
+#                             provider declared (KALLA_OIDC_AUTHORITY) and the tool identity kalla-tools a credential:
+#     KALLA_TOOLS_CLIENT_SECRET  on Keycloak, the same value as in the realm additions rag-additions.tools.json
+#                             (docs/keycloak.md); kalla-api's and kalla-admin's secret file Tools__ClientSecret
+#     KALLA_TOOLS_CLIENT_ID, KALLA_MCP_KOMMUN_AUDIENCE  on Entra, the two registrations' application ids
+#     KALLA_MCP_SUBNET         the mcp network's subnet (172.30.17.0/24), only when that range is taken on the host
+#                             A platform admin then registers https://kalla-mcp-kommun:8443/mcp (docs/portainer.md, Tools)
 # Escrow the keys a restored RAG database needs with deploy/escrow-keys.sh --project <stack> from the release bundle
 # (docs/portainer.md): without them it is unusable. This stack has no WAL archiving (pgBackRest): back up kalla-postgres
 # with pg_dump or volume snapshots.

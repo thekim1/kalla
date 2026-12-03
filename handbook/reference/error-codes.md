@@ -3,7 +3,7 @@ title: Error codes and messages
 kind: reference
 policy: read
 topics: [errors, validation]
-also: [error message, refusal, felkod, felmeddelande]
+also: [error message, refusal, felkod, felkoder, felmeddelande, fel, nekad, går inte att spara]
 since: 0.13.0
 generated: true
 sources: [contracts/admin/v1/error-codes.json, src/admin-ui/src/utils/messages.ts, plans/admin/design.md]
@@ -57,7 +57,7 @@ The cross-rules that answer with `assistant_contact_missing`: [V34](v-rules.md#v
 
 ## audience_above_ceiling
 
-The error code `audience_above_ceiling` comes with HTTP status 409. The admin UI shows “An app cannot show an assistant with the information class {level}.” The admin API's own text is “A client cannot show an assistant at level {level}.”
+The error code `audience_above_ceiling` comes with HTTP status 409. The admin UI shows “An app cannot reach an assistant or a knowledge base with the information class {level}.” The admin API's own text is “A client cannot reach an assistant or a collection at level {level}.”
 
 The cross-rules that answer with `audience_above_ceiling`: [V7](v-rules.md#v7-an-audience-clients-ceiling--assistant-level-else-the-assistant-is-invisible-to-it).
 
@@ -138,6 +138,12 @@ The error code `evaluation_model_unset` comes with HTTP status 409. The admin UI
 ## file_not_restorable
 
 The error code `file_not_restorable` comes with HTTP status 409. The admin UI shows “The file {name} cannot be brought back: it is not deleted, or its 14 days have passed.” The admin API's own text is “The file {name} cannot be restored: it is not deleted, or its 14 days have passed.”
+
+## gate_not_finished
+
+The error code `gate_not_finished` comes with HTTP status 409. The admin UI shows “Version {version} is still being tested. Serve it when its report is ready.” The admin API's own text is “The test run of version {version} has not finished. Serve it when its report is ready.”
+
+The cross-rules that answer with `gate_not_finished`: [V18](v-rules.md#v18-skill-versions-and-serving).
 
 ## gateway_key_embedding_residency
 
@@ -674,10 +680,6 @@ The error code `upload_file_exists` comes with HTTP status 409. The admin UI sho
 ## upload_file_missing
 
 The error code `upload_file_missing` comes with HTTP status 400. The admin UI shows “File {n} has not been uploaded to the batch.” The admin API's own text is “File {n} has not been uploaded to the batch.”
-
-## upload_format_deferred
-
-The error code `upload_format_deferred` comes with HTTP status 415. The admin UI shows “Files of the type {extension} cannot be uploaded yet. Save the message as PDF.” The admin API's own text is “Files of type {extension} cannot be uploaded yet. Save the file as PDF or a newer Office format.”
 
 ## upload_too_large
 

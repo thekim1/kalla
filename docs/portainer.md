@@ -1,4 +1,4 @@
-# Deploying and upgrading with Portainer (0.12.x)
+# Deploying and upgrading with Portainer (0.13.x)
 
 How to run Källa with Fors `v0.14.0` as one Portainer stack: a first deploy on a new VM, and the upgrade
 of a `0.5.x` or later stack in one update (an older one: *Upgrade from before 0.5.0*). The stack is configured only
@@ -13,9 +13,9 @@ the header of [`deploy/portainer/compose.portainer.yaml`](../deploy/portainer/co
 
 ## Which file
 
-Use the **`compose.portainer.yaml` asset of the `v0.12.0` release** (or later), or the same file in the repository at
+Use the **`compose.portainer.yaml` asset of the `v0.13.0` release** (or later), or the same file in the repository at
 `deploy/portainer/compose.portainer.yaml` once the release's pin PR has merged. It pins the gateway's images
-(`v0.14.0` in the `v0.12.0` asset; `v0.13.0` in the `v0.11.0` and `v0.10.0` assets; `v0.12.2` in the `v0.9.2` and `v0.9.1` assets; `v0.12.1` in the `v0.9.0` asset; `v0.11.0` in the `v0.8.0` and `v0.7.0` assets; `v0.10.3` in the `v0.6.0` asset; `v0.10.1` in the `v0.5.1` asset)
+(`v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and `v0.10.0` assets; `v0.12.2` in the `v0.9.2` and `v0.9.1` assets; `v0.12.1` in the `v0.9.0` asset; `v0.11.0` in the `v0.8.0` and `v0.7.0` assets; `v0.10.3` in the `v0.6.0` asset; `v0.10.1` in the `v0.5.1` asset)
 and Källa's by digest, so no image variable is needed, and has Open WebUI as the profile `openwebui`. The `v0.5.0`
 asset predates both: it has no Open WebUI and leaves `GATEWAY_IMAGE`, `ADMINAPI_IMAGE` and `MIGRATIONS_IMAGE` to be
 set by hand. The one typed
@@ -304,6 +304,28 @@ step in its setup wizard. The steps are the same at a first deploy and on a runn
 `kalla-openwebui` container. Its store (the volume `kalla-openwebui-data`) and its keys stay for the next time; the
 managed client stays in *Apps and keys* with its key, unused: `kalla-migrate` touches it only while the profile is on,
 and kalla-api accepts no Open WebUI user without the profile.
+
+## Tools
+
+The hosted MCP server `kalla-mcp-kommun` (the mock fee calculator) is optional, like Open WebUI: it runs with the
+profile `mcp`, on the internal network `mcp` with kalla-api and kalla-admin only
+([production-setup.md](production-setup.md#tools-hosted-mcp-servers-optional) explains the parts).
+
+1. **The sign-in provider declared:** `KALLA_OIDC_AUTHORITY` (or the gateway's `FORS_OIDC_AUTHORITY`); a realm saved
+   only in the setup wizard is not enough, since `kalla-mcp-kommun` checks the tool hub's tokens against it.
+2. **The tool identity:** on the gateway's Keycloak, add `rag-additions.tools.json` with a secret
+   ([keycloak.md](keycloak.md#tools)) and set the same value as `KALLA_TOOLS_CLIENT_SECRET` in the stack. On Entra,
+   see the production setup (the certificate goes into the `kalla-certs` volume's `api/` and `admin/` as
+   `kalla-tools-entra.pfx`, and `KALLA_TOOLS_CLIENT_ID`, `KALLA_MCP_KOMMUN_AUDIENCE` name the registrations).
+3. **Add the profile:** `COMPOSE_PROFILES=clamav,mcp` (keep the profiles you have) and update the stack. Before
+   Källa 0.13.0 the stack names no released image for it: set `KALLA_MCP_KOMMUN_IMAGE`. `kalla-bootstrap`'s log
+   names what is still missing.
+4. **Register it** as a platform admin ([runbook](runbook.md#tools-hosted-mcp-servers)): URL
+   `https://kalla-mcp-kommun:8443/mcp`, scope `kalla-mcp-kommun` (Keycloak).
+
+If the update stops with "Pool overlaps with other one on this address space", another network on the host has the
+`mcp` network's range: set `KALLA_MCP_SUBNET` to a free /24 and update again. **Taking it out again:** disable the
+server in the admin, remove `mcp` from `COMPOSE_PROFILES`, update the stack and remove the stopped container.
 
 ## Upgrade
 

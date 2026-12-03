@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { api } from '@/api'
 import { ApiError } from '@/api/client'
-import type { Skill, SkillDraft, SkillVersion } from '@/api/types'
+import type { Skill, SkillDraft, SkillGateReport, SkillVersion } from '@/api/types'
 import { signedInAs } from '@/test/helpers'
 import { SKILL, UNSAVED } from '@/utils/labels'
 import { ERROR_MESSAGES } from '@/utils/messages'
+import { formatRatio, formatUsdCost } from '@/utils/format'
 import SkillView from './SkillView.vue'
 
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
@@ -19,7 +20,7 @@ const skill: Skill = {
   id: 's1', slug: 'bygglov', name: 'Bygglov', departmentId: 'd1', ownerTeamId: null, classification: 'internal', servedVersion: '1.1.0',
   draft: { updatedAt: '2026-11-30T10:00:00Z', updatedBy: 'anna', version: 'v7' },
   versions: [
-    { label: '1.2.0', state: 'published', served: false, classification: 'internal', publishedAt: '2026-11-29T10:00:00Z', publishedBy: 'anna', gateRunId: null },
+    { label: '1.2.0', state: 'published', served: false, classification: 'internal', publishedAt: '2026-11-29T10:00:00Z', publishedBy: 'anna', publishedByName: 'Anna Andersson', gateRunId: null },
     { label: '1.1.0', state: 'published', served: true, classification: 'internal', publishedAt: '2026-11-20T10:00:00Z', publishedBy: 'anna', gateRunId: null },
     { label: '1.0.0', state: 'published', served: false, classification: 'internal', publishedAt: '2026-11-10T10:00:00Z', publishedBy: 'anna', gateRunId: null },
     { label: '0.9.0', state: 'retired', served: false, classification: 'internal', publishedAt: '2026-11-01T10:00:00Z', publishedBy: 'anna', gateRunId: null },
@@ -53,6 +54,9 @@ function mocks(overrides: Partial<Skill> = {}, draftOverrides: Partial<SkillDraf
   vi.spyOn(api.organisation, 'departmentNames').mockResolvedValue([
     { id: 'd1', name: 'Bygg' }, { id: 'd2', name: 'Kultur' }, { id: 'd3', name: 'Skola' },
   ])
+  // B-96: no gate run unless a test gives one; the estimate of a draft with five questions on one model.
+  vi.spyOn(api.skills, 'gate').mockRejectedValue(new ApiError(404, 'GET', { status: 404, code: 'not_found' }))
+  vi.spyOn(api.skills, 'gateEstimate').mockResolvedValue({ questions: 5, models: ['fors/chat-eu'], stepsPerQuestion: 2, estimatedUsd: 0.0123 })
 }
 
 async function open(): Promise<VueWrapper> {
@@ -163,6 +167,14 @@ describe('Skill: the editor (tools design §3.6)', () => {
     expect(save.mock.calls[0]![1].testQuestions.evals[0]).toEqual({
       id: 1, prompt: 'Behöver jag bygglov för en altan?', expected_output: 'Nej, oftast inte.', assertions: ['Nämner höjdgränsen'], kalla: { expect_skill: false },
     })
+  })
+
+  it('keeps advice apart from what must be fixed before a publish (#1317)', async () => {
+    signedInAs('rag-skill-editor')
+    mocks({}, { warnings: [], advice: [{ code: 'skill_tests_too_few', params: null, affected: [] }] })
+    const wrapper = await open()
+    expect(wrapper.find('[data-test=warnings]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=advice]').text()).toContain(SKILL.advice)
   })
 
   it('without a draft shows the latest version the next edit starts from, and no Publish', async () => {
@@ -288,7 +300,9 @@ describe('Skill: the editor (tools design §3.6)', () => {
     // The served and the retired version have no action.
     expect(wrapper.find('[data-test="version-menu-1.1.0"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="version-menu-0.9.0"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test=report]').text()).toContain(SKILL.reportLater)
+    expect(wrapper.get('[data-test=report-none]').text()).toBe(SKILL.reportNone)
+    // #1317: the publisher by name when the audit has one, else the id.
+    expect(wrapper.get('[data-test=versions]').text()).toContain('Anna Andersson')
 
     await wrapper.get('[data-test="serve-1.2.0"]').trigger('click')
     await flushPromises()
@@ -402,6 +416,75 @@ describe('Skill: each refusal in plain words (admin design §4.2)', () => {
     await wrapper.findAll('[data-test=shares] input')[0]!.setValue(false)
     await wrapper.get('[data-test=save-bar-save]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-test=refusal]').text()).toContain(`${ERROR_MESSAGES.skill_shared_in_use} (Kulturassistenten (Kultur))`)
+    // #1317: beside the departments, the assistants as a list.
+    const box = wrapper.get('[data-test=shares-refusal]')
+    expect(box.text()).toContain(ERROR_MESSAGES.skill_shared_in_use)
+    expect(box.findAll('li').map((li) => li.text())).toEqual(['Kulturassistenten (Kultur)'])
+    expect(wrapper.find('[data-test=refusal]').exists()).toBe(false)
   })
 })
+
+describe('Skill: the gate report (B-96; tools design §3.7, admin design §7.2)', () => {
+  const report: SkillGateReport = {
+    runId: 'r2', state: 'finished', questions: 5, startedAt: '2026-12-03T10:00:00Z', finishedAt: '2026-12-03T10:05:00Z', comparedVersion: '1.1.0',
+    models: [{
+      model: 'fors/chat-eu',
+      retrieval: { questions: 1, tooFew: true, recallAt10: 0, mrr: 0, comparedRecallAt10: null, comparedMrr: null },
+      toolUse: { questions: 1, value: 1, compared: 1 },
+      restraint: { questions: 2, value: 0.5, compared: 1 },
+    }],
+    worse: [{ question: 'Hur långt är det till månen?', model: 'fors/chat-eu', measure: 'restraint' }],
+  }
+
+  it('shows each model\'s measures against the served version, what got worse, and Serve once the run has finished', async () => {
+    signedInAs('rag-skill-editor')
+    route.query = { tab: 'versions' }
+    mocks()
+    const gate = vi.spyOn(api.skills, 'gate').mockResolvedValue(report)
+    const wrapper = await open()
+    expect(gate).toHaveBeenCalledWith('s1', '1.2.0') // the newest version that is not retired
+    const card = wrapper.get('[data-test="report-model-fors/chat-eu"]')
+    expect(card.get('[data-test=retrieval-too-few]').text()).toBe(SKILL.tooFew)
+    expect(card.get('[data-test=restraint]').text()).toContain(SKILL.measureValue(formatRatio(0.5), '2'))
+    expect(card.get('[data-test=restraint]').text()).toContain(SKILL.compared(formatRatio(1)))
+    expect(wrapper.get('[data-test=report-finished]').text()).toContain(SKILL.reportCompared('1.1.0'))
+    expect(wrapper.get('[data-test=report-worse]').text()).toContain(SKILL.worseLine('Hur långt är det till månen?', 'fors/chat-eu', 'restraint'))
+    await wrapper.get('[data-test=report-serve]').trigger('click')
+    await flushPromises()
+    expect(dialog()).not.toBeNull()
+  })
+
+  it('says the run is going, and Run again starts a new one', async () => {
+    signedInAs('rag-skill-editor')
+    route.query = { tab: 'versions' }
+    mocks()
+    vi.spyOn(api.skills, 'gate').mockResolvedValue({ ...report, state: 'running', finishedAt: null, models: [], worse: [] })
+    const run = vi.spyOn(api.skills, 'runGate').mockResolvedValue({ ...report, runId: 'r3' })
+    const wrapper = await open()
+    expect(wrapper.get('[data-test=report-running]').text()).toBe(SKILL.reportRunning('5'))
+    expect(wrapper.find('[data-test=report-serve]').exists()).toBe(false)
+    await wrapper.get('[data-test=run-again]').trigger('click')
+    await flushPromises()
+    expect(run).toHaveBeenCalledWith('s1', '1.2.0')
+    expect(wrapper.find('[data-test="report-model-fors/chat-eu"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows no Run again to a reader, and the publish dialog says what the gate run costs', async () => {
+    signedInAs('rag-viewer')
+    route.query = { tab: 'versions' }
+    mocks()
+    const wrapper = await open()
+    expect(wrapper.find('[data-test=run-again]').exists()).toBe(false)
+    wrapper.unmount()
+
+    signedInAs('rag-skill-editor')
+    route.query = {}
+    mocks()
+    const editor = await open()
+    await editor.get('[data-test=publish]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=gate-estimate]')!.textContent).toBe(SKILL.estimate('5', SKILL.modelCount(1), formatUsdCost(0.0123)))
+  })
+})
+

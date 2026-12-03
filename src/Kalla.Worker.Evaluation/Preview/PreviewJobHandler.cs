@@ -11,11 +11,12 @@ namespace Kalla.Worker.Preview;
 
 /// <summary>
 /// <c>preview</c> jobs (engine design §9.1, §11; data-model §4.2: dispatched first, concurrency 2, lease 2 minutes, one
-/// attempt): <c>stage-preview</c>, <c>preflight</c> and <c>publish-plan</c>; an unknown kind or a malformed payload fails at
+/// attempt): <c>stage-preview</c>, <c>preflight</c>, <c>publish-plan</c> and <c>site-profile</c>; an unknown kind or a malformed payload fails at
 /// once. A stage's refusal without an attempt (parser or NER busy) requeues the preview, which then reuses the outputs it
 /// already wrote.
 /// </summary>
-internal sealed class PreviewJobHandler(StagePreview stagePreview, Preflight preflight, PublishPlan publishPlan, ConfigVersionState config) : IJobHandler
+internal sealed class PreviewJobHandler(StagePreview stagePreview, Preflight preflight, PublishPlan publishPlan, SiteProfileLearning siteProfile,
+    ConfigVersionState config) : IJobHandler
 {
     public const string InvalidPayload = "preview.invalid_payload";
     public const string UnknownKind = "preview.unknown_kind";
@@ -63,6 +64,10 @@ internal sealed class PreviewJobHandler(StagePreview stagePreview, Preflight pre
             case PreviewKinds.PublishPlan:
                 return SyncJobs.Read<PublishPlanPayload>(job) is { } plan
                     ? await publishPlan.RunAsync(job, plan, cancellationToken)
+                    : new JobResult.FatalError(InvalidPayload);
+            case PreviewKinds.SiteProfile:
+                return SyncJobs.Read<SiteProfileLearnPayload>(job) is { } learn
+                    ? await siteProfile.RunAsync(job, learn, cancellationToken)
                     : new JobResult.FatalError(InvalidPayload);
             case null:
                 return new JobResult.FatalError(InvalidPayload);

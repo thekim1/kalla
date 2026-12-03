@@ -164,7 +164,7 @@ jobs:
         run: bash scripts/ci/runner-docker-cleanup.sh --networks
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 10.0.403
       - name: Build the Postgres image
         # The integration tests run against kalla/postgres as built from this commit, not only the stock base (hand-off
         # H3). The name has a registry part with a dot, so Testcontainers does not prefix it with the Docker Hub mirror
@@ -246,7 +246,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 10.0.403
       - name: Build kalla/renderer
         # The dotted registry part keeps Testcontainers on the local image (as the backend job's images).
         run: |
@@ -297,7 +297,7 @@ jobs:
           KALLA_BACKUP_TARGET: local
           KALLA_DATA_ROOT: /srv/kalla
         run: |
-          profiles=(--profile clamav --profile render --profile openwebui --profile proxy --profile backup)
+          profiles=(--profile clamav --profile render --profile openwebui --profile proxy --profile mcp --profile backup)
           for files in "rag" "rag backup" "rag hardened" "rag backup hardened" "rag host-24g clamav-conf" \
                        "rag clamav-conf" "rag rolling" "rag host-paths" "rag backup host-paths" \
                        "rag backup hardened host-24g clamav-conf rolling host-paths"; do
@@ -313,7 +313,7 @@ jobs:
           if echo "$images" | grep -vE '@sha256:[0-9a-f]{64}$'; then echo "images not pinned by digest"; exit 1; fi
           # Each optional service only with its profile (#505, #535, S3); the worker's dependency on ClamAV is optional.
           base=(-f deploy/compose.rag.yaml)
-          for svc in kalla-clamav kalla-renderer kalla-openwebui kalla-openwebui-setup kalla-proxy; do
+          for svc in kalla-clamav kalla-renderer kalla-openwebui kalla-openwebui-setup kalla-proxy kalla-mcp-kommun; do
             if docker compose "${base[@]}" --profile backup config --services | grep -qx "$svc"; then
               echo "$svc runs without its profile"; exit 1
             fi
@@ -323,6 +323,20 @@ jobs:
           docker compose "${base[@]}" --profile render config --format json | jq -e '
             (.services["kalla-renderer"].networks | keys) == ["kalla-render"] and .networks["kalla-render"].internal == true
             and ([.services | to_entries[] | select(.value.networks | has("kalla-render")) | .key] | sort) == ["kalla-renderer", "kalla-worker"]' >/dev/null
+          # The hosted MCP servers (tools design §2.2, §8.3): the internal mcp network holds the tool hub of kalla-api and
+          # kalla-admin (their second slots too) and the servers, never the worker; the hub's Tools:HostedNetworks is its
+          # subnet; kalla-mcp-kommun is on mcp and its own egress network only, never data, llm or crawl.
+          for files in "rag" "rag rolling"; do
+            args=(); for f in $files; do args+=(-f "deploy/compose.$f.yaml"); done
+            docker compose "${args[@]}" --profile mcp config --format json | jq -e '
+              .networks.mcp.internal == true and .networks.mcp.ipam.config[0].subnet == "172.30.17.0/24"
+              and ([.services | to_entries[] | select(.value.networks | has("mcp")) | .key | sub("-b$"; "")] | unique)
+                == ["kalla-admin", "kalla-api", "kalla-mcp-kommun"]
+              and (.services["kalla-worker"].networks | has("mcp") | not)
+              and (.services["kalla-mcp-kommun"].networks | keys) == ["mcp", "mcp-kommun-egress"]
+              and ([.services | to_entries[] | select(.key | test("^kalla-(api|admin)(-b)?$"))
+                | .value.environment.Tools__HostedNetworks__0] | unique) == ["172.30.17.0/24"]' >/dev/null
+          done
       - name: Kubernetes manifests are up to date and render
         # docs/kubernetes.md: the config copies match deploy/postgres, and the base, the example overlay and the overlay
         # with every optional component render. The bundle step below checks they get pinned images.
@@ -368,10 +382,15 @@ jobs:
             echo "kalla-clamav is rendered without components/clamav"; exit 1
           fi
           cp -R deploy/kubernetes "$RUNNER_TEMP/k8s"
-          sed -i -e 's|# - \.\./components/renderer|- ../components/renderer|' "$RUNNER_TEMP/k8s/example/kustomization.yaml"
+          sed -i -e 's|# - \.\./components/renderer|- ../components/renderer|' -e 's|# - \.\./components/mcp-kommun|- ../components/mcp-kommun|' \
+            "$RUNNER_TEMP/k8s/example/kustomization.yaml"
           kustomize "$RUNNER_TEMP/k8s/example" > "$RUNNER_TEMP/k8s.yaml"
           for kind in NetworkPolicy Deployment StatefulSet Job; do printf '%s ' "$kind"; grep -c "^kind: $kind$" "$RUNNER_TEMP/k8s.yaml"; done
           grep -q 'name: kalla-renderer' "$RUNNER_TEMP/k8s.yaml"
+          # kalla-mcp-kommun only from kalla-api and kalla-admin (Compose: the internal network mcp), never the worker.
+          from="$(np "$RUNNER_TEMP/k8s.yaml" kalla-mcp-kommun | awk '/^  ingress:/ { i = 1; next } /^  [a-z]/ { i = 0 }
+            i && /^          - / { print $2 }' | sort | tr '\n' ' ')"
+          [ "$from" = "kalla-admin kalla-api " ] || { echo "kalla-mcp-kommun is reachable from: $from"; exit 1; }
           # Each NetworkPolicy once, the Ingress controller's among them.
           awk '/^---$/ { k = "" } /^kind: / { k = $2 } k == "NetworkPolicy" && /^  name: / { print $2 }' "$RUNNER_TEMP/k8s.yaml" \
             | sort | uniq -d | grep . && { echo "a NetworkPolicy is rendered twice"; exit 1; }
@@ -401,7 +420,7 @@ jobs:
           KALLA_BACKUP_TARGET: local
         run: |
           digest="sha256:$(printf '0%.0s' $(seq 64))"
-          for v in API ADMIN WORKER MIGRATIONS PARSER CLAMAV RENDERER POSTGRES; do
+          for v in API ADMIN WORKER MIGRATIONS PARSER CLAMAV RENDERER POSTGRES MCP_KOMMUN; do
             export "KALLA_${v}_IMAGE=ghcr.io/example/kalla/${v,,}:0.0.0@$digest"
           done
           if out="$(KALLA_PARSER_IMAGE=kalla/parser:latest bash deploy/build-release-bundle.sh 0.0.0 "$RUNNER_TEMP/unpinned" 2>&1)"; then
@@ -413,14 +432,15 @@ jobs:
           tar -xzf "$RUNNER_TEMP/bundle/kalla-0.0.0.tar.gz" -C "$RUNNER_TEMP/bundle"
           b="$RUNNER_TEMP/bundle/kalla-0.0.0/deploy"
           # The bundle's defaults, not these variables, must carry the pins.
-          for v in API ADMIN WORKER MIGRATIONS PARSER CLAMAV RENDERER POSTGRES; do unset "KALLA_${v}_IMAGE"; done
+          for v in API ADMIN WORKER MIGRATIONS PARSER CLAMAV RENDERER POSTGRES MCP_KOMMUN; do unset "KALLA_${v}_IMAGE"; done
           images="$(docker compose -f "$b/compose.rag.yaml" -f "$b/compose.backup.yaml" -f "$b/compose.hardened.yaml" \
             -f "$b/compose.host-24g.yaml" -f "$b/compose.clamav-conf.yaml" -f "$b/compose.rolling.yaml" \
-            --profile backup --profile clamav --profile render --profile openwebui --profile proxy config --images)"
+            --profile backup --profile clamav --profile render --profile openwebui --profile proxy --profile mcp config --images)"
           echo "$images"
           if echo "$images" | grep -vE '@sha256:[0-9a-f]{64}$'; then echo "unpinned images in the bundle"; exit 1; fi
           # Kubernetes: every image of the example overlay with every component is pinned by digest.
-          sed -i -e 's|# - \.\./components/renderer|- ../components/renderer|' "$b/kubernetes/example/kustomization.yaml"
+          sed -i -e 's|# - \.\./components/renderer|- ../components/renderer|' -e 's|# - \.\./components/mcp-kommun|- ../components/mcp-kommun|' \
+            "$b/kubernetes/example/kustomization.yaml"
           k8s_images="$(docker run --rm -u "$(id -u):$(id -g)" -v "$b/kubernetes:/k:ro" \
             registry.k8s.io/kustomize/kustomize:v5.7.1@sha256:937e7832dc0b09288b1398399dadb97382a27bbc35bee8fdcac47c7de4fff14d \
             build /k/example | sed -n 's/^ *-\{0,1\} *image: //p' | sort -u)"

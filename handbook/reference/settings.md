@@ -3,7 +3,7 @@ title: Platform settings
 kind: reference
 policy: admin
 topics: [settings, platform]
-also: [configuration, inställningar, konfiguration]
+also: [configuration, inställningar, konfiguration, plattformsinställningar, standardvärde, gräns]
 since: 0.13.0
 generated: true
 sources: [src/admin-ui/src/platform/settingsPage.ts, src/admin-ui/src/platform/SettingsSectionForm.vue, src/admin-ui/src/utils/labels.ts, src/Kalla.AdminApi/SettingsEndpoints.cs, src/Kalla.AdminApi/AdminAssistantSettings.cs, src/Kalla.Domain/Entities/CollectionEntities.cs]

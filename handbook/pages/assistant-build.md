@@ -4,7 +4,7 @@ kind: page
 route: assistant?tab=build
 policy: read
 topics: [assistants, publishing]
-also: [assistant draft, instructions, system prompt, prompt, publish, general knowledge, assistent, utkast, instruktioner, systemprompt, kunskapsbas, kunskapsbaser, publicera, allmän kunskap, språkmodell, arkivera, ta bort assistent]
+also: [assistant draft, instructions, system prompt, prompt, publish, general knowledge, tools, add tool, agent loop, tool call limits, assistent, utkast, instruktioner, systemprompt, kunskapsbas, kunskapsbaser, publicera, allmän kunskap, språkmodell, arkivera, ta bort assistent, verktyg, lägg till verktyg, agentloop, gränser för verktygsanrop, publicera är gråmarkerad, går inte att publicera, ingen publiceringsknapp, åtgärda innan publicering, äldre version, någon annan har ändrat]
 since: 0.13.0
 generated: false
 ---
@@ -139,6 +139,43 @@ is not gives the warning of [collection_not_shared](../reference/error-codes.md#
 Each knowledge base shows its owning department, information class, number of documents and topics, and *not published*
 when it is not published yet. *Add knowledge base* on a row adds it to the draft with all its topics. A knowledge base
 already in the draft is not offered.
+
+### Tools
+
+*Tools*, on the *Build* tab, lists the tools the assistant may call directly, without a skill, with the line "Tools the
+assistant may call directly, without a skill. Any tool switches the assistant to answering with tools (the agent loop)."
+With none it says "No tool is linked directly." Each row shows the tool as the server's prefix and the tool's name, such
+as `kommun/calculate_fee`, its title, the badge *Uses tools* and *Remove*; a count such as "1 of 20" is under the list.
+
+*Add tool* opens the panel *Add a tool*: "Active, allowed tools granted to the assistant’s department.", each with its
+title and kind, and *Add tool* to link it. With none to offer it says "No tool to add. Ask the platform team for a
+grant." An assistant links at most 20 tools ([too_many_tools](../reference/error-codes.md#too_many_tools)). A linked tool
+that is not active, not allowed or not granted shows "not usable: not active, not allowed or not granted", and publishing
+is refused ([tool_not_granted](../reference/error-codes.md#tool_not_granted)). An assistant that uses tools needs a model
+that can call tools and has a known price ([model_no_tools](../reference/error-codes.md#model_no_tools),
+[price_unknown](../reference/error-codes.md#price_unknown)), a class the tool server accepts
+([tool_clearance](../reference/error-codes.md#tool_clearance),
+[tool_result_level](../reference/error-codes.md#tool_result_level)), and passes the
+[lethal_trifecta](../reference/error-codes.md#lethal_trifecta) rule. The tools are saved with the draft and reach the
+apps on the next publish. Only the roles that save the draft see *Add tool* and *Remove*.
+
+### Limits of the agent loop
+
+*Limits of the agent loop*, on the *Build* tab, bounds what one question may spend on tools. It shows once the assistant
+links a tool or a skill, or its draft has limits saved. Its line says: "Each question stops calling tools at the first limit reached, then answers."
+The four fields, each with its default and highest value in the hint, such as "Default 8, at most 8":
+
+- *Tool calls per question*: every tool call, the built-in search included; default 8.
+- *Seconds per question*: from the question until the answer starts; default 60.
+- *Cost per question (USD)*: the estimated model cost of every step, the answer included; default 0.05.
+- *Calls at the same time*: default 4.
+
+Anyone who saves the draft may lower them. Only a *Platform administrator* raises them, up to the platform's caps of 20
+calls, 120 seconds and 0.25 USD; for them the line ends "Above the defaults is allowed up to the platform’s caps." A
+value outside the range gives "Enter a number from 1 to 8." or similar under the field, and the admin API refuses one
+above the default ([limit_above_default](../reference/error-codes.md#limit_above_default)) or the cap
+([limit_above_cap](../reference/error-codes.md#limit_above_cap)). The limits are saved with the draft and reach the apps
+on the next publish.
 
 ### General knowledge
 
@@ -393,6 +430,7 @@ reload the page to see the other person's changes, and make yours again.
 - [Assistant, Access tab](assistant-access.md): the apps that offer the published assistant.
 - [Assistant, Quality tab](assistant-quality.md): the test questions that run after each publish.
 - [Assistants](assistants.md): the list and creating an assistant.
+- [Tool server](tool-server.md): the tools an assistant can link, their approvals and grants.
 - [Cross-rules](../reference/v-rules.md), in particular [V34](../reference/v-rules.md#v34-publish-and-restore-resolve)
   and [V36](../reference/v-rules.md#v36-general-knowledge-on-a-public-assistant).
 - [Error codes and messages](../reference/error-codes.md).

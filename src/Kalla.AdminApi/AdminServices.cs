@@ -41,6 +41,8 @@ public static class AdminServices
         builder.Services.AddHostedService(sp => sp.GetRequiredService<GatewayModelSync>());
         builder.Services.AddSingleton<AssistantTestRunner>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<AssistantTestRunner>());
+        builder.Services.AddSingleton<SkillGateRunner>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<SkillGateRunner>());
         // B-58 (processing §14.8): the nightly answer run, while Settings.EvaluationAnswerQuestions is above 0.
         builder.Services.AddSingleton<AnswerEvaluationService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<AnswerEvaluationService>());

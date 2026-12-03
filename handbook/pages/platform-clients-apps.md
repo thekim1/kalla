@@ -4,7 +4,7 @@ kind: page
 route: platform-clients?tab=apps
 policy: admin
 topics: [platform-clients, apps, keys]
-also: [apps, clients, integration, API key, secret, connect an app, how to connect, rotate a key, revoke a key, Open WebUI, app, appar, klient, klienter, integration, nyckel, nycklar, API-nyckel, hemlighet, ansluta en app, koppla in, rotera nyckel, spärra nyckel, återkalla nyckel]
+also: [apps, clients, integration, API key, secret, connect an app, how to connect, rotate a key, revoke a key, Open WebUI, app, appar, klient, klienter, integration, nyckel, nycklar, API-nyckel, hemlighet, ansluta en app, koppla in, rotera nyckel, spärra nyckel, återkalla nyckel, appen ser inte assistenten, ny nyckel saknas, rotera saknas, koppla in ett system]
 since: 0.13.0
 generated: false
 ---

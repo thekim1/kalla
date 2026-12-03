@@ -179,7 +179,7 @@ public sealed class DocumentStore(JobDatabase database)
                d."Url", f."FetchUrl"
         FROM content."Documents" d
         LEFT JOIN content."CrawlFrontier" f ON f."Classification" = d."Classification" AND f."SourceId" = d."SourceId" AND f."UrlHash" = d."IdentityHash"
-        WHERE d."SourceId" = $1
+        WHERE d."SourceId" = $1 AND d."ParentDocumentId" IS NULL
         """;
 
     private const string LiveDocumentsSql = $"""

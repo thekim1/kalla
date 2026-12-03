@@ -4,15 +4,15 @@ kind: page
 route: collection?tab=sharing
 policy: read
 topics: [knowledge-bases, sharing]
-also: [share a knowledge base, shared use, other departments, whole organisation, dela kunskapsbas, delning, andra förvaltningar, hela kommunen, hela organisationen, utvalda förvaltningar]
+also: [share a knowledge base, shared use, access over MCP, MCP client, group claim, åtkomst via MCP, MCP-klient, grupp, MCP-klient hittar inte kunskapsbasen, other departments, whole organisation, dela kunskapsbas, delning, andra förvaltningar, hela kommunen, hela organisationen, utvalda förvaltningar, kan inte ändra delningen, delningen går inte att begränsa, annan förvaltning hittar inte kunskapsbasen]
 since: 0.13.0
 generated: false
 ---
 
 # Knowledge base, Sharing tab
 
-The *Sharing* tab of a knowledge base's page says which departments may use the knowledge base in their assistants, and
-lists the assistants that use it.
+The *Sharing* tab of a knowledge base's page says which departments may use the knowledge base in their assistants,
+lists the assistants that use it, and says which MCP clients may search it.
 
 ## What it is for
 
@@ -25,7 +25,9 @@ Under the choice, the tab lists every assistant that uses the knowledge base, of
 limited to and whether it is published. That list shows who would be affected by narrowing the sharing: the sharing
 cannot be narrowed while another department's published assistant uses the knowledge base.
 
-A change is made in the form and saved with the save bar at the bottom of the page. Leaving the tab or the page with
+Below that, *Access over MCP* says which MCP clients, such as an AI assistant on a computer, may search the knowledge
+base directly, without an assistant of Källa in between. A change is made in the form and saved with the save bar at the
+bottom of the page. Leaving the tab or the page with
 unsaved changes asks first.
 
 ## Who sees it
@@ -44,13 +46,14 @@ another department has no *Sharing* tab. Each row of the table is one role and w
 | *Read access* | Reads the sharing and the assistants; the choices are greyed out. |
 
 For a role that cannot change it, the tab says "Only a department administrator can change the sharing." and shows no
-save bar. [Roles and policies](../reference/roles-and-policies.md) lists the policies behind each role.
+save bar. *Access over MCP* is shown only to the roles that can change the sharing. [Roles and policies](../reference/roles-and-policies.md) lists the policies behind each role.
 
 ## What is on it
 
 The *Sharing* tab shows the question *Who may use this knowledge base in their assistants?* with its three choices, the
 *Departments* list when *Selected departments* is chosen, the line on read-only use, the assistants that use the
-knowledge base, and the save bar while there are unsaved changes. Each part has a section below.
+knowledge base, *Access over MCP* for the roles that can change it, and the save bar while there are unsaved changes.
+Each part has a section below.
 
 ### Who may use this knowledge base in their assistants?
 
@@ -105,11 +108,39 @@ department stops the sharing from being narrowed.
 because it can be brought back, and it also keeps the knowledge base from being deleted until it is deleted itself or the
 knowledge base is removed from it.
 
+### Access over MCP
+
+*Access over MCP*, on the *Sharing* tab, asks "Which MCP clients may search this knowledge base?" An MCP client is an app
+registered under *Apps and keys* with the kind *MCP client*; it searches knowledge bases over Källa's MCP address. It finds
+only the knowledge bases listed for it here, and none by default: the empty list says "No MCP client can search this
+knowledge base." Each row is one entry with its kind, *Client* or *Group*, and a *Remove* button.
+
+- A *Client* row lets every user of that MCP client search the knowledge base.
+- A *Group* row lets a user search it through any MCP client when the user's token carries the group in its groups claim.
+
+Either way, a signed-in user still needs the knowledge base's information class to be within the client's highest
+information class, as the line under the question says. Sharing with other departments does not give access over MCP,
+and access over MCP does not share the knowledge base with other departments' assistants.
+
+### Add client
+
+*Add client*, under *Access over MCP* on the *Sharing* tab, lists the MCP clients that are not in the list yet, each with
+its highest information class. A client whose class is below the knowledge base's is greyed out, since it could not show
+anything from it. Choose a client and select *Add*: a *Client* row appears. When no MCP client is registered, the field is
+greyed out and says "No MCP client is registered." A platform administrator registers one under *Apps and keys*.
+
+### Add group
+
+*Add group*, under *Access over MCP* on the *Sharing* tab, takes the value of the groups claim in the user's token, as the
+identity provider sends it, at most 256 characters. Type it and select *Add*, or press Enter: a *Group* row appears.
+The list holds at most 50 clients and groups together; saving more says "At most 50 clients and groups."
+
 ### Save changes
 
-The save bar at the bottom of the *Sharing* tab appears as soon as the sharing has an unsaved change, for the roles that
-may change it. It counts the changes and has *Discard*, which puts the form back to what is saved, and *Save changes*,
-which saves the sharing and shows "The sharing has been saved." A refusal shows under the table. "Someone else changed
+The save bar at the bottom of the *Sharing* tab appears as soon as the sharing or *Access over MCP* has an unsaved change,
+for the roles that may change them. It counts the changes and has *Discard*, which puts the form back to what is saved,
+and *Save changes*, which saves the sharing first and then the access over MCP, showing "The sharing has been saved." and
+"The access over MCP has been saved." for the parts that changed. A refusal shows under the table. "Someone else changed
 this while you were working." means another person saved the knowledge base after you opened it
 ([concurrent_change](../reference/error-codes.md#concurrent_change)): reload the page and make the change again.
 
@@ -133,6 +164,14 @@ their assistants with *Add knowledge base* on an assistant's *Build* tab.
    base first: ask their department to remove it from the assistant and publish it.
 2. Choose the narrower sharing, or untick the department under *Departments*.
 3. Select *Save changes*. The notice "The sharing has been saved." shows.
+
+### Let an MCP client search the knowledge base
+
+1. Under *Access over MCP*, choose the client in *Add client* and select *Add*. A *Client* row appears.
+2. Or, to let a group of users search it, type the group under *Add group* and select *Add*. A *Group* row appears.
+3. Select *Save changes* in the save bar. The notice "The access over MCP has been saved." shows.
+
+To take the access away, select *Remove* on the row and save. The change reaches searches within seconds.
 
 ## When something looks wrong
 
@@ -158,6 +197,13 @@ A knowledge base is offered to another department's assistants only when its sha
 *Whole organisation*, or *Selected departments* with that department ticked, and saved. The other department then finds it
 under *Shared with us*. An assistant there also needs an information class at least as high as the knowledge base's.
 
+### Why can an MCP client not find our knowledge base?
+
+An MCP client finds a knowledge base only when *Access over MCP* on its *Sharing* tab lists the client, or a group in the
+signed-in user's token, and the list is saved. The knowledge base's information class must also be within the client's
+highest information class; a client below it is greyed out under *Add client*. Sharing with other departments has no
+effect on MCP clients. Check the client's highest information class under *Apps and keys*.
+
 ## Related
 
 - [Knowledge bases](collections.md): the list, with *Shared with us*.
@@ -165,4 +211,5 @@ under *Shared with us*. An assistant there also needs an information class at le
 - [Glossary: sharing levels](../reference/glossary.md#sharing-levels).
 - [Cross-rules: V35](../reference/v-rules.md#v35-narrowing-a-collections-sharing) and
   [V11](../reference/v-rules.md#v11-collection-links-and-topics-per-assistant).
+- [Clients, Apps tab](platform-clients-apps.md): registering an MCP client.
 - [Error codes and messages](../reference/error-codes.md).

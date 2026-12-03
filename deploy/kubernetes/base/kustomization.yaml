@@ -1,7 +1,7 @@
 # Källa on Kubernetes: kalla-api, kalla-admin, the kalla-migrate Job, the blob volume and the NetworkPolicies of every
 # service (default deny). Postgres comes from your platform or from components/datastores; the worker and parser from
-# components/ingestion; ClamAV from components/clamav; the renderer from components/renderer; the Ingress controller's
-# way in from components/ingress-controller. Do not edit this base: make an overlay (start from ../example) and see
+# components/ingestion; ClamAV from components/clamav; the renderer from components/renderer; the hosted MCP server
+# kalla-mcp-kommun from components/mcp-kommun; the Ingress controller's way in from components/ingress-controller. Do not edit this base: make an overlay (start from ../example) and see
 # docs/kubernetes.md.
 # Names match the Compose services (kalla-api, kalla-admin, postgres, ...), so the certificates and connection strings that
 # deploy/init-deployment.sh generates work unchanged.
@@ -43,3 +43,9 @@ configMapGenerator:
       - ClamAv__Mode=on
       - ClamAv__Host=kalla-clamav
       - ClamAv__Port=3310
+  # Used only with ../components/mcp-kommun, generated here for the same reason; the overlay sets Mcp__Authority (the
+  # sign-in provider whose keys it checks tokens with), and on Entra the audience (the registration's application id)
+  # and Mcp__TenantId.
+  - name: kalla-mcp-kommun-config
+    literals:
+      - Mcp__Audience=kalla-mcp-kommun

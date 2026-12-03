@@ -173,6 +173,12 @@ using System.Diagnostics.CodeAnalysis;
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Html.SitevisionPreset",
     Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Html.LearnedSiteProfile",
+    Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Html.SiteProfileLearner",
+    Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Html.SiteProfileSampleInput",
+    Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Parse.AdminParseRule",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Parse.AdminParseRuleReader",
@@ -202,6 +208,8 @@ using System.Diagnostics.CodeAnalysis;
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Parse.ParsePlanner",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Parse.ParseProgress",
+    Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Parse.IAttachmentBlobs",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Parse.ParseRange",
     Justification = "Public surface (#511).")]
@@ -238,6 +246,8 @@ using System.Diagnostics.CodeAnalysis;
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Parse.RangePlanner",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.ParsedDocument",
+    Justification = "Public surface (#511).")]
+[assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.DocAttachment",
     Justification = "Public surface (#511).")]
 [assembly: SuppressMessage("Maintainability", "CA1515", Scope = "type", Target = "~T:Kalla.Worker.Processing.Persistence.ChunkRecord",
     Justification = "Public surface (#511).")]

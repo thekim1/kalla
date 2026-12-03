@@ -45,8 +45,9 @@ public sealed class UploadTests : IDisposable
         { "arkiv.zip", "zip", "application/zip", false, UploadTypeCheck.Archive },
         { "gammal.doc", "doc", "application/msword", true, null },
         { "brev.rtf", "rtf", "application/rtf", true, null },
-        { "mejl.msg", "msg", "application/vnd.ms-outlook", false, UploadTypeCheck.FormatDeferred },
-        { "mejl.eml", "eml", "message/rfc822", false, UploadTypeCheck.FormatDeferred },
+        // E-mail is read since P2 wave 3, its attachments as child documents (connectors §10).
+        { "mejl.msg", "msg", "application/vnd.ms-outlook", true, null },
+        { "mejl.eml", "eml", "message/rfc822", true, null },
     };
 
     [Theory]

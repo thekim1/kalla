@@ -31,3 +31,27 @@ In every setup:
   *Two-factor sign-in*), or the brokered Entra ID's.
 
 Ports and flows between the admin, the browser and Keycloak: [network-and-ports.md](network-and-ports.md), *Sign-in*.
+
+## Tools
+
+A deployment that runs hosted MCP servers (the profile `mcp`, [production setup](production-setup.md#tools-hosted-mcp-servers-optional))
+needs a second realm file, `deploy/keycloak/rag-additions.tools.json` (README, its row): the tool hub's identity
+`kalla-tools` (service account only, client credentials), and for `kalla-mcp-kommun` its client (the audience), its
+client role `Tools.Invoke` given to `service-account-kalla-tools`, and the optional client scope `kalla-mcp-kommun`
+that puts the audience and the role into a token only when the hub asks for it. It is a file of its own because
+keycloak-config-cli stops on a placeholder without a value, and a deployment without tools has no such secret.
+
+1. Choose the secret: `openssl rand -hex 32 > kalla-tools.secret`.
+2. In the gateway operator's env file (beside `KALLA_OIDC_CLIENT_SECRET`): `KALLA_TOOLS_CLIENT_SECRET=<the secret>`.
+3. Copy `rag-additions.tools.json` from the same Källa release into the additions directory, next to
+   `rag-additions.json` (the files apply in name order, with `no-delete`), and run the gateway's Keycloak `up` again.
+   For a standalone Keycloak, the same next to `rag-additions.json`.
+4. In Källa, the **same value**: `init-deployment.sh --set-file KALLA_TOOLS_CLIENT_SECRET=kalla-tools.secret` on a
+   Compose host (then `up -d`), the variable `KALLA_TOOLS_CLIENT_SECRET` in the Portainer stack, or
+   `create-secrets.sh --tools-client-secret-file` on Kubernetes. kalla-api and kalla-admin get it, never the worker.
+
+The server is then registered with the scope `kalla-mcp-kommun` (the client scope's name). A token of `kalla-tools`
+asked for with that scope carries `kalla-mcp-kommun` as its only audience and `Tools.Invoke` in `roles`; without it,
+neither (to-verify #186). A new secret: change both values, re-run the gateway's Keycloak `up` and Källa's update; the
+hub fails its calls with event 5013 (`token_failed`) in between. On Entra the tool identity is a registration with a
+certificate instead ([`infra/entra/`](../infra/entra/README.md), package 2).

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { Level, Skill, SkillDraft, SkillEval, SkillEvals, SkillValidation, SkillVersionSummary } from '@/api/types'
+import type { Level, Skill, SkillDraft, SkillEval, SkillEvals, SkillGateEstimate, SkillGateReport, SkillValidation, SkillVersionSummary } from '@/api/types'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
 import SkillFiles, { type FileRow } from '@/components/skills/SkillFiles.vue'
 import SkillTestQuestions from '@/components/skills/SkillTestQuestions.vue'
@@ -26,15 +26,18 @@ import { isApiError } from '@/api/client'
 import { useLoadable } from '@/stores/loadable'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { actorText, formatDate, formatDateTime, formatNumber } from '@/utils/format'
+import { actorText, formatDate, formatDateTime, formatDecimal, formatNumber, formatRatio, formatUsdCost } from '@/utils/format'
 import { COMMON, LEVEL_LABEL, PAGE, SKILL, UNSAVED } from '@/utils/labels'
+import { ERROR_MESSAGES } from '@/utils/messages'
+import { problemMessage } from '@/utils/problem'
 import { compareLabels, estimateTokens, isVersionLabel, numbered, problemText, refusalLines, SKILL_LIMITS } from '@/utils/skills'
 
 // A skill (tools design §3.5–§3.7, §3.10; admin design §5.12): the draft editor of §3.6's workflow (description, the body
 // with a token estimate, files, tool links, level, test questions) with one save bar, Validate and Publish draft in the
 // header, Versions with Serve, Roll back and Retire, and the share list. Every refusal is shown in plain words with the
-// objects it names; serve's lists the assistants it would break. The gate report (B-96) is not built yet: the Versions tab
-// says so. Tool links are kept as loaded until the Tool servers page (B-98) lists tools to pick from.
+// objects it names; serve's lists the assistants it would break. The Versions tab shows a version's gate report (B-96, tools
+// §3.7): each model's retrieval, tool use and restraint against the served version, what got worse, Run again; the publish
+// dialog shows what the gate run will cost. Tool links are kept as loaded until the Tool servers page (B-98) lists tools to pick from.
 type Tab = 'draft' | 'versions' | 'sharing'
 const props = defineProps<{ id: string }>()
 const ui = useUiStore()
@@ -59,7 +62,7 @@ const dirty = useDirty(() => ({
   files: files.value, questions: questions.value,
 }))
 
-const busy = ref<'' | 'save' | 'validate' | 'shares'>('')
+const busy = ref<'' | 'save' | 'validate' | 'shares' | 'report'>('')
 /** The last refusal, line by line (admin design §4.2, §4.6). */
 const refusal = ref<string[]>([])
 const validation = ref<SkillValidation | null>(null)
@@ -84,10 +87,12 @@ const hasDraft = computed(() => !!draft.value?.version)
 
 const tokens = computed(() => estimateTokens(instructions.value))
 const draftLead = computed(() => {
+  if (readOnly.value) return SKILL.draftLead.readOnly(latest.value)
   if (draft.value && !draft.value.version && latest.value) return SKILL.draftLead.fromLatest(latest.value)
   return served.value ? SKILL.draftLead.served(served.value) : SKILL.draftLead.none
 })
 const warnings = computed(() => (draft.value?.warnings ?? []).map(problemText))
+const advice = computed(() => (draft.value?.advice ?? []).map(problemText))
 
 function fill(d: SkillDraft | null): void {
   draft.value = d
@@ -161,9 +166,21 @@ const pendingText = computed(() => {
   return { title: SKILL.retireTitle(p.label), consequence: SKILL.retireConsequence, confirm: SKILL.retire }
 })
 
+/** The publish dialog's cost of the gate run (tools design §3.7). */
+const estimate = ref<SkillGateEstimate | null>(null)
+const estimateText = computed(() => {
+  const e = estimate.value
+  if (!e) return ''
+  if (e.models.length === 0) return SKILL.estimateNoModels
+  const models = SKILL.modelCount(e.models.length)
+  return e.estimatedUsd === null ? SKILL.estimateUnknown(formatNumber(e.questions), models) : SKILL.estimate(formatNumber(e.questions), models, formatUsdCost(e.estimatedUsd))
+})
+
 function ask(p: Pending): void {
   pending.value = p
   pendingRefusal.value = []
+  estimate.value = null
+  if (p.kind === 'publish') void api.skills.gateEstimate(props.id).then((e) => (estimate.value = e)).catch(() => undefined)
   versionLabel.value = draft.value?.nextLabel ?? '1.0.0'
   versionLabelError.value = undefined
 }
@@ -181,6 +198,7 @@ async function confirmPending(): Promise<void> {
     if (p.kind === 'publish') {
       const published = await api.skills.publish(props.id, { versionLabel: versionLabel.value.trim(), version: draft.value!.version! })
       ui.notify(SKILL.published(published.label))
+      validation.value = null // the check was of a draft that is now a version (#1317)
       await load()
     } else if (p.kind === 'retire') {
       skill.data.value = await api.skills.retire(props.id, p.label, s.version)
@@ -210,6 +228,51 @@ const versionColumns: Column[] = [
 const servable = (v: SkillVersionSummary) => v.state === 'published' && !v.served
 const forward = (v: SkillVersionSummary) => !served.value || compareLabels(v.label, served.value) > 0
 
+// The gate report (tools design §3.7, admin design §7.2): of the version chosen (the newest that is not retired), polled
+// while its run is going; Run again for an editor; Serve once it has finished.
+const REPORT_POLL_MS = 5000
+const reportLabel = ref<string | null>(null)
+const report = ref<SkillGateReport | null>(null)
+const reportMissing = ref(false)
+const reportOptions = computed(() => (skill.data.value?.versions ?? []).map((v) => ({ value: v.label, label: v.label })))
+const reportVersion = computed(() => skill.data.value?.versions.find((v) => v.label === reportLabel.value) ?? null)
+let poll: ReturnType<typeof setTimeout> | undefined
+async function loadReport(): Promise<void> {
+  clearTimeout(poll)
+  const label = reportLabel.value
+  if (!label) {
+    report.value = null
+    return
+  }
+  try {
+    report.value = await api.skills.gate(props.id, label)
+    reportMissing.value = false
+  } catch (e) {
+    if (!isApiError(e) || e.status !== 404) throw e
+    report.value = null
+    reportMissing.value = true
+  }
+  if (report.value?.state === 'running') poll = setTimeout(() => void loadReport(), REPORT_POLL_MS)
+}
+const runAgain = () => act('report', async () => {
+  report.value = await api.skills.runGate(props.id, reportLabel.value!)
+  reportMissing.value = false
+  ui.notify(SKILL.runAgainStarted)
+  if (report.value.state === 'running') poll = setTimeout(() => void loadReport(), REPORT_POLL_MS)
+})
+watch([shown, () => skill.data.value?.versions], ([t]) => {
+  if (t !== 'versions') return
+  const versions = skill.data.value?.versions ?? []
+  if (!reportLabel.value || !versions.some((v) => v.label === reportLabel.value)) {
+    reportLabel.value = (versions.find((v) => v.state !== 'retired') ?? versions[0])?.label ?? null
+  }
+  void loadReport()
+}, { immediate: true })
+watch(reportLabel, () => void loadReport())
+onUnmounted(() => clearTimeout(poll))
+/** A share (0–1) with the compared run's, as the report's line says it. */
+const measureLine = (value: number | null, questions: number) => SKILL.measureValue(formatRatio(value), formatNumber(questions))
+
 // Sharing (§3.6): the departments whose assistants may link the skill, with one save bar.
 const departmentNames = ref<{ id: string; name: string }[]>([])
 const shareIds = ref<string[]>([])
@@ -222,11 +285,25 @@ function fillShares(s: Skill | null): void {
 function toggleShare(id: string, on: boolean): void {
   shareIds.value = on ? [...new Set([...shareIds.value, id])] : shareIds.value.filter((x) => x !== id)
 }
-const saveShares = () => act('shares', async () => {
-  await api.skills.setShares(props.id, { departmentIds: shareIds.value, version: skill.data.value!.version })
-  skill.data.value = await api.skills.get(props.id)
-  ui.notify(SKILL.sharingSaved)
-})
+/** A refused share list, shown beside the departments (#1317): the refusal and, listed, the assistants it names (tools §3.6). */
+const sharesRefusal = ref<{ message: string; assistants: string[] } | null>(null)
+async function saveShares(): Promise<void> {
+  busy.value = 'shares'
+  sharesRefusal.value = null
+  try {
+    await api.skills.setShares(props.id, { departmentIds: shareIds.value, version: skill.data.value!.version })
+    skill.data.value = await api.skills.get(props.id)
+    ui.notify(SKILL.sharingSaved)
+  } catch (e) {
+    const problem = isApiError(e) ? e.problem : undefined
+    const affected = Array.isArray(problem?.affected) ? (problem.affected as string[]) : []
+    sharesRefusal.value = affected.length
+      ? { message: ERROR_MESSAGES[String(problem?.code)] ?? problemMessage(e), assistants: affected }
+      : { message: refusalLines(e).join(' '), assistants: [] }
+  } finally {
+    busy.value = ''
+  }
+}
 const sharedEntry = (id: string) => skill.data.value?.sharedWith.find((x) => x.departmentId === id)
 watch(() => skill.data.value, fillShares)
 watch(shown, async (t) => {
@@ -240,6 +317,11 @@ function switchTab(next: Tab): void {
   tab.value = next
 }
 
+// A refusal is of what was sent: it goes once the user edits (#1317).
+watch(() => dirty.changes.value, () => {
+  refusal.value = []
+})
+
 onMounted(load)
 watch(() => props.id, () => {
   refusal.value = []
@@ -252,11 +334,11 @@ watch(() => props.id, () => {
   <AsyncState :loading="skill.loading.value && !skill.data.value" :error="skill.error.value" @retry="load">
     <template v-if="skill.data.value">
       <PageBreadcrumb :items="[{ label: PAGE.skills.title, to: { name: 'skills' } }]" />
-      <PageHeader :title="skill.data.value.name" :help-tab="tab">
+      <PageHeader :title="skill.data.value.name" :help-tab="shown">
         <UiBadge :label="LEVEL_LABEL[skill.data.value.classification]" />
         <UiBadge v-if="served" tone="ok" :label="SKILL.servedVersion(served)" data-test="served" />
         <UiBadge v-else :dot="false" :label="SKILL.notServed" data-test="not-served" />
-        <UiBadge v-if="hasDraft" :label="SKILL.draftBadge" data-test="draft-badge" />
+        <UiBadge v-if="hasDraft" :label="latest ? SKILL.draftBadge : SKILL.draftNew" data-test="draft-badge" />
         <UiBadge v-if="!skill.data.value.departmentId" tone="accent" :label="SKILL.platformBadge" />
         <UiBadge v-if="skill.data.value.shared" tone="accent" :label="SKILL.sharedBadge" />
         <template v-if="canEdit && hasDraft">
@@ -282,6 +364,9 @@ watch(() => props.id, () => {
         <p class="text-fg-2" data-test="draft-lead">{{ draftLead }}</p>
         <UiCard v-if="warnings.length" :title="SKILL.warnings" data-test="warnings">
           <ul class="ml-5 list-disc text-warn"><li v-for="w in warnings" :key="w">{{ w }}</li></ul>
+        </UiCard>
+        <UiCard v-if="advice.length && !validation" :title="SKILL.advice" data-test="advice">
+          <ul class="ml-5 list-disc text-fg-2"><li v-for="a in advice" :key="a">{{ a }}</li></ul>
         </UiCard>
         <UiCard v-if="validation" :title="SKILL.validate" data-test="validation">
           <p v-if="validation.valid" class="text-ok" role="status">{{ SKILL.valid }}</p>
@@ -328,7 +413,7 @@ watch(() => props.id, () => {
 
       <!-- Versions (§3.5): served, published and retired, newest first; the gate's report comes with B-96. -->
       <div v-else-if="shown === 'versions'" id="skill-panel-versions" role="tabpanel" aria-labelledby="skill-tab-versions" class="grid max-w-4xl gap-4">
-        <p class="text-fg-2">{{ SKILL.versionsLead }}</p>
+        <p class="text-fg-2">{{ canEdit ? SKILL.versionsLead : SKILL.versionsLeadReadOnly }}</p>
         <DataTable
           :columns="versionColumns" :rows="skill.data.value.versions" :row-key="(v) => v.label" :caption="SKILL.tabs.versions"
           :empty-text="SKILL.noVersions" data-test="versions"
@@ -338,7 +423,7 @@ watch(() => props.id, () => {
             <UiBadge v-if="row.served" tone="ok" :label="SKILL.servedState" />
             <UiBadge v-else :label="SKILL.versionStates[row.state] ?? row.state" />
           </template>
-          <template #cell-by="{ row }">{{ actorText(row.publishedBy) }}</template>
+          <template #cell-by="{ row }">{{ actorText(row.publishedBy, row.publishedByName) }}</template>
           <template #cell-when="{ row }"><span class="tabular text-fg-2">{{ formatDateTime(row.publishedAt) }}</span></template>
           <template #cell-actions="{ row }">
             <template v-if="canEdit && servable(row as SkillVersionSummary)">
@@ -355,9 +440,71 @@ watch(() => props.id, () => {
             </template>
           </template>
         </DataTable>
-        <section class="grid gap-1" aria-labelledby="skill-report" data-test="report">
-          <h3 id="skill-report" class="font-medium">{{ SKILL.report }}</h3>
-          <p class="text-fg-3">{{ SKILL.reportLater }}</p>
+        <section v-if="reportOptions.length" class="grid gap-3" aria-labelledby="skill-report" data-test="report">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <h3 id="skill-report" class="font-medium">{{ SKILL.report }}</h3>
+            <div class="flex flex-wrap items-end gap-2">
+              <SelectField
+                id="skill-report-version" :model-value="reportLabel ?? ''" class="w-40" :label="SKILL.reportVersion" :options="reportOptions"
+                data-test="report-version" @update:model-value="reportLabel = $event"
+              />
+              <UiButton v-if="canEdit && reportVersion?.state === 'published'" icon="replay" :loading="busy === 'report'" data-test="run-again" @click="runAgain">
+                {{ SKILL.runAgain }}
+              </UiButton>
+              <UiButton
+                v-if="canEdit && report?.state === 'finished' && reportVersion && servable(reportVersion) && forward(reportVersion)" variant="primary"
+                data-test="report-serve" @click="ask({ kind: 'serve', label: reportVersion.label })"
+              >
+                {{ SKILL.serveFromReport(reportVersion.label) }}
+              </UiButton>
+            </div>
+          </div>
+          <p v-if="reportMissing" class="text-fg-3" data-test="report-none">{{ SKILL.reportNone }}</p>
+          <template v-else-if="report">
+            <p v-if="report.state === 'running'" role="status" class="text-fg-2" data-test="report-running">{{ SKILL.reportRunning(formatNumber(report.questions)) }}</p>
+            <template v-else>
+              <p class="text-fg-2" data-test="report-finished">{{ SKILL.reportFinished(formatDateTime(report.finishedAt)) }} {{ SKILL.reportCompared(report.comparedVersion) }}</p>
+              <p v-if="report.models.length === 0" class="text-fg-3" data-test="report-no-models">{{ SKILL.reportNoModels }}</p>
+              <div class="grid gap-3 md:grid-cols-2">
+                <UiCard v-for="m in report.models" :key="m.model" :title="SKILL.reportModel(m.model)" :data-test="`report-model-${m.model}`">
+                  <dl class="grid gap-2 text-small">
+                    <div>
+                      <dt class="font-medium">{{ SKILL.retrieval }}</dt>
+                      <dd v-if="m.retrieval.questions === 0" class="text-fg-3">{{ SKILL.noMeasure }}</dd>
+                      <dd v-else-if="m.retrieval.tooFew" class="text-fg-3" data-test="retrieval-too-few">{{ SKILL.tooFew }}</dd>
+                      <dd v-else data-test="retrieval">
+                        {{ SKILL.retrievalValue(formatRatio(m.retrieval.recallAt10), formatDecimal(m.retrieval.mrr ?? 0, 2, 2)) }}
+                        <span v-if="m.retrieval.comparedRecallAt10 !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.retrieval.comparedRecallAt10)) }}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="font-medium">{{ SKILL.toolUse }}</dt>
+                      <dd v-if="m.toolUse.questions === 0" class="text-fg-3">{{ SKILL.noMeasure }}</dd>
+                      <dd v-else data-test="tool-use">
+                        {{ measureLine(m.toolUse.value, m.toolUse.questions) }}
+                        <span v-if="m.toolUse.compared !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.toolUse.compared)) }}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="font-medium">{{ SKILL.restraint }}</dt>
+                      <dd v-if="m.restraint.questions === 0" class="text-fg-3">{{ SKILL.noMeasure }}</dd>
+                      <dd v-else data-test="restraint">
+                        {{ measureLine(m.restraint.value, m.restraint.questions) }}
+                        <span v-if="m.restraint.compared !== null" class="text-fg-3">· {{ SKILL.compared(formatRatio(m.restraint.compared)) }}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                </UiCard>
+              </div>
+              <div v-if="report.models.length" class="grid gap-1" data-test="report-worse">
+                <h4 class="font-medium">{{ SKILL.worse }}</h4>
+                <p v-if="report.worse.length === 0" class="text-fg-3">{{ SKILL.worseNone }}</p>
+                <ul v-else class="ml-5 list-disc text-warn">
+                  <li v-for="w in report.worse" :key="`${w.question}-${w.model}-${w.measure}`">{{ SKILL.worseLine(w.question, w.model, SKILL.measures[w.measure] ?? w.measure) }}</li>
+                </ul>
+              </div>
+            </template>
+          </template>
         </section>
       </div>
 
@@ -369,11 +516,15 @@ watch(() => props.id, () => {
           <legend class="sr-only">{{ SKILL.tabs.sharing }}</legend>
           <CheckField
             v-for="d in shareCandidates" :key="d.id" :model-value="shareIds.includes(d.id)" :label="d.name"
-            :description="sharedEntry(d.id) ? SKILL.sharedBy(actorText(sharedEntry(d.id)!.sharedBy), formatDate(sharedEntry(d.id)!.sharedAt)) : undefined"
+            :description="sharedEntry(d.id) ? SKILL.sharedBy(actorText(sharedEntry(d.id)!.sharedBy, sharedEntry(d.id)!.sharedByName), formatDate(sharedEntry(d.id)!.sharedAt)) : undefined"
             @update:model-value="toggleShare(d.id, $event)"
           />
         </fieldset>
-        <SaveBar :changes="sharesDirty.changes.value" :saving="busy === 'shares'" @save="saveShares" @discard="fillShares(skill.data.value)" />
+        <div v-if="sharesRefusal" role="alert" class="rounded-control bg-danger-soft p-3 text-small text-danger" data-test="shares-refusal">
+          <p class="font-medium">{{ sharesRefusal.message }}</p>
+          <ul v-if="sharesRefusal.assistants.length" class="ml-5 list-disc"><li v-for="a in sharesRefusal.assistants" :key="a">{{ a }}</li></ul>
+        </div>
+        <SaveBar :changes="sharesDirty.changes.value" :saving="busy === 'shares'" @save="saveShares" @discard="fillShares(skill.data.value); sharesRefusal = null" />
       </div>
 
       <UiDialog :open="pending !== null" :title="pendingText.title" :description="pendingText.consequence" @update:open="!$event && (pending = null)">
@@ -381,6 +532,7 @@ watch(() => props.id, () => {
           v-if="pending?.kind === 'publish'" id="skill-version-label" v-model="versionLabel" short :label="SKILL.publishLabel"
           :hint="SKILL.publishLabelHint(latest)" :error="versionLabelError" data-test="version-label"
         />
+        <p v-if="pending?.kind === 'publish' && estimateText" class="text-small text-fg-2" data-test="gate-estimate">{{ estimateText }}</p>
         <div v-if="pendingRefusal.length" role="alert" class="rounded-control bg-danger-soft p-3 text-small text-danger" data-test="dialog-refusal">
           <ul class="ml-5 list-disc"><li v-for="line in pendingRefusal" :key="line">{{ line }}</li></ul>
         </div>

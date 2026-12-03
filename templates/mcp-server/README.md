@@ -62,6 +62,9 @@ dotnet run --project src/Kalla.Mcp.Example --Mcp:Authority=http://localhost:8080
 dotnet publish src/Kalla.Mcp.Example -c Release -t:PublishContainer   # chiseled, non-root image
 ```
 
+Use SDK 10.0.1xx or 10.0.403 and later: on 10.0.401, `dotnet test` reports "Zero tests ran" for this version of
+Microsoft.Testing.Platform.
+
 ## Run book
 
 *(fill in: who is on call, how to roll back to the previous image digest, what to do when Källa reports a definition

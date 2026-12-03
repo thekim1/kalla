@@ -78,8 +78,8 @@ public sealed record SyncPayload : JobPayload
 /// <c>fetch</c> (engine design §9.1, connectors design §2.2): one frontier entry of a URL-list or crawl source, or one
 /// upload slot. Dedup <see cref="JobDedupKeys.FetchUrl"/> / <see cref="JobDedupKeys.FetchUpload"/>.
 /// </summary>
-[Description("Payload of a fetch job: one frontier entry (urlHash) or one upload slot (uploadId) of a source (engine design §9.1).")]
-[SchemaKeyword("oneOf", """[{ "required": ["urlHash"] }, { "required": ["uploadId"] }]""")]
+[Description("Payload of a fetch job: one frontier entry (urlHash), one upload slot (uploadId) or one e-mail attachment (attachment) of a source (engine design §9.1; connectors design §10).")]
+[SchemaKeyword("oneOf", """[{ "required": ["urlHash"] }, { "required": ["uploadId"] }, { "required": ["attachment"] }]""")]
 public sealed record FetchPayload : JobPayload
 {
     public required Guid SourceId { get; init; }
@@ -95,6 +95,32 @@ public sealed record FetchPayload : JobPayload
 
     [Description("Present once the document's execution is known (engine design §7.5).")]
     public Guid? ExecutionId { get; init; }
+
+    [Description("An e-mail attachment's child document and the stored part it is fetched from (connectors design §10 step 3).")]
+    public AttachmentFetch? Attachment { get; init; }
+}
+
+/// <summary>
+/// The attachment intake's input (connectors design §10): the child document the e-mail's commit wrote, and the part's raw
+/// blob (<c>raw/{level}/{sha256}</c>) with the name and the declared type the parser listed.
+/// </summary>
+[Description("An e-mail attachment to fetch from its stored part.")]
+public sealed record AttachmentFetch
+{
+    [Description("The child document (content.Documents.Id, IdentityKind attachment).")]
+    public required Guid DocumentId { get; init; }
+
+    [Description("SHA-256 (hex) of the attachment's bytes: its raw blob raw/{level}/{sha256}.")]
+    [RegularExpression(ContractPatterns.Sha256Hex)]
+    public required string Sha256 { get; init; }
+
+    [Description("The attachment's name, sanitised by the parser (data only, never a path).")]
+    [MaxLength(200)]
+    public required string Name { get; init; }
+
+    [Description("The media type the message declared for the part.")]
+    [MaxLength(255)]
+    public string? MediaTypeDeclared { get; init; }
 }
 
 /// <summary>
@@ -198,6 +224,8 @@ public static class JobDedupKeys
 
     public static string FetchUpload(Guid sourceId, Guid uploadId) => $"fetch:{sourceId}:upload:{uploadId}";
 
+    public static string FetchAttachment(Guid sourceId, Guid documentId) => $"fetch:{sourceId}:attachment:{documentId}";
+
     public static string Parse(Guid documentId, Guid executionId) => $"parse:{documentId}:{executionId}";
 
     public static string Embed(Guid documentId, Guid executionId, Guid pipelineVersionId) => $"embed:{documentId}:{executionId}:{pipelineVersionId}";
@@ -210,6 +238,12 @@ public static class JobDedupKeys
 
     /// <summary>An <c>edit-site-profile</c> for a host that has no profile yet has no id to key on.</summary>
     public static string SiteProfileHost(string level, string host) => $"site-profile:{level}:{host}";
+
+    /// <summary>
+    /// A <c>preview</c> <c>site-profile</c> learning of one host at one level (connectors design §5.6), kept apart from
+    /// <see cref="SiteProfileHost"/>, so a queued learning never stands in for an admin's first <c>edit-site-profile</c>.
+    /// </summary>
+    public static string SiteProfileLearn(string level, string host) => $"site-profile-learn:{level}:{host}";
 
     /// <summary>A <c>stage-preview</c> with <c>piiSpans</c> for one document's PII highlights; other previews have no key.</summary>
     public static string PiiPreview(Guid documentId) => $"pii-preview:{documentId}";

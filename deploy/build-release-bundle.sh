@@ -4,7 +4,8 @@
 # pinned to the released image by digest.
 #
 #   KALLA_API_IMAGE=... KALLA_ADMIN_IMAGE=... KALLA_WORKER_IMAGE=... KALLA_MIGRATIONS_IMAGE=... KALLA_PARSER_IMAGE=... \
-#   KALLA_CLAMAV_IMAGE=... KALLA_RENDERER_IMAGE=... KALLA_POSTGRES_IMAGE=... deploy/build-release-bundle.sh VERSION OUTPUT_DIR
+#   KALLA_CLAMAV_IMAGE=... KALLA_RENDERER_IMAGE=... KALLA_POSTGRES_IMAGE=... KALLA_MCP_KOMMUN_IMAGE=... \
+#   deploy/build-release-bundle.sh VERSION OUTPUT_DIR
 #
 # Each KALLA_*_IMAGE (the variables of the Portainer stack and of a release's images.env) is a full reference pinned by
 # digest (registry/repo[:tag]@sha256:<64 hex>); an unset or unpinned one fails. Writes OUTPUT_DIR/kalla-VERSION.tar.gz:
@@ -20,13 +21,13 @@
 # file.
 set -euo pipefail
 
-usage="usage: build-release-bundle.sh VERSION OUTPUT_DIR (with KALLA_API_IMAGE ... KALLA_POSTGRES_IMAGE set)"
+usage="usage: build-release-bundle.sh VERSION OUTPUT_DIR (with KALLA_API_IMAGE ... KALLA_MCP_KOMMUN_IMAGE set)"
 version="${1:?$usage}"
 out="${2:?$usage}"
 die() { echo "error: $*" >&2; exit 1; }
 
 images=(KALLA_API_IMAGE KALLA_ADMIN_IMAGE KALLA_WORKER_IMAGE KALLA_MIGRATIONS_IMAGE KALLA_PARSER_IMAGE KALLA_CLAMAV_IMAGE
-  KALLA_RENDERER_IMAGE KALLA_POSTGRES_IMAGE)
+  KALLA_RENDERER_IMAGE KALLA_POSTGRES_IMAGE KALLA_MCP_KOMMUN_IMAGE)
 # A reference pinned by digest; the character set also keeps it safe in the sed replacement below.
 pinned='^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$'
 
@@ -104,7 +105,8 @@ if [ -d kubernetes ]; then
   images_block="$(echo "images:"
     for var in "${images[@]}"; do
       ref="${!var}"; repo="${ref%@*}"; repo="${repo%:*}"; digest="${ref##*@}"; svc="${var#KALLA_}"; svc="${svc%_IMAGE}"
-      echo "  - {name: kalla/${svc,,}, newName: $repo, digest: $digest}"
+      svc="${svc,,}"  # KALLA_MCP_KOMMUN_IMAGE: kalla/mcp-kommun
+      echo "  - {name: kalla/${svc//_/-}, newName: $repo, digest: $digest}"
     done)"
   for k in kubernetes/base/kustomization.yaml kubernetes/components/*/kustomization.yaml; do
     printf '%s\n' "$images_block" >> "$k"

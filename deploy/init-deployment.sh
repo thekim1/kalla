@@ -31,7 +31,8 @@
 #                            kalla-admin and kalla-worker
 #   --gateway-credential-key-file SERVICE=FILE
 #                            KALLA_<SERVICE>_GATEWAY_KEY: a key issued by hand for api, admin or worker; wins
-#   --profiles LIST          COMPOSE_PROFILES [clamav]: clamav, render, openwebui and proxy, comma-separated
+#   --profiles LIST          COMPOSE_PROFILES [clamav]: clamav, render, openwebui, proxy and mcp (the hosted MCP server
+#                            kalla-mcp-kommun, which needs --oidc-authority), comma-separated
 #   --backup-target TARGET   KALLA_BACKUP_TARGET, with compose.backup.yaml: a directory on the backup share
 #                            (DIR/pgbackrest and DIR/uploads), s3://ENDPOINT/BUCKET[/PATH], or local (two volumes: test
 #                            hosts only)
@@ -192,7 +193,7 @@ done
 case "$(get KALLA_GATEWAY_URL)" in https://*) ;; *) die "the gateway's URL is an https:// URL";; esac
 case "$(get KALLA_OIDC_AUTHORITY)" in ""|https://*) ;; *) die "the sign-in provider's address is an https:// URL";; esac
 for p in $(get COMPOSE_PROFILES | tr ',' ' '); do
-  case "$p" in clamav|render|openwebui|proxy) ;; *) die "unknown profile $p: clamav, render, openwebui or proxy";; esac
+  case "$p" in clamav|render|openwebui|proxy|mcp) ;; *) die "unknown profile $p: clamav, render, openwebui, proxy or mcp";; esac
 done
 for o in $overlays; do
   case "$o" in backup|hardened|host-24g|clamav-conf|rolling|host-paths) ;; *) die "unknown overlay $o";; esac
@@ -290,4 +291,11 @@ echo "  $here/escrow-keys.sh /media/<escrow>    # every key a restored database 
   || echo "Without a TLS proxy (the profile proxy, or yours) kalla-api is https://<its name>:8543: --set KALLA_API_PUBLIC_URL=..."
 if [[ "$overlays" == *" hardened "* ]] && [ -z "$(get KALLA_OIDC_AUTHORITY)" ]; then
   echo "The host firewall lets kalla-admin reach no sign-in provider yet: run again with --oidc-authority URL."
+fi
+# The hosted MCP server (profile mcp, docs/production-setup.md, "Tools"): it checks tokens against the declared provider,
+# and the tool hub asks for them as kalla-tools.
+if [[ ",$(get COMPOSE_PROFILES)," == *,mcp,* ]]; then
+  [ -n "$(get KALLA_OIDC_AUTHORITY)" ] \
+    || echo "The profile mcp needs the sign-in provider: run again with --oidc-authority URL (kalla-mcp-kommun checks tokens against it)."
+  [ -n "$(get KALLA_TOOLS_CLIENT_SECRET)" ] || echo "The tool identity kalla-tools has no client secret (Keycloak): --set-file KALLA_TOOLS_CLIENT_SECRET=FILE, the value in the realm's rag-additions.tools.json (on Entra its certificate instead: docs/production-setup.md)."
 fi

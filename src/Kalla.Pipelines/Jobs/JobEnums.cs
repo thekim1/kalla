@@ -128,9 +128,22 @@ public enum PreflightState
     Fail,
 }
 
-/// <summary>Where the site profile of a preview's before/after comes from (P1: a manual profile or a built-in preset; learned is P2).</summary>
+/// <summary>Where the site profile of a preview's before/after comes from: the host's applied version (manual or learned) or a built-in preset.</summary>
 public enum SiteProfileOrigin
 {
     Manual,
     Preset,
+
+    /// <summary>The host's applied version was learned by the worker (connectors design §5.6).</summary>
+    Learned,
+}
+
+/// <summary>What a <c>site-profile</c> preview did (connectors design §5.6).</summary>
+public enum SiteProfileLearnOutcome
+{
+    /// <summary>The host had no profile: the learned version is applied.</summary>
+    Applied,
+
+    /// <summary>The host has a profile; nothing was learned (re-learning is not this path).</summary>
+    Exists,
 }

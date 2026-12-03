@@ -31,11 +31,14 @@ public sealed record MetadataInput(string MediaType)
 
 /// <summary>
 /// The metadata every chunk of the set carries; <see cref="Page"/> is a handbook file's chunk metadata, whose route each chunk completes
-/// with its heading's anchor.
+/// with its heading's anchor, and <see cref="Also"/> its front matter's synonyms, which every chunk's keyword text carries. Both are null
+/// outside the handbook, so the metadata of any other document reads as before.
 /// </summary>
 public sealed record DocumentMetadata(IReadOnlyList<string> Tags, string DocumentType, DateOnly? SourceModifiedAt)
 {
     public ChunkMetadata? Page { get; init; }
+
+    public IReadOnlyList<string>? Also { get; init; }
 }
 
 /// <summary>
@@ -43,8 +46,8 @@ public sealed record DocumentMetadata(IReadOnlyList<string> Tags, string Documen
 /// shared with the admin's Topics tab) adds its tags, the first match sets <c>documentType</c> and <c>date</c>; tags are
 /// lower case, NFC, <c>[\p{L}\p{N}-]{1,50}</c>, at most 20. The date is the first of: the visible date, a path-rule date,
 /// a reliable sitemap <c>lastmod</c>, the document's own date, HTTP <c>Last-Modified</c>. A handbook file (admin design §19.2) adds its
-/// front matter's <c>topics</c> to the tags and carries <c>kind</c>, <c>policy</c> and its admin <c>route</c> as chunk metadata (a file of
-/// <c>operations/</c> has no front matter: its kind is <c>operations</c>).
+/// front matter's <c>topics</c> to the tags, carries <c>kind</c>, <c>policy</c> and its admin <c>route</c> as chunk metadata (a file of
+/// <c>operations/</c> has no front matter: its kind is <c>operations</c>) and passes <c>also</c> on to the chunks' keyword text.
 /// </summary>
 public static class Metadata
 {
@@ -84,7 +87,11 @@ public static class Metadata
             ?? (input.ReliableLastmod is { } lastmod ? DateOnly.FromDateTime(lastmod.UtcDateTime) : (DateOnly?)null)
             ?? input.DocumentDate
             ?? (input.HttpLastModified is { } modified ? DateOnly.FromDateTime(modified.UtcDateTime) : (DateOnly?)null);
-        return new DocumentMetadata(tags, first?.DocumentType ?? DefaultDocumentType(input.MediaType), when) { Page = Page(input) };
+        return new DocumentMetadata(tags, first?.DocumentType ?? DefaultDocumentType(input.MediaType), when)
+        {
+            Page = Page(input),
+            Also = input.HelpPage is not null && input.FrontMatter?.Also is { Count: > 0 } also ? also : null,
+        };
     }
 
     /// <summary>The bundle folder of the operations pages, which have no front matter (<c>handbook/README.md</c>).</summary>

@@ -46,9 +46,10 @@ REFERENCE = HANDBOOK / "reference"
 SINCE = "0.13.0"
 
 # handbook/operations/ holds the docs/ pages (admin design §19.2, "as today"): every docs/*.md but these, which are not
-# for the people who run a deployment: the accessibility statement is published on the website only, and ci-runner and
-# p1a-local-run are the team's own notes.
-OPERATIONS_EXCLUDED = {"accessibility-statement.md", "ci-runner.md", "p1a-local-run.md"}
+# for the people who run a deployment: the accessibility statement is published on the website only, and ci-runner,
+# local-development, p1a-local-run and test-host are the team's own notes (#1313: their working notes reached admins'
+# answers).
+OPERATIONS_EXCLUDED = {"accessibility-statement.md", "ci-runner.md", "local-development.md", "p1a-local-run.md", "test-host.md"}
 
 LABELS = "src/admin-ui/src/utils/labels.ts"
 MESSAGES = "src/admin-ui/src/utils/messages.ts"
@@ -700,39 +701,39 @@ def build_glossary(ts: Ts):
 
 REFS = [
     Ref("error-codes", "Error codes and messages", "read", ["errors", "validation"],
-        ["error message", "refusal", "felkod", "felmeddelande"], [ERROR_CODES, MESSAGES, ADMIN_DESIGN],
+        ["error message", "refusal", "felkod", "felkoder", "felmeddelande", "fel", "nekad", "går inte att spara"], [ERROR_CODES, MESSAGES, ADMIN_DESIGN],
         "Every error code the admin API answers with, and the message the admin UI shows for it.", build_error_codes),
     Ref("v-rules", "Cross-rules (V-rules)", "read", ["errors", "validation"],
-        ["validation rule", "V-rule", "regel", "valideringsregel"], [ADMIN_DESIGN, ERROR_CODES, MESSAGES],
+        ["validation rule", "V-rule", "regel", "regler", "valideringsregel", "kontroll", "publiceringsregel"], [ADMIN_DESIGN, ERROR_CODES, MESSAGES],
         "The checks across objects that the admin API runs on save and publish, and the messages they answer with.",
         build_v_rules),
     Ref("needs-attention", "Needs attention kinds", "read", ["home", "monitoring"],
-        ["attention", "alert", "warning", "kräver uppmärksamhet", "varning"], [ATTENTION, LABELS],
+        ["attention", "alert", "warning", "kräver uppmärksamhet", "varning", "varningar", "larm", "avvikelse", "startsidan"], [ATTENTION, LABELS],
         "Every kind of item on Home's Needs attention, with the line it shows and why it is raised.", build_attention),
     Ref("settings", "Platform settings", "admin", ["settings", "platform"],
-        ["configuration", "inställningar", "konfiguration"],
+        ["configuration", "inställningar", "konfiguration", "plattformsinställningar", "standardvärde", "gräns"],
         [SETTINGS_PAGE, SETTINGS_FORM, LABELS, SETTINGS_ENDPOINTS, ADMIN_ASSISTANT_SETTINGS, PLATFORM_SETTINGS],
         "The sections and fields of Settings, with their limits and defaults where the code states them.",
         build_settings),
     Ref("roles-and-policies", "Roles and policies", "read", ["roles", "access"],
-        ["permission", "access rights", "roll", "behörighet"], [PERMISSIONS, LABELS, POLICIES],
+        ["permission", "access rights", "roll", "roller", "behörighet", "behörigheter", "vem får", "plattformsadministratör", "förvaltningsadministratör", "granskare", "redaktör", "läsbehörighet"], [PERMISSIONS, LABELS, POLICIES],
         "Which role holds which policy, the policies the admin API checks on every call.", build_roles),
-    Ref("run-states", "Run states", "read", ["runs", "sources"], ["fetch", "sync", "körning", "hämtning"],
+    Ref("run-states", "Run states", "read", ["runs", "sources"], ["fetch", "sync", "körning", "hämtning", "status", "tillstånd", "körningsstatus", "pågår", "klar", "misslyckad", "avbruten"],
         [RUNS, LABELS], "The states a run of a source can be in, in the admin UI's words.", build_run_states),
     Ref("failure-reasons", "Failure reasons", "read", ["runs", "errors"],
-        ["worker error", "failed run", "felorsak", "misslyckad körning"], [MESSAGES],
+        ["worker error", "failed run", "felorsak", "misslyckad körning", "varför misslyckades", "fel vid hämtning"], [MESSAGES],
         "The worker's codes for a failed or refused run, command or preview, and the text the admin UI shows.",
         build_failure_reasons),
     Ref("deny-codes", "Deny codes", "read", ["access", "assistants"],
-        ["access denied", "refused", "nekad åtkomst", "åtkomst"], [ACCESS, LABELS],
+        ["access denied", "refused", "nekad åtkomst", "åtkomst", "får inte använda", "nekas"], [ACCESS, LABELS],
         "The reasons the platform refuses a person or an application the use of an assistant.", build_deny_codes),
     Ref("security-events", "Security events", "admin", ["security", "operations"],
-        ["SIEM", "audit", "säkerhetshändelse", "logg"], [SECURITY_EVENTS],
+        ["SIEM", "audit", "säkerhetshändelse", "säkerhetshändelser", "säkerhetslogg", "logg"], [SECURITY_EVENTS],
         "The security events the services log for the organisation's SIEM, by id and name.", build_security_events),
     Ref("metrics", "Metrics", "admin", ["monitoring", "operations"],
-        ["OpenTelemetry", "telemetry", "mätvärden", "övervakning"], [METRICS_GLOB],
+        ["OpenTelemetry", "telemetry", "mätvärden", "mätvärde", "övervakning"], [METRICS_GLOB],
         "The metrics the services export, with their kind, unit and description.", build_metrics),
-    Ref("glossary", "Glossary", "read", ["glossary"], ["terms", "words", "ordlista", "begrepp"], [LABELS],
+    Ref("glossary", "Glossary", "read", ["glossary"], ["terms", "words", "ordlista", "begrepp", "vad betyder", "ord", "termer"], [LABELS],
         "The admin UI's words for roles, information classes, residencies, source types, sharing levels, run states "
         "and pages, with the codes the API and the logs use.", build_glossary),
 ]

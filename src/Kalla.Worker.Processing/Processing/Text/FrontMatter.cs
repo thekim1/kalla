@@ -2,10 +2,17 @@ namespace Kalla.Worker.Processing.Text;
 
 /// <summary>
 /// A Markdown file's front matter (admin design §19.2; <c>handbook/README.md</c>): the fields the pipeline maps, <c>kind</c>,
-/// <c>policy</c>, <c>route</c> (the admin route a page file describes) and <c>topics</c>. Never content: the parser drops it from the text.
+/// <c>policy</c>, <c>route</c> (the admin route a page file describes), <c>topics</c> and <c>also</c>. Never content: the parser drops it
+/// from the text.
 /// </summary>
 public sealed record FrontMatter(string? Kind, string? Policy, string? Route, IReadOnlyList<string> Topics)
 {
+    /// <summary>
+    /// The page's synonyms (admin design §19.2 rule 7), which the chunks' keyword text carries. Not a constructor parameter, so a parse
+    /// output cached before it existed still reads (as none) instead of failing on a missing required parameter.
+    /// </summary>
+    public IReadOnlyList<string> Also { get; init; } = [];
+
     /// <summary>
     /// The front matter at the start of <paramref name="text"/> (LF line ends) and the text after it; null and the whole text when it has
     /// none. Front matter is a <c>---</c> line first, then <c>key: value</c> lines up to the next <c>---</c> line, in the handbook's one kind
@@ -39,7 +46,10 @@ public sealed record FrontMatter(string? Kind, string? Policy, string? Route, IR
         }
 
         var body = end < 0 ? string.Empty : text[(end + 5)..];
-        return (new FrontMatter(Value(fields, "kind"), Value(fields, "policy"), Value(fields, "route"), List(fields.GetValueOrDefault("topics"))), body);
+        return (new FrontMatter(Value(fields, "kind"), Value(fields, "policy"), Value(fields, "route"), List(fields.GetValueOrDefault("topics")))
+        {
+            Also = List(fields.GetValueOrDefault("also")),
+        }, body);
     }
 
     private static string? Value(Dictionary<string, string> fields, string key) => fields.GetValueOrDefault(key) is { Length: > 0 } value ? value : null;

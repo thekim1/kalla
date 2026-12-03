@@ -32,10 +32,10 @@ export FORS_DOMAIN=example.se KALLA_GATEWAY_URL=https://llm.example.se KALLA_BAC
 failures=0
 ok() { echo "ok: $*"; }
 fail() { echo "FAIL: $*"; failures=$((failures + 1)); }
-render() { # render FILE... — the merged configuration as JSON, with the clamav, render and openwebui profiles on
+render() { # render FILE... — the merged configuration as JSON, with the clamav, render, openwebui and mcp profiles on
   local args=() f
   for f in "$@"; do args+=(-f "$d/compose.$f.yaml"); done
-  docker compose "${args[@]}" --profile clamav --profile render --profile openwebui --profile backup config --format json
+  docker compose "${args[@]}" --profile clamav --profile render --profile openwebui --profile mcp --profile backup config --format json
 }
 bytes() { # bytes SIZE — Compose's byte count for 1.5g, 384m, ...
   awk -v s="$1" 'BEGIN { n = s + 0; u = substr(s, length(s));
@@ -70,7 +70,8 @@ kalla-worker    1.5 256  512m 1.5g 512
 kalla-parser    2   128  2g   3.5g 256
 kalla-clamav    1   128  1.2g 1.5g 128
 kalla-renderer  2   128  256m 2g   512
-kalla-openwebui 1   512  512m 1.5g 256'
+kalla-openwebui 1   512  512m 1.5g 256
+kalla-mcp-kommun 0.5 256 -    384m 128'
 over="$(jq -r '.services | to_entries[] | select((.value.cpus // 0) > 2) | .key' <<< "$base")"
 if [ -z "$over" ]; then ok "base file: every cpus cap is 2 or less"; else fail "base file: cpus above 2: $over"; fi
 env_is "$base" kalla-parser PARSER_WORKERS 1
@@ -87,7 +88,8 @@ kalla-migrate   1   512  -    512m 128
 kalla-worker    1.5 256  512m 2g   512
 kalla-parser    4   128  2g   6g   256
 kalla-clamav    1   128  1.2g 3g   128
-kalla-renderer  2   128  256m 2g   512'
+kalla-renderer  2   128  256m 2g   512
+kalla-mcp-kommun 0.5 256 -    384m 128'
 env_is "$pilot" kalla-parser PARSER_WORKERS 2
 env_is "$pilot" kalla-parser PARSER_THREADS 2
 env_is "$pilot" kalla-parser PARSER_SLOT_MAX_RSS_MB 2600

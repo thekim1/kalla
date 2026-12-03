@@ -11,7 +11,7 @@ public enum ParseRoute
     Csv,
     Parser,
 
-    /// <summary>Legacy Office, RTF, e-mail: outcome <c>unsupported</c>, reason <c>format_deferred</c> (P2).</summary>
+    /// <summary>An unnamed compound file, <c>text/rtf</c>: outcome <c>unsupported</c>, reason <c>format_deferred</c>.</summary>
     Deferred,
 
     /// <summary>Archives, macro-enabled Office, executables, unknown: outcome <c>unsupported</c>.</summary>
@@ -42,6 +42,7 @@ public static class ProcessingMediaTypes
     public const string Ole = "application/x-ole-storage";
     public const string Rtf = "application/rtf";
     public const string Eml = "message/rfc822";
+    public const string Msg = "application/vnd.ms-outlook";
     public const string Zip = "application/zip";
     public const string OctetStream = "application/octet-stream";
 
@@ -51,11 +52,13 @@ public static class ProcessingMediaTypes
         [Odp] = ".odp", [Png] = ".png", [Jpeg] = ".jpg", [Tiff] = ".tif",
         // Legacy Word, Excel, PowerPoint and RTF: the parser converts them with LibreOffice (parser ume_parser/legacy.py).
         [Doc] = ".doc", [Xls] = ".xls", [Ppt] = ".ppt", [Rtf] = ".rtf",
+        // E-mail: Docling's e-mail backend and the parser's attachment splitter (parser design §5; connectors §10).
+        [Eml] = ".eml", [Msg] = ".msg",
     };
 
     private static readonly HashSet<string> Deferred = new(StringComparer.Ordinal)
     {
-        Ole, "text/rtf", Eml, "application/vnd.ms-outlook",
+        Ole, "text/rtf",
     };
 
     /// <summary>The parser-bound types: those <see cref="Route"/> sends to <see cref="ParseRoute.Parser"/>.</summary>
@@ -124,9 +127,9 @@ public static class MediaTypeSniffer
 
         if (bytes.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
         {
-            // Legacy .doc/.xls/.ppt/.msg: keep the declared legacy type when there is one (.doc/.xls/.ppt go to the parser,
-            // .msg and an undeclared compound file are format_deferred).
-            return essence is ProcessingMediaTypes.Doc or ProcessingMediaTypes.Xls or ProcessingMediaTypes.Ppt
+            // Legacy .doc/.xls/.ppt/.msg: keep the declared type when there is one (they go to the parser); an undeclared
+            // compound file is format_deferred.
+            return essence is ProcessingMediaTypes.Doc or ProcessingMediaTypes.Xls or ProcessingMediaTypes.Ppt or ProcessingMediaTypes.Msg
                 || (essence is not null && ProcessingMediaTypes.Route(essence) == ParseRoute.Deferred) ? essence : ProcessingMediaTypes.Ole;
         }
 

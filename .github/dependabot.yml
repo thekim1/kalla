@@ -8,8 +8,9 @@
 #
 # A bump is a proposal: whoever takes the pull request also moves the same pin wherever it is repeated before it is
 # merged (a Dockerfile's uv image in parser.yml and audit.yml; the pgvector image in the AppHost and the TestKit; the
-# Python base in the renderer spike's fixture), and regenerates the parser's LICENSES.md in the image for a parser
-# bump (scripts/licences.py; tests/test_licences.py fails otherwise).
+# Python base in the renderer spike's fixture; the MCP server template's NuGet pins in
+# templates/mcp-server/Directory.Packages.props, which TemplateTests holds equal to the root's), and regenerates the
+# parser's LICENSES.md in the image for a parser bump (scripts/licences.py; tests/test_licences.py fails otherwise).
 #
 # Not proposed, bumped by hand (the first run's pull requests, 2026-11-17, #828-#837):
 # - Major versions of npm, NuGet and uv packages: each needs its own look (TypeScript 7 was refused by typescript-eslint,
@@ -91,5 +92,10 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
+      # Declined by the user on 2026-12-03 (#1268, #1338): its OCR on the scanned goldens is worse (stray punctuation
+      # glues words, mean confidence 0.961 -> 0.915). Only this release is skipped; the next one is proposed as usual,
+      # and whoever takes it shows the scanned goldens' OCR diff first. Remove this entry then.
+      - dependency-name: docling-slim
+        versions: ["2.152.0"]
     groups:
       parser-minor: {patterns: ["*"], update-types: [minor, patch]}

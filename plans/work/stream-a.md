@@ -19,49 +19,6 @@ item's `src/Kalla.Worker*/**` means the worker host and its libraries (not the s
 into a migration by stream b (`src/Kalla.Infrastructure/Persistence/**` is b's): the item names the B item that
 carries it. Show what a crawl or preview changes on the FakeGateway stack with the demo seed before the PR.
 
-### [x] A-44 The worker split into libraries, one process and one image (#511) (#1145, #1146, #1148, #1151, #1158, #1167)
-- **Taken** 2026-11-29: the plan is #511's
-  [plan comment](https://github.com/thekim1/kalla/issues/511#issuecomment-7261348264), one PR per step, each green
-  on its own.
-- **Do:** the plan's six steps: `Kalla.Worker.Core`, `.Processing`, `.Connectors`, `.Engine`, `.Evaluation`, then the
-  `internal` sweep with `CA1515` on in the libraries; `Kalla.Worker` stays the Web host that builds `kalla/worker`, and
-  `Kalla.Worker.dll` keeps its name. The architecture test `WorkerArchitectureTests` checks the allowed references, raw
-  HTTP only from Connectors, and that the egress types are not public. Each step adds its project to `Kalla.slnx`, its
-  ownership line `src/Kalla.Worker.<X>/** a` above `src/Kalla.Worker/** a` (moving the stream-b sub-paths with their
-  files) and a `changes/` note. The AdminApi → Answering half of #511 is not changed (the plan's assessment: by design).
-- **Paths:** `src/Kalla.Worker/**`, `src/Kalla.Worker.*/**` (new), `tests/Kalla.Worker.Tests/**`,
-  `tests/Kalla.ContractTests/**`, `benchmarks/**`, `Kalla.slnx` and `.github/stream-ownership.txt` (the user waived the
-  ownership split for #511).
-- **Done when:** each step: `Kalla.slnx` builds, `Kalla.Worker.Tests` green with the golden outputs unchanged,
-  `Kalla.ContractTests` and `Kalla.Benchmarks` build where touched; the Connectors step publishes the image with the
-  Playwright driver and `libatomic.so.1` and passes `RendererContainerTests`; the architecture test fails on a raw
-  `HttpClient` constructed outside Connectors.
-- **Waits on:** nothing.
-- **Read:** #511 and its plan; repo-and-deployment §1, §3; connectors §7.
-
-### [ ] A-45 Site-profile learning for a host without a profile (connectors §5.6, *Learning*)
-- **Do:** the `preview` job of kind `site-profile`: at a crawl source's first preview or first sync on a (level, host)
-  without a profile, sample 30–50 pages from the sitemap spread over path sections, each fetch taking its slot in the
-  host budget (§6.3), and derive the profile deterministically, field by field as §5.6's table (CMS fingerprint →
-  built-in preset, `mainRoot`, `boilerplate` at ≥ 60 % of pages, `linkBlocks`, `breadcrumb` without screen-reader
-  text, `datePattern` against sitemap `lastmod`, `identityRule` only when id-only URLs give the same `OutputHash`,
-  `ignoreQueryParams`, `excludedTypes`; `lastmodReliable` never `true`); learned values override the preset's. A new
-  host's profile is applied at once: a `learned` version (`State applied`, `LearnedFromRunId`, `Sample`, `CreatedBy
-  system:worker`), `AppliedVersionId` moved, `LastLearnedAt` and `NextLearnAfter` set, written to the admin audit log,
-  and the stage preview's *Before / After* uses it (admin §4.7). Presets stay in code next to `IPipelineNode`
-  (Sitevision; WordPress and Episerver/Optimizely when a source needs one).
-- **Paths:** `src/Kalla.Worker*/**`, `src/Kalla.Pipelines/**`, `contracts/site-profiles/**`, `contracts/jobs/**`,
-  `tests/Kalla.Worker.Tests/**`, `tests/Kalla.Pipelines.Tests/**`, `tests/fixtures/**`.
-- **Done when:** learning on the 20 saved umea.se pages (`tests/fixtures/umea/`, served by a local fixture host with
-  a sitemap) gives the values of to-verify #137 and extracts every page to its golden; a fixture site with no CMS
-  fingerprint gets a profile from the landmarks; a host that has a profile is not learned again by this path; the
-  sample's fetches are paced by `CrawlHosts`; #137's fixture part recorded in `results/a-137-…` (its live part with
-  A-L1), with how many sampled pages of the fixture hosts still fell through to `body` (there is no SmartReader
-  fallback: to-verify #31 closed as dropped, user 2026-11-29, connectors §5.6).
-- **Waits on:** A-44.
-- **Read:** connectors §5.6, §6.3; processing §3.7; admin §4.5 (*Site profiles*), §4.7; data-model §2.2
-  (`SiteProfiles`, `SiteProfileVersions`); to-verify #137.
-
 ### [ ] A-46 Site-profile re-learning, the guardrail and proposals (connectors §5.6, *Applied automatically*, *Re-learning*)
 - **Do:** re-learn when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
   more than a threshold), at most weekly per host (`NextLearnAfter`); the check on the sample: no page loses more than
@@ -89,33 +46,6 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
   the legacy media type; an `.eml` still ends `http.format_deferred`; the parser's legacy tests unchanged.
 - **Waits on:** A-44.
 - **Read:** Decisions "Parser"; parser §3, §4; connectors §9.2; postponed Z1.
-
-### [ ] A-48 E-mail (`.eml`, `.msg`) with attachments as child documents (connectors §10; Z1 decided 2026-11-29)
-- **Do:** the parser's e-mail route (parser §5): Docling's e-mail backend for the body (`.msg` through `python-oxmsg`,
-  never `extract-msg`), our splitter for the attachments (inline images under 50 KB dropped, an attached message as
-  `message/rfc822`, a reference attachment listed `skipped: "reference"`), the response's `email_header` block,
-  `email` metadata and `attachments[]` with one multipart part per attachment (§5.2), names as data only, the limits of
-  §5.3 (`attachments`, `attachment_bytes`, `mime_depth`) in `contracts/parser/`. In the worker (connectors §10): the
-  parts written to their raw blobs before the parent's fenced commit; in that commit the child `Documents` rows
-  (`IdentityKind` `attachment`, `<parent identity>#att/<ordinal>`, `ParentDocumentId`, `AttachmentOrdinal`, `Depth`,
-  `DisplayName`), soft-deleted children for ordinals that are gone, one `fetch` per new or changed child; the
-  attachment intake (own ClamAV scan, sniff, §9.2's types, the depth rule: no deeper than the attachments of an
-  attached e-mail, else `skipped` `attachment.depth`; `attachment.reference`); a run item per child; deletion with the
-  parent in the same transaction, deletion-guard counts without children; replacing an uploaded e-mail re-runs the
-  children; sender and recipients never in chunk text, *Detect personal data* on what is. `.eml`/`.msg` no longer
-  `format_deferred`, uploaded or crawled.
-- **Paths:** `src/parser/**`, `contracts/parser/**`, `contracts/jobs/**`, `src/Kalla.Worker*/**`, `tests/**` (a's),
-  `tests/fixtures/**`; the schema and the citation side by B-103, the admin side by B-104.
-- **Done when:** an uploaded `.eml` and `.msg`, each with a PDF attachment, give a parent and a child document, each
-  searched and cited on its own (the child "Bilaga *name* i *subject*", knowledge §10.3); an `.eml` attached to an
-  `.eml` gives its attachments as depth-2 children and a third level `skipped` `attachment.depth`; an attached zip ends
-  `unsupported` `upload.archive` and the e-mail is indexed; an EICAR attachment ends `malware` and the run is degraded;
-  101 attachments → `limit_exceeded` with no children; replacing the e-mail without one attachment soft-deletes that
-  child; removing the parent removes every child; no sender or recipient address in any chunk; to-verify #64 and
-  #189 recorded.
-- **Waits on:** A-44; B-103 (the schema).
-- **Read:** parser §5; connectors §9.2, §9.3, §10, §11; data-model §2.2 (`Documents`); knowledge §10.3; processing §9;
-  to-verify #64, #189.
 
 ### [ ] A-49 Macro-enabled Office files read as text (parser §3.1; Z1 decided 2026-11-29)
 - **Do:** `.docm`, `.xlsm` and `.pptm`, uploaded and crawled, go the way of `.docx`, `.xlsx` and `.pptx`: the parser
@@ -184,26 +114,6 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Waits on:** A-50.
 - **Read:** connectors §6.3–§6.6; engine §9.6.
 
-### [x] A-52 Publish plans from effect tags (engine §12.2, *Later (P2)*) (#1307)
-- **Do:** the `publish-plan` preview computes, per live document of the affected sources, its route from the stored
-  facts and its first affected stage: the earliest `stage` tag among the parameters that differ between the published
-  and the candidate version and apply to that route, or the earliest stage whose code version differs; none → re-keyed
-  only. Documents are grouped by first affected stage, each group with `EstimateCost` (parser pages, embedding tokens
-  from current chunk counts) and a time from engine §18's rates. The same plan serves a pipeline-parameter change of a
-  source (connectors §12.3) and a new site-profile version (`parse` for the host's HTML). The result is numbers and
-  codes only, never text: `contracts/jobs/v1/preview.publish-plan.result.schema.json` as engine §12.2 (`groups[]` in
-  the template's stage order with `fromStage`, `documents`, `parserPages`, `embeddingTokens`, `llmTokens`,
-  `estimatedMinutes`; `rekeyedOnly`; the sums; `estimatedCostUsd` for the whole plan; `sources[]`), and P1's top-level
-  `fromStage` goes. The admin's table of it is B-102, which waits on this contract.
-- **Paths:** `src/Kalla.Pipelines/**`, `src/Kalla.Worker*/**`, `contracts/jobs/**`, `tests/Kalla.Pipelines.Tests/**`,
-  `tests/Kalla.Worker.Tests/**`.
-- **Done when:** a changed `chunkTokens` plans every document from *Chunk* with 0 parser pages; a changed OCR mode plans
-  the parser documents from *Parse* and re-keys the HTML ones; an unchanged draft has no groups and `rekeyedOnly` =
-  `documents`; a stage version bump plans from that stage; the `reprocess` run's counts match the plan's groups; the
-  contract test validates the result against the schema and `documents` = the groups' sum + `rekeyedOnly`.
-- **Waits on:** A-44.
-- **Read:** engine §3.2, §3.3, §12.1, §12.2, §18; connectors §12.3, §12.4; admin §4.7.
-
 ### [ ] A-53 Adaptive embedding concurrency (processing §11, engine §18)
 - **Do:** the worker tracks the p95 latency of its embedding calls per minute against a baseline (the lowest
   per-minute p95 of the last 24 hours, floor 200 ms); above 2× the baseline, or on a `429` or a capacity refusal, it
@@ -238,88 +148,15 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 
 ## P2 wave 3: stream b's tools in the deployment (user, 2026-11-26; #1135)
 
-### [ ] A-56 Tools in the deployment: the `mcp` network, `kalla-mcp-kommun`, the tool identity's credential, the audit key
-- **Do:** `deploy/compose.mcp.yaml` (an overlay like `compose.ingestion.yaml`): `kalla-mcp-kommun` pinned by digest
-  with the hardened anchor in zone `tools-hosted` (`cpu_shares` 256, `cpus` 0.5, `mem_limit` 384m), the internal `mcp`
-  network with `kalla-api` and `kalla-admin` only (never the worker); the tool identity's credential in `kalla-api` and
-  `kalla-admin` only (tools §4.6): on Entra the certificate `/run/certs/kalla-tools-entra.pfx`, on Keycloak the secret
-  file `Tools__ClientSecret` in `kalla-secrets/api` and `kalla-secrets/admin`, written by the bootstrap from the
-  optional `KALLA_TOOLS_CLIENT_SECRET` (default empty, so it needs no approval; repo-and-deployment §7.1), never the
-  worker's; the realm additions for tools, `deploy/keycloak/rag-additions.tools.json`, **written by B-89** (stream b's
-  path; its `kalla-tools` client and `kalla-mcp-kommun`'s client, role and client scope, identity §11.2): this item
-  documents in `docs/keycloak.md` and the production setup how the operator adds it to the additions directory, with
-  `KALLA_TOOLS_CLIENT_SECRET` the same value in the realm import and in Källa's stack;
-  `Security__ToolAuditKey` generated by the bootstrap (api and admin; Decisions "Deployment values across releases");
-  the image in `release.yml` and the image scan; the Portainer stack and the Kubernetes templates likewise; the Entra
-  registrations of identity §12's package 2 (`kalla-tools` with a certificate, `kalla-mcp-kommun` with app role
-  `Tools.Invoke` assigned to it) in `infra/entra/`, applied only when a tenant exists; `docs/` (production setup;
-  runbook: events 5012–5015, the drift and approval flow, a certificate about to expire); the upgrade guide's step if
-  an operator has one.
-- **Paths:** `deploy/**` (not b's), `.github/**`, `images/**`, `infra/**`, `docs/**` (not b's).
-- **Done when:** `deploy-checks` pass; a Compose stack with the overlay starts `kalla-mcp-kommun` reachable from
-  `kalla-api` and `kalla-admin` and not from `kalla-worker`; a new and an upgraded deployment get a generated
-  `Security__ToolAuditKey`; with `KALLA_TOOLS_CLIENT_SECRET` set the bootstrap writes `Tools__ClientSecret` for api and
-  admin and not the worker, and unset writes none; the release builds and scans the image; `bicep build` of package 2
-  passes.
-- **Waits on:** B-93 (the server and its project), B-89 (the credential in code and `rag-additions.tools.json`), B-90
-  (the audit key in code).
-- **Read:** tools §2.2, §4.6, §8.1, §8.3; repo-and-deployment §6.1, §6.2, §6.3, §7.1; identity §11.2, §12; to-verify
-  #93, #153, #186.
-
 ## P2 wave 4: the admin assistant's Settings section and docs (user, 2026-12-01; Decisions "Admin assistant")
 
 Stream b builds the assistant (B-108 to B-111; admin §18). These two are stream a's paths. **Picked by the user on
 2026-12-01** as the wave after wave 3's tool items (the roadmap's *P2 Broaden*); both wait on stream b's items.
 
-### [x] A-57 The Settings page's *Admin assistant* section (admin §18.9, §5.10)
-- **Do:** a section *Admin assistant* in the *Platform* group of the Settings page, on `GET/PUT
-  /api/settings/admin-assistant`: the model (models with tool support that the key may use), the ceiling as two radio
-  buttons with neither chosen at first, the gateway key (optional), the three limits as short number fields with
-  their units and hard caps; the sentence beside the ceiling about what is sent to the model and the data protection
-  assessment; the line above the form while the model or the ceiling is unset; the server's refusals (V30, V32) on
-  their fields. The section in search (Ctrl K). The texts are in `labels.ts` and `messages.ts`, which are stream b's:
-  this item goes on a `main-session/` branch, or the texts come in a small `stream-b` pull request first.
-- **Paths:** `src/admin-ui/src/platform/**`; `src/admin-ui/src/utils/labels.ts`, `messages.ts` (b's, see *Do*).
-- **Done when:** Vitest for the section (off line, the ceiling unset at first, each refusal on its field); the
-  accessibility spec over the section; shown in a browser on the FakeGateway stack: the assistant's button appears
-  after model and ceiling are saved and goes when one is cleared.
-- **Waits on:** B-109 (the settings route).
-- **Read:** admin §4.6 (V30, V32), §5.10, §5.12, §18.6, §18.9; Decisions "Admin assistant", "Model pickers show what
-  the key may use", "Admin UI in English".
-
-### [x] A-58 The admin assistant in the docs
-- **Do:** `docs/`: what the assistant is and is not (reads as the signed-in user, changes nothing, keeps no
-  transcript); switching it on (the model, the ceiling and what each choice sends where, the DPIA condition, the
-  optional assigned key and its budget in Fors); what a tightened chat is and why it can be refused before on-prem
-  models exist; where its cost shows (Fors, not the Costs page); the metrics of admin §18.8 in the runbook. No
-  upgrade step: it is off until configured, and it adds no deployment value.
-- **Paths:** `docs/**` (not b's).
-- **Done when:** the pages read against the built panel and settings section; `python3 -I scripts/check-doc-refs.py`
-  gives 0 misses.
-- **Waits on:** B-111, A-57.
-- **Read:** admin §18; Decisions "Admin assistant"; to-verify #190, #191.
-
 ## P2 wave 5: writes through the admin assistant, the switch, the audit page and the docs (user, 2026-12-02)
 
 Stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11 to §18.15). **Adopted by the user
 on 2026-12-02.**
-
-### [x] A-59 The *Writes* switch, the audit log's origin and the docs (admin §18.13, §18.14)
-- **Do:** the *Writes* switch in the Settings page's *Admin assistant* section, with its sentence, shown only while
-  the assistant is on; the Audit log page's origin filter and the origin beside the actor; `docs/`: what the
-  assistant may propose and what it never does, that nothing runs without the confirmation and that it runs as the
-  person who confirms, where the origin shows, the new metric and the 6006 case in the runbook, the sentence for the
-  data protection assessment in `production-setup.md`. No upgrade step: the switch is off by default and adds no
-  deployment value. The texts are in `labels.ts` and `messages.ts`, and the Audit log page is under
-  `src/admin-ui/src/views/`, both stream b's: this item goes on a `main-session/` branch.
-- **Paths:** `src/admin-ui/src/platform/**`, `docs/**`; `src/admin-ui/src/utils/labels.ts`, `messages.ts` and the
-  Audit log view (b's, see *Do*).
-- **Done when:** Vitest for the switch (absent while the assistant is off, off by default) and the origin filter; the
-  accessibility spec over both; shown in a browser on the FakeGateway stack: with the switch off the panel proposes
-  nothing, with it on a confirmed change shows in the Audit log with its origin; `python3 -I
-  scripts/check-doc-refs.py` gives 0 misses.
-- **Waits on:** B-113 (the setting and the column).
-- **Read:** admin §5.10, §9.1, §18.11, §18.13, §18.14; Decisions "Admin assistant".
 
 ## P2 wave 6: the handbook (user, 2026-12-02; Decisions "Handbook")
 
@@ -327,43 +164,6 @@ The handbook comes before the tool that searches it (admin §19; the record of w
 `plans/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`). Stream b builds the knowledge base, the
 tool and Help (B-116 to B-118). A page is written against the running page in a browser, not from the code alone;
 the main session reads every file that way before it merges.
-
-### [x] A-60 The handbook's layout, generator and checks (admin §19.2) (#1254; the image and the template: this item's second pull request)
-- **Do:** `handbook/` with `README.md` (the rules of admin §19.2, for writers), the front matter, `manifest.json`;
-  `scripts/handbook/generate.py` with the generated reference files (error codes and messages, the V-rules, *Needs
-  attention* kinds, settings, roles × policies, run states and failure reasons, deny codes, security events,
-  metrics, the glossary from `labels.ts`) and `--check`; `scripts/handbook/check.py` (routes and page files, marked
-  labels, links, section length, headings, the manifest) in `verify.yml`'s guard job; the admin image carries
-  `handbook/`; `site/content.mjs` publishes it; the pull request template's *Handbook:* line (root `*.md` and
-  `.github/` are the main session's: ask in the pull request).
-- **Paths:** `handbook/**`, `scripts/handbook/**`, `site/**`, `.github/workflows/verify.yml`, the admin image's
-  Dockerfile.
-- **Done when:** `generate.py --check` and `check.py` pass in the guard job and fail on a stale reference file, a
-  marked label that is not in `labels.ts` and a broken link (shown by breaking each once); the reference files read
-  right against the code tables they come from; the site's build shows the handbook.
-- **Waits on:** nothing.
-- **Read:** admin §19.2; Decisions "Handbook", "Admin UI in English".
-
-### [x] A-61 Page skeletons, and the assistants area written (admin §19.2)
-- **Do:** `generate.py` writes a skeleton per router route and tab (front matter, the fixed sections, one `###` per
-  form field and action found in the view's labels, each marked `TODO`); the assistants area (the list, the page's
-  five tabs, the test panel) written as the pattern for the rest.
-- **Paths:** `handbook/**`, `scripts/handbook/**`.
-- **Done when:** every route has a page file and `check.py`'s route check is on; the assistants pages have no `TODO`
-  and were read against the running pages (say which stack); the release check fails on a `TODO` in a page file.
-- **Waits on:** A-60.
-- **Read:** admin §19.2, §5 (the pages), §10.1.
-
-### [x] A-62 The other areas' pages (admin §19.2) (#1278 to #1282; the release check: the main session's handover pull request of 2026-12-02)
-- **Do:** the page files of knowledge bases and sources, runs, costs and feedback, organisation and apps, and the
-  platform pages, one pull request per area, each written against the running pages. The last area's pull request
-  adds `check.py --release` to `release.yml` (user, 2026-12-02; `.github/` is the main session's, so that pull
-  request is a `main-session/` one or the main session adds the step).
-- **Paths:** `handbook/**`.
-- **Done when:** no page file holds a `TODO`; `check.py` passes; each area's pull request says which stack its
-  pages were read against.
-- **Waits on:** A-61.
-- **Read:** admin §19.2 and the area's sections of admin §5.
 
 ## Held (user, 2026-11-29; #1135): not in a wave, don't take
 

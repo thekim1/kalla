@@ -74,38 +74,48 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Next session** (2026-12-03). Wave 6 is built and merged (B-116 #1287, B-117 #1293, B-118 #1296, the Costs
-follow-up #1292); M-24, M-25 and M-26 are done. In this order:
+**Next session** (after 2026-12-03, day). **Release 0.13.0 before 2026-12-17** (the image scan's nine FFmpeg
+exceptions for 0.12.0 expire then, #1258). Steps 1 to 4 of the release plan are in; what is left, in this order:
 
-1. **#1298 (M-24) waits on `thekim1`'s re-read.** `thekim1` requested changes (two points in `run.py`: unscored
-   questions, an evaluation already running); both fixed in `c4fdb7ca` with the description and a reply. My approval was
-   dismissed by that push: when `thekim1`'s change request is lifted and CI is green, **ask the user again by number**
-   (the standing word covers only a merge of `main`).
-2. **Stream b's open pull requests, all reviewed as comments on 2026-12-03 (main findings checked in the code):**
-   - **Approved as `Crotalus` on the user's word, merge left to `thekim1`** (the permission check refused merging stream
-     b's from here): #1301 (the agent loop's 2,000-token floor and no fixed step limit, the user's #1270 decision;
-     closes #1291, #1299), #1304 (tool definitions by grant, #1295), #1306 (A-45's schema).
-   - **Points to fix, read again when they change:** #1303 (B-94 part 1: **the run's tool level ignores the ceiling of a
-     client that keeps history**, a security point; the loop's 16,000-character cut breaks the `</tool_result>` wrapper),
-     #1305 (part 2: final-step text lost after a stray call; a failure mid-stream skips `Complete`; `Chat:AgentKeepAlive`
-     unvalidated), #1309 (part 3: the test panel's client has no tool policy, so it never calls a server tool; aborted
-     turns lose their tool-call rows; the day's `ToolCalls` counts refused calls), #1310 (part 4: `rag.agent.runs` counts
-     a no-answer run as answered; the cost histogram takes the fail-closed placeholder; two fixtures pass by
-     construction), #1312 (B-98: superseded definitions show as waiting; Home tells a platform admin about write tools
-     they can't approve; red ownership check for its handbook skeletons, #1311), #1308 (A-56: a firewall script exits
-     silently without its env file; deviations 1 and 3 need design text, below).
-3. **Design text the main session owes** (one plans pull request): A-56's deviations (a Compose profile instead of
-   `compose.mcp.yaml`, tools §8.5; an egress network for kalla-mcp-kommun), and data-model's "CHECKs hold P1 values
-   only" line (stale since A-45). Settle them when #1308 and #1306 are in.
-4. **M-25's findings are filed:** #1313 (stream a: developer notes in the bundle, Swedish symptom words in `also:`,
-   "källa" matching the product name's headings, the coverage threshold's direction) and #1314 (stream b: the page
-   context's tab, UI labels verbatim, built routes, weak searches unsaid). **#1271** and **#1260** (page faults) still
-   stream b's; a fixed one's sentence in `handbook/pages/` follows. **#1288** (a flaky worker gauge test, stream a's).
-5. **The Skills pages carry 55 `TODO`s** (B-97's skeletons): `check.py --release` fails until they are written, so **a
-   release needs them first** (stream b's or a handbook pass).
-6. **If there is time:** a release dry run from `main` (the bundle step and `check.py --release` still only run by hand;
-   it now also wants the Skills pages); the assistants pages read as `rag-reviewer`, `rag-pipeline-editor` and
-   `rag-skill-editor`.
+1. **The release preparation** (*How to: a release*): fold `changes/` (`scripts/unreleased.py fold`) into `CHANGELOG.md`
+   and the upgrade guide, `docs/portainer.md`'s version, the ticked queue items to `plans/archive/work/to-v0.13.0.md`,
+   the roadmap's table; **the release notes carry recall@5 87.3% (Swedish 81.0%, English 93.7%)** and say the handbook
+   search ships **off by default** (#1327). Before its pull request: the browser tests locally, every project, on a fresh
+   `kalla-e2e-postgres` with `ClamAv__Mode=off` **and `FakeGateway__Latency__TokenIntervalMs=80
+   FakeGateway__Latency__AnswerWords=150`** (without them `openwebui`'s *Stop* test fails: it did on 2026-12-03, on `main`
+   too), Open WebUI on. Also `python3 -I scripts/evaluation/handbook/run.py --threshold 0.80` on a real-embedding stack
+   (#1298 is merged; `kalla-m25-copy` holds the handbook synced from #1322's bundle, clean, worker stopped).
+2. **After the squash-merge:** the dry run from `main` with the runners idle (the bundle step and `check.py --release` run
+   there for the first time); fix a failing release check in isolation. The tag is the user's or `thekim1`'s.
+3. **After the tag: draft #1328** (#1324, the user's choice): sorted registries with a check, `handbook/manifest.json` no
+   longer committed, AdminApi registrations out of `Program.cs`, results and new decisions-log lines as one file each,
+   `scripts/inflight.py`. Merge `main` into it, agree a quiet window with stream b on #1324 (it reorders `messages.ts`,
+   `labels.ts`, `contracts/admin/**`), mark it ready (drafts run no checks). Worktree `../rag-conflicts2`.
+4. **The user works on #1348** (#1190, a collection's MCP audiences) in a session of its own; another `ume-nichlas`
+   session merged #1334 to #1337 and #1344 on 2026-12-03 afternoon: look at `gh pr list` before each step.
+5. **Open:** #1341 (stream b asks for `handbook/pages/publication.md`'s *Plan* section after B-102 #1342; stream a's path,
+   a main-session branch); #1314 (the frame's fixes, stream b's, unanswered whether before 0.13.0); #1323 and #1340
+   (flaky tests); the design text owed for A-56's deviations 1 and 3 (#1308 merged) and data-model's "CHECKs hold P1
+   values only" line (A-45 #1306/#1316 merged).
+
+**What the user decided on 2026-12-03 (day)** (the question tool, the recommended option each time): approvals of
+#1320, #1322 (twice, the second under a standing word after a merge of `main`), #1326 and #1327 (`thekim1` approved
+it first); **the handbook search off by default in 0.13.0** (on in a later release after #1314's fixes and Swedish at
+85%); **Swedish at 81% accepted** for 0.13.0; **the conflict system's points 1 to 5** after the tag (#1324, draft #1328);
+stream b's word: #1308 and #1312 got the runners first and merged on green.
+
+**What the session of 2026-12-03 (day) found:**
+
+- **The handbook's `also:` lines never reached the search** (the pipeline dropped them, against admin §19.2 rule 7):
+  fixed in #1322 (`SearchText` only, nothing shown changes). recall@5 84.1% → 87.3%, Swedish 74.6% → 81.0%; the
+  remaining Swedish misses are what-is questions, many on `operations/` pages, which have no front matter.
+- **Merge conflicts, measured:** of 344 merges on pull-request branches since 2026-10-01, 130 conflicted (December 45
+  of 85); about 42% of conflicting merges were only registries, the generated manifest, `Program.cs` or plan tracking.
+- **The runners:** the queue sweep's 30 s gap let another branch's backend start beside ours (a step with no
+  conclusion); `alone.sh` now sweeps every 10 s. Two jobs of the same full `Verify` side by side also time out Vitest:
+  re-run `admin-ui` and `backend` one at a time (`gh run rerun --job <id>`).
+- **Faults filed for stream b:** #1317 (Skills pages) and #1325 (tool server pages); `thekim1` fixed both (#1331,
+  #1330).
 
 **What the user decided on 2026-12-02 (evening) and 2026-12-03** (the question tool, the recommended option each time;
 the dated lines are in `plans/archive/decisions-log.md`):

@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=topics
 policy: read
 topics: [knowledge-bases, topics, processing]
-also: [topic, tag, path rule, topic rule, section, limit to topics, ämne, ämnen, tagg, sökvägsregel, avsnitt, kategori, begränsa till ämnen]
+also: [topic, tag, path rule, topic rule, section, limit to topics, ämne, ämnen, tagg, sökvägsregel, avsnitt, kategori, begränsa till ämnen, inga dokument, ämnet visar inga dokument, ämnet är tomt, ämnet väntar, kan inte lägga till ämne, inget att föreslå]
 since: 0.13.0
 generated: false
 ---

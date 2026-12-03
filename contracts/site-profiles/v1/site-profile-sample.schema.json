@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kalla.local/contracts/site-profiles/v1/site-profile-sample.schema.json",
+  "title": "Site profile sample",
+  "type": "object",
+  "properties": {
+    "listed": {
+      "type": "integer",
+      "description": "Seeds the listing gave (start URL and sitemap URLs on the host).",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "count": {
+      "type": "integer",
+      "description": "HTML pages sampled.",
+      "minimum": 0,
+      "maximum": 50
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "description": "The path sections the sample spread over (first path segment, before its first dot).",
+      "maxItems": 50
+    },
+    "fellToBody": {
+      "type": "integer",
+      "description": "Sampled pages whose main text came from body: neither the profile's root nor a landmark matched.",
+      "minimum": 0,
+      "maximum": 50
+    },
+    "cms": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The CMS preset whose fingerprint most sampled pages carried, if any.",
+      "pattern": "^[a-z][a-z0-9-]{0,49}$"
+    },
+    "identity": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "answered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "matched": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "answered",
+        "matched"
+      ],
+      "additionalProperties": false,
+      "description": "The id-only URLs fetched to verify the preset's identity rule: how many answered and how many extracted to the full URL's output hash."
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "section": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "root": {
+            "type": "string",
+            "description": "Where the main text came from: the profile's root, a landmark (main, article, role=main) or body.",
+            "enum": [
+              "profile",
+              "landmark",
+              "body"
+            ]
+          },
+          "words": {
+            "type": "integer",
+            "description": "Main-text words (runs of letters and digits).",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "boilerplateShare": {
+            "type": "number",
+            "description": "Share of the root's text the extraction removed (boilerplate, link lists, breadcrumb).",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "url",
+          "section",
+          "root",
+          "words",
+          "boilerplateShare"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 50
+    }
+  },
+  "required": [
+    "listed",
+    "count",
+    "sections",
+    "fellToBody",
+    "pages"
+  ],
+  "additionalProperties": false,
+  "description": "The sample a learned site-profile version was derived from (connectors design §5.6; SiteProfileVersions.Sample): the sampled pages with their path sections and how each extracts under the version."
+}

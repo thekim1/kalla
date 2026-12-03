@@ -146,6 +146,9 @@ internal static class StageBypass
 /// <summary>Where a segment ended.</summary>
 internal abstract record SegmentResult(IReadOnlyList<NodeOutputRecord> Outputs)
 {
+    /// <summary>An e-mail's attachments, for the child documents its commit writes (connectors §10 step 2); null otherwise.</summary>
+    public IReadOnlyList<DocAttachment>? Attachments { get; init; }
+
     /// <summary>Through <c>personal-data</c>: the <c>embed</c> job continues from <paramref name="PersonalDataKey"/>.</summary>
     internal sealed record Embed(byte[] PersonalDataKey, DocumentFacts Facts, IReadOnlyList<NodeOutputRecord> Outputs) : SegmentResult(Outputs)
     {
@@ -259,7 +262,9 @@ internal sealed class ProcessingSegment(
             Salt = stage => StageBypass.Covers(input.BypassFrom, stage) ? salt : null,
             DetectKey = detectKey,
             StopBeforeParserRoute = !isParseJob,
-            Progress = parseKey => isParseJob ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey), input.Slice) : null,
+            Progress = parseKey => isParseJob
+                ? new ParseProgress(new BlobParseRanges(blobs, level, parseKey), input.Slice, new RawAttachmentBlobs(blobs.ForLevel(level), level))
+                : null,
             RequestId = document.CurrentExecutionId?.ToString("N") ?? Guid.CreateVersion7().ToString("N"),
         };
 
@@ -272,6 +277,7 @@ internal sealed class ProcessingSegment(
         return new SegmentResult.Embed(run.PersonalDataKey!, Facts(run.Detected!, run.Parsed, run.Cleaned, run.ParseKey, input), store.Written)
         {
             ParseRuleKey = ChunkSetSalt.Of(ChunkSetSalt.Rule(AdminParseRuleSet.Key(run.ParseContext!.Rules)), forcedExecutionId),
+            Attachments = run.Parsed?.Attachments,
         };
     }
 
@@ -398,5 +404,16 @@ public sealed class SiteProfiles(JobDatabase database)
 
         using var json = JsonDocument.Parse(reader.GetString(2));
         return (reader.GetGuid(0), new HtmlProfileVersion(host, reader.GetInt32(1), ContractJson.Deserialize<SiteProfile>(json.RootElement)));
+    }
+
+    /// <summary>The origin of a version (<c>learned</c>, <c>manual</c> or <c>preset</c>), or null when it is gone.</summary>
+    public async Task<string?> OriginAsync(Guid versionId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""SELECT "Origin" FROM content."SiteProfileVersions" WHERE "Id" = $1""", connection)
+        {
+            Parameters = { Db.P(versionId) },
+        };
+        return await command.ExecuteScalarAsync(cancellationToken) as string;
     }
 }

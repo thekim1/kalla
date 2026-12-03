@@ -15,15 +15,27 @@ namespace Kalla.Worker.Processing.Parse;
 public interface IParserConverter
 {
     Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// As above; an e-mail's attachment parts (<c>att-&lt;index&gt;</c>, parser design §5.2) are handed to
+    /// <paramref name="attachmentPart"/> as they arrive. A converter that cannot deliver them converts without them.
+    /// </summary>
+    Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options,
+        Func<string, Stream, CancellationToken, Task>? attachmentPart, CancellationToken cancellationToken) =>
+        ConvertAsync(file, options, cancellationToken);
 }
 
 /// <summary>The converter over <see cref="ParserClient"/>, without the Docling part (written by the engine once it stores parse blobs).</summary>
 public sealed class ParserClientConverter(ParserClient client) : IParserConverter
 {
-    public async Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken)
+    public Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options, CancellationToken cancellationToken) =>
+        ConvertAsync(file, options, attachmentPart: null, cancellationToken);
+
+    public async Task<ParserConvertResult> ConvertAsync(ReadOnlyMemory<byte> file, ParserConvertOptions options,
+        Func<string, Stream, CancellationToken, Task>? attachmentPart, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream(file.ToArray(), writable: false);
-        return await client.ConvertAsync(stream, options, doclingGzip: null, cancellationToken);
+        return await client.ConvertAsync(stream, options, doclingGzip: null, attachmentPart, cancellationToken);
     }
 }
 
@@ -75,9 +87,15 @@ public sealed partial class ParserRoute(IParserConverter converter, IParsePlanne
             Tables = new ParserTableOptions { Mode = (strategyRule.Tables ?? parameters.Tables) == "fast" ? ParserTableMode.Fast : ParserTableMode.Accurate },
         };
         ParserConvertResult result;
+        // An e-mail's attachment parts go to their raw blobs as they arrive (connectors §10 step 1).
+        var written = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sink = progress?.Attachments;
         try
         {
-            result = await converter.ConvertAsync(file, whole, cancellationToken);
+            result = await converter.ConvertAsync(file, whole, sink is null ? null : async (part, body, ct) =>
+            {
+                written[part] = await sink.PutAsync(body, ct);
+            }, cancellationToken);
         }
         catch (ParserException e)
         {
@@ -87,6 +105,11 @@ public sealed partial class ParserRoute(IParserConverter converter, IParsePlanne
         var collected = new Collected();
         collected.Add(result, strategy: null);
         var parsed = collected.Join(detect, []);
+        if (result.Email is { } email)
+        {
+            parsed = parsed with { Title = email.Subject ?? parsed.Title, Attachments = sink is null ? null : Attachments(result, written) };
+        }
+
         var rule = ParseRules.Match(parsed.Title, string.Join('\n', parsed.Blocks.Select(b => b.Text)), rules);
         return parsed with
         {
@@ -271,6 +294,32 @@ public sealed partial class ParserRoute(IParserConverter converter, IParsePlanne
     private static partial Regex ListMarker();
 
     /// <summary>Block text without its Markdown heading or list marker (the parser's <c>md</c> carries them).</summary>
+    /// <summary>
+    /// The e-mail's attachments as stored: each part with bytes must have arrived and hash to the SHA-256 the result lists,
+    /// else the parse fails (a truncated answer must not create a child with other bytes).
+    /// </summary>
+    private static List<DocAttachment> Attachments(ParserConvertResult result, Dictionary<string, string> written)
+    {
+        var attachments = new List<DocAttachment>();
+        foreach (var a in result.Attachments ?? [])
+        {
+            if (a.Part is { } part && (!written.TryGetValue(part, out var sha) || !string.Equals(sha, a.Sha256, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new StageTransientException("parser.attachment_missing", TimeSpan.FromMinutes(1), countsAttempt: true);
+            }
+
+            attachments.Add(new DocAttachment(a.Index, a.Name, a.Kind)
+            {
+                Sha256 = a.Part is null ? null : a.Sha256!.ToLowerInvariant(),
+                Bytes = a.Bytes,
+                MediaTypeDeclared = a.MediaTypeDeclared,
+                Skipped = a.Skipped ?? (a.Part is null ? "reference" : null),
+            });
+        }
+
+        return attachments;
+    }
+
     internal static string PlainBlockText(string kind, string md) => kind switch
     {
         BlockKinds.Heading or BlockKinds.Title => HeadingMarker().Replace(md, string.Empty).Trim(),

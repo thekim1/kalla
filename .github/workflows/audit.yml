@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 10.0.403
       - name: Restore
         run: dotnet restore Kalla.slnx --nologo
       - name: Audit .NET packages
@@ -119,7 +119,7 @@ jobs:
           exit "$status"
 
   images:
-    # The last release's eight images on ghcr.io, scanned for known vulnerabilities in their OS and language packages
+    # The last release's images on ghcr.io (nine from 0.13.0, with kalla-mcp-kommun), scanned for known vulnerabilities in their OS and language packages
     # (A-27, #507): the base images are pinned by digest, so nothing else reports a CVE in an unchanged image. Grype
     # reads each image from the registry; scripts/audit/audit.py reads the reports. The job fails on a High or Critical
     # finding that has a fix, unless scripts/audit/image-scan-exceptions.txt lists it until a day not yet passed;
@@ -162,7 +162,11 @@ jobs:
           prefix="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kalla"
           grype db update
           reports=()
-          for name in api admin worker migrations postgres clamav renderer parser; do
+          for name in api admin worker migrations postgres clamav renderer parser mcp-kommun; do
+            # kalla-mcp-kommun is released from 0.13.0 on: a release without it is scanned without it.
+            if [ "$name" = mcp-kommun ] && ! docker buildx imagetools inspect "$prefix/$name:$version" >/dev/null 2>&1; then
+              echo "::notice::release $version has no $name image"; continue
+            fi
             grype "registry:$prefix/$name:$version" -o json --file "$RUNNER_TEMP/grype-$name.json" -q
             reports+=("$name=$RUNNER_TEMP/grype-$name.json")
           done

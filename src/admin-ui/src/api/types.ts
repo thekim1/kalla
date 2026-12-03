@@ -420,10 +420,24 @@ export interface Collection extends CollectionBase {
   /** Live documents (they can be found), the same count as the list row's. */
   documentCount: number
   usedBy: CollectionUser[]
+  /** Who may search it over MCP (knowledge design §4.2). */
+  audiences: CollectionAudience[]
   updatedAt: IsoDateTime
   updatedBy: string | null
   version: string
 }
+
+/** A `CollectionAudiences` row: an `mcp-client` client, a `groups` claim value, or a department. */
+export interface CollectionAudience {
+  kind: 'client' | 'group' | 'department'
+  clientId?: string | null
+  clientName?: string | null
+  group?: string | null
+  departmentId?: string | null
+}
+
+/** `PUT /api/collections/{id}/audiences`: the whole list. */
+export type CollectionAudienceEntry = { kind: 'client'; clientId: string } | { kind: 'group'; group: string }
 
 /** `GET /api/collections/{id}`: the owner's detail, or the shared summary for a department it is shared with. */
 export type CollectionRead = Collection | (CollectionSummary & { shared: true })
@@ -779,14 +793,29 @@ export interface Pipeline {
   version: string
 }
 
-/** contracts/jobs/v1/preview.publish-plan.result.schema.json */
+/** One group of a publish plan: the live documents whose first affected stage is `fromStage` (engine design §12.2). */
+export interface PublishPlanGroup {
+  fromStage: string
+  documents: number
+  parserPages: number
+  embeddingTokens: number
+  llmTokens: number
+  estimatedMinutes: number
+}
+
+/**
+ * contracts/jobs/v1/preview.publish-plan.result.schema.json: the groups in the template's stage order, `rekeyedOnly` the
+ * documents no change touches; the top-level forecasts are the groups' sums.
+ */
 export interface PublishPlan {
   pipelineVersionId: string
   documents: number
+  rekeyedOnly: number
+  groups: PublishPlanGroup[]
   sources: { sourceId: string; documents: number }[]
-  fromStage?: string
   parserPages?: number
   embeddingTokens?: number
+  llmTokens?: number
   estimatedMinutes?: number
   estimatedCostUsd?: number
 }
@@ -1508,6 +1537,7 @@ export interface SkillVersionSummary {
   classification: Level | null
   publishedAt: IsoDateTime | null
   publishedBy: string | null
+  publishedByName?: string | null
   gateRunId: string | null
 }
 
@@ -1515,6 +1545,7 @@ export interface SkillShare {
   departmentId: string
   departmentName: string
   sharedBy: string
+  sharedByName?: string | null
   sharedAt: IsoDateTime
 }
 
@@ -1578,6 +1609,8 @@ export interface SkillDraft {
   tokens: number
   nextLabel: string
   warnings: SkillProblem[]
+  /** Advice: worth a look, never stops a publish (#1317). */
+  advice?: SkillProblem[]
   updatedAt: IsoDateTime | null
 }
 
@@ -1909,7 +1942,7 @@ export interface OverviewHealth {
 /** One Needs-attention item (admin design §5.5.1): its kind, the object it is about and the figures its text names. */
 export interface AttentionItem {
   kind: string
-  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync' | 'backup'
+  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync' | 'backup' | 'tool_server'
   objectId: string | null
   objectName: string
   departmentId: string | null
@@ -2337,7 +2370,7 @@ export interface AdminAssistantSettings {
   limits: AdminAssistantLimits
   /** Whether the assistant may propose changes (admin design §18.11); off by default. */
   writes: AdminAssistantWrites
-  /** The handbook search and Help's search box (admin design §19.1); on by default. */
+  /** The handbook search and Help's search box (admin design §19.1); off by default. */
   handbook: AdminAssistantHandbook
   enabled: boolean
   version: string
@@ -2363,3 +2396,279 @@ export interface AdminAssistantSettingsRequest {
   handbook: AdminAssistantHandbook
   version: string
 }
+
+// ---------- Tool servers (tools design §4.4, §4.5, §8.4; admin design §3.3, §4.5 "Skills and tool servers") ----------
+
+export type ToolServerState = 'pending-approval' | 'active' | 'disabled'
+export type ToolState = 'active' | 'pending-approval' | 'disabled-changed' | 'removed'
+export type ToolApproverKind = 'platform-admin' | 'system-owner'
+
+/**
+ * `GET /api/tool-servers`: a server with the counts of the tools the caller reads (#1295); `url` only for platform admins and
+ * the server's system owners.
+ */
+export interface ToolServerSummary {
+  id: string
+  name: string
+  slug: string
+  url: string | null
+  state: ToolServerState
+  clearance: Level
+  resultClassification: Level
+  residency: string
+  containsThirdPartyText: boolean
+  ownerDepartmentId: string
+  tools: number
+  notActive: number
+  lastDiscoveredAt: IsoDateTime | null
+  updatedAt: IsoDateTime
+}
+
+/** A tool; `pendingDefinitionIds` (definitions waiting for approval: new, drifted or pre-registered, not superseded, not yet approved) only for platform admins and system owners. */
+export interface ToolSummary {
+  id: string
+  serverId: string
+  serverSlug: string
+  name: string
+  title: string | null
+  state: ToolState
+  riskLevel: 'read' | 'write'
+  isAllowed: boolean
+  allDepartments: boolean
+  callsPerMinute: number
+  callsPerMinutePerUser: number
+  pinnedDefinitionId: string | null
+  pendingDefinitionIds: string[]
+}
+
+/**
+ * `GET /api/tool-servers/{id}`. The URL, scope, owner team, system owners, server info, instructions and `updatedBy` only for
+ * platform admins and its system owners, who read every tool; anyone else reads the tools granted to its departments.
+ */
+export interface ToolServer {
+  id: string
+  name: string
+  slug: string
+  url: string | null
+  hosting: string
+  authMode: string
+  scope: string | null
+  clearance: Level
+  resultClassification: Level
+  residency: string
+  containsThirdPartyText: boolean
+  timeoutMs: number
+  maxResponseBytes: number
+  maxConcurrentCalls: number
+  ownerDepartmentId: string
+  ownerTeamId: string | null
+  systemOwnerSubjects: string[]
+  systemOwnerNames?: Record<string, string>
+  protocolVersion: string | null
+  serverInfo: Record<string, unknown> | null
+  instructions: string | null
+  lastDiscoveredAt: IsoDateTime | null
+  state: ToolServerState
+  isSystemOwner: boolean
+  tools: ToolSummary[]
+  updatedAt: IsoDateTime
+  updatedBy: string | null
+  version: string
+}
+
+/** `POST`/`PUT /api/tool-servers[/{id}]` (V22). */
+export interface ToolServerRequest {
+  name: string
+  slug: string
+  url: string
+  scope: string | null
+  clearance: Level
+  resultClassification: Level
+  residency: string
+  containsThirdPartyText: boolean
+  ownerDepartmentId: string
+  ownerTeamId: string | null
+  systemOwnerSubjects: string[]
+  /** Update only: `active` or `disabled`. */
+  state?: 'active' | 'disabled' | null
+  /** Update only. */
+  version?: string
+}
+
+/** `POST /api/tool-servers/{id}/test`: nothing is stored; `error` is a short reason, never the server's text. */
+export interface ToolServerTest {
+  ok: boolean
+  error: string | null
+  protocolVersion: string | null
+  serverInfo: Record<string, unknown> | null
+  tools: { name: string; registered: boolean; state: ToolState | null; matchesPinned: boolean }[]
+  instructionsChanged: boolean
+}
+
+/** `POST /api/tool-servers/{id}/check` (Check now). */
+export interface DriftCheckResult {
+  serverId: string
+  ok: boolean
+  error: string | null
+  listed: number
+  repinned: string[]
+  disabled: string[]
+  added: string[]
+  instructionsChanged: boolean
+  checkedAt: IsoDateTime
+}
+
+/** A heuristic warning on a definition (tools design §4.5): never a refusal. */
+export interface ToolDefinitionWarning {
+  code: string
+  where: string
+  match: string | null
+}
+
+export interface ToolApproval {
+  approverKind: ToolApproverKind
+  approver: string
+  approverName?: string | null
+  comment: string | null
+  approvedAt: IsoDateTime
+}
+
+/** The definition to compare with: the pinned one, when the definition shown is another. */
+export interface PinnedDefinition {
+  id: string
+  title: string | null
+  description: string | null
+  inputSchema: unknown
+  annotations: unknown
+}
+
+/**
+ * `GET /api/tool-definitions/{id}`. Anyone but a platform admin or a system owner reads only the pinned definition of a tool
+ * granted to its departments, without the approvals (#1295).
+ */
+export interface ToolDefinition {
+  id: string
+  toolId: string
+  toolName: string
+  serverId: string
+  serverSlug: string
+  toolState: ToolState
+  title: string | null
+  description: string | null
+  inputSchema: unknown
+  outputSchema: unknown
+  annotations: unknown
+  hash: string
+  riskLevel: 'read' | 'write'
+  preRegistered: boolean
+  preRegisteredBy: string | null
+  capturedAt: IsoDateTime
+  observationId: number | null
+  pinned: boolean
+  approved: boolean
+  approvals: ToolApproval[]
+  warnings: ToolDefinitionWarning[]
+  pinnedDefinition: PinnedDefinition | null
+}
+
+/** An assistant a tool change breaks, with its problems (V5, V6, V12, V13). */
+export interface BrokenAssistant {
+  id: string
+  name: string
+  problems: { code: string; params?: Record<string, string> | null; affected: string[] }[]
+}
+
+export interface ToolWithdrawal {
+  definition: ToolDefinition
+  affected: BrokenAssistant[]
+}
+
+export interface ToolPreRegistration {
+  definitionId: string
+  toolId: string
+  toolName: string
+  preRegisteredBy: string | null
+  preRegisteredByName?: string | null
+  capturedAt: IsoDateTime
+  approvedAt: IsoDateTime | null
+}
+
+/** `grantedBy` only for platform admins and the server's system owners. */
+export interface ToolGrant {
+  departmentId: string
+  departmentName: string
+  grantedBy: string | null
+  grantedByName?: string | null
+  grantedAt: IsoDateTime
+}
+
+export interface ToolGrants {
+  toolId: string
+  allDepartments: boolean
+  grants: ToolGrant[]
+}
+
+/** `GET /api/tool-observations` (platform admins): what the hub saw differing from the pins. */
+export interface ToolObservation {
+  id: number
+  toolServerId: string
+  toolId: string | null
+  toolName: string | null
+  kind: string
+  observedHash: string | null
+  definition: string | null
+  observedAt: IsoDateTime
+}
+
+/** The agent loop's limits (`QuerySteps.agent`, tools design §6.5; `PUT /api/assistants/{id}/limits`). */
+export interface AgentLimits {
+  maxToolCalls: number
+  maxSeconds: number
+  maxCostUsd: number
+  maxParallelCalls: number
+}
+
+/** A gate measure on one model: how many questions have it, its share (0–1), the compared run's on the same model (B-96). */
+export interface SkillGateMeasure {
+  questions: number
+  value: number | null
+  compared: number | null
+}
+
+/** Retrieval on one model: recall@10 and MRR; `tooFew` below five questions (tools design §3.7). */
+export interface SkillGateRetrieval {
+  questions: number
+  tooFew: boolean
+  recallAt10: number | null
+  mrr: number | null
+  comparedRecallAt10: number | null
+  comparedMrr: number | null
+}
+
+export interface SkillGateModel {
+  model: string
+  retrieval: SkillGateRetrieval
+  toolUse: SkillGateMeasure
+  restraint: SkillGateMeasure
+}
+
+/** `GET /api/skills/{id}/versions/{label}/gate` (tools design §3.7; admin design §7.2). */
+export interface SkillGateReport {
+  runId: string
+  state: 'running' | 'finished' | string
+  questions: number
+  startedAt: IsoDateTime
+  finishedAt: IsoDateTime | null
+  comparedVersion: string | null
+  models: SkillGateModel[]
+  worse: { question: string; model: string; measure: 'retrieval' | 'tool-use' | 'restraint' | string }[]
+}
+
+/** `GET /api/skills/{id}/draft/gate-estimate`: the gate runs' cost before a publish (null when a model's price is unknown). */
+export interface SkillGateEstimate {
+  questions: number
+  models: string[]
+  stepsPerQuestion: number
+  estimatedUsd: number | null
+}
+

@@ -99,6 +99,22 @@ public sealed record DocPage(int Page)
 }
 
 /// <summary>
+/// One attachment of a parsed e-mail (connectors §10): <see cref="Ordinal"/> is the parser's <c>index</c> (from 1), the name
+/// is data only (sanitised by the parser), <see cref="Kind"/> is <c>file</c> or <c>message</c>. A skipped one
+/// (<c>reference</c>, <c>limit</c>) has no hash and no bytes.
+/// </summary>
+public sealed record DocAttachment(int Ordinal, string Name, string Kind)
+{
+    public string? Sha256 { get; init; }
+
+    public long? Bytes { get; init; }
+
+    public string? MediaTypeDeclared { get; init; }
+
+    public string? Skipped { get; init; }
+}
+
+/// <summary>
 /// The <c>ParsedDocument</c> stage value (engine design §2.2): blocks, tables and pages in the parser's shape plus the
 /// extraction facts (breadcrumb, description, keywords, visible date, site-profile version). It holds content only, no
 /// volatile facts (fetch time, timings, parser build), so its <see cref="ProcessingJson.OutputHash{T}"/> is stable across a
@@ -133,6 +149,13 @@ public sealed record ParsedDocument
 
     /// <summary>Pages that failed alone after halving (processing design §3.3).</summary>
     public IReadOnlyList<int> MissingPages { get; init; } = [];
+
+    /// <summary>
+    /// An e-mail's attachments in the message's order (parser design §5.2, connectors §10), each stored as a raw blob under
+    /// its SHA-256 before the parent's commit; null for every other document (left out of the stored value, so no other
+    /// document's output hash changes). The sender and recipients are not kept: they never enter chunk text.
+    /// </summary>
+    public IReadOnlyList<DocAttachment>? Attachments { get; init; }
 
     /// <summary>The parse rule that matched, <c>name@version</c> (processing design §3.5).</summary>
     public string? ParseRule { get; init; }

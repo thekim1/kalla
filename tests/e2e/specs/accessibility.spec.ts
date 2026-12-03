@@ -1,11 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
-import { getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { adminUiUrl, getJson, login, post, put, ready, scan, watchCsp } from '../helpers'
 
 const themes = ['light', 'dark', 'lumen'] as const
 const themeStorageKey = 'ume-theme'
 
 /** Every page of src/admin-ui/src/router (and platform/routes.ts), plus the 404 page. Keep in sync with the router. */
-const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/feedback', '/audit', '/organisation',
+const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/tool-servers', '/feedback', '/audit', '/organisation',
   '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection',
   '/plattform/settings/site-profiles', '/plattform/settings/admin-assistant', '/plattform/gateway-models', '/help', '/forbidden', '/no-such-page']
 
@@ -32,6 +32,9 @@ async function allPages(page: Page): Promise<string[]> {
   // A skill's tabs when one exists (the skills test below makes one).
   const skill = await first('/api/skills')
   if (skill) pages.push(`/skills/${skill.id}`, `/skills/${skill.id}?tab=versions`, `/skills/${skill.id}?tab=sharing`)
+  // A tool server when one exists (the tool servers test below registers one).
+  const server = await first('/api/tool-servers')
+  if (server) pages.push(`/tool-servers/${server.id}`)
   return pages
 }
 
@@ -224,6 +227,17 @@ test('the knowledge base page passes axe on each of its six tabs, and names a ta
     const dot = await t.locator('.icon').count()
     expect(name.endsWith(', needs attention'), `${await t.innerText()}: the name and the dot agree`).toBe(dot > 0)
   }
+  // The Sharing tab's Access over MCP with a group added and not saved: its row, the save bar, then Discard.
+  const access = page.getByRole('region', { name: 'Access over MCP' })
+  await expect(access.getByText('Which MCP clients may search this knowledge base?')).toBeVisible()
+  await access.getByRole('textbox', { name: 'Add group' }).fill('e2e-group')
+  await access.getByRole('textbox', { name: 'Add group' }).press('Enter')
+  await expect(access.getByRole('listitem').filter({ hasText: 'e2e-group' })).toBeVisible()
+  await expect(access.getByRole('button', { name: 'Remove e2e-group' })).toBeVisible()
+  await scan(page, "the Sharing tab's Access over MCP with an unsaved group")
+  await page.getByRole('button', { name: 'Discard' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+  await expect(access.getByText('e2e-group')).toBeHidden()
 })
 
 test('the filter rows pass axe with a filter set and the period picker open on a custom range (admin design §5.12 Filters, B-80)', async ({ page }) => {
@@ -527,6 +541,72 @@ test('the proposal card passes axe in each state, docked at 1,600 px and as a dr
   expect(csp, 'Content-Security-Policy violations').toEqual([])
 })
 
+test('the publish plan passes axe as a table and as one sentence, in the three themes at 1,440, 390 and 320 px (admin design §6.6, B-102)', async ({ page }) => {
+  test.setTimeout(240_000)
+  await login(page, 'rag-platform-admin')
+  // The demo seed's knowledge base: an upload source of Markdown documents on the platform's files pipeline.
+  const demo = ((await getJson(page, '/api/collections')).items ?? []).find((c: { name: string }) => c.name === 'Umeå kommun – exempel')
+  test.skip(!demo, 'needs the demo seed (scripts/Start-E2E.ps1)')
+  const source = await getJson(page, `/api/sources/${(await getJson(page, `/api/collections/${demo.id}/sources`))[0].id}`)
+  // The published values: the published version's parameters, the template's defaults for those it leaves out.
+  const pipeline = await getJson(page, `/api/pipelines/${source.pipelineId}`)
+  const definition = pipeline.versions.find((v: { id: string }) => v.id === pipeline.publishedVersionId).definition
+  const schema = (await getJson(page, `/api/templates/${definition.template}/versions/${definition.templateVersion}`)).paramsSchema.properties
+  const value = (name: string) => String(definition.params[name] ?? schema[name].default)
+  const published = { chunkTokens: value('chunkTokens'), ocr: value('ocr') }
+
+  /** Plans a publication through the source page's drawer with these values and waits for the plan on its page. */
+  const plan = async (values: (p: { chunkTokens: string; ocr: string }) => { chunkTokens: string; ocr: string }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await ready(page, `/sources/${source.id}`)
+    await page.getByRole('main').getByRole('button', { name: 'Edit processing' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit processing' })
+    const chunk = drawer.getByRole('textbox', { name: 'Passage length (tokens)' })
+    const ocr = drawer.getByRole('combobox', { name: 'Text recognition in scanned documents' })
+    const next = values(published)
+    await chunk.fill(next.chunkTokens)
+    await ocr.selectOption(next.ocr)
+    await drawer.getByRole('button', { name: 'Publish…' }).click()
+    await expect(page).toHaveURL(/\/publications\//)
+    await expect(page.getByText('Working out what needs processing again')).toHaveCount(0, { timeout: 120_000 })
+    return new URL(page.url()).pathname
+  }
+  const scanAll = async (path: string, label: string) => {
+    for (const theme of themes) {
+      await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 })
+        await ready(page, path)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await scan(page, `${label} ${theme} ${width}px`)
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+        expect.soft(overflow, `${width}px: ${label}`).toBe(false)
+      }
+    }
+  }
+  // A changed passage length and OCR mode: the Markdown documents start again from Passages (OCR applies to the
+  // parser's documents only), so the table has one row, no Pages to read and no LLM tokens, and a total line.
+  const otherOcr = (ocr: string) => (ocr === 'force' ? 'off' : 'force')
+  const tablePath = await plan((p) => ({ chunkTokens: p.chunkTokens === '500' ? '600' : '500', ocr: otherOcr(p.ocr) }))
+  const table = page.getByRole('table', { name: 'Documents processed again, by the step they start from' })
+  await expect(table).toBeVisible()
+  await expect(table.getByRole('columnheader')).toHaveText(['Starts from', 'Documents', 'Embedding tokens', 'Time'])
+  await expect(table.locator('tbody').getByRole('rowheader')).toHaveText(['Passages'])
+  await expect(table.locator('tfoot').getByRole('rowheader')).toHaveText('Total')
+  await expect(table.getByRole('link')).toHaveCount(0)
+  await expect(page.getByText('Estimated cost')).toBeVisible()
+  await scanAll(tablePath, 'publish plan table')
+
+  // Only the OCR mode changed: no document needs new work, the plan is that sentence alone and Confirm stays available.
+  await page.evaluate(([key]) => localStorage.removeItem(key), [themeStorageKey])
+  const sentencePath = await plan((p) => ({ chunkTokens: p.chunkTokens, ocr: otherOcr(p.ocr) }))
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect(page.getByText(/^[\d\s\u00a0]+ documents? needs? no new work\.$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  await scanAll(sentencePath, 'publish plan without groups')
+  await page.evaluate(([key]) => localStorage.removeItem(key), [themeStorageKey])
+})
+
 test('all pages reflow at 320px and at 200 percent text size', async ({ page }) => {
   await login(page, 'rag-platform-admin')
   const pages = await allPages(page)
@@ -541,7 +621,29 @@ test('all pages reflow at 320px and at 200 percent text size', async ({ page }) 
   }
 })
 
-test('Help passes axe on its contents, a page and its search results in each theme at 1,440, 390 and 320 px, and is reached and read with the keyboard (admin design §19.4, B-118)', async ({ page }) => {
+/**
+ * Switches `Settings.AdminAssistant.Handbook` on (off by default, admin design §19.1) as the platform administrator, in a context of
+ * its own, the rest of the group as it is.
+ */
+async function switchHandbookOn(browser: Browser): Promise<void> {
+  const context = await browser.newContext({ baseURL: adminUiUrl, ignoreHTTPSErrors: true })
+  try {
+    const admin = await context.newPage()
+    await login(admin, 'rag-platform-admin')
+    const current = await getJson(admin, '/api/settings/admin-assistant')
+    if (current.handbook === 'on') return
+    const saved = await put(admin, '/api/settings/admin-assistant', {
+      model: current.model ?? '', ceiling: current.ceiling ?? '', gatewayKeyId: current.gatewayKeyId ?? null, limits: current.limits,
+      writes: current.writes, handbook: 'on', version: current.version,
+    })
+    expect(saved.status(), `PUT /api/settings/admin-assistant: ${await saved.text()}`).toBe(200)
+  } finally {
+    await context.close()
+  }
+}
+
+test('Help passes axe on its contents, a page and its search results in each theme at 1,440, 390 and 320 px, and is reached and read with the keyboard (admin design §19.4, B-118)', async ({ page, browser }) => {
+  await switchHandbookOn(browser)
   await login(page, 'rag-viewer')
   const handbook = await getJson(page, '/api/handbook')
   expect(handbook.available, 'kalla-admin serves the handbook (Handbook:Path names a bundle: generate.py --bundle)').toBe(true)
@@ -782,4 +884,81 @@ test('the skill pages pass axe in the three themes and at three widths, and work
   await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: 'Unsaved changes' })).toHaveCount(0)
+})
+
+/**
+ * The stack's kalla-mcp-kommun registered once as a tool server (B-98) and discovered, so its two tools wait for approval and
+ * the page has tools, Review and the planned changes; discovery may fail on a stack without the server, and the pages are
+ * scanned all the same.
+ */
+async function aToolServer(page: Page): Promise<{ id: string }> {
+  const mine = ((await getJson(page, '/api/tool-servers?q=a11y')).items ?? [])[0]
+  if (mine) return mine
+  const department = (await getJson(page, '/api/organisation/departments'))[0]
+  const created = await post(page, '/api/tool-servers', {
+    name: 'Tillgänglighetstest verktyg', slug: 'a11y', url: process.env.MCP_KOMMUN_URL ?? 'https://localhost:7405/mcp', scope: 'kalla-mcp-kommun',
+    clearance: 'internal', resultClassification: 'internal', residency: 'OnPrem', containsThirdPartyText: false, ownerDepartmentId: department.id,
+    systemOwnerSubjects: ['a11y-owner'],
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const server = await created.json()
+  await post(page, `/api/tool-servers/${server.id}/discover`)
+  return server
+}
+
+test('the tool server pages pass axe in the three themes and at three widths, and work with the keyboard (B-98)', async ({ page }) => {
+  await login(page, 'rag-platform-admin')
+  const server = await aToolServer(page)
+  const tools = (await getJson(page, `/api/tool-servers/${server.id}`)).tools ?? []
+  const assistant = ((await getJson(page, '/api/assistants')).items ?? []).find((a: { state: string }) => a.state !== 'archived')
+  const scanDialog = async (label: string, open: () => Promise<void>) => {
+    await open()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await scan(page, label)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const width of [1280, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const path of ['/tool-servers', `/tool-servers/${server.id}`]) {
+        await ready(page, path)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await scan(page, `tool servers ${theme} ${width}px ${path}`)
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+        expect.soft(overflow, `${width}px: ${path}`).toBe(false)
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await ready(page, '/tool-servers')
+    await scanDialog(`register server drawer ${theme}`, () => page.getByRole('main').getByRole('button', { name: 'Register server' }).click())
+    await ready(page, `/tool-servers/${server.id}`)
+    await scanDialog(`edit server drawer ${theme}`, () => page.getByRole('button', { name: 'Edit server' }).click())
+    if (tools.length) {
+      const name = tools[0].name
+      await scanDialog(`access drawer ${theme}`, () => page.getByRole('button', { name: `Access to ${name}` }).click())
+      const review = page.getByRole('button', { name: `Review the definition of ${name}` })
+      if (await review.count()) await scanDialog(`definition drawer ${theme}`, () => review.first().click())
+    }
+    if (assistant) {
+      await ready(page, `/assistants/${assistant.id}`)
+      await scanDialog(`add a tool drawer ${theme}`, () => page.getByRole('button', { name: 'Add tool' }).click())
+    }
+  }
+  // The keyboard: the connection test, then a definition opened and closed from the tools table.
+  await ready(page, `/tool-servers/${server.id}`)
+  await page.getByRole('button', { name: 'Test connection' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('region', { name: 'Connection test' })).toBeVisible()
+  if (tools.length) {
+    const review = page.getByRole('button', { name: `Review the definition of ${tools[0].name}` }).first()
+    if (await review.count()) {
+      await review.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(review).toBeFocused()
+    }
+  }
 })

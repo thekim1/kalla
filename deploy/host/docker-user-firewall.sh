@@ -25,6 +25,10 @@
 #              loopback, link-local, documentation, multicast and reserved ranges), the rest of the Internet allowed
 #   kalla-mirror database.clamav.net:443, or only freshclam's proxy (KALLA_FRESHCLAM_PROXY); DNS
 #   backup     the S3 endpoint (KALLA_BACKUP_ENDPOINT) and DNS; none with a mounted share
+#   mcp        none (internal: the tool hub of kalla-api and kalla-admin and the hosted MCP servers, tools design §8.3).
+#              Its subnet is compose.rag.yaml's, KALLA_MCP_SUBNET when the env file sets one
+#   mcp-kommun-egress  kalla-mcp-kommun (profile mcp): the OIDC authority (KALLA_OIDC_AUTHORITY), whose keys it checks
+#              tokens with, the OTLP endpoint and DNS. A system it wraps later is added here
 # DNS: the upstream resolvers Docker's embedded DNS forwards to from the container (the non-loopback nameservers of
 # /etc/resolv.conf, or of /run/systemd/resolve/resolv.conf behind systemd-resolved); --dns IP replaces them.
 #
@@ -49,11 +53,11 @@ chain=UME-RAG-EGRESS; input_chain=UME-RAG-INPUT
 reject=(-j REJECT --reject-with icmp-admin-prohibited)
 
 # Networks in the order the rules are written, with the subnets of compose.hardened.yaml.
-names=(kalla-edge kalla-data llm kalla-ingestion kalla-parser kalla-render kalla-crawl kalla-mirror backup)
+names=(kalla-edge kalla-data llm kalla-ingestion kalla-parser kalla-render kalla-crawl kalla-mirror backup mcp mcp-kommun-egress)
 declare -A subnet=(
   [kalla-edge]=172.30.1.0/24 [kalla-data]=172.30.2.0/24 [llm]=172.30.3.0/24 [kalla-ingestion]=172.30.4.0/24
   [kalla-parser]=172.30.5.0/24 [kalla-render]=172.30.18.0/24 [kalla-crawl]=172.30.6.0/24 [kalla-mirror]=172.30.7.0/24
-  [backup]=172.30.16.0/24
+  [backup]=172.30.16.0/24 [mcp]=172.30.17.0/24 [mcp-kommun-egress]=172.30.8.0/24
 )
 private=(0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24
   192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4)
@@ -68,7 +72,7 @@ while [ $# -gt 0 ]; do
     --dry-run) dry_run=1; shift;;
     --subnet)
       n="${2%%=*}"; [ -n "${subnet[$n]+x}" ] || die "--subnet: unknown network '$n'"
-      subnet[$n]="${2#*=}"; shift 2;;
+      subnet[$n]="${2#*=}"; subnet_given="${subnet_given:-} $n"; shift 2;;
     --allow)
       n="${2%%=*}"; [ -n "${subnet[$n]+x}" ] || die "--allow: unknown network '$n'"
       extra+=("$2"); shift 2;;
@@ -79,6 +83,13 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option: $1" >&2; usage 1;;
   esac
 done
+
+# KEY's last value in deploy/.env, its quotes removed (init-deployment.sh writes KEY='value'); read, never sourced. Empty when
+# the file is missing or unreadable (|| true: under pipefail and set -e a failing sed would end the script silently).
+env_value() { { sed -n "s/^$1=//p" "$env_file" 2>/dev/null || true; } | tail -n 1 | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/'; }
+# The mcp network's subnet follows compose.rag.yaml's KALLA_MCP_SUBNET (a --subnet mcp=... wins).
+mcp_subnet="$(env_value KALLA_MCP_SUBNET)"
+if [ -n "$mcp_subnet" ] && [[ " ${subnet_given:-} " != *" mcp "* ]]; then subnet[mcp]="$mcp_subnet"; fi
 
 if [ "$print_subnets" = 1 ]; then
   for n in "${names[@]}"; do echo "$n ${subnet[$n]}"; done
@@ -106,8 +117,6 @@ if [ "$dry_run" = 0 ]; then
   iptables -n -L DOCKER-USER >/dev/null 2>&1 || die "no DOCKER-USER chain: start Docker (with its iptables integration) first"
 fi
 
-# KEY's last value in deploy/.env, its quotes removed (init-deployment.sh writes KEY='value'); read, never sourced.
-env_value() { sed -n "s/^$1=//p" "$env_file" 2>/dev/null | tail -n 1 | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/'; }
 if [ ! -r "$env_file" ]; then echo "warning: cannot read $env_file; only --allow destinations are used" >&2; fi
 
 # endpoint URL-OR-HOST[:PORT] DEFAULT-PORT — prints "HOST PORT" (scheme, path and user info dropped).
@@ -142,6 +151,7 @@ add() { # add NETWORK URL-OR-HOST[:PORT] — nothing when the value is empty
 gateway="$(env_value KALLA_GATEWAY_URL)"; otel="$(env_value FORS_OTEL_ENDPOINT)"
 add llm "$gateway"; add llm "$(env_value KALLA_OIDC_AUTHORITY)"
 add llm "$otel"
+add mcp-kommun-egress "$(env_value KALLA_OIDC_AUTHORITY)"; add mcp-kommun-egress "$otel"
 add kalla-crawl "$gateway"; add kalla-crawl "$otel"
 proxy="$(env_value KALLA_FRESHCLAM_PROXY)"
 if [ -n "$proxy" ]; then add kalla-mirror "$proxy"; else add kalla-mirror database.clamav.net; fi

@@ -3,7 +3,7 @@ title: Cross-rules (V-rules)
 kind: reference
 policy: read
 topics: [errors, validation]
-also: [validation rule, V-rule, regel, valideringsregel]
+also: [validation rule, V-rule, regel, regler, valideringsregel, kontroll, publiceringsregel]
 since: 0.13.0
 generated: true
 sources: [plans/admin/design.md, contracts/admin/v1/error-codes.json, src/admin-ui/src/utils/messages.ts]
@@ -58,7 +58,7 @@ Cross-rule V6, “Every reachable tool server's result level ≤ assistant level
 
 Cross-rule V7, “An audience client's ceiling ≥ assistant level (else the assistant is invisible to it)”, is checked on: audience save; client ceiling lowered; assistant level raised. When it fails, the admin UI shows:
 
-- [`audience_above_ceiling`](error-codes.md#audience_above_ceiling) (HTTP 409): “An app cannot show an assistant with the information class {level}.”
+- [`audience_above_ceiling`](error-codes.md#audience_above_ceiling) (HTTP 409): “An app cannot reach an assistant or a knowledge base with the information class {level}.”
 
 ## V8: Residency
 
@@ -137,6 +137,7 @@ Cross-rule V17, “Query step ranges”, is checked on: publish; model sync; mod
 Cross-rule V18, “Skill versions and serving”, is checked on: skill publish/serve/rollback. When it fails, the admin UI shows:
 
 - [`version_not_increasing`](error-codes.md#version_not_increasing) (HTTP 409): “The version must be greater than every existing version ({latest}).”
+- [`gate_not_finished`](error-codes.md#gate_not_finished) (HTTP 409): “Version {version} is still being tested. Serve it when its report is ready.”
 - [`serve_breaks_assistants`](error-codes.md#serve_breaks_assistants) (HTTP 409): “Assistants that use the skill would break with this version. See the list.”
 
 ## V19: Skill tool grants

@@ -4,10 +4,10 @@ import { api } from '@/api'
 import type { EvaluationRun, Pipeline, Publication, RunSummary, Source } from '@/api/types'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import DetailRow from '@/components/ui/DetailRow.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
+import PublishPlanTable from '@/components/sources/PublishPlanTable.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -16,14 +16,14 @@ import { usePoll } from '@/composables/usePoll'
 import { useAuthStore } from '@/stores/auth'
 import { useLoadable } from '@/stores/loadable'
 import { useUiStore } from '@/stores/ui'
-import { formatDateTime, formatNumber, formatUsdCost } from '@/utils/format'
+import { formatDateTime, formatNumber } from '@/utils/format'
 import { PAGE, PUBLICATION, RUN_STATE_LABEL } from '@/utils/labels'
 import { jobMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
 import { runStateTone } from '@/utils/runs'
 
-// Publicering (admin design §6.6, §6.7; P1b item 11): the plan of a pipeline publication (documents re-processed, time and
-// cost, the sources and their collections), Bekräfta (409 when the pipeline changed since the plan), the re-processing of
+// Publicering (admin design §6.6, §6.7; P1b item 11): the plan of a pipeline publication (the table of B-102: documents
+// by the step they start from, pages, tokens, time and cost; the sources and their collections), Bekräfta (409 when the pipeline changed since the plan), the re-processing of
 // each source, the evaluation report of each collection after it (publish-report), and Behåll / Återställ (rollback to
 // the version published before). Everything is read from the API; nothing here is stored.
 const props = defineProps<{ id: string }>()
@@ -142,13 +142,8 @@ onMounted(load)
           <p v-if="planning" class="text-fg-2">{{ PUBLICATION.planning }}</p>
           <InlineError v-else-if="planFailed" :message="jobMessage(publication.data.value.lastError ?? 'preview.invalid_payload')" />
           <template v-else-if="plan">
-            <p class="mb-3">{{ PUBLICATION.planSummary(formatNumber(plan.documents), plan.sources.length) }}</p>
-            <dl class="grid gap-1">
-              <DetailRow :label="PUBLICATION.estimatedTime">{{ PUBLICATION.minutes(plan.estimatedMinutes ?? 0) }}</DetailRow>
-              <DetailRow :label="PUBLICATION.estimatedCost">{{ formatUsdCost(plan.estimatedCostUsd ?? 0) }}</DetailRow>
-              <DetailRow v-if="plan.parserPages" :label="PUBLICATION.parserPages">{{ formatNumber(plan.parserPages) }}</DetailRow>
-            </dl>
-            <p class="mt-3 text-small text-fg-2">{{ PUBLICATION.planNote }}</p>
+            <PublishPlanTable :plan="plan" />
+            <p v-if="plan.groups.length" class="mt-3 text-small text-fg-2">{{ PUBLICATION.planNote }}</p>
             <h3 class="mb-1 mt-4 font-medium">{{ PUBLICATION.affected }}</h3>
             <ul class="grid gap-1" data-test="affected">
               <li v-for="s in plan.sources" :key="s.sourceId">

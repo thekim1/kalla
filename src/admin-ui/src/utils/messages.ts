@@ -11,8 +11,7 @@ const ASSISTANT_REFUSALS = {
 /**
  * The UI texts for the admin API's error codes (admin design §4.2), `{param}` filled from the problem's `params`.
  * Every code in contracts/admin/v1/error-codes.json has an entry; messages.spec.ts checks it. English now; a Swedish
- * table with the same keys comes later as a translation (Decisions, "Admin UI in English"). Keep the keys sorted;
- * checked by scripts/check-sorted.py (`--fix` sorts them).
+ * table with the same keys comes later as a translation (Decisions, "Admin UI in English").
  */
 export const ERROR_MESSAGES: Record<string, string> = {
   action_gone: 'This proposal can no longer be applied. Ask the assistant again.',
@@ -23,7 +22,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   assistant_below_collection: 'The assistant’s information class is lower than the knowledge base {collection} ({level}). Raise the assistant’s class or remove the knowledge base.',
   assistant_below_skill: 'The assistant’s level is below a linked skill ({level}). Raise the assistant’s level or remove the skill.',
   assistant_contact_missing: 'Add a description and a contact before you publish.',
-  audience_above_ceiling: 'An app cannot show an assistant with the information class {level}.',
+  audience_above_ceiling: 'An app cannot reach an assistant or a knowledge base with the information class {level}.',
   client_managed_by_deployment: 'The deployment manages this app’s key. To replace it, deploy a new one.',
   client_stores_history: 'An assistant with the class Sensitive cannot be offered in an app that saves chat history.',
   collection_built_in: 'The handbook’s knowledge base is built in and read-only. Each release brings its content.',
@@ -40,6 +39,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   draft_is_only_version: 'The draft is the assistant’s only version.',
   evaluation_model_unset: 'No model is chosen for creating test questions. A platform administrator chooses it under Settings.',
   file_not_restorable: 'The file {name} cannot be brought back: it is not deleted, or its 14 days have passed.',
+  gate_not_finished: 'Version {version} is still being tested. Serve it when its report is ready.',
   gateway_key_embedding_residency: 'The AI gateway key {key} reaches {model}, the knowledge base’s embedding model, only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).',
   gateway_key_invalid: 'The AI gateway key {key} cannot be used ({reason}). Choose an active key of this department.',
   gateway_key_missing: 'No AI gateway key is set up for {ceiling}, so {model} cannot be checked there. Contact the platform administrator.',
@@ -152,7 +152,6 @@ export const ERROR_MESSAGES: Record<string, string> = {
   upload_batch_too_large: 'A batch holds 1 to 100 files and at most 500 MB.',
   upload_file_exists: 'File {n} of the batch has already been sent.',
   upload_file_missing: 'File {n} has not been uploaded to the batch.',
-  upload_format_deferred: 'Files of the type {extension} cannot be uploaded yet. Save the message as PDF.',
   upload_too_large: 'The file is larger than {mb} MB.',
   upload_type_refused: 'Files of the type {extension} cannot be uploaded.',
   version_link_missing: 'The assistant refers to something that is missing: {link}.',
@@ -165,7 +164,6 @@ export const ERROR_MESSAGES: Record<string, string> = {
 /**
  * UI texts for the worker's refusal and check codes (`Jobs.LastError`, command and preview results; worker #115,
  * #117, issue #116). Shown on runs, commands and previews; an unknown code falls back to `jobMessage`'s generic text.
- * Keep the keys sorted; checked by scripts/check-sorted.py (`--fix` sorts them).
  */
 export const JOB_MESSAGES: Record<string, string> = {
   'change.noise': 'The page changed only in ways that do not affect its text, so nothing was processed again.',

@@ -9,7 +9,14 @@ const definition = { schema: 1, template: 'website', templateVersion: 1, params:
 const publication: Publication = {
   id: 'pub1', state: 'succeeded', lastError: null, pipelineId: 'p1', pipelineVersionId: 'v3', draftNumber: 3, draftState: 'draft', version: '17',
   published: false, superseded: false,
-  plan: { pipelineVersionId: 'v3', documents: 1240, sources: [{ sourceId: 's1', documents: 1240 }], estimatedMinutes: 85, estimatedCostUsd: 0 },
+  plan: {
+    pipelineVersionId: 'v3', documents: 1252, rekeyedOnly: 12, sources: [{ sourceId: 's1', documents: 1252 }],
+    groups: [
+      { fromStage: 'parse', documents: 60, parserPages: 900, embeddingTokens: 310_000, llmTokens: 0, estimatedMinutes: 60 },
+      { fromStage: 'chunk', documents: 1180, parserPages: 0, embeddingTokens: 2_100_000, llmTokens: 0, estimatedMinutes: 25 },
+    ],
+    parserPages: 900, embeddingTokens: 2_410_000, llmTokens: 0, estimatedMinutes: 85, estimatedCostUsd: 0,
+  },
 }
 const pipeline = (state: string, publishedAt: string | null): Pipeline => ({
   id: 'p1', name: 'website-bygglov', templateId: 'website', departmentId: 'd1', publishedVersionId: state === 'published' ? 'v3' : 'v2', version: '18',
@@ -49,8 +56,9 @@ describe('Publication (admin design §6.6, §6.7)', () => {
     await flushPromises()
 
     const plan = wrapper.get('[data-test=plan]').text().replace(/\u00a0/g, ' ')
-    expect(plan).toContain('1 240 documents in 1 source are processed again.')
-    expect(plan).toContain('about 1,4 h')
+    expect(plan).toContain('Starts from')
+    expect(wrapper.get('[data-test=plan] tfoot').text().replace(/\u00a0/g, ' ')).toContain('~1 h 25 min')
+    expect(plan).toContain('12 documents need no new work.')
     expect(wrapper.get('[data-test=affected]').text()).toContain('umea.se/bygga')
     expect(runs).not.toHaveBeenCalled()
 
@@ -90,6 +98,26 @@ describe('Publication (admin design §6.6, §6.7)', () => {
     confirmButton('Restore').click()
     await flushPromises()
     expect(rollback).toHaveBeenCalledWith('p1', { versionId: 'v2', version: '18' })
+    wrapper.unmount()
+  })
+
+  it('shows a plan without groups as one sentence and keeps Confirm available (the version is still published)', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.publications, 'get').mockResolvedValue({ ...publication, plan: { ...publication.plan!, documents: 1240, rekeyedOnly: 1240, groups: [], parserPages: 0, embeddingTokens: 0, estimatedMinutes: 0 } })
+    vi.spyOn(api.pipelines, 'get').mockResolvedValue(pipeline('draft', null))
+    vi.spyOn(api.sources, 'get').mockResolvedValue(source)
+    const confirm = vi.spyOn(api.publications, 'confirm').mockResolvedValue({ ...publication, published: true })
+    const wrapper = mount(PublicationView, { props: { id: 'pub1' }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('[data-test=plan-table]').text().replace(/\u00a0/g, ' ')).toBe('1 240 documents need no new work.')
+    expect(wrapper.find('[data-test=plan] table').exists()).toBe(false)
+    const button = wrapper.get('[data-test=confirm]')
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click')
+    await flushPromises()
+    confirmButton('Confirm').click()
+    await flushPromises()
+    expect(confirm).toHaveBeenCalledWith('pub1', '17')
     wrapper.unmount()
   })
 

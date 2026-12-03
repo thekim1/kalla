@@ -13,8 +13,8 @@ namespace Kalla.Infrastructure.Persistence.Content;
 /// </summary>
 internal static class ServingContentModel
 {
-    /// <summary>The kinds of the runs over an assistant, as a SQL list (<see cref="EvaluationRunKinds.Assistant"/>).</summary>
-    private static readonly string AssistantKinds = string.Join(", ", EvaluationRunKinds.Assistant.Select(k => $"'{k}'"));
+    /// <summary>The kinds of kalla-admin's runs with a subject and no set, as a SQL list (<see cref="EvaluationRunKinds.Subjects"/>).</summary>
+    private static readonly string AssistantKinds = string.Join(", ", EvaluationRunKinds.Subjects.Select(k => $"'{k}'"));
 
     public static void Configure(ModelBuilder modelBuilder)
     {
@@ -95,6 +95,7 @@ internal static class ServingContentModel
             e.Property(x => x.Coverage).HasMaxLength(10);
             e.Property(x => x.Verdict).HasMaxLength(10);
             e.Property(x => x.JudgeNote).HasMaxLength(1000);
+            e.Property(x => x.Model).HasMaxLength(200);
             e.Property(x => x.Faithfulness).HasPrecision(5, 4);
             e.Property(x => x.CitationPrecision).HasPrecision(5, 4);
             e.HasOne<EvaluationRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);

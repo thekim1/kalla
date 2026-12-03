@@ -3,7 +3,7 @@ title: Roles and policies
 kind: reference
 policy: read
 topics: [roles, access]
-also: [permission, access rights, roll, behörighet]
+also: [permission, access rights, roll, roller, behörighet, behörigheter, vem får, plattformsadministratör, förvaltningsadministratör, granskare, redaktör, läsbehörighet]
 since: 0.13.0
 generated: true
 sources: [contracts/admin/v1/permissions.json, src/admin-ui/src/utils/labels.ts, src/Kalla.Domain/Admin/PermissionMatrix.cs]

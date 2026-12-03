@@ -116,7 +116,7 @@ public static partial class SkillPackage
 
         if (input.Instructions.Length > MaxBody)
         {
-            problems.Add(new("instructions", $"the body is longer than {MaxBody} characters"));
+            problems.Add(new("instructions", $"the instructions are longer than {MaxBody.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("sv-SE"))} characters"));
         }
 
         if (ReservedTagIn(input.Instructions) is { } tag)

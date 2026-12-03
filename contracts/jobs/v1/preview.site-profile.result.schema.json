@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kalla.local/contracts/jobs/v1/preview.site-profile.result.schema.json",
+  "title": "preview site-profile job result",
+  "type": "object",
+  "properties": {
+    "host": {
+      "type": "string",
+      "description": "The profile key: the canonical host without a port.",
+      "maxLength": 253
+    },
+    "outcome": {
+      "enum": [
+        "applied",
+        "exists"
+      ]
+    },
+    "siteProfileId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "versionId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "SiteProfileVersions.Id of the version learned here, or of the host's applied version when it exists."
+    },
+    "version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "sampled": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "HTML pages the version was learned from (the sample itself is SiteProfileVersions.Sample); absent when nothing was learned.",
+      "minimum": 0,
+      "maximum": 50
+    },
+    "fellToBody": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Sampled pages whose main text came from body under the learned version.",
+      "minimum": 0,
+      "maximum": 50
+    }
+  },
+  "required": [
+    "host",
+    "outcome",
+    "siteProfileId"
+  ],
+  "description": "Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one."
+}

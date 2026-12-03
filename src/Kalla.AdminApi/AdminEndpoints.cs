@@ -18,6 +18,7 @@ public static class AdminEndpoints
         api.MapAssistants();
         api.MapAudit();
         api.MapClients();
+        api.MapCollectionAudiences();
         api.MapCollectionSharing();
         api.MapCollections();
         api.MapCosts();

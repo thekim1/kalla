@@ -360,7 +360,9 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **At each release** move the queues' ticked items to `plans/archive/work/to-v<version>.md` (unchanged, links fixed
   for the depth), fold the release notes (`python3 scripts/unreleased.py fold`) and the results and decision lines
   (`python3 -I scripts/plan-entries.py fold <version>`), and move the CHANGELOG's and upgrade guide's *Unreleased* to
-  the version.
+  the version. Before the tag, run the handbook's evaluation on a stack with real embeddings
+  (`scripts/evaluation/handbook/run.py --threshold 0.80`, `scripts/evaluation/README.md`) and put its recall@5 in the
+  release notes (user, 2026-12-02; M-24).
 - **One file per entry where every change appended at the same end** (2026-12-03, from a measurement: 130 of 344
   merges conflicted, most in such files): a to-verify result is a file in `plans/work/results/`
   (`<stream>-<row>-<slug>.md`), a dated decision line a file in `plans/decisions-log/` (`<date>-<slug>.md`);

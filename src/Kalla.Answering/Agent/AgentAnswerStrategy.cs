@@ -22,6 +22,9 @@ public sealed record AgentTurn(RagPrincipal Who, AgentLimits Limits, int Context
     /// <summary>How the run includes its skills (tools design §3.9): statically within the budget, else progressively.</summary>
     public SkillInclusion Inclusion { get; init; } = SkillInclusion.Static;
 
+    /// <summary>The steps' <c>x-fors-step</c> when a caller sets one (the skill gate, tools §3.7); null: <c>agent-{n}</c>.</summary>
+    public string? StepName { get; init; }
+
     /// <summary><c>C</c> when neither the assistant nor the model sets it (§6.9).</summary>
     public const int DefaultContextTokens = 32_768;
 }
@@ -93,6 +96,7 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
         {
             ToolSet = tools,
             SessionId = plan.ConversationId,
+            StepName = turn.StepName,
             Temperature = plan.Settings.Temperature,
             Usage = plan.Usage.Add,
         };

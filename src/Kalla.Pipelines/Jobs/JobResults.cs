@@ -97,6 +97,33 @@ public sealed record SiteProfileCommandResult
     public required int AppliedVersion { get; init; }
 }
 
+/// <summary>Result of a <c>preview</c> <c>site-profile</c> (connectors design §5.6).</summary>
+[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one.")]
+public sealed record SiteProfileLearnResult
+{
+    [Description("The profile key: the canonical host without a port.")]
+    [MaxLength(253)]
+    public required string Host { get; init; }
+
+    public required SiteProfileLearnOutcome Outcome { get; init; }
+
+    public required Guid SiteProfileId { get; init; }
+
+    [Description("SiteProfileVersions.Id of the version learned here, or of the host's applied version when it exists.")]
+    public Guid? VersionId { get; init; }
+
+    [Range(1, int.MaxValue)]
+    public int? Version { get; init; }
+
+    [Description("HTML pages the version was learned from (the sample itself is SiteProfileVersions.Sample); absent when nothing was learned.")]
+    [Range(0, 50)]
+    public int? Sampled { get; init; }
+
+    [Description("Sampled pages whose main text came from body under the learned version.")]
+    [Range(0, 50)]
+    public int? FellToBody { get; init; }
+}
+
 /// <summary>Result of <c>edit-eval-question</c>.</summary>
 [Description("Result of the command edit-eval-question.")]
 public sealed record EditEvalQuestionResult
@@ -366,7 +393,7 @@ public sealed record PreviewSiteProfile
 
     public required SiteProfileOrigin Origin { get; init; }
 
-    [Description("The applied manual version (SiteProfileVersions.Id), when origin is manual.")]
+    [Description("The host's applied version (SiteProfileVersions.Id), when origin is manual or learned.")]
     public Guid? SiteProfileVersionId { get; init; }
 
     [Description("The built-in preset (e.g. sitevision), when origin is preset.")]

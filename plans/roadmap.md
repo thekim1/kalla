@@ -26,6 +26,7 @@ A visual version exists in [`roadmap.html`](roadmap.html) (open it in a browser)
 | `v0.10.0` (2026-11-23) | **P2 wave 1, assistants and answer quality** (B-54 to B-59): templates, copy, version diff, test questions after every publish, the nightly answer run, Home's *Needs attention*; personal-data highlights and Clear (B-63), a source's pause and schedule (B-70); on Fors `v0.13.0` with its logo; the Feedback API limited to its roles (#1014), drafts kept to their department's knowledge bases (#983), Debian fixes in three images (#1010) |
 | `v0.11.0` (2026-11-24) | **The admin UI reworked** (UX pass B-74 to B-82): one primary action and ⋯ menus, the save bar, the assistant's five tabs with the test beside the draft, the knowledge base's six tabs and tiles, filters as chips in the address, the side menu and Home, the Publish dialog; topics picked from the sections found (B-64); cost per outcome (B-61), the content-gap report (B-62), downvotes per document (B-66), progress and nearest subject in the chat extension (B-72, B-73), replace an upload by name (B-83); on Fors `v0.13.0` |
 | `v0.12.0` (2026-11-28) | **P2 wave 2 and the Compose host layout**: the drawn Map (B-67), unused assistants with *Archive* and *Keep* (B-68), accuracy over time (B-69), the topic form and preview (B-65), the next run from the shared schedule rule (B-71); the state directory `/etc/kalla`, `deploy/doctor.sh`, data on a host disk and the host units by project (#1101 D1 to D8); an answer with no text retried, else unavailable (#1106); releases that reuse the dry run (#1084); on Fors `v0.14.0` |
+| `v0.13.0` (2026-12-03) | **P2 waves 3 to 6**: skills, hosted MCP tool servers with approvals, grants and drift, and the agent loop (B-84 to B-107, A-56); `/mcp` with *Access over MCP* on the Sharing tab (B-95, #1190); the admin assistant with thirteen read tools and its *Writes* switch shipped off (B-108 to B-115, A-57 to A-59); the handbook and Help, its search off by default, recall@5 86.5% (A-60 to A-62, B-116 to B-118); e-mail with attachments as child documents (A-48), site-profile learning (A-45), publish plans as a table (A-52, B-102), the worker split (#511); on Fors `v0.14.0` |
 
 What is left before go-live is live work, and every step of it waits on an input from people. **P2 code is built
 beside it since `v0.9.0`** (user, 2026-11-20; Decisions "P2 starts before go-live"): *P2 Broaden* below.
@@ -173,11 +174,16 @@ attachments as child documents, macro-enabled Office files read as text, the sha
 from effect tags and the renderer's per-page burst. Each stream writes its queue items from the designs (queued in
 #1143: A-44 to A-56, B-84 to B-101).
 
-**Status (2026-12-02):** Tools and MCP: B-84 to B-93, B-97, B-99 and B-105 to B-107 are merged (B-90 #1223, B-91 #1256,
-B-92 #1255, B-97 #1228 with its browser run in #1300); B-95's code is merged (#1192) and its item is still open in the
-queue. B-92's follow-up, the cost reserve as a floor (#1291, Decisions of 2026-12-02), is in review (#1301) and comes
-before B-94. Open: B-94, B-96 and B-98, and A-56 (tools in the deployment). Ingestion breadth: A-44 (the worker split,
-#511), B-100 and B-103 are merged; A-45 to A-54 and B-101, B-102 and B-104 are open. Unreleased.
+**Status (2026-12-03):** Tools and MCP: B-84 to B-93, B-96 to B-99 and B-105 to B-107 are merged (B-90 #1223, B-91
+#1256, B-92 #1255, B-96 #1333, B-97 #1228 with its browser run in #1300, B-98 #1312 with its handbook pages in #1326).
+B-92's follow-up, the cost reserve as a floor (#1291, #1299), is merged (#1301), and tool definitions are read by granted
+departments only (#1295, #1304). B-94's code is merged in four parts (#1303, #1305, #1309, #1310); its item stays open
+for to-verify #52 (the status events in a real Open WebUI). #1309 also made `PolicySnapshotStore` read
+`Clients.ToolPolicy`: before it, every client was `none` and no chat turn could see a server tool. B-95's code is merged
+(#1192); its item waits on to-verify #187 with Claude as the MCP client. A-56, tools in the deployment, is merged
+(#1308). Ingestion breadth: A-44 (the worker split, #511), A-45 (#1306, #1316), A-48 (#1318, #1321), A-52 (#1307),
+B-100 and B-103 are merged; A-46, A-47, A-49 to A-51, A-53 to A-55, B-101 and B-104 are open; B-102 is merged (#1342). What is merged is released in
+`v0.13.0` (2026-12-03).
 
 **The MCP answers of 2026-11-30** (user, four questions on `proposals/mcp-simplification.md`): assistants link tools
 directly, so the tool path no longer waits on skills (B-105); four-eyes approval stays, with the drift timing fixed
@@ -193,7 +199,7 @@ a deployment a platform admin sets its model and its ceiling; before `Eu` is cho
 (the user, with the data protection officer), and `OnPrem` waits on M2's hardware (to-verify #190, #191).
 
 **Status:** built and on `main` since 2026-12-01 (B-108 to B-112, A-57, A-58 and the follow-ups #1235 to #1240; the
-key picker's one request, #1259), unreleased.
+key picker's one request, #1259), released in `v0.13.0` (2026-12-03).
 
 **Wave 5: writes through the admin assistant** (user, 2026-12-02; Decisions "Admin assistant"). The model proposes a
 change on a card and the user's click runs it, as that user (admin §18.11 to §18.15). Five tools first: pause, resume
@@ -203,7 +209,7 @@ to anyone the main session runs the tools against a real model (M-23, to-verify 
 stays off until the user has asked the data protection officer.
 
 **Status:** built and on `main` since 2026-12-02: B-113 (#1257), B-114 (#1261), B-115 (#1262) and A-59 (#1274); M-23
-has run (to-verify #192, in `work/results/main-192-…`). Unreleased.
+has run (to-verify #192, in `work/results/main-192-…`). Released in `v0.13.0` (2026-12-03), the switch off.
 
 **Wave 6: the handbook** (user, 2026-12-02; Decisions "Handbook"). The documentation for the people who use the
 admin UI, written once and read three ways: Help pages in the admin, the website, and the admin assistant's
@@ -213,8 +219,9 @@ A-62 (the other pages); then B-116 (the knowledge base and the sync), B-117 (the
 switched on in no release before every page file and the generated reference exist. M-24 (the evaluation set,
 to-verify #193) and M-25 (real models, #194) are the main session's.
 
-**Status:** A-60 to A-62 (#1254, #1264, #1263, #1278 to #1282) and B-116 to B-118 (#1287, #1293, #1296) are merged,
-unreleased. M-24's evaluation set is in review (#1298); M-25 is open.
+**Status:** A-60 to A-62 (#1254, #1264, #1263, #1278 to #1282) and B-116 to B-118 (#1287, #1293, #1296) are merged and
+released in `v0.13.0` (2026-12-03), the search off by default. M-24 (#1298) and M-25 are done; recall@5 on the release's
+bundle is 86.5% (Swedish 82.5%, English 90.5%).
 
 **The design answers of 2026-11-29** (user, twelve questions on #1135, each in the design it names): `kalla-tools`
 signs in to Keycloak with a client secret and `/mcp` is built on Keycloak now (tools §4.6, §8.1; identity §8, §11);

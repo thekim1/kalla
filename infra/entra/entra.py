@@ -162,6 +162,34 @@ groups {", ".join(f"`{g['uniqueName']}` (`{g['id']}`)" for g in outputs["groups"
 5. **`departmentCodes` claim** on `kalla-admin` (the gateway's Entra step 4): claims-mapping policy by IT.
 """
     )
+    # Package 2 (includeTools): the role Tools.Invoke of each hosted MCP server's registration, assigned to kalla-tools.
+    if outputs.get("toolsAppId"):
+        tools_sp = outputs["toolsServicePrincipalId"]
+        lines = [
+            f"6. **Tools.Invoke for `kalla-tools`** (appId `{outputs['toolsAppId']}`, tools design §8.1) on each hosted MCP"
+            " server's registration (needs its ownership or `AppRoleAssignment.ReadWrite.All`):",
+            "   ```",
+        ]
+        for server in outputs["mcpServerApps"]:
+            body = json.dumps(
+                {
+                    "principalId": tools_sp,
+                    "resourceId": server["servicePrincipalId"],
+                    "appRoleId": server["toolsInvokeRoleId"],
+                }
+            )
+            lines.append(
+                f"   az rest --method post --url '{GRAPH}/servicePrincipals/{tools_sp}/appRoleAssignments' "
+                f"--headers content-type=application/json --body '{body}'"
+            )
+        servers = ", ".join(f"`{s['appId']}` (kalla-mcp-{s['name']})" for s in outputs["mcpServerApps"])
+        lines += [
+            "   ```",
+            f"   Then the deployment's variables: `KALLA_TOOLS_CLIENT_ID` = `{outputs['toolsAppId']}`,"
+            f" `KALLA_MCP_KOMMUN_AUDIENCE` = {servers}; the certificate with its private key as `kalla-tools-entra.pfx`"
+            " (docs/production-setup.md, Tools).",
+        ]
+        print("\n".join(lines))
 
 
 def main() -> None:

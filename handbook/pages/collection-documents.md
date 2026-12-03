@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=documents
 policy: read
 topics: [knowledge-bases, personal-data]
-also: [document list, personal data, flagged document, clear a document, held document, searchable, dokument, dokumentlista, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, sökbar, personnummer]
+also: [document list, personal data, flagged document, clear a document, held document, searchable, dokument, dokumentlista, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, sökbar, personnummer, dokumentet är inte sökbart, dokumentet syns inte i sökningen, kan inte frigöra dokumentet, färre dokument]
 since: 0.13.0
 generated: false
 ---

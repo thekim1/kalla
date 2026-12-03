@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
@@ -16,7 +17,7 @@ namespace Kalla.AdminApi.Tests;
 /// assistants it would break, the share list's removal refused while linked, and the <c>evals.json</c> round trip.
 /// </summary>
 [Collection(AdminDatabaseGroup6.Name)]
-public sealed class SkillEndpointsTests(AdminDatabaseFixture database, AdminHost host) : IClassFixture<AdminHost>
+public sealed partial class SkillEndpointsTests(AdminDatabaseFixture database, AdminHost host) : IClassFixture<AdminHost>
 {
     private const string ToolModel = "fors/skills-tools";
     private const string PlainModel = "fors/skills-plain";
@@ -148,8 +149,26 @@ public sealed class SkillEndpointsTests(AdminDatabaseFixture database, AdminHost
     private static async Task<HttpResponseMessage> PublishAsync(HttpClient client, Guid skill, string label) =>
         await client.PostAsJsonAsync($"/api/skills/{skill}/draft/publish", new { versionLabel = label, version = await DraftVersionAsync(client, skill) }, Ct);
 
-    private static async Task<HttpResponseMessage> ServeAsync(HttpClient client, Guid skill, string label, string route = "serve") =>
-        await client.PostAsJsonAsync($"/api/skills/{skill}/{route}", new { versionLabel = label, version = await SkillVersionAsync(client, skill) }, Ct);
+    /// <summary>Serves (or rolls back to) <paramref name="label"/>; a serve first finishes the version's gate run (V18, B-96).</summary>
+    private async Task<HttpResponseMessage> ServeAsync(HttpClient client, Guid skill, string label, string route = "serve")
+    {
+        if (route == "serve")
+        {
+            await FinishGateAsync(client, skill, label);
+        }
+
+        return await client.PostAsJsonAsync($"/api/skills/{skill}/{route}", new { versionLabel = label, version = await SkillVersionAsync(client, skill) }, Ct);
+    }
+
+    /// <summary>Runs the version's gate run to its end, as the background runner would (none when the version is not found).</summary>
+    private async Task FinishGateAsync(HttpClient client, Guid skill, string label)
+    {
+        using var response = await client.GetAsync($"/api/skills/{skill}/versions/{label}", Ct);
+        if (response.IsSuccessStatusCode && (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("gateRunId") is { ValueKind: JsonValueKind.String } run)
+        {
+            await host.Factory.Services.GetRequiredService<SkillGateRunner>().RunAsync(run.GetGuid(), Ct);
+        }
+    }
 
     /// <summary>Saves a draft from the latest version with <paramref name="draft"/> and publishes it as <paramref name="label"/>.</summary>
     private static async Task PublishDraftAsync(HttpClient client, Guid skill, string label, Func<string?, object> draft)
@@ -237,6 +256,9 @@ public sealed class SkillEndpointsTests(AdminDatabaseFixture database, AdminHost
         var served = await OkJson(await ServeAsync(editor, id, "1.0.0"));
         served.GetProperty("servedVersion").GetString().ShouldBe("1.0.0");
         served.GetProperty("versions")[0].GetProperty("served").GetBoolean().ShouldBeTrue();
+        // #1317: the publisher by name from the skill's audit entries.
+        served.GetProperty("versions")[0].GetProperty("publishedByName").GetString().ShouldBe("Test user");
+        (await editor.GetFromJsonAsync<JsonElement>($"/api/skills/{id}/versions/1.0.0", Ct)).GetProperty("publishedByName").GetString().ShouldBe("Test user");
         (await editor.GetFromJsonAsync<JsonElement>($"/api/skills/{id}/versions/1.0.0", Ct)).GetProperty("files").GetArrayLength().ShouldBe(1);
         (await editor.GetAsync($"/api/skills/{id}/versions/9.9.9", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 

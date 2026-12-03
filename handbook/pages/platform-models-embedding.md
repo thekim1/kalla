@@ -4,7 +4,7 @@ kind: page
 route: platform-models?tab=embedding
 policy: admin
 topics: [models, embedding, gateway]
-also: [embedding profile, embedding model, vectors, dimensions, residency ceiling, canary, embedding canary, inbäddning, inbäddningar, inbäddningsprofil, inbäddningsprofiler, inbäddningsmodell, vektorer, dimensioner, kanariefågel, residens, takets residens]
+also: [embedding profile, embedding model, vectors, dimensions, residency ceiling, canary, embedding canary, inbäddning, inbäddningar, inbäddningsprofil, inbäddningsprofiler, inbäddningsmodell, vektorer, dimensioner, kanariefågel, residens, takets residens, kan bara ändra residenstaket, testinbäddningen misslyckades, ingen inbäddningsprofil, sätta upp inbäddning]
 since: 0.13.0
 generated: false
 ---

@@ -23,7 +23,7 @@ using FakeGatewayProgram = fakegateway::Program;
 
 namespace Kalla.AdminApi.Tests;
 
-// search_handbook, the thirteenth read tool (admin design §19.3, §19.5): listed for every role with Read only while the setting is on,
+// search_handbook, the thirteenth read tool (admin design §19.3, §19.5): listed for every role with Read only while the setting is on (off by default),
 // the handbook's embedding profile is not retired and it has live content; a scripted turn's result (the cut, the Help routes, the
 // version, the untrusted wrapper) and the frame's rule and page; its embedding cost counted against the turn; and what a search keeps:
 // one added to the day's row and the metric, the query in no log, trace, metric or table. The handbook's content is seeded here (chunks
@@ -87,6 +87,13 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync("publish greyed out " + Code());
         try
         {
+            // A group without the switch reads off (the default until a release switches it on, admin design §19.1).
+            using (var fresh = await UserAsync(RagRoles.Viewer))
+            {
+                (await ToolsAsync(fresh)).ShouldNotContain(AdminToolRegistry.SearchHandbook);
+            }
+
+            await SetHandbookAsync(on: true);
             foreach (var role in RagRoles.All)
             {
                 using var client = await UserAsync(role);
@@ -123,6 +130,7 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync(query);
         try
         {
+            await SetHandbookAsync(on: true);
             Script($"hb-{code}", $$$"""[[{"name":"search_handbook","arguments":{"query":"{{{query}}}"}}],"See [Publish]({{{BuildSection}}})."]""");
             using var client = await UserAsync(RagRoles.Viewer);
             var turn = await ChatAsync(client, new
@@ -171,6 +179,7 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync("knowledge base " + Code());
         try
         {
+            await SetHandbookAsync(on: true);
             using var client = await UserAsync(RagRoles.Viewer);
             // FakeGateway's own embedding cost is a fraction of a cent: the loop goes on after the search.
             var cheap = Code();
@@ -205,6 +214,7 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync(query);
         try
         {
+            await SetHandbookAsync(on: true);
             var spans = new ConcurrentQueue<Activity>();
             using var activities = new ActivityListener
             {
