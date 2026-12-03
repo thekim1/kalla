@@ -46,6 +46,8 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
     private readonly Counter<long>? _costUnknown = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.agent.cost_unknown", description: "Agent steps costed at the hard cap because the model's price is unknown");
 
+    private readonly AgentMetrics? _metrics = meters is null ? null : new AgentMetrics(meters);
+
     private readonly Counter<long>? _builtIn = meters?.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName)
         .CreateCounter<long>("rag.agent.builtin", description: "Agent calls of the built-in tools by tool and outcome");
 
@@ -97,6 +99,8 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
 
         // §6.1, §6.7: the run goes on while its answer streams. The answer opens once the first step's checks passed, so a
         // refusal before that is still a JSON error; later failures end the stream (chat §9.6).
+        var level = plan.Assistant.Classification;
+        var clientKind = turn.Who.Client.Kind;
         var stream = new AgentStream
         {
             Cancel = CancellationTokenSource.CreateLinkedTokenSource(ct),
@@ -104,7 +108,7 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
             Complete = Complete,
             KeepAlive = KeepAlive,
         };
-        stream.Result = RunAsync(request with { Sink = stream }, stream);
+        stream.Result = RunAsync(request with { Sink = stream }, stream, level, clientKind);
         await Task.WhenAny(stream.Opened, stream.Result);
         if (!stream.Opened.IsCompleted)
         {
@@ -135,6 +139,11 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
                 _builtIn?.Add(1, new KeyValuePair<string, object?>("tool", call.Name), new KeyValuePair<string, object?>("outcome", call.Outcome));
             }
 
+            _metrics?.Ran(result, AgentMetrics.OutcomeOf(result), level, clientKind, plan.Timings.Elapsed);
+            if (plan.Skills.Count > 0)
+            {
+                _metrics?.SkillMode(turn.Inclusion == SkillInclusion.Progressive ? "progressive" : "static");
+            }
             return current with
             {
                 Prompt = current.Prompt! with { Sources = sources.Sources },
@@ -147,11 +156,21 @@ public sealed class AgentAnswerStrategy(KnowledgeService knowledge, GatewayChatC
     /// <summary>The longest silence in a streamed run before a keep-alive (§6.7; <c>Chat:AgentKeepAlive</c>).</summary>
     public TimeSpan KeepAlive { get; init; } = TimeSpan.FromSeconds(10);
 
-    private async Task<AgentLoopResult> RunAsync(AgentLoopRequest request, AgentStream stream)
+    private async Task<AgentLoopResult> RunAsync(AgentLoopRequest request, AgentStream stream, string level, string clientKind)
     {
         try
         {
             return await _loop.RunAsync(request, stream.Cancel.Token);
+        }
+        catch (OperationCanceledException) when (stream.Cancel.IsCancellationRequested)
+        {
+            _metrics?.Ended(AgentMetrics.Cancelled, level, clientKind);
+            throw;
+        }
+        catch
+        {
+            _metrics?.Ended(AgentMetrics.Error, level, clientKind);
+            throw;
         }
         finally
         {
