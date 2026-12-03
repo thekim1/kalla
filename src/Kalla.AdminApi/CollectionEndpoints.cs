@@ -262,7 +262,10 @@ public static class CollectionEndpoints
             ? await admin.Db.CollectionShares.AsNoTracking().Where(s => s.CollectionId == collection.Id).Select(s => s.DepartmentId).OrderBy(d => d).ToListAsync(ct)
             : [];
         var documents = (await LiveDocumentCountsAsync(admin, [collection.Id], ct)).GetValueOrDefault(collection.Id);
-        return CollectionDto.Of(collection, shares, documents, await UsedByAsync(admin, collection.Id, ct));
+        return CollectionDto.Of(collection, shares, documents, await UsedByAsync(admin, collection.Id, ct)) with
+        {
+            Audiences = await CollectionAudienceEndpoints.ListAsync(admin, collection.Id, ct),
+        };
     }
 
     /// <summary>
@@ -668,6 +671,9 @@ public sealed record CollectionDto(
 
     /// <summary><see cref="CollectionKinds"/>: <c>handbook</c> is the built-in one, read-only for everyone (admin design §19.1).</summary>
     public string Kind { get; init; } = CollectionKinds.Standard;
+
+    /// <summary>Who may search it over MCP (<c>CollectionAudiences</c>); only the owning department's detail carries them.</summary>
+    public IReadOnlyList<CollectionAudienceDto> Audiences { get; init; } = [];
 
     public static CollectionDto Of(Collection c, IReadOnlyList<Guid> shares, int documentCount, IReadOnlyList<CollectionUser> usedBy)
     {
