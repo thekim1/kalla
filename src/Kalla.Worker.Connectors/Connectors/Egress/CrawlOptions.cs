@@ -27,6 +27,12 @@ public sealed class CrawlOptions
     public int FetchBatchPerHost { get; set; } = 10;
 
     /// <summary>
+    /// Whether a crawl's first sync on a (level, host) without a site profile enqueues its learning
+    /// (<c>Crawl:LearnSiteProfiles</c>, connectors design §5.6 <i>Learning</i>); the admin's preview path is not affected.
+    /// </summary>
+    public bool LearnSiteProfiles { get; set; } = true;
+
+    /// <summary>
     /// The seed rule of traversal completeness (<c>Crawl:CompletenessRule</c>, weakness review §3 "Phasing"):
     /// <c>Ratio</c> (P1b, ≥ 99 % of seeds resolved) or <c>Strict</c> (P1a, no failed seed).
     /// </summary>

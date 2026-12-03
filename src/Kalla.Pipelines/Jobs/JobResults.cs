@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Kalla.Pipelines.Schemas;
-using Kalla.Pipelines.SiteProfiles;
 
 namespace Kalla.Pipelines.Jobs;
 
@@ -116,8 +115,13 @@ public sealed record SiteProfileLearnResult
     [Range(1, int.MaxValue)]
     public int? Version { get; init; }
 
-    [Description("The sample the version was learned from; absent when nothing was learned.")]
-    public SiteProfileSample? Sample { get; init; }
+    [Description("HTML pages the version was learned from (the sample itself is SiteProfileVersions.Sample); absent when nothing was learned.")]
+    [Range(0, 50)]
+    public int? Sampled { get; init; }
+
+    [Description("Sampled pages whose main text came from body under the learned version.")]
+    [Range(0, 50)]
+    public int? FellToBody { get; init; }
 }
 
 /// <summary>Result of <c>edit-eval-question</c>.</summary>

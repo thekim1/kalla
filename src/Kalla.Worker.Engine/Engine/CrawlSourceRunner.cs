@@ -14,6 +14,7 @@ using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
 using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Connectors.Render;
+using Kalla.Worker.Connectors.Urls;
 using Kalla.Worker.Jobs;
 using Outcome = Kalla.Pipelines.Jobs.RunItemOutcome;
 
@@ -133,6 +134,10 @@ internal sealed class CrawlSourceRunner(
             ORDER BY r."SourceId", r."StartedAt" DESC) latest
         """;
 
+    private const string HasProfileSql = """
+        SELECT EXISTS (SELECT 1 FROM content."SiteProfiles" WHERE "Classification" = $1 AND "Host" = $2)
+        """;
+
     /// <summary>The context the run's jobs share, from the mode its listing fixed.</summary>
     public async Task<CrawlRunContext> ContextAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
     {
@@ -178,6 +183,11 @@ internal sealed class CrawlSourceRunner(
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(payload);
+        if (!payload.ResumeFromCheckpoint && run.Kind == RunKinds.Sync && options.Value.LearnSiteProfiles)
+        {
+            await LearnProfilesAsync(source, run, cancellationToken);
+        }
+
         var change = await SettingsEffects.SinceAppliedAsync(database, source.SourceId, run.Id, cancellationToken);
         var full = change.Identity || change.Fetch;
         var context = await StartAsync(source, run, payload.Incremental && !full, payload.Force || full, cancellationToken);
@@ -230,6 +240,47 @@ internal sealed class CrawlSourceRunner(
         }
 
         return new JobResult.Success();
+    }
+
+    /// <summary>
+    /// A crawl's first sync on a (level, host) without a site profile (connectors design §5.6 <i>Learning</i>): for each start
+    /// URL's host that has no <c>SiteProfiles</c> row at the source's level, a <c>preview</c> <c>site-profile</c> is enqueued
+    /// (dedup <see cref="JobDedupKeys.SiteProfileLearn"/>) with the run as <c>LearnedFromRunId</c>. The sync does not wait:
+    /// previews are dispatched first, and pages the run stores before the profile is applied are re-processed by the
+    /// learning's follow-up sync (or, later, the drift sweep).
+    /// </summary>
+    private async Task LearnProfilesAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
+    {
+        var settings = ContractJson.Deserialize<CrawlSettings>(source.Settings);
+        var jobs = new List<JobRequest>();
+        foreach (var start in settings.StartUrls.GroupBy(u => SiteProfileHost.Of(u)).Where(g => g.Key is not null))
+        {
+            var host = start.Key!;
+            await using (var connection = await database.OpenAsync(cancellationToken))
+            await using (var command = new NpgsqlCommand(HasProfileSql, connection) { Parameters = { Db.P(source.Classification), Db.P(host) } })
+            {
+                if (await command.ExecuteScalarAsync(cancellationToken) is true)
+                {
+                    continue;
+                }
+            }
+
+            jobs.Add(new JobRequest(JobClasses.Preview, source.DepartmentId, source.Classification, ContractJson.Serialize(new SiteProfileLearnPayload
+            {
+                Url = start.First(),
+                Sitemaps = [.. settings.Sitemaps.Where(m => SiteProfileHost.Of(m) == host)],
+                SourceId = source.SourceId,
+                RunId = run.Id,
+            }))
+            {
+                DedupKey = JobDedupKeys.SiteProfileLearn(source.Classification, host),
+            });
+        }
+
+        if (jobs.Count > 0)
+        {
+            await queue.EnqueueAsync(jobs, null, cancellationToken);
+        }
     }
 
     /// <summary>

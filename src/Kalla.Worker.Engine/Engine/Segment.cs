@@ -399,4 +399,15 @@ public sealed class SiteProfiles(JobDatabase database)
         using var json = JsonDocument.Parse(reader.GetString(2));
         return (reader.GetGuid(0), new HtmlProfileVersion(host, reader.GetInt32(1), ContractJson.Deserialize<SiteProfile>(json.RootElement)));
     }
+
+    /// <summary>The origin of a version (<c>learned</c>, <c>manual</c> or <c>preset</c>), or null when it is gone.</summary>
+    public async Task<string?> OriginAsync(Guid versionId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""SELECT "Origin" FROM content."SiteProfileVersions" WHERE "Id" = $1""", connection)
+        {
+            Parameters = { Db.P(versionId) },
+        };
+        return await command.ExecuteScalarAsync(cancellationToken) as string;
+    }
 }

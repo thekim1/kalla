@@ -32,7 +32,7 @@ public sealed record LearnedSiteProfile(SiteProfile Profile, string? PresetId, S
 /// <item><c>linkBlocks</c>: lists of at least three links that are at least 80 % link text inside the root, under the same
 /// <c>tag.class</c> on at least two pages.</item>
 /// <item><c>boilerplate</c>: blocks of the extraction repeated with the same text on at least <see cref="RepeatShare"/> of
-/// the pages; a block whose class marks exactly those blocks becomes a selector, else its text a phrase.</item>
+/// the pages (headings left out); a block whose class marks exactly those blocks becomes a selector, else its text a phrase.</item>
 /// <item><c>breadcrumb</c>: an element labelled Brödsmulor/breadcrumb (screen-reader text is removed by the extractor), a
 /// <c>BreadcrumbList</c> (no selector needed), or an element whose class names a breadcrumb.</item>
 /// <item><c>datePattern</c>: the words before each page's sitemap <c>lastmod</c> day (ISO) in its visible text, the longest
@@ -388,7 +388,9 @@ public sealed partial class SiteProfileLearner(HtmlExtractor extractor)
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var document in documents)
         {
-            foreach (var text in extractor.Extract(document, version).Document.Blocks.Select(b => HtmlExtractor.Normalize(b.Text)).Distinct(StringComparer.Ordinal))
+            // Headings are left out: a repeated heading ("Kontakt") names a section of each page, it is not boilerplate.
+            foreach (var text in extractor.Extract(document, version).Document.Blocks.Where(b => b.Kind != BlockKinds.Heading)
+                         .Select(b => HtmlExtractor.Normalize(b.Text)).Distinct(StringComparer.Ordinal))
             {
                 counts[text] = counts.GetValueOrDefault(text) + 1;
             }
@@ -458,11 +460,27 @@ public sealed partial class SiteProfileLearner(HtmlExtractor extractor)
             }
 
             var day = DateOnly.FromDateTime(lastmod.DateTime);
+            var iso = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var text = HtmlExtractor.Normalize(body.TextContent);
-            var at = text.IndexOf(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.Ordinal);
-            if (at > 0)
+            if (!text.Contains(iso, StringComparison.Ordinal))
             {
-                dated.Add((text, day, text[..at].Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(LabelWords).ToArray()));
+                continue;
+            }
+
+            // The label is read in the smallest element showing the date (its parent when it shows the date alone), so
+            // text of neighbouring blocks never joins it.
+            var holder = body.QuerySelectorAll("*").LastOrDefault(e => Text(e).Contains(iso, StringComparison.Ordinal)
+                && !e.Children.Any(c => Text(c).Contains(iso, StringComparison.Ordinal))) ?? body;
+            while (Text(holder).IndexOf(iso, StringComparison.Ordinal) is var at && at <= 0 && holder.ParentElement is { } parent && holder != body)
+            {
+                holder = parent;
+            }
+
+            var local = Text(holder);
+            var position = local.IndexOf(iso, StringComparison.Ordinal);
+            if (position > 0)
+            {
+                dated.Add((text, day, local[..position].Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeLast(LabelWords).ToArray()));
             }
         }
 

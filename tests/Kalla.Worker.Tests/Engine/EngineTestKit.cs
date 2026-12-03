@@ -230,6 +230,8 @@ internal static class EngineKit
             ["Gateway:Key"] = FakeGateway.WorkerCredentialKey,
             ["BlobStore:Root"] = blobs.FullName,
             ["Crawl:AllowedPrivateRanges"] = "127.0.0.1/32",
+            // Learning on a first sync (A-45) is switched on by the tests that check it; the rest keep site.test without a profile.
+            ["Crawl:LearnSiteProfiles"] = "false",
             ["Worker:FinalizerSeconds"] = FinalizerSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
         }, settings), logs, engine: true);
 

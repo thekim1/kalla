@@ -39,7 +39,7 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Waits on:** nothing.
 - **Read:** #511 and its plan; repo-and-deployment §1, §3; connectors §7.
 
-### [ ] A-45 Site-profile learning for a host without a profile (connectors §5.6, *Learning*)
+### [x] A-45 Site-profile learning for a host without a profile (connectors §5.6, *Learning*) (#PRNUM)
 - **Do:** the `preview` job of kind `site-profile`: at a crawl source's first preview or first sync on a (level, host)
   without a profile, sample 30–50 pages from the sitemap spread over path sections, each fetch taking its slot in the
   host budget (§6.3), and derive the profile deterministically, field by field as §5.6's table (CMS fingerprint →
