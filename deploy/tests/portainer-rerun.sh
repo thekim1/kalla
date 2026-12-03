@@ -172,14 +172,16 @@ ok "a retired variable the stack still sets is on the checklist and in kalla-adm
 
 echo "== the tool hub's audit key and client secret (A-56)"
 in_secrets() { in_helper -v "${project}_kalla-secrets:/s" "$helper" -c "$1"; }
+# shellcheck disable=SC2016 # expanded by the helper's shell
 tool_files() { in_secrets 'cd /s && for f in api/Tools__ClientSecret admin/Tools__ClientSecret worker/Tools__ClientSecret; do
   [ -e "$f" ] && echo "$f=$(cat "$f")"; done; true'; }
 # Unset (the example sets none): no service has a client secret, and the checklist says nothing of tools without mcp.
 [ -z "$(tool_files)" ] || fail "a client secret without KALLA_TOOLS_CLIENT_SECRET: $(tool_files)"
 grep -q 'KALLA_TOOLS_CLIENT_SECRET' "$work/bootstrap-5.log" && fail "the checklist names KALLA_TOOLS_CLIENT_SECRET without the profile mcp"
 key_api="$(in_secrets 'cat /s/api/Security__ToolAuditKey')"
-[ "${#key_api}" -ge 32 ] && [ "$key_api" = "$(in_secrets 'cat /s/admin/Security__ToolAuditKey')" ] \
-  || fail "kalla-api and kalla-admin have no common tool audit key of 32 characters or more"
+if [ "${#key_api}" -lt 32 ] || [ "$key_api" != "$(in_secrets 'cat /s/admin/Security__ToolAuditKey')" ]; then
+  fail "kalla-api and kalla-admin have no common tool audit key of 32 characters or more"
+fi
 in_secrets '[ ! -e /s/worker/Security__ToolAuditKey ]' || fail "the worker has a tool audit key"
 # Set, with the profile mcp and no sign-in provider: api and admin get it, the worker never, and the checklist names
 # the provider kalla-mcp-kommun needs.
@@ -201,8 +203,9 @@ grep -q 'KALLA_TOOLS_CLIENT_SECRET: the profile mcp runs kalla-mcp-kommun, but t
 in_secrets 'rm -f /s/.tool-audit-key /s/api/Security__ToolAuditKey /s/admin/Security__ToolAuditKey'
 run_bootstrap 8
 upgraded="$(in_secrets 'cat /s/api/Security__ToolAuditKey')"
-[ "${#upgraded}" -ge 32 ] && [ "$upgraded" != "$key_api" ] && [ "$upgraded" = "$(in_secrets 'cat /s/admin/Security__ToolAuditKey')" ] \
-  || fail "an upgraded deployment got no new common tool audit key"
+if [ "${#upgraded}" -lt 32 ] || [ "$upgraded" = "$key_api" ] || [ "$upgraded" != "$(in_secrets 'cat /s/admin/Security__ToolAuditKey')" ]; then
+  fail "an upgraded deployment got no new common tool audit key"
+fi
 run_bootstrap 9
 [ "$(in_secrets 'cat /s/api/Security__ToolAuditKey')" = "$upgraded" ] || fail "the upgraded deployment's tool audit key changed on a re-run"
 ok "the audit key is generated for kalla-api and kalla-admin, also on an upgrade, and kept; the client secret follows its variable, never for the worker"

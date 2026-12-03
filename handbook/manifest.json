@@ -19,12 +19,12 @@
     {
       "path": "operations/keycloak.md",
       "source": "docs/keycloak.md",
-      "sha256": "581b83e8749660bb149714056fbd8e0dc628ffe30a63939b39672dc7d75a1ee5"
+      "sha256": "522cccb95038d2eadd75732c5eb9186ea9649f5d58ab77c9b753c84565134377"
     },
     {
       "path": "operations/kubernetes.md",
       "source": "docs/kubernetes.md",
-      "sha256": "131c97506e7915df9e3645cc935d64c752a23a693fc8fec14fc5bba6185b4d61"
+      "sha256": "fe7e625e7cce328abe8a5514529114b43d34b202b2b6bc11d304655b98b98da5"
     },
     {
       "path": "operations/local-development.md",
@@ -34,22 +34,22 @@
     {
       "path": "operations/network-and-ports.md",
       "source": "docs/network-and-ports.md",
-      "sha256": "c13aedcc8a6f8a499aefa7db9def5ebbab2a3fb3748dbf06e1975f0ac0b9888c"
+      "sha256": "cac6d0679ba4fa06719c028cf9c4a16d1a445ec629591876b97199554afeeb6e"
     },
     {
       "path": "operations/portainer.md",
       "source": "docs/portainer.md",
-      "sha256": "5a2239ad6fa401c7cd83a7641c497d1896fe2d3dcb1c953ea8e98725d51fd093"
+      "sha256": "9646dc803bbcca84f1ce3e9810c570a1db0f39f2c3df3a95b945dcd9e10412cb"
     },
     {
       "path": "operations/production-setup.md",
       "source": "docs/production-setup.md",
-      "sha256": "f095a11c930a746d4f9ba82a265d6e679f8bd34883ea7f96763b875d31f3043d"
+      "sha256": "66b99c9fd5fa72b9afa4a4f939942c4f8ca299ad0d6cbfc00498336328b8c7a8"
     },
     {
       "path": "operations/runbook.md",
       "source": "docs/runbook.md",
-      "sha256": "964d060925ca728111dca44092e6c8414ee3956676c5032a9c680817fa2ef191"
+      "sha256": "27106740e0e24467dcb897cde0a66a79bd843903eaba36fc4a0100a74cec7a19"
     },
     {
       "path": "operations/security-events.md",

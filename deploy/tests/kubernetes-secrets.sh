@@ -72,7 +72,7 @@ for svc in api admin; do
   [ "$(wc -c < "$s/$svc/Security__ToolAuditKey")" -ge 32 ] || fail "$svc: no Security__ToolAuditKey of 32 characters or more"
 done
 cmp -s "$s/api/Security__ToolAuditKey" "$s/admin/Security__ToolAuditKey" || fail "kalla-api and kalla-admin have different tool audit keys"
-[ -z "$(ls "$s/worker" "$c/worker" | grep -E 'Tools__|ToolAudit|kalla-tools')" ] || fail "the worker got a tool hub secret"
+[ -z "$(find "$s/worker" "$c/worker" -name 'Tools__*' -o -name '*ToolAudit*' -o -name 'kalla-tools*')" ] || fail "the worker got a tool hub secret"
 [[ "$(san "$c/mcp-kommun/mcp-kommun.crt")" == *DNS:kalla-mcp-kommun* ]] || fail "kalla-mcp-kommun's certificate is not for kalla-mcp-kommun"
 grep -qF "$(sed -n 2p "$t/other-ca.pem")" "$c/mcp-kommun/ca.pem" || fail "kalla-mcp-kommun does not trust the CA of --ca-file"
 # Without the openwebui profile (Kubernetes has no Open WebUI) nothing of Open WebUI is generated.
