@@ -829,6 +829,34 @@ The failure reason `upload.format_deferred` is shown as “This file format is n
 
 The failure reason `upload.macro_enabled` is shown as “Files with macros are not accepted.”
 
+## attachment.depth
+
+The failure reason `attachment.depth` is shown as “The attachment is nested too deep (an e-mail in an e-mail in an e-mail) and is not used.”
+
+## attachment.reference
+
+The failure reason `attachment.reference` is shown as “The attachment is only a link to a file elsewhere, so there is nothing to use.”
+
+## attachment.limit
+
+The failure reason `attachment.limit` is shown as “The e-mail holds more attached e-mails than can be read, so this one is not used.”
+
+## attachment.removed
+
+The failure reason `attachment.removed` is shown as “The attachment is no longer in the e-mail.”
+
+## attachment.missing
+
+The failure reason `attachment.missing` is shown as “The attachment’s content is missing. Upload the e-mail again.”
+
+## attachment.hash_mismatch
+
+The failure reason `attachment.hash_mismatch` is shown as “The attachment does not match what the e-mail held. Upload the e-mail again.”
+
+## attachment.too_large
+
+The failure reason `attachment.too_large` is shown as “The attachment is too large.”
+
 ## upload.archive
 
 The failure reason `upload.archive` is shown as “Archives (such as zip files) are not accepted. Upload the files inside instead.”

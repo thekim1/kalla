@@ -712,3 +712,7 @@ The cross-rules that answer with `limit_above_default`: [V14](v-rules.md#v14-ass
 The error code `limit_above_cap` comes with HTTP status 409. The admin UI shows “{field} is above the platform’s hard cap.” The admin API's own text is “{field} is above the platform's hard cap.”
 
 The cross-rules that answer with `limit_above_cap`: [V14](v-rules.md#v14-assistants-that-use-tools).
+
+## attachment_follows_parent
+
+The error code `attachment_follows_parent` comes with HTTP status 409. The admin UI shows “{name} is an attachment of an e-mail. It is removed, replaced or kept with its e-mail.” The admin API's own text is “{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail.”
