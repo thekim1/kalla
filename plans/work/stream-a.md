@@ -184,7 +184,7 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
 - **Waits on:** A-50.
 - **Read:** connectors §6.3–§6.6; engine §9.6.
 
-### [ ] A-52 Publish plans from effect tags (engine §12.2, *Later (P2)*)
+### [x] A-52 Publish plans from effect tags (engine §12.2, *Later (P2)*) (#1307)
 - **Do:** the `publish-plan` preview computes, per live document of the affected sources, its route from the stored
   facts and its first affected stage: the earliest `stage` tag among the parameters that differ between the published
   and the candidate version and apply to that route, or the earliest stage whose code version differs; none → re-keyed
