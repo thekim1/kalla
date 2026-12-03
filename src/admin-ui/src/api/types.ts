@@ -2598,3 +2598,48 @@ export interface AgentLimits {
   maxCostUsd: number
   maxParallelCalls: number
 }
+
+/** A gate measure on one model: how many questions have it, its share (0–1), the compared run's on the same model (B-96). */
+export interface SkillGateMeasure {
+  questions: number
+  value: number | null
+  compared: number | null
+}
+
+/** Retrieval on one model: recall@10 and MRR; `tooFew` below five questions (tools design §3.7). */
+export interface SkillGateRetrieval {
+  questions: number
+  tooFew: boolean
+  recallAt10: number | null
+  mrr: number | null
+  comparedRecallAt10: number | null
+  comparedMrr: number | null
+}
+
+export interface SkillGateModel {
+  model: string
+  retrieval: SkillGateRetrieval
+  toolUse: SkillGateMeasure
+  restraint: SkillGateMeasure
+}
+
+/** `GET /api/skills/{id}/versions/{label}/gate` (tools design §3.7; admin design §7.2). */
+export interface SkillGateReport {
+  runId: string
+  state: 'running' | 'finished' | string
+  questions: number
+  startedAt: IsoDateTime
+  finishedAt: IsoDateTime | null
+  comparedVersion: string | null
+  models: SkillGateModel[]
+  worse: { question: string; model: string; measure: 'retrieval' | 'tool-use' | 'restraint' | string }[]
+}
+
+/** `GET /api/skills/{id}/draft/gate-estimate`: the gate runs' cost before a publish (null when a model's price is unknown). */
+export interface SkillGateEstimate {
+  questions: number
+  models: string[]
+  stepsPerQuestion: number
+  estimatedUsd: number | null
+}
+

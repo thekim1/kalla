@@ -149,6 +149,8 @@ import type {
   ToolServerTest,
   ToolSummary,
   ToolWithdrawal,
+  SkillGateEstimate,
+  SkillGateReport,
 } from './types'
 import { handbookFileUrl } from '@/utils/help'
 import { encodeFileName } from '@/utils/uploads'
@@ -339,6 +341,12 @@ export const api = {
       http.post<Skill>(`/api/skills/${id}/versions/${encodeURIComponent(label)}/retire`, { version }),
     shares: (id: string) => http.get<SkillShare[]>(`/api/skills/${id}/shares`),
     setShares: (id: string, body: { departmentIds: string[]; version: string }) => http.put<SkillShare[]>(`/api/skills/${id}/shares`, body),
+    /** The version's gate report (tools design §3.7, B-96); 404 when it has no run. */
+    gate: (id: string, label: string) => http.get<SkillGateReport>(`/api/skills/${id}/versions/${encodeURIComponent(label)}/gate`),
+    /** Run again: a new gate run of the version, unless one is going. */
+    runGate: (id: string, label: string) => http.post<SkillGateReport>(`/api/skills/${id}/versions/${encodeURIComponent(label)}/gate`),
+    /** What publishing the draft costs in gate runs. */
+    gateEstimate: (id: string) => http.get<SkillGateEstimate>(`/api/skills/${id}/draft/gate-estimate`),
   },
   /**
    * Tool servers (tools design §4.4, §4.5; B-91, B-98): register, test, discover, Check now, pre-registrations. Reads show the
