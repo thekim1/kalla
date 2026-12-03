@@ -227,6 +227,17 @@ test('the knowledge base page passes axe on each of its six tabs, and names a ta
     const dot = await t.locator('.icon').count()
     expect(name.endsWith(', needs attention'), `${await t.innerText()}: the name and the dot agree`).toBe(dot > 0)
   }
+  // The Sharing tab's Access over MCP with a group added and not saved: its row, the save bar, then Discard.
+  const access = page.getByRole('region', { name: 'Access over MCP' })
+  await expect(access.getByText('Which MCP clients may search this knowledge base?')).toBeVisible()
+  await access.getByRole('textbox', { name: 'Add group' }).fill('e2e-group')
+  await access.getByRole('textbox', { name: 'Add group' }).press('Enter')
+  await expect(access.getByRole('listitem').filter({ hasText: 'e2e-group' })).toBeVisible()
+  await expect(access.getByRole('button', { name: 'Remove e2e-group' })).toBeVisible()
+  await scan(page, "the Sharing tab's Access over MCP with an unsaved group")
+  await page.getByRole('button', { name: 'Discard' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click()
+  await expect(access.getByText('e2e-group')).toBeHidden()
 })
 
 test('the filter rows pass axe with a filter set and the period picker open on a custom range (admin design §5.12 Filters, B-80)', async ({ page }) => {

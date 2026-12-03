@@ -21,7 +21,7 @@ scanned pages are read with text recognition. Changing it means processing the d
 again, which takes time and can cost money. So a change is never applied at once: *Publish…* in the *Edit processing*
 drawer of a source's page makes a plan and opens the *Publication* page.
 
-The plan says how many documents in how many sources are processed again, the estimated time, and which sources are
+The plan says how many documents are processed again, from which step, about how long it takes, and which sources are
 affected. Nothing happens until someone selects *Confirm*. After that, each source is processed again, and the search
 keeps using the old passages until each document is done; steps that have not changed are reused at no cost. When all
 sources are done, the test questions of each affected knowledge base run, and the *Result* card shows the accuracy
@@ -76,29 +76,38 @@ or open the newer plan from where it was made.
 ### Plan
 
 *Plan*, the first card of the *Publication* page, shows "Working out what needs processing again" while the plan is made,
-then "… documents in … sources are processed again.", the estimates and *Affected sources*: each source as a link to its
-page, with its number of documents. A plan that could not be made shows the reason instead; make the change again. Under
-the estimates: "The search uses the old passages until each document is done. Steps that have not changed are reused at
-no cost."
+then a table, "Documents processed again, by the step they start from", and *Affected sources*: each source as a link to
+its page, with its number of documents. A plan that could not be made shows the reason instead; make the change again.
 
-### Estimated time
+The table has one row for each step the documents start from, under *Starts from*: a change to how passages are cut,
+for example, starts from *Passages*, and the steps before it are reused. Its columns are *Documents*, *Pages to read*,
+*Embedding tokens*, *LLM tokens* and *Time*, and the last line, *Total*, adds them up. A zero shows as a dash, and a
+column that is zero in every row is left out, so *LLM tokens* shows only for a step that calls a language model.
 
-*Estimated time*, in the *Plan* card of the *Publication* page, is about how long the reprocessing takes, in minutes, or
-in hours from one hour up. It is a cautious estimate from the number of documents, the pages to read and the amount of
-text to turn into search vectors, counted as if every step ran again; reused steps make it go faster.
+Under the table: *Estimated cost*, "… documents need no new work." when some documents only get the new version number,
+and "The search uses the old passages until each document is done. Steps that have not changed are reused at no cost."
+When no document needs new work, the card shows only that sentence, or "No document needs new work.", and *Confirm* is
+still there: confirming then gives the documents the new version without processing them again.
+
+### Time
+
+*Time*, a column of the table in the *Plan* card of the *Publication* page, is about how long the reprocessing of each
+row takes, such as "~25 min" or "~1 h 25 min", and the *Total* line's is the whole change. It is a cautious estimate from
+the number of documents, the pages to read and the amount of text to turn into search vectors; reused steps make it go
+faster.
 
 ### Estimated cost
 
 *Estimated cost*, in the *Plan* card of the *Publication* page, is meant to be what the reprocessing's model calls cost, in
 US dollars. The plan does not price the reprocessing yet, so it shows 0,00 US$ whatever the change; judge the size of a
-change by the number of documents, *Pages to read* and *Estimated time* instead. What the reprocessing really cost shows
+change by the table's *Documents*, *Pages to read* and *Time* instead. What the reprocessing really cost shows
 afterwards in the *Cost* card on the knowledge base's *Overview* tab.
 
 ### Pages to read
 
-*Pages to read*, in the *Plan* card of the *Publication* page, counts the pages of the affected documents that go through
-the document reader, such as the pages of PDF and Office files. It shows only when there are some, since reading pages
-takes the longest.
+*Pages to read*, a column of the table in the *Plan* card of the *Publication* page, counts the pages of the affected
+documents that go through the document reader, such as the pages of PDF and Office files, in the rows that start from
+*Read* or earlier. It shows only when there are some, since reading pages takes the longest.
 
 ### Confirm
 
@@ -148,7 +157,7 @@ The tasks below need the *Platform administrator*, *Department administrator* or
 
 1. On a source's page, select *Edit processing*, change the settings and select *Publish…*. The *Publication* page
    opens with "Working out what needs processing again".
-2. When the plan shows, read the number of documents, *Estimated time*, *Pages to read* and *Affected sources*.
+2. When the plan shows, read the table's *Total* line (*Documents*, *Pages to read*, *Time*) and *Affected sources*.
 3. Select *Confirm*. The dialog *Publish the change?* opens.
 4. Select *Confirm* in the dialog. The notice "The change is published. The sources are being processed again." shows,
    and each affected source shows its run's state.

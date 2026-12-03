@@ -86,7 +86,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   collection_shared_in_use: 'Assistants of other departments use this knowledge base. They would lose it, so the sharing cannot be narrowed.',
   move_not_confirmed: 'What the move does has changed, or it was not confirmed. Check it again and confirm.',
   move_pipeline_department: 'Sources use a pipeline of the old department. Give them a platform pipeline or one of the new department first.',
-  audience_above_ceiling: 'An app cannot show an assistant with the information class {level}.',
+  audience_above_ceiling: 'An app cannot reach an assistant or a knowledge base with the information class {level}.',
   client_stores_history: 'An assistant with the class Sensitive cannot be offered in an app that saves chat history.',
   query_steps_invalid: 'The setting {field} has an invalid value: use a whole number within the allowed range, or true/false for a switch.',
   general_knowledge_public_unconfirmed: 'General knowledge ({generalKnowledge}) on a public assistant is not recommended: the public may get general answers that are wrong for your organisation. Confirm to go ahead.',

@@ -73,6 +73,7 @@ import type {
   FeedbackSummary,
   AuditSummary,
   Collection,
+  CollectionAudienceEntry,
   CollectionSetup,
   Overview,
   CollectionCreate,
@@ -196,6 +197,8 @@ export const api = {
       request<TopicRulePreview>('POST', `/api/collections/${id}/topic-rules/preview`, { body, signal }),
     sharing: (id: string, body: { sharedWith: SharingLevel; departmentIds: string[]; version: string }) =>
       http.put<Collection>(`/api/collections/${id}/sharing`, body),
+    audiences: (id: string, body: { audiences: CollectionAudienceEntry[]; version: string }) =>
+      http.put<Collection>(`/api/collections/${id}/audiences`, body),
     create: (body: CollectionCreate) => http.post<Collection>('/api/collections', body),
     publish: (id: string, version: string) => http.post<Collection>(`/api/collections/${id}/publish`, { version }),
     update: (id: string, body: CollectionUpdate) => http.put<Collection>(`/api/collections/${id}`, body),

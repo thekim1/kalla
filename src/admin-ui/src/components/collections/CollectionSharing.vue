@@ -1,20 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { Collection, SharingLevel } from '@/api/types'
+import type { ClientSummary, Collection, CollectionAudience, CollectionAudienceEntry, Level, SharingLevel } from '@/api/types'
 import CheckField from '@/components/ui/CheckField.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import SaveBar from '@/components/ui/SaveBar.vue'
+import SelectField from '@/components/ui/SelectField.vue'
+import TextField from '@/components/ui/TextField.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import { useDirty } from '@/composables/useDirty'
 import { useUiStore } from '@/stores/ui'
-import { SHARING } from '@/utils/labels'
-import { problemMessage } from '@/utils/problem'
+import { LEVEL_LABEL, MCP_ACCESS, SHARING } from '@/utils/labels'
+import { mapFieldErrors, problemMessage } from '@/utils/problem'
 
 // Sharing (admin design §5.5.2, §3.2): who may use the knowledge base in their assistants. Only our department, selected
 // departments or the whole municipality; shared use is read-only. Narrowing is refused while another department's
 // published assistant links it (V35, `collection_shared_in_use`), and the refusal names those assistants.
+// Access over MCP (knowledge design §4.2): the `mcp-client` clients and group claim values that may search it, saved by
+// the same save bar after the sharing.
 const props = defineProps<{ collection: Collection; canManage: boolean }>()
 const emit = defineEmits<{ (e: 'saved', collection: Collection): void; (e: 'dirty', dirty: boolean): void }>()
 const ui = useUiStore()
@@ -29,6 +34,27 @@ const owner = computed(() => departments.value.find((d) => d.id === props.collec
 const others = computed(() => departments.value.filter((d) => d.id !== props.collection.departmentId))
 const users = computed(() => props.collection.usedBy)
 const departmentCount = computed(() => new Set(users.value.map((u) => u.departmentId)).size)
+const LEVEL_ORDER: Level[] = ['public', 'internal', 'sensitive']
+const clients = ref<ClientSummary[]>([])
+const audiences = ref<CollectionAudience[]>([])
+const clientPick = ref('')
+const groupInput = ref('')
+const groupError = ref<string | undefined>(undefined)
+const audienceError = ref<string | undefined>(undefined)
+const mcpClients = computed(() => clients.value.filter((c) => c.kind === 'mcp-client'))
+const clientOptions = computed(() => mcpClients.value
+  .filter((c) => !audiences.value.some((a) => a.kind === 'client' && a.clientId === c.id))
+  .map((c) => ({
+    value: c.id,
+    label: MCP_ACCESS.clientOption(c.name, LEVEL_LABEL[c.classificationCeiling]),
+    disabled: LEVEL_ORDER.indexOf(c.classificationCeiling) < LEVEL_ORDER.indexOf(props.collection.classification),
+  })))
+const audienceKey = (a: CollectionAudience) => `${a.kind}:${a.clientId ?? a.group ?? a.departmentId ?? ''}`
+function audienceName(a: CollectionAudience): string {
+  if (a.kind === 'client') return mcpClients.value.find((c) => c.id === a.clientId)?.name ?? a.clientName ?? a.clientId ?? ''
+  if (a.kind === 'department') return departments.value.find((d) => d.id === a.departmentId)?.name ?? a.departmentId ?? ''
+  return a.group ?? ''
+}
 const columns: Column[] = [
   { key: 'name', label: SHARING.assistant },
   { key: 'department', label: SHARING.department },
@@ -44,23 +70,36 @@ const affected = computed(() => {
 
 // The save bar (admin design §5.12 rule 7): changes against the saved sharing; the knowledge base page asks before a tab
 // change while there are any, and the guard before leaving the page.
-const dirty = useDirty(() => ({ level: level.value, selected: level.value === 'selected' ? [...selected.value].sort() : [] }))
-function fillFrom(c: Collection): void {
+const sharingDirty = useDirty(() => ({ level: level.value, selected: level.value === 'selected' ? [...selected.value].sort() : [] }))
+const audienceDirty = useDirty(() => ({ audiences: audiences.value.map(audienceKey).sort() }))
+const changes = computed(() => sharingDirty.changes.value + (props.canManage ? audienceDirty.changes.value : 0))
+function fillSharing(c: Collection): void {
   level.value = c.sharedWith
   selected.value = [...c.sharedWithDepartmentIds]
   selectedError.value = undefined
+  sharingDirty.reset()
+}
+function fillAudiences(c: Collection): void {
+  audiences.value = [...(c.audiences ?? [])]
+  clientPick.value = ''
+  groupInput.value = ''
+  groupError.value = undefined
+  audienceError.value = undefined
+  audienceDirty.reset()
+}
+function fillFrom(c: Collection): void {
+  fillSharing(c)
+  fillAudiences(c)
   error.value = null
-  dirty.reset()
 }
 fillFrom(props.collection)
-// A change to the knowledge base from elsewhere on the page (a header action) keeps unsaved sharing; this form's own
-// save takes the saved values.
-let adopt = false
+// A change to the knowledge base from elsewhere on the page (a header action) keeps unsaved changes; a part this form
+// saved is no longer dirty, so it takes the saved values.
 watch(() => props.collection, (c) => {
-  if (adopt || !dirty.dirty.value) fillFrom(c)
-  adopt = false
+  if (!sharingDirty.dirty.value) fillSharing(c)
+  if (!audienceDirty.dirty.value) fillAudiences(c)
 })
-watch(dirty.dirty, (d) => emit('dirty', d))
+watch(() => changes.value > 0, (d) => emit('dirty', d))
 // Gone from the page (another tab), its changes are gone too.
 onBeforeUnmount(() => emit('dirty', false))
 
@@ -68,18 +107,54 @@ function toggle(id: string, on: boolean): void {
   selected.value = on ? [...new Set([...selected.value, id])] : selected.value.filter((x) => x !== id)
 }
 
+function addClient(): void {
+  if (!clientPick.value) return
+  audiences.value = [...audiences.value, { kind: 'client', clientId: clientPick.value }]
+  clientPick.value = ''
+  audienceError.value = undefined
+}
+
+function addGroup(): void {
+  const group = groupInput.value.trim()
+  groupError.value = group.length > 256 ? MCP_ACCESS.groupTooLong : undefined
+  if (!group || groupError.value) return
+  if (!audiences.value.some((a) => a.kind === 'group' && a.group === group)) audiences.value = [...audiences.value, { kind: 'group', group }]
+  groupInput.value = ''
+  audienceError.value = undefined
+}
+
+function remove(a: CollectionAudience): void {
+  audiences.value = audiences.value.filter((x) => audienceKey(x) !== audienceKey(a))
+  audienceError.value = undefined
+}
+
+const entries = (): CollectionAudienceEntry[] => audiences.value.flatMap((a): CollectionAudienceEntry[] =>
+  a.kind === 'client' && a.clientId ? [{ kind: 'client', clientId: a.clientId }] : a.kind === 'group' && a.group ? [{ kind: 'group', group: a.group }] : [])
+
+/** The sharing first, then the access over MCP with the version the sharing's save returned; each only when it changed. */
 async function save(): Promise<void> {
   selectedError.value = level.value === 'selected' && selected.value.length === 0 ? SHARING.departmentsRequired : undefined
-  if (selectedError.value) return
+  audienceError.value = props.canManage && audienceDirty.dirty.value && entries().length > 50 ? MCP_ACCESS.tooMany : undefined
+  if (selectedError.value || audienceError.value) return
   saving.value = true
   error.value = null
+  let version = props.collection.version
   try {
-    const saved = await api.collections.sharing(props.collection.id, {
-      sharedWith: level.value, departmentIds: level.value === 'selected' ? selected.value : [], version: props.collection.version,
-    })
-    adopt = true
-    emit('saved', saved)
-    ui.notify(SHARING.saved)
+    if (sharingDirty.dirty.value) {
+      const saved = await api.collections.sharing(props.collection.id, {
+        sharedWith: level.value, departmentIds: level.value === 'selected' ? selected.value : [], version,
+      })
+      version = saved.version
+      sharingDirty.reset()
+      emit('saved', saved)
+      ui.notify(SHARING.saved)
+    }
+    if (props.canManage && audienceDirty.dirty.value) {
+      const saved = await api.collections.audiences(props.collection.id, { audiences: entries(), version })
+      audienceDirty.reset()
+      emit('saved', saved)
+      ui.notify(MCP_ACCESS.saved)
+    }
   } catch (e) {
     error.value = e
   } finally {
@@ -88,7 +163,12 @@ async function save(): Promise<void> {
 }
 
 onMounted(async () => {
-  departments.value = await api.organisation.departmentNames().catch(() => [])
+  const [names, list] = await Promise.all([
+    api.organisation.departmentNames().catch(() => []),
+    props.canManage ? api.clients.list().catch(() => []) : Promise.resolve([]),
+  ])
+  departments.value = names
+  clients.value = list
 })
 </script>
 
@@ -123,7 +203,40 @@ onMounted(async () => {
         </template>
       </DataTable>
     </div>
-    <InlineError v-if="error" :message="problemMessage(error) + (affected.length ? ` (${affected.join(', ')})` : '')" data-test="sharing-error" />
-    <SaveBar v-if="canManage" :changes="dirty.changes.value" :saving="saving" @save="save" @discard="fillFrom(collection)" />
+<section v-if="canManage" class="grid max-w-[680px] gap-3" aria-labelledby="mcp-access-title" data-test="mcp-access">
+      <div class="grid gap-1">
+        <h3 id="mcp-access-title" class="font-medium">{{ MCP_ACCESS.title }}</h3>
+        <p>{{ MCP_ACCESS.lead }}</p>
+        <p class="text-small text-fg-2">{{ MCP_ACCESS.ceiling }}</p>
+      </div>
+      <ul v-if="audiences.length" class="grid gap-2" :aria-label="MCP_ACCESS.title" data-test="mcp-access-list">
+        <li v-for="a in audiences" :key="audienceKey(a)" class="flex items-center gap-3 rounded-card border border-border p-3" data-test="mcp-access-row">
+          <UiBadge tone="neutral" :label="MCP_ACCESS.kinds[a.kind] ?? a.kind" />
+          <span class="min-w-0 flex-1 font-medium break-words" :class="{ 'font-mono': a.kind === 'group' }">{{ audienceName(a) }}</span>
+          <UiButton size="sm" variant="quiet" :aria-label="MCP_ACCESS.removeLabel(audienceName(a))" data-test="mcp-access-remove" @click="remove(a)">
+            {{ MCP_ACCESS.remove }}
+          </UiButton>
+        </li>
+      </ul>
+      <p v-else class="text-fg-3" data-test="mcp-access-empty">{{ MCP_ACCESS.empty }}</p>
+      <div class="flex flex-wrap items-end gap-2">
+        <div class="min-w-[260px] flex-1">
+          <SelectField
+            id="mcp-access-client" v-model="clientPick" :label="MCP_ACCESS.client" :options="clientOptions"
+            :placeholder="MCP_ACCESS.clientPlaceholder" :hint="mcpClients.length ? undefined : MCP_ACCESS.noClients" :disabled="!mcpClients.length"
+          />
+        </div>
+        <UiButton :disabled="!clientPick" data-test="mcp-access-add-client" @click="addClient">{{ MCP_ACCESS.add }}</UiButton>
+      </div>
+      <form class="flex flex-wrap items-end gap-2" @submit.prevent="addGroup">
+        <div class="min-w-[260px] flex-1">
+          <TextField id="mcp-access-group" v-model="groupInput" :label="MCP_ACCESS.group" :hint="MCP_ACCESS.groupHint" :error="groupError" mono />
+        </div>
+        <UiButton type="submit" :disabled="!groupInput.trim()" data-test="mcp-access-add-group">{{ MCP_ACCESS.add }}</UiButton>
+      </form>
+      <p v-if="audienceError" class="text-small text-danger" data-test="mcp-access-error">{{ audienceError }}</p>
+    </section>
+    <InlineError v-if="error" :message="(mapFieldErrors(error, ['audiences']).audiences ?? problemMessage(error)) + (affected.length ? ` (${affected.join(', ')})` : '')" data-test="sharing-error" />
+    <SaveBar v-if="canManage" :changes="changes" :saving="saving" @save="save" @discard="fillFrom(collection)" />
   </div>
 </template>

@@ -40,7 +40,7 @@ export function department(overrides: Partial<Department> = {}): Department {
 export function collection(overrides: Partial<Collection> = {}): Collection {
   return {
     id: 'c1', slug: 'bygglov', name: 'Bygglov', departmentId: 'd1', classification: 'internal', publishedAt: null, ownerTeamId: null, shared: false,
-    sharedWith: 'department', sharedWithDepartmentIds: [], contactName: null, contactEmail: null, embeddingProfileId: 'p', retrievalSettings: {}, documentCount: 0, usedBy: [],
+    sharedWith: 'department', sharedWithDepartmentIds: [], contactName: null, contactEmail: null, embeddingProfileId: 'p', retrievalSettings: {}, documentCount: 0, usedBy: [], audiences: [],
     updatedAt: '2026-11-01T10:00:00Z', updatedBy: null, version: '1', ...overrides,
   }
 }

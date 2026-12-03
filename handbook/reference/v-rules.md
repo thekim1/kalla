@@ -58,7 +58,7 @@ Cross-rule V6, “Every reachable tool server's result level ≤ assistant level
 
 Cross-rule V7, “An audience client's ceiling ≥ assistant level (else the assistant is invisible to it)”, is checked on: audience save; client ceiling lowered; assistant level raised. When it fails, the admin UI shows:
 
-- [`audience_above_ceiling`](error-codes.md#audience_above_ceiling) (HTTP 409): “An app cannot show an assistant with the information class {level}.”
+- [`audience_above_ceiling`](error-codes.md#audience_above_ceiling) (HTTP 409): “An app cannot reach an assistant or a knowledge base with the information class {level}.”
 
 ## V8: Residency
 
