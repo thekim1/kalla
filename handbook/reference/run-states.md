@@ -3,7 +3,7 @@ title: Run states
 kind: reference
 policy: read
 topics: [runs, sources]
-also: [fetch, sync, körning, hämtning]
+also: [fetch, sync, körning, hämtning, status, tillstånd, körningsstatus, pågår, klar, misslyckad, avbruten]
 since: 0.13.0
 generated: true
 sources: [src/Kalla.Domain/Entities/IngestionEntities.cs, src/admin-ui/src/utils/labels.ts]

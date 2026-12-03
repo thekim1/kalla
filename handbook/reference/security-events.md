@@ -3,7 +3,7 @@ title: Security events
 kind: reference
 policy: admin
 topics: [security, operations]
-also: [SIEM, audit, säkerhetshändelse, logg]
+also: [SIEM, audit, säkerhetshändelse, säkerhetshändelser, säkerhetslogg, logg]
 since: 0.13.0
 generated: true
 sources: [src/Kalla.Infrastructure/Security/SecurityEvents.cs]

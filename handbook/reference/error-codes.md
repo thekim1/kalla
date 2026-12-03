@@ -3,7 +3,7 @@ title: Error codes and messages
 kind: reference
 policy: read
 topics: [errors, validation]
-also: [error message, refusal, felkod, felmeddelande]
+also: [error message, refusal, felkod, felkoder, felmeddelande, fel, nekad, går inte att spara]
 since: 0.13.0
 generated: true
 sources: [contracts/admin/v1/error-codes.json, src/admin-ui/src/utils/messages.ts, plans/admin/design.md]

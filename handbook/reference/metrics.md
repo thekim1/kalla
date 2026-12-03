@@ -3,7 +3,7 @@ title: Metrics
 kind: reference
 policy: admin
 topics: [monitoring, operations]
-also: [OpenTelemetry, telemetry, mätvärden, övervakning]
+also: [OpenTelemetry, telemetry, mätvärden, mätvärde, övervakning]
 since: 0.13.0
 generated: true
 sources: [src/**/*.cs]

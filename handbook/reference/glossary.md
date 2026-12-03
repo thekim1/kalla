@@ -3,7 +3,7 @@ title: Glossary
 kind: reference
 policy: read
 topics: [glossary]
-also: [terms, words, ordlista, begrepp]
+also: [terms, words, ordlista, begrepp, vad betyder, ord, termer]
 since: 0.13.0
 generated: true
 sources: [src/admin-ui/src/utils/labels.ts]

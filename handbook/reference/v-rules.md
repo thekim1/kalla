@@ -3,7 +3,7 @@ title: Cross-rules (V-rules)
 kind: reference
 policy: read
 topics: [errors, validation]
-also: [validation rule, V-rule, regel, valideringsregel]
+also: [validation rule, V-rule, regel, regler, valideringsregel, kontroll, publiceringsregel]
 since: 0.13.0
 generated: true
 sources: [plans/admin/design.md, contracts/admin/v1/error-codes.json, src/admin-ui/src/utils/messages.ts]
