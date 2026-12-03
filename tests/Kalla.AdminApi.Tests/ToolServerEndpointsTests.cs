@@ -288,6 +288,8 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
         using var owner = await As(RagRoles.Viewer, seed.Owner, seed.Code);
         using var stranger = await As(RagRoles.DepartmentAdmin, "stranger-" + seed.Code, seed.Code);
         var server = (await Ok(await admin.PostAsJsonAsync("/api/tool-servers", Server(seed, fake.Endpoint, Slug(seed)), Ct), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        // A listed system owner finds the server in the list before it has a tool (#1304's review).
+        (await Ok(await owner.GetAsync($"/api/tool-servers?q={Slug(seed)}", Ct))).GetProperty("items").GetArrayLength().ShouldBe(1);
         var discovered = await Ok(await admin.PostAsync($"/api/tool-servers/{server}/discover", null, Ct));
         var definitions = discovered.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("pendingDefinitionIds")[0].GetGuid()).ToList();
 
@@ -333,6 +335,18 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
         afterDiscovery.Select(i => i.GetProperty("kind").GetString()).Order().ShouldBe(["tool_approvals", "tool_drift"]);
         afterDiscovery.Single(i => i.GetProperty("kind").GetString() == "tool_approvals").GetProperty("details").GetProperty("tools").GetString()
             .ShouldBe(FakeMcpServer.CalculateFee);
+
+        // The server page agrees with Home: only the new definition waits; once both approved it, nothing does, and the
+        // superseded first definition never shows as waiting again.
+        var page = await Ok(await owner.GetAsync($"/api/tool-servers/{server}", Ct));
+        var fee = page.GetProperty("tools").EnumerateArray().Single(t => t.GetProperty("name").GetString() == FakeMcpServer.CalculateFee);
+        var changed = fee.GetProperty("pendingDefinitionIds").EnumerateArray().ShouldHaveSingleItem().GetGuid();
+        changed.ShouldNotBe(definitions[0]);
+        changed.ShouldNotBe(definitions[1]);
+        await Ok(await admin.PostAsJsonAsync($"/api/tool-definitions/{changed}/approvals", new { approverKind = "platform-admin", readOnlyConfirmed = true }, Ct));
+        await Ok(await owner.PostAsJsonAsync($"/api/tool-definitions/{changed}/approvals", new { approverKind = "system-owner" }, Ct));
+        (await Ok(await owner.GetAsync($"/api/tool-servers/{server}", Ct))).GetProperty("tools").EnumerateArray()
+            .SelectMany(t => t.GetProperty("pendingDefinitionIds").EnumerateArray()).ShouldBeEmpty();
     }
 
     /// <summary>The tool items of <c>GET /api/overview</c>'s attention list about <paramref name="server"/>, as the client sees them.</summary>
@@ -356,6 +370,14 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
         var write = discovered.GetProperty("tools").EnumerateArray().Single(t => t.GetProperty("name").GetString() == FakeMcpServer.AddedToolName);
         write.GetProperty("riskLevel").GetString().ShouldBe(ToolRiskLevels.Write);
         var definition = write.GetProperty("pendingDefinitionIds")[0].GetGuid();
+        // Home (B-98): a platform admin who is not a system owner is told only of the read definitions they can approve, the
+        // owner of all of them.
+        using var otherAdmin = await As(RagRoles.PlatformAdmin, "pa-" + seed.Code);
+        var all = discovered.GetProperty("tools").GetArrayLength();
+        (await ToolItemsAsync(otherAdmin, id)).ShouldHaveSingleItem().GetProperty("details").GetProperty("definitions").GetString()
+            .ShouldBe((all - 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        (await ToolItemsAsync(owner, id)).ShouldHaveSingleItem().GetProperty("details").GetProperty("definitions").GetString()
+            .ShouldBe(all.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         await Refused(await admin.PostAsJsonAsync($"/api/tool-definitions/{definition}/approvals", new { approverKind = "platform-admin", readOnlyConfirmed = true }, Ct),
             HttpStatusCode.Conflict, "write_tool_refused");
@@ -393,6 +415,9 @@ public sealed class ToolServerEndpointsTests(AdminDatabaseFixture database, Tool
         var approved = await Ok(await admin.PostAsJsonAsync($"/api/tool-definitions/{definition}/approvals", new { approverKind = "platform-admin", readOnlyConfirmed = true }, Ct));
         approved.GetProperty("approved").GetBoolean().ShouldBeTrue();
         approved.GetProperty("pinned").GetBoolean().ShouldBeFalse(); // pinned when the server serves it
+        // Approved, it no longer waits for an approval on the server page (it waits for the server).
+        (await Ok(await owner.GetAsync($"/api/tool-servers/{server}", Ct))).GetProperty("tools").EnumerateArray()
+            .SelectMany(t => t.GetProperty("pendingDefinitionIds").EnumerateArray()).Select(d => d.GetGuid()).ShouldNotContain(definition);
 
         await using var db = TestPostgres.Context(database.Connection(null));
         var fee = tools[FakeMcpServer.CalculateFee];

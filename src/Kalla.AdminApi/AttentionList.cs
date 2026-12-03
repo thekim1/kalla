@@ -625,10 +625,15 @@ public static class AttentionList
                                     || d.CapturedAt > db.ToolDefinitions.Where(p => p.Id == t.PinnedDefinitionId).Select(p => p.CapturedAt).FirstOrDefault())
                                 && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.Approver == actor)
                                 && !(d.PreRegistered && d.PreRegisteredBy == actor)
-                                && ((platformAdmin && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.PlatformAdmin))
-                                    || (s.SystemOwnerSubjects.Contains(actor) && !d.PreRegistered
-                                        && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.SystemOwner)))
-                          select new { ServerId = s.Id, Server = s.Name, s.OwnerDepartmentId, Tool = t.Name, d.CapturedAt }).ToListAsync(ct);
+                          let byAdmin = platformAdmin && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.PlatformAdmin)
+                          let byOwner = s.SystemOwnerSubjects.Contains(actor) && !d.PreRegistered
+                                        && !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.SystemOwner)
+                          where byAdmin || byOwner
+                          select new { ServerId = s.Id, Server = s.Name, s.OwnerDepartmentId, Tool = t.Name, d.CapturedAt, byAdmin, byOwner, Definition = d })
+            .ToListAsync(ct);
+        // A platform admin approves only a read definition (§5.5, ApproveAsync's write_tool_refused): a write one is no approval
+        // they can give, so it raises nothing for them.
+        rows = [.. rows.Where(r => r.byOwner || ToolServerEndpoints.RiskOf(r.Definition) == ToolRiskLevels.Read)];
         return
         [
             .. rows.GroupBy(r => r.ServerId).OrderBy(g => g.First().Server, StringComparer.Ordinal).Select(g => new AttentionItem(AttentionKinds.ToolApprovals,

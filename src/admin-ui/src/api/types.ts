@@ -2391,7 +2391,7 @@ export interface ToolServerSummary {
   updatedAt: IsoDateTime
 }
 
-/** A tool; `pendingDefinitionIds` (new, drifted or pre-registered definitions) only for platform admins and system owners. */
+/** A tool; `pendingDefinitionIds` (definitions waiting for approval: new, drifted or pre-registered, not superseded, not yet approved) only for platform admins and system owners. */
 export interface ToolSummary {
   id: string
   serverId: string

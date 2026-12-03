@@ -88,7 +88,9 @@ public static class ToolServerEndpoints
                 var query = admin.Db.ToolServers.AsNoTracking();
                 if (!admin.IsPlatformAdmin)
                 {
-                    query = query.Where(s => readable.Any(t => t.ToolServerId == s.Id));
+                    // A listed system owner also finds their server before it has a tool (it reads it in full, ReadsAll).
+                    var actor = admin.Actor;
+                    query = query.Where(s => readable.Any(t => t.ToolServerId == s.Id) || s.SystemOwnerSubjects.Contains(actor));
                 }
 
                 if (!string.IsNullOrWhiteSpace(page.Q))
@@ -908,8 +910,32 @@ public static class ToolServerEndpoints
         var tools = await (full ? admin.Db.Tools.AsNoTracking() : ReadableTools(admin)).Where(t => t.ToolServerId == server.Id).OrderBy(t => t.Name).ToListAsync(ct);
         var toolIds = tools.Select(t => t.Id).ToList();
         var definitions = full
-            ? await admin.Db.ToolDefinitions.AsNoTracking().Where(d => toolIds.Contains(d.ToolId)).Select(d => new { d.Id, d.ToolId }).ToListAsync(ct)
+            ? await admin.Db.ToolDefinitions.AsNoTracking().Where(d => toolIds.Contains(d.ToolId)).Select(d => new { d.Id, d.ToolId, d.CapturedAt, d.PreRegistered }).ToListAsync(ct)
             : [];
+        var definitionIds = definitions.Select(d => d.Id).ToList();
+        var approvals = full
+            ? (await admin.Db.ToolApprovals.AsNoTracking().Where(a => definitionIds.Contains(a.ToolDefinitionId)).Select(a => new { a.ToolDefinitionId, a.ApproverKind, a.Approver })
+                .ToListAsync(ct)).ToLookup(a => a.ToolDefinitionId)
+            : null;
+        // Waiting for approval as Home counts them (AttentionList.ToolApprovalsAsync): not superseded (no pin yet, the pin while
+        // its tool is pending-approval, or newer than the pin), the tool not removed, and not approved yet (§4.5); an older
+        // definition and an approved pre-registration the server has not listed yet do not wait.
+        bool Waiting(Tool tool, Guid id, DateTimeOffset capturedAt, bool preRegistered)
+        {
+            if (tool.State == ToolStates.Removed)
+            {
+                return false;
+            }
+
+            var pinned = definitions.FirstOrDefault(d => d.Id == tool.PinnedDefinitionId);
+            var current = pinned is null || (id == pinned.Id && tool.State == ToolStates.PendingApproval) || capturedAt > pinned.CapturedAt;
+            var given = approvals![id].ToList();
+            var platform = given.FirstOrDefault(a => a.ApproverKind == ToolApproverKinds.PlatformAdmin);
+            var owner = given.FirstOrDefault(a => a.ApproverKind == ToolApproverKinds.SystemOwner);
+            var approved = platform is not null && (preRegistered || (owner is not null && owner.Approver != platform.Approver));
+            return current && !approved;
+        }
+
         var version = await admin.Db.ToolServers.AsNoTracking().Where(s => s.Id == server.Id).Select(s => s.Version).SingleAsync(ct);
         return new ToolServerDto(server.Id, server.Name, server.Slug, full ? server.Url : null, server.Hosting, server.AuthMode, full ? ScopeOf(server.AuthSettings) : null,
             server.Clearance, server.ResultClassification, server.Residency, server.ContainsThirdPartyText, server.TimeoutMs, server.MaxResponseBytes,
@@ -918,7 +944,7 @@ public static class ToolServerEndpoints
             full ? server.InstructionsSnapshot : null, server.LastDiscoveredAt, server.State, IsSystemOwner(admin, server),
             [.. tools.Select(t => ToolDto.Of(t, server) with
             {
-                PendingDefinitionIds = [.. definitions.Where(d => d.ToolId == t.Id && d.Id != t.PinnedDefinitionId).Select(d => d.Id)],
+                PendingDefinitionIds = [.. definitions.Where(d => d.ToolId == t.Id && Waiting(t, d.Id, d.CapturedAt, d.PreRegistered)).Select(d => d.Id)],
             })],
             server.UpdatedAt, full ? server.UpdatedBy : null, version.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
@@ -1031,7 +1057,7 @@ public static class ToolServerEndpoints
     private static string RiskOf(string? annotations) =>
         ToolRiskLevels.FromAnnotations(annotations is null ? ToolAnnotationsEntry.None : ToolCatalogReader.Annotations(annotations));
 
-    private static string RiskOf(ToolDefinition definition) => RiskOf(definition.Annotations);
+    internal static string RiskOf(ToolDefinition definition) => RiskOf(definition.Annotations);
 
     /// <summary>The definition with its approvals as the hub reads them, for the approval rule of tools design §4.5.</summary>
     private static ToolDefinitionEntry Entry(ToolDefinition definition, IEnumerable<ToolApproval> approvals) =>
@@ -1205,7 +1231,10 @@ public sealed record ToolServerDto(Guid Id, string Name, string Slug, string? Ur
     Guid OwnerDepartmentId, Guid? OwnerTeamId, IReadOnlyList<string> SystemOwnerSubjects, string? ProtocolVersion, JsonElement? ServerInfo, string? Instructions,
     DateTimeOffset? LastDiscoveredAt, string State, bool IsSystemOwner, IReadOnlyList<ToolDto> Tools, DateTimeOffset UpdatedAt, string? UpdatedBy, string Version);
 
-/// <summary>A tool; <see cref="PendingDefinitionIds"/> are its definitions other than the pinned one (new, drifted or pre-registered).</summary>
+/// <summary>
+/// A tool; <see cref="PendingDefinitionIds"/> are its definitions that wait for approval (new, drifted or pre-registered, not
+/// superseded and not yet approved; as Home counts them).
+/// </summary>
 public sealed record ToolDto(Guid Id, Guid ServerId, string ServerSlug, string Name, string? Title, string State, string RiskLevel, bool IsAllowed,
     bool AllDepartments, int CallsPerMinute, int CallsPerMinutePerUser, Guid? PinnedDefinitionId)
 {
