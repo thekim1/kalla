@@ -242,7 +242,7 @@ describe('Add app (admin design §5.9, §5.9.1)', () => {
 
   it('ticks the assistant it was opened from, and shows a refused assistant by name on its step', async () => {
     vi.spyOn(api.clients, 'create').mockRejectedValue(new ApiError(400, 'POST', {
-      status: 400, errors: { assistantIds: ['Bygglov: A client cannot show an assistant at level sensitive.'] },
+      status: 400, errors: { assistantIds: ['Bygglov: A client cannot reach an assistant or a collection at level sensitive.'] },
       errorCodes: { assistantIds: [{ code: 'audience_above_ceiling', params: { level: 'sensitive', subject: 'Bygglov' } }] },
     }))
     const wrapper = await open('a1')
@@ -254,7 +254,7 @@ describe('Add app (admin design §5.9, §5.9.1)', () => {
     await submit(wrapper)
 
     expect(wrapper.get('[data-test=step]').text()).toBe(L.step(3, 4, L.steps.assistants))
-    expect(wrapper.get('[data-test=assistants-error]').text()).toMatch(/^Bygglov: An app cannot show an assistant/)
+    expect(wrapper.get('[data-test=assistants-error]').text()).toMatch(/^Bygglov: An app cannot reach an assistant/)
     wrapper.unmount()
   })
 })

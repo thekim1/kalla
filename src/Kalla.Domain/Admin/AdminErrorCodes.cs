@@ -213,7 +213,7 @@ public static class AdminErrorCodes
     public static AdminErrorCode CollectionSharedInUse { get; } = new("collection_shared_in_use", 409, "Assistants of other departments use the knowledge bank. They lose it if the sharing is narrowed.");
 
     /// <summary>V7: an audience client's ceiling is below the assistant's level <c>{level}</c>; <c>affected</c> lists the clients.</summary>
-    public static AdminErrorCode AudienceAboveCeiling { get; } = new("audience_above_ceiling", 409, "A client cannot show an assistant at level {level}.");
+    public static AdminErrorCode AudienceAboveCeiling { get; } = new("audience_above_ceiling", 409, "A client cannot reach an assistant or a collection at level {level}.");
 
     /// <summary>V9: a sensitive assistant for a client that stores history.</summary>
     public static AdminErrorCode ClientStoresHistory { get; } = new("client_stores_history", 409, "A sensitive assistant cannot be offered to a client that stores chat history.");

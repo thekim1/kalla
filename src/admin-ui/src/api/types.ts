@@ -420,10 +420,24 @@ export interface Collection extends CollectionBase {
   /** Live documents (they can be found), the same count as the list row's. */
   documentCount: number
   usedBy: CollectionUser[]
+  /** Who may search it over MCP (knowledge design §4.2). */
+  audiences: CollectionAudience[]
   updatedAt: IsoDateTime
   updatedBy: string | null
   version: string
 }
+
+/** A `CollectionAudiences` row: an `mcp-client` client, a `groups` claim value, or a department. */
+export interface CollectionAudience {
+  kind: 'client' | 'group' | 'department'
+  clientId?: string | null
+  clientName?: string | null
+  group?: string | null
+  departmentId?: string | null
+}
+
+/** `PUT /api/collections/{id}/audiences`: the whole list. */
+export type CollectionAudienceEntry = { kind: 'client'; clientId: string } | { kind: 'group'; group: string }
 
 /** `GET /api/collections/{id}`: the owner's detail, or the shared summary for a department it is shared with. */
 export type CollectionRead = Collection | (CollectionSummary & { shared: true })

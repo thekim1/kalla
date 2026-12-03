@@ -305,7 +305,7 @@ The cross-rules that answer with `collection_shared_in_use`: [V35](v-rules.md#v3
 
 ## audience_above_ceiling
 
-The error code `audience_above_ceiling` comes with HTTP status 409. The admin UI shows “An app cannot show an assistant with the information class {level}.” The admin API's own text is “A client cannot show an assistant at level {level}.”
+The error code `audience_above_ceiling` comes with HTTP status 409. The admin UI shows “An app cannot reach an assistant or a knowledge base with the information class {level}.” The admin API's own text is “A client cannot reach an assistant or a collection at level {level}.”
 
 The cross-rules that answer with `audience_above_ceiling`: [V7](v-rules.md#v7-an-audience-clients-ceiling--assistant-level-else-the-assistant-is-invisible-to-it).
 

@@ -304,7 +304,7 @@
     {
       "code": "audience_above_ceiling",
       "status": 409,
-      "message": "A client cannot show an assistant at level {level}."
+      "message": "A client cannot reach an assistant or a collection at level {level}."
     },
     {
       "code": "client_stores_history",
