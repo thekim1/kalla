@@ -79,7 +79,7 @@
     {
       "path": "pages/assistant-build.md",
       "source": "handbook/pages/assistant-build.md",
-      "sha256": "de6e1867b06cd44b53c6ec3e0fbe420c41a3adcfddbe560865e466f1c8016d8b"
+      "sha256": "6a28bf0398b1ae769fc8b79a276871f33a14b7c4f45007a562102d0ffde37bf4"
     },
     {
       "path": "pages/assistant-quality.md",
@@ -230,6 +230,16 @@
       "path": "pages/source.md",
       "source": "handbook/pages/source.md",
       "sha256": "81f3819d212b3280f7ddaf6a0d1f4b03544e7bfa577fd58c392c64a1840bf2a9"
+    },
+    {
+      "path": "pages/tool-server.md",
+      "source": "handbook/pages/tool-server.md",
+      "sha256": "a7bed126cb7029c6679578b4a917ef1737ae54b58915fb01b9a1543f65ee0959"
+    },
+    {
+      "path": "pages/tool-servers.md",
+      "source": "handbook/pages/tool-servers.md",
+      "sha256": "6152950854d74e8f539776ca55b909c59b25be1d7c240548405f899a25e0bf18"
     },
     {
       "path": "reference/deny-codes.md",
