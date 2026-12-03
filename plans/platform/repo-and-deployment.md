@@ -86,7 +86,6 @@ deploy/
   compose.clamav-conf.yaml           overlay that mounts the ClamAV confs kalla-bootstrap writes (§5.5)
   compose.ingestion-remote.yaml      P2, not built: overlay for a separate ingestion host
   compose.rolling.yaml               overlay: b slots for kalla-api and kalla-admin (`init-deployment.sh --rolling`)
-  compose.mcp.yaml                   P2, not built: hosted MCP servers (one container each, zone `tools-hosted`; tools design §8.3)
   init-deployment.sh  rolling-update.sh  build-release-bundle.sh       init-deployment.sh writes `deploy/.env` (§7.1)
   backup-postgres.sh  restore-pitr.sh  backup-uploads.sh  escrow-keys.sh
   postgres/                          init.sql, app-roles.sql, pg_hba.conf, postgresql.conf, test.sh (image test)
@@ -638,7 +637,7 @@ verify* on the host image).
 | kalla-renderer | ingestion | 2.0 | 128 | 256m | 2g | 2g | 512 | only with the Compose profile `render` (`init-deployment.sh --profiles`, #505; without it `browser` sources fail with `render.not_configured`); one shared Chromium (§5.4); 167–215 MB peak measured on fixtures (A-9, A-10); real sites in A-13. The worker also carries Playwright's Node driver (≈ 150–175 MB RSS), inside its own limit |
 | `rag-ingestion.slice` | ingestion | `CPUQuota=500%` | `CPUWeight=25` | – | `MemoryMax=7G` | `MemoryMax=11G` | – | zone cap |
 | kalla-openwebui (profile `openwebui`) | edge | 1.0 | 512 (in `compose.rag.yaml`) | 512m | not co-hosted | 1.5g | 256 | §12.8 |
-| `kalla-mcp-<name>` (P2) | tools-hosted | 0.5 each | 256 | – | 384m each | 384m each | – | hosted MCP servers, `compose.mcp.yaml` (tools design §8.3) |
+| `kalla-mcp-<name>` (P2) | tools-hosted | 0.5 each | 256 | – | 384m each | 384m each | – | hosted MCP servers, profile `mcp` in `compose.rag.yaml` (tools design §8.3) |
 
 **During development** (user, 2026-10-31) `compose.rag.yaml` keeps every `cpus` cap at 2 or less, so the stack starts
 on any host with 2 cores or more (the CI runner included): postgres 2.0, parser 2.0 with `PARSER_THREADS=2`.

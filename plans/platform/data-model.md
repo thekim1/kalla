@@ -354,9 +354,10 @@ design §3.3, V26; processing design §9.5), which releases the set by the same 
 (`system:worker`) when it applies a learned version automatically (P2; in P1 every version is `manual`, weakness review §1).
 
 **Schema details of the built `content` tables** (where they are narrower or more specific than the table above):
-- **CHECKs hold P1 values only**: no `sharepoint` in `Documents.IdentityKind`, no `notification` in `Runs.Trigger`;
-  `SiteProfileVersions.Origin` `manual`/`preset` and `State` `applied`/`superseded`; `ParseProfiles.Origin`
-  `builtin`/`manual` and `State` `active`/`disabled`; P2 widens them with its features. `Runs.State` is `varchar(40)`
+- **CHECKs hold the values that are built**: `Documents.IdentityKind` `url`/`upload`/`attachment` (no `sharepoint`
+  until its connector), `Runs.Trigger` without `notification`, `SiteProfileVersions` every value of the table above
+  (learning is built), `ParseProfiles.Origin` `builtin`/`manual` and `State` `active`/`disabled` (learned parse profiles
+  are not); the migration of the feature that adds a value widens its CHECK. `Runs.State` is `varchar(40)`
   (`awaiting-deletion-confirmation` is 30 characters); the `Runs` counters (`Added` … `ProposedDeletions`) and
   `CostUsd` default to 0, so a writer may leave them out.
 - **Keys**: `Chunks.DocumentId` cascades, so a purge removes sets and chunks (§8); `SiteProfileVersions` →
