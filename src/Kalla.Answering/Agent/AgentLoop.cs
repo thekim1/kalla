@@ -56,6 +56,14 @@ public sealed record AgentLoopRequest(
     public Action<GatewayCallUsage>? Usage { get; init; }
 }
 
+/// <summary>The limit that ended an agent run's tool steps (tools design §6.5, §10 <c>rag.agent.runs</c>'s <c>limit_*</c> outcomes).</summary>
+public static class AgentLimitReasons
+{
+    public const string Calls = "calls";
+    public const string Time = "time";
+    public const string Cost = "cost";
+}
+
 /// <summary>How one call of a step ended (tools design §4.11, §6.10), as the loop decided it.</summary>
 public static class AgentCallOutcomes
 {
@@ -99,6 +107,9 @@ public sealed record AgentLoopResult(string Text, string FinishReason, int Steps
 {
     /// <summary>Steps whose held text was never shown because a call followed it (§6.7, <c>rag.agent.holdback_discarded</c>).</summary>
     public int HoldBackDiscarded { get; init; }
+
+    /// <summary>Which limit sent the run to its final step (<see cref="AgentLimitReasons"/>), null when none did.</summary>
+    public string? LimitReason { get; init; }
 
     /// <summary>The skill versions <c>load_skill</c> loaded in the run, in load order (§3.8; the test panel's skill inclusion).</summary>
     public IReadOnlyList<Guid> LoadedSkillVersionIds { get; init; } = [];
@@ -176,6 +187,7 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
         var limitHit = false;
         long promptTokens = 0, completionTokens = 0;
         var discarded = 0;
+        string? limitReason = null;
         var price = request.Price(request.Model);
         var step = 1;
         try
@@ -188,6 +200,7 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
             request.Sink.Broken(new AgentLoopResult("", "error", step, calls, promptTokens, completionTokens, spent, limitHit, costUnknown, [.. records])
             {
                 HoldBackDiscarded = discarded,
+                LimitReason = limitReason,
                 Broken = true,
             });
             throw;
@@ -220,6 +233,10 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
                     {
                         final = true;
                         limitHit = true;
+                        // §10 rag.agent.runs: which limit ended the tool steps (the call count, the clock, else the cost).
+                        limitReason = calls >= request.Limits.MaxToolCalls ? AgentLimitReasons.Calls
+                            : request.Elapsed() + request.StepTimeEstimate > TimeSpan.FromSeconds(request.Limits.MaxSeconds) ? AgentLimitReasons.Time
+                            : AgentLimitReasons.Cost;
                         costUnknown |= plan.CostUnknown;
                         messages.Add(ToolStepMessage.System(AgentLimits.FinalStepNote));
                         questionIndex = Fit(messages, questionIndex, budget);
@@ -240,7 +257,7 @@ public sealed partial class AgentLoop(GatewayChatClient gateway, ILogger? logger
                 {
                     // A final step that still asks for tools: its calls are ignored, its text delivered (§6.10).
                     return new AgentLoopResult(read.Parser.Text, read.Parser.FinishReason is null or "tool_calls" ? "stop" : read.Parser.FinishReason, step, calls,
-                        promptTokens, completionTokens, spent, limitHit, costUnknown, records) { HoldBackDiscarded = discarded };
+                        promptTokens, completionTokens, spent, limitHit, costUnknown, records) { HoldBackDiscarded = discarded, LimitReason = limitReason };
                 }
 
                 // A malformed call goes back cleaned (§6.10): the unknown name for none, "{}" for arguments that cannot run; the tool
