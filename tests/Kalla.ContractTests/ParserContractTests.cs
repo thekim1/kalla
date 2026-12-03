@@ -115,8 +115,10 @@ public sealed class ParserContractTests(ParserContainer parser)
         var info = await parser.Client().GetInfoAsync(ct);
         info.BuildHash.ShouldStartWith("sha256:");
         info.Capacity.ConvertSlots.ShouldBeGreaterThanOrEqualTo(1);
-        info.Formats.Supported.ShouldBe(["pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff"]);
-        info.Formats.Deferred.ShouldContain("doc");
+        info.Formats.Supported.ShouldBe(
+            ["pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff", "doc", "xls", "ppt", "rtf", "eml", "msg"]);
+        info.Formats.Deferred.ShouldBeEmpty();
+        (info.Limits.MaxAttachments, info.Limits.MaxMimeDepth, info.Limits.MaxEmbeddedMessages).ShouldBe((100, 10, 20));
         info.Tesseract.ShouldNotBeNull().Languages.ShouldContain("swe");
         info.Capacity.InspectSlots.ShouldBe(1);
         info.Ner.ShouldNotBeNull().Repository.ShouldBe("KBLab/bert-base-swedish-cased-ner");
@@ -136,7 +138,27 @@ public sealed class ParserContractTests(ParserContainer parser)
         var options = optionsJson.Deserialize<ParserConvertOptions>(ParserJson.Create(strict: true))!;
 
         using var docling = new MemoryStream();
-        var result = await parser.ConvertWhenReadyAsync(ContractFiles.Fixture(testCase["file"]!.GetValue<string>()), options, docling);
+        var attachments = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var result = await parser.ConvertWhenReadyAsync(
+            ContractFiles.Fixture(testCase["file"]!.GetValue<string>()), options, docling, attachments: attachments);
+        // An e-mail's attachments (§5.2): one part per attachment with bytes, each with the SHA-256 it is listed with.
+        if (testCase["attachments"] is { } attachmentCount)
+        {
+            result.Attachments.ShouldNotBeNull().Count.ShouldBe(attachmentCount.GetValue<int>());
+            result.Email.ShouldNotBeNull();
+            result.Blocks[0].Kind.ShouldBe("email_header");
+            var withBytes = result.Attachments.Where(a => a.Part is not null).ToList();
+            attachments.Keys.Order(StringComparer.Ordinal).ShouldBe(withBytes.Select(a => a.Part!).Order(StringComparer.Ordinal));
+            foreach (var attachment in withBytes)
+            {
+                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(attachments[attachment.Part!]))
+                    .ShouldBe(attachment.Sha256);
+            }
+        }
+        else
+        {
+            attachments.ShouldBeEmpty();
+        }
 
         result.Input.Pipeline.ShouldBe(testCase["pipeline"]!.GetValue<string>());
         (docling.Length > 0).ShouldBe(testCase["docling_part"]!.GetValue<bool>());

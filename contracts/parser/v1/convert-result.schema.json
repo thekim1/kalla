@@ -21,7 +21,8 @@
             "formula",
             "footnote",
             "page_header",
-            "page_footer"
+            "page_footer",
+            "email_header"
           ],
           "title": "Kind",
           "type": "string"
@@ -187,7 +188,9 @@
             "doc",
             "xls",
             "ppt",
-            "rtf"
+            "rtf",
+            "eml",
+            "msg"
           ],
           "title": "Format",
           "type": "string"
@@ -282,6 +285,203 @@
         "page"
       ],
       "title": "ConvertWarning",
+      "type": "object"
+    },
+    "Email": {
+      "description": "An e-mail's metadata (§5.2). Only the subject and the date are in a block (`email_header`); the worker decides\nwhat else enters chunk text.",
+      "properties": {
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Subject"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ISO 8601 with the header's offset",
+          "title": "Date"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From"
+        },
+        "to": {
+          "items": {
+            "type": "string"
+          },
+          "title": "To",
+          "type": "array"
+        },
+        "cc": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cc",
+          "type": "array"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Message Id"
+        },
+        "in_reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "In Reply To"
+        }
+      },
+      "required": [
+        "subject",
+        "date",
+        "from",
+        "to",
+        "cc",
+        "message_id",
+        "in_reply_to"
+      ],
+      "title": "Email",
+      "type": "object"
+    },
+    "EmailAttachment": {
+      "description": "One attachment of an e-mail (§5.2), in the message's order. Its bytes are the response part `part`; a skipped\nattachment has no bytes and no part. `name` is data only (sanitised), never a path.",
+      "properties": {
+        "index": {
+          "minimum": 1,
+          "title": "Index",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 200,
+          "title": "Name",
+          "type": "string"
+        },
+        "media_type_declared": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Media Type Declared"
+        },
+        "media_type_sniffed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Media Type Sniffed"
+        },
+        "bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bytes"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sha256"
+        },
+        "kind": {
+          "description": "message: an attached e-mail, as message/rfc822 bytes",
+          "enum": [
+            "file",
+            "message"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "pattern": "^att-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Content-ID of the response part with the bytes",
+          "title": "Part"
+        },
+        "skipped": {
+          "anyOf": [
+            {
+              "enum": [
+                "reference",
+                "limit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "reference: a link to a file elsewhere; limit: past the embedded messages rebuilt per .msg",
+          "title": "Skipped"
+        }
+      },
+      "required": [
+        "index",
+        "name",
+        "media_type_declared",
+        "media_type_sniffed",
+        "bytes",
+        "sha256",
+        "kind",
+        "part",
+        "skipped"
+      ],
+      "title": "EmailAttachment",
       "type": "object"
     },
     "OcrConfidence": {
@@ -743,6 +943,32 @@
       ],
       "description": "the document Markdown with page markers, when outputs.markdown is set",
       "title": "Markdown"
+    },
+    "email": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Email"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "e-mail only (§5.2)"
+    },
+    "attachments": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/EmailAttachment"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "e-mail only (§5.2): one multipart part per attachment that is not skipped",
+      "title": "Attachments"
     }
   },
   "required": [
@@ -757,7 +983,9 @@
     "warnings",
     "timings",
     "build",
-    "markdown"
+    "markdown",
+    "email",
+    "attachments"
   ],
   "title": "ConvertResult",
   "type": "object"

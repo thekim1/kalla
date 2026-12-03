@@ -6,8 +6,10 @@ legacy.doc,"synthetic: src/parser/scripts/make_fixtures.py (OLE signature + zero
 cases.json,"hand-written: the requests of Kalla.ContractTests and scripts/update_goldens.py",CC0-1.0,no
 golden/*.json,"generated: src/parser/scripts/update_goldens.py against the parser image",CC0-1.0,no
 legacy.rtf,"synthetic: src/parser/scripts/make_fixtures.py (a two-line RTF document; converted by LibreOffice)",CC0-1.0,no
-legacy.msg,"synthetic: src/parser/scripts/make_fixtures.py (OLE header and the stream names of an Outlook message; refused as format_deferred)",CC0-1.0,no
-message.eml,"synthetic: src/parser/scripts/make_fixtures.py (an RFC 5322 message with example.org addresses; refused as format_deferred)",CC0-1.0,no
+legacy.msg,"synthetic: src/parser/scripts/make_fixtures.py (OLE header and the stream names of an Outlook message without their data; sniffed as .msg, refused as corrupt)",CC0-1.0,no
+message.eml,"synthetic: src/parser/scripts/make_fixtures.py (a plain RFC 5322 message with example.org addresses, no attachments)",CC0-1.0,no
+mail.eml,"synthetic: src/parser/scripts/make_fixtures.py (an e-mail with example.org addresses: plain and HTML body, an inline logo, a PDF attachment, an attached e-mail with its own attached e-mail, a reference attachment)",CC0-1.0,no
+mail.msg,"synthetic: src/parser/scripts/make_fixtures.py (an Outlook message written by the script's compound-file writer: example.org addresses, a PDF attachment, a hidden inline logo, a reference attachment, an embedded message with a PDF)",CC0-1.0,no
 encrypted.docx,"synthetic: src/parser/scripts/make_fixtures.py (OLE header with EncryptionInfo and EncryptedPackage stream names: a password-protected OOXML package)",CC0-1.0,no
 text.docx,"synthetic: src/parser/scripts/make_fixtures.py (python-docx: title, heading styles, paragraphs, bullet list, table; re-zipped with fixed dates)",CC0-1.0,no
 slides.pptx,"synthetic: src/parser/scripts/make_fixtures.py (python-pptx: two slides, speaker notes on the second; re-zipped with fixed dates)",CC0-1.0,no

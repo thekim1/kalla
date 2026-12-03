@@ -1,13 +1,16 @@
 """Worker processes with fake work, for supervisor and API tests without Docling or torch (parser design §15.1).
 
 They speak the workers' pipe protocol (`ume_parser.slot`): report ready at once, then answer each job by the prefix
-of its `request_id`: `ok` succeeds, `sleep` hangs, `crash` dies, `corrupt` reports a contract error, `alloc` holds
-`ALLOC_MB` of memory and hangs (for the RSS watchdog). A success answers in the shape of the job's kind.
+of its `request_id`: `ok` succeeds, `mail` succeeds as an e-mail with two attachments (one written to the job
+directory, one skipped), `sleep` hangs, `crash` dies, `corrupt` reports a contract error, `alloc` holds `ALLOC_MB` of
+memory and hangs (for the RSS watchdog). A success answers in the shape of the job's kind.
 """
 
+import hashlib
 import os
 import time
 from multiprocessing.connection import Connection
+from pathlib import Path
 from typing import Any
 
 from ume_parser.errors import ParserError
@@ -64,6 +67,54 @@ def payload() -> dict[str, Any]:
     }
 
 
+MAIL_ATTACHMENT = b"%PDF-1.7 fake attachment"
+
+
+def mail_payload(job: dict[str, Any]) -> dict[str, Any]:
+    att = Path(job["dir"]) / "att"
+    att.mkdir()
+    (att / "1").write_bytes(MAIL_ATTACHMENT)
+    out = payload()
+    out.update(
+        format="eml",
+        media_type_sniffed="message/rfc822",
+        email={
+            "subject": "Kallelse",
+            "date": None,
+            "from": "registrator@example.org",
+            "to": ["namnd@example.org"],
+            "cc": [],
+            "message_id": None,
+            "in_reply_to": None,
+        },
+        attachments=[
+            {
+                "index": 1,
+                "name": "protokoll.pdf",
+                "media_type_declared": "application/pdf",
+                "media_type_sniffed": "application/pdf",
+                "bytes": len(MAIL_ATTACHMENT),
+                "sha256": hashlib.sha256(MAIL_ATTACHMENT).hexdigest(),
+                "kind": "file",
+                "part": "att-1",
+                "skipped": None,
+            },
+            {
+                "index": 2,
+                "name": "handling.pdf",
+                "media_type_declared": "application/pdf",
+                "media_type_sniffed": None,
+                "bytes": None,
+                "sha256": None,
+                "kind": "file",
+                "part": None,
+                "skipped": "reference",
+            },
+        ],
+    )
+    return out
+
+
 def inspect_payload(job: dict[str, Any]) -> dict[str, Any]:
     return {
         "format": job["format"] or "docx",
@@ -103,6 +154,8 @@ def answer(kind: str, job: dict[str, Any]) -> dict[str, Any]:
         return inspect_payload(job)
     if kind == "ner":
         return ner_payload(job)
+    if job["request_id"].startswith("mail"):
+        return mail_payload(job)
     return payload()
 
 

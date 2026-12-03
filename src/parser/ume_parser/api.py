@@ -4,7 +4,9 @@ The API process reads the request, validates the options, sniffs the file's firs
 names) and writes the file into a job directory. It parses nothing itself: a worker process opens the document.
 
 - `/v1/convert`: multipart (at most 60 MB, two parts: `file` and `options`) to a conversion slot; the answer is
-  `multipart/mixed`: `result.json`, then `docling.json.gz` when Docling ran and `outputs.docling_json` is set.
+  `multipart/mixed`: `result.json`, then `docling.json.gz` when Docling ran and `outputs.docling_json` is set, then
+  for an e-mail one `application/octet-stream` part per attachment that is not skipped (`Content-ID: att-<index>`,
+  §5.2), read from the job directory where the slot wrote it.
 - `/v1/inspect`: the same request shape, `options` optional, to `inspect-0` under the 10 s inspect deadline; the
   answer is `InspectResult` JSON.
 - `/v1/ner`: a JSON `NerRequest` to `ner-0`, which up to `NER_QUEUE` requests may wait for; the answer is `NerResult`.
@@ -167,7 +169,9 @@ def _mismatch(fmt: Format, file_ext: str | None, media_type: str | None) -> list
     return []
 
 
-def _multipart(result_json: bytes, docling: Path | None, boundary: str) -> Iterator[bytes]:
+def _multipart(
+    result_json: bytes, docling: Path | None, attachments: list[tuple[str, Path]], boundary: str
+) -> Iterator[bytes]:
     yield (
         f"--{boundary}\r\nContent-Type: application/json; charset=utf-8\r\nContent-ID: result\r\n\r\n".encode()
         + result_json
@@ -179,6 +183,12 @@ def _multipart(result_json: bytes, docling: Path | None, boundary: str) -> Itera
             "Content-Encoding: gzip\r\nContent-ID: docling\r\n\r\n"
         ).encode()
         with docling.open("rb") as f:
+            while chunk := f.read(CHUNK):
+                yield chunk
+        yield b"\r\n"
+    for part, path in attachments:
+        yield f"--{boundary}\r\nContent-Type: application/octet-stream\r\nContent-ID: {part}\r\n\r\n".encode()
+        with path.open("rb") as f:
             while chunk := f.read(CHUNK):
                 yield chunk
         yield b"\r\n"
@@ -277,6 +287,8 @@ async def convert(request: Request) -> Response:
             ),
             build=state.build,
             markdown=payload["markdown"],
+            email=payload.get("email"),
+            attachments=payload.get("attachments"),
         )
         completed = result.input.pages_completed
         log.info(
@@ -292,8 +304,10 @@ async def convert(request: Request) -> Response:
         )
         boundary = secrets.token_hex(16)
         docling = upload.dir / DOCLING_JSON if payload["docling_json"] else None
+        # The slot wrote each attachment to att/<index> (ume_parser.mail); the name is never part of a path.
+        attachments = [(a.part, upload.dir / "att" / str(a.index)) for a in result.attachments or [] if a.part]
         response = StreamingResponse(
-            _multipart(result.model_dump_json().encode("utf-8"), docling, boundary),
+            _multipart(result.model_dump_json().encode("utf-8"), docling, attachments, boundary),
             media_type=f"multipart/mixed; boundary={boundary}",
             background=BackgroundTask(upload.close),
         )
