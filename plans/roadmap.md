@@ -77,8 +77,8 @@ table says "user".
 
 ## Meanwhile: work that needs no input
 
-The code work is P2's waves (*P2 Broaden* below): wave 3 is in progress, waves 5 and 6 are queued. Beside them, what
-is open without an input:
+The code work is P2's waves (*P2 Broaden* below): wave 3 is in progress, waves 4 to 6 are built and on `main`,
+unreleased. Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results-main.md`](work/results-main.md)) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
@@ -128,7 +128,6 @@ The inputs of the critical path are in its table. The other open calls:
 | Upload gaps U1–U7: suggested picture descriptions (U1, needs a decision entry) and rerank on (U4) first | user | nothing in P1b |
 | Ask-a-file workspaces (P2): owned by teams and individuals, against "Organisation" (Decisions "Ask-a-file workspaces") | user | P2 |
 | Product calls: #333 finding 1 (`exactScanMaxChunks`, after the recall check on the test host); [`proposals/architecture-plans.md`](proposals/architecture-plans.md) items 1, 2, 4–7; the W3 grant step; a Git/Markdown connector | user | nothing in P1b |
-| #511 splitting the worker into libraries | stream b | only if it keeps growing in P2 |
 | Paths under one host name (`example.se/rag`), Decisions "Host names": not built | user | nothing; only if an organisation gets exactly one name |
 | Fewer hand steps after an install: one wizard hand-off and a first assigned key from the manifest, proposed to the gateway (thekim1/fors#108, #109) | user (Fors) | nothing |
 
@@ -174,6 +173,12 @@ attachments as child documents, macro-enabled Office files read as text, the sha
 from effect tags and the renderer's per-page burst. Each stream writes its queue items from the designs (queued in
 #1143: A-44 to A-56, B-84 to B-101).
 
+**Status (2026-12-02):** Tools and MCP: B-84 to B-93, B-97, B-99 and B-105 to B-107 are merged (B-90 #1223, B-91 #1256,
+B-92 #1255, B-97 #1228 with its browser run in #1300); B-95's code is merged (#1192) and its item is still open in the
+queue. B-92's follow-up, the cost reserve as a floor (#1291, Decisions of 2026-12-02), is in review (#1301) and comes
+before B-94. Open: B-94, B-96 and B-98, and A-56 (tools in the deployment). Ingestion breadth: A-44 (the worker split,
+#511), B-100 and B-103 are merged; A-45 to A-54 and B-101, B-102 and B-104 are open. Unreleased.
+
 **The MCP answers of 2026-11-30** (user, four questions on `proposals/mcp-simplification.md`): assistants link tools
 directly, so the tool path no longer waits on skills (B-105); four-eyes approval stays, with the drift timing fixed
 (tools §4.3, §4.4); `/mcp` keeps OAuth with a client-key fallback designed for M1 (identity §8); the shared
@@ -187,8 +192,8 @@ parts both loops share (#1203). It needs no input to build on FakeGateway. To sw
 a deployment a platform admin sets its model and its ceiling; before `Eu` is chosen the DPIA (G1) has to cover it
 (the user, with the data protection officer), and `OnPrem` waits on M2's hardware (to-verify #190, #191).
 
-**Status:** built and on `main` since 2026-12-01 (B-108 to B-112, A-57, A-58 and the follow-ups #1235 to #1240),
-unreleased.
+**Status:** built and on `main` since 2026-12-01 (B-108 to B-112, A-57, A-58 and the follow-ups #1235 to #1240; the
+key picker's one request, #1259), unreleased.
 
 **Wave 5: writes through the admin assistant** (user, 2026-12-02; Decisions "Admin assistant"). The model proposes a
 change on a card and the user's click runs it, as that user (admin §18.11 to §18.15). Five tools first: pause, resume
@@ -197,6 +202,9 @@ and sync a source, cancel a run, save an assistant's draft. B-113 (the protocol)
 to anyone the main session runs the tools against a real model (M-23, to-verify #192), and in a real deployment it
 stays off until the user has asked the data protection officer.
 
+**Status:** built and on `main` since 2026-12-02: B-113 (#1257), B-114 (#1261), B-115 (#1262) and A-59 (#1274); M-23
+has run (to-verify #192, in `work/results-main.md`). Unreleased.
+
 **Wave 6: the handbook** (user, 2026-12-02; Decisions "Handbook"). The documentation for the people who use the
 admin UI, written once and read three ways: Help pages in the admin, the website, and the admin assistant's
 thirteenth read tool `search_handbook` over a built-in knowledge base that each deployment ingests from its own
@@ -204,6 +212,9 @@ release (admin §19). Handbook first: A-60 (layout, generator, checks), A-61 (pa
 A-62 (the other pages); then B-116 (the knowledge base and the sync), B-117 (the tool), B-118 (Help). The search is
 switched on in no release before every page file and the generated reference exist. M-24 (the evaluation set,
 to-verify #193) and M-25 (real models, #194) are the main session's.
+
+**Status:** A-60 to A-62 (#1254, #1264, #1263, #1278 to #1282) and B-116 to B-118 (#1287, #1293, #1296) are merged,
+unreleased. M-24's evaluation set is in review (#1298); M-25 is open.
 
 **The design answers of 2026-11-29** (user, twelve questions on #1135, each in the design it names): `kalla-tools`
 signs in to Keycloak with a client secret and `/mcp` is built on Keycloak now (tools §4.6, §8.1; identity §8, §11);

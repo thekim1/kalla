@@ -132,7 +132,8 @@ builder.AddGatewayClient(Kalla.Retrieval.ChatModelReranker.HttpClientName);
 builder.Services.AddSingleton<AdminRetrieval>();
 // The test panel (admin design §4.9): chat's gateway client and options, the panel over Kalla.Answering's chat pipeline.
 builder.AddGatewayClient(Kalla.Answering.Chat.GatewayChatClient.HttpClientName);
-builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName);
+builder.Services.AddOptions<Kalla.Answering.Chat.ChatOptions>().BindConfiguration(Kalla.Answering.Chat.ChatOptions.SectionName)
+    .Validate(o => o.AgentKeepAlive > TimeSpan.Zero, Kalla.Answering.Chat.ChatOptions.AgentKeepAliveInvalid).ValidateOnStart();
 builder.Services.AddSingleton<Kalla.Answering.Chat.GatewayChatClient>();
 // Tools design §2.3, §3.3, admin design §4.9: the panel's agent runs reach server tools through this process's hub, and skill files.
 builder.Services.AddSingleton<Kalla.Infrastructure.Access.ISkillFileReader, Kalla.Infrastructure.Access.SkillFileReader>();

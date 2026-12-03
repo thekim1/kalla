@@ -219,4 +219,47 @@ public sealed partial class ChatApiTests
             return await base.SendAsync(request, cancellationToken);
         }
     }
+
+    [Fact]
+    public async Task A_run_that_breaks_after_a_call_still_records_what_it_did()
+    {
+        // Tools design §6.10, §6.11: step 1 calls current_date, step 2 fails after the answer opened; the turn is
+        // stream_interrupted and the run's calls are still recorded (here the built-in counter, which only the run's end records).
+        var calls = new ConcurrentQueue<RecordedRequest>();
+        await using var api = AgentHost(calls, () => new StubHandler(request =>
+        {
+            if (request.Headers.TryGetValues(GatewayHeaders.Step, out var step) && step.Single() != "agent-1")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+            }
+
+            var first = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"current_date","arguments":"{}"}}]}}]}""" +
+                    "\n\n" + """data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""" + "\n\n" +
+                    """data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}""" + "\n\ndata: [DONE]\n\n",
+                    System.Text.Encoding.UTF8, "text/event-stream"),
+            };
+            first.Headers.Add(GatewayHeaders.Residency, "Eu");
+            return Task.FromResult(first);
+        }));
+        using var builtIn = Metric<long>(api, "rag.agent.builtin");
+        using var client = Client(api, db.IntegrationKey);
+
+        using var response = await client.PostAsJsonAsync("/v1/chat/completions",
+            new { model = "bygg", stream = true, messages = new[] { new { role = "user", content = "Vilket datum är det?" } } }, Ct);
+
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("stream_interrupted");
+        Tagged(builtIn, "tool", "outcome").ShouldBe(["current_date/ok"]);
+    }
+
+    [Fact]
+    public async Task A_keep_alive_that_is_not_above_zero_stops_the_start()
+    {
+        // §6.7: a zero would ping in a tight loop and a negative value break every agent stream.
+        await using var api = AgentHost(new ConcurrentQueue<RecordedRequest>(), keepAlive: "00:00:00");
+
+        Should.Throw<Exception>(() => api.CreateClient()).ToString().ShouldContain(Kalla.Answering.Chat.ChatOptions.AgentKeepAliveInvalid);
+    }
 }

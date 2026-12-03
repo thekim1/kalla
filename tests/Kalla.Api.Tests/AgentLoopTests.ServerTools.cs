@@ -241,4 +241,55 @@ public sealed partial class AgentLoopTests
         statically.ShouldContain("<skill_content name=\"avgifter\">\n# Avgifter");
         statically.ShouldNotContain("load_skill");
     }
+
+    [Fact]
+    public void A_client_that_keeps_history_raises_the_run_s_level_above_a_server_s_clearance_and_hides_its_tools()
+    {
+        // The assistant is internal and the server is cleared for internal; the client resends history up to sensitive (§5.3,
+        // chat §8.2), so the run is at sensitive and the fee tool may not receive it.
+        var world = World(direct: true, skill: false);
+        RunTools(world, new RecordingHub()).ForStep().Select(t => t.Definition.Name).ShouldContain(FeeTool);
+
+        var client = world.State.Who.Client with { StoresHistory = true };
+        var config = world.Config with { Clients = new Dictionary<Guid, ClientEntry> { [client.Id] = client } };
+        var who = world.State.Who with { Client = client };
+        var level = Kalla.Answering.Chat.ChatService.EffectiveLevel(who, world.State.Assistant, config);
+
+        level.ShouldBe(Classification.Sensitive);
+        RunTools(world with { Config = config, State = world.State with { Who = who, EffectiveLevel = level } }, new RecordingHub())
+            .ForStep().Select(t => t.Definition.Name).ShouldNotContain(FeeTool);
+    }
+
+    [Fact]
+    public async Task A_result_capped_by_its_tool_keeps_its_closing_tag()
+    {
+        // The hub and read_skill_file cap the content at 16,000 characters and then wrap it (§4.8), so the wrapped text is
+        // longer than the cap; the loop must not cut it again and drop the closing tag.
+        var (gateway, fake) = Fake(("big", """
+            [[{"name":"kommun_calculate_fee","arguments":{}},{"name":"read_skill_file","arguments":{"name":"avgifter","path":"references/taxa.md"}}],"Klart."]
+            """));
+        await using var _ = fake;
+        var wrapped = "<tool_result tool=\"kommun_calculate_fee\" trust=\"untrusted\">" + new string('a', AgentLoop.MaxResultChars) + "</tool_result>";
+        var hub = new RecordingHub { Answer = _ => new ToolCallOutcome(ToolCallOutcomes.Ok, wrapped, null, false, 80, 1, Classification.Public, null) };
+        var world = World(direct: true, skill: true, SkillInclusion.Static, "references/taxa.md");
+        var file = new string('b', 20_000);
+
+        var result = await new AgentLoop(Client(gateway)).RunAsync(
+            ToolRequest("fake-tools:big Taxan?", RunTools(world, hub, new() { ["references/taxa.md"] = file })), Ct);
+
+        result.Calls[0].Result.ShouldBe(wrapped);
+        result.Calls[1].Result.ShouldEndWith("[…avkortat…]\n</skill_file>");
+    }
+
+    [Fact]
+    public void A_cut_never_splits_a_surrogate_pair()
+    {
+        var max = 100;
+        var room = max - AgentToolTexts.Cut.Length - 1;
+        var text = new string('a', room - 1) + "😀" + new string('a', 50);
+
+        var cut = AgentLoop.Cut(text, max);
+
+        cut.ShouldBe(new string('a', room - 1) + "\n" + AgentToolTexts.Cut);
+    }
 }
