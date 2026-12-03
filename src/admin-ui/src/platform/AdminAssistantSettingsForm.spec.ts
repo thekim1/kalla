@@ -27,7 +27,7 @@ const KEY: GatewayKey = {
 }
 
 const OFF: AdminAssistantSettings = {
-  model: null, ceiling: null, gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'off', handbook: 'on', enabled: false,
+  model: null, ceiling: null, gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'off', handbook: 'off', enabled: false,
   version: '7',
 }
 const ON: AdminAssistantSettings = { ...OFF, model: 'fors/tools-eu', ceiling: 'Eu', enabled: true }
@@ -142,7 +142,7 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     await save(wrapper)
 
     expect(put).toHaveBeenCalledWith({
-      model: 'fors/tools-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 12, maxSeconds: 60, maxCostUsd: 0.1 }, writes: 'off', handbook: 'on', version: '7',
+      model: 'fors/tools-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 12, maxSeconds: 60, maxCostUsd: 0.1 }, writes: 'off', handbook: 'off', version: '7',
     })
     expect(capabilities).toHaveBeenCalledTimes(2)
     expect(store.enabled).toBe(true)
@@ -159,7 +159,7 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     expect(wrapper.get('[data-test=save-bar-consequence]').text()).toContain(L.switchesOff)
     await save(wrapper)
     expect(put).toHaveBeenCalledWith({
-      model: '', ceiling: '', gatewayKeyId: 'k1', limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'off', handbook: 'on', version: '8',
+      model: '', ceiling: '', gatewayKeyId: 'k1', limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'off', handbook: 'off', version: '8',
     })
     expect(capabilities).toHaveBeenCalled()
   })
@@ -214,7 +214,7 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     expect(switched.get('[data-test=save-bar-consequence]').text()).toContain(L.writesSwitchOn)
     await save(switched)
     expect(put).toHaveBeenLastCalledWith({
-      model: 'fors/tools-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'on', handbook: 'on', version: '7',
+      model: 'fors/tools-eu', ceiling: 'Eu', gatewayKeyId: null, limits: { maxToolCalls: 8, maxSeconds: 60, maxCostUsd: 0.05 }, writes: 'on', handbook: 'off', version: '7',
     })
     switched.unmount()
   })
@@ -282,23 +282,26 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
 
   const handbookSwitch = (wrapper: VueWrapper) => wrapper.get('#admin-assistant-handbook')
 
-  it('shows the Handbook switch on by default, with the assistant off too, and sends handbook off when it is switched off', async () => {
-    const put = vi.spyOn(api.adminAssistant, 'saveSettings').mockResolvedValue({ ...OFF, handbook: 'off', version: '9' })
+  it('shows the Handbook switch off by default, with the assistant off too, and sends handbook on when it is switched on', async () => {
+    const put = vi.spyOn(api.adminAssistant, 'saveSettings').mockResolvedValue({ ...OFF, handbook: 'on', version: '9' })
     vi.spyOn(api.adminAssistant, 'capabilities').mockResolvedValue({ enabled: false })
     const wrapper = await mountForm()
     const button = handbookSwitch(wrapper)
     expect(button.attributes('role')).toBe('switch')
-    expect(button.attributes('aria-checked')).toBe('true')
+    expect(button.attributes('aria-checked')).toBe('false')
     expect(wrapper.get(`#${button.attributes('aria-labelledby')}`).text()).toBe(L.handbook)
     expect(wrapper.get('[data-test=admin-assistant-handbook-note]').text()).toBe(L.handbookNote)
     await button.trigger('click')
-    expect(wrapper.get('[data-test=save-bar-consequence]').text()).toContain(L.handbookSwitchOff)
+    expect(wrapper.get('[data-test=save-bar-consequence]').text()).toContain(L.handbookSwitchOn)
     await save(wrapper)
-    expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ handbook: 'off', writes: 'off' }))
+    expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ handbook: 'on', writes: 'off' }))
   })
 
-  it('reads a saved handbook off as off', async () => {
-    const wrapper = await mountForm({ ...OFF, handbook: 'off' })
-    expect(handbookSwitch(wrapper).attributes('aria-checked')).toBe('false')
+  it('reads a saved handbook on as on, and a missing one as off', async () => {
+    const on = await mountForm({ ...OFF, handbook: 'on' })
+    expect(handbookSwitch(on).attributes('aria-checked')).toBe('true')
+    on.unmount()
+    const off = await mountForm({ ...OFF, handbook: undefined } as unknown as AdminAssistantSettings)
+    expect(handbookSwitch(off).attributes('aria-checked')).toBe('false')
   })
 })

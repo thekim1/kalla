@@ -3692,7 +3692,7 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   writesGroup: 'Changes',
   writes: 'Let the assistant propose changes',
   writesNote: 'The assistant can then propose changes; each one is shown first and runs only when the person confirms it, as that person.',
-  /** The *Handbook* switch (admin design §19.1), always shown; on by default. */
+  /** The *Handbook* switch (admin design §19.1), always shown; off by default. */
   handbookGroup: 'Handbook',
   handbook: 'Search the handbook',
   handbookNote: 'The assistant searches the handbook before it explains how the platform works, and Help has a search box. Off, the Help pages stay.',

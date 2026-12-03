@@ -3307,8 +3307,8 @@ UI and by the admin assistant through a thirteenth read tool. Adopted by the use
 - **Embedding** with the deployment's default embedding profile, at its residency. A deployment without an embedding
   profile (before the setup wizard's step for it) has no handbook search: the tool is not listed, and the Help pages
   still work.
-- **Setting.** `Settings.AdminAssistant.Handbook`: `on` (default) or `off`, platform admins. Off: the tool is not
-  listed and Help's search box is absent; the pages stay.
+- **Setting.** `Settings.AdminAssistant.Handbook`: `off` (default) or `on` (off by default until a release switches it
+  on; user, 2026-12-03), platform admins. Off: the tool is not listed and Help's search box is absent; the pages stay.
 - **As built (B-116).** Read-only is one guard, not a check per route: middleware after authorization refuses every
   `POST`, `PUT`, `PATCH` and `DELETE` under `/api` whose route names the handbook's knowledge base or source, or a
   document or run of its source (`collection_built_in` for a platform admin, 404 for anyone else). Two routes are named
