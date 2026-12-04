@@ -24,9 +24,18 @@ public static partial class ParseObservations
                 .ToDictionary(g => g.Key, g => Math.Round(g.Count() / (double)parsed.Pages.Count, 4), StringComparer.Ordinal), StringComparer.Ordinal);
         var metrics = parsed.Facts.Where(f => f.Key.StartsWith("quality.", StringComparison.Ordinal))
             .ToDictionary(f => f.Key["quality.".Length..], f => f.Value, StringComparer.Ordinal);
-        return new ParseObservationRecord(Guid.CreateVersion7(now), classification, documentId, domain, PathPattern(path), documentType,
-            JsonSerializer.Serialize(shares), (decimal)QualityFacts.Score(parsed), JsonSerializer.Serialize(new SortedDictionary<string, double>(metrics, StringComparer.Ordinal)), now);
+        // Strategy is one value (data-model §2: varchar(30)): the strategy most pages took; the shares go into the metrics.
+        foreach (var (strategy, share) in shares)
+        {
+            metrics["strategy." + strategy] = share;
+        }
+
+        var dominant = shares.OrderByDescending(s => s.Value).ThenBy(s => s.Key, StringComparer.Ordinal).First().Key;
+        return new ParseObservationRecord(Guid.CreateVersion7(now), classification, documentId, Cut(domain, 253), Cut(PathPattern(path), 500), Cut(documentType, 30),
+            Cut(dominant, 30), (decimal)QualityFacts.Score(parsed), JsonSerializer.Serialize(new SortedDictionary<string, double>(metrics, StringComparer.Ordinal)), now);
     }
+
+    private static string Cut(string value, int length) => value.Length <= length ? value : value[..length];
 
     /// <summary><c>/kommun/protokoll/2024/kf-12.pdf</c> → <c>/kommun/protokoll/0/*</c>.</summary>
     public static string PathPattern(string path)
