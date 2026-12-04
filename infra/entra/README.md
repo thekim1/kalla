@@ -49,8 +49,9 @@ with the object ids filled in (`entra.py next-steps`):
 6. **Package 2 only: `Tools.Invoke` for `kalla-tools`** on each `kalla-mcp-<name>` (an application permission, so it
    is an app role assignment to `kalla-tools`' service principal; the summary prints the `az rest` command). Then the
    deployment's `KALLA_TOOLS_CLIENT_ID` (kalla-tools' application id), `KALLA_MCP_KOMMUN_AUDIENCE` (kalla-mcp-kommun's)
-   and the certificate with its key as `kalla-tools-entra.pfx` (`docs/production-setup.md`, *Tools*). The certificate
-   is created by the operator (`openssl req -x509 ...`, two years at most); only its public part is a parameter here.
+   and the certificate with its key as `kalla-tools-entra.pfx` (`docs/tools.md`, *The tool identity's sign-in*). The
+   certificate is created by the operator (`openssl req -x509 ...`, two years at most); only its public part is a
+   parameter here.
 
 ## Identities and settings (one-time, part of the approval)
 

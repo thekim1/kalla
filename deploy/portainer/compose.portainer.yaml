@@ -1081,7 +1081,7 @@ services:
   # role Tools.Invoke (the realm additions rag-additions.tools.json on Keycloak, identity design §11.2; the Entra
   # registrations of infra/entra/tools.bicep). Its other network, mcp-kommun-egress, reaches only the sign-in provider's
   # keys (KALLA_OIDC_AUTHORITY, which it needs set) and the OTLP endpoint; it wraps no system. A platform admin
-  # registers it as https://kalla-mcp-kommun:8443/mcp (docs/runbook.md, "Hosted MCP servers").
+  # registers it as https://kalla-mcp-kommun:8443/mcp (docs/tools.md, "Registering a server").
   kalla-mcp-kommun:
     <<: *hardened
     profiles: [mcp]

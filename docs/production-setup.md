@@ -12,7 +12,7 @@ and root on the host. A first install next to a gateway on the same host takes t
 Källa runs as the Compose project `kalla` from `deploy/compose.rag.yaml`: six long-running containers (`kalla-postgres`,
 with pgBackRest inside when backups are on, `kalla-api`, `kalla-admin`, `kalla-worker`, `kalla-parser` and, with the
 profile `clamav`, the default, `kalla-clamav`), the [optional components](optional-components.md) and the hosted MCP
-server (*Tools*, below), each with its profile, and the one-shots `kalla-bootstrap`, `kalla-roles` (renames database
+server ([tools](tools.md)), each with its profile, and the one-shots `kalla-bootstrap`, `kalla-roles` (renames database
 roles from before the rename to Källa, a no-op after that) and `kalla-migrate`. `kalla-bootstrap` creates the
 certificates and secrets in the volumes `kalla-certs` and `kalla-secrets` and copies the static configuration into
 `kalla-config`. The same Compose file is Källa's part of the Portainer stack.
@@ -219,7 +219,7 @@ what its options name and keeps every other variable in `/etc/kalla/.env` (an em
 | `--gateway-ca-file FILE` | – | The gateway's CA certificate, which the services then trust (a gateway on this host: `<gateway>/deploy/certs/ca.pem`). The script copies it to `gateway-ca/ca.pem` in the state directory (`/etc/kalla/gateway-ca/ca.pem`) and sets `KALLA_GATEWAY_CA_DIR` to that directory; only the certificate is copied, since the gateway's directory also holds its private keys. Give it again when the gateway gets a new CA. Not needed for a gateway with a public certificate |
 | `--gateway-secrets-dir DIR` | – | `KALLA_GATEWAY_SECRETS_DIR`: the three keys from a gateway on this host, the directory its migration writes a manifest's keys to (`<gateway>/deploy/integration-secrets`, holding `Kalla/rag-api`, `rag-admin` and `rag-worker`; *Gateway credential keys*, below). `kalla-bootstrap` copies them at every start, and its checklist names a key that is missing |
 | `--gateway-credential-key-file SERVICE=FILE` | – | `KALLA_<SERVICE>_GATEWAY_KEY`: `SERVICE`'s credential key of the gateway integration *Kalla* (`SERVICE` is `api`, `admin` or `worker`; repeat, one per service), issued by a gateway admin (*Gateway credential keys*, below). It wins over the key from `--gateway-secrets-dir`. A service without a key has its model calls refused |
-| `--profiles LIST` | `clamav` | `COMPOSE_PROFILES`, comma-separated, replacing the current list: `clamav` (the malware scan), `render` (the renderer), `openwebui` (Open WebUI), all three in [optional components](optional-components.md), `proxy` (*Reverse proxy and PKI*) and `mcp` (*Tools: hosted MCP servers*, which needs `--oidc-authority`); `--profiles ''` runs none |
+| `--profiles LIST` | `clamav` | `COMPOSE_PROFILES`, comma-separated, replacing the current list: `clamav` (the malware scan), `render` (the renderer), `openwebui` (Open WebUI), all three in [optional components](optional-components.md), `proxy` (*Reverse proxy and PKI*) and `mcp` (the hosted MCP server, [tools](tools.md), which needs `--oidc-authority`); `--profiles ''` runs none |
 | `--backup-target DIR\|s3://ENDPOINT/BUCKET[/PATH]\|local` | – | `KALLA_BACKUP_TARGET`, with `compose.backup.yaml`: pgBackRest `repo1` and the upload copy (*Backup target*, below) |
 | `--backup-s3-credentials-file FILE` | – | with an `s3://` target: access key and secret key on two lines |
 | `--backup-s3-region R` | `us-east-1` | with an `s3://` target |
@@ -477,136 +477,6 @@ a systemd mount unit that `docker.service` requires). Docker creates the two dir
 missing, and `kalla-bootstrap` gives them to uid 999 (pgBackRest) and 1654 (the upload copy); a share that refuses
 root's `chown` is named on its checklist, and then you `chown` them on the share. Retention is 35 days
 (`repo1-retention-full=35`): a full backup expires once a newer one is at least 35 days old.
-
-## Tools: hosted MCP servers (optional)
-
-Assistants with tools call them through the tool hub inside kalla-api (chat) and kalla-admin (registration, discovery,
-drift checks, the test panel), and the first tools are those of the hosted MCP server **`kalla-mcp-kommun`** (the mock
-fee calculator: sample data, marked so in every result). Nothing of it runs until you ask for it: the service has the
-Compose profile `mcp`.
-
-- **Network.** It is on the internal network `mcp` with kalla-api and kalla-admin only, never the worker, and the hub
-  calls a server only at an address inside that network's subnet (`Tools__HostedNetworks__0`). The subnet is fixed,
-  `10.217.17.0/24`, outside Docker's default address pools (172.17-31.x, 192.168.x); where the range is taken on the
-  host (`up` stops with "Pool overlaps with other one on this address space"), choose a free /24 outside those pools
-  with `--set KALLA_MCP_SUBNET=10.217.18.0/24`. Its other network, `mcp-kommun-egress`, reaches only the sign-in
-  provider (its keys) and the OTLP endpoint; with `--hardened` the host firewall holds it to those
-  ([network-and-ports.md](network-and-ports.md#31-per-docker-network)). Zone `tools-hosted`: 0.5 CPU, 384 MB, CPU weight
-  256.
-- **Tokens.** The hub asks the sign-in provider for a client-credentials token as the tool identity **`kalla-tools`**,
-  for one server's audience; the server accepts only those, with the role `Tools.Invoke`. So the profile needs the
-  provider declared (`--oidc-authority`; a provider set only in the setup wizard is not enough) and `kalla-tools` a
-  credential, which only kalla-api and kalla-admin get (never the worker):
-  - **Keycloak** (the shared realm, or a standalone one): the realm additions `rag-additions.tools.json` create
-    `kalla-tools`, `kalla-mcp-kommun`, its role and its client scope ([keycloak.md](keycloak.md#tools)). Choose a
-    secret (`openssl rand -hex 32`), put it in the gateway operator's env file as `KALLA_TOOLS_CLIENT_SECRET` beside
-    that file, and the same value here: `--set-file KALLA_TOOLS_CLIENT_SECRET=FILE`. `kalla-bootstrap` writes it as the
-    secret file `Tools__ClientSecret` of kalla-api and kalla-admin, and removes it when the variable is emptied.
-  - **Entra ID**: the registrations `kalla-tools` (with a certificate) and `kalla-mcp-kommun` (app role `Tools.Invoke`
-    assigned to `kalla-tools`) are Bicep in the repository's `infra/entra/tools.bicep`, applied after IT's approval. Put
-    the certificate with its private key, as PKCS #12 without a password, in your PKI directory as
-    `kalla-tools-entra.pfx` (`--set KALLA_PKI_DIR=...`, the directory of your own listener certificates);
-    `kalla-bootstrap` copies it to kalla-api and kalla-admin, where the hub prefers it to a client secret. Set `--set
-    KALLA_TOOLS_CLIENT_ID=<kalla-tools' application id>`, `--set KALLA_MCP_KOMMUN_AUDIENCE=<kalla-mcp-kommun's
-    application id>` and the tenant (`KALLA_OIDC_TENANT_ID`). kalla-api and kalla-admin warn 30 days before the
-    certificate expires and stop being ready within 7 days of it ([runbook](runbook.md#tools-hosted-mcp-servers)).
-- **The image.** The release pins `kalla-mcp-kommun`'s image like the others; one built from a clone is set with
-  `KALLA_MCP_KOMMUN_IMAGE` (*1. Files and images*).
-- **Turning it on:** `init-deployment.sh --profiles clamav,mcp --oidc-authority URL --set-file
-  KALLA_TOOLS_CLIENT_SECRET=FILE` (with your other profiles), then `docker compose --env-file /etc/kalla/.env up -d
-  --wait`. kalla-bootstrap's checklist names a missing provider or credential. Then a platform admin registers the
-  server and approves its tools ([runbook](runbook.md#tools-hosted-mcp-servers)): URL
-  `https://kalla-mcp-kommun:8443/mcp`, authentication *client credentials* with the scope `kalla-mcp-kommun` (Keycloak)
-  or `api://kalla-mcp-kommun/.default` (Entra). **Turning it off:** the profile list without `mcp`, `up -d`, then
-  `docker compose --env-file /etc/kalla/.env rm -sf kalla-mcp-kommun`; disable the server in the admin first, or its
-  tools fail as unavailable.
-- **The audit key.** `kalla-bootstrap` generates the tool-call audit key (`Security__ToolAuditKey` of kalla-api and
-  kalla-admin, the key of the arguments' HMAC in the tool-call audit) once, with or without the profile. Nothing to do.
-
-## Admin assistant (optional)
-
-The admin UI's chat assistant ([how it fits together](how-it-works.md), *The admin assistant*) is off in every
-deployment until a platform admin switches it on. It has no deployment variable and no upgrade step: it is a run-time
-setting (`Settings.AdminAssistant`), under *Settings → Admin assistant* in the *Platform* group. Until both a model and
-a ceiling are saved the section says *The assistant is off until a model and a ceiling are chosen.*, the *Assistant*
-button is absent from the top bar, and the assistant's routes answer that it is off. Saving both switches it on for
-everyone; *Switch off* clears them again.
-
-- **Model.** A chat model that can use tools (function calling). The picker lists only models with tool support in the
-  model list (*Models*) that the gateway key may use, and marks one that has no route at the chosen ceiling. The model
-  must also be among kalla-admin's credential key's models (*Gateway credential keys*, above), or the assigned key's
-  when one is set.
-- **Ceiling.** *EU* (`Eu`) or *On-prem* (`OnPrem`), neither chosen at first: there is **no default**, and never
-  `External`. kalla-admin's credential key caps it as every call (*Gateway credential keys*): a key that allows only
-  `OnPrem` turns `Eu` into `OnPrem`.
-- **AI gateway key** (optional). Without one, the calls run as kalla-admin's credential key and are charged to its owner
-  team. With one of the keys the gateway has assigned to Källa (role *Assigned*, as a department's), the calls run
-  as that key, so the gateway holds a budget and a rate limit for the assistant alone. The key must be active, its
-  owner active, and it must allow the model and a residency within the ceiling.
-- **Limits per question.** When one is reached, the assistant answers once more with what it has found so far:
-
-  | Limit | Default | At most |
-  |---|---|---|
-  | *Tool calls* | 8 | 20 |
-  | *Time until the answer starts* | 60 seconds | 120 seconds |
-  | *Estimated model cost* | 0.05 USD | 0.25 USD |
-
-  A model without prices in the model list counts as dearer than any limit (an unknown price fails closed): every
-  question then gets an answer without any lookup.
-
-**What each choice sends where.** The assistant's lookups return what the admin pages show, and every question sends
-the lookups' results to the model through the gateway, together with the signed-in person's name, roles and
-departments and the earlier questions and answers of the chat. That is:
-
-- names and roles of staff: the person asking, and the contact (name and e-mail address) of each assistant and
-  knowledge base read;
-- names and settings of assistants and knowledge bases, an assistant's instructions included;
-- titles, addresses and error texts from crawled pages and runs;
-- usage and cost figures.
-
-With `Eu` this goes to a model hosted in the EU; with `OnPrem` only to a model on the municipality's own servers. The
-gateway refuses any route further out than the ceiling. A chat that touches a `sensitive` object switches to `OnPrem`
-for the rest of that chat, whatever the ceiling (*A tightened chat* in [how it fits together](how-it-works.md)).
-
-**The data protection condition.** Choose `Eu` only when the data protection impact assessment (DPIA) covers the
-admin assistant. The form says so beside the ceiling: *The assistant sends names, crawled text and usage figures to
-this model. Choose EU only when your data protection assessment covers it.* `OnPrem` needs an on-prem model with tool
-support, which no deployment has before the on-prem hardware: until then every question at `OnPrem`, and every
-tightened chat, ends with `residency_not_met`.
-
-**Proposed changes (off by default).** While the assistant is on, the section has a switch *Let the assistant propose
-changes* (`Settings.AdminAssistant.Writes`: `off`, the default, or `on`), one for the whole platform. It is a run-time
-setting like the rest of the section: it adds no deployment value and no upgrade step, and *Switch off* (or clearing the
-model or the ceiling) saves it off. Beside it: *The assistant can then propose changes; each one is shown first and runs
-only when the person confirms it, as that person.*
-
-With it on, the assistant may propose these five changes, and no other:
-
-- pause a source's scheduled fetching;
-- resume a paused source;
-- fetch a source now, which spends what *Fetch now* on the source's page spends (a crawl and its embedding calls, on the
-  knowledge base's key);
-- cancel a running run;
-- save a change to an assistant's draft: its instructions, its answer model or the knowledge bases it links. It never
-  publishes: the published version keeps answering until someone publishes the draft on the assistant's page.
-
-It never proposes a change to the platform settings, secrets or keys, sign-in or the role groups, an approval, a data
-protection decision (clearing personal data, releasing a hold, confirming or rejecting a deletion) or a grant, and it
-never publishes or deletes anything: none of those is one of its tools, and it is told to name the page instead.
-
-**Nothing runs without the person's confirmation.** A proposal is a card in the panel with the change's before and
-after, built by kalla-admin from the stored values, never from the model's text. The change runs only when the person
-selects *Apply*, as that person, with that person's roles and departments: the same check, validation and audit entry as
-the page's own button. The assistant offers a person only the changes that person's role may make on the page. A card
-lasts five minutes, belongs to that person's own session and runs at most once; *Reject* changes nothing.
-
-**For the data protection assessment.** With proposals on, the sentence is: *it changes only what the signed-in person
-confirms, as that person, and each change is in the audit log with its origin*. No new category of data goes to the
-model: a proposal is built from what the lookups already send (above). The origin is the mark *via the assistant*
-beside the person in the *Audit log*, which can be filtered by it (the runbook's *The admin assistant*).
-
-Where the cost shows (the gateway, not Källa's *Costs* page) and what to check when questions fail: the runbook's
-*The admin assistant*.
 
 ## Internal TLS
 

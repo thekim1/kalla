@@ -71,7 +71,7 @@ cp "$repo/docs/production-setup.md" "$repo/docs/runbook.md" "$repo/docs/upgrade-
   "$repo/docs/kubernetes.md" "$repo/docs/keycloak.md" "$repo/docs/network-and-ports.md" \
   "$repo/docs/optional-components.md" "$repo/docs/how-it-works.md" "$repo/docs/security-events.md" \
   "$repo/docs/backup-and-restore.md" "$repo/docs/secrets-and-certificates.md" "$repo/docs/costs.md" \
-  "$repo/docs/public-records.md" "$stage/$name/docs/"
+  "$repo/docs/public-records.md" "$repo/docs/admin-assistant.md" "$repo/docs/tools.md" "$stage/$name/docs/"
 
 cd "$dest"
 # Line endings matter: these files are mounted into Linux containers or run by bash.

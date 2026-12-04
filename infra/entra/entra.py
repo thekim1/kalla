@@ -187,7 +187,7 @@ groups {", ".join(f"`{g['uniqueName']}` (`{g['id']}`)" for g in outputs["groups"
             "   ```",
             f"   Then the deployment's variables: `KALLA_TOOLS_CLIENT_ID` = `{outputs['toolsAppId']}`,"
             f" `KALLA_MCP_KOMMUN_AUDIENCE` = {servers}; the certificate with its private key as `kalla-tools-entra.pfx`"
-            " (docs/production-setup.md, Tools).",
+            " (docs/tools.md, The tool identity's sign-in).",
         ]
         print("\n".join(lines))
 

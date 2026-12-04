@@ -12,7 +12,7 @@ export const GATEWAY_SITE = 'https://thekim1.github.io/fors/'
 export const DOCS = [
   { group: 'Get started', items: [
     { slug: '', title: 'Introduction', source: 'docs/introduction.md', lead: 'What Källa does, how it sits on Fors, and where to go next.' },
-    { slug: 'how-it-works', title: 'How it fits together', source: 'docs/how-it-works.md', lead: 'Knowledge bases, assistants, apps and keys, gateway keys and sign-in, and how a request is checked.' },
+    { slug: 'how-it-works', title: 'How it fits together', source: 'docs/how-it-works.md', lead: 'Knowledge bases, assistants, skills and tools, apps and keys, gateway keys and sign-in, MCP, and where the data is kept.' },
     { slug: 'compose-quick-start', title: 'Quick start with Compose', source: 'docs/compose-quick-start.md', lead: 'From an empty Linux host to a first knowledge base: the gateway and Källa on one machine.' },
   ] },
   { group: 'Deploy', items: [
@@ -32,6 +32,8 @@ export const DOCS = [
     { slug: 'test-host', title: 'Test host', source: 'docs/test-host.md', lead: 'A release run the way the pilot will, before go-live.' },
   ] },
   { group: 'Admin and compliance', items: [
+    { slug: 'admin-assistant', title: 'Admin assistant', source: 'docs/admin-assistant.md', lead: 'The admin UI\'s chat assistant: what it can do, what it sends to the model, switching it on and operating it.' },
+    { slug: 'tools', title: 'Tools', source: 'docs/tools.md', lead: 'Hosted MCP servers and the platform\'s own /mcp: deploying, registering, approving, granting and operating them.' },
     { slug: 'costs', title: 'Costs', source: 'docs/costs.md', lead: "Källa's cost figures beside the gateway's, why they differ, and gateway keys and budgets." },
     { slug: 'public-records', title: 'Public-records requests', source: 'docs/public-records.md', lead: 'How a request for a conversation is handled today, and what Open WebUI allows.' },
     { slug: 'security-events', title: 'Security events', source: 'docs/security-events.md', lead: 'The events the services log for a SIEM, with stable ids and what to do about each.' },

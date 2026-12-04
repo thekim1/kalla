@@ -23,8 +23,7 @@ current one, so name every profile you keep (`--profiles ''` runs none). In a Po
 variable of the stack. `docker compose up` leaves the container of a profile that is switched off alone: remove it by
 hand, as each section says.
 
-The hosted MCP server for tools (the profile `mcp`) is described in the production setup,
-[*Tools: hosted MCP servers*](production-setup.md#tools-hosted-mcp-servers-optional).
+The hosted MCP server for tools (the profile `mcp`) is described in [tools](tools.md).
 
 ## Malware scan
 

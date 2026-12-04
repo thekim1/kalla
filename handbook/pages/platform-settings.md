@@ -376,4 +376,6 @@ list: it must start with `rag-` or be an Entra object id, and match the group th
 - [Assistant, Build tab](assistant-build.md): an assistant's own settings, which override the platform's.
 - [Audit log](audit.md): every saved setting with its values before and after.
 - [Error codes and messages](../reference/error-codes.md) and [Cross-rules](../reference/v-rules.md).
-- [Runbook](../../docs/runbook.md): host politeness and the admin assistant in operation.
+- [Runbook](../../docs/runbook.md): host politeness.
+- [The admin assistant](../../docs/admin-assistant.md): what it sends to the model, its limits and metrics, and what
+  to check when questions fail.

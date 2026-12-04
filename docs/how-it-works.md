@@ -2,8 +2,9 @@
 
 Källa has four kinds of things to set up: **knowledge bases** hold the content, **assistants** answer from them,
 **apps** (with their **keys**) are the programs that may use the assistants, and **sign-in** decides who may change any
-of it in the admin UI. This page explains each one and how a request is checked. The admin UI uses the same names:
-*Knowledge bases*, *Assistants* and *Apps and keys*.
+of it in the admin UI. **Skills** and **tools** add know-how and actions to an assistant. This page explains each one
+and how a request is checked. The admin UI uses the same names: *Knowledge bases*, *Assistants*, *Skills*, *Tool
+servers* and *Apps and keys*.
 
 ## Departments own the content
 
@@ -77,8 +78,9 @@ An **app** (a client) is a program that calls Källa's API. Platform admins add 
 | **Integration** | Another system that calls the API with its own key, for example a website's search. |
 | **Internal** | The platform's own tools, which may see every information class. |
 
-The kinds *website widget*, *own chat client*, *Teams*, *MCP client* and *Entra app* are shown as coming later and
-cannot be created yet.
+The kinds *Website widget*, *Own client*, *Microsoft Teams*, *MCP client* and *Entra app* are shown as *Later* and
+cannot be chosen there. An *MCP client* (an AI tool that searches the knowledge bases over MCP, below) is created
+through the admin API instead (`POST /api/clients` with the kind `mcp-client`).
 
 Each app has an information class ceiling and says whether it keeps chat history. An app that keeps history cannot be
 `sensitive`.
@@ -140,101 +142,32 @@ What a person may do comes from their roles, taken from the provider's role clai
 A person's departments come from the `departmentCodes` claim, or from the groups they belong to that a department
 lists as its member groups. Someone without any `rag-*` role sees a *no access* page.
 
+## Skills and tools
+
+- **A skill** is reviewed know-how, and optionally tools, that assistants use: for example how to answer questions on
+  fees, or which booking page to name. It is written as a draft, published as a numbered version and **served**: every
+  assistant that links it follows its served version until another one is served. A department's skill can be shared
+  with other departments; the platform's skills may be used by every department. Editors work on *Skills* (under
+  *Build*) and link a skill on an assistant's *Build* tab.
+- **A tool** is a function an assistant's model may call while it answers, such as a fee calculation. Tools come from
+  MCP servers that Källa hosts, registered on *Tool servers* (under *Build*). A tool only reads, and it is callable only
+  once two people have approved its definition, a platform admin has allowed it and granted it to the assistant's
+  department. An editor links it to an assistant directly or through a skill.
+- **How an assistant uses them.** An assistant with a tool answers in steps: the model may call its tools, reads their
+  results as data, and then answers, within the limits per question (tool calls, time and cost) on the assistant's
+  *Build* tab. The model also reads the know-how of the skills the assistant links, and may call the tools they
+  bring.
+
+Deploying a tool server, its approvals, grants and drift: [tools](tools.md).
+
 ## The admin assistant
 
 The admin UI has an optional chat assistant for the people who run the platform. Ask it what needs attention, why a
 sync had failed documents, what an assistant costs or why someone cannot use an assistant, and it looks the answer up
-in Källa and links to the pages it read. It is off until a platform admin switches it on
-([production setup](production-setup.md), *Admin assistant*).
-
-**What it is and is not.**
-
-- **It reads as you.** Every lookup runs in your own session, with your roles and departments, through the same query
-  as the page that shows the same thing. It sees what your pages show and nothing more: an object of another
-  department is *not found* to it, as to you. *Scope* in its header shows, in a line under the header, whom it acts
-  as.
-- **It changes nothing unless proposals are on, and then only what you confirm.** Off by default, none of its tools
-  saves, starts a fetch, publishes or deletes; asked for a change, it names the page that makes it and links to it.
-  When a platform admin has switched on *Let the assistant propose changes*, it can propose one change at a time
-  (pause, resume or fetch a source, cancel a run, save an assistant's draft) as a card with the before and after. The
-  change runs only when you select *Apply*, as you, with your permissions, and the *Audit log* shows it under your name
-  *via the assistant*. It never publishes or deletes, and never touches settings, keys, sign-in, approvals or data
-  protection decisions ([production setup](production-setup.md), *Admin assistant*).
-- **It keeps no transcript.** The conversation lives only in the browser tab's memory, not on the server and not in the
-  browser's storage. A reload, signing out or the end of the session clears it (*What is kept of chats*, below).
-- **It links only to admin pages.** A link in an answer is clickable only when it is an admin page that one of the
-  chat's lookups named, or one of the list pages. Anything else, an address on the web included, is shown as plain text, never as a link or an
-  image.
-- **It is not an MCP server.** Its tools exist only inside the admin's own session; nothing outside the admin UI can
-  call them.
-
-**What it can look up.** Thirteen read tools: twelve are each the same as a page of the admin UI,
-
-- Home: the *Needs attention* items, the setup checklists not done and the live figures;
-- assistants: the list, and one assistant with its versions, instructions, links and who can use it;
-- knowledge bases: the list (your own, those shared with you, or all you can see), and one knowledge base;
-- a knowledge base's sources, with their document counts and latest run;
-- a source's runs, and one run with its report;
-- an assistant's content gaps: the questions it could not answer, for a period;
-- the cost of one assistant or one knowledge base, for a period;
-- for department and platform admins only: the cost report of their departments, and why an assistant is or isn't
-  available to a person or an application through an app (the same check as *Check access* on the assistant's
-  *Access* tab).
-
-and the thirteenth searches the handbook, Källa's own documentation (these pages among them), for how the platform
-works, what a setting or a word means, or how to do something. Every role can use it, since it is documentation and
-not data; each section it finds says who can do what it describes, and its link opens the section on the *Help* page.
-It is there while *Search the handbook* is on (*Settings → Admin assistant*, on by default) and the handbook has been
-indexed, which needs an embedding profile. Its search costs one embedding call, counted in the question's cost limit.
-Only counts are kept of it: how many searches a day found something and how many found nothing, never the question.
-
-Nothing else: not documents, evaluations, feedback, the audit log or the settings. Your own roles and departments are
-not a lookup; the assistant is told them with every question.
-
-**Using it.** The *Assistant* button at the right end of the top bar opens it; the button is there only while the
-assistant is on. The search (Ctrl K) lists *Assistant* too, and keyboard users have an *Open assistant* skip link;
-there is no keyboard shortcut of its own.
-
-- From a window width of 1,536 px the panel is docked on the right beside the page, and can be made wider or
-  narrower. Below that it opens as a drawer over the page, full width below 640 px. It stays open as you move between
-  pages, and the conversation stays with it.
-- **Escape** closes it, docked or as a drawer. The conversation and anything typed are still there when it is opened
-  again.
-- The page you are on goes with the question as context, shown above the input (*Context: Support (assistant)*); remove
-  it with the cross to ask without it. The suggested questions in an empty panel depend on the page.
-- While it works, one line says what it is checking; then *Checked 2 items* lists each lookup with links to what it
-  read.
-- The caption under each answer shows the model, where it ran (*EU* or *On-prem*), the tokens and the cost, marked
-  *(estimated)* when the gateway did not report it.
-- *New chat* starts over with no history.
-
-**A tightened chat.** Once a conversation touches a `sensitive` object, in a lookup's result or as the page's context,
-it runs on on-prem models only for the rest of that chat. The switch happens before the next model call, so the
-sensitive content itself is only ever sent on-prem, and a grey line under the header says *On-prem only for the rest
-of this chat (sensitive content)*. It never loosens within the chat, because each new question carries the earlier
-answers with it. *New chat* starts again at the ceiling the platform admin chose.
-
-Until an on-prem model with tool support exists (none does before the on-prem hardware), a tightened chat cannot go
-on: the question that touched the object ends there, and so does every later question in the chat, with *This chat
-touched sensitive content, which needs an on-prem model. None is available.* (`residency_not_met`). Nothing sensitive
-was sent to an EU model. Start a new chat, and remove the page's context first when the page itself is about a
-`sensitive` object.
-
-**What to expect.** Measured with two EU models through the gateway (2026-12-01):
-
-- A question takes 3–15 seconds to the first word of the answer, typically with one to three lookups.
-- A typical question cost well under one cent at that gateway's prices. The default limit of $0.05 a question ends a
-  long question early on a dearer model: it then answers with what it found so far.
-- It cannot find a person by name. The access check needs the person's Open WebUI user id or Entra object id, and the
-  assistant asks for it.
-- Sources have no search by name, so it checks each knowledge base in turn or points you to the list.
-- When a result holds text that reads like instructions (a crawled page or a run error can), it treats that text as
-  data and says so.
-
-**Its cost.** The assistant's model calls are charged in the gateway to the key they run on: kalla-admin's credential
-key (its owner team) or the key the platform admin assigned to the assistant. They are not on Källa's *Costs* page or
-any assistant's *Cost* card, since they belong to no assistant; each answer's caption shows its own tokens and cost.
-The runbook's *The admin assistant* has its metrics and what to check when questions fail.
+in Källa, as the signed-in person and with that person's rights, and links to the pages it read. It changes nothing
+unless a platform admin lets it propose changes, and then only what the person confirms. It keeps no transcript, and
+it is off until a platform admin switches it on. What it can look up, what it sends to the model, switching it on and
+operating it: [the admin assistant](admin-assistant.md).
 
 ## Where the data is stored
 
@@ -244,7 +177,7 @@ answer) and, when configured, telemetry to your collector.
 
 | Where | Docker volume | What |
 |---|---|---|
-| **PostgreSQL** (`kalla-postgres`, with pgvector) | `kalla-postgres-data` | Four schemas. `config`: knowledge bases, sources, assistants, apps and keys (as hashes), settings. `content`: each document's metadata, its chunks with their text, search vectors and embeddings, runs, the job queue and the test questions. `chat`: conversation records and statistics. `audit`: the audit log. |
+| **PostgreSQL** (`kalla-postgres`, with pgvector) | `kalla-postgres-data` | Four schemas. `config`: knowledge bases, sources, assistants, skills, tool servers and their tools, apps and keys (as hashes), settings. `content`: each document's metadata, its chunks with their text, search vectors and embeddings, runs, the job queue and the test questions. `chat`: conversation records and statistics. `audit`: the audit log, and the tool-call audit (each tool call's metadata and a keyed hash of its arguments, never the arguments or the result). |
 | **File store** (a directory, `/data/blobs/rag` in the containers) | `kalla-blobs` | `raw/`: pages and files as fetched. `parse/` and `stages/`: the parser's and the pipeline's outputs. `uploads/`: uploaded files. `quarantine/`: files the virus scan stopped. Short-lived previews and temporary files. |
 | **Open WebUI** (optional) | `kalla-openwebui-data` | Open WebUI's own database, with its copies of the chats (below). |
 
@@ -296,11 +229,8 @@ are kept 3 years.
 **Open WebUI keeps its own copies.** It stores every chat in its own database. Källa does not delete those copies
 and no backup script includes them, so Open WebUI's own settings decide how long they stay.
 
-**The admin assistant keeps no text either.** Its messages live in the browser tab's memory only. The server keeps one
-row per conversation (`config."AdminAssistantConversations"`): its id, the sign-in session and admin it belongs to, its
-residency ceiling and its times. The row goes at sign-out, after the session has expired, and when the same admin
-starts more than 50. With proposed changes on, each proposal is kept beside it: the change's values as a page would take
-them and what the card showed, never a message. A proposal goes with its conversation, and a used one a day after it was used.
+**The admin assistant keeps no text either**: its messages live in the browser tab's memory only. What the server
+keeps of it is in [the admin assistant](admin-assistant.md#what-is-kept).
 
 ### Logs and the audit log
 
@@ -317,7 +247,12 @@ their app, and the admin's id at the sign-in provider.
 
 ## MCP
 
-Källa does **not** serve MCP yet: there is no `/mcp` endpoint and no MCP tools. The *MCP client* app kind is
-reserved for it. It is planned together with skills and tools: an `/mcp` endpoint with a `search_knowledge` tool, for
-MCP clients signing in with their own tokens. Until then, other programs use the knowledge API (`POST /v1/retrieve`)
-or the chat API with a key.
+Källa serves its knowledge to AI tools over MCP (the Model Context Protocol): kalla-api's `/mcp` has two tools,
+`search_knowledge` (ranked passages with citations from the knowledge bases the caller may search) and
+`list_collections` (which knowledge bases those are). An MCP client signs in with a user's token from the deployment's
+sign-in provider, never with a key, and must be registered in Källa as an app of the kind *MCP client*; a knowledge
+base's owners then let it in under *Access over MCP* on the knowledge base's *Sharing* tab. Setting it up:
+[sign-in](keycloak.md#mcp-clients-mcp) and [tools](tools.md#mcp-for-mcp-clients). Other programs use the knowledge API
+(`POST /v1/retrieve`) or the chat API with a key.
+
+The other direction, assistants calling MCP servers that Källa hosts, is *Skills and tools*, above.

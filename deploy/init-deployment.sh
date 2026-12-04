@@ -292,10 +292,10 @@ echo "  $here/escrow-keys.sh /media/<escrow>    # every key a restored database 
 if [[ "$overlays" == *" hardened "* ]] && [ -z "$(get KALLA_OIDC_AUTHORITY)" ]; then
   echo "The host firewall lets kalla-admin reach no sign-in provider yet: run again with --oidc-authority URL."
 fi
-# The hosted MCP server (profile mcp, docs/production-setup.md, "Tools"): it checks tokens against the declared provider,
+# The hosted MCP server (profile mcp, docs/tools.md): it checks tokens against the declared provider,
 # and the tool hub asks for them as kalla-tools.
 if [[ ",$(get COMPOSE_PROFILES)," == *,mcp,* ]]; then
   [ -n "$(get KALLA_OIDC_AUTHORITY)" ] \
     || echo "The profile mcp needs the sign-in provider: run again with --oidc-authority URL (kalla-mcp-kommun checks tokens against it)."
-  [ -n "$(get KALLA_TOOLS_CLIENT_SECRET)" ] || echo "The tool identity kalla-tools has no client secret (Keycloak): --set-file KALLA_TOOLS_CLIENT_SECRET=FILE, the value in the realm's rag-additions.tools.json (on Entra its certificate instead: docs/production-setup.md)."
+  [ -n "$(get KALLA_TOOLS_CLIENT_SECRET)" ] || echo "The tool identity kalla-tools has no client secret (Keycloak): --set-file KALLA_TOOLS_CLIENT_SECRET=FILE, the value in the realm's rag-additions.tools.json (on Entra its certificate instead: docs/tools.md)."
 fi

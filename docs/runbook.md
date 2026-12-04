@@ -1,7 +1,7 @@
 # Operational runbook
 
 Day-to-day operation of a Källa deployment: who owns it, the everyday commands and checks, updates and restarts, crawl
-politeness, new departments, the admin assistant, tools, sign-in and incidents.
+politeness, new departments, sign-in and incidents.
 
 **For:** the operator of a Compose host, and the platform admin for the parts done in the admin UI.
 **Before you start:** a host set up as in the [production setup](production-setup.md). Commands run from the directory
@@ -9,10 +9,10 @@ that holds `deploy/`, as root or a member of the `docker` group; `dc` below stan
 `docker compose --env-file /etc/kalla/.env`. A Portainer stack: [Portainer](portainer.md).
 
 Contents: *Ownership and targets* · *Everyday commands* · *Daily checks* · *The nightly answer run* · *Updates and
-restarts* · *Crawl politeness per host* · *Adding a department* · *The admin assistant* · *Tools: hosted MCP servers* ·
-*Sign-in and the setup wizard* · *Incidents*. Tasks with a page of their own: [backup and
-restore](backup-and-restore.md), [secrets and certificates](secrets-and-certificates.md), [costs](costs.md),
-[public-records requests](public-records.md), the [upgrade guide](upgrade-guide.md) and [updates without
+restarts* · *Crawl politeness per host* · *Adding a department* · *Sign-in and the setup wizard* · *Incidents*. Tasks
+with a page of their own: [backup and restore](backup-and-restore.md), [secrets and
+certificates](secrets-and-certificates.md), [costs](costs.md), [public-records requests](public-records.md), [the admin
+assistant](admin-assistant.md), [tools](tools.md), the [upgrade guide](upgrade-guide.md) and [updates without
 downtime](zero-downtime-updates.md). Security events: [security-events.md](security-events.md); every port, destination
 and the host firewall: [network and ports](network-and-ports.md).
 
@@ -200,156 +200,6 @@ A department comes from the gateway's organisation, so it starts there:
    the admin UI*). Both apply at each person's next sign-in.
 4. **Content:** the department's admins create its knowledge bases and assistants and pick one of its assigned keys on
    each. An object of another department stays invisible to them.
-
-## The admin assistant
-
-The admin UI's chat assistant ([how it fits together](how-it-works.md), *The admin assistant*) runs in kalla-admin. It
-is off until a platform admin sets its model and ceiling ([production setup](production-setup.md), *Admin
-assistant*). Each question is one **turn**: a few model steps through the gateway, with the person's read tools in
-between, ending in an answer or an error. A person may ask 15 questions a minute (more answer `429`), and one at a
-time per conversation (a second one answers `409 turn_in_progress`).
-
-**Proposed changes** are off by default (*Let the assistant propose changes* under *Settings → Admin assistant*;
-[production setup](production-setup.md), *Admin assistant*). With them on, a turn can end `proposed`: the assistant
-shows a card with one change (pause, resume or fetch a source, cancel a run, save an assistant's draft), and nothing
-runs until the person selects *Apply* on it. *Apply* is a request of its own, without a model call, made as that
-person through the same check and write as the page's button.
-
-**Where the origin shows.** A change applied from a card is in the *Audit log* under the person who applied it, never
-under a service or a bot, with *via the assistant* beside the person's name and an *Origin* line in the entry's
-detail. The *Origin* filter of the *Audit log* shows *All*, *The pages* (every entry without an origin: the pages and
-the services) or *The assistant*, and is kept in the address (`/audit?origin=admin-assistant`). The entry's
-before-and-after holds the proposal's id (`actionId`), so it can be matched to what the card showed. Department admins
-see their own departments' entries, with or without the filter.
-
-**Its cost** is the gateway's alone. The calls run as kalla-admin's credential key, or as the key assigned under
-*Settings → Admin assistant*, and are charged there; the gateway's usage for that key shows them per step
-(`admin-assistant-1`, `admin-assistant-2`, …). Källa's *Costs* page and the *Cost* cards never include them, as they
-belong to no assistant. A `search_handbook` call's query embedding (step `query-embed`) runs as the handbook's
-knowledge base would, on kalla-admin's credential key, as the retrieval test does; its cost counts in the question's
-cost limit. Each answer's caption shows its tokens and cost (the embedding's cost included, not its tokens), and the
-metrics below add them up.
-
-**Metrics** (kalla-admin; a message, an argument or a result is never in a metric, a log or a trace):
-
-| Metric | Kind | Tags | Counts |
-|---|---|---|---|
-| `rag.admin.assistant.turns` | counter | `outcome` | every question that started, by how it ended (below) |
-| `rag.admin.assistant.tool_calls` | counter | `tool`, `outcome` | every tool call the model asked for: `tool` the tool's name (`unknown` for a name that is no tool), `outcome` below |
-| `rag.admin.assistant.step.duration` | histogram (s) | `kind` | each model step, from the request to the end of its stream: `tool` for a step that may call tools, `final` for the step after a limit, which may not |
-| `rag.admin.assistant.tokens` | counter | `kind` | input and output tokens (`input`, `output`) |
-| `rag.admin.assistant.cost_usd` | counter (USD) | – | the gateway's cost of each step and of `search_handbook`'s query embedding, or the estimate from the model list's prices when the gateway sent none; a call with neither adds nothing |
-| `rag.admin.assistant.actions` | counter | `tool`, `outcome` | each proposed change and what became of it: `tool` the write tool's name, `outcome` below (only with proposed changes on) |
-| `rag.admin.assistant.handbook_searches` | counter | `outcome` | each `search_handbook` call that searched: `found`, or `missed` when nothing came back or the best section was under the not-found threshold. The same counts per Europe/Stockholm day are in `config."HandbookSearchDays"` (kept two years); never the question |
-
-A trace has one span per turn (`admin_assistant.turn`) with a child per step (`admin_assistant.step`) and per tool
-call (`admin_assistant.tool`).
-
-**Turn outcomes**, with the text the person sees when there is no answer:
-
-| `outcome` | Means | What to look at |
-|---|---|---|
-| `answered` | The model answered within the limits | – |
-| `proposed` | The model proposed a change: the card is shown, and a last step without tools said what it proposed. Nothing has changed yet | Only with proposed changes on. What became of the card is in `rag.admin.assistant.actions` |
-| `limited` | A limit per question was reached (tool calls, time, or estimated cost, which counts the next two steps ahead), and a final step without tools answered with what the lookups had found | A few are normal on long questions. Many: compare `tool_calls` per turn with *Tool calls*, `step.duration` with *Time until the answer starts* (a step is counted at 8 seconds ahead), and `cost_usd` per turn with *Estimated model cost*; raise the limit up to its cap or choose a cheaper model. **Every** turn `limited`, with no tool calls at all: the model has no input or output price in the model list (*Models*), and an unknown price fails closed (or *Estimated model cost* is 0) |
-| `cancelled` | The browser closed the connection mid-turn: *Stop*, a reload or a lost connection | – |
-| `gateway_unavailable` | *The AI gateway could not be reached. Try again in a moment.* The gateway refused the step, could not be reached or broke off the answer, or kalla-admin has no credential key | kalla-admin's log: "Admin assistant step … refused by the gateway: <code>" or "… broke off (<type>)". Then as any gateway failure: [costs](costs.md#gateway-keys-budgets-and-the-read-back), *Where to look first* below (`gateway_key_missing`, a `401`) |
-| `budget_exceeded` | *The AI gateway's budget for the assistant is used up. Try again later.* The gateway answered `402`: a budget of the key the calls run on (its own, its team's or its department's) is used up | The budget in the gateway, of kalla-admin's credential key's owner team or of the assigned key. Budgets are never set in Källa. A key of its own for the assistant keeps it from using up the platform team's budget |
-| `residency_not_met` | *This chat touched sensitive content, which needs an on-prem model. None is available.* The conversation runs at `OnPrem` and the model has no on-prem route | Expected for a tightened chat (one that touched a `sensitive` object) until an on-prem model with tool support exists. On every question, even a first one: the ceiling is set to *On-prem*, or kalla-admin's credential key allows no `Eu`, or (at `OnPrem`) kalla-admin has no credential key. Nothing was sent to an EU model |
-| `limit_reached` | *The question needed more work than one answer may use. Ask something narrower, or start a new chat.* Even the final step gave no answer: it wrote nothing, or the conversation no longer fits the model's context | Occasional: a long chat, so *New chat*. Often: check the model's context window in the model list |
-
-**Tool call outcomes:** `ok`; `not_found` (the object does not exist or is outside the person's departments, as the
-page answers 404); `invalid_arguments` (the model's arguments did not fit the tool, or the page's query refused them;
-often means a model weak at tool calling); `denied` (a tool the person may not use, see 6006 below; nothing ran);
-`unavailable` (the tool's query failed: kalla-admin logs "Admin assistant tool … failed (<type>); the model got the
-fixed result"); `limit` (past the *Tool calls* limit, not run); `repeated` (the third identical call, not run). With
-proposed changes on, also: `proposed` (a change was previewed and its card shown; nothing ran);
-`one_change_at_a_time` (a second change in one step, or a change beside lookups whose results the model had not seen
-yet; not previewed); `confirm_with_user_first` (a change asked for in a question where a lookup's result held text that
-looked like instructions, see 5014 below; not previewed, and the person has to ask again in a new question).
-
-**Proposal outcomes** (`rag.admin.assistant.actions`):
-
-| `outcome` | Means |
-|---|---|
-| `proposed` | A card was shown |
-| `applied` | The person selected *Apply* and the change was made |
-| `rejected` | The person selected *Reject*; nothing changed |
-| `expired` | The person selected *Apply* or *Reject* after the card's five minutes; nothing changed. A card nobody touches is not counted |
-| `replaced` | A newer proposal in the same conversation replaced a card that was still waiting; nothing changed |
-| `concurrent_change` | The object changed after the card was shown (someone else, or another tab); nothing changed, and the card offers *Preview again* |
-| `invalid` | *Apply* was refused: the person's role no longer allows the change (also a 6006, below), or the page's own rules refused it (an upload source cannot be paused, a finished run cannot be cancelled); nothing changed |
-
-Many `invalid` or `concurrent_change` against few `applied` mean the cards go stale before people act on them; many
-`replaced` mean people ask again instead of answering the card.
-
-**What the card says when *Apply* does not go through**, which a person may ask about:
-
-| Code | The card says | Means | What to do |
-|---|---|---|---|
-| `action_gone` (404) | *This proposal can no longer be applied. Ask the assistant again.* | The card was already applied or rejected (a double click, a second tab), its five minutes are over, or it is not the person's own: another session's or another person's (that case also raises 6006, below) | Ask the assistant again; a new card is made from the current state |
-| `concurrent_change` (409) | *Changed by someone else since this was proposed. Nothing was changed.*, with *Preview again* | The object changed between the card and *Apply* | *Preview again*, or make the change on the page |
-| `admin_assistant_writes_off` (409) | *The assistant cannot make changes now. A platform administrator turns them on under Settings.* | Proposed changes were switched off, or the assistant was, after the card was shown | Expected after switching them off. Otherwise make the change on the page |
-
-**Security events** ([security-events.md](security-events.md)):
-
-| Event | Means | What to do |
-|---|---|---|
-| 6006 `rag.admin.access.denied` with `Method` `TOOL` | The model called a tool the person's roles do not allow, or one that does not exist; `Path` is `admin-assistant/tools/<tool>`, or `admin-assistant/tools/(unknown)`. The model is offered only the person's own tools, so this is a model mistake or text that tried to steer it. Also when *Apply* runs a change the person's role no longer allows (roles changed since the card was shown). At most once a minute per person, with the count | Several from one person: see who (`Actor`) and what they asked the assistant to do; the alert for repeated 6006 covers it |
-| 6006 `rag.admin.access.denied` with `Method` `POST` and `Path` `admin-assistant/actions` | *Apply* or *Reject* was sent for a proposal that belongs to another sign-in session or another person; nothing ran, and the request answered `404 action_gone`. The browser sends only the cards it showed, so this is a card from before the person signed in again (another tab still open), or a replayed or forged request. Throttled with the other 6006 of the person | See who (`Actor`, `SourceAddress`). One right after signing in again is harmless; a series is not: treat it as the alert for repeated 6006 |
-| 5014 `rag.content.tag_neutralised` with `SourceKind` `tool_result` | Text a tool returned (a crawled title or address, a run's error, instructions another editor wrote) held reserved tags, which were neutralised before the model read it; `ResourceId` is `admin-assistant/<tool>`. With proposed changes on, the rest of that question proposes nothing (`confirm_with_user_first`) | Once in a while is harmless. Repeated from one tool: the event names only the tool, so ask the person what they were looking at, and find the text that carries the tags (often a crawled page's title) |
-
-## Tools: hosted MCP servers
-
-Assistants with tools call them through the tool hub inside kalla-api and kalla-admin, as the tool identity
-`kalla-tools`. The first server is `kalla-mcp-kommun` (profile `mcp`; [production
-setup](production-setup.md#tools-hosted-mcp-servers-optional) has the deployment, the credential and the network). A
-platform admin works on the admin UI's *Tool servers* page (under *Build*): *Register server*, then on the server's page
-*Test connection*, *Discover tools*, each pending definition to *Approve*, *Access* for the departments a tool is
-granted to, the planned changes a system owner uploads, and *Check now*. The admin API does the same
-(`/api/tool-servers`, `/api/tool-definitions`, `/api/tools`; its OpenAPI document, tag *Tool servers*), and the steps
-below name its calls. Nothing a server offers is callable before it is approved, allowed and granted.
-
-**Registering a server and approving its tools:**
-
-1. `POST /api/tool-servers`: name, slug (the tools' prefix for the model, `kommun`), URL
-   `https://kalla-mcp-kommun:8443/mcp`, auth `client-credentials` with the scope (Keycloak `kalla-mcp-kommun`, Entra
-   `api://kalla-mcp-kommun/.default`), clearance, result level, residency, owner team and the system owners (their
-   `oid`). The URL must resolve into the `mcp` network (`Tools:HostedNetworks`), or it is refused.
-2. `POST /api/tool-servers/{id}/test`, then `/discover`: kalla-admin connects as `kalla-tools` and stores every tool as
-   *pending approval*. A failed test names the step (TLS, token, `401`/`403` from the server, transport).
-3. Each tool's definition needs two approvals by two different people:
-   `POST /api/tool-definitions/{id}/approvals` with `platform-admin` (security: the description and schema, which the
-   page's heuristics warn about) and with `system-owner` (correctness, by a listed system owner).
-4. `PUT /api/tools/{id}` allows it, and `PUT /api/tools/{id}/grants/{departmentId}` grants it to a department. Then an
-   editor links it to a skill or an assistant.
-
-**A planned change** (a release of the server with a changed tool): before deploying it, a system owner uploads the
-new golden `tools/list` (`POST /api/tool-servers/{id}/pre-registrations`, from the server's
-`Contracts/tools.golden.json`) and one platform admin approves it; after the deploy, kalla-admin re-lists the server
-every 30 s and moves the pin when it sees the new definition (*Check now*: `POST /api/tool-servers/{id}/check`). A
-release that changes no definition (new tariffs) needs nothing.
-
-**Drift** (a definition the hub did not expect): the process that saw it disables the tool at once and emits **5012**;
-kalla-admin re-lists every active server every 15 minutes as well. The tool stays off until it is approved again
-(both approvals), from the observation (`GET /api/tool-observations`).
-
-| Event ([security-events.md](security-events.md)) | What it means | What to do |
-|---|---|---|
-| **5012** `rag.tool.definition_changed` | A tool changed, was removed or added (or the server's instructions changed) without a pre-registration; the tool is off | Ask the server's owner whether the release was planned. Planned: pre-register and approve it. Not planned: treat the server as suspect, disable it, and review the diff before approving again |
-| **5013** `rag.tool.upstream_refused` | The server refused the hub's token (`unauthorized`, `forbidden`), or the hub got none (`token_failed`, `credential_unavailable`), or TLS failed (`tls`); the server is off for the circuit's 30 s | `token_failed`: the secret differs between Källa and the realm (`KALLA_TOOLS_CLIENT_SECRET`, [keycloak.md](keycloak.md#tools)), the certificate is not the registration's, or the provider is down. `forbidden`: the role `Tools.Invoke` or the scope is missing (the realm additions, or the Entra assignment). `credential_unavailable`: neither a secret nor a certificate is mounted. `tls`: the server's certificate (`kalla-certs/mcp-kommun`) is not the internal CA's |
-| **5014** `rag.content.tag_neutralised` with `SourceKind` `tool_result` or `tool_description` | Reserved tags in a tool's result or description were neutralised before a model read them | Once in a while is harmless. Repeated from one tool: tell its system owner; a description with them should not have been approved |
-| **5015** `rag.tool.result_refused` | A result was refused: `too_large`, `level_refused` (the server's result level is above the conversation's), `protocol_error` | `level_refused`: the server's or the assistant's levels are set wrong, not an attack; `too_large` and `protocol_error` repeated: the server's owner |
-
-**The tool identity's certificate (Entra) is about to expire.** kalla-api and kalla-admin report it in `/health/ready`:
-*degraded* within 30 days, and within 7 days *unhealthy*, so they stop being ready while any active server uses client
-credentials. Renew it in time: a new certificate, its public part added to `kalla-tools` (the `toolsCertificate`
-parameters of `infra/entra/tools.bicep`, or by hand), the new `kalla-tools-entra.pfx` in the PKI directory, `dc up -d`
-(the bootstrap copies it), then `dc restart kalla-api kalla-admin`, and remove the old public key from the registration.
-A Keycloak client secret has no expiry; rotate it in both places ([keycloak.md](keycloak.md#tools)).
-
-**The hosted server itself** runs like the parser: `dc logs kalla-mcp-kommun`, its health in `dc ps`. It logs no
-arguments. When it is down, its tools fail as *unavailable* and the assistant answers without them.
 
 ## Sign-in and the setup wizard
 
