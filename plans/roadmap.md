@@ -81,7 +81,7 @@ table says "user".
 ## Meanwhile: work that needs no input
 
 The code work is the item queue ([`work/items/`](work/items/README.md); *P2 Broaden* below): waves 1 to 6 are
-released, wave 3's ingestion items, the process items K-4 to K-6 and K-12 (the handbook search on by default,
+released, wave 3's ingestion items, the process items K-5, K-6 and K-12 (the handbook search on by default,
 #1386) are open; the docs structure (K-7 to K-11, #1378) is done. Beside them, what is open without an
 input:
 

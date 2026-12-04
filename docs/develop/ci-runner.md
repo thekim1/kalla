@@ -18,6 +18,16 @@ the browser ("The server cannot be reached") although the same commit passed alo
 
 ## Working with the workflows
 
+- **Before a push, run what CI would run for your change** with `scripts/ci/verify-local.sh` (from anywhere in the
+  repository; `--base origin/<branch>` when the pull request targets a branch other than `main`, `--plan` to see the
+  selection without running it). It reads the change since the merge base (committed or not), runs `verify.yml`'s own
+  filter step on it, and runs the guard job's script checks, the build and the backend test projects the change
+  reaches through their `<ProjectReference>`s (every project for a change to `Directory.Packages.props`,
+  `Directory.Build.*`, `global.json`, `contracts/`, `tests/fixtures/`, `deploy/postgres/`, `Kalla.TestKit` or another
+  path the graph doesn't place), the evaluation smoke, the admin UI's lint, typecheck and Vitest, and the grading
+  script's tests. Images, the renderer, the deploy checks, the audits and the browser tests stay with CI or with you;
+  its last line names them and says whether the browser tests are needed. Exit code 1 when a step failed.
+  `scripts/ci/backend-tests.sh Release <project> ...` runs only the named test projects.
 - **Before a release, run a release dry run of the commit you will tag**, and fix what it finds. The gate matches the
   exact commit, so the dry run runs on `main` after the release PR has merged, and the tag goes on that same commit,
   with nothing merged in between. A dry run of the release branch doesn't count: the squash merge is a new commit.

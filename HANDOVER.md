@@ -23,8 +23,8 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
   its own brief; for a big item once, on the primary → `main`, per part commit. **Approval on `main`** stays with the
   other account (`thekim1`) or the user.
 - **In force since:** K-2 (#1388, the protected-paths check on every branch) and K-3 (#1395, CI for big items: the
-  heavy jobs only on a non-draft PR to `main`, a draft or a part runs the guard job). **Not in force yet, queued as
-  items with the lowest `order`:** K-4 (`verify-local.sh`), K-5 (`plan-entries.py queue`), K-6 (area labels;
+  heavy jobs only on a non-draft PR to `main`, a draft or a part runs the guard job), K-4 (#1397,
+  `scripts/ci/verify-local.sh`). **Not in force yet, queued as items with the lowest `order`:** K-5 (`plan-entries.py queue`), K-6 (area labels;
   `stream-a`/`stream-b` are area tags until then). The other machine was told in #1371.
 
 ## Rules of the repository
