@@ -44,6 +44,10 @@ With something still to choose from:
   with their set-up and what each needs first; which to pilot is the user's pick (2026-12-03).
 - [`opendata-umea-mcp.md`](proposals/opendata-umea-mcp.md): Umeå's open data portal through a read-only MCP server of
   Källa's own, not the records in RAG; the trifecta rating, egress and quota are the user's to settle (2026-12-03).
+- [`big-item-prs.md`](proposals/big-item-prs.md): a big item as one draft primary PR with parts that target its
+  branch, full CI once, and the workflow changes for it; direction agreed, not yet adopted (2026-12-03).
+- [`items-instead-of-streams.md`](proposals/items-instead-of-streams.md): one queue of vertical items, protected paths
+  and branch prefixes by kind in place of streams a and b; direction agreed, not yet adopted (2026-12-03).
 
 Adopted, being built (their rules are in the decisions and designs each names):
 - [`admin-ui-ux-pass.md`](proposals/admin-ui-ux-pass.md): a UX pass over every admin page with mockups; eleven
