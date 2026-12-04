@@ -15,7 +15,7 @@ wave: "P2 wave 3: ingestion breadth"
   `rag.embed.concurrency_limit`. The fleet-wide cap (`Embedding:GlobalMaxInFlight`, Redis) and the bulk-load share stay
   with the first multi-host deployment.
 - **Paths:** `src/Kalla.Worker*/**`, `tests/Kalla.Worker.Tests/**`; the FakeGateway's embedding latency, if it needs a
-  mode, through a `stream-b` issue.
+  mode, through an `area:worker` issue.
 - **Done when:** unit tests with a fake clock: latency over 2× the baseline halves the limit, recovery adds one per
   minute, a `429` halves it, it never exceeds the configured value or falls below 1; an integration test against the
   FakeGateway with added embedding latency shows the gauge falling and recovering.

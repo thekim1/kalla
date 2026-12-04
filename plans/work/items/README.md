@@ -154,8 +154,8 @@ light, dark and Lumen themes, with a keyboard-only pass and a screen-reader pass
 page; the accessibility spec and `router/*.spec.ts` updated where the step changes them; the `tests/e2e` specs that
 drive a renamed tab, button or filter (`pilot.spec.ts` mostly) run locally (main handbook, *Browser tests locally*)
 and fixed in the same pull request, named in its body. **Every step's hand-offs**, listed in the pull request: a
-`stream-a` issue when the step renames a tab, button or menu group that `docs/` names (grep `docs/` for the old
-names), and a `stream-a` issue for any change in `src/admin-ui/src/platform/**` (stream a's), built against the
+`area:docs` issue when the step renames a tab, button or menu group that `docs/` names (grep `docs/` for the old
+names), and an `area:admin` issue for any change in `src/admin-ui/src/platform/**` (stream a's), built against the
 design meanwhile.
 
 **P2 wave 4: the admin assistant** (user, 2026-12-01; Decisions "Admin assistant"). From stream b's queue: a read-only

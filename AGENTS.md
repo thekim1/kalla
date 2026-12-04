@@ -82,7 +82,7 @@ gateway's conventions for names, config keys, claims, key format and security ev
   roadmap steps updates `roadmap.md` and `roadmap.html` in the same pull request, and brings `roadmap.html`'s items up
   to date with the ticks merged since; one that changes a service, network, profile or request path updates
   `architecture.md`. `plans/**` stays read-only for implementers: one whose change adds or changes a container,
-  network, profile, role or flow opens an issue for the diagram (`area:deploy`, `stream-a` until K-6) and names it
+  network, profile, role or flow opens an issue for the diagram (`area:deploy`) and names it
   under *Hand-offs*. The main session's release preparation, a design-session task, brings `roadmap.html` to the
   release and checks `architecture.md` against `deploy/compose.rag.yaml` and those issues before the tag.
 - **PRs.** One PR per item or smaller, on its `work/<id>-<slug>` branch, rebased on `main`, `verify.yml` green, reviewed
@@ -102,9 +102,8 @@ gateway's conventions for names, config keys, claims, key format and security ev
   anything. A risky primary may have **one mid-way full run** while still a draft:
   `gh workflow run verify.yml --ref <primary branch> -f base=main` (only the jobs its changes since `main` need).
   Never retarget a part to `main` without a new push or a close and reopen: its skipped checks stay green on its head.
-- **Labels.** Issues carry area labels (`area:worker`, `area:admin`, `area:deploy`, `area:ci`) once the old ones are
-  renamed; until then `stream-a` and `stream-b` are area tags (worker and deployment side, serving and admin side), not
-  requests to a path owner.
+- **Labels.** Issues carry an area label: `area:worker`, `area:admin`, `area:deploy`, `area:ci` or `area:docs`. It
+  says what the issue is about, not who must take it.
 
 ## Conventions the code won't tell you
 
