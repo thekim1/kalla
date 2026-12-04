@@ -998,11 +998,15 @@ Dropped: none of the first tools has an OpenAPI source (§16).
 
 ### 8.3 Deployment, network and egress
 
-- Each server is its own container in `deploy/compose.mcp.yaml` (an overlay like `compose.ingestion.yaml`), image pinned
-  by digest, the hardened anchor (read-only, `cap_drop: [ALL]`, `no-new-privileges`), zone `tools-hosted` (§2.2).
+- Each server is its own container in `deploy/compose.rag.yaml` under the Compose profile `mcp` (not an overlay: the
+  Portainer stack is one file built from `compose.rag.yaml`, so a profile gives Compose, Portainer and the release bundle
+  the same lines, as `clamav`, `render` and `openwebui` do; A-56), image pinned by digest, the hardened anchor (read-only, `cap_drop: [ALL]`, `no-new-privileges`), zone `tools-hosted` (§2.2).
 - Networks: `mcp` (internal; members the server and the processes that run the hub: `kalla-api` and `kalla-admin`; never
-  `kalla-worker`) and, when the server wraps systems, its own `mcp-<name>-egress` network with a `DOCKER-USER` rule
-  allowing only those systems' addresses and ports (the `llm` network pattern, repo-and-deployment §6.1). A server
+  `kalla-worker`). The network exists in every deployment, the profile on or off, with a fixed subnet that
+  `Tools:HostedNetworks` names (`KALLA_MCP_SUBNET` moves it). Each server has its own `mcp-<name>-egress` network with a
+  `DOCKER-USER` rule allowing only the addresses and ports it needs (the `llm` network pattern, repo-and-deployment
+  §6.1): the sign-in provider (its discovery document and keys, which the server's token check reads) and the OTLP
+  endpoint, plus the systems it wraps. A server
   never joins `data`, `llm` or `crawl`.
 - Secrets per server under `${KALLA_SECRETS_DIR}/mcp-<name>` (key-per-file); the server's Entra registration
   (`kalla-mcp-<name>`, app role `Tools.Invoke`, assignment to `kalla-tools`) is added to RAG's Bicep package (identity
@@ -1053,7 +1057,8 @@ validated (fail to start on an invalid file):
   out-of-range quantity →
   `isError` "Uppgiften ligger utanför taxans intervall (1–500 m²)."
 - Levels: `Residency OnPrem`, clearance `internal`, result level `public`, `ContainsThirdPartyText = false` (municipal
-  tariffs); auth `client-credentials`; no egress network while it wraps no system.
+  tariffs); auth `client-credentials`; its egress network `mcp-kommun-egress` reaches only the sign-in provider and the OTLP
+  endpoint while it wraps no system (§8.3).
 - Tariff updates: a pull request changing a JSON file, contract tests, release; the tool definitions do not change, so
   no approval is needed. Descriptions never enumerate fee type ids (ids are data).
 - The first skill using it: "Bygglov" (§3.2) in a pilot assistant, which it makes use tools; its test questions include fee questions with
