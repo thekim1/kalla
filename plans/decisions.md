@@ -88,9 +88,9 @@ change only on `design/…` branches. A result of a to-verify check is named by 
 (`work/results/<item-id>-<row>-<slug>.md`, or `row-<row>-<slug>.md`). A big item is a draft primary pull request with
 parts, reviewed once on the primary to `main` per part commit; until the CI changes it needs are in, one draft pull
 request with one commit per part. Items that need other people are the user's. Detail: `AGENTS.md` "Working on an
-item"; `work/items/README.md`; `proposals/items-instead-of-streams.md`; `proposals/big-item-prs.md`. The ownership
-check (`.github/stream-ownership.txt`) still checks the old `a/` and `b/` stream map until it becomes the
-protected-paths list.
+item"; `work/items/README.md`; `proposals/items-instead-of-streams.md`; `proposals/big-item-prs.md`. The guard job
+checks every pull request's paths against the protected-paths list (`.github/stream-ownership.txt`) by its branch's
+kind.
 
 *From:* log rows 61, 76; decided by user, 2026-10-30 (two streams); items instead of streams by user, 2026-12-03 and
 2026-12-04 (#1357).

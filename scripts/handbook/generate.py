@@ -1198,11 +1198,6 @@ def write_skeletons() -> list[str]:
     return written
 
 
-def generated_sources() -> dict[str, list[str]]:
-    """Each generated file and the source paths (globs) it is generated from, for check-ownership.py (#1191)."""
-    return {f"handbook/reference/{r.name}.md": list(r.sources) for r in REFS}
-
-
 # ---------- Manifest and bundle ----------
 
 def version() -> str:

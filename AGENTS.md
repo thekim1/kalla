@@ -51,19 +51,19 @@ gateway's conventions for names, config keys, claims, key format and security ev
   say on it what you are about to change, build on its branch or wait for it, rather than meet it in a conflict.
 - **Branches by kind:** `work/<id>-<slug>` for an item (a part of a big item `work/<id>-<slug>-p<n>-<part>`),
   `design/<slug>` for plans, `fix/<issue>-<slug>` (or `fix/<slug>` for a small change with no item and no issue),
-  `release/<version>`; `dependabot/…` stays. Open `a/…`, `b/…` and `main-session/…` branches finish under their names.
+  `release/<version>`; `dependabot/…` stays. Any other prefix fails the guard's check. Open `a/…`, `b/…` and
+  `main-session/…` branches finish under their names.
 - **Design documents are read-only for implementers:** `plans/**` and `platforms/**`, except the item being ticked and
   its results. If the code has to differ from the design, take the smallest sound option and list it under "Design
   deviations" in the PR; a design session settles it in the design.
 - **Protected paths** change only on `design/…` branches: the root build files, `AGENTS.md`, `CLAUDE.md` and the other
   root `*.md`, `.claude/**`, `.agents/**`, `.github/pull_request_template.md`, `.github/stream-ownership.txt` and
-  `scripts/check-ownership.py`, `LICENSE`, `docs/stakeholder-report.html`. CI doesn't enforce this yet: the guard job's
-  check (`.github/stream-ownership.txt`, `scripts/check-ownership.py`) still checks only `a/` and `b/` branches against
-  the old stream map, until a code pull request turns the map into the protected-paths list for every branch. Until
-  then the author and the reviewer keep the rule.
-- **Shared files** (`shared` in the map) are append-only. Add your lines in a small PR of their own, and leave the
-  ordering and formatting of existing lines as they are. The registries every feature adds to are kept sorted instead
-  (`python3 -I scripts/check-sorted.py --fix`; the guard job checks them).
+  `scripts/check-ownership.py`, `LICENSE`, `docs/stakeholder-report.html`; `release/…` may also write what a release
+  folds and archives. The guard job checks every pull request against the list in `.github/stream-ownership.txt`
+  (`scripts/check-ownership.py`, the base's copies of both), so a change there is checked by the rules it started from.
+- **Shared files** (`Kalla.slnx`, `Directory.Packages.props`, `.gitignore`) are append-only. Add your lines in a small
+  PR of their own, and leave the ordering and formatting of existing lines as they are. The registries every feature
+  adds to are kept sorted instead (`python3 -I scripts/check-sorted.py --fix`; the guard job checks them).
 - **Release notes.** Don't edit `CHANGELOG.md` or the upgrade guide's *Unreleased*: add `changes/<branch>.md` (and
   `changes/<branch>.upgrade.md` when an operator has something to do) in the same PR, one per item
   ([`changes/`](changes/README.md)).
