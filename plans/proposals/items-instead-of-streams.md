@@ -4,7 +4,8 @@
 > of the project"; "sounds like a good workflow plan"). Not binding until its steps under *Adoption* are done: until
 > then `AGENTS.md`, the queues in `plans/work/` and `.github/stream-ownership.txt` hold as they stand. Written by the
 > main session, 2026-12-03, at `main` 3a3398d2, from the pull requests and issues since 2026-10-01 and a read of the
-> ownership check.
+> ownership check. Revised 2026-12-04 from the review on #1357 (the protected list, the branches it lets through, the
+> item's own files, the queue command) and the user's answers to *Open*, now under *Decided*.
 > **Scope:** how work is divided between agents: the two streams, their queues, the ownership map and its check, the
 > branch prefixes and the `stream-a`/`stream-b` labels. Companion: [`big-item-prs.md`](big-item-prs.md).
 
@@ -36,22 +37,42 @@ work is vertical, and the rule is mostly worked around.
    text, Compose variable together). It keeps today's form: do, paths, done-when, waits on, read.
 2. **One file per item:** `plans/work/items/<id>-<slug>.md`, moved to the archive at release. Ticking an item then
    never conflicts with another item's tick, in the same way #1324 makes the results files per result. Existing IDs
-   stay; new items take the next free number in one series.
+   stay; new items take the next free number of the series `K-` (*Decided*). Each file starts with a short header a
+   script can read (status, order, waits on), and `scripts/plan-entries.py queue` lists the items that are ready and
+   not claimed by an open draft pull request. The claim lookup needs `gh` (as `inflight.py` uses it when present), so
+   `queue` is a local command, not a guard step. It saves reading 20 to 40 files to find the next item.
 3. **The draft PR is the claim.** Whoever starts an item opens its draft PR first (for a big item, the primary of
    [`big-item-prs.md`](big-item-prs.md)).
    `scripts/inflight.py` and `gh pr list --draft` show what is taken, on either machine. No second register.
 4. **Branch prefixes say what kind of change it is, not who owns the path:** `work/<id>-<slug>` (and
-   `work/<id>-<slug>-p<n>-<part>`), `design/<slug>`, `fix/<issue>-<slug>`, `release/<version>`. `dependabot/…` stays.
+   `work/<id>-<slug>-p<n>-<part>`), `design/<slug>`, `fix/<issue>-<slug>` (or `fix/<slug>` for a small change with no
+   item and no issue), `release/<version>`. `dependabot/…` stays. **Any other prefix fails** the check, except `a/`,
+   `b/` and `main-session/`, let through until the pull requests open at the switch are merged. (The last 400 PRs:
+   `main-session` 165, `b` 134, `a` 63, `dependabot` 17, `ci` 7, `ui` 5, `docs` 4.)
 5. **The ownership map shrinks to protected paths, checked on every branch:**
    - design documents (`plans/**` except the item being ticked and its results, `platforms/**`) change only on
      `design/…` branches, so "design documents are read-only for implementers" is enforced for everyone, which it
-     isn't today;
-   - the root build files and the map itself likewise;
+     isn't today. The exception is checked: `<id>` comes from `work/<id>-<slug>` (a part's branch starts the same way),
+     and the branch may write `plans/work/items/<id>-*.md` and `plans/work/results/<id>-*.md`, matched with the hyphen
+     so `K-1` does not open `K-12`'s files;
+   - the root build files, the map and its enforcer `scripts/check-ownership.py` likewise, and what
+     `.github/stream-ownership.txt` protects today so nothing drops out in the rewrite: `AGENTS.md`, `CLAUDE.md` and the
+     other root `*.md`, `.claude/**`, `.agents/**`, `.github/pull_request_template.md`, `LICENSE`,
+     `docs/stakeholder-report.html`. The guard runs the base's copies of the script and the map (`git show
+     "$BASE_SHA:scripts/check-ownership.py"`, the map likewise), since today it runs the pull request's own
+     (`verify.yml:113`) and a branch that edits either is checked by its own edit. `verify.yml` itself still comes from
+     the pull request, so this stops mistakes, and the review stops the rest;
+   - `release/…` branches may write what a release folds and archives: `changes/`, `CHANGELOG.md`,
+     `docs/upgrade-guide.md`, `plans/work/results/`, `plans/decisions-log/` and `plans/work/items/` (the three release
+     branches so far were `release-0.9.x`, without the slash);
+   - `dependabot/…` (docker, github-actions, nuget, npm, uv) may change `Directory.Packages.props`, lock files and
+     `.github/workflows/`, which the root-build-file rule would otherwise refuse it;
    - shared registries stay append-only, and #1324's sorted check replaces the rule for those it covers;
    - a path that matches no rule is free. About 15 lines instead of 80 rules.
 6. **Roles by activity:** the *design session* changes `plans/` and settles deviations; an *implementer* takes an
-   item; a *reviewer* is any session that didn't write the change. The main session keeps the review and merge duty
-   and the roadmap.
+   item; a *reviewer* is any fresh-context session that didn't write the change, on either machine (*Decided*); the
+   approval on `main` stays with the other account or the user, as GitHub enforces. The main session keeps the merge
+   duty and the roadmap.
 7. **Labels:** `stream-a`/`stream-b` become area labels (`area:worker`, `area:admin`, `area:deploy`, `area:ci`), which
    is how they are used. An issue is a fault or a question, no longer a request for permission.
 
@@ -88,7 +109,8 @@ At a wave boundary, when few stream pull requests are open:
    - The pull-request template loses its stream line.
 2. **One code pull request**, after #1328 (which changes the same map, `AGENTS.md` and the prompts):
    `.github/stream-ownership.txt` becomes the protected-paths list and `scripts/check-ownership.py` checks it on every
-   branch. Open `a/…` and `b/…` pull requests finish under their names: the new check has no rule about those prefixes.
+   branch. Open `a/…`, `b/…` and `main-session/…` pull requests finish under their names (point 4 lets those prefixes
+   through until they are merged); then the exception goes.
 3. **Labels:** `stream-a` and `stream-b` are renamed to area labels on GitHub, open issues included.
 4. **The other machine:** its agent gets the new start prompt before its next item (an issue, as for the Källa
    rename).
@@ -96,14 +118,17 @@ At a wave boundary, when few stream pull requests are open:
 The text for `AGENTS.md` in [`big-item-prs.md`](big-item-prs.md) then reads `work/<id>-<slug>` where it says
 `a/<id>-<slug>`, and its last sentence about the cross-stream primary goes.
 
-## Open
+## Decided
 
-- **The ID series:** keep `A-`, `B-` and `M-` for existing items and start one new series, or renumber. Proposed: keep
-  and start `K-1`.
-- **Who reviews:** today the main session reviews stream pull requests. With the main session also taking items, a
-  change needs a reviewer that didn't write it; whether that is another session on the same machine or always the
-  other machine is not settled here.
-- **The results files** (#1328): they become `plans/work/results/<stream>-<row>-<slug>.md`, owned through the
-  rules `results/a-*.md` and `results/b-*.md`. Without streams the prefix has no owner to name: new files drop it (or
-  take the item's ID), the two rules go, and `scripts/plan-entries.py` accepts both forms until the next release
-  folds the old ones.
+The user, 2026-12-04 (the question tool, the recommended option each time):
+
+- **The ID series:** `A-`, `B-` and `M-` stay for existing items, so references in Git, pull requests and the roadmap
+  stay valid; new items start at `K-1` (`I-1` reads as `1-1` or `l-1`). Only `design/…` branches create item files, so
+  two sessions cannot take the same number.
+- **Who reviews:** two things. *Code review* of a part or an item: any fresh-context session that did not write it, on
+  either machine. *Approval on `main`:* the other account or the user, which GitHub already enforces (no
+  self-approval).
+- **The results files** (#1328 makes them `plans/work/results/<stream>-<row>-<slug>.md`): new files are
+  `<item-id>-<row>-<slug>.md` (`k-1-142-…`), or `row-<row>-<slug>.md` for a check that belongs to no item, so a result
+  stays traceable to its item and point 5's rule covers it. The two stream rules go, and `scripts/plan-entries.py check`
+  accepts both forms until the next release folds the old ones.

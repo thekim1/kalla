@@ -4,7 +4,8 @@
 > its steps under *Adoption* are done: the rule is in force when `AGENTS.md` and Decisions "CI on the self-hosted
 > runner" say so. Written by the main session, 2026-12-03, at `main` 3a3398d2, from a read of the workflows, the
 > ownership check, the ruleset *Protect main* and the last 40 `verify.yml` runs. The CI changes are untested on a real
-> pull request until the pilot.
+> pull request until the pilot. Revised 2026-12-04 from the review on #1357 (C3 dropped; C1, C2, C4 to C6 and steps 1, 6
+> and 8 corrected), every point checked against the workflows at `main` 33bdee56.
 > **Scope:** how agents build a change too big for one pull request: one primary pull request to `main`, parts that
 > target the primary's branch, and full CI once. With it, the changes to the workflows that make this cheap.
 > Companion: [`items-instead-of-streams.md`](items-instead-of-streams.md), which replaces the streams; this proposal
@@ -34,7 +35,9 @@ the parts. The second has no review unit.
 
 ## Recommended shape
 
-1. **Primary:** `a/<id>-<slug>`, opened as a **draft** PR to `main` from the first push.
+1. **Primary:** `a/<id>-<slug>`, opened as a **draft** PR to `main` from the first push. `gh pr create` refuses a branch
+   with no commits ahead of its base, so the first commit is `git commit --allow-empty -m "Claim <id>: <slug>"`; the
+   ownership check passes on an empty diff, and the squash into `main` drops the commit.
 2. **Parts:** `a/<id>-<slug>-p<n>-<part>`, each a PR with the primary as base. The name is flat because Git refuses
    `a/X/p1` while `a/X` exists.
 3. **CI on a part:** only the guard job (ownership, doc references, fragment form), about 30 seconds. The heavy jobs are
@@ -43,11 +46,17 @@ the parts. The second has no review unit.
    "reviewed at `<sha>`". No GitHub approval, since the primary is unprotected. Squash-merge into the primary.
 5. **Local tests replace CI for parts:** each part's body names the test projects that ran.
 6. **Keeping up with `main`:** the primary's owner merges `origin/main` in (no rebase) daily and before marking ready.
-   A part starts from the primary's current tip.
+   A part starts from the primary's current tip. Parts cut from the tip don't conflict with each other's squash; a part
+   cut from another open part does, once that one is squashed (the case in `main-handbook.md`). So a part that depends
+   on another waits until it is merged into the primary; where that costs too much, merge the first part into the
+   primary with a merge commit instead of a squash (the primary is squashed into `main` anyway). Not a rebase: force
+   pushes are stopped here.
 7. **Finish:** on the primary's tip, build the solution and run the touched test projects (and the browser tests for
    UI changes); list every part in the body with link, reviewed sha and tests; mark ready. That is the one full CI run.
    Ask for approval once it is green, since any later push dismisses it. Squash into `main`.
-8. **Bookkeeping:** one `changes/` fragment per part; the last part ticks the queue item. Delete the primary only when
+8. **Bookkeeping:** one `changes/` fragment per item, not per part (five parts would otherwise be five changelog
+   bullets): `changes/<the primary's branch>.md`, written in the last part or on the primary before it is marked ready
+   (`unreleased.py check` reads the form only). The last part ticks the queue item. Delete the primary only when
    no PR still has it as base.
 9. **Cross-stream item,** while the streams exist: the main session opens `int/<id>-<slug>`; stream b pushes
    `b/…-p<n>-…` against it from the other machine. The final PR is then not ownership-checked, so the per-part check
@@ -68,12 +77,12 @@ whole extra round. That is what the changes aim at.
 
 | # | Change | Why | Where |
 |---|---|---|---|
-| C1 | **One rule for the heavy jobs: they run only on a non-draft PR to `main`.** In the filter step, for a pull request that is a draft or whose base is not `main`, emit `false` for every output and exit | Parts run only the guard job. No required check is left pending, because a job skipped by `if` reports success | `verify.yml` filter step (pass `BASE_REF: ${{ github.base_ref }}` and the draft flag); the same in `parser.yml` |
-| C2 | **The guard job also runs on drafts.** Drop the draft condition from the `changes` job, now that C1 keeps the heavy jobs off | A draft primary gets ownership, doc-reference, fragment and handbook feedback at each sub-merge for 30 seconds, instead of all of it at the end | `verify.yml:45`, `parser.yml:29`, `pages.yml:34` |
-| C3 | **Retargeting starts a run.** Add `edited` to the trigger types, and let the guard job run on it only when the base changed (`github.event.changes.base`) | Without it a part retargeted to `main` shows no checks until its next push and cannot merge | `verify.yml:18`, `parser.yml` |
-| C4 | `branches: [main]` under `pull_request` | Neither is a required check, and neither is useful on a part | `pages.yml:17`, `entra.yml:7` |
-| C5 | **One mid-way full run on a primary is allowed**, by dispatch from the Actions tab (`workflow_dispatch` exists and runs every job) | Buys back the early warning on a risky item without leaving draft. Needs no YAML, only an exception to "don't dispatch workflows by hand" | AGENTS.md |
-| C6 | **`scripts/ci/verify-local.sh`**: computes the same path filters from the diff against the base, runs the matching local steps (build, `backend-tests.sh` for the touched test projects, the admin UI's unit tests and lint) and prints the line for the PR body | Local verification replaces CI on parts, so it should be one command with one output, not each agent's own choice | new script; extend `backend-tests.sh` if it cannot take a project list |
+| C1 | **One rule for the heavy jobs: they run only on a non-draft PR to `main`.** In the filter step, for a pull request that is a draft or whose base is not `main`, emit `false` for every output and exit | Parts run only the guard job. No required check is left pending, because a job skipped by `if` reports success | `verify.yml` filter step (pass `BASE_REF: ${{ github.base_ref }}` and the draft flag). `parser.yml` takes C4 instead |
+| C2 | **The guard job also runs on drafts.** Drop the draft condition from `verify.yml`'s `changes` job, now that C1 keeps the heavy jobs off | A draft primary gets ownership, doc-reference, fragment and handbook feedback at each sub-merge for 30 seconds, instead of all of it at the end. Not in `pages.yml` (its job is the website build itself: `npm ci`, the audit, the build) nor `parser.yml` (its `changes` job has no guard steps, only a checkout and a diff): both keep their draft condition | `verify.yml:45` |
+| C3 | *Dropped* (review on #1357): `edited` as a trigger. `verify.yml:28-30` groups runs by `verify-<event>-<ref>` with `cancel-in-progress`, so any edit of a PR's title or body would cancel a `backend` run in progress before any job's `if` is read, and the new run's skipped jobs would report success on the same head, replacing a failed required check | A part retargeted to `main` (rare) gets its run from a merge of `origin/main` (needed before merging anyway) or by closing and reopening it (`reopened` is a trigger) | – |
+| C4 | `branches: [main]` under `pull_request` | None is a required check on a base other than `main` (nothing is), and none is useful on a part; a draft to `main` still skips as today | `pages.yml:17`, `entra.yml:7`, `parser.yml` |
+| C5 | **One mid-way full run on a primary is allowed**, by dispatch with an optional input `base`: empty runs everything as now; `main` applies the path filter to `origin/main...HEAD` | Buys back the early warning on a risky item without leaving draft. Without the input a dispatch runs every job (`verify.yml:71-73` sets all outputs for anything that is not a pull request or push), so an admin-UI primary would also build the Postgres, ClamAV and renderer images | `verify.yml` filter step (a few lines); the exception to "don't dispatch workflows by hand" in AGENTS.md |
+| C6 | **`scripts/ci/verify-local.sh`**: computes the same path filters from the diff against the base, runs the matching local steps (build, `backend-tests.sh` for the touched test projects, the admin UI's unit tests and lint) and prints the line for the PR body. The test projects come from the project graph: the `<ProjectReference>` edges from each changed `src/<Project>/` to the `tests/*.Tests` projects that reach it, so the choice stays right as projects are split; every project when the diff touches what the graph doesn't show (`Directory.Packages.props`, `Directory.Build.*`, `global.json`, `contracts/`, `tests/fixtures/`, `deploy/postgres/`, `Kalla.TestKit`) | Local verification replaces CI on parts, so it should be one command with one output, not each agent's own choice. `verify.yml` has one coarse `code` flag and `backend-tests.sh` runs every project | new script; extend `backend-tests.sh` to take a project list |
 | C7 | **Re-run only the failed job** on the final run (`gh run rerun --failed`), and keep moving flaky tests to the `Flaky` trait | With one full run per item, a flake is the most likely reason the final run fails; eight flaky-test issues are open | practice; the trait exists |
 | C8 | Correct the header comment that says GitHub "cannot enforce required checks (private repo on the free plan)" | The repository is public and the ruleset requires six checks | `verify.yml:4-5` |
 
@@ -83,6 +92,8 @@ Not proposed: a merge queue. GitHub offers it only for repositories owned by an 
 Pitfalls to write down with the change:
 
 - A PR with a merge conflict gets no run at all; resolve the conflict first.
+- Editing a PR's title or body starts no run (C3 dropped); a retargeted part gets its run from a merge of `main` or a
+  close and reopen.
 - Skipped jobs show green on a part and on a draft; that is not verification.
 - The final run tests the merge with `main` as it was when the run started. Merge `main` into the primary right before
   marking it ready.
@@ -109,12 +120,13 @@ only, and the final PR is larger. The part list in the primary's body is what ke
 ## Text for AGENTS.md (after "PRs.")
 
 > - **Big items.** When an item needs three or more parts, or two agents: open `a/<id>-<slug>` as a **draft** PR to
->   `main` (the primary) and target each part's PR (`a/<id>-<slug>-p<n>-<part>`) at it. A part runs only the guard job
->   in CI: run its test projects locally and name them in its body; it is reviewed while open and squash-merged without
->   an approval. Each part adds its own `changes/` file; the last one ticks the item. Merge `main` into the primary
->   daily (no rebase). Before marking it ready: the touched test projects and, for UI changes, the browser tests on its
->   tip, with every part listed in its body. Three days at most. A cross-stream primary is `int/<id>-<slug>`, opened by
->   the main session.
+>   `main` (the primary; an empty first commit `Claim <id>: <slug>` lets it open) and target each part's PR
+>   (`a/<id>-<slug>-p<n>-<part>`) at it. A part runs only the guard job in CI: run its test projects locally and name
+>   them in its body; it is reviewed while open and squash-merged without an approval. One `changes/` file per item,
+>   named after the primary's branch; the last part ticks the item. A part that needs another part waits until that one
+>   is merged into the primary. Merge `main` into the primary daily (no rebase). Before marking it ready: the touched
+>   test projects and, for UI changes, the browser tests on its tip, with every part listed in its body. Three days at
+>   most. A cross-stream primary is `int/<id>-<slug>`, opened by the main session.
 
 Decisions "CI on the self-hosted runner" would then read "run on every non-draft PR **to `main`**; a PR to another
 branch runs only the guard job", with the same wording in `README.md` and `repo-and-deployment.md`.
@@ -127,8 +139,8 @@ In this order:
    `scripts/inflight.py`): they remove most of the conflicts a long-lived primary would collect. #1328 also adds steps
    to `verify.yml`'s guard job, so the CI changes below are written on top of it. #1328 is itself shape C: one draft,
    one commit per point, full CI once.
-2. **The CI changes C1 to C4 and C8** in one pull request to `.github/workflows/`; `scripts/ci/verify-local.sh` (C6) in
-   another.
+2. **The CI changes C1, C2, C4, C5's input and C8** in one pull request to `.github/workflows/`;
+   `scripts/ci/verify-local.sh` (C6) in another.
 3. **The rule:** the main session adds the text above to `AGENTS.md`, with C5's exception to "don't dispatch workflows
    by hand", and amends Decisions "CI on the self-hosted runner" to "run on every non-draft PR **to `main`**; a PR to
    another branch, and a draft, runs only the guard job". The same wording goes into `README.md` and
@@ -136,7 +148,7 @@ In this order:
 4. **A pilot** on one item of three parts that moves files more than it changes behaviour, for example sorting
    `Kalla.AdminApi`'s 101 root files into feature folders, splitting its three largest endpoint files (the split of
    `AssistantEndpoints.cs` that #1328's hand-offs propose), and the same folders in `Kalla.AdminApi.Tests`. The pilot
-   checks C1 to C3 on real pull requests, the ownership check on a part, and what the final review looks like.
+   checks C1, C2 and C4 on real pull requests, the ownership check on a part, and what the final review looks like.
 5. **After the pilot:** correct this document's thresholds (parts, files, days) from what it showed, and move the
    lessons to `plans/work/main-handbook.md`.
 
