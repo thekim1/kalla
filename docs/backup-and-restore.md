@@ -37,7 +37,7 @@ since the oldest kept backup can be restored.
 | `rag-upload-backup.timer` | `backup-uploads.sh`: new files below `uploads/` of the blob store to the upload copy, never overwriting | every 10 minutes (not with an S3 target) |
 | `archive_command` in kalla-postgres | `pgbackrest archive-push`: every WAL segment, synchronously | at least every 60 s (`archive_timeout`) when anything was written |
 
-Backups are kept 35 days: a full backup expires once a newer one is at least 35 days old
+Backups are kept at least 35 days: a full backup expires once a newer one is at least 35 days old
 (`repo1-retention-full=35` in `deploy/pgbackrest/pgbackrest.conf`).
 
 Derived blobs (fetched pages, parse outputs) are not backed up: a restore fetches and parses them again. What no backup
@@ -215,8 +215,8 @@ then **every quarter**, on a host of its own.
    output (the RTO).
 5. **Check** as *Check it worked* under *Restore (point in time)* says. A chat history read shows metadata only while
    assistants run history mode `none`.
-6. **Record** in the operations log: the database size, the target time, the newest change that survived, the RPO
-   (the target time minus that change, against 5 minutes), the RTO from the script's total (against 4 hours), the
+6. **Record** in the operations log: the date, the database size, the target time, the newest change that survived, the
+   RPO (the target time minus that change, against 5 minutes), the RTO from the script's total (against 4 hours), the
    escrow check's `PASS`, and anything that went wrong.
 7. **Remove** the drill host and its copy, or take a full backup on it if it stays in use.
 
@@ -266,8 +266,9 @@ the passphrase.
 3. **Seal the media in two places** (or use the key service's own backup). The files are in the clear: whoever holds
    the media can read every `internal` blob and every backup. Where the escrow lives is agreed with IT.
 4. **Keep each set as long as the data and backups it protects.**
-5. **Escrow again after every rotation** of a file above, and verify: `--verify` fails with "differs from the
-   deployment's key" until the new key is escrowed. The upgrade guide verifies the escrow before each upgrade.
+5. **Escrow again after every rotation** of a file above, and verify: `--verify` prints `FAIL <file>: differs from the
+   deployment's (rotated since this escrow? escrow again)` until the new key is escrowed. The upgrade guide verifies the
+   escrow before each upgrade.
 
 A restore reads the set back: `--restore` before the first start (*Restoring onto another host*), then `--verify`
 against the set. Every drill does this.
@@ -321,6 +322,6 @@ drilled yet.
 | `rag-backup.service` failed | `journalctl -u rag-backup.service`; a failed run leaves the previous backups intact. Run it again by hand once the cause is fixed |
 | Upload copy: "the upload copy's directory … does not exist (is the backup share mounted?)" | Mount the share; the next run catches up |
 | `restore-pitr.sh` stops with "the repository has no WAL up to …" | The target is after the newest archived WAL: pick an earlier time |
-| `escrow-keys.sh --verify`: "differs from the deployment's key" | A key was rotated after that escrow: escrow again and verify |
+| `escrow-keys.sh --verify`: "FAIL <file>: differs from the deployment's" | A key was rotated after that escrow: escrow again and verify |
 | `escrow-keys.sh`: "no kalla-bootstrap container in the project …" | A Portainer stack before its first deploy: pass `--image` with the stack file's `kalla-bootstrap` image |
 | `escrow-keys.sh` warns that `kalla-certs/ca.key` is not in the deployment | The CA key is kept offline: keep that copy with the set |

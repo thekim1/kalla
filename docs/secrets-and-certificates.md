@@ -32,6 +32,8 @@ other variable in `/etc/kalla/.env`; only comments and empty values are dropped.
 | The api's signing keys (`Security__DownloadGrantKeys__<kid>`, `Security__ConversationIdKeys__<kid>`) | `kalla-secrets/api/` | none | *The api's signing keys*; conversation id keys escrowed |
 | The pepper, the Data Protection certificate, the blob master key, the pgBackRest passphrase | `kalla-secrets`, `kalla-certs` | none | **never regenerated**: *Other generated keys*; escrowed |
 | The tool-call audit key, the feedback service account's key, the setup secret | `kalla-secrets` | none | *Other generated keys* |
+| The cache key pepper, the crawl key pepper, the renderer's secret path | `kalla-secrets` | none | *Other generated keys* |
+| The database roles' passwords (`kalla-secrets/postgres/<role>_password`) | `kalla-secrets` | none | generated once; escrowed |
 | The tool identity's credential (`kalla-tools`) | a secret or a certificate | Entra certificate: its validity | [tools](tools.md#the-certificate-of-the-tool-identity-entra) |
 
 ## Internal certificates
@@ -136,6 +138,14 @@ the escrow set.
   `kalla-secrets/openwebui/admin-password` and is never used: password sign-in is off.
 - **The setup secret** (`kalla-secrets/admin/Setup__Secret`) only derives the setup wizard's codes: it needs no backup
   or rotation.
+- **The cache key pepper** (`kalla-secrets/api/Security__CacheKeyPepper`): kalla-api's key for the hashes it keeps
+  cache entries under (query embeddings, Open WebUI's sign-in settings). A new one only starts the caches empty.
+- **The crawl key pepper** (`kalla-secrets/worker/Security__CrawlKeyPepper`): the key of the host-name hash in the
+  worker's egress security event (5101). A new one makes later hashes unmatchable with earlier ones.
+- **The renderer's secret path** (`kalla-secrets/.render-ws-path`, copied to `renderer/ws-path`): the WebSocket path
+  only the worker and the renderer know. `kalla-bootstrap` makes it once; it needs no backup.
+- **The database roles' passwords** (`kalla-secrets/postgres/<role>_password` for `bootstrap`, `migrator`, `api`,
+  `admin` and `worker`): generated once and escrowed with the set; this page has no procedure to change them.
 
 ## Check it worked
 
@@ -152,4 +162,4 @@ the escrow set.
 | Every service's database connection fails after a certificate date | Postgres serves an expired certificate: it was re-issued but `kalla-postgres` not restarted | `dc up -d`, then `dc restart kalla-postgres kalla-parser` |
 | `kalla-bootstrap` exits: "… ca.key is needed to issue the certificate of …: copy it back from where you keep it" | A certificate is due and `ca.key` is not in `kalla-certs` (kept offline, or lost) | Copy `ca.key` back from the escrow set, or replace the CA (*A new internal CA*) |
 | Gateway `401` answers in one service's log | Its credential key expired, was revoked, or the rotation's grace period ended first | The production setup's *Gateway credential keys*, *Rotate one key* |
-| `escrow-keys.sh --verify`: "differs from the deployment's key" | A key was rotated after that escrow | Escrow again and verify |
+| `escrow-keys.sh --verify`: "FAIL <file>: differs from the deployment's" | A key was rotated after that escrow | Escrow again and verify |
