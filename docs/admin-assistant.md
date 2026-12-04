@@ -50,8 +50,10 @@ Thirteen read tools. Twelve are each the same as a page of the admin UI:
 The thirteenth, `search_handbook`, searches the handbook, Källa's own documentation (these pages among them), for how
 the platform works, what a setting or a word means, or how to do something. Every role can use it, since it is
 documentation and not data; each section it finds says who can do what it describes, and its link opens the section on
-the *Help* page. It is there only while *Search the handbook* is on, which it is **not by default** (*Switching it on*,
-below), and once the handbook has been indexed.
+the *Help* page. It is there while *Search the handbook* is on, which it is by default (*Switching it on*, below), once
+the handbook has been indexed. While it is not there, the assistant says so when asked how the platform works: that the
+search is switched off and where to switch it on, or that the handbook cannot be searched yet, and that the pages are
+in *Help*.
 
 Nothing else: not documents, evaluations, feedback, the audit log or the settings. Your own roles and departments are
 not a lookup; the assistant is told them with every question.
@@ -166,7 +168,7 @@ The assistant has no deployment variable and no upgrade step: it is a run-time s
    default (`Settings.AdminAssistant.Writes`: `off` or `on`). Beside it: *The assistant can then propose changes; each
    one is shown first and runs only when the person confirms it, as that person.* Leave it off until the data protection
    officer has answered.
-7. **Handbook** (always shown): *Search the handbook*, off by default (`Settings.AdminAssistant.Handbook`). With it on,
+7. **Handbook** (always shown): *Search the handbook*, on by default (`Settings.AdminAssistant.Handbook`). With it on,
    the assistant searches the handbook before it explains how the platform works, and *Help* has a search box. Off, the
    handbook search and Help's search box are gone, and the Help pages stay; the handbook is kept in step with the
    release either way.

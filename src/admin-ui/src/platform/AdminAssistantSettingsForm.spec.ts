@@ -282,7 +282,7 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
 
   const handbookSwitch = (wrapper: VueWrapper) => wrapper.get('#admin-assistant-handbook')
 
-  it('shows the Handbook switch off by default, with the assistant off too, and sends handbook on when it is switched on', async () => {
+  it('shows the Handbook switch with the assistant off too, and sends handbook on when it is switched on', async () => {
     const put = vi.spyOn(api.adminAssistant, 'saveSettings').mockResolvedValue({ ...OFF, handbook: 'on', version: '9' })
     vi.spyOn(api.adminAssistant, 'capabilities').mockResolvedValue({ enabled: false })
     const wrapper = await mountForm()
@@ -297,11 +297,14 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ handbook: 'on', writes: 'off' }))
   })
 
-  it('reads a saved handbook on as on, and a missing one as off', async () => {
+  it('reads a saved handbook on as on, a saved off as off, and a missing one as on (the default, admin §19.1)', async () => {
     const on = await mountForm({ ...OFF, handbook: 'on' })
     expect(handbookSwitch(on).attributes('aria-checked')).toBe('true')
     on.unmount()
-    const off = await mountForm({ ...OFF, handbook: undefined } as unknown as AdminAssistantSettings)
+    const off = await mountForm({ ...OFF, handbook: 'off' })
     expect(handbookSwitch(off).attributes('aria-checked')).toBe('false')
+    off.unmount()
+    const missing = await mountForm({ ...OFF, handbook: undefined } as unknown as AdminAssistantSettings)
+    expect(handbookSwitch(missing).attributes('aria-checked')).toBe('true')
   })
 })

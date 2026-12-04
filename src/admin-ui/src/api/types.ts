@@ -2406,7 +2406,7 @@ export interface AdminAssistantSettings {
   limits: AdminAssistantLimits
   /** Whether the assistant may propose changes (admin design §18.11); off by default. */
   writes: AdminAssistantWrites
-  /** The handbook search and Help's search box (admin design §19.1); off by default. */
+  /** The handbook search and Help's search box (admin design §19.1); on by default, off only when saved off. */
   handbook: AdminAssistantHandbook
   enabled: boolean
   version: string

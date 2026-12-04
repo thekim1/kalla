@@ -85,7 +85,7 @@ const on = computed(() => assistantOn(form))
 const consequence = computed(() => {
   if (on.value !== saved.enabled) return on.value ? L.switchesOn : L.switchesOff
   if (on.value && form.writes !== (saved.writes === 'on')) return form.writes ? L.writesSwitchOn : L.writesSwitchOff
-  if (form.handbook !== (saved.handbook === 'on')) return form.handbook ? L.handbookSwitchOn : L.handbookSwitchOff
+  if (form.handbook !== (saved.handbook !== 'off')) return form.handbook ? L.handbookSwitchOn : L.handbookSwitchOff
   return undefined
 })
 
