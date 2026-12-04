@@ -146,6 +146,13 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
                 SELECT count(*) FROM content."Runs" WHERE "SourceId" = $1 AND "Trigger" = 'site-profile'
                 """, seed.SourceId)).ShouldBe(1);
 
+            // Every parse left an observation with the facts the run report's re-learning trigger reads (A-46).
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."ParseObservations" o JOIN content."Documents" d ON d."Id" = o."DocumentId"
+                WHERE d."SourceId" = $1 AND o."Domain" = 'site.test' AND o."DocumentType" = 'text/html'
+                  AND o."Metrics" ? 'emptyRoot' AND o."Metrics" ? 'boilerplateShare' AND o."Metrics" ? 'chars'
+                """, seed.SourceId)).ShouldBeGreaterThan(0);
+
             // The next sync finds the profile and enqueues no learning.
             await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "Class" = 'preview'""");
             await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed), TimeSpan.FromSeconds(120));
