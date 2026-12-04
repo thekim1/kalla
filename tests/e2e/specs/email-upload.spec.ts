@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { accepted, eventually, getJson, login } from '../helpers'
+import { accepted, eventually, getJson, login, scan } from '../helpers'
 
 // B-104 (connectors design §10): an uploaded e-mail becomes a document with its attachments as child documents. The Files
 // list shows them under the e-mail's row, with no selection, Replace or Remove; the Documents tab names the e-mail an
@@ -50,6 +50,8 @@ test('an uploaded e-mail lists its attachments, and an attachment names and link
   const list = page.getByTestId(`attachments-${indexed.id}`)
   await expect(list).toBeVisible()
   await expect(list.getByRole('checkbox')).toHaveCount(0)
+  // The accessibility project runs before this one, so the e-mail's rows are scanned here (axe and target size).
+  await scan(page, "the Files list with an e-mail's attachments")
   await page.getByTestId(`attachment-link-${attachment.id}`).click()
 
   // The attachment's page names the e-mail and links to it; the e-mail's page lists its attachments.
@@ -58,4 +60,5 @@ test('an uploaded e-mail lists its attachments, and an attachment names and link
   await page.getByTestId('parent-link').click()
   await expect(page.getByTestId('attachments')).toBeVisible()
   await expect(page.getByTestId(`attachment-${attachment.id}`)).toBeVisible()
+  await scan(page, "an e-mail's page with its attachments")
 })

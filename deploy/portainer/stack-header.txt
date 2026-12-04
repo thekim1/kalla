@@ -98,7 +98,7 @@
 #     KALLA_TOOLS_CLIENT_SECRET  on Keycloak, the same value as in the realm additions rag-additions.tools.json
 #                             (docs/keycloak.md); kalla-api's and kalla-admin's secret file Tools__ClientSecret
 #     KALLA_TOOLS_CLIENT_ID, KALLA_MCP_KOMMUN_AUDIENCE  on Entra, the two registrations' application ids
-#     KALLA_MCP_SUBNET         the mcp network's subnet (172.30.17.0/24), only when that range is taken on the host
+#     KALLA_MCP_SUBNET         the mcp network's subnet (10.217.17.0/24), only when that range is taken on the host
 #                             A platform admin then registers https://kalla-mcp-kommun:8443/mcp (docs/portainer.md, Tools)
 # Escrow the keys a restored RAG database needs with deploy/escrow-keys.sh --project <stack> from the release bundle
 # (docs/portainer.md): without them it is unusable. This stack has no WAL archiving (pgBackRest): back up kalla-postgres

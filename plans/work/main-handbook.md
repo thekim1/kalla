@@ -33,8 +33,9 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   through GitHub (labels `stream-b`, `stream-a`, `main`). It merges its own pull requests; review their
   security-relevant parts **while they are open**. **Don't review pull requests that are already merged** (user,
   2026-11-26): report them in a line when checking GitHub and spend reviews on open ones. Before taking stream b's paths, look for open `b/…` work and say so in an issue.
-  **Look at the open pull requests before each step** (`gh pr list`), and say on the other machine's pull request
-  what you are about to write. `gh` here acts as `ume-nichlas`: run `gh auth status` before every push or post.
+  **Look at the open pull requests before each step** (`python3 -I scripts/inflight.py --branch` names the ones that
+  change the same files; `gh pr list` for the rest), and say on the other machine's pull request what you are about
+  to write. `gh` here acts as `ume-nichlas`: run `gh auth status` before every push or post.
 - **Lean CI:** pull-request jobs are path-filtered; the full set runs before a release, plus a release dry run;
   `e2e` runs alone on the runners; agents run only the test projects they touch; no re-dispatching `verify` on
   `main`. **Fix a failing release check in isolation**, not with another 30-minute dry run (user, 2026-11-15).
@@ -156,13 +157,11 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   `--delete-branch`, retarget with `gh api -X PATCH …/pulls/<n> -f base=main`, merge `main` in, and ask for the
   approval after that push. A branch that needs two unmerged bases (A-59) stays local until both are in.
 - **Once the handbook's checks are on `main`** (A-60), a change to a label, a message, an error code, a setting, a
-  security event, a metric or a `docs/` page needs `python3 -I scripts/handbook/generate.py` in the same pull request;
-  two pull requests that both change `handbook/manifest.json` conflict there, and the second regenerates.
+  security event or a metric needs `python3 -I scripts/handbook/generate.py` in the same pull request. The manifest is
+  no longer committed (2026-12-03: it conflicted in 12 merges), so a page file or a `docs/` page needs no regeneration;
+  two pull requests conflict only where both change one generated reference file.
 - **A red `backend` or `parser` with exit 137, or a step with no conclusion and no log, is the runner** (four times
   on 2026-12-02 with nine pull requests open): wait until nothing is `in_progress`, then `gh run rerun <run> --failed`.
-- **The handbook's manifest merges line by line** (2026-12-02): five pull requests that each wrote other page files
-  were open at once and merged one after another with no conflict and no regeneration, and `generate.py --check`
-  stayed at 0 stale on `main`. Only two changes to the *same* file (or to one generated reference file) conflict.
 - **Ask for an approval by number, after the pull request exists** (2026-12-02): "continue to approve" was said
   before A-59's pull request was opened and was used for it. Offer a standing word in the question instead ("each of
   these named ones, when it is updated only by a merge of `main` and green"); the user took it twice.
@@ -231,6 +230,18 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   worker engine's tests, which the change did touch, were run three times alone before the re-run.
 - **A path that no test reads belongs in `verify.yml`'s filter** (#1276): `handbook/` started the full backend suite
   for every page file until it was left out, as `docs/` and `plans/` are.
+- **A fixed subnet in the stack is a release-test hazard** (0.13.0, 2026-12-03): the `mcp` network's
+  `172.30.17.0/24` collided with the smoke stack beside the Portainer boot, then in the upgrade test, where the old
+  stack's own networks took `172.30.0.0/16` from Docker's default pools (172.17–172.31). Every test stack sets its own
+  subnet outside those pools (`10.216.x.0/24`); a new fixed network needs a line in each boot and upgrade test.
+- **What merges after the release preparation ships too** (B-104, 2026-12-03): look at `git log <preparation>..main`
+  before each dry run, fold late notes in a follow-up, run the browser tests on `main`'s tip, and ask for a quiet
+  `main` on the streams' pull requests. The browser run there found two faults the stream's own run had not.
+- **Playwright's `testMatch` is a substring match** (2026-12-03): `/upload\.spec\.ts/` also ran `email-upload` and
+  `topics-upload`, in an order that broke another spec's data. When changing a pattern, diff the `--list` (or the run's
+  test list) before and after: a stricter pattern dropped `topics-upload.spec.ts` without a word.
+- **The tag can come while a fix is in flight:** `thekim1` tagged a green dry run's commit while the session fixed what
+  the browser tests found. Say on the release's pull requests when a tag must wait, and name the commit.
 
 ### Code and deployment
 
@@ -359,10 +370,16 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **The plan ahead is only in `plans/roadmap.md`.** HANDOVER links to it; when a step lands or an input arrives, update
   the roadmap's critical path first.
 - **At each release** move the queues' ticked items to `plans/archive/work/to-v<version>.md` (unchanged, links fixed
-  for the depth), fold the release notes (`python3 scripts/unreleased.py fold`), and move the CHANGELOG's and upgrade
-  guide's *Unreleased* to the version. Before the tag, run the handbook's evaluation on a stack with real embeddings
+  for the depth), fold the release notes (`python3 scripts/unreleased.py fold`) and the results and decision lines
+  (`python3 -I scripts/plan-entries.py fold <version>`), and move the CHANGELOG's and upgrade guide's *Unreleased* to
+  the version. Before the tag, run the handbook's evaluation on a stack with real embeddings
   (`scripts/evaluation/handbook/run.py --threshold 0.80`, `scripts/evaluation/README.md`) and put its recall@5 in the
   release notes (user, 2026-12-02; M-24).
+- **One file per entry where every change appended at the same end** (2026-12-03, from a measurement: 130 of 344
+  merges conflicted, most in such files): a to-verify result is a file in `plans/work/results/`
+  (`<stream>-<row>-<slug>.md`), a dated decision line a file in `plans/decisions-log/` (`<date>-<slug>.md`);
+  `scripts/plan-entries.py results` and `decisions` print them together. The registries the code appends to are kept
+  sorted instead (`scripts/check-sorted.py --fix`), and the handbook's manifest is no longer committed.
 - **Designs hold the specification.** History (answered questions, deferred items, milestones) goes to
   `plans/archive/design-history/<area>.md`; a moved section keeps its number and heading with a `Moved to [...]` line,
   which `scripts/check-doc-refs.py` follows. Non-binding papers go to `plans/proposals/` with a status line.

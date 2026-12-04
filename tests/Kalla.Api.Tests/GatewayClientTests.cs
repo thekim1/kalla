@@ -170,6 +170,7 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
 
         features.OrganisationName.ShouldBe("Umeå kommun");
         features.IntegrationApiUrl.ShouldBe("http://fake-gateway/integration/v1");
+        features.Version.ShouldBe("0.10.0-fake"); // the context's gateway.version, shown under Your access
         features.OidcAuthority.ShouldBeNull(); // the fake's default: the gateway's sign-in is not set up yet
     }
 
@@ -189,6 +190,21 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
 
         features.UpdateGateway(" ", null, null);
         (features.OrganisationName, features.IntegrationApiUrl, features.OidcAuthority).ShouldBe((null, null, null));
+    }
+
+    [Fact]
+    public void The_gateway_version_is_trimmed_and_an_empty_overlong_or_control_character_value_is_none()
+    {
+        var features = new GatewayFeatures();
+        features.Version.ShouldBeNull(); // before the first context answer
+        features.UpdateVersion(" 0.14.0 ");
+        features.Version.ShouldBe("0.14.0");
+        foreach (var value in new[] { null, " ", new string('1', 51), "0.14\u0007" })
+        {
+            features.UpdateVersion("0.14.0");
+            features.UpdateVersion(value);
+            features.Version.ShouldBeNull();
+        }
     }
 
     [Theory]

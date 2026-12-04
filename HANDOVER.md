@@ -1,17 +1,15 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.12.0`** (2026-11-28, tag at `9c42b1da`, on Fors `v0.14.0`). **On `main` since:** P2 wave 3 in progress
-(stream b's tools B-84 to B-89, B-93, B-99, B-100, B-103; stream a's worker split A-44), the MCP simplification's
-design text (#1193, #1194), the **admin assistant** as P2 wave 4 (Decisions "Admin assistant", admin §18, tools §17),
-**wave 5, writes through the assistant** (admin §18.11 to §18.15; B-113 to B-115, A-59; merged 2026-12-02, the switch
-off by default), and **wave 6, the handbook, complete** (Decisions "Handbook", admin §19: A-60 to A-62, every page
-file; B-116 the built-in knowledge base, B-117 `search_handbook`, B-118 Help; M-24's evaluation set in review; **the
-handbook search is not switched on in a release before the user says so**). Stream b's wave 3 has moved on since
-(B-90 to B-92, B-97 merged; B-94 in four parts and B-98 in review). Three machines have worked on it: `~/research/rag`
-(the user's), `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s (stream b, stream a, the releases,
-and a coordinating session that writes proposals). Several sessions post as `ume-nichlas` at the same hour: look
-before you write. *Start here* says what does not travel between machines. Branch `main`, remote `origin` =
+release `v0.13.0`** (2026-12-03, tag at `21162067` by `thekim1`, on Fors `v0.14.0`): P2 waves 3 to 6, that is tools and
+MCP (skills, hosted tool servers, the agent loop, `/mcp` with *Access over MCP*), the admin assistant with its *Writes*
+switch shipped off, the handbook and Help with the handbook search **off by default** (recall@5 86.5%), e-mail with
+attachments as child documents (A-48, B-104), site-profile learning, publish plans as a table, the worker split.
+**On `main` since:** the pin (#1359), B-104's target-size fix and the e-mail spec's project (#1360), the nine 0.12.0
+scan exceptions gone (#1361), two proposals (#1353 MCP use cases, #1354 open data). Three machines have worked on it:
+`~/research/rag` (the user's), `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s (stream b, stream a,
+the releases, and a coordinating session that writes proposals). Several sessions post as `ume-nichlas` at the same
+hour: look before you write. *Start here* says what does not travel between machines. Branch `main`, remote `origin` =
 https://github.com/thekim1/kalla.
 
 ## What this is
@@ -26,14 +24,15 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
 1. **[`plans/roadmap.md`](plans/roadmap.md): the plan ahead.** Done by release, the critical path to go-live with each
    step's input and owner, work that needs no input, and the open calls. HANDOVER doesn't repeat it.
 2. [`plans/decisions.md`](plans/decisions.md): the decisions in force; every entry binds. Record a decision by changing
-   or adding an entry, then a dated line under *Later decisions* in `plans/archive/decisions-log.md`.
+   or adding an entry, then its dated line as a file in `plans/decisions-log/` (folded under *Later decisions* in
+   `plans/archive/decisions-log.md` at each release; `scripts/plan-entries.py`).
 3. **[`plans/work/main-handbook.md`](plans/work/main-handbook.md): how we work (the user's preferences, binding), the
    local stack, lessons, environment notes.** Read it at the start of a session; add a lesson there when you learn one.
 4. `plans/work/`: the queues `stream-a.md`, `stream-b.md`, `main.md` (open items only; finished ones are in
-   `plans/archive/work/`), results in `results-a.md`, `results-b.md` and `results-main.md`.
+   `plans/archive/work/`), results in `results/`, one file per result (`python3 -I scripts/plan-entries.py results`).
 5. The design for the area at hand (map in `plans/README.md`). History is in `plans/archive/` and doesn't bind.
 
-## Start here (the session after 2026-12-03, early)
+## Start here (the session after 2026-12-03, evening)
 
 **What does not travel between machines:**
 - **Claude Code's own memory stays on the machine it was written on.** Everything that binds is in
@@ -73,48 +72,50 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
   its pull request what you are about to write; review its pull requests as comments (claims checked against the code).
 - **A decision for the user is asked as four alternatives with one recommendation** (the question tool).
 
-**Next session** (after 2026-12-03, day). **Release 0.13.0 before 2026-12-17** (the image scan's nine FFmpeg
-exceptions for 0.12.0 expire then, #1258). Steps 1 to 4 of the release plan are in; what is left, in this order:
+**Next session** (after 2026-12-03, evening). **0.13.0 is out**; what is left from its plan:
 
-1. **The release preparation** (*How to: a release*): fold `changes/` (`scripts/unreleased.py fold`) into `CHANGELOG.md`
-   and the upgrade guide, `docs/portainer.md`'s version, the ticked queue items to `plans/archive/work/to-v0.13.0.md`,
-   the roadmap's table; **the release notes carry recall@5 87.3% (Swedish 81.0%, English 93.7%)** and say the handbook
-   search ships **off by default** (#1327). Before its pull request: the browser tests locally, every project, on a fresh
-   `kalla-e2e-postgres` with `ClamAv__Mode=off` **and `FakeGateway__Latency__TokenIntervalMs=80
-   FakeGateway__Latency__AnswerWords=150`** (without them `openwebui`'s *Stop* test fails: it did on 2026-12-03, on `main`
-   too), Open WebUI on. Also `python3 -I scripts/evaluation/handbook/run.py --threshold 0.80` on a real-embedding stack
-   (#1298 is merged; `kalla-m25-copy` holds the handbook synced from #1322's bundle, clean, worker stopped).
-2. **After the squash-merge:** the dry run from `main` with the runners idle (the bundle step and `check.py --release` run
-   there for the first time); fix a failing release check in isolation. The tag is the user's or `thekim1`'s.
-3. **After the tag: draft #1328** (#1324, the user's choice): sorted registries with a check, `handbook/manifest.json` no
-   longer committed, AdminApi registrations out of `Program.cs`, results and new decisions-log lines as one file each,
-   `scripts/inflight.py`. Merge `main` into it, agree a quiet window with stream b on #1324 (it reorders `messages.ts`,
-   `labels.ts`, `contracts/admin/**`), mark it ready (drafts run no checks). Worktree `../rag-conflicts2`.
-4. **The user works on #1348** (#1190, a collection's MCP audiences) in a session of its own; another `ume-nichlas`
-   session merged #1334 to #1337 and #1344 on 2026-12-03 afternoon: look at `gh pr list` before each step.
-5. **Open:** #1341 (stream b asks for `handbook/pages/publication.md`'s *Plan* section after B-102 #1342; stream a's path,
-   a main-session branch); #1314 (the frame's fixes, stream b's, unanswered whether before 0.13.0); #1323 and #1340
-   (flaky tests); the design text owed for A-56's deviations 1 and 3 (#1308 merged) and data-model's "CHECKs hold P1
-   values only" line (A-45 #1306/#1316 merged).
+1. **#1328 (#1324, the conflict system's points 1 to 5):** merged with `main` twice and fixed locally in
+   `../rag-conflicts2` (`583c35a7`, **not pushed**): the registries re-sorted with `check-sorted.py --fix`, `main`'s
+   `SkillGateRunner` and `MapCollectionAudiences` moved into `AdminServices.cs` / `AdminEndpoints.cs`, the three result
+   rows `main` added (a-137, a-93, main-193) as entry files, and **a fault of #1328's own fixed** (`d91bb257`:
+   `help.spec.ts` imported the manifest that #1328 stops committing). Checked there: every script check, `vue-tsc -b`,
+   Vitest 977/977, AdminApi route, contract and B-104 classes 46/46. **Waiting on stream b's quiet window**, asked on
+   #1324 (2026-12-03 20:56); stream b had no open pull request then. With the window: merge `main` once more (re-sort,
+   regenerate, move any new result rows), push, mark ready, run its checks alone, ask the user by number.
+2. **Read the daily audit's next run**: it scans the 0.13.0 images now; the nine 0.12.0 FFmpeg exceptions are gone
+   (#1361), the thirteen until 2027-01-31 stay.
+3. **#1355** (stream a): the `mcp` network's default `172.30.17.0/24` lies inside Docker's default pools; the release
+   tests now set their own subnets (#1352, #1356). Watch for an answer.
+4. **#1357** is another session's proposal (items instead of streams); not this session's.
+5. **Open from before:** #1314 (the frame's fixes, after 0.13.0 by the user's word), #1313 (the Swedish gap), #1323 and
+   #1340 (flaky), the design text owed for A-56's deviations 1 and 3 and data-model's "CHECKs hold P1 values only".
 
-**What the user decided on 2026-12-03 (day)** (the question tool, the recommended option each time): approvals of
-#1320, #1322 (twice, the second under a standing word after a merge of `main`), #1326 and #1327 (`thekim1` approved
-it first); **the handbook search off by default in 0.13.0** (on in a later release after #1314's fixes and Swedish at
-85%); **Swedish at 81% accepted** for 0.13.0; **the conflict system's points 1 to 5** after the tag (#1324, draft #1328);
-stream b's word: #1308 and #1312 got the runners first and merged on green.
+**What the user decided on 2026-12-03 (evening)** (the question tool, the recommended option each time unless said):
+approvals of #1349, #1350, #1348, #1351, #1352, #1353, #1356, #1358, #1359, #1360, #1361 and #1354 (most with a standing
+word for a merge of `main`); **this session took #1348 over** (#1190, the other session stopped); **recall@5 86.5%**
+(Swedish 82.5%, English 90.5%) in the release notes, measured on the release's own bundle, not the earlier 87.3%;
+**B-104 ships in 0.13.0** (it merged after the preparation; a follow-up folded its notes) and its two browser-test
+faults are **fixed before the tag** (the tag came first: below); #1358 approved before the browser run finished so the
+third dry run could start.
 
-**What the session of 2026-12-03 (day) found:**
+**What the session of 2026-12-03 (evening) found:**
 
-- **The handbook's `also:` lines never reached the search** (the pipeline dropped them, against admin §19.2 rule 7):
-  fixed in #1322 (`SearchText` only, nothing shown changes). recall@5 84.1% → 87.3%, Swedish 74.6% → 81.0%; the
-  remaining Swedish misses are what-is questions, many on `operations/` pages, which have no front matter.
-- **Merge conflicts, measured:** of 344 merges on pull-request branches since 2026-10-01, 130 conflicted (December 45
-  of 85); about 42% of conflicting merges were only registries, the generated manifest, `Program.cs` or plan tracking.
-- **The runners:** the queue sweep's 30 s gap let another branch's backend start beside ours (a step with no
-  conclusion); `alone.sh` now sweeps every 10 s. Two jobs of the same full `Verify` side by side also time out Vitest:
-  re-run `admin-ui` and `backend` one at a time (`gh run rerun --job <id>`).
-- **Faults filed for stream b:** #1317 (Skills pages) and #1325 (tool server pages); `thekim1` fixed both (#1331,
-  #1330).
+- **Four dry runs' worth of release-test faults, none in the released code:** the fixed `mcp` subnet collided with the
+  smoke stack beside the Portainer boot (#1352), then in the 0.6.0 upgrade test (#1356, the default lies inside
+  Docker's pools, #1355); the third run's one backend failure (`RenderTests…private_address…`: the metric collector
+  empty, the refusals right) passed on a re-run of the job alone; `admin-ui`'s two Vitest failures in the first run
+  were the runner's load (passed alone locally 3 of 3, and in the next run).
+- **A merge after the preparation ships without notes or browser tests:** `thekim1` merged B-104 between dry runs 2
+  and 3; a follow-up (#1358) folded its note, and the browser run on `main` found its faults: an 18 px button in the
+  Files list (WCAG 2.5.8) and `email-upload.spec.ts` running inside the `upload` project (its pattern matched) before
+  the accessibility checks, putting a parser document on the shared files pipeline that B-102's plan check assumed
+  Markdown-only. Fixed in #1360, after the tag.
+- **`thekim1` tagged `v0.13.0` on the third dry run's commit** (19:52 UTC) while #1360 was being fixed. Valid (the dry
+  run of that commit was green after the re-run), but 0.13.0 carries the 18 px button.
+- **A stricter Playwright pattern dropped a test silently:** `/(^|[\/])upload\.spec\.ts$/` left out
+  `topics-upload.spec.ts`; caught by diffing the two runs' test lists, fixed with `testIgnore`.
+- **opendata.umea.se** (agent research, spot-checked): an Opendatasoft (Huwise) portal, 334 tabular datasets, 1,000
+  anonymous calls a day; recommended: a read-only MCP server of Källa's own, not the records in RAG (#1354).
 
 **What the user decided on 2026-12-02 (evening) and 2026-12-03** (the question tool, the recommended option each time;
 the dated lines are in `plans/archive/decisions-log.md`):
@@ -131,7 +132,7 @@ the dated lines are in `plans/archive/decisions-log.md`):
 - **Approvals:** #1283, #1286, #1287 (twice, the second under a standing word), #1292, #1293, #1296 (twice), #1298
   (dismissed by the fix push), #1301, #1304, #1306.
 
-**What M-24 and M-25 found** (rows 193 and 194 of `results-main.md`): **recall@5 84.1% by page** (English 93.7%,
+**What M-24 and M-25 found** (rows 193 and 194, `plans/work/results/main-…`): **recall@5 84.1% by page** (English 93.7%,
 **Swedish 74.6%**, step 0's twenty 95%). Against `gpt-6-luna` and `claude-haiku-5-5` the handbook was searched for
 every product question and for no deployment question; the answer followed the handbook 15 and 11 of 18 times (one
 wrong: the coverage threshold's direction reversed); every rendered `/help` link opened an existing anchor; $0.0002 to
@@ -164,24 +165,19 @@ default client name (403, error 1010): a script that calls it sets a plain `User
 Playwright script in the scratchpad that typed each question in the panel and read `config."PendingAdminActions"` and
 the audit log afterwards; transcripts stay in the scratchpad.
 
-**Open when this was written** (2026-12-03, morning), in order:
+**Open when this was written** (2026-12-03, evening), in order:
 
-1. **This machine:** this handover's pull request. No stack runs. The cleaned copy `kalla-m25-copy` is kept (the handbook
-   embedded with real vectors, the settings at `claude-haiku-5-5` / EU): reuse it for a real-model check, or `docker
-   volume rm kalla-m25-copy`. Local branches of this session are removed.
-2. **#1298** and stream b's nine (*Next session*, 1 and 2), and Dependabot's #1268 (docling 2.152 changes the parser's
-   output; `thekim1` said so on it).
-3. **The runners** cannot carry two `backend` jobs or a full `Verify` beside anything else; the queue-clearing loop
-   (`scratchpad/alone.sh <pr>`) was used for each of the session's pull requests and cancelled nothing this time.
-4. **Flaky, seen once each and passed on the re-run:** #1288 (filed), #1201 (twice on #1293, noted on it),
-   `GatewayClientTests.The_ceiling_is_…`, `RedisRateLimitStoreTests.While_Redis_is_down_…`, `WritePathTests.A_lock_held_…`
-   (#1226's class), `ChunkSetSaltTests` and `ActingAsKeyEngineTests` under local parallel load.
-5. **Carried over, not looked at since 2026-11-30** (check each before relying on it): #1084's timing; #1147; Fors
+1. **This machine:** this handover's pull request. No stack runs. `../rag-conflicts2` holds #1328's local merge
+   (above); `../rag-dryrun` (detached at `6547fcd3`) is not this session's. The cleaned copy `kalla-m25-copy` is kept
+   (the handbook of 0.13.0 embedded with real vectors): reuse it for the next recall@5, or `docker volume rm` it.
+   `kalla-e2e-postgres` holds the last browser run's data. The queue-clearing loop was
+   `scratchpad/alone.sh <pr>` (one own-branch pattern per session; the scratchpad does not survive).
+2. **#1328** with stream b's window (*Next session*, 1).
+3. **Carried over, not looked at since 2026-11-30** (check each before relying on it): #1084's timing; #1147; Fors
    #143; the NVDA pass on 0.12.0 (the user's team); the chat stage metrics of chat §17 and a filter for files not
    scanned for malware, neither queued; B-83's hand-off; #1024; the docs issues #993 and #995; #925's steps 2 to 4;
-   the repository variables (#905); #1199 (CI's SDK 10.0.401 runs zero MTP tests); the flaky tests #1200, #1201 and
-   #1226; whether Fors's `MenuButton` has the list fault #1244 fixed here; `<system>` is not a reserved tag (tools
-   §3.8).
+   the repository variables (#905); the flaky tests #1200, #1201 and #1226; whether Fors's `MenuButton` has the list
+   fault #1244 fixed here; `<system>` is not a reserved tag (tools §3.8).
 
 ### Waiting on the user
 
@@ -199,7 +195,7 @@ the audit log afterwards; transcripts stay in the scratchpad.
 - **The umea.se inventory (A-L1):** the first input of the live block (`plans/roadmap.md`); every live item waits on an
   input, A-L1 first.
 - **The NVDA pass (to-verify row 96):** the user's team runs it on Windows with `plans/work/nvda-pass.md`, rewritten
-  for 0.11.0 (#1061); the result goes in `results-main.md`.
+  for 0.11.0 (#1061); the result goes in `plans/work/results/main-96-<slug>.md`.
 - **The gold set's scope:** the draft covers the 1,166-page "Kommun och politik" slice; whether DoIT extends it to the
   full umea.se crawl or accepts the slice is open (`plans/gold-set/README.md`).
 - **The support-chatbot proposal:** F3, F4, F8 built; F10, F7, F6 queued (B-61, B-62, B-66); F1, F2, F5, F9 are the
@@ -223,12 +219,9 @@ the audit log afterwards; transcripts stay in the scratchpad.
   read `conclusion // status`, and treat empty as waiting.
 - **The CI runners' disk filled up once** (2026-11-21, the 0.9.2 dry run's parser image job; `thekim1` re-ran it).
   If a long job is cancelled with no step result again, look at the runner machine's disk too.
-- **The dated exceptions:** the picomatch one is gone (#1252: the advisory was withdrawn). The image scan's are in
-  #1258: nine FFmpeg lines for the released 0.12.0 image until **2026-12-17** (they go with the next release, which
-  carries opencv-python-headless 5.1.0.95; without a release by then the daily audit turns red on the released image
-  again), and thirteen until **2027-01-31** for findings fixed only in FFmpeg 9.1, which no opencv wheel bundles yet
-  (look for a newer wheel before renewing). The daily audit was red from 2026-11-28 until #1258 was merged on 2026-12-02; not looked at
-  since: read its next run.
+- **The dated exceptions:** the picomatch one is gone (#1252). The image scan's nine FFmpeg lines for 0.12.0 went with
+  0.13.0 (#1361: the released parser has opencv-python-headless 5.1.0.95). Thirteen stay until **2027-01-31**, for
+  findings fixed only in FFmpeg 9.1, which no opencv wheel bundles yet (look for a newer wheel before renewing).
 - **The Postgres image's `zlib1g` line** (`images/postgres/Dockerfile`, #907) goes when `pgvector/pgvector` has a
   build newer than 2026-11-12.
 - **Flaky tests:** #781 (the "search unavailable" answer in `ChatApiTests`) stays open until 2026-11-30; if it recurs,
@@ -240,6 +233,27 @@ the audit log afterwards; transcripts stay in the scratchpad.
 - **Tests that share the job queue:** the nightly purge re-queues `delete-source` for every deleted source with live
   content (#884), so a test that queues a command for a deleted source can lose its lease (#897).
 - **The demo seed's slug in a test:** `openwebui.spec.ts` leaves out the assistant named `demo-assistent` (#882).
+
+## What the session of 2026-12-03 (evening) did
+
+Release 0.13.0, from the preparation to the tag, and the open ends around it.
+
+- **Open ends:** #1349 approved and merged; a security note on B-104 (#1347; stream b took the scoping suggestion);
+  #1314 already answered (the frame's fixes after 0.13.0). #1341: the Publication page's *Plan* sections after B-102,
+  read against two real plans in the browser (#1350). **#1348 taken over** at the user's word: `main` merged in, the
+  audit names the `department` rows a save replaces, `audience_above_ceiling` worded for a knowledge base, the
+  e2e spec's *Discard* confirmed in its dialog.
+- **Release checks:** the browser tests on `main` + #1350 + #1348, every project (26/26, `setup` 8/8); `run.py` on
+  `kalla-m25-copy` against the real gateway from `main` after both: **recall@5 86.5%** (Swedish 82.5%, English 90.5%;
+  `results-main.md` row 193).
+- **The preparation (#1351):** 110 notes folded into *Added* (58), *Changed* (38), *Fixed* (10) under a summary;
+  *Rolling update: no* (`HandbookKnowledgeBase` stops api, admin and worker until their new version); 46 ticked items to
+  `to-v0.13.0.md` by a script (links re-resolved); the roadmap's row.
+- **Four dry runs** (*Next session*, findings): #1352 and #1356 fixed the release tests' `mcp` subnets, #1355 filed;
+  #1358 folded B-104's late note; the browser run on `main` found B-104's two faults (#1360). `thekim1` tagged the third
+  run's commit; after the tag: the pin (#1359), #1360, #1361 (the nine scan exceptions), all merged.
+- **Proposals:** #1353 (seven MCP use cases), #1354 (opendata.umea.se through an MCP server, from an agent's research).
+- **#1328** prepared locally (*Next session*, 1).
 
 ## What the session of 2026-12-02 (evening) to 2026-12-03 did
 
@@ -419,14 +433,17 @@ On `~/research/rag`, as the main session: the admin assistant's improvements lan
 
 - **A release:** run `scripts/evaluation/handbook/run.py --threshold 0.80` on a real-embedding stack and put recall@5
   (with Swedish and English) in the notes; run the browser tests locally (Decisions "E2E runs locally"; `tests/e2e`);
-  `check.py --release` needs the Skills pages written. Then the preparation as #788 did it (*Unreleased* in `CHANGELOG.md` and `docs/upgrade-guide.md` under the
-  version, `docs/portainer.md`'s version, the ticked queue items to `plans/archive/work/to-v<version>.md`, the
+  `check.py --release` needs the Skills pages written. **A pull request merged after the preparation ships too** (B-104
+  on 2026-12-03): before the dry run, look at `git log <preparation>..main`, fold any new `changes/` note in a follow-up
+  and run the browser tests on `main`'s tip; ask stream b for a quiet `main` until the tag. The release's boot and
+  upgrade tests each give the `mcp` network a subnet of their own (#1352, #1356): a new fixed network needs the same in
+  every test stack. Then the preparation as #788 did it (*Unreleased* in `CHANGELOG.md` and `docs/upgrade-guide.md`
+  under the version, `docs/portainer.md`'s version, the ticked queue items to `plans/archive/work/to-v<version>.md`, the
   roadmap's table; `scripts/unreleased.py fold` moves `changes/` in); **after it is squash-merged**, the dry run on
-  `main` itself (`gh workflow run release.yml --ref main -f version=X.Y.Z-dryrun`), then an annotated tag
-  on **that same commit**, with nothing merged in between: the tag run's `gate` matches the dry run by commit, and a
-  dry run on the release branch never matches the squash commit (0.11.0's ran on `3b8f85f6`, its tag is `a3076ed4`;
-  #1114's review). With the user's go-ahead; pushed by `thekim1` or the user: release tags are protected, *Start
-  here*. Then the pin pull
+  `main` itself (`gh workflow run release.yml --ref main -f version=X.Y.Z-dryrun`), then an annotated tag on **that same
+  commit**, with nothing merged in between: the tag run's `gate` matches the dry run by commit, and a dry run on the
+  release branch never matches the squash commit (0.11.0's ran on `3b8f85f6`, its tag is `a3076ed4`; #1114's review).
+  With the user's go-ahead; pushed by `thekim1` or the user: release tags are protected, *Start here*. Then the pin pull
   request that `release.yml` opens: it starts no checks, so close and reopen it before merging (handbook, *CI and
   releases*). The upgrade boot test starts from `release.yml`'s `UPGRADE_FROM` (0.6.0); its images must still be on
   ghcr.io.
@@ -453,19 +470,13 @@ On `~/research/rag`, as the main session: the admin assistant's improvements lan
 
 ## State
 
-- **Release:** `v0.12.0` published 2026-11-28 (tag at `9c42b1da`, on Fors `v0.14.0`; the Portainer stack pinned to
-  its images since #1141). `v0.9.x` and later are `ghcr.io/thekim1/kalla/*`, public, Apache-2.0. `v0.8.0` and earlier
-  are Ume.Rag (`ghcr.io/thekim1/ume-rag/*`, EUPL-1.2).
+- **Release:** `v0.13.0` published 2026-12-03 (tag at `21162067` by `thekim1`, on Fors `v0.14.0`; the Portainer stack
+  pinned to its images since #1359). `v0.9.x` and later are `ghcr.io/thekim1/kalla/*`, public, Apache-2.0. `v0.8.0` and
+  earlier are Ume.Rag (`ghcr.io/thekim1/ume-rag/*`, EUPL-1.2).
 - **Audit:** green on 2026-11-24 (run 45419469305); #1009 closed. The dated exceptions are in *Watch*.
 - **What a deployer types in Portainer:** 1 value since 0.7.0 (`FORS_DOMAIN`, no secret).
-- **On `main`, unreleased:** wave 3 so far (B-84 to B-89, B-93, B-99, B-100, B-103, B-105, B-107; A-44), the MCP
-  simplification's design text and items (#1193, #1194), wave 4 complete (the admin assistant), **wave 5 complete**
-  (B-113 #1257, B-114 #1261, B-115 #1262, A-59 #1274, the key picker #1259; the *Writes* switch off by default),
-  **the handbook** (A-60 #1254 and #1264, A-61 #1263, A-62 #1278 to #1282: 28 page files, the generated reference,
-  the checks, the bundle in the admin image), **wave 6's second half** (B-116 #1287 with `Collections.DepartmentId`
-  nullable and the read-only guard, B-117 #1293, B-118 #1296, #1292), M-26 (#1286), stream b's B-90 (#1223), B-91
-  (#1256), B-92 (#1255), B-97 (#1228), #1290, #1294, #1289, opencv 5.1.0.95 (#1258), #1250 to #1252, #1276, #1275
-  (the browser tests run locally, never in CI), and `thekim1`'s Dependabot merges #1266, #1267 and #1269.
+- **On `main`, unreleased:** #1360 (B-104's target size, the e-mail spec's project), #1361 (scan exceptions), the
+  proposals #1353 and #1354, #1352 and #1356 (release tests). Everything before is in `v0.13.0`.
 - **Queues:** stream b: wave 3's tools (B-94 in four pull requests, B-98 #1312, B-96 open; B-90 to B-92, B-95, B-97
   merged), the serving side of ingestion breadth (B-101, B-102, B-104); **wave 6 ticked (B-116 to B-118)**; B-42 to
   B-46 wait on live checks, the B-L items on the gold set. Stream a: ingestion breadth (A-45 #1306 approved, A-46 to

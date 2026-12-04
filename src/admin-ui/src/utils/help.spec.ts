@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { RouteRecordRaw } from 'vue-router'
-import manifestRaw from '../../../../handbook/manifest.json?raw'
 import generateRaw from '../../../../scripts/handbook/generate.py?raw'
 import assistantViewRaw from '@/views/AssistantView.vue?raw'
 import collectionViewRaw from '@/views/CollectionView.vue?raw'
@@ -11,9 +10,10 @@ import { resourceById } from '@/platform/resources'
 import { routes } from '@/router'
 import { ROUTES_WITHOUT_HELP, helpContents, helpImage, helpLocation, helpPagePath, helpTarget, pagePathOf, stripFrontMatter } from './help'
 
-// The handbook's manifest as the repository holds it (admin design §19.2): the page files Help links to.
-const manifest = JSON.parse(manifestRaw) as { files: { path: string; source: string }[] }
-const bundled = new Set(manifest.files.map((f) => f.path))
+// The handbook's files as the repository holds them (admin design §19.2), by their bundle path: the page files Help
+// links to. The manifest is written only into a bundle (#1324), so the spec reads the folder itself.
+const HANDBOOK = '../../../../handbook/'
+const bundled = new Set(Object.keys(import.meta.glob('../../../../handbook/**/*.md')).map((k) => k.slice(HANDBOOK.length)).filter((p) => p !== 'README.md'))
 
 /** The tabs of each router route whose page has them, read from where the views take them, as generate.py's view_tabs does. */
 const constTabs = (source: string) => [...(/const TABS: \[Tab, \.\.\.Tab\[\]\] = \[([^\]]*)\]/.exec(source)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1]!)

@@ -1,0 +1,3 @@
+| Row | Result | Evidence (command, output, PR) | Date |
+|---|---|---|---|
+| 96 | **Accepted by the user for the pilot (2026-11-06), NVDA pass still open.** The scope and the draft statement got an OK, so B-4 is ticked. No screen reader has been run against the admin UI yet; the NVDA pass of the pilot journey is planned soon, and its findings will be fixed or filed then. `docs/accessibility-statement.md` says so and claims no screen-reader check. The automated checks (axe on every page in three themes, keyboard-only pilot journey, target size, reflow) are green. | User decision in session, 2026-11-06; `docs/accessibility-statement.md`; e2e run https://github.com/thekim1/ume-rag-platform/actions/runs/42090732503 | 2026-11-06 |

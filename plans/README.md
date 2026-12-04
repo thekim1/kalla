@@ -42,6 +42,8 @@ With something still to choose from:
   backward-compatibility guards, shared fixtures and fakes), one PR each by the owning stream (2026-11-30).
 - [`mcp-use-cases.md`](proposals/mcp-use-cases.md): what `/mcp` and the tool hub can be used for, seven use cases
   with their set-up and what each needs first; which to pilot is the user's pick (2026-12-03).
+- [`opendata-umea-mcp.md`](proposals/opendata-umea-mcp.md): Umeå's open data portal through a read-only MCP server of
+  Källa's own, not the records in RAG; the trifecta rating, egress and quota are the user's to settle (2026-12-03).
 - [`big-item-prs.md`](proposals/big-item-prs.md): a big item as one draft primary PR with parts that target its
   branch, full CI once, and the workflow changes for it; direction agreed, not yet adopted (2026-12-03).
 - [`items-instead-of-streams.md`](proposals/items-instead-of-streams.md): one queue of vertical items, protected paths
@@ -70,8 +72,8 @@ support documents (the roadmap's steps T0 to T6).
 Registers, kept current:
 - [`postponed-decisions.md`](postponed-decisions.md): decisions put off on purpose, with stopgap, deadline and owner.
 - [`to-verify.md`](to-verify.md): the open package, behaviour and estimate checks; closed rows, with their results, are
-  in [`archive/to-verify-closed.md`](archive/to-verify-closed.md) under the same numbers. The streams record new
-  results in `work/results-a.md` and `work/results-b.md`.
+  in [`archive/to-verify-closed.md`](archive/to-verify-closed.md) under the same numbers. New results are
+  files in [`work/results/`](work/results/README.md), one per result.
 - [`architecture.md`](architecture.md): diagrams (system overview, chat request, ingestion, tool call).
 - [`gold-set/`](gold-set/README.md): the draft gold set for the go-live gate.
 

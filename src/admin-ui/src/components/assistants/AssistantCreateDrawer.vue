@@ -18,7 +18,7 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'create
 
 const LEVELS: Level[] = ['public', 'internal', 'sensitive']
 /** The seeded citizen-service template (AssistantTemplateSeeder), preselected when it is offered (admin design §5 step 9). */
-const GENERAL_ADVICE = 'Allmän rådgivning'
+const GENERAL_ADVICE = 'Citizen service'
 const templates = ref<AssistantTemplate[]>([])
 const templateId = ref('')
 /** The cards: each template with its description's first line, then the platform's default instructions. */
@@ -36,6 +36,12 @@ const saving = ref(false)
 const form = useFormErrors({
   templateId: 'assistant-template', name: 'assistant-name', departmentId: 'assistant-department', classification: 'assistant-level-public',
 })
+// A template with an information class preselects it (the admin can change it); no template, or one without, leaves it.
+function presetLevel(id: string): void {
+  const suggested = templates.value.find((t) => t.id === id)?.classification
+  if (suggested) level.value = suggested
+}
+watch(templateId, presetLevel)
 const departmentOptions = computed(() => props.departments.map((d) => ({ value: d.id, label: d.name })))
 
 watch(

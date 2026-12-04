@@ -102,12 +102,17 @@ internal static class ServingConfigModel
         // Starting points for new assistants (data-model AssistantTemplates, P2): admin-only, so no config-changed trigger.
         modelBuilder.Entity<AssistantTemplate>(e =>
         {
-            e.ToTable("AssistantTemplates", ConfigSchema, t => t.HasCheckConstraint("CK_AssistantTemplates_Name", "btrim(\"Name\") <> ''"));
+            e.ToTable("AssistantTemplates", ConfigSchema, t =>
+            {
+                t.HasCheckConstraint("CK_AssistantTemplates_Name", "btrim(\"Name\") <> ''");
+                t.HasCheckConstraint("CK_AssistantTemplates_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
+            });
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Name).HasMaxLength(AssistantTemplate.MaxName);
             e.Property(x => x.Description).HasMaxLength(AssistantTemplate.MaxDescription);
             e.Property(x => x.NotFound).HasColumnType("jsonb");
             e.Property(x => x.QuerySteps).HasColumnType("jsonb");
+            e.Property(x => x.Classification).HasMaxLength(20);
             e.HasIndex(x => x.Name).IsUnique();
             IngestionConfigModel.ChangeStamps(e);
         });

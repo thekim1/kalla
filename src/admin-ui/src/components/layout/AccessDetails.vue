@@ -8,7 +8,8 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 /**
  * Your access (admin design §5.5.1 item 1): the roles and departments the sign-in gave, and where each department came
  * from. Shown by Home's drawer and by the user menu's dialog (B-112), so both say the same. `synced` names the
- * departments: null while unread (the codes alone), and a code it lacks is an unknown department.
+ * departments: null while unread (the codes alone), and a code it lacks is an unknown department. Versions names the
+ * running Källa release and the AI gateway's, from the user document.
  */
 const props = defineProps<{ synced: Department[] | null }>()
 
@@ -43,6 +44,17 @@ const departments = computed(() =>
           </li>
         </ul>
         <p v-else class="text-fg-2">{{ OVERVIEW.noDepartments }}</p>
+      </dd>
+    </div>
+    <div v-if="auth.versions">
+      <dt class="text-small font-medium text-fg-2">{{ OVERVIEW.versions }}</dt>
+      <dd class="mt-2">
+        <ul class="flex flex-col gap-1.5" data-test="versions">
+          <li class="tabular" data-test="version-kalla">{{ OVERVIEW.kallaVersion(auth.versions.kalla) }}</li>
+          <li class="tabular" data-test="version-fors">
+            {{ auth.versions.fors ? OVERVIEW.gatewayVersion(auth.versions.fors) : OVERVIEW.gatewayVersionUnknown }}
+          </li>
+        </ul>
       </dd>
     </div>
   </dl>

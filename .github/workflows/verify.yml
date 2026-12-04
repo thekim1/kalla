@@ -121,10 +121,21 @@ jobs:
         # changes/README.md: one file per pull request instead of appending to CHANGELOG.md's Unreleased.
         if: ${{ !cancelled() }}
         run: python3 -I scripts/unreleased.py check
-      - name: The handbook's generated reference and manifest are current
-        # admin design §19.2: handbook/reference/ and handbook/manifest.json are written from the code tables and the
-        # docs/ pages they list (scripts/handbook/generate.py); a change to a source regenerates them in the same pull
-        # request.
+      - name: Results and decision lines are well-formed
+        # plans/work/results/ and plans/decisions-log/: one file per to-verify result and per dated decision line instead of
+        # appending to one file each (scripts/plan-entries.py; folded into plans/archive/ at a release).
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/plan-entries.py check
+      - name: The registries are sorted
+        # The error codes, their UI texts, the worker's failure texts, the groups of labels.ts and kalla-admin's lists of route
+        # groups and services stay sorted by key, so two pull requests that each add an entry insert it at different places
+        # rather than both at the end (scripts/check-sorted.py; `--fix` sorts them).
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/check-sorted.py
+      - name: The handbook's generated reference is current
+        # admin design §19.2: handbook/reference/ is written from the code tables it lists (scripts/handbook/generate.py);
+        # a change to a source regenerates it in the same pull request. The bundle's manifest is built in memory here and
+        # written only into a bundle (release.yml, the AppHost), never committed.
         if: ${{ !cancelled() }}
         run: python3 -I scripts/handbook/generate.py --check
       - name: The handbook keeps its rules
@@ -318,13 +329,13 @@ jobs:
           for files in "rag" "rag rolling"; do
             args=(); for f in $files; do args+=(-f "deploy/compose.$f.yaml"); done
             docker compose "${args[@]}" --profile mcp config --format json | jq -e '
-              .networks.mcp.internal == true and .networks.mcp.ipam.config[0].subnet == "172.30.17.0/24"
+              .networks.mcp.internal == true and .networks.mcp.ipam.config[0].subnet == "10.217.17.0/24"
               and ([.services | to_entries[] | select(.value.networks | has("mcp")) | .key | sub("-b$"; "")] | unique)
                 == ["kalla-admin", "kalla-api", "kalla-mcp-kommun"]
               and (.services["kalla-worker"].networks | has("mcp") | not)
               and (.services["kalla-mcp-kommun"].networks | keys) == ["mcp", "mcp-kommun-egress"]
               and ([.services | to_entries[] | select(.key | test("^kalla-(api|admin)(-b)?$"))
-                | .value.environment.Tools__HostedNetworks__0] | unique) == ["172.30.17.0/24"]' >/dev/null
+                | .value.environment.Tools__HostedNetworks__0] | unique) == ["10.217.17.0/24"]' >/dev/null
           done
       - name: Kubernetes manifests are up to date and render
         # docs/kubernetes.md: the config copies match deploy/postgres, and the base, the example overlay and the overlay

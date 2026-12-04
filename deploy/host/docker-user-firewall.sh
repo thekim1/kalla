@@ -57,7 +57,7 @@ names=(kalla-edge kalla-data llm kalla-ingestion kalla-parser kalla-render kalla
 declare -A subnet=(
   [kalla-edge]=172.30.1.0/24 [kalla-data]=172.30.2.0/24 [llm]=172.30.3.0/24 [kalla-ingestion]=172.30.4.0/24
   [kalla-parser]=172.30.5.0/24 [kalla-render]=172.30.18.0/24 [kalla-crawl]=172.30.6.0/24 [kalla-mirror]=172.30.7.0/24
-  [backup]=172.30.16.0/24 [mcp]=172.30.17.0/24 [mcp-kommun-egress]=172.30.8.0/24
+  [backup]=172.30.16.0/24 [mcp]=10.217.17.0/24 [mcp-kommun-egress]=172.30.8.0/24
 )
 private=(0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24
   192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4)

@@ -59,6 +59,6 @@ embeds through a real gateway (a FakeGateway stack runs, but its vectors mean no
 `scripts/evaluation/handbook`), so it can run again. Recall counts the page (the platform's evaluation counts documents);
 each question's section is kept for a later section-level measure. The number goes into the release notes, with the Swedish and the English figure beside it (a gap the overall number
 hides). The threshold, 80%, was set under the first run with real embeddings
-(84.1%, 2026-12-02; `plans/work/results-main.md` row 193). It moves to
+(84.1%, 2026-12-02; `plans/work/results/main-193-…`). It moves to
 `evaluation.yml` when the test host's runner exists.
 

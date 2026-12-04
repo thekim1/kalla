@@ -120,6 +120,26 @@ describe('UserMenu', () => {
     wrapper.unmount()
   })
 
+  it('names the running Källa and AI gateway versions under Your access, and the gateway as not reached before its first answer', async () => {
+    phone(false)
+    signIn({ versions: { kalla: '0.13.0', fors: '0.14.0' } })
+    const wrapper = mount(UserMenu, { attachTo: document.body })
+    await card(wrapper).trigger('click')
+    await flushPromises()
+    await openMenu().get('[data-test=menu-access]').trigger('click')
+    await flushPromises()
+    const versions = () => [...document.body.querySelectorAll('dialog [data-test=versions] li')].map((li) => li.textContent?.trim())
+    expect(versions()).toEqual(['Källa 0.13.0', 'AI gateway (Fors) 0.14.0'])
+    useAuthStore().user!.versions = { kalla: '0.13.0', fors: null }
+    await flushPromises()
+    expect(versions()).toEqual(['Källa 0.13.0', 'AI gateway (Fors): not reached yet'])
+    // Without them in the user document (an older kalla-admin), the row is left out.
+    useAuthStore().user!.versions = null
+    await flushPromises()
+    expect(document.body.querySelector('dialog [data-test=versions]')).toBeNull()
+    wrapper.unmount()
+  })
+
   it('shows Your access as Home does: the roles, the departments by name with where each came from; Close returns focus to the card', async () => {
     phone(false)
     signIn()

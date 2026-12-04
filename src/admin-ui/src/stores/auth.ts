@@ -27,6 +27,8 @@ export const useAuthStore = defineStore('auth', () => {
   const sessionLimitAt = computed<Date | null>(() => toDate(user.value?.sessionLimitAt))
   /** Whether the deployment runs Open WebUI; until the user document says otherwise, it does. */
   const openWebUiEnabled = computed(() => user.value?.openWebUi.enabled !== false)
+  /** Källa's release and the connected gateway's, from the user document after sign-in; null before. */
+  const versions = computed(() => (isAuthenticated.value ? (user.value?.versions ?? null) : null))
 
   function toDate(value: string | null | undefined): Date | null {
     if (!value) return null
@@ -125,6 +127,7 @@ export const useAuthStore = defineStore('auth', () => {
     sessionExpiresAt,
     sessionLimitAt,
     openWebUiEnabled,
+    versions,
     isDevelopment,
     isPlatformAdmin,
     hasAccess,

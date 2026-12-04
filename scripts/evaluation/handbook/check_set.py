@@ -4,7 +4,7 @@
 Run from anywhere: python3 -I scripts/evaluation/handbook/check_set.py [questions.jsonl]
 
 Faults (exit 1): a line that is not a JSON object, a missing or unknown field, a duplicate id, a value outside its
-enum, a page that is not in handbook/manifest.json, or a section (or an `also` section) that is not a heading of
+enum, a page that is not in the handbook's bundle (as scripts/handbook/generate.py lists it), or a section (or an `also` section) that is not a heading of
 level 2 or deeper of that page, compared on the exact text after the #s.
 
 Warning (exit 0): a question that shares a run of 4 or more consecutive words with its section's heading or the
@@ -17,6 +17,7 @@ Prints the counts by language, kind and page, and the bundle pages no question p
 Stdlib only.
 """
 import collections
+import importlib.util
 import json
 import re
 import sys
@@ -24,7 +25,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT = Path(__file__).resolve().parent / 'questions.jsonl'
-MANIFEST = ROOT / 'handbook' / 'manifest.json'
 
 FIELDS = {'id', 'lang', 'question', 'page', 'section', 'also', 'kind', 'baseline'}
 REQUIRED = FIELDS - {'also'}
@@ -33,6 +33,17 @@ KINDS = {'how-to', 'what-is', 'why', 'troubleshoot', 'who-can', 'operator'}
 ID = re.compile(r'^hb-\d{3}$')
 RUN = 4
 LEAD_WORDS = 40
+
+
+def bundle():
+    """Bundle path -> repository path of every file of the handbook's bundle, as generate.py lists them. The manifest is
+    written only into a bundle (#1324), so the list is taken from the script that writes it."""
+    spec = importlib.util.spec_from_file_location('handbook_generate', ROOT / 'scripts' / 'handbook' / 'generate.py')
+    generate = importlib.util.module_from_spec(spec)
+    sys.modules['handbook_generate'] = generate
+    spec.loader.exec_module(generate)
+    generated, _ = generate.generate()
+    return {path: source for path, source, _ in generate.bundle_files(generated)}
 
 
 def sections(text):
@@ -66,7 +77,7 @@ def runs(ws, n=RUN):
 
 def main():
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT
-    manifest = {f['path']: f['source'] for f in json.loads(MANIFEST.read_text(encoding='utf-8'))['files']}
+    manifest = bundle()
     cache = {}
 
     def page_sections(page):

@@ -287,10 +287,14 @@ public static partial class AdminAuthentication
                 Secure = true, HttpOnly = false, SameSite = SameSiteMode.Lax, Path = "/",
             });
             var auth = await http.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            var signedIn = http.User.Identity?.IsAuthenticated == true;
             var fromGroups = http.User.FindAll(AdminClaims.GroupDepartmentCodes).Select(c => c.Value).ToHashSet(StringComparer.Ordinal);
             return Results.Ok(new
             {
-                isAuthenticated = http.User.Identity?.IsAuthenticated == true,
+                isAuthenticated = signedIn,
+                // Under Your access: Källa's version and the connected gateway's (null until its first context answer). Only
+                // after sign-in, so the sign-in page does not tell anyone which versions run.
+                versions = signedIn ? new { kalla = KallaVersion.Current, fors = gateway.Version } : null,
                 environment = environment.EnvironmentName,
                 // The gateway's organisation (its context's organisation_name, M-17 C12); null before the first context answer.
                 organisationName = gateway.OrganisationName,

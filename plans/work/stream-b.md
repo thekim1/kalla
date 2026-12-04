@@ -4,7 +4,7 @@ Stream B owns the schema, the admin API, every admin page, retrieval, knowledge 
 (`.github/stream-ownership.txt`). Rules: [`../../AGENTS.md`](../../AGENTS.md). Context: [`../roadmap.md`](../roadmap.md).
 
 **How to use:** take the first item that is not ticked and not waiting. One PR per item (branch `b/<id>-<slug>`), and
-tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows in [`results-b.md`](results-b.md). If an item is
+tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows as files [`results/b-<row>-<slug>.md`](results/README.md). If an item is
 waiting, take the next one. Live items need the inputs named in *Waits on*; don't start them early.
 An item someone has started says **Taken** with the date and branch; leave it to them.
 
@@ -127,20 +127,6 @@ the Entra registrations) is stream a's A-56.
   attention item; Vitest for the proposal view; shown in a browser with a seeded proposal.
 - **Waits on:** A-46 (the command contracts).
 - **Read:** connectors §5.6; admin §4.5 (*Site profiles*), §4.7, §5.5.1, §5.8.
-
-### [x] B-104 A child document in the admin: the documents list and the e-mail's page (after A-48) (#1347)
-- **Do:** connectors §10 *In the admin*: a child is a document of the source like any other; the documents list
-  (`GET /api/documents`, admin §4.5; the knowledge base's and the files' lists, §5.5.2, §5.5.7) shows it with
-  "Attachment of *subject*" under its name, linking the e-mail; the e-mail's document page lists its attachments
-  (name, outcome, link); neither offers delete, replace or hold for a child, and the admin API refuses them for a child
-  (it follows its parent; deletion-guard counts leave children out). Texts in `labels.ts` and `messages.ts`.
-- **Paths:** `src/Kalla.AdminApi/**`, `contracts/admin/**`, `src/admin-ui/**` (not `src/platform/**`), `labels.ts`,
-  `messages.ts`, `tests/**` (b's).
-- **Done when:** API tests: the list's parent fields, the e-mail's attachments, delete/replace/hold of a child refused;
-  Vitest for the list row and the attachments list; shown in a browser on the FakeGateway stack with an uploaded
-  `.eml` carrying a PDF.
-- **Waits on:** A-48 (child documents written), B-103 (the schema).
-- **Read:** connectors §9.3, §10; admin §4.5, §5.5.2, §5.5.7, §5.12; knowledge §10.3.
 
 ## P2 wave 4: the admin assistant, phase 1 (user, 2026-12-01; Decisions "Admin assistant")
 

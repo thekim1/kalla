@@ -166,7 +166,7 @@
 #     KALLA_TOOLS_CLIENT_SECRET  on Keycloak, the same value as in the realm additions rag-additions.tools.json
 #                             (docs/keycloak.md); kalla-api's and kalla-admin's secret file Tools__ClientSecret
 #     KALLA_TOOLS_CLIENT_ID, KALLA_MCP_KOMMUN_AUDIENCE  on Entra, the two registrations' application ids
-#     KALLA_MCP_SUBNET         the mcp network's subnet (172.30.17.0/24), only when that range is taken on the host
+#     KALLA_MCP_SUBNET         the mcp network's subnet (10.217.17.0/24), only when that range is taken on the host
 #                             A platform admin then registers https://kalla-mcp-kommun:8443/mcp (docs/portainer.md, Tools)
 # Escrow the keys a restored RAG database needs with deploy/escrow-keys.sh --project <stack> from the release bundle
 # (docs/portainer.md): without them it is unusable. This stack has no WAL archiving (pgBackRest): back up kalla-postgres
@@ -559,7 +559,7 @@ services:
 
   kalla-postgres:
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.12.0@sha256:4c76f750e902406f0613c6ce83dba3238a10d79ae38eba8fdda8716b4cac5124}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.13.0@sha256:236132d523c841993a69e40c94f9a8c594a43319afdfa6d4e50f41f077e20ce6}
     user: "999:999"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -597,7 +597,7 @@ services:
     # new names. The Postgres superuser by peer over kalla-postgres's socket, as Postgres's own user: no password and
     # no network.
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.12.0@sha256:4c76f750e902406f0613c6ce83dba3238a10d79ae38eba8fdda8716b4cac5124}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.13.0@sha256:236132d523c841993a69e40c94f9a8c594a43319afdfa6d4e50f41f077e20ce6}
     user: "999:999"
     restart: "no"
     entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql]
@@ -613,7 +613,7 @@ services:
 
   kalla-migrate:
     <<: *hardened
-    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.12.0@sha256:200235883fd982af7389e8d7d3a7a755ebeb69ce543f733524d1bd3d196f1672}
+    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.13.0@sha256:a5484bfa4f65051ebe0259b18a0de52979753c147fa1f79ca2c4094520b04d90}
     user: "1654:1654"
     restart: "no"
     cpus: 1.0
@@ -638,7 +638,7 @@ services:
 
   kalla-api:
     <<: *hardened
-    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.12.0@sha256:c3bc2398090a97a20c5b37d2a31069fa2df62372e8196afc89a42818a4ea0cc2}
+    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.13.0@sha256:d2d3d9d92c85e194a6ce27666b114364aa69897eef0d1e7b38e796b6561e192e}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -687,7 +687,7 @@ services:
       # network (Tools:HostedNetworks, its subnet below), as the tool identity Tools:ClientId (Keycloak: the client
       # kalla-tools; Entra: the application id of the registration kalla-tools). The credential is the secret file
       # Tools__ClientSecret (KALLA_TOOLS_CLIENT_SECRET) or, on Entra, the certificate kalla-tools-entra.pfx in /run/certs.
-      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-172.30.17.0/24}
+      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-10.217.17.0/24}
       Tools__ClientId: ${KALLA_TOOLS_CLIENT_ID:-kalla-tools}
     volumes:
       - {<<: *kalla-certs-mount, volume: {subpath: api}}
@@ -715,7 +715,7 @@ services:
 
   kalla-admin:
     <<: *hardened
-    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.12.0@sha256:e385e1b389cd417ddab0b7491635daa531040f036a70c148434f942b104e307a}
+    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.13.0@sha256:14d134963865eb07c41a4e26f5c9002c4cf8624b28f2bbe0db45f24ba12955ad}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -776,7 +776,7 @@ services:
       # network (Tools:HostedNetworks, its subnet below), as the tool identity Tools:ClientId (Keycloak: the client
       # kalla-tools; Entra: the application id of the registration kalla-tools). The credential is the secret file
       # Tools__ClientSecret (KALLA_TOOLS_CLIENT_SECRET) or, on Entra, the certificate kalla-tools-entra.pfx in /run/certs.
-      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-172.30.17.0/24}
+      Tools__HostedNetworks__0: ${KALLA_MCP_SUBNET:-10.217.17.0/24}
       Tools__ClientId: ${KALLA_TOOLS_CLIENT_ID:-kalla-tools}
     volumes:
       - {<<: *kalla-certs-mount, volume: {subpath: admin}}
@@ -804,7 +804,7 @@ services:
 
   kalla-worker:
     <<: *hardened
-    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.12.0@sha256:b47d51168566227fe417a78cf0095ecd55edff9024c8436dc0beadcb5ad94107}
+    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.13.0@sha256:c105f4d94c9f7521317f7fb6ec98a8bb92f662ee2757dfcddadeac368ab1e6f6}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 120s
@@ -866,7 +866,7 @@ services:
 
   kalla-parser:
     <<: *hardened
-    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.12.0@sha256:99fa92d2b3559c25d50f9b99ed7489fe2e8cb29a1de3d6be90f2167d6c057dcd}
+    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.13.0@sha256:6230b28e2d021eac5e3dad1043a2666370d82fe9d2472a370ec3d51f81f2e839}
     user: "10001:10001"
     restart: unless-stopped
     tmpfs: ["/tmp:size=1g"]
@@ -891,7 +891,7 @@ services:
   kalla-clamav:
     <<: *hardened
     profiles: [clamav]
-    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.12.0@sha256:ab2ca77e9102e558d92f8171c3b07e154d48ed50e9636cf085aa24d30eca2dc7}
+    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.13.0@sha256:d1fc33aadd4f187f8a3ff504b7a5f28f283c2a9c461b0cd85a7f2d60afb7638d}
     user: "1000:1000"
     restart: unless-stopped
     cpus: 1.0
@@ -910,7 +910,7 @@ services:
   kalla-renderer:
     <<: *hardened
     profiles: [render]
-    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.12.0@sha256:f2f86ae04fd2788c9dd6830f580e29caff7132ddbdd4fa9e0f9155d36aaaa7d0}
+    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.13.0@sha256:0f3ebb39d853d39025aa31e149190ccd1d1d318513ab93696c213bfcbe301e25}
     user: "10002:10002"
     restart: unless-stopped
     security_opt: [no-new-privileges:true, seccomp=unconfined]
@@ -1087,7 +1087,7 @@ services:
     profiles: [mcp]
     # Released from 0.13.0 on: until a release pins it here (release.yml's pull request), the default is a placeholder
     # that pulls nothing, so set KALLA_MCP_KOMMUN_IMAGE to an image you built (docs/production-setup.md).
-    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:unreleased@sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.13.0@sha256:58d729a5166b26d491195611f107860c5af5ba79cea06e6d75032c6e34fb677b}
     user: "1654:1654"
     restart: unless-stopped
     # Zone tools-hosted (repo-and-deployment §6.2).
@@ -2920,11 +2920,12 @@ networks:
   kalla-mirror: {driver: bridge}
   # The tool hub's way to the hosted MCP servers (tools design §2.2, §8.3): kalla-api, kalla-admin and the servers of the
   # profile mcp, never the worker. Its subnet is fixed because the hub calls a server only at an address inside it
-  # (Tools:HostedNetworks above); KALLA_MCP_SUBNET moves it when the range is taken on the host.
+  # (Tools:HostedNetworks above). The default lies outside Docker's default address pools (172.17-31.x, 192.168.x), so
+  # a network Docker made earlier never holds it (#1355); KALLA_MCP_SUBNET moves it when the range is taken on the host.
   mcp:
     driver: bridge
     internal: true
-    ipam: {config: [{subnet: "${KALLA_MCP_SUBNET:-172.30.17.0/24}"}]}
+    ipam: {config: [{subnet: "${KALLA_MCP_SUBNET:-10.217.17.0/24}"}]}
   # kalla-mcp-kommun's egress (profile mcp): the sign-in provider's keys and the OTLP endpoint (the host firewall's
   # allow-list with compose.hardened.yaml). It wraps no system yet; one it wraps is added to the allow-list.
   mcp-kommun-egress: {driver: bridge}

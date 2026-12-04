@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Writes the handbook's generated reference and its manifest (admin design §19.1, §19.2).
+"""Writes the handbook's generated reference, and the bundle with its manifest (admin design §19.1, §19.2).
 
 The reference files in handbook/reference/ are written from the code tables they describe (error codes, the V-rules,
 Needs attention kinds, settings, roles and policies, run states, failure reasons, deny codes, security events, metrics,
-the glossary), each with its front matter. handbook/manifest.json lists every file of the bundle with its SHA-256; the
-files of handbook/operations/ are the docs/ pages, listed with their source instead of copied (handbook/README.md,
-"Operations"). The page files of handbook/pages/ are written by people; `--pages` writes the skeleton of a missing one.
+the glossary), each with its front matter. The bundle's manifest.json lists every file of the bundle with its SHA-256;
+the files of its operations/ folder are the docs/ pages, listed with their source instead of copied (handbook/README.md,
+"Operations"). The manifest is written only into a bundle (`--bundle`), never into handbook/: a committed copy changed
+with every page and conflicted between pull requests. The other modes build it in memory, so a bundle that could not be
+written still fails them. The page files of handbook/pages/ are written by people; `--pages` writes the skeleton of a
+missing one.
 
 A source whose shape is not what its reader expects stops the run with a message naming the source: a table is never
 written short or empty.
 
 Usage:
-  python3 -I scripts/handbook/generate.py                 write handbook/reference/*.md and handbook/manifest.json
-  python3 -I scripts/handbook/generate.py --check         exit 1 naming each generated file or the manifest that is stale
+  python3 -I scripts/handbook/generate.py                 write handbook/reference/*.md
+  python3 -I scripts/handbook/generate.py --check         exit 1 naming each generated file that is stale
   python3 -I scripts/handbook/generate.py --pages         write the skeleton of each page file that does not exist yet
                                                           (a route or tab of the admin UI); an existing file is left as
                                                           it is, so a person's text is never overwritten
@@ -38,7 +41,6 @@ _spec.loader.exec_module(S)
 ROOT = S.ROOT
 HANDBOOK = ROOT / "handbook"
 REFERENCE = HANDBOOK / "reference"
-MANIFEST = HANDBOOK / "manifest.json"
 
 # The release the generated reference first ships in (front matter `since`).
 SINCE = "0.13.0"
@@ -1198,9 +1200,7 @@ def write_skeletons() -> list[str]:
 
 def generated_sources() -> dict[str, list[str]]:
     """Each generated file and the source paths (globs) it is generated from, for check-ownership.py (#1191)."""
-    out = {f"handbook/reference/{r.name}.md": list(r.sources) for r in REFS}
-    out["handbook/manifest.json"] = sorted({s for r in REFS for s in r.sources} | {"docs/*.md", "Directory.Build.props"})
-    return out
+    return {f"handbook/reference/{r.name}.md": list(r.sources) for r in REFS}
 
 
 # ---------- Manifest and bundle ----------
@@ -1251,8 +1251,9 @@ def generate() -> tuple[dict[str, str], str]:
 
 
 def stale() -> list[str]:
-    """The generated files and the manifest that differ from what generate() writes, and reference files it does not."""
-    generated, man = generate()
+    """The generated files that differ from what generate() writes, and reference files it does not write. The manifest is
+    built too (and not compared), so a file the bundle cannot take fails here as well."""
+    generated, _ = generate()
     out = []
     for rel, text in generated.items():
         path = HANDBOOK / rel
@@ -1261,8 +1262,6 @@ def stale() -> list[str]:
     for path in sorted(REFERENCE.glob("*")):
         if path.is_file() and f"reference/{path.name}" not in generated and not path.name.startswith("."):
             out.append(f"handbook/reference/{path.name} (not generated: remove it)")
-    if not MANIFEST.is_file() or content(MANIFEST.read_bytes(), "manifest.json") != man.encode("utf-8"):
-        out.append("handbook/manifest.json")
     return out
 
 
@@ -1297,19 +1296,18 @@ def main(argv: list[str]) -> int:
             written = write_skeletons()
             for path in written:
                 print(f"Wrote the skeleton {path}")
-            print(f"{len(written)} page skeletons written; run the generator again for the manifest")
+            print(f"{len(written)} page skeletons written")
             return 0
         if argv:
             print(__doc__)
             return 2
-        generated, man = generate()
+        generated, _ = generate()
         for path in REFERENCE.glob("*.md"):
             if f"reference/{path.name}" not in generated:
                 path.unlink()
         for rel, text in generated.items():
             write_text(HANDBOOK / rel, text)
-        write_text(MANIFEST, man)
-        print(f"Wrote {len(generated)} reference files and handbook/manifest.json")
+        print(f"Wrote {len(generated)} reference files")
         return 0
     except S.SourceError as e:
         print(f"error: {e}", file=sys.stderr)
