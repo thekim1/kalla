@@ -101,6 +101,7 @@ gateway's conventions for names, config keys, claims, key format and security ev
   not a draft; a draft, and a part, run only the guard job, and their skipped jobs show green without verifying
   anything. A risky primary may have **one mid-way full run** while still a draft:
   `gh workflow run verify.yml --ref <primary branch> -f base=main` (only the jobs its changes since `main` need).
+  Never retarget a part to `main` without a new push or a close and reopen: its skipped checks stay green on its head.
 - **Labels.** Issues carry area labels (`area:worker`, `area:admin`, `area:deploy`, `area:ci`) once the old ones are
   renamed; until then `stream-a` and `stream-b` are area tags (worker and deployment side, serving and admin side), not
   requests to a path owner.

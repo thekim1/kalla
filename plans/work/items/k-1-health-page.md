@@ -10,8 +10,8 @@ wave: "Health page (user, 2026-12-04; #1366)"
 # K-1 Platform → Health: every deployed part, its state and its version (#1366)
 
 - **Do:** build [`../../proposals/health-page.md`](../../proposals/health-page.md), *The design* 1 to 5. A big item
-  ([`../../proposals/big-item-prs.md`](../../proposals/big-item-prs.md)); until its CI changes are in, one draft pull
-  request with one commit per part (shape C), reviewed per part commit at the end:
+  ([`../../proposals/big-item-prs.md`](../../proposals/big-item-prs.md); `AGENTS.md` *Big items*): a draft primary
+  with one part pull request per part, reviewed per part commit at the end:
   - **p1 Heartbeats:** the `ServiceInstances` table (migration, grants: each role writes only its own rows), a writer
     in `Kalla.ServiceDefaults` that every .NET service runs every 30 s (role, slot, instance, `BuildVersion`,
     `StartedAt`, `LastHeartbeatAt`, readiness check results: name, status, a short description, no secrets or

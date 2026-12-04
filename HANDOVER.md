@@ -22,9 +22,9 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 - **Review:** a fresh-context session that did not write the change, or a subagent started with a fresh context and
   its own brief; for a big item once, on the primary → `main`, per part commit. **Approval on `main`** stays with the
   other account (`thekim1`) or the user.
-- **Not in force yet, queued as items with the lowest `order`:** K-2 (the ownership check as the protected-paths list
-  on every branch; until then the author and reviewer keep the rule), K-3 (CI for big items; until then a big item is
-  one draft with one commit per part), K-4 (`verify-local.sh`), K-5 (`plan-entries.py queue`), K-6 (area labels;
+- **In force since:** K-2 (#1388, the protected-paths check on every branch) and K-3 (#1395, CI for big items: the
+  heavy jobs only on a non-draft PR to `main`, a draft or a part runs the guard job). **Not in force yet, queued as
+  items with the lowest `order`:** K-4 (`verify-local.sh`), K-5 (`plan-entries.py queue`), K-6 (area labels;
   `stream-a`/`stream-b` are area tags until then). The other machine was told in #1371.
 
 ## Rules of the repository
