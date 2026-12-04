@@ -571,7 +571,7 @@ RETURNING "UrlHash";
 
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
 
-**The URL as found** (`FetchUrl`, #228; placed 2026-11-30 on stream a's question, #1135). Where a site profile's
+**The URL as found** (`FetchUrl`, #228; placed 2026-11-30 on a question in #1135). Where a site profile's
 identity rule makes the canonical URL differ from the URL a page was found under (an id-only identity), the frontier
 keeps the path form as `FetchUrl`: the request goes to it, and a source's scope check on a stored row reads it, since
 an id-only URL has no path to match a scope against. In P1 it is a column of the source's own frontier row. In the

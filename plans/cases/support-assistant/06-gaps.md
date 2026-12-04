@@ -144,7 +144,7 @@ sections keep only what was asked and what was built.
   goes through an editor's upload, and one upload by habit instead of *Replace* puts two versions of the same
   instruction into the answers, the old one still citable, with no warning. Until SA-11 is built, the editors'
   routine is *Replace*, and the file list is checked for duplicate names after each round of edits.
-- **Queued** (user, 2026-11-23): B-83 in stream b's queue, admin §5.5.7 point 6. The API's `replace-by-name` entry for
+- **Built** (user, 2026-11-23): B-83 (#1017, `v0.11.0`), admin §5.5.7 point 6. The API's `replace-by-name` entry for
   scripts stays with SA-9.
 - **Size S.**
 

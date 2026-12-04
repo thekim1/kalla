@@ -1,11 +1,11 @@
 # Cost attribution: plan
 
-Who pays for each model call Källa makes, and how departments see and limit it. Status: **plan**, decided in
+Who pays for each model call Källa makes, and how departments see and limit it. Status: **built**, decided in
 Decisions "Cost attribution" (user, 2026-11-11, #580). The target is **each assistant and knowledge base on an assigned
 gateway key of its department** (§4, stage 2), with the gateway as the record of cost; Källa's own metering (§5,
 stage 1) comes first and stays as the finer breakdown per step. The design documents named in each step bind where
-they and this plan differ; each step updates them before code. **Stage 1 is written into the designs** (2026-11-12,
-`work/main.md` M-9; §5) and queued as B-38–B-41 and A-31–A-32.
+they and this plan differ. Stages 1 and 2 are built and released in `v0.5.0` (M-9, B-38–B-41, A-31–A-32, in
+`archive/work/`); stage 2's live done-when (§6) waits on the roadmap's step 0.
 
 ## 1. Goal
 
@@ -124,7 +124,7 @@ estimated calls explained).
 
 ## 6. Stage 2: each object on its own gateway key
 
-Each step starts when the gateway phase it needs is merged (gateway-changes §5; `work/main.md` M-12).
+Each step starts when the gateway phase it needs is merged (gateway-changes §5; M-12 in `archive/work/`).
 
 | # | Step | Gateway phase | Owner | Reference | Queue |
 |---|---|---|---|---|---|

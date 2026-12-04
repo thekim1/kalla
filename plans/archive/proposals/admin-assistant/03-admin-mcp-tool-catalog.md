@@ -1,7 +1,7 @@
 # 03. The admin tools
 
 The tools of the admin assistant, by phase. Policies are those of
-[`contracts/admin/v1/permissions.json`](../../../contracts/admin/v1/permissions.json) (admin design §3.4). **Each tool
+[`contracts/admin/v1/permissions.json`](../../../../contracts/admin/v1/permissions.json) (admin design §3.4). **Each tool
 takes the policy of the REST route it mirrors**; the policy columns below are the first draft's reading of the routes
 and are checked against the code when the items are written ([`02`](02-backend-mcp-architecture.md) §2).
 

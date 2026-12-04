@@ -519,13 +519,16 @@ the panel and read `config."PendingAdminActions"` and the audit log afterwards; 
   sorted instead (`scripts/check-sorted.py --fix`), and the handbook's manifest is no longer committed.
 - **Designs hold the specification.** History (answered questions, deferred items, milestones) goes to
   `plans/archive/design-history/<area>.md`; a moved section keeps its number and heading with a `Moved to [...]` line,
-  which `scripts/check-doc-refs.py` follows. Non-binding papers go to `plans/proposals/` with a status line.
+  which `scripts/check-doc-refs.py` follows. Non-binding papers go to `plans/proposals/` with a status line, and to
+  `plans/archive/proposals/` once built.
 - **`to-verify.md` is sorted by when a check can run:** the live block under the roadmap step whose input it needs,
   before go-live (no input needed), and P2 and later. When a step's input arrives, its section is that step's
   checklist; a new row goes where it can run.
 - **Left for when each area is next worked on:** cite stable IDs (V39, a rule's name, a heading anchor) in new
-  citations rather than bare §-numbers; move the *Phases and planning* section of `decisions.md` into the roadmap,
-  keeping only binding rules there.
+  citations rather than bare §-numbers. (Done 2026-12-04: `decisions.md`'s *Phases and planning* became *Product and
+  process*, its phase-history entries re-homed under their areas.)
+- **Built proposals move to `plans/archive/proposals/`** (user, 2026-12-04): `proposals/` keeps only papers with
+  something open or being built; the finished P2 waves of the roadmap are in `archive/design-history/roadmap.md`.
 
 ## Environment notes
 

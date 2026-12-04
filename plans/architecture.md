@@ -1,236 +1,279 @@
 # Architecture diagrams
 
-Mermaid views of the Källa design as it stands after the simplification pass
-([`archive/passes/simplification-pass.md`](archive/passes/simplification-pass.md)) and the P1 split of the
-[weakness review §1](archive/passes/weakness-review.md#1-p1-builds-a-platform-before-anyone-sees-one-good-answer), with the two gateway releases of
-[§5](archive/passes/weakness-review.md#5-the-pilots-critical-path-runs-through-things-the-team-does-not-control) (the diagrams show the gateway's integration phase 2; in P1 the keys are the pilot team's and no
-`x-fors-on-behalf-of` or echo is sent). Sources: networks and containers
-[`platform/repo-and-deployment.md`](platform/repo-and-deployment.md) §6, data ownership
-[`platform/data-model.md`](platform/data-model.md), request paths [`chat-api/design.md`](chat-api/design.md) §4,
-[`knowledge-api/design.md`](knowledge-api/design.md) §6, ingestion
-[`ingestion-worker/design-engine.md`](ingestion-worker/design-engine.md), tools [`tools/design.md`](tools/design.md) §2.
-Where a diagram and a document differ, the document wins.
+Mermaid views of Källa **as built at v0.13.0**. They summarise; [`decisions.md`](decisions.md) and the design
+documents bind, and where a diagram differs from them, they win and the diagram is a bug to report. Sources: services,
+networks and profiles [`platform/repo-and-deployment.md`](platform/repo-and-deployment.md) §3, §6 and
+[`../deploy/compose.rag.yaml`](../deploy/compose.rag.yaml); data ownership
+[`platform/data-model.md`](platform/data-model.md); request paths [`chat-api/design.md`](chat-api/design.md) §4, §8
+and [`knowledge-api/design.md`](knowledge-api/design.md) §6; ingestion
+[`ingestion-worker/design-engine.md`](ingestion-worker/design-engine.md) and
+[`ingestion-worker/design-connectors.md`](ingestion-worker/design-connectors.md); tools, `/mcp` and the agent loop
+[`tools/design.md`](tools/design.md); the admin assistant and the handbook [`admin/design.md`](admin/design.md) §18,
+§19; keys and the gateway [`gateway-changes/design.md`](gateway-changes/design.md) §5 and
+[`identity/design.md`](identity/design.md) §4.7. What comes later is in [`roadmap.md`](roadmap.md).
 
 ## 1. System overview
 
-Dashed edges and boxes marked P2 are not in the pilot. The pilot runs six long-running containers (kalla-api, kalla-admin,
-kalla-worker, kalla-parser, kalla-clamav, postgres) plus the one-shot kalla-migrate; Redis arrives with the first multi-host
-deployment (P2).
+One host runs every zone from one Compose file. The long-running containers are `kalla-postgres`, `kalla-api`,
+`kalla-admin`, `kalla-worker` and `kalla-parser`; the profiles add `kalla-clamav` (`clamav`, the malware scan),
+`kalla-renderer` (`render`, JavaScript pages), `kalla-openwebui` and its one-shot setup (`openwebui`), `kalla-proxy`
+(`proxy`, the stack's own TLS proxy) and the hosted MCP server `kalla-mcp-kommun` (`mcp`). The one-shots
+`kalla-bootstrap` (certificates, secrets, static configuration), `kalla-roles` and `kalla-migrate` run before the
+services. Dashed boxes and edges are later (P2 or P3, [`roadmap.md`](roadmap.md)).
 
 ```mermaid
 flowchart LR
     subgraph clients["Clients"]
-        owui["Open WebUI<br/>(pilot client; own VM from P2;<br/>one instance per department until W3 and E1)"]
+        owui["Open WebUI<br/>(profile openwebui, one instance)"]
         browser["Admin browser"]
-        mcpc["MCP clients (P2)"]
-        integ["Integrations / widget (P2)"]
+        apps["Apps and integrations<br/>(kalla-sk keys: Chat API, Knowledge API)"]
+        mcpc["MCP clients<br/>(OAuth, scope Mcp.Use)"]
+        widget["Public widget (later)"]
     end
 
-    proxy["Municipal reverse proxy<br/>(TLS)"]
+    proxy["Reverse proxy, TLS<br/>(the operator's own, or kalla-proxy with profile proxy)"]
 
     subgraph data_plane["Data plane zone"]
-        api["kalla-api (one slot in the pilot; a/b from P2)<br/>roles: chat, knowledge, mcp (P2)<br/>Kalla.Answering + Kalla.Retrieval<br/>in-process tool hub (P2)"]
+        api["kalla-api, roles knowledge, chat, mcp<br/>Kalla.Retrieval + Kalla.Answering:<br/>RAG path and agent loop,<br/>in-process tool hub (Kalla.Tools), /mcp<br/>(optional b slot: compose.rolling.yaml)"]
     end
 
     subgraph control_plane["Control plane zone"]
-        admin["kalla-admin<br/>BFF + Swedish journey pages<br/>test panel, config writer<br/>assistant drafts, versions<br/>test questions, nightly answer judge,<br/>skill gate, in-process tool hub (P2)"]
+        admin["kalla-admin<br/>BFF + admin UI (English), setup wizard<br/>config writer + outbox, test panel,<br/>test questions, nightly answer run,<br/>skills and skill gate, tool servers:<br/>discovery, approvals, drift (in-process hub)<br/>admin assistant (read tools, writes as cards, off)<br/>handbook sync and Help"]
     end
 
-    subgraph ingestion_zone["Ingestion zone (rag-ingestion.slice)"]
-        worker["kalla-worker<br/>connectors, fixed pipelines,<br/>site profiles, retrieval evaluator, index writer<br/>(no tools, not on network mcp)"]
-        parser["kalla-parser<br/>every PDF: pypdfium2, Docling, Tesseract swe<br/>Office, images, gated NER"]
-        renderer["kalla-renderer (P2)<br/>headless browser, only if a source needs JavaScript"]
-        clamav["kalla-clamav"]
+    subgraph ingestion_zone["Ingestion zone (rag-ingestion.slice with compose.hardened.yaml)"]
+        worker["kalla-worker (one container)<br/>connectors: crawl, upload, e-mail children<br/>fixed pipelines, site-profile learning,<br/>retrieval evaluator, index writer<br/>(no tools, not on network mcp)"]
+        parser["kalla-parser<br/>PDF: pypdfium2, Docling, Tesseract<br/>Office, e-mail, images, gated NER"]
+        renderer["kalla-renderer (profile render)<br/>Chromium, no route out"]
+        clamav["kalla-clamav (profile clamav)"]
+    end
+
+    subgraph tools_zone["Tools-hosted zone (profile mcp)"]
+        mcpsrv["kalla-mcp-kommun<br/>mock fee calculator, sample data"]
     end
 
     subgraph data_zone["Data zone"]
-        pg[("Postgres: pgvector image + pgBackRest<br/>config | content | chat | audit<br/>admin sessions, Data Protection keys")]
-        redis[("Redis (P2, multi-host only)")]
-        blobs[("Blob store, write-once<br/>internal: envelope-encrypted; public: encrypted disk<br/>file system (pilot); S3 object store beyond one host")]
+        pg[("Postgres: pgvector + pgBackRest<br/>config | content | chat | audit<br/>admin sessions, Data Protection keys")]
+        blobs[("kalla-blobs volume, write-once<br/>internal: envelope-encrypted<br/>public: not encrypted")]
+        redis[("Redis (later: P2, multi-host only)")]
     end
 
-    backup[("Backup target<br/>pgBackRest WAL archive + PITR,<br/>upload copies, key escrow offline")]
+    backup[("Backup target (compose.backup.yaml)<br/>pgBackRest WAL archive + PITR,<br/>upload copy, keys escrowed offline")]
 
-    subgraph hosted["Hosted MCP servers (P2)"]
-        mcpsrv["kalla-mcp-kommun<br/>(mock fee calculator first)"]
-    end
-
-    gateway["LLM gateway (separate repo and database)<br/>release 1 (pilot): residency ceiling<br/>release 2 (P2): member groups from claims<br/>integration phases: credential and assigned keys, acting as a key<br/>chat, embeddings BGE-M3"]
-    idp["Entra ID / Keycloak"]
+    gateway["Fors, the LLM gateway<br/>(separate repo and database)<br/>credential key per service,<br/>acting as an assigned key,<br/>context, models, Integration API"]
+    idp["Sign-in provider<br/>(Keycloak realm fors in the pilot)"]
     web["Municipal and external websites"]
     clamdb["database.clamav.net"]
 
-    owui -- "OpenAI API + signed user JWT" --> proxy
+    owui -- "OpenAI API, kalla-sk key + signed user JWT" --> proxy
     browser --> proxy
-    mcpc -. "MCP, Entra token" .-> proxy
-    integ -. "keys" .-> proxy
+    apps --> proxy
+    mcpc -- "MCP Streamable HTTP, bearer token" --> proxy
+    widget -.-> proxy
     proxy --> api
     proxy --> admin
 
-    api -- "chat, condense, query embeddings<br/>credential key; x-fors-on-behalf-of = the assistant's key<br/>(gateway phase 2), explicit x-fors-max-residency" --> gateway
-    admin -- "test panel, Data API sync,<br/>/v1/models at the level's ceiling,<br/>answer judge, skill gate (P2)" --> gateway
-    worker -- "embeddings, LLM stages<br/>OnPrem and Eu keys only, explicit ceiling" --> gateway
+    api -- "chat, condense, query embeddings, rerank, agent steps<br/>credential key + x-fors-on-behalf-of: the assistant's key,<br/>explicit x-fors-max-residency" --> gateway
+    admin -- "test panel, test questions, answer run, skill gate,<br/>admin assistant, context and /v1/models sync,<br/>cost read-back (Integration API)" --> gateway
+    worker -- "embeddings, LLM stages as the knowledge base's key<br/>OnPrem or Eu ceiling, never External" --> gateway
 
     api --> pg
-    api -. "shared rate limits, L2 query-embedding cache (P2)" .-> redis
-    api -- "download grants (read-only)" --> blobs
+    api -- "citation downloads (read-only)" --> blobs
     admin -- "config + outbox (serialised writes), jobs" --> pg
+    admin -- "uploads, handbook bundle files" --> blobs
     worker -- "jobs, documents, chunk sets" --> pg
     worker --> blobs
-    worker -. "crawl and embedding in-flight leases (P2, multi-host)" .-> redis
+    api -. "shared rate limits, L2 query-embedding cache" .-> redis
 
-    pg -. "LISTEN/NOTIFY: config version, jobs" .-> api
-    pg -. "LISTEN/NOTIFY" .-> worker
-    pg -- "pgBackRest archive-push (archive_timeout 60 s),<br/>backups from a host timer" --> backup
-    blobs -- "uploads within 15 min" --> backup
+    pg -. "LISTEN/NOTIFY: config version" .-> api
+    pg -. "LISTEN/NOTIFY: jobs" .-> worker
+    pg -- "pgBackRest archive-push, backups" --> backup
+    blobs -- "upload copy within 15 min" --> backup
 
-    worker -- "multipart parse, /v1/inspect,<br/>gated /v1/ner" --> parser
-    worker -. "JavaScript sources only (P2)" .-> renderer
-    worker -- "scan files" --> clamav
-    clamav --> clamdb
-    worker -- "crawl network, egress guard" --> web
+    worker -- "network kalla-parser: parse, /v1/inspect, gated /v1/ner" --> parser
+    worker -- "network kalla-render: browser sources,<br/>the worker fetches every request" --> renderer
+    worker -- "network kalla-ingestion: scan files" --> clamav
+    clamav -- "network kalla-mirror: freshclam" --> clamdb
+    worker -- "network kalla-crawl: egress guard + firewall" --> web
 
-    api -. "MCP Streamable HTTP via the in-process hub (P2)" .-> mcpsrv
-    admin -. "discovery, test panel, skill gate (P2)" .-> mcpsrv
+    api -- "network mcp: tools/call (tool identity token)" --> mcpsrv
+    admin -- "network mcp: discovery, connection test,<br/>drift polling, skill-gate calls" --> mcpsrv
 
-    api -- "feedback import (HTTP API)" --> owui
-    admin -- "OIDC sign-in" --> idp
-    api -. "JWKS (P2)" .-> idp
+    api -- "feedback import" --> owui
+    owui -- "sign-in settings at start" --> api
+    owui -- "OIDC sign-in" --> idp
+    admin -- "OIDC sign-in (BFF)" --> idp
+    api -- "JWKS for /mcp tokens, tool identity token" --> idp
+    admin -- "tool identity token" --> idp
+    mcpsrv -- "mcp-kommun-egress: JWKS" --> idp
 
     style redis stroke-dasharray: 5 5
+    style widget stroke-dasharray: 5 5
 ```
 
-The zones are one host in the pilot, with one slot per service and an announced maintenance window for updates. From
-the first multi-host deployment (P2, [`archive/passes/performance-pass.md`](archive/passes/performance-pass.md) §5) the same images run per host by
-role, Compose per host: three hosts in P2 (**D** data: Postgres, Redis, object store; **A** data plane and control;
-**I** ingestion), five in P3 (D; **A1/A2** kalla-api and kalla-admin; **F** fetch: worker
-`preview,command,sync,fetch,eval`, clamd, small parser, renderer if needed; **P** processing: worker `parse,embed` with
-its own parser). A Postgres streaming standby is required before production beyond the pilot (register D1). Parser,
-renderer and clamd stay host-local to their worker; all hosts share the one Postgres, Redis and object store over a
-routed LAN with TLS. In the pilot, rate limits and the query-embedding cache are in process and admin sessions are in
-Postgres. A separate `kalla-tools` service (mTLS hop, own database role) comes only with the first external,
-OBO or write tool (P3).
+The networks are `compose.rag.yaml`'s (repo-and-deployment §6.1): `kalla-edge` (inbound), `kalla-data` (internal),
+`llm` (the gateway and the sign-in provider for api and admin), `mcp` (internal, fixed subnet, api, admin and the hosted
+servers, never the worker), one `mcp-<name>-egress` per hosted server, and the ingestion networks `kalla-ingestion`,
+`kalla-parser`, `kalla-render` (internal), `kalla-crawl` (the worker's default route) and `kalla-mirror` (freshclam).
+The worker is one container whose code is split into five libraries (`Kalla.Worker.Core`, `Processing`, `Connectors`,
+`Engine`, `Evaluation`; repo-and-deployment §3); `Worker:Classes` can split its job classes across instances, which no
+deployment does yet. In process today: rate limits and the query-embedding cache (`IRateLimitStore`,
+`ISharedCache`); admin sessions are in Postgres. The `x-fors-on-behalf-of` header and its echo check apply once the
+service's gateway context lists `act-as-key`; an object without a key runs as the service's credential key.
 
-## 2. Chat request (RAG assistant, P1)
+**Later** (roadmap): the multi-host topology (P2: Redis, an S3-compatible object store in place of the `kalla-blobs`
+volume, a Postgres standby, Compose per host role; repo-and-deployment §6.4), Entra ID with Källa's own registrations
+(P2), SharePoint (P2), stored chat content (P2, waits on A1), and in P3 a separate `kalla-tools` service (with the
+first OBO, external or write tool; tools design §2.2) and Entra OBO for user-delegated tools (identity §9).
 
-Every assistant without a tool-bearing skill takes this path; chat serves the assistant's published version, and
-retrieval searches only the collections that version links directly (simplification pass §15).
+## 2. Chat request (RAG assistant)
+
+Every assistant that uses no tool takes this path (chat design §4.1): it serves the assistant's published version, and
+retrieval searches only the knowledge bases that version links. Every model call of the turn runs as the assistant's
+gateway key.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as Open WebUI
+    participant U as Client (Open WebUI or app)
     participant C as kalla-api chat role
-    participant K as Knowledge core (Kalla.Answering)
+    participant K as Kalla.Retrieval (knowledge role, in process)
     participant P as Postgres
-    participant G as LLM gateway
-    participant W as Background writer
+    participant G as Fors gateway
+    participant W as ConversationWriter
 
-    U->>C: POST /v1/chat/completions (model = assistant, history, user JWT, chat id)
-    C->>C: authenticate, published assistant version and IAccessPolicy at the confirmed config version (grace window 90 s)
-    C->>C: effective level = max(assistant level, client ceiling), fixed from the first message
-    C->>C: per-user rate limit (in process in the pilot, Redis from P2)
-    opt follow-up question that is not self-contained (length, anaphora)
-        C->>G: condense on Settings.Chat.CondenseModel (x-fors-step: condense, explicit ceiling)
-        G-->>C: standalone query (timeout 600 ms or failure: raw question)
+    U->>C: POST /v1/chat/completions (model = assistant, messages, kalla-sk key, user JWT or token)
+    C->>C: authenticate, policy at the confirmed config version (grace window 90 s)
+    C->>C: per-user rate limit (in process, IRateLimitStore)
+    C->>C: effective level (history-keeping client: max of assistant level and client ceiling) and the assistant's key
+    opt follow-up that is not self-contained, or a question over 2,000 characters
+        C->>G: condense on Settings.Chat.CondenseModel (x-fors-step condense, explicit ceiling)
+        G-->>C: search query (timeout 1,200 ms, else the raw question)
     end
-    C->>K: RetrieveAsync(assistant, query, top_k 10, expand section) over the version's direct collections
+    C->>K: RetrieveAsync over the published version's knowledge bases, top_k 10
     par keyword in parallel with the embedding
-        K->>P: K: keyword candidates (decompounded lexemes, built-in swedish, top 100)
+        K->>P: K: keyword candidates (decompounded lexemes)
     and
-        K->>K: query embedding cache (in process, HMAC key)
-        K->>G: embed query on-prem on a miss
+        K->>K: query-embedding cache (in process)
+        K->>G: embed the query on a miss, as the assistant's key
     end
-    K->>P: V: vector candidates (exact scan or halfvec HNSW, CollectionId filter)
-    K->>K: RRF fusion, dedup, rerank (IReranker, when the assistant reranks), cap 3 per document, coverage
-    K->>P: H+D: hydrate hits, sections, documents, breadcrumbs (one batch)
-    K-->>C: results, sections, citations, coverage
-    alt coverage low (best distance above threshold and keyword list below its floor)
-        C-->>U: generalKnowledge off or supplement: fixed not-found text + contact links (no model call); fallback or open: model answer without sources behind a fixed caveat line
-    else coverage ok or degraded, or no content words (gate skipped, no-sources frame)
-        C->>G: stream answer (per-level key, x-fors-on-behalf-of from P2, explicit x-fors-max-residency)
-        G-->>C: headers: x-fors-residency, key echo from gateway phase 2 (503 + Retry-After when targets are drained)
-        C->>C: check residency and echo before the first byte
-        G-->>C: SSE deltas
-        C-->>U: filtered text, [n] renumbered, Open WebUI source events
+    K->>P: V: vector candidates (exact scan or HNSW, CollectionId filter)
+    K->>K: RRF fusion, dedup, rerank when the assistant reranks, at most 3 per document, coverage
+    K->>P: H+D: hydrate hits, sections, documents (one batch)
+    K-->>C: results, citations, coverage
+    alt coverage low
+        C-->>U: generalKnowledge off or supplement: fixed not-found text and contact links, no model call
+        C-->>U: generalKnowledge fallback or open: an answer without sources behind a fixed caveat
+    else coverage ok or degraded, or a conversational message
+        C->>G: stream answer (credential key, x-fors-on-behalf-of, x-fors-max-residency, x-fors-stream-cost 1)
+        G-->>C: headers: x-fors-residency and the key echo (503 + Retry-After when targets are drained)
+        C->>C: check status, residency and echo before the first byte
+        G-->>C: SSE deltas, usage and cost
+        C-->>U: filtered text, markers renumbered, citations (Open WebUI source events or url_citation)
     end
-    C->>W: enqueue turn (P1: metadata only, history mode none; content encrypted under its bucket key once A1 allows)
+    C->>W: enqueue the turn (history mode none: metadata and ratings, no content)
     W->>P: one transaction per batch: messages, sources, cited ranks, daily totals
 ```
+
+Clients other than Open WebUI may add the `kalla` extension for related documents, follow-up suggestions, escalation and
+a stricter general-knowledge level (chat design §3.8). Stored chat content waits on A1 (Decisions "Chat history").
 
 ## 3. Ingestion and publishing
 
 ```mermaid
 flowchart TD
     subgraph admin_side["Admin (kalla-admin)"]
-        form["Source form + template parameters<br/>preflight, preview with site-profile before/after"]
-        publish["Publish: re-process every document (P1),<br/>plan from changed parameters (P2)"]
+        form["Source form + template parameters<br/>preflight, stage preview with site profile before/after"]
+        plan["Publish: plan from effect tags<br/>(documents grouped by first affected stage, shown as a table)"]
         decide{"Owner: keep or roll back<br/>(previous chunk sets kept 14 days)"}
         cfg[("config tables<br/>+ outbox, version bump")]
-        judge["Nightly answer judge (P2)<br/>Kalla.Answering + on-prem judge"]
+        hb["Handbook sync on start:<br/>changed bundle files as an upload batch"]
+        answers["Test questions after publish,<br/>nightly answer run (judge model)"]
     end
 
     subgraph worker_side["Worker (kalla-worker): one fixed pipeline per source type"]
         sched["Scheduler / EnsureCurrent"]
-        sync["sync job: sitemap lastmod (incremental once a 500-URL sample<br/>shows it reliable; full traversals until then),<br/>change detection, deletion guard (complete at ≥ 99 % seeds),<br/>removal check, alert after 3 runs without a full traversal"]
-        profile["Site profile per host<br/>P1: hand-checked Sitevision preset (manual JSON),<br/>P2: learned from 30–50 sample pages;<br/>versioned, rollback"]
-        fetch["fetch job: final URL identity (verified profile rule),<br/>content hash, ClamAV for files"]
-        parse["parse: HTML, text, Markdown, CSV in the worker<br/>every PDF, Office file and image to the parser<br/>(cache: content hash, settings, build)"]
-        proc["clean (profile: root, boilerplate, breadcrumb, date),<br/>split by headings, chunk ~400 tokens"]
-        pii["personal data: patterns<br/>+ gated name check (/v1/ner) in processing"]
-        embed["embed job: BGE-M3 on-prem via gateway<br/>(cache: text hash, profile)"]
-        index["index writer: new chunk set written with DeletedAt set,<br/>batches of 1,000, short swap per document"]
-        evalj["eval job (advisory, retrieval only): full collection,<br/>recall@10 and MRR vs the previous run"]
+        sync["sync job: listing, change detection,<br/>deletion guard (complete at ≥ 99 % of seeds),<br/>guarded reconcile"]
+        learn["Site-profile learning (preview job site-profile):<br/>30–50 sitemap pages of a host without a profile,<br/>applied as a learned version"]
+        fetch["fetch job: final URL identity, content hash,<br/>renderer for browser sources, ClamAV for files<br/>(without the clamav profile: stored unscanned, marked)"]
+        parse["parse: HTML, text, Markdown, CSV in the worker<br/>PDF, Office, e-mail and images to the parser<br/>e-mail attachments become child documents"]
+        proc["clean by site profile, split by headings,<br/>chunk ~400 tokens"]
+        pii["personal data: patterns<br/>+ gated name check (/v1/ner)"]
+        embed["embed job: the embedding profile via the gateway,<br/>as the knowledge base's key"]
+        index["index writer: new chunk set written not live,<br/>short swap per document"]
+        evalj["eval job (advisory, retrieval only):<br/>recall@10 and MRR vs the previous run"]
     end
 
     jobs[("content.Jobs<br/>LISTEN/NOTIFY")]
     store[("Documents and chunk sets per source<br/>Chunks with scalar CollectionId")]
-    report["Evaluation report<br/>on the publish screen"]
+    report["Evaluation report<br/>beside the run"]
     parserp["kalla-parser<br/>/v1/inspect routes: pypdfium2 text layer,<br/>Docling layout, Tesseract OCR"]
-    gw["LLM gateway"]
+    rend["kalla-renderer"]
+    gw["Fors gateway"]
 
     form --> cfg
     cfg --> sched
-    publish -- "reprocess run" --> jobs
+    plan -- "confirm: reprocess sync per source" --> jobs
+    hb --> jobs
     sched --> jobs
     jobs --> sync --> fetch --> parse --> proc --> pii --> embed --> index
-    fetch -. "sample pages (first run, re-learn; P2)" .-> profile
-    profile -. "HTML stage parameters" .-> proc
-    parse -. "PDF, Office, images" .-> parserp
+    sync -. "first sync on a host without a profile" .-> learn
+    learn -. "HTML stage parameters" .-> proc
+    fetch -. "browser sources" .-> rend
+    parse -. "PDF, Office, e-mail, images" .-> parserp
     pii -. "names, gated" .-> parserp
     embed --> gw
-    judge -- "answers, faithfulness and citation precision" --> gw
+    answers -- "answers, faithfulness, citation precision" --> gw
     index --> store
     index -- "after publish, nightly" --> evalj
     evalj --> report
     report --> decide
     decide -. "roll back: the same swap back" .-> store
-    store -- "live chunk sets of published collections" --> retrieval["Knowledge API retrieval"]
+    store -- "live chunk sets of published knowledge bases" --> retrieval["Kalla.Retrieval in kalla-api"]
 ```
 
-## 4. Tool call from an agent assistant (P2)
+The handbook's knowledge base is built in, `public` and platform-owned; only the admin assistant's `search_handbook`
+and Help's search read it (admin design §19.1). Site-profile re-learning and proposals, the shared crawl frontier and
+adaptive embedding concurrency are later (P2 items not yet built).
 
-An assistant runs this loop when its published version links a skill with tools; the mode is derived from its skills,
-not chosen (simplification pass §15). The tool hub runs in-process in the chat role (`IToolHub`), and in `kalla-admin`
-for discovery, the test panel and the skill gate; never in the worker. Skills totalling ≤ about 4k tokens are included statically
-with their tools visible from step 1, and `search_knowledge` is prefetched with the user question.
+## 4. Tool call from an agent assistant
+
+An assistant runs this loop when its published version links a tool directly or through a skill (tools design §6).
+The tool hub runs in process in the chat role of `kalla-api` and in `kalla-admin` (discovery, the test panel, the skill
+gate); never in the worker. Linked skills within `StaticSkillTokens` (4,000) are included in the prompt with their
+tools visible from step 1; above it the assistant loads them with `load_skill`. `search_knowledge` is prefetched with
+the user's question. The lethal-trifecta check refuses a composition on publish, not per call (tools design §5.4).
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant M as Agent loop (Kalla.Answering, chat role)
-    participant G as LLM gateway
-    participant H as Tool hub (in-process, chat role)
+    participant G as Fors gateway
+    participant H as Tool hub (Kalla.Tools, in process)
+    participant I as Sign-in provider
     participant S as Hosted MCP server
 
-    M->>G: step n with tools = ToolPolicy.Visible (explicit x-fors-max-residency)
-    G-->>M: tool_calls (streamed deltas)
-    M->>M: ToolPolicy.Authorize (same function), lethal-trifecta check (hard refusal), limits 8 calls / 60 s / $0.05
-    M->>H: IToolHub call (pinned definition id)
-    H->>H: bulkhead per server (concurrency, timeout, circuit), schema validation, rate limits
-    H->>S: tools/call (credential from resolver)
-    S-->>H: result
-    H->>H: normalise, cap, label untrusted, audit (HMAC of arguments)
-    H-->>M: tool_result
-    M->>G: next step (or final answer, tool_choice none at the limit)
+    M->>M: prefetch search_knowledge with the question, sources numbered from 1
+    M->>G: step n with tools = ToolPolicy.Visible (x-fors-step agent-n, explicit ceiling, the assistant's key)
+    G-->>M: tool_calls (streamed deltas, text held back)
+    M->>M: ToolPolicy.Authorize, limits (8 calls, 60 s, $0.05 by default)
+    alt built-in tool (search_knowledge, load_skill, read_skill_file, current_date)
+        M->>M: run in process
+    else server tool
+        M->>H: IToolHub.CallAsync (pinned definition id)
+        H->>H: Authorize again, bulkhead and circuit per server, schema validation, rate limits
+        H->>I: client-credentials token of the tool identity kalla-tools
+        H->>S: tools/call over network mcp
+        S-->>H: result
+        H->>H: normalise, cap, label untrusted, audit row (HMAC of arguments)
+        H-->>M: tool_result
+    end
+    M->>G: next step, or the final step with tool_choice none at a limit
+    G-->>M: final answer, streamed through the answer filter and citations as on the RAG path
 ```
+
+The admin assistant (admin design §18; tools design §17) runs a second loop, `AdminAgentLoop` in `kalla-admin`, built
+from the same parts but without the hub, skills or citations: its tools are an in-process registry of thirteen reads on
+the admin's own queries, run as the signed-in user under each route's policy, with `search_handbook` the thirteenth. A
+write tool never runs in the loop: it ends the turn with a card, and the change runs only when the user confirms it.
+The writes switch (`Settings.AdminAssistant.Writes`) ships off, as does the handbook search.

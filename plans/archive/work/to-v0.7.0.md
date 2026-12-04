@@ -7,7 +7,7 @@ items.
 ## Main session (`main.md`)
 
 ### [x] M-20 Setup wizard: sign-in and the last deploy values set in the browser (user, 2026-11-15)
-- **Do:** the steps S0–S8 of [`../proposals/setup-wizard.md`](../../proposals/setup-wizard.md) §8 in their order, one PR
+- **Do:** the steps S0–S8 of [`../proposals/setup-wizard.md`](../proposals/setup-wizard.md) §8 in their order, one PR
   per step, on `main-session/m20-<step>` branches: the main session builds all of it, stream b's paths included (user,
   2026-11-15; announced on an issue). The rules are Decisions "Setup wizard", identity §19 and admin §5.11.
 - **Decided** (user, 2026-11-15, W1–W10): the whole stack with Ume.Rag first; Portainer, Compose and Kubernetes; a

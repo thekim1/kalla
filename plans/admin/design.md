@@ -1645,8 +1645,7 @@ pages treat that as a first-class case, not as a crawl source without a crawl:
    reason, a download link, and for an indexed file the document's chunks (`/api/documents/{id}`, `/chunks`) and the
    assistants that use the knowledge base. *Replace* and *Delete* are there too.
 
-The main session owns this feature's code (user, 2026-11-09), on `main-session/` branches, in stream b's paths
-(`src/admin-ui/**`, `src/Kalla.AdminApi/**`).
+Its code is in `src/admin-ui/**` and `src/Kalla.AdminApi/**` (built by the main session, user, 2026-11-09).
 
 ### 5.6 Empty and error states
 
@@ -1940,7 +1939,7 @@ A section's form is built in two steps:
    Personal data. JSON stays only under **Advanced: edit as JSON** for members with no control yet. The server's
    validation is unchanged.
 
-### 5.11 The setup wizard (user, 2026-11-15; Decisions "Setup wizard"; `work/main.md` M-20)
+### 5.11 The setup wizard (user, 2026-11-15; Decisions "Setup wizard"; M-20 in `archive/work/`)
 
 `/setup`, outside the signed-in shell, before step 1 of §5.4. The rules it shows are identity §19. Texts are in
 `labels.ts` and `messages.ts`. While setup is closed the page says so and links to sign-in.
@@ -1981,7 +1980,7 @@ Home shows platform admins a notice 30 days before a client secret's expiry date
 
 Every page is built, and every new page reviewed, against these rules. They change no token, font, radius, colour or
 icon set (the design system stays Fors's, `design-system.lock`); they decide how much asks for attention at once.
-The mockups in [`proposals/admin-ui-ux-pass/mockups/`](../proposals/admin-ui-ux-pass/mockups/) show them.
+The mockups in [`proposals/admin-ui-ux-pass/mockups/`](../archive/proposals/admin-ui-ux-pass/mockups/) show them.
 
 1. **One primary action per view.** A filled button only for the one thing the page is for (*Create knowledge base*,
    *Publish draft*, *Save changes*). Other frequent actions are secondary (outlined). Rare and destructive actions go
@@ -2164,7 +2163,7 @@ form change ──Publish…────▶ plan (dialog) ──Confirm───
 2. Dialog: **Plan**; **Affected sources** with their document counts and links (the plan's result names sources, not
    assistants; the source page's impact line names the assistants).
    In P1 the plan is one line: every document of the collection is re-processed, with unchanged stages free from the
-   per-stage caches. **P2 wave 3** (user, 2026-11-29, #1135; a stream-b item on the worker's result contract, engine
+   per-stage caches. **P2 wave 3** (user, 2026-11-29, #1135; an item on the worker's result contract, engine
    §12.2): the plan is a **table**, one row per group of the result in the result's order, and a total line.
 
    | Starts from | Documents | Pages to read | Embedding tokens | Time |
@@ -2688,7 +2687,7 @@ Moved to [`../archive/design-history/admin.md`](../archive/design-history/admin.
 
 A chat assistant in the admin UI that answers questions about the platform as the signed-in user. It reads. With
 writes switched on (off by default) it can also propose a change, which runs only when the user confirms it (§18.11
-to §18.15). The record of why is [`proposals/admin-assistant/`](../proposals/admin-assistant/README.md).
+to §18.15). The record of why is [`archive/proposals/admin-assistant/`](../archive/proposals/admin-assistant/README.md).
 
 ### 18.1 What it is
 
@@ -2998,7 +2997,7 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
 | `stores/assistant.ts` | the panel's state, the messages, the capabilities; cleared at sign-out and on 401 |
 | `composables/useAssistantContext.ts` | the page context from the router |
 | `components/assistant/AssistantPanel.vue`, `AssistantMessage.vue`, `AssistantStarterPrompts.vue` | the panel, a message with its activity and caption, the empty state |
-| `platform/` (stream a's) | the Settings section |
+| `platform/` | the Settings section |
 
 ### 18.10 Tests
 
@@ -3027,7 +3026,7 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
 ### 18.11 Writes: the model proposes, the user's click executes
 
 Adopted by the user on 2026-12-02 (Decisions "Admin assistant"; the record of why is
-[`proposals/admin-assistant/06-writes-as-the-signed-in-user.md`](../proposals/admin-assistant/06-writes-as-the-signed-in-user.md)).
+[`archive/proposals/admin-assistant/06-writes-as-the-signed-in-user.md`](../archive/proposals/admin-assistant/06-writes-as-the-signed-in-user.md)).
 §18.1 to §18.10 describe the assistant with writes off, which is the default. This section and §18.12 to §18.15 say
 what changes when a platform admin switches writes on.
 
@@ -3287,7 +3286,7 @@ and `messages.ts`.
 The platform's own documentation as content in the platform: one **handbook** in the repository, shipped inside the
 release, ingested by Källa's own pipeline into a built-in knowledge base, read by people on Help pages in the admin
 UI and by the admin assistant through a thirteenth read tool. Adopted by the user on 2026-12-02; the record of why is
-[`proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`](../proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md).
+[`archive/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`](../archive/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md).
 
 ### 19.1 The knowledge base
 

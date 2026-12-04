@@ -117,7 +117,7 @@ production). The UI texts go in `labels.ts` and `messages.ts`; show each page in
 table in a migration of its own.
 
 **Topics editor** (user, 2026-11-22; Decisions "Topics editor"). Beside P2 wave 1: take B-64 when a wave item waits, or
-after it. `proposals/topics-editor.md` is the record of why.
+after it. `archive/proposals/topics-editor.md` is the record of why.
 
 **P2 wave 2: assistants, the rest** (user, 2026-11-22; Decisions "P2 starts before go-live"). After wave 1, or beside it
 when a wave-1 item waits.
@@ -127,12 +127,12 @@ in the chat extension". After the wave items, or beside them when one waits. Nei
 ask.
 
 **Admin UI UX pass** (user, 2026-11-23; Decisions "Admin API and UI"). The rules are admin §5.12, the pages §5.2,
-§5.5.1, §5.5.2, §5.5.4, §5.5.7, §5.7 and §5.10; [`proposals/admin-ui-ux-pass.md`](../../proposals/admin-ui-ux-pass.md)
-is the record of why, with the mockups. One pull request per step, in this order, smallest first; each step adapts to
-what has landed before it (B-55's *Copy*, B-56's *Compare*, B-64/B-65's *Topics*, B-67's Map switch, B-68's *Archive*
-and *Keep*). New UI text in `labels.ts` and `messages.ts`; the four shared components (`MenuButton`, `FilterChip` with
-`PeriodPicker`, `SaveBar`, `SummaryTile`) go in `components/ui/` and are offered to Fors (an issue on thekim1/fors) when
-built.
+§5.5.1, §5.5.2, §5.5.4, §5.5.7, §5.7 and §5.10;
+[`archive/proposals/admin-ui-ux-pass.md`](../../archive/proposals/admin-ui-ux-pass.md) is the record of why, with the
+mockups. One pull request per step, in this order, smallest first; each step adapts to what has landed before it (B-55's
+*Copy*, B-56's *Compare*, B-64/B-65's *Topics*, B-67's Map switch, B-68's *Archive* and *Keep*). New UI text in
+`labels.ts` and `messages.ts`; the four shared components (`MenuButton`, `FilterChip` with `PeriodPicker`, `SaveBar`,
+`SummaryTile`) go in `components/ui/` and are offered to Fors (an issue on thekim1/fors) when built.
 
 **Every step's checks** (admin §5.12, *How a change is checked*): shown in a browser at 1,440, 390 and 320 px in the
 light, dark and Lumen themes, with a keyboard-only pass and a screen-reader pass (NVDA or VoiceOver) of each changed
@@ -156,16 +156,16 @@ Broaden*); both wait on stream b's items.
 
 **P2 wave 5: writes through the admin assistant** (user, 2026-12-02; Decisions "Admin assistant"). The model proposes a
 change on a card; the user's click runs it, as that user (admin §18.11 to §18.15; the record of why is
-`plans/proposals/admin-assistant/06-writes-as-the-signed-in-user.md`). **Adopted by the user on 2026-12-02**, to build
-now and ship off. Order: B-113, then B-114 and B-115 side by side, then stream a's A-59. No write tool ever runs in the
-loop, no model output appears on a card, and nothing of a message, an argument or a result goes into a log, a trace, a
-metric or browser storage. Show the card in a real browser before the pull request. From stream a's queue (the switch,
-the audit page and the docs): stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11 to
-§18.15). **Adopted by the user on 2026-12-02.**
+`plans/archive/proposals/admin-assistant/06-writes-as-the-signed-in-user.md`). **Adopted by the user on 2026-12-02**, to
+build now and ship off. Order: B-113, then B-114 and B-115 side by side, then stream a's A-59. No write tool ever runs
+in the loop, no model output appears on a card, and nothing of a message, an argument or a result goes into a log, a
+trace, a metric or browser storage. Show the card in a real browser before the pull request. From stream a's queue (the
+switch, the audit page and the docs): stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11
+to §18.15). **Adopted by the user on 2026-12-02.**
 
 **P2 wave 6: the handbook** (user, 2026-12-02; Decisions "Handbook"). The handbook comes before the tool that searches
-it (admin §19; the record of why is `plans/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`). Stream b
-builds the knowledge base, the tool and Help (B-116 to B-118). A page is written against the running page in a
+it (admin §19; the record of why is `plans/archive/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`).
+Stream b builds the knowledge base, the tool and Help (B-116 to B-118). A page is written against the running page in a
 browser, not from the code alone; the main session reads every file that way before it merges. From stream b's queue
 (the knowledge base, its tool and Help): stream a writes the handbook (A-60 to A-62; admin §19.2). These three make it
 searchable and readable in the admin. `search_handbook` is the thirteenth read tool and the only one whose policy is
