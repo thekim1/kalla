@@ -91,6 +91,7 @@ audit key in the bootstrap, the Entra registrations) is stream a's A-56.
 
 The page *Platform → Health* and the heartbeats behind it: [`health-page.md`](../../proposals/health-page.md), with
 the user's four answers under *Decided*. K-1 is a big item in two parts.
+
 ### Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)
 
 What Adoption step 1 (#1369) left: the ownership check as the protected-paths list (K-2), the CI changes for big
