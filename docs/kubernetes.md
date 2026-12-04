@@ -61,10 +61,10 @@ volume (NFS, CephFS, Azure Files, Longhorn RWX).
    and connection strings to the host `postgres` (the Service in `components/datastores`). Each service's gateway
    credential key (issued by a gateway admin: [production-setup.md](production-setup.md), *Gateway credential keys*)
    goes to `deploy/secrets/<service>/Gateway__Key` and into `kalla-<service>-secrets`; the key's address list then
-   holds the cluster's egress addresses. **Escrow the keys** outside the cluster (runbook, *Key escrow*): without them
-   a restored database is unusable. `deploy/escrow-keys.sh --secrets-dir deploy/secrets --certs-dir deploy/certs
-   /media/<escrow>` writes the set, `--verify` reads it back, and `--restore` puts it into new directories before the
-   first run of a restored installation. Keep the two directories: the next run reads them.
+   holds the cluster's egress addresses. **Escrow the keys** outside the cluster: without them a restored database is
+   unusable. `deploy/escrow-keys.sh --secrets-dir deploy/secrets --certs-dir deploy/certs /media/<escrow>` writes the
+   set ([backup and restore](backup-and-restore.md#key-escrow) has what it holds, `--verify` and `--restore`). Keep the
+   two directories: the next run reads them.
 
    **Running it again** keeps every generated secret and every value an option gave before (a credential key, the
    client secret, the backup repository); the host names, `--ca-file` and your own certificates are given on every
@@ -157,8 +157,8 @@ example overlay shows them commented out. With `Oidc__Authority` and the client 
 opens the wizard once and prints a new setup code, valid for one hour, in `kubectl -n kalla logs deploy/kalla-admin`
 (either pod); the current sign-in keeps working until you finish. Before restoring a database, remove the literal
 first. The code's key is `Setup__Secret` in `kalla-admin-secrets`, generated once by `create-secrets.sh`; it needs
-no backup. The client secrets the wizard stores need the same `data-protection.pfx` (runbook, *Sign-in and the setup
-wizard*). Kubernetes has no Open WebUI.
+no backup. The client secrets the wizard stores need the same `data-protection.pfx`
+([sign-in](keycloak.md#opening-the-setup-wizard-again)). Kubernetes has no Open WebUI.
 
 ## Updates without downtime
 
@@ -205,11 +205,11 @@ production prefer your platform's database service (Postgres 17 with pgvector 0.
   component from the overlay. The connection strings are written on every run from that host name and the passwords
   in `deploy/secrets/postgres/<role>_password` (`migrator`, `api`, `admin`, `worker`): give the roles those
   passwords, or put your own in the files and run the script again.
-- Backups (and the point-in-time restore of the runbook) are then your platform's.
+- Backups and restore are then your platform's.
 
 **Backups and restore with `components/datastores`:** its Postgres archives WAL to the pgBackRest repository, but the
-component schedules no backup, and there is no restore procedure for it yet: the runbook's backups and point-in-time
-restore (`deploy/restore-pitr.sh`) are written for a Compose host. Keep the escrow set of *Install* step 1, and use your
+component schedules no backup, and there is no restore procedure for it yet: [backup and restore](backup-and-restore.md)
+(`deploy/restore-pitr.sh`) is written for a Compose host. Keep the escrow set of *Install* step 1, and use your
 platform's volume snapshots until a procedure exists.
 
 ## Malware scan

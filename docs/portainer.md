@@ -6,10 +6,9 @@ How to run Källa with Fors `v0.14.0` as one Portainer stack: a first deploy on 
 configured only through environment variables.
 **Before you start:** *What you need*, below.
 
-Background and the full variable list: the header of `deploy/portainer/compose.portainer.yaml`, and the runbook's
-[*Portainer and other hosts without shell access*](runbook.md#portainer-and-other-hosts-without-shell-access). The
-optional parts (the renderer, telemetry and the others) are switched on as
-[optional components](optional-components.md) says; sign-in for every provider is on [sign-in](keycloak.md).
+The full variable list is in the header of `deploy/portainer/compose.portainer.yaml`; how the stack differs from a
+Compose host is under *What the stack is*. The optional parts (the renderer, telemetry and the others) are switched on
+as [optional components](optional-components.md) says; sign-in for every provider is on [sign-in](keycloak.md).
 
 > **Each release has its own stack file.** An upgrade from `0.5.x` or later takes only the new release's file, in one
 > update (*Upgrade*); releases in between need not be installed.
@@ -24,6 +23,42 @@ and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and `v0.10.0` assets; `v0.12.2`
 profile `openwebui`. The `v0.5.0` asset predates both: it has no Open WebUI and leaves `GATEWAY_IMAGE`, `ADMINAPI_IMAGE`
 and `MIGRATIONS_IMAGE` to be set by hand. The one typed value, the two setup wizards and the default integration
 manifest of *First deploy* need a file built from the gateway's `v0.11.0` or later: the `v0.6.0` asset has none of them.
+
+## What the stack is
+
+The stack file is the gateway's `deploy/compose.portainer.yaml`, unchanged but for the default of its
+`FORS_INTEGRATION_MANIFEST` (*First deploy* step 2), plus Källa's services from `deploy/compose.rag.yaml`, the same file
+a Compose host runs: `kalla-postgres`, `kalla-migrate`, `kalla-api` (8543), `kalla-admin` (9543), `kalla-worker`,
+`kalla-parser` and, with their profiles, `kalla-clamav` (`clamav`), `kalla-renderer` (`render`), `kalla-openwebui`
+(`openwebui`), `kalla-proxy` (`proxy`) and `kalla-mcp-kommun` (`mcp`).
+
+kalla-api, kalla-admin and kalla-worker join the gateway's `llm` network and reach it at `https://gateway:8443`,
+trusting the gateway's internal CA; kalla-admin's organisation and model syncs call it there with
+`KALLA_ADMIN_GATEWAY_KEY` (scope `organisation.read`). The optional variables (ports, a separate admin host,
+`KALLA_OIDC_TENANT_ID` for Entra ID, the image overrides `KALLA_*_IMAGE`) are listed at the top of the file.
+
+**Differences from a Compose host** installed with `--hardened` and a backup target:
+
+- **No fixed subnets and no host firewall.** Restrict 8543 and 9543 to your proxy yourself, or use the stack's own
+  TLS proxy (*TLS proxy*, below).
+- **No ingestion slice**, which caps the CPU and memory of the worker, the parser, ClamAV and the renderer together.
+- **No pgBackRest:** WAL archiving is off (*Backup and restore*, below).
+- **The renderer runs without Docker's seccomp filter**, since Portainer cannot load its profile from a file
+  (Chromium's own sandbox stays on; [optional components](optional-components.md#renderer)).
+- **Certificates from your PKI go on the stack's TLS proxy**; the services' own listeners keep the internal CA.
+
+The secrets that follow a variable (the gateway credential keys, a declared OIDC client secret) live in the stack's
+environment, so restrict who can view the stack. `kalla-bootstrap` writes them again on every deploy, and removes them
+when the variable is emptied.
+
+**Into a gateway stack that runs already:** in the gateway's stack, *Editor*, replace the file with this one and keep
+the stack name (the gateway's volumes `<stack>_fors-certs`, `<stack>_fors-secrets` and its database are found by it),
+add Källa's variables as *First deploy* step 2 says, and *Update the stack*. Then go on from *First deploy* step 3.
+
+**Building the stack file.** The file is generated: edit `deploy/compose.rag.yaml`, `deploy/portainer/bootstrap.sh` or
+`deploy/portainer/stack-header.txt`, then run `deploy/portainer/build-stack.sh`. It takes the gateway's
+`compose.portainer.yaml` (a release's asset from GitHub, or a path argument), adds Källa's services and inlines the
+config files. Run it again after a gateway release too.
 
 ## What you need
 
@@ -209,20 +244,19 @@ read the CA only at start.
    must allow the model. The first profile is the default, which new knowledge bases use.
 10. **First content:** follow *Get started* on Källa's *Home* (a knowledge base, a source, the first fetch, test
     questions, an assistant). Your applications call kalla-api with an app and its key from *Apps and keys*.
-11. **Escrow the keys** on the Docker host, with `escrow-keys.sh` from the release bundle (`deploy/`): it writes one set
-    with everything a restored database needs that no backup holds (the pepper, the blob key, the database passwords,
-    the conversation id key, the Data Protection certificate and the internal CA; the runbook's *Key escrow*), and
-    `--verify` reads it back:
+11. **Escrow the keys** on the Docker host, with `escrow-keys.sh` from the release bundle (`deploy/`): one set with
+    everything a restored database needs that no backup holds. What it holds and how to keep it:
+    [backup and restore](backup-and-restore.md#key-escrow).
 
     ```bash
     sudo deploy/escrow-keys.sh --project <stack> /media/<escrow>
     sudo deploy/escrow-keys.sh --project <stack> --verify /media/<escrow>     # PASS
     ```
 
-    A database restored without the set is unusable, and the client secrets the wizard stored can only be read with
-    the same Data Protection certificate. Escrow again after every rotation. The gateway's two are
-    `fors-secrets/.pepper` and `fors-certs/data-protection.pfx`, which protects the client secret its wizard stored the
-    same way. Backups: *Backup and restore*, below.
+    The script copies Källa's keys only. The gateway's two are `fors-secrets/.pepper` and
+    `fors-certs/data-protection.pfx` (which protects the client secret its wizard stored): keep a copy of them with the
+    set.
+    Backups: *Backup and restore*, below.
 
 Then the knowledge bases and assistants: each gets one of its department's assigned keys; a published assistant
 must have one once the gateway acts as keys.
@@ -318,9 +352,11 @@ server in the admin, remove `mcp` from `COMPOSE_PROFILES`, update the stack and 
 
 The stack has no WAL archiving (pgBackRest's continuous copy of the database's changes) and no backup timer: back up
 `kalla-postgres` with `pg_dump` or volume snapshots, together with the escrow set of *First deploy* step 11. **There is
-no restore procedure for a Portainer stack yet**: use the database dump or volume snapshot your platform offers, and
-the escrow set for the keys. Before restoring a database, remove `KALLA_SETUP_REOPEN` (*Opening the setup wizard
-again*).
+no restore procedure for a Portainer stack yet**: use the database dump or volume snapshot your platform offers, and the
+escrow set for the keys: `escrow-keys.sh --project <stack> --image <image> --restore /media/<escrow>/<set>`, with the
+stack file's `kalla-bootstrap` image, puts them into new volumes before the first deploy ([backup and
+restore](backup-and-restore.md#key-escrow)). Before restoring a database, remove `KALLA_SETUP_REOPEN` (*Opening the
+setup wizard again*).
 
 ## Upgrade
 

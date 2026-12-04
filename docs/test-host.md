@@ -117,7 +117,7 @@ WAL never mix with a production repository.
 
 ## Key escrow
 
-As the runbook's *Key escrow*, after the first start and after every rotation:
+As backup-and-restore.md's *Key escrow*, after the first start and after every rotation:
 
 ```bash
 sudo deploy/escrow-keys.sh /media/<escrow>
@@ -128,19 +128,19 @@ Label the media as the test host's. Where the escrow lives is agreed with IT.
 
 ## Restore drill
 
-The runbook's *Restore drill*, with these test-host specifics:
+backup-and-restore.md's *Restore drill*, with these test-host specifics:
 
 1. **A realistic size.** Run the drill once the pilot collection is crawled and parsed, so the
    database, its WAL and the blob volume have the pilot's size. Note the size before the drill:
    `dc exec -T kalla-postgres psql -U postgres -d ragdb -c "SELECT pg_size_pretty(pg_database_size('ragdb'))"`.
 2. **An isolated drill host** (a second VM is enough) with a **copy** of the test host's repository and of its upload
-   copy, set up as the runbook's *Restoring onto another host*: the keys come from the escrow media, and
+   copy, set up as backup-and-restore.md's *Restoring onto another host*: the keys come from the escrow media, and
    `sudo deploy/escrow-keys.sh --verify /media/<escrow>` on the drill host prints `PASS`.
 3. **The target time**, a few minutes before the drill; note the newest change you expect to survive.
 4. **Restore** with `sudo deploy/restore-pitr.sh --target-time '<time with offset>' --confirm` and keep its timing
    output.
-5. **The checks** of the runbook's step 4 that exist in this release: the newest expected change and nothing after the
-   target, every service healthy, a search with citations, an `internal` document's preview.
+5. **The checks** of backup-and-restore.md's *Check it worked* that exist in this release: the newest expected change
+   and nothing after the target, every service healthy, a search with citations, an `internal` document's preview.
 6. **Record** in the operations log and the results file: database size, target time, newest surviving change, RPO
    (against 5 minutes), RTO from the script's total (against 4 hours), the `PASS` of the escrow check, and anything
    that went wrong. Then remove the drill host and its copy.

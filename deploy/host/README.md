@@ -80,4 +80,4 @@ Home's backup items. Proposed alerts:
 ## Restore and escrow
 
 `deploy/restore-pitr.sh --target-time TIME --confirm` (point-in-time restore) and `deploy/escrow-keys.sh DEST` /
-`--verify DEST` (key escrow) are run by hand; the runbook describes the drill.
+`--verify DEST` (key escrow) are run by hand; `docs/backup-and-restore.md` describes them and the drill.

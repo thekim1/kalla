@@ -153,7 +153,8 @@ it. Create the new secret at the provider before the old one expires, then re-op
 unchanged afterwards: a restored database may have consumed an older value, and the wizard would open again for an
 hour. The client secrets the wizard stored need the same `kalla-certs/data-protection.pfx` as the database; with
 another certificate they can't be read, and sign-in fails until you re-open and type them again. The runbook has the
-lock-out and restore cases (*Sign-in and the setup wizard*).
+lock-out case (*Sign-in and the setup wizard*), [backup and restore](backup-and-restore.md#restore-point-in-time) the
+restore.
 
 The code is derived from `kalla-secrets/admin/Setup__Secret` (Kubernetes: `Setup__Secret` in `kalla-admin-secrets`),
 which is generated once; it needs no backup, as a new one only changes future codes.

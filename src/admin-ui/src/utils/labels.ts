@@ -1553,7 +1553,7 @@ export const PLATFORM = {
       unavailable: 'no answer from the AI gateway (address, network or certificate)',
       failed: 'the AI gateway answered with an error',
     } as Record<string, string>,
-    readbackHelp: 'What each reason means and how to fix it: the runbook, “The read-back’s reasons”.',
+    readbackHelp: 'What each reason means and how to fix it: the operations page Costs, “The read-back’s reasons”.',
   },
   lead: 'What the platform team sets up for the whole platform. The fields come from the API’s schemas.',
   organisation: {

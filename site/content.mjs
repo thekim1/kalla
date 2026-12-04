@@ -24,12 +24,16 @@ export const DOCS = [
     { slug: 'network-and-ports', title: 'Network and ports', source: 'docs/network-and-ports.md', lead: 'Every listener, outbound destination and internal port per setup, for the firewall and proxy teams.' },
   ] },
   { group: 'Run it', items: [
-    { slug: 'runbook', title: 'Runbook', source: 'docs/runbook.md', lead: 'Day-to-day operation: backups and restore, certificates, keys, crawls and incidents.' },
+    { slug: 'runbook', title: 'Runbook', source: 'docs/runbook.md', lead: 'Day-to-day operation: daily checks, updates and restarts, crawl politeness, new departments and incidents.' },
+    { slug: 'backup-and-restore', title: 'Backup and restore', source: 'docs/backup-and-restore.md', lead: 'Backups, the point-in-time restore and its drill, key escrow and the upload copy.' },
+    { slug: 'secrets-and-certificates', title: 'Secrets and certificates', source: 'docs/secrets-and-certificates.md', lead: 'What expires, what may be rotated and how, and what must never be regenerated.' },
     { slug: 'upgrade-guide', title: 'Upgrade guide', source: 'docs/upgrade-guide.md', lead: 'What to do per release, rolling updates, rollback and the release checklist.' },
     { slug: 'zero-downtime-updates', title: 'Updates without downtime', source: 'docs/zero-downtime-updates.md', lead: 'Two instances behind a load balancer, replaced one at a time.' },
     { slug: 'test-host', title: 'Test host', source: 'docs/test-host.md', lead: 'A release run the way the pilot will, before go-live.' },
   ] },
-  { group: 'Security and compliance', items: [
+  { group: 'Admin and compliance', items: [
+    { slug: 'costs', title: 'Costs', source: 'docs/costs.md', lead: "Källa's cost figures beside the gateway's, why they differ, and gateway keys and budgets." },
+    { slug: 'public-records', title: 'Public-records requests', source: 'docs/public-records.md', lead: 'How a request for a conversation is handled today, and what Open WebUI allows.' },
     { slug: 'security-events', title: 'Security events', source: 'docs/security-events.md', lead: 'The events the services log for a SIEM, with stable ids and what to do about each.' },
     { slug: 'accessibility-statement', title: 'Accessibility statement', source: 'docs/accessibility-statement.md', lead: 'A draft for the pilot: automated evidence and outstanding manual checks.' },
   ] },

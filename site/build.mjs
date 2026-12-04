@@ -286,7 +286,7 @@ function startPage() {
   const next = [
     { title: 'Quick start', body: 'Every step and flag of a first install, and what to do when one fails.', href: url('docs/compose-quick-start/') },
     { title: 'Production setup', body: 'Sizing, certificates, backups and the reverse proxy.', href: url('docs/production-setup/') },
-    { title: 'Runbook', body: 'Backups and restore, keys, crawls and incidents.', href: url('docs/runbook/') },
+    { title: 'Runbook', body: 'Daily checks, updates, crawls and incidents.', href: url('docs/runbook/') },
   ]
   return `
 <div class="wrap-960 pt-64 stack-40">

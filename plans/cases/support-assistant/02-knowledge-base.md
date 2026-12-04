@@ -89,7 +89,7 @@ need an edit of the list.
 | Limits | ≤ 50 MB per file (source setting `maxFileSizeMb`), ≤ 100 files and ≤ 500 MB per batch | connectors §9.1 |
 | Scanning | every upload passes ClamAV, fail-closed | connectors §11 |
 | Delete and restore | a deleted file leaves retrieval at once and can be restored from the source's file list for 14 days (platform admin; B-24, #489, `POST /api/sources/{id}/files/restore`) | connectors §9.3, §13.4 |
-| Backup | uploads are copied to the backup target within 15 minutes | connectors §9.1; [`../../../docs/runbook.md`](../../../docs/runbook.md) "Upload copy" |
+| Backup | uploads are copied to the backup target within 15 minutes | connectors §9.1; [`../../../docs/backup-and-restore.md`](../../../docs/backup-and-restore.md) "Upload copy" |
 | Citation | the file name is the citation's display name; the title comes from the parsed document | connectors §9.4 |
 
 **Parsing.** PDF and Office files go to the Docling parser (parser design). Markdown and plain text are parsed in the

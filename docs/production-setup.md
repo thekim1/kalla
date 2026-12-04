@@ -19,9 +19,10 @@ certificates and secrets in the volumes `kalla-certs` and `kalla-secrets` and co
 
 `init-deployment.sh` writes the deployment's env file, `/etc/kalla/.env`, whose `COMPOSE_FILE` lists `compose.rag.yaml`
 and the overlays your options need, so every command below is `docker compose --env-file /etc/kalla/.env ...` without
-`-f`. Run the commands from the directory that holds `deploy/`. Day-to-day operation (backups, restore, key escrow, the
-firewall, troubleshooting) is in the [runbook](runbook.md), upgrades in the [upgrade guide](upgrade-guide.md), and the
-ports, firewall and proxy rules per setup in [network and ports](network-and-ports.md).
+`-f`. Run the commands from the directory that holds `deploy/`. Day-to-day operation and troubleshooting are in the
+[runbook](runbook.md), backups, restore and key escrow in [backup and restore](backup-and-restore.md), renewals and
+rotations in [secrets and certificates](secrets-and-certificates.md), upgrades in the [upgrade guide](upgrade-guide.md),
+and the ports, the host firewall and the proxy rules per setup in [network and ports](network-and-ports.md).
 
 ## Host prerequisites
 
@@ -52,7 +53,7 @@ ports, firewall and proxy rules per setup in [network and ports](network-and-por
   `blobs/`, `pgbackrest/` and `upload-copy/` under it, created with their owners. The directory must be new, empty or
   Källa's (it gets a `.kalla-data-root` file); the volumes keep their names, so every script finds them.
 - **The backup target**, agreed with IT: a share mounted on the host, or an S3-compatible store (below).
-- **Escrow media** for the long-lived keys (runbook, *Key escrow*).
+- **Escrow media** for the long-lived keys ([backup and restore](backup-and-restore.md#key-escrow)).
 
 `/etc/docker/daemon.json` for the two Docker settings `--hardened` needs, then `sudo systemctl restart docker`:
 
@@ -295,20 +296,20 @@ lists what is still missing (a gateway key, an example value) and the setup wiza
 the setup wizard ([sign-in](keycloak.md#set-up-sign-in-in-the-setup-wizard)), unless the deployment declares it.
 
 `stanza-create` sets up pgBackRest's stanza, its configuration for this database in the backup repository. It is
-needed once per new database or repository and is safe to repeat: WAL archiving fails until the stanza exists (the
-runbook's *Where to look first*), and the backup-status timer reports a non-zero `rag_backup_repo_status` until then.
+needed once per new database or repository and is safe to repeat: WAL archiving fails until the stanza exists
+([backup and restore](backup-and-restore.md#when-something-fails)), and the backup-status timer reports a non-zero
+`rag_backup_repo_status` until then.
 Then take the first backup and escrow the keys:
 
 ```bash
 sudo systemctl start rag-backup.service      # a full backup, as there is none yet
-sudo deploy/escrow-keys.sh /media/<escrow>   # one set with every key; then --verify it, and seal the media (runbook)
+sudo deploy/escrow-keys.sh /media/<escrow>   # one set with every key; then --verify it, and seal the media
 ```
 
-The escrow set is a copy of everything a restored database needs that no backup holds: the pepper (the secret key
-mixed into every stored API key's hash), the blob key, the pgBackRest passphrase, the database roles' passwords, the
-conversation id key, `kalla-certs/data-protection.pfx` and the internal CA (`ca.pem`, `ca.key`). The runbook's *Key
-escrow* says how to keep it. `kalla-certs/ca.key` also stays in the volume: `kalla-bootstrap` needs it to re-issue a
-service certificate (*Internal TLS*, below), and anyone who can read it can issue certificates the services trust.
+The escrow set is a copy of everything a restored database needs that no backup holds; what it holds and how to keep
+it: [backup and restore](backup-and-restore.md#key-escrow). `kalla-certs/ca.key` also stays in the volume:
+`kalla-bootstrap` needs it to re-issue a service certificate (*Internal TLS*, below), and anyone who can read it can
+issue certificates the services trust.
 
 Read the internal CA's certificate out of the volume, for your reverse proxy and the checks below:
 
@@ -404,7 +405,7 @@ the gateway's `docs/integrations.md`). A service sends every call with its key a
    as its service's secret file `Gateway__Key` in `kalla-secrets` at every start. Delete the handed-over files
    afterwards. On Kubernetes, `create-secrets.sh` takes the same option and puts each into its service's secret
    ([Kubernetes](kubernetes.md)); on Portainer the keys are the variables `KALLA_API_GATEWAY_KEY`,
-   `KALLA_ADMIN_GATEWAY_KEY` and `KALLA_WORKER_GATEWAY_KEY` (runbook, *Portainer and other hosts without shell access*).
+   `KALLA_ADMIN_GATEWAY_KEY` and `KALLA_WORKER_GATEWAY_KEY` ([Portainer](portainer.md), *First deploy* step 8).
 
 Settings, scopes included, are changed by gateway admins only; the key's managers may rotate and revoke it.
 
@@ -444,16 +445,17 @@ shows Källa's figures only.
    while the gateway names none there is no read-back.
 3. **The firewall.** Add the address's host and port to the `llm` network's allow-list: `docker-user-firewall.sh --allow
    llm=<gateway admin host>:<port>`, in a drop-in for `rag-firewall.service` (`sudo systemctl edit
-   rag-firewall.service`: clear `ExecStart=` and repeat it with the option; *Host firewall* in the runbook), with
-   `--hardened`. Outside the host, the network firewall must let the Källa host reach `<gateway admin host>:<port>` over
-   HTTPS ([Network and ports](network-and-ports.md)). kalla-admin must trust the Admin API's certificate: its CA as a
+   rag-firewall.service`: clear `ExecStart=` and repeat it with the option;
+   [network and ports](network-and-ports.md#34-operating-the-host-firewall)), with `--hardened`. Outside the host, the
+   network firewall must let the Källa host reach `<gateway admin host>:<port>` over HTTPS
+   ([Network and ports](network-and-ports.md)). kalla-admin must trust the Admin API's certificate: its CA as a
    `*.pem` in `KALLA_TRUST_DIR` if it is not the gateway's own.
 4. **Apply:** restart the firewall with the new allow-list (`sudo systemctl start rag-firewall.service`). kalla-admin
    picks the address up at its next context read (within 5 minutes), without a restart.
 
 **Check:** the *AI gateway* card on the *Models* page, `GET /api/gateway/status`, has `integration.configured: true` and
 no `integration.lastError` after an assistant's or knowledge base's *Cost* card has been opened; a reason there is in
-the runbook (*Gateway keys, budgets and the read-back*). Kubernetes: the Admin API's port in your egress rules.
+[costs](costs.md#the-read-backs-reasons). Kubernetes: the Admin API's port in your egress rules.
 Portainer: nothing to set: the stack defaults the gateway's `FORS_INTEGRATION_API_URL` to
 `https://adminapi:8443/integration/v1`, which kalla-admin reaches over the gateway's `edge` network.
 
@@ -615,15 +617,9 @@ so it stays on the internal `kalla-ingestion` network, and the renderer's WebSoc
 path, on the internal `kalla-render` network.
 
 Internal certificates last 825 days, the internal CA 10 years. `kalla-bootstrap` re-issues a service certificate at the
-first start within 30 days of its expiry (or when its host names change), which needs `kalla-certs/ca.key`; run `docker
-compose --env-file /etc/kalla/.env up -d` then, and restart what its checklist names (`docker compose --env-file
-/etc/kalla/.env restart kalla-postgres kalla-parser`: they read their certificates only at start). The
-certificate-expiry timer (`deploy/host/cert-expiry.sh`, *4. Host units*) warns 60 days ahead.
-
-**A new internal CA:** delete `ca.pem` and `ca.key` in `kalla-certs` (`docker run --rm -v kalla_kalla-certs:/c alpine rm
-/c/ca.pem /c/ca.key`) and run `docker compose --env-file /etc/kalla/.env up -d --wait`: `kalla-bootstrap` creates a new
-CA and re-issues every service certificate. Then restart every Källa service (and `kalla-proxy`, `kalla-openwebui` where
-their profiles are on), which read the CA only at start: `docker compose --env-file /etc/kalla/.env restart`.
+first start within 30 days of its expiry (or when its host names change), which needs `kalla-certs/ca.key`, and the
+certificate-expiry timer (`deploy/host/cert-expiry.sh`, *4. Host units*) warns 60 days ahead. Renewing a certificate
+and replacing the CA: [secrets and certificates](secrets-and-certificates.md#internal-certificates).
 
 ## Kubernetes
 
