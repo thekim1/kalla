@@ -185,11 +185,11 @@ out), and an egress rule for the collector's port ([Kubernetes](kubernetes.md#ne
 **Check it worked:** the collector receives logs, metrics and traces under the service names `kalla-api`,
 `kalla-admin`, `kalla-worker` and, with the profile `mcp`, `kalla-mcp-kommun` (`OTEL_SERVICE_NAME`).
 
-The backup scripts of a Compose host write Prometheus text files to `/var/lib/kalla/` ([backup and
-restore](backup-and-restore.md#metrics-and-alerts)). Security events (logger category `Kalla.Security`, [security
-events](security-events.md)) go to the SIEM through a collector: `deploy/otel/collector-siem.example.yaml` keeps only
-that category and sends it as syslog (RFC 5424), with Splunk, Elastic and Sentinel alternatives, as the gateway's does.
-One collector can serve both products.
+The backup scripts of a Compose host write Prometheus text files to `/var/lib/kalla/`
+([backup and restore](backup-and-restore.md#metrics-and-alerts)). Security events (logger category `Kalla.Security`,
+[security events](security-events.md)) go to the SIEM through a collector: `deploy/otel/collector-siem.example.yaml`
+keeps only that category and sends it as syslog (RFC 5424), with Splunk, Elastic and Sentinel alternatives, as the
+gateway's does. One collector can serve both products.
 
 ## Open WebUI
 
