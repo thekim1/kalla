@@ -32,6 +32,7 @@ Usage:
   python3 -I scripts/plan-entries.py results [GROUP]  print the results as one table per group (a, b, main, m, k, row)
   python3 -I scripts/plan-entries.py decisions        print the decision lines that are not folded yet
   python3 -I scripts/plan-entries.py fold X.Y.Z       fold both into the archive and delete the files
+Every command stops first on what `check` refuses.
 """
 
 import importlib.util
@@ -85,7 +86,7 @@ def item_header(path: Path) -> dict:
         if key == "waits-on":
             inner = value[1:-1] if value.startswith("[") and value.endswith("]") else None
             header[key] = None if inner is None else [
-                t.strip().strip('"') for t in re.findall(r'"[^"]*"|[^,]+', inner) if t.strip()]
+                t.strip('"') for t in re.findall(r'\s*("[^"]*"|[^,]*[^,\s])\s*(?:,|$)', inner)]
         else:
             header[key] = value.strip('"')
     return header
@@ -238,7 +239,7 @@ def queue(every: bool) -> str:
         by = claimed.get(h.get("id", ""), [])
         waits = ", ".join(h.get("waits-on") or [])
         out.append(f"{h.get('order', '?'):>4}  {h.get('id', '?'):<6} {h.get('status', '?'):<22} {h.get('area', '?'):<10} "
-                   + (f"claimed by {'; '.join(by)}" if by else "free")
+                   + (f"claimed by {'; '.join(by)}" if by else "claims unknown" if note else "free")
                    + (f"  (waits on {waits})" if every and waits else ""))
     if not every:
         free = [h for h in listed if h.get("id") not in claimed]
@@ -255,7 +256,8 @@ def main(argv: list[str]) -> int:
         print("\n".join(found))
         return 1
     if command == "check" and len(argv) <= 2:
-        print(f"{len(entries(RESULTS))} results and {len(entries(DECISIONS))} decisions not folded yet, {len(entries(ITEMS))} items, all well-formed")
+        print(f"{len(entries(RESULTS))} results and {len(entries(DECISIONS))} decisions not folded yet, "
+              f"{len(entries(ITEMS))} items, all well-formed")
         return 0
     if command == "results" and (len(argv) == 2 or argv[2] in GROUPS):
         grouped = results_by_group()
