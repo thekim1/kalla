@@ -186,11 +186,11 @@ out), and an egress rule for the collector's port ([Kubernetes](kubernetes.md#ne
 **Check it worked:** the collector receives logs, metrics and traces under the service names `kalla-api`,
 `kalla-admin`, `kalla-worker` and, with the profile `mcp`, `kalla-mcp-kommun` (`OTEL_SERVICE_NAME`).
 
-The backup scripts of a Compose host write Prometheus text files to `/var/lib/kalla/` (the [runbook](runbook.md),
-*Backups*). Security events (logger category `Kalla.Security`, [security events](security-events.md)) go to the SIEM
-through a collector: `deploy/otel/collector-siem.example.yaml` keeps only that category and sends it as syslog
-(RFC 5424), with Splunk, Elastic and Sentinel alternatives, as the gateway's does. One collector can serve both
-products.
+The backup scripts of a Compose host write Prometheus text files to `/var/lib/kalla/` ([backup and
+restore](backup-and-restore.md#metrics-and-alerts)). Security events (logger category `Kalla.Security`, [security
+events](security-events.md)) go to the SIEM through a collector: `deploy/otel/collector-siem.example.yaml` keeps only
+that category and sends it as syslog (RFC 5424), with Splunk, Elastic and Sentinel alternatives, as the gateway's does.
+One collector can serve both products.
 
 ## Open WebUI
 
@@ -286,4 +286,4 @@ it.
 **When something fails:** with no provider at all, or a stored secret kalla-api can't read, the wrapper starts Open
 WebUI without OIDC sign-in, so nobody can sign in, and its log says so. With `--hardened`, a provider the wizard sets on
 another host than the authority needs `--allow kalla-edge=HOST` for the host firewall, in a drop-in for
-`rag-firewall.service` (the [runbook](runbook.md#host-firewall)).
+`rag-firewall.service` ([network and ports](network-and-ports.md#34-operating-the-host-firewall)).

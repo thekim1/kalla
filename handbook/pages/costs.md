@@ -219,8 +219,8 @@ counts for charging. The usual reasons are:
   gateway's report and not on the *Costs* page.
 - The gateway reports per key, and several assistants and knowledge bases can share one key.
 
-Compare the same key, the same days and both cost columns together. The runbook's section on reading the platform's
-cost beside the gateway's lists every reason in detail.
+Compare the same key, the same days and both cost columns together. The operations page on costs lists every reason
+in detail.
 
 ### Why is a knowledge base we use not on our Costs page?
 
@@ -248,6 +248,6 @@ still be read by every role on the assistant's *Usage* tab.
 - [Knowledge base, Overview tab](collection-overview.md): one knowledge base's cost, with *Open the Costs page*.
 - [Assistant, Build tab](assistant-build.md): the assistant's AI gateway key, which its cost is charged to.
 - [Feedback](feedback.md): the ratings of the answers.
-- [The runbook](../../docs/runbook.md): reading the platform's cost beside the gateway's.
+- [Costs, the operations page](../../docs/costs.md): reading the platform's cost beside the gateway's.
 - [Error codes and messages](../reference/error-codes.md).
 - [Roles and policies](../reference/roles-and-policies.md).

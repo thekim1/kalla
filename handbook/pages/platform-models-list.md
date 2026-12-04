@@ -62,8 +62,8 @@ without calling it when the page opens. *Version* is the gateway's version, or *
 gateway says it supports, or *None*. *Cost and budgets from the AI gateway* says whether the platform can read the
 gateway's own cost figures and budgets for the *Costs* page and the cost cards. It reads "Off: …" when the gateway
 names no address for them, so the cards show only the platform's own figures; "On: no refusal since the admin service
-started."; or "Not read at …" with the time and the reason, and what each reason means is in the
-[runbook](../../docs/runbook.md). The card is left out when the platform has not yet read anything from the gateway.
+started."; or "Not read at …" with the time and the reason, and what each reason means is on the operations
+page [Costs](../../docs/costs.md). The card is left out when the platform has not yet read anything from the gateway.
 
 ### Models and Embedding tabs
 
@@ -202,4 +202,4 @@ and leave the answer length to the provider. Set the limits from the model's doc
 - [Assistant, Build tab](assistant-build.md): an assistant's *Language model* and answer length.
 - [Error codes and messages](../reference/error-codes.md).
 - [Roles and policies](../reference/roles-and-policies.md).
-- [Runbook](../../docs/runbook.md): the read-back of cost and budgets from the AI gateway.
+- [Costs, the operations page](../../docs/costs.md): the read-back of cost and budgets from the AI gateway.

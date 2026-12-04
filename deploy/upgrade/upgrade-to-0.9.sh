@@ -24,7 +24,7 @@
 #      holds other data.
 # The database roles (ume_rag_* to kalla_*) are renamed by the new release's kalla-roles when it starts, as in the
 # Portainer stack (Decisions "Upgrades in one step"): no step here signs in to Postgres. Then re-run
-# ./deploy/init-deployment.sh and start the release as usual. Back up first (docs/runbook.md).
+# ./deploy/init-deployment.sh and start the release as usual. Back up first (docs/backup-and-restore.md).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

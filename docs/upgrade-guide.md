@@ -628,7 +628,8 @@ first and last: it is read-only, and exits 1 on what blocks an upgrade.
    sudo deploy/escrow-keys.sh --verify /media/<escrow>
    ```
 
-   Note the time: with the WAL archive, any later moment is restorable too (runbook, *Restore*).
+   Note the time: with the WAL archive, any later moment is restorable too
+   ([backup and restore](backup-and-restore.md#restore-point-in-time)).
 5. **New files and images.** Replace `deploy/` with the release's, or unpack it beside the old one. What is yours is
    outside it (the internal certificates and the generated secrets are in the Docker volumes):
    - the env file and the gateway's CA are in the state directory, `/etc/kalla` (Decisions "Compose host layout and
@@ -697,7 +698,7 @@ first and last: it is read-only, and exits 1 on what blocks an upgrade.
 
 **Rolling back.** An image rollback is safe only when the previous version supports the new schema (a release with
 *Rolling update: yes*). Never run a destructive down-migration: restore the backup of step 4 in place
-(`restore-pitr.sh`, runbook) and start the previous images.
+(`restore-pitr.sh`, [backup and restore](backup-and-restore.md#restore-point-in-time)) and start the previous images.
 
 ## Image pins
 
@@ -757,23 +758,3 @@ database: a short outage of every service.
 | Embedding profile | never a migration: a background re-embed with the evaluation report |
 
 None of these has happened yet; the first release that brings one adds its commands to its section above.
-
-## Certificate and secret rotation
-
-- **Internal certificates** (825 days): `kalla-bootstrap` re-issues a service certificate at the first `dc up -d` within
-  30 days of its expiry (it needs `ca.key` in the `kalla-certs` volume), and the end of its log names what to restart:
-  `dc restart kalla-postgres kalla-parser`. A new internal CA: delete `ca.pem` and `ca.key` in `kalla-certs`,
-  `dc up -d --wait`, then `dc restart` (production-setup.md, *Internal TLS*).
-- **PKI certificates** of the public listeners: put the new `api.crt` and `api.key`, `admin.crt` and `admin.key` in
-  the directory `KALLA_PKI_DIR` names and run `dc up -d`: `kalla-bootstrap` copies them at every start. kalla-api and
-  kalla-admin serve theirs through Kestrel, which watches the files; if a client still sees the old certificate, restart
-  them.
-- **Gateway credential keys and the OIDC client secret:** run `init-deployment.sh` with only the new
-  `--gateway-credential-key-file SERVICE=FILE` or `--set-file KALLA_OIDC_CLIENT_SECRET=FILE` (it keeps the rest of
-  `/etc/kalla/.env`), then `dc up -d`: `kalla-bootstrap` rewrites those files. Restart the services that read them. A credential key is rotated in the gateway with its 24-hour grace period first
-  (production-setup.md, *Gateway credential keys*).
-- **Never regenerate** the pepper, the Data Protection certificate, the blob master key or the pgBackRest passphrase:
-  existing data or backups would become unreadable. There is no rotation procedure for them yet; after any future
-  rotation, escrow again (runbook, *Key escrow*).
-- A re-run of `init-deployment.sh` changes only what its options name and keeps every other variable in
-  `/etc/kalla/.env` (image pins and `FORS_OTEL_ENDPOINT` included); only comments and empty values are dropped.

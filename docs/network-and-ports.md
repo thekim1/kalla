@@ -8,8 +8,8 @@ configured.
 [Portainer](portainer.md) stack or [Kubernetes](kubernetes.md).
 
 Each rule cites the file it comes from. Where the repository doesn't set a value, the page says **not set by Källa;
-agree with infra**. Installation is in [production-setup.md](production-setup.md), operation (including the host
-firewall's commands) in the [runbook](runbook.md), and the units on the host in `deploy/host/README.md`.
+agree with infra**. Installation is in [production-setup.md](production-setup.md), the host firewall's commands in
+§3.4, day-to-day operation in the [runbook](runbook.md), and the units on the host in `deploy/host/README.md`.
 
 Everything is IPv4: the Compose networks have no IPv6 (`deploy/host/docker-user-firewall.sh`).
 
@@ -252,6 +252,53 @@ Two kinds of traffic reach the identity provider, from different places:
 kalla-worker never calls the IdP; kalla-api only for the MCP clients' and the tool identity's tokens above. Open WebUI's
 user identity reaches kalla-api as a JWT signed with a shared secret (`OpenWebUi__JwtSecret`), not through the IdP.
 
+### 3.4 Operating the host firewall
+
+With `--hardened`, `deploy/host/install.sh` installs `rag-firewall.service`, which runs
+`deploy/host/docker-user-firewall.sh` when Docker starts or restarts, and `rag-firewall.timer`, which runs it again
+every 15 minutes, because the allow-lists of §3.1 are host names, resolved when it runs. The script rebuilds its two
+chains, `UME-RAG-EGRESS` (jumped to from `DOCKER-USER`) and `UME-RAG-INPUT`, in one transaction. Without `--hardened`
+none of this applies.
+
+```bash
+deploy/host/docker-user-firewall.sh --dry-run                    # the rules it would apply (no root needed)
+deploy/host/docker-user-firewall.sh --print-subnets              # the networks and their subnets
+sudo systemctl start rag-firewall.service                        # apply now (after a change of /etc/kalla/.env)
+sudo iptables -S UME-RAG-EGRESS
+sudo deploy/host/docker-user-firewall.sh --remove                # take the chains and jumps out
+```
+
+Other options: `--env-file FILE`, `--subnet NAME=CIDR` (when a network's subnet differs from `compose.hardened.yaml`),
+`--allow NAME=HOST[:PORT]` (one more destination; port 443 when omitted) and `--dns IP` (instead of the resolvers in
+`/etc/resolv.conf`). The service and the timer run the script without them, so an option given by hand lasts only
+until the next run. To keep one:
+
+1. Open a drop-in for the service: `sudo systemctl edit rag-firewall.service`.
+2. Clear `ExecStart=` and repeat the unit's command with your option (a line ending in `\` goes on in the next):
+
+   ```ini
+   [Service]
+   ExecStart=
+   ExecStart=/bin/sh -c 'exec "$$KALLA_DEPLOY_DIR/host/docker-user-firewall.sh" --env-file "$$KALLA_ENV_FILE" \
+     --allow kalla-crawl=intranet.example.se'
+   ```
+
+3. Apply it: `sudo systemctl start rag-firewall.service`.
+
+The unit takes `KALLA_DEPLOY_DIR` and `KALLA_ENV_FILE` from `/etc/kalla/host.env`, which `install.sh` writes, so an
+override written this way follows an upgrade; one with a fixed path keeps running the old bundle's script.
+`install.sh` leaves the override in place.
+
+**Check it worked:** `sudo iptables -S UME-RAG-EGRESS` lists the rule for the new destination, and
+`systemctl status rag-firewall.service` shows the last run without an error.
+
+**When something fails:**
+
+| Symptom | Cause and fix |
+|---|---|
+| `rag-firewall.service` failed: "cannot resolve HOST" | DNS for an allow-listed name failed; the previous rules stay in place. Check the name in `/etc/kalla/.env` |
+| `rag-firewall.service` failed: "no DOCKER-USER chain" | Docker is not running, or runs without its iptables integration |
+
 ## 4. Internal only
 
 These ports exist only inside Docker networks. None is published on the host, so **none should be opened on any host or
@@ -482,4 +529,4 @@ what its options name and keeps the rest of `/etc/kalla/.env`. After a change of
 | Malware scan | `--profiles` (with or without `clamav`) | the profile `clamav` in `COMPOSE_PROFILES`; `kalla-secrets/worker/ClamAv__Mode` (by `kalla-bootstrap`) | `ClamAv__Mode` (worker); whether `kalla-clamav` runs |
 | S3 backup endpoint | `--backup-target s3://...` | `KALLA_BACKUP_ENDPOINT`, `kalla-secrets/pgbackrest/repo.conf` | pgBackRest, the firewall (`backup`) |
 | Subnets | fixed, with `--hardened` | `deploy/compose.hardened.yaml`'s `networks` | `docker-user-firewall.sh` (`--subnet` when they differ) |
-| One more destination, other resolvers | `--allow NETWORK=HOST[:PORT]`, `--dns IP` | a drop-in for `rag-firewall.service` (`systemctl edit`, [runbook](runbook.md#host-firewall)) | `docker-user-firewall.sh` |
+| One more destination, other resolvers | `--allow NETWORK=HOST[:PORT]`, `--dns IP` | a drop-in for `rag-firewall.service` (`systemctl edit`, §3.4) | `docker-user-firewall.sh` |

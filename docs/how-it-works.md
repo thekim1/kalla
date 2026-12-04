@@ -115,7 +115,7 @@ Its calls (embedding for a knowledge base, answering for an assistant) are then 
 department, and the gateway enforces their budgets. Without one, the calls are charged to the platform's own team.
 
 When an assistant's gateway key is disabled or its budget is used up, the assistant answers that it is unavailable and
-its page in the admin UI says why. The runbook's *Gateway keys, budgets and the read-back* has every case and its fix,
+its page in the admin UI says why. [Costs](costs.md#gateway-keys-budgets-and-the-read-back) has every case and its fix,
 and *Costs* in the admin UI shows what each assistant and knowledge base cost.
 
 ## Signing in to the admin UI
@@ -251,8 +251,8 @@ answer) and, when configured, telemetry to your collector.
 **How it is protected.**
 - The volumes must be on an encrypted disk ([production setup](production-setup.md)).
 - In the file store, everything from `internal` sources is also encrypted on its own: each file has its own key,
-  wrapped by the master key `rag-blob-internal`, which is kept with the other long-lived keys (the runbook's *Key
-  escrow*). `public` files rely on the encrypted disk.
+  wrapped by the master key `rag-blob-internal`, which is kept with the other long-lived keys
+  ([key escrow](backup-and-restore.md#key-escrow)). `public` files rely on the encrypted disk.
 - Files are written once and never changed in place. Several documents with the same content share one file.
 - In the database, only the services' own database roles reach the data, each with the rights it needs.
 

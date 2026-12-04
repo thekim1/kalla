@@ -53,7 +53,7 @@ export function attentionLink(item: AttentionItem): RouteLocationRaw | null {
     case 'backup_stanza':
     case 'backup_wal_behind':
     case 'backup_old':
-      // Dealt with on the host (the runbook's Backups, deploy/doctor.sh), not in the admin UI.
+      // Dealt with on the host (docs/backup-and-restore.md, deploy/doctor.sh), not in the admin UI.
       return null
     default:
       return null
