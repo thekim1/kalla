@@ -52,3 +52,5 @@ deploy/openwebui-data/
 deploy/gateway-ca/
 # node_modules/ matches a directory only; this also catches a node_modules symlink (one was committed in #1047)
 node_modules
+# The handbook's manifest is written only into a bundle (scripts/handbook/generate.py --bundle), never committed.
+handbook/manifest.json

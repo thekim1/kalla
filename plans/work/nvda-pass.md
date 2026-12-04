@@ -4,7 +4,7 @@ The last open part of the admin UI's accessibility check (`admin/design.md` §10
 pilot journey"). The automated checks (axe in three themes, target size, reflow, the keyboard-only pilot journey) run
 in CI. This pass is the one thing they can't show: what a screen-reader user hears. Your team runs it on a Windows PC
 (user, 2026-11-22). Report what you find as GitHub issues labelled `stream-b`, one per problem. When the pass is done,
-record it in `results-main.md` under row 96.
+record it for row 96 as a file of its own, `results/main-96-<slug>.md` ([`results/README.md`](results/README.md)).
 
 ## Setup
 
@@ -71,5 +71,5 @@ Then, briefly, with the checks above:
 ## Recording
 
 For each problem: the page, the step, what NVDA said, and what it should have said, ideally with NVDA's speech viewer
-text (*Tools › Speech viewer*). In `results-main.md` under row 96: the date, the NVDA and Firefox versions, the stack's
+text (*Tools › Speech viewer*). In that file: the date, the NVDA and Firefox versions, the stack's
 release, who ran it, and the issues opened (or "none").

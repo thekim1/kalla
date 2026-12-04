@@ -4,7 +4,7 @@ Stream B owns the schema, the admin API, every admin page, retrieval, knowledge 
 (`.github/stream-ownership.txt`). Rules: [`../../AGENTS.md`](../../AGENTS.md). Context: [`../roadmap.md`](../roadmap.md).
 
 **How to use:** take the first item that is not ticked and not waiting. One PR per item (branch `b/<id>-<slug>`), and
-tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows in [`results-b.md`](results-b.md). If an item is
+tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows as files [`results/b-<row>-<slug>.md`](results/README.md). If an item is
 waiting, take the next one. Live items need the inputs named in *Waits on*; don't start them early.
 An item someone has started says **Taken** with the date and branch; leave it to them.
 

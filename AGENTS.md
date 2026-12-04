@@ -11,7 +11,8 @@ Two layers, read in this order:
 
 1. `plans/decisions.md`, the **decisions** in force: one entry per topic, in the present tense, and every entry binds.
    A decision is cited by its entry's name (`Decisions "Cost attribution"`); an older name is in the entry's *Also*
-   line. The dated history is `plans/archive/decisions-log.md` and doesn't bind.
+   line. The dated history is `plans/archive/decisions-log.md` (its newest lines in `plans/decisions-log/` until a
+   release folds them) and doesn't bind.
 2. The detail document for your area (`plans/*/design*.md`, `plans/platform/data-model.md`,
    `plans/platform/repo-and-deployment.md`). `plans/README.md` maps areas to documents. It states every rule that
    applies, in the present tense; where it and a decision differ, the decision wins and the document is a bug to
@@ -32,6 +33,9 @@ gateway's conventions for names, config keys, claims, key format and security ev
 
 ## Working in a stream
 
+- **Look for overlap first.** When you start an item, run `python3 -I scripts/inflight.py <the paths it names>` (or
+  `--branch` once you have changes): it lists the open pull requests that change the same files. Where one does, say
+  on it what you are about to change, build on its branch or wait for it, rather than meet it in a conflict.
 - **Owned paths.** `.github/stream-ownership.txt` assigns every path to stream `a`, stream `b`, `shared` or `main`, and
   CI checks each PR against it by branch prefix. When you need a change in a path you don't own, open a GitHub issue
   labelled `stream-a` or `stream-b` for the owner. Build against the agreed contract in the meantime.
@@ -46,8 +50,9 @@ gateway's conventions for names, config keys, claims, key format and security ev
   the browser tests** (Decisions "E2E runs locally"): before you push a change to the admin UI, its API or `tests/e2e`,
   run them locally (`scripts/Start-E2E.ps1`, then the projects in `tests/e2e/README.md`) and say in the PR which ran and
   passed. Don't dispatch workflows by hand unless an item's done-when asks for it.
-- **Results.** Record each check from `plans/to-verify.md` in your stream's results file (`plans/work/results-a.md` or
-  `plans/work/results-b.md`): row number, result, evidence (command, output, link).
+- **Results.** Record each check from `plans/to-verify.md` as a file of its own in `plans/work/results/`, named
+  `<stream>-<row>-<slug>.md` (`a-…` or `b-…`): row number, result, evidence (command, output, link), date
+  ([`plans/work/results/README.md`](plans/work/results/README.md)).
 - **PRs.** One PR per queue item or smaller. Branch `a/<id>-<slug>` or `b/<id>-<slug>`, rebased on `main`,
   `verify.yml` green, one approving review (`main` is protected), squash-merged. The PR body follows the template
   and shows the done-when evidence.

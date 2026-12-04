@@ -24,11 +24,12 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
 1. **[`plans/roadmap.md`](plans/roadmap.md): the plan ahead.** Done by release, the critical path to go-live with each
    step's input and owner, work that needs no input, and the open calls. HANDOVER doesn't repeat it.
 2. [`plans/decisions.md`](plans/decisions.md): the decisions in force; every entry binds. Record a decision by changing
-   or adding an entry, then a dated line under *Later decisions* in `plans/archive/decisions-log.md`.
+   or adding an entry, then its dated line as a file in `plans/decisions-log/` (folded under *Later decisions* in
+   `plans/archive/decisions-log.md` at each release; `scripts/plan-entries.py`).
 3. **[`plans/work/main-handbook.md`](plans/work/main-handbook.md): how we work (the user's preferences, binding), the
    local stack, lessons, environment notes.** Read it at the start of a session; add a lesson there when you learn one.
 4. `plans/work/`: the queues `stream-a.md`, `stream-b.md`, `main.md` (open items only; finished ones are in
-   `plans/archive/work/`), results in `results-a.md`, `results-b.md` and `results-main.md`.
+   `plans/archive/work/`), results in `results/`, one file per result (`python3 -I scripts/plan-entries.py results`).
 5. The design for the area at hand (map in `plans/README.md`). History is in `plans/archive/` and doesn't bind.
 
 ## Start here (the session after 2026-12-03, evening)
@@ -131,7 +132,7 @@ the dated lines are in `plans/archive/decisions-log.md`):
 - **Approvals:** #1283, #1286, #1287 (twice, the second under a standing word), #1292, #1293, #1296 (twice), #1298
   (dismissed by the fix push), #1301, #1304, #1306.
 
-**What M-24 and M-25 found** (rows 193 and 194 of `results-main.md`): **recall@5 84.1% by page** (English 93.7%,
+**What M-24 and M-25 found** (rows 193 and 194, `plans/work/results/main-…`): **recall@5 84.1% by page** (English 93.7%,
 **Swedish 74.6%**, step 0's twenty 95%). Against `gpt-6-luna` and `claude-haiku-5-5` the handbook was searched for
 every product question and for no deployment question; the answer followed the handbook 15 and 11 of 18 times (one
 wrong: the coverage threshold's direction reversed); every rendered `/help` link opened an existing anchor; $0.0002 to
@@ -194,7 +195,7 @@ the audit log afterwards; transcripts stay in the scratchpad.
 - **The umea.se inventory (A-L1):** the first input of the live block (`plans/roadmap.md`); every live item waits on an
   input, A-L1 first.
 - **The NVDA pass (to-verify row 96):** the user's team runs it on Windows with `plans/work/nvda-pass.md`, rewritten
-  for 0.11.0 (#1061); the result goes in `results-main.md`.
+  for 0.11.0 (#1061); the result goes in `plans/work/results/main-96-<slug>.md`.
 - **The gold set's scope:** the draft covers the 1,166-page "Kommun och politik" slice; whether DoIT extends it to the
   full umea.se crawl or accepts the slice is open (`plans/gold-set/README.md`).
 - **The support-chatbot proposal:** F3, F4, F8 built; F10, F7, F6 queued (B-61, B-62, B-66); F1, F2, F5, F9 are the

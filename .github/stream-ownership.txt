@@ -7,13 +7,14 @@
 # job "changes, ownership, doc-refs").
 # A generated file follows its sources (#1191): deploy/portainer/compose.portainer.yaml may change in a PR that also
 # changes one of its sources the stream owns (e.g. b's deploy/postgres/app-roles.sql); see scripts/check-ownership.py.
-# Work queues: plans/work/ (each stream owns its queue and results file). History: plans/archive/p0, p1, p1b.
+# Work queues: plans/work/ (each stream owns its queue and its results, one file per result named by the stream).
+# History: plans/archive/p0, p1, p1b.
 
 # Stream queues and results
 plans/work/stream-a.md                        a
-plans/work/results-a.md                       a
+plans/work/results/a-*.md                     a
 plans/work/stream-b.md                        b
-plans/work/results-b.md                       b
+plans/work/results/b-*.md                     b
 
 # Design, coordination and the root build files (Stage 0; later changes through an issue to the main session)
 plans/**                                      main
