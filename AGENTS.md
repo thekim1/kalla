@@ -70,7 +70,8 @@ gateway's conventions for names, config keys, claims, key format and security ev
   suite; the image tests and the evaluation smoke run when their paths change or before a release. **CI never runs
   the browser tests** (Decisions "E2E runs locally"): before you push a change to the admin UI, its API or `tests/e2e`,
   run them locally (`scripts/Start-E2E.ps1`, then the projects in `tests/e2e/README.md`) and say in the PR which ran and
-  passed. Don't dispatch workflows by hand unless an item's done-when asks for it.
+  passed. Don't dispatch workflows by hand unless an item's done-when asks for it, or for a big item's one mid-way
+  full run (below).
 - **Results.** Record each check from `plans/to-verify.md` as a file of its own in `plans/work/results/`, named
   `<item-id>-<row>-<slug>.md` (`a-46-159-…`, `k-1-142-…`), or `row-<row>-<slug>.md` for a check tied to no item:
   row number, result, evidence (command, output, link), date
@@ -96,9 +97,11 @@ gateway's conventions for names, config keys, claims, key format and security ev
   reviewer each). One `changes/` file per item, named after the primary's branch; the last part ticks the item. A part
   that needs another part waits until that one is merged into the primary. Merge `main` into the primary daily (no
   rebase). Before marking it ready: the touched test projects and, for UI changes, the browser tests on its tip, with
-  every part listed in its body. Three days at most. **Not yet in force:** the CI changes this relies on (C1, C2, C4
-  and C5 in that proposal: heavy jobs only on a non-draft PR to `main`, the guard job on drafts) are not in. Until they
-  land, a big item uses shape C: one draft PR, one commit per part, reviewed per commit, full CI once.
+  every part listed in its body. Three days at most. CI: the heavy jobs run only on a pull request to `main` that is
+  not a draft; a draft, and a part, run only the guard job, and their skipped jobs show green without verifying
+  anything. A risky primary may have **one mid-way full run** while still a draft:
+  `gh workflow run verify.yml --ref <primary branch> -f base=main` (only the jobs its changes since `main` need).
+  Never retarget a part to `main` without a new push or a close and reopen: its skipped checks stay green on its head.
 - **Labels.** Issues carry area labels (`area:worker`, `area:admin`, `area:deploy`, `area:ci`) once the old ones are
   renamed; until then `stream-a` and `stream-b` are area tags (worker and deployment side, serving and admin side), not
   requests to a path owner.

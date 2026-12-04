@@ -5,6 +5,8 @@ name: Entra
 # are the municipality's approvers; the run waits for them after its plan is shown.
 on:
   pull_request:
+    # A pull request to main only: a part of a big item targets its primary (AGENTS.md, "Big items"; C4).
+    branches: [main]
     paths:
       - infra/entra/**
       - .github/workflows/entra.yml

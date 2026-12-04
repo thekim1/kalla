@@ -1,15 +1,18 @@
 name: Parser
-# The parser sidecar and its contract (P0 checklist #13; plans/parser/design.md §15.1, §15.2), out of verify.yml so
-# that only a change to the parser, its contract, the parser contract tests and fixtures, the worker's parser client or
-# this workflow builds the 3 GB parser image. Like verify.yml it runs on every pull request that is not a draft,
-# never on a push to main, and from the Actions tab (workflow_dispatch) or release.yml. The jobs skip
-# when nothing of that changed: a skipped job counts as passed for a required check, while a workflow left out by an
-# `on.*.paths` filter never reports and would block a pull request that requires it.
+# The parser sidecar and its contract (P0 checklist #13; plans/parser/design.md §15.1, §15.2), out of verify.yml so that
+# only a change to the parser, its contract, the parser contract tests and fixtures, the worker's parser client or this
+# workflow builds the 3 GB parser image. Like verify.yml it runs on every pull request to main that is not a draft (a
+# part of a big item, which targets its primary, gets no run), never on a push to main, and from the Actions tab
+# (workflow_dispatch) or release.yml. The jobs skip when nothing of that changed: a skipped job counts as passed for a
+# required check, while a workflow left out by an `on.*.paths` filter never reports and would block a pull request that
+# requires it.
 # Jobs: parser (lock, lint, unit tests, schemas, pip-audit on the runner), parser-image (the image's test target, whose
 # tests run during the build with no network) and contract (Kalla.ContractTests against the runtime image).
 on:
   pull_request:
+    # A pull request to main only: a part of a big item targets its primary (AGENTS.md, "Big items"; C4).
     types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
   workflow_dispatch:
   workflow_call:
 permissions:

@@ -1,13 +1,13 @@
 ---
 id: K-3
-status: ready
+status: done
 order: 20
 waits-on: []
 area: ci
 wave: "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)"
 ---
 
-# K-3 CI for big items: heavy jobs only on a non-draft PR to main, the guard on drafts (big-item-prs C1, C2, C4, C5, C8)
+# K-3 CI for big items: heavy jobs only on a non-draft PR to main, the guard on drafts (big-item-prs C1, C2, C4, C5, C8) (#1395)
 
 - **Do:** the workflow changes of [`big-item-prs.md`](../../proposals/big-item-prs.md), *CI changes*: **C1** in
   `verify.yml`'s filter step, a draft or a pull request whose base is not `main` emits `false` for every output;

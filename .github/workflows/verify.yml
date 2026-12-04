@@ -1,9 +1,14 @@
 name: Verify
 # Every job runs on the self-hosted runner (labels self-hosted, linux, x64; GitHub-hosted minutes are used up). Every
-# pull request that is not a draft is verified on the merge with main (pull_request) on open, on each push and when it
-# leaves draft; a newer push cancels the older run of the same pull request. Merge only on a green run (private repo on
-# the free plan: GitHub cannot enforce required checks). Nothing runs on a push to main; main or any branch can be
-# verified from the Actions tab (workflow_dispatch), and release.yml calls this workflow in full.
+# pull request is checked on the merge with its base (pull_request) on open, on each push, on reopening and when it
+# leaves draft; a newer push cancels the older run of the same pull request. Big items (AGENTS.md, "Big items";
+# plans/proposals/big-item-prs.md C1, C2): the heavy jobs run only on a pull request to main that is not a
+# draft. A draft, and a pull request to another branch (a part of a big item, which targets its primary), run only the
+# guard job; the heavy jobs then skip, and a job skipped by its `if` reports success, so skipped jobs on a draft or a
+# part are no verification. main's ruleset requires six checks of this workflow: the guard job, backend, admin-ui,
+# deploy-checks, images and renderer. Nothing runs on a push to main; main or any branch can be verified from the
+# Actions tab (workflow_dispatch: every job, or with the input base=main only what the branch changed since main, C5),
+# and release.yml calls this workflow in full.
 # Jobs: changes with the ownership (Stage 0) and doc-refs (plans/archive/doc-restructure.md) guards, backend (Stage 0;
 # with the evaluation smoke, P1 item 17), images (P0 checklist #5), renderer
 # (connectors design §8.3), deploy-checks (P0 checklist #14), admin-ui (P0 checklist #3,
@@ -12,11 +17,19 @@ name: Verify
 # backend and admin-ui jobs (scripts/audit/) also run daily against main in audit.yml.
 # Lean pull requests (user, 2026-11-05, 2026-11-17): backend skips a change that touches only paths it never reads (docs,
 # deploy, admin UI, parser, renderer image, infra, other workflows, scripts it does not run); images, renderer and
-# the evaluation smoke (inside backend) run only when their paths changed; a dispatch and release.yml run every job. The browser tests run locally before a push, never in CI (e2e.yml only by hand).
+# the evaluation smoke (inside backend) run only when their paths changed; a dispatch without the input base and
+# release.yml run every job. The browser tests run locally before a push, never in CI (e2e.yml only by hand).
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      base:
+        # C5: empty runs every job, as release.yml does; "main" runs the jobs a pull request to main would, from the
+        # paths changed on origin/main...HEAD (the one mid-way full run of a big item's primary, AGENTS.md).
+        description: Empty for every job; main for only the jobs the branch's changes since main need
+        type: string
+        default: ''
   workflow_call:
     inputs:
       release:
@@ -38,11 +51,10 @@ jobs:
   changes:
     # The path filter, then the guards that used to be jobs of their own, ownership and doc-refs: one runner pickup
     # instead of three (#1084). Design documents (plans/**, platforms/**, root *.md) do not build anything
-    # (repo-and-deployment §1). On a pull request only when it is not a draft (see the top); the other jobs need this
-    # one, so they skip with it. They read its outputs even when a guard failed (`!cancelled()`), so a broken link
-    # does not hold back the tests.
+    # (repo-and-deployment §1). On every pull request, drafts and parts included (C2); on a draft or a pull request
+    # whose base is not main every output is false (C1), so the other jobs skip. They read its outputs even when a
+    # guard failed (`!cancelled()`), so a broken link does not hold back the tests.
     name: changes, ownership, doc-refs
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: [self-hosted, linux, x64]
     outputs:
       code: ${{ steps.filter.outputs.code }}
@@ -61,16 +73,35 @@ jobs:
         env:
           BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           REF_TYPE: ${{ github.ref_type }}
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          # Only a dispatch has it; release.yml's call (workflow_call) has no such input, so it stays empty there.
+          DISPATCH_BASE: ${{ inputs.base }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then range="$BEFORE...HEAD"; else range="$BEFORE..HEAD"; fi
+          # C1: the heavy jobs only on a pull request to main that is not a draft. A draft or a part of a big item (base
+          # not main) gets the guards below and nothing else.
+          if [ "$EVENT" = pull_request ] && { [ "$DRAFT" = true ] || [ "$BASE_REF" != main ]; }; then
+            if [ "$DRAFT" = true ]; then why="a draft"; else why="base '$BASE_REF', not main"; fi
+            echo "Pull request with $why: the guard steps only, every other job skips."
+            printf 'code=false\ndeploy=false\nadminui=false\nimages=false\nrenderer=false\nsmoke=false\ngrading=false\n' >> "$GITHUB_OUTPUT"; exit 0
+          fi
           # The admin UI job has nothing to build in a tree without src/admin-ui (main before stream B's #45), even when
           # contracts/admin/ or this workflow changed.
           ui=false; [ -f src/admin-ui/package-lock.json ] && ui=true
-          # Everything for a tag (release.yml), a moved one too: its push's "before" is the old tag, which exists, and
-          # would otherwise filter the release down to what changed since the old tag (0.6.0's second tag run).
-          if [ "${{ github.event_name }}" != pull_request ] && [ "${{ github.event_name }}" != push ] \
-            || [ "$REF_TYPE" = tag ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            printf 'code=true\ndeploy=true\nadminui=%s\nimages=true\nrenderer=true\nsmoke=true\ngrading=true\n' "$ui" >> "$GITHUB_OUTPUT"; exit 0
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ]; then
+            # C5: a dispatch with base=main filters as a pull request to main would, on the branch's changes since main.
+            if [ "$DISPATCH_BASE" != main ]; then echo "::error::The input base is empty or main, not '$DISPATCH_BASE'."; exit 1; fi
+            range="origin/main...HEAD"
+            echo "Dispatch with base=main: the jobs for the paths changed on $range."
+          else
+            if [ "$EVENT" = pull_request ]; then range="$BEFORE...HEAD"; else range="$BEFORE..HEAD"; fi
+            # Everything for a tag (release.yml), a moved one too: its push's "before" is the old tag, which exists, and
+            # would otherwise filter the release down to what changed since the old tag (0.6.0's second tag run).
+            if [ "$EVENT" != pull_request ] && [ "$EVENT" != push ] \
+              || [ "$REF_TYPE" = tag ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              printf 'code=true\ndeploy=true\nadminui=%s\nimages=true\nrenderer=true\nsmoke=true\ngrading=true\n' "$ui" >> "$GITHUB_OUTPUT"; exit 0
+            fi
           fi
           flag() { [ -n "$1" ] && echo true || echo false; }
           # The backend job: anything besides what its build and tests never read, plus the files of those paths that
@@ -80,7 +111,7 @@ jobs:
           # it, and no test reads it), deploy/ (deploy-checks), the admin UI and the browser
           # tests (admin-ui; contracts/admin/ stays here), the parser (parser.yml; its fixtures and contract stay
           # here), the renderer image (renderer), infra/ (entra.yml), the other workflows and .github files,
-          # unreleased change notes, benchmarks/ and the other scripts. A dispatch and release.yml run everything.
+          # unreleased change notes, benchmarks/ and the other scripts. A dispatch without base and release.yml run everything.
           changed="$(git diff --name-only "$range")"
           code="$(grep -vE '^(plans/|platforms/|docs/|handbook/|deploy/|src/admin-ui/|tests/e2e/|src/parser/|images/renderer/|infra/|\.github/|changes/|benchmarks/|scripts/)|^[^/]+\.md$|^(LICENSE|NOTICE)$' <<< "$changed" || true)"
           code="$code$(grep -E '^(deploy/postgres/|deploy/keycloak/|docs/security-events\.md$|docs/openapi/|scripts/ci/backend-tests\.sh$|scripts/dev/|scripts/audit/|\.github/workflows/verify\.yml$)' <<< "$changed" || true)"
@@ -93,7 +124,7 @@ jobs:
           # Lean pull requests (repo-and-deployment §8.2): the image tests only when an image or its test changed, the
           # renderer's image and container tests when the image, the worker's render code (or the Playwright pin, which
           # moves with the image) or the container test changed, the evaluation smoke only when the code on its path
-          # (ingestion, retrieval, answering) or the smoke set changed. A dispatch and release.yml run everything.
+          # (ingestion, retrieval, answering) or the smoke set changed. A dispatch without base and release.yml run everything.
           images="$(git diff --name-only "$range" | grep -E '^(images/postgres/|images/clamav/|deploy/postgres/|\.github/workflows/verify\.yml$)' || true)"
           renderer="$(git diff --name-only "$range" | grep -E '^(images/renderer/|src/Kalla\.Worker\.Connectors/Connectors/Render/|src/Kalla\.Worker\.Connectors/Connectors/Http/PageFetcher\.cs$|src/Kalla\.Worker\.Connectors/Kalla\.Worker\.Connectors\.csproj$|src/Kalla\.Worker/(Kalla\.Worker\.csproj|Libatomic\.targets)$|Directory\.Build\.targets$|tests/Kalla\.Worker\.Tests/Connectors/RendererContainerTests\.cs$|Directory\.Packages\.props$|\.github/workflows/verify\.yml$)' || true)"
           smoke="$(git diff --name-only "$range" | grep -E '^(src/Kalla\.(Worker(\.[A-Za-z]+)?|Retrieval|Answering|Api|Infrastructure|Pipelines|Domain)/|tests/evaluation/|tests/Kalla\.Worker\.Tests/Evaluation|images/postgres/|Directory\.(Packages|Build)\.(props|targets)$|global\.json$|\.github/workflows/verify\.yml$)' || true)"
@@ -103,7 +134,7 @@ jobs:
             echo "images=$(flag "$images")"; echo "renderer=$(flag "$renderer")"; echo "smoke=$(flag "$smoke")"
             echo "grading=$(flag "$grading")"; } >> "$GITHUB_OUTPUT"
       - name: Protected paths change only on the branches allowed to change them
-        # ownership: every pull request that is not a draft, design-only ones included: the branch's prefix is its kind (work/, design/,
+        # ownership: every pull request, drafts, parts and design-only ones included: the branch's prefix is its kind (work/, design/,
         # fix/, release/, dependabot/), and .github/stream-ownership.txt names the paths only some kinds may change
         # (AGENTS.md, "Working on an item"). The base's copies of the script and the map run, so a pull request that
         # edits either is checked by the rules it started from.
