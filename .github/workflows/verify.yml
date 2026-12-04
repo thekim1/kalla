@@ -82,7 +82,8 @@ jobs:
           # C1: the heavy jobs only on a pull request to main that is not a draft. A draft or a part of a big item (base
           # not main) gets the guards below and nothing else.
           if [ "$EVENT" = pull_request ] && { [ "$DRAFT" = true ] || [ "$BASE_REF" != main ]; }; then
-            echo "Draft or base '$BASE_REF' is not main: the guard steps only, every other job skips."
+            if [ "$DRAFT" = true ]; then why="a draft"; else why="base '$BASE_REF', not main"; fi
+            echo "Pull request with $why: the guard steps only, every other job skips."
             printf 'code=false\ndeploy=false\nadminui=false\nimages=false\nrenderer=false\nsmoke=false\ngrading=false\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           # The admin UI job has nothing to build in a tree without src/admin-ui (main before stream B's #45), even when
