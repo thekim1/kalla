@@ -48,4 +48,3 @@ aspire.config.json                            design
 .github/pull_request_template.md              design
 .github/stream-ownership.txt                  design
 scripts/check-ownership.py                    design
-docs/stakeholder-report.html                  design

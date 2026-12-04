@@ -168,10 +168,10 @@ admin and compliance, develop. A page has one task or one reference and starts w
 must be in place; a task page goes on with numbered steps, a check and what to do when something fails. A page keeps
 its name while its reader stays (Help, the website, the release bundle and the deploy files name it); a split adds
 pages beside it. Developer pages are in `docs/develop/`, out of Help and the release bundle; project history goes to
-`plans/archive/`, a project checklist to `plans/work/`. Detail: `proposals/docs-structure.md` §3, §4;
+`plans/archive/`, a project checklist to `plans/work/`. Detail: `archive/proposals/docs-structure.md` §3, §4;
 `platform/repo-and-deployment.md` §1.
 
-*From:* proposal `proposals/docs-structure.md` (#1378); decided by user, 2026-12-04.
+*From:* proposal `archive/proposals/docs-structure.md` (#1378); decided by user, 2026-12-04.
 
 ## Database and hosting
 

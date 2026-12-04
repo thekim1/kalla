@@ -10,11 +10,12 @@ to it, newest first.
 `docker compose --env-file /etc/kalla/.env`, run from the directory that holds `deploy/`.
 
 Each release says whether it supports a **rolling update**: the previous version keeps running against the new schema
-while its containers are replaced. A deployment runs **one slot** (one `kalla-api`, one `kalla-admin`) unless it was
-set up with two, so an upgrade is a short, announced maintenance window whatever the answer. With two slots
-(`init-deployment.sh --rolling`) a "yes" release is updated without downtime by `deploy/rolling-update.sh` ([Updates
-without downtime](zero-downtime-updates.md)). Until the first production deployment releases may break compatibility,
-so check the answer every time; from then on migrations are expand/contract only and "no" is the exception.
+while its containers are replaced. A deployment runs **one slot** (one `kalla-api`, one `kalla-admin`) unless it was set
+up with two, so an upgrade is a short, announced maintenance window whatever the answer. With two slots
+(`init-deployment.sh --rolling`) a "yes" release is updated without downtime by `deploy/rolling-update.sh`
+([Updates without downtime](zero-downtime-updates.md)). Until the first production deployment releases may break
+compatibility, so check the answer every time; from then on migrations are expand/contract only and "no" is the
+exception.
 
 **A "no" release needs no manual stop on one slot.** From 0.8.0, `kalla-migrate` itself keeps the
 services a migration can't run beside out of the database until their new version starts: its log says *Migration …
@@ -31,8 +32,9 @@ where an older one says the procedure is "below", it means the procedure at the 
 
 ## Upgrade procedure (Compose host)
 
-The one procedure for a host that runs the bundle with `docker compose` (one slot; with two, [Updates without
-downtime](zero-downtime-updates.md); the Portainer stack, [portainer.md](portainer.md#upgrade)). A release's own section
+The one procedure for a host that runs the bundle with `docker compose` (one slot; with two,
+[Updates without downtime](zero-downtime-updates.md); the Portainer stack, [portainer.md](portainer.md#upgrade)). A
+release's own section
 below says what that release adds to these steps (the older ones still repeat some of them). `deploy/doctor.sh` comes
 first and last: it is read-only, and exits 1 on what blocks an upgrade.
 

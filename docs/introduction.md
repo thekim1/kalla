@@ -64,8 +64,8 @@ containers, your ingress instead of the TLS proxy, and no Open WebUI ([Kubernete
 | `kalla-proxy` | A TLS proxy in front of the services, with your certificate (profile `proxy`) |
 | `kalla-mcp-kommun` | The hosted MCP server with the first tools (profile `mcp`) |
 
-A **profile** is a group of services a deployment switches on or leaves out ([optional
-components](optional-components.md), [tools](tools.md)).
+A **profile** is a group of services a deployment switches on or leaves out
+([optional components](optional-components.md), [tools](tools.md)).
 
 - Every model call goes through the gateway with an explicit residency ceiling (on-prem or EU), so the gateway refuses
   any route further out.
@@ -82,13 +82,13 @@ repository).
 
 ## Where to go next
 
-- **To install it:** the [quick start with Compose](compose-quick-start.md), then the [production
-  setup](production-setup.md) for every option; or [Portainer](portainer.md) or [Kubernetes](kubernetes.md). Beside
-  them: [sign-in](keycloak.md), [optional components](optional-components.md) and [network and
-  ports](network-and-ports.md).
-- **To run it:** the [runbook](runbook.md), [backup and restore](backup-and-restore.md), [secrets and
-  certificates](secrets-and-certificates.md) and the [upgrade guide](upgrade-guide.md).
-- **To administer or audit it:** [how it fits together](how-it-works.md), then [the admin
-  assistant](admin-assistant.md), [tools](tools.md), [costs](costs.md), [public-records requests](public-records.md)
-  and [security events](security-events.md).
+- **To install it:** the [quick start with Compose](compose-quick-start.md), then the
+  [production setup](production-setup.md) for every option; or [Portainer](portainer.md) or [Kubernetes](kubernetes.md).
+  Beside them: [sign-in](keycloak.md), [optional components](optional-components.md) and
+  [network and ports](network-and-ports.md).
+- **To run it:** the [runbook](runbook.md), [backup and restore](backup-and-restore.md),
+  [secrets and certificates](secrets-and-certificates.md) and the [upgrade guide](upgrade-guide.md).
+- **To administer or audit it:** [how it fits together](how-it-works.md), then
+  [the admin assistant](admin-assistant.md), [tools](tools.md), [costs](costs.md),
+  [public-records requests](public-records.md) and [security events](security-events.md).
 - **To develop it:** the repository's README.md and its docs/develop/ folder (local development, the CI runner).

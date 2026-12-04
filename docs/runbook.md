@@ -10,11 +10,12 @@ that holds `deploy/`, as root or a member of the `docker` group; `dc` below stan
 
 Contents: *Ownership and targets* · *Everyday commands* · *Daily checks* · *The nightly answer run* · *Updates and
 restarts* · *Crawl politeness per host* · *Adding a department* · *Sign-in and the setup wizard* · *Incidents*. Tasks
-with a page of their own: [backup and restore](backup-and-restore.md), [secrets and
-certificates](secrets-and-certificates.md), [costs](costs.md), [public-records requests](public-records.md), [the admin
-assistant](admin-assistant.md), [tools](tools.md), the [upgrade guide](upgrade-guide.md) and [updates without
-downtime](zero-downtime-updates.md). Security events: [security-events.md](security-events.md); every port, destination
-and the host firewall: [network and ports](network-and-ports.md).
+with a page of their own: [backup and restore](backup-and-restore.md),
+[secrets and certificates](secrets-and-certificates.md), [costs](costs.md),
+[public-records requests](public-records.md), [the admin assistant](admin-assistant.md), [tools](tools.md), the
+[upgrade guide](upgrade-guide.md) and [updates without downtime](zero-downtime-updates.md). Security events:
+[security-events.md](security-events.md); every port, destination and the host firewall:
+[network and ports](network-and-ports.md).
 
 ## Ownership and targets
 
@@ -30,8 +31,8 @@ Name these before real data arrives (placeholders until then):
 | Gateway team (the gateway and the shared Keycloak) | `<owner>` |
 
 Targets for the database: a restore loses at most 5 minutes of changes (RPO) and takes at most 4 hours (RTO); uploads
-are copied off the host within 15 minutes. Backups are kept at least 35 days ([backup and
-restore](backup-and-restore.md)).
+are copied off the host within 15 minutes. Backups are kept at least 35 days
+([backup and restore](backup-and-restore.md)).
 
 ## Everyday commands
 

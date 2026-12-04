@@ -67,15 +67,16 @@ Developer pages are in `develop/`, out of Help and the release bundle.
 
 ## Reading paths
 
-- **Operator:** [introduction](introduction.md), then an install page for the target: on Compose the [quick
-  start](compose-quick-start.md) and the [production setup](production-setup.md) for its options, or
-  [Portainer](portainer.md) or [Kubernetes](kubernetes.md), with [sign-in](keycloak.md), [optional
-  components](optional-components.md) and [network and ports](network-and-ports.md) beside it. Then the
-  [runbook](runbook.md), [backup and restore](backup-and-restore.md), [secrets and
-  certificates](secrets-and-certificates.md) and the [upgrade guide](upgrade-guide.md).
-- **Platform admin, data protection officer, auditor:** [how it fits together](how-it-works.md), then [the admin
-  assistant](admin-assistant.md), [tools](tools.md), [costs](costs.md), [public-records requests](public-records.md),
-  [security events](security-events.md) and the [accessibility statement](accessibility-statement.md).
+- **Operator:** [introduction](introduction.md), then an install page for the target: on Compose the
+  [quick start](compose-quick-start.md) and the [production setup](production-setup.md) for its options, or
+  [Portainer](portainer.md) or [Kubernetes](kubernetes.md), with [sign-in](keycloak.md),
+  [optional components](optional-components.md) and [network and ports](network-and-ports.md) beside it. Then the
+  [runbook](runbook.md), [backup and restore](backup-and-restore.md),
+  [secrets and certificates](secrets-and-certificates.md) and the [upgrade guide](upgrade-guide.md).
+- **Platform admin, data protection officer, auditor:** [how it fits together](how-it-works.md), then
+  [the admin assistant](admin-assistant.md), [tools](tools.md), [costs](costs.md),
+  [public-records requests](public-records.md), [security events](security-events.md) and the
+  [accessibility statement](accessibility-statement.md).
 - **Developer:** the repository's [README](../README.md), then [local development](develop/local-development.md)
   and the [CI runner](develop/ci-runner.md).
 - **Stakeholder:** the [introduction](introduction.md) and its *Where the project stands*, then the

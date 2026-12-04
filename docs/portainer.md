@@ -340,9 +340,9 @@ The stack has no WAL archiving (pgBackRest's continuous copy of the database's c
 `kalla-postgres` with `pg_dump` or volume snapshots, together with the escrow set of *First deploy* step 11. **There is
 no restore procedure for a Portainer stack yet**: use the database dump or volume snapshot your platform offers, and the
 escrow set for the keys: `escrow-keys.sh --project <stack> --image <image> --restore /media/<escrow>/<set>`, with the
-stack file's `kalla-bootstrap` image, puts them into new volumes before the first deploy ([backup and
-restore](backup-and-restore.md#key-escrow)). Before restoring a database, remove `KALLA_SETUP_REOPEN` (*Opening the
-setup wizard again*).
+stack file's `kalla-bootstrap` image, puts them into new volumes before the first deploy
+([backup and restore](backup-and-restore.md#key-escrow)). Before restoring a database, remove `KALLA_SETUP_REOPEN`
+(*Opening the setup wizard again*).
 
 ## Upgrade
 
@@ -366,9 +366,9 @@ them with this release's `compose.portainer.yaml` in place of that release's.
 
 ## Upgrade from before 0.5.0
 
-First to 0.5.1, with the steps and the stack file of that time: [*Upgrade from 0.2.0–0.4.0* in this page at
-`v0.7.0`](https://github.com/thekim1/kalla/blob/v0.7.0/docs/portainer.md#upgrade-from-020040) and the `v0.5.1` release's
-`compose.portainer.yaml`. Then *Upgrade*, above.
+First to 0.5.1, with the steps and the stack file of that time:
+[*Upgrade from 0.2.0–0.4.0* in this page at `v0.7.0`](https://github.com/thekim1/kalla/blob/v0.7.0/docs/portainer.md#upgrade-from-020040)
+and the `v0.5.1` release's `compose.portainer.yaml`. Then *Upgrade*, above.
 
 ## Opening the setup wizard again
 

@@ -45,8 +45,6 @@ With something still to choose from:
   Källa's own, not the records in RAG; the trifecta rating, egress and quota are the user's to settle (2026-12-03).
 
 Adopted, being built (their rules are in the decisions and designs each names):
-- [`docs-structure.md`](proposals/docs-structure.md): `docs/` by reader, with an index, task pages split out of the
-  runbook and production-setup, developer pages in `docs/develop/` (#1378; user, 2026-12-04; items K-7 to K-11).
 - [`health-page.md`](proposals/health-page.md): *Platform → Health*, every deployed part with its state and version for
   platform admins, each service reporting into `ServiceInstances` (#1366; user, 2026-12-04; item K-1).
 - [`items-instead-of-streams.md`](proposals/items-instead-of-streams.md): one queue of vertical items, protected paths
@@ -57,6 +55,7 @@ Adopted, being built (their rules are in the decisions and designs each names):
   draft PR with one commit per part.
 
 Built, in [`archive/proposals/`](archive/proposals/) (their rules are in the decisions and designs each names):
+[`docs-structure.md`](archive/proposals/docs-structure.md) (`docs/` by reader; K-7 to K-11, 2026-12-04),
 [`admin-assistant/`](archive/proposals/admin-assistant/README.md) (admin §18, §19; `v0.13.0`, *Writes* shipped off),
 [`mcp-simplification.md`](archive/proposals/mcp-simplification.md) (`v0.13.0`),
 [`test-suite-reduction.md`](archive/proposals/test-suite-reduction.md) (all ten refactors),
@@ -89,4 +88,5 @@ finished queue items (`work/`), the finished P2 waves of the roadmap (`design-hi
 gateway session of release 1 (`gateway-changes/`), the built proposals (`proposals/`) and older proposals and reviews.
 Nothing there binds, except the performance pass's capacity model as named in the roadmap.
 
-Plain-language overview for stakeholders: [`../docs/stakeholder-report.html`](../docs/stakeholder-report.html).
+Plain-language overview for stakeholders: [`../docs/introduction.md`](../docs/introduction.md); the design report of
+October 2026 is kept as history in [`archive/docs/stakeholder-report.html`](archive/docs/stakeholder-report.html).

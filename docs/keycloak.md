@@ -12,9 +12,9 @@ Källa's admin UI signs in with OIDC (`Oidc:*`) through the client `kalla-admin`
 authorization code flow and PKCE (a one-time proof that the code is redeemed by the client that asked for it). Open
 WebUI, where it runs, has a client of its own, and kalla-api accepts tokens from the same provider on `/mcp` (*MCP
 clients*, below). Any OIDC provider works. Keycloak itself (the Compose project, production settings, two-factor
-sign-in, brokering Entra ID or AD, accounts, backup) is operated as the gateway's [Keycloak
-guide](https://github.com/thekim1/fors/blob/main/docs/keycloak.md) says: Källa adds realm files to it and does not run
-its own. The realm files and their placeholders are described in `deploy/keycloak/README.md`.
+sign-in, brokering Entra ID or AD, accounts, backup) is operated as the gateway's
+[Keycloak guide](https://github.com/thekim1/fors/blob/main/docs/keycloak.md) says: Källa adds realm files to it and does
+not run its own. The realm files and their placeholders are described in `deploy/keycloak/README.md`.
 
 ## Your setup
 

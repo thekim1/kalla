@@ -23,8 +23,8 @@ come as one block at the end. Built:
 - deployment: production Compose, one Portainer stack together with the gateway, Kubernetes manifests, backups,
   point-in-time restore and key escrow.
 
-The plan ahead: [`plans/roadmap.md`](plans/roadmap.md). Overview for stakeholders (Swedish):
-[`docs/phase1-guide.html`](docs/phase1-guide.html).
+The plan ahead: [`plans/roadmap.md`](plans/roadmap.md). Overview for stakeholders:
+[`docs/introduction.md`](docs/introduction.md).
 
 ## Requirements
 
@@ -78,7 +78,9 @@ them as AppHost user secrets:
 dotnet user-secrets --project src/Kalla.AppHost set Parser:Mode off
 ```
 
-To run against the interim gateway instead of FakeGateway, see [`docs/p1a-local-run.md`](docs/p1a-local-run.md).
+To run against the interim gateway instead of FakeGateway, see
+[`docs/develop/local-development.md`](docs/develop/local-development.md#fake-gateway) (*Against a real local gateway*:
+the settings) and its *Working notes* (*A real gateway instead of the fake*: what to expect from it).
 Addresses and keys go only in user secrets or secret files, never in the repository.
 
 On Linux or WSL, `aspire start --apphost src/Kalla.AppHost/Kalla.AppHost.csproj` runs the same stack in the
@@ -90,24 +92,19 @@ against `FORS_HEALTHCHECK_URL` (default `https://localhost:8443/health/ready`).
 
 ## Docs
 
-- [`docs/introduction.md`](docs/introduction.md) and [`docs/how-it-works.md`](docs/how-it-works.md): what Källa is and how its parts work together.
-- [`docs/develop/local-development.md`](docs/develop/local-development.md): the dev stack in detail and the start
-  scripts.
-- [`docs/p1a-local-run.md`](docs/p1a-local-run.md): the local P1a run, against FakeGateway now and the interim gateway later.
-- [`docs/compose-quick-start.md`](docs/compose-quick-start.md): the gateway and Källa on one host with Docker Compose, the short path.
-- [`docs/production-setup.md`](docs/production-setup.md): the Compose reference: host sizing, `init-deployment.sh`, sign-in, backups, Open WebUI.
-- [`docs/portainer.md`](docs/portainer.md): the gateway and Källa as one Portainer stack, a first deploy and each upgrade.
-- [`docs/kubernetes.md`](docs/kubernetes.md): the same services as Kustomize manifests.
-- [`docs/runbook.md`](docs/runbook.md): backups, restore, key escrow, certificates, operations.
-- [`docs/network-and-ports.md`](docs/network-and-ports.md): listeners, outbound destinations and firewall/proxy rules per setup.
-- [`docs/test-host.md`](docs/test-host.md): the pilot test host, its caps, backups and the restore drill.
-- [`docs/keycloak.md`](docs/keycloak.md): Keycloak as the sign-in provider.
-- [`docs/security-events.md`](docs/security-events.md): the security event ids.
-- [`docs/upgrade-guide.md`](docs/upgrade-guide.md) and [`docs/zero-downtime-updates.md`](docs/zero-downtime-updates.md): upgrading between releases, and which releases update without a stop.
-- [`docs/develop/ci-runner.md`](docs/develop/ci-runner.md): the self-hosted runners and working with the
-  workflows.
-- [`docs/accessibility-statement.md`](docs/accessibility-statement.md): the admin UI's accessibility statement.
-- [`docs/phase1-guide.html`](docs/phase1-guide.html) (Swedish) and [`docs/stakeholder-report.html`](docs/stakeholder-report.html): overviews for stakeholders.
+[`docs/README.md`](docs/README.md) lists every page by reader, with the reading paths. By group:
+
+- **Overview:** [introduction](docs/introduction.md), [how it fits together](docs/how-it-works.md).
+- **Install:** [quick start with Compose](docs/compose-quick-start.md), [production setup](docs/production-setup.md),
+  [Portainer](docs/portainer.md), [Kubernetes](docs/kubernetes.md), [sign-in](docs/keycloak.md),
+  [optional components](docs/optional-components.md), [network and ports](docs/network-and-ports.md).
+- **Run it:** [runbook](docs/runbook.md), [backup and restore](docs/backup-and-restore.md),
+  [secrets and certificates](docs/secrets-and-certificates.md), [upgrade guide](docs/upgrade-guide.md),
+  [updates without downtime](docs/zero-downtime-updates.md).
+- **Admin and compliance:** [the admin assistant](docs/admin-assistant.md), [tools](docs/tools.md),
+  [costs](docs/costs.md), [public-records requests](docs/public-records.md),
+  [security events](docs/security-events.md), [accessibility statement](docs/accessibility-statement.md).
+- **Develop:** [local development](docs/develop/local-development.md), [CI runner](docs/develop/ci-runner.md).
 
 ## CI
 

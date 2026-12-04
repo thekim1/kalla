@@ -47,7 +47,7 @@ exists (M2 triggered, user 2026-10-30; `p1/README.md` §1).
       (overtaken by the demo, 2026-11-01: the same path with a real crawl and real models)
 - [x] **Milestone 1** (first live run, 2026-11-01, session 13): five public umea.se pages ingested through the interim
       gateway (`text-embedding-3-large`, 1024 dims via `dimensions`, `Eu`), canary recorded, `/v1/retrieve` answered with
-      the right chunk first; run steps and findings in [`../../docs/p1a-local-run.md`](../../docs/p1a-local-run.md) §4 (#168 for
+      the right chunk first; run steps and findings in [`../../docs/p1a-local-run.md`](docs/p1a-local-run.md) §4 (#168 for
       the AppHost dev-run bugs; Decisions row "Personal data on the municipality's own published site")
 - [ ] Gateway session: gateway reachable with EU routes and the pilot team's keys (J10); shared Keycloak with RAG's
       realm additions (J11)

@@ -112,7 +112,7 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 const DATA = {
  "meta": {
   "asOf": "2026-12-04",
-  "commit": "5154a302",
+  "commit": "2d447e50",
   "release": "v0.13.0 (2026-12-03, on Fors v0.14.0)"
  },
  "releases": [
@@ -329,7 +329,7 @@ const DATA = {
  "items": [
   {
    "id": "K-2",
-   "status": "ready",
+   "status": "done",
    "order": 10,
    "area": "ci",
    "wave": "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)",
@@ -389,7 +389,7 @@ const DATA = {
   },
   {
    "id": "K-8",
-   "status": "waiting",
+   "status": "done",
    "order": 61,
    "area": "docs",
    "wave": "Docs structure (user, 2026-12-04; #1378)",
@@ -401,7 +401,7 @@ const DATA = {
   },
   {
    "id": "K-9",
-   "status": "waiting",
+   "status": "done",
    "order": 62,
    "area": "docs",
    "wave": "Docs structure (user, 2026-12-04; #1378)",
@@ -413,7 +413,7 @@ const DATA = {
   },
   {
    "id": "K-10",
-   "status": "waiting",
+   "status": "done",
    "order": 63,
    "area": "docs",
    "wave": "Docs structure (user, 2026-12-04; #1378)",
@@ -425,7 +425,7 @@ const DATA = {
   },
   {
    "id": "K-11",
-   "status": "waiting",
+   "status": "done",
    "order": 64,
    "area": "docs",
    "wave": "Docs structure (user, 2026-12-04; #1378)",
@@ -878,8 +878,8 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items, the process items K-2 to K-6 first, then the docs structure
-     K-7 to K-11, wave 3's ingestion breadth and K-1, the health page.</p></div>`,
+     (to ${esc(last[0])}). Open: ${open.length} items, the process items K-3 to K-6 first, then K-12 (the handbook search
+     on by default), wave 3's ingestion breadth and K-1, the health page.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

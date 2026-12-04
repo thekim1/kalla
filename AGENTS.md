@@ -58,8 +58,7 @@ gateway's conventions for names, config keys, claims, key format and security ev
   deviations" in the PR; a design session settles it in the design.
 - **Protected paths** change only on `design/…` branches: the root build files, `AGENTS.md`, `CLAUDE.md` and the other
   root `*.md`, `.claude/**`, `.agents/**`, `.github/pull_request_template.md`, `.github/stream-ownership.txt` and
-  `scripts/check-ownership.py`, `LICENSE`, `docs/stakeholder-report.html`; `release/…` may also write what a release
-  folds and archives. The guard job checks every pull request against the list in `.github/stream-ownership.txt`
+  `scripts/check-ownership.py`, `LICENSE`; `release/…` may also write what a release folds and archives. The guard job checks every pull request against the list in `.github/stream-ownership.txt`
   (`scripts/check-ownership.py`, the base's copies of both), so a change there is checked by the rules it started from.
 - **Shared files** (`Kalla.slnx`, `Directory.Packages.props`, `.gitignore`) are append-only. Add your lines in a small
   PR of their own, and leave the ordering and formatting of existing lines as they are. The registries every feature

@@ -9,7 +9,7 @@ wave: "Docs structure (user, 2026-12-04; #1378)"
 
 # K-9 Running it: the runbook split by task
 
-- **Do:** as `plans/proposals/docs-structure.md` §3 says for `runbook.md`: new `backup-and-restore.md` (with
+- **Do:** as `plans/archive/proposals/docs-structure.md` §3 says for `runbook.md`: new `backup-and-restore.md` (with
   `test-host.md`'s restore-drill details), `secrets-and-certificates.md` (with `upgrade-guide.md`'s *Certificate and
   secret rotation* and the renewal steps of `production-setup.md`'s *Internal TLS*), `costs.md`, `public-records.md`;
   *Portainer and other hosts without shell access* into `portainer.md`, *Host firewall* into
@@ -31,4 +31,4 @@ wave: "Docs structure (user, 2026-12-04; #1378)"
   when a handbook path changes); `changes/<branch>.md` (and `.upgrade.md` when a page an operator uses moved); the PR
   says whether recall@5 needs a re-run.
 - **Waits on:** K-8.
-- **Read:** `plans/proposals/docs-structure.md`; `deploy/host/`, `deploy/escrow-keys.sh`, `deploy/restore-pitr.sh`.
+- **Read:** `plans/archive/proposals/docs-structure.md`; `deploy/host/`, `deploy/escrow-keys.sh`, `deploy/restore-pitr.sh`.

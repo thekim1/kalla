@@ -14,8 +14,7 @@ wave: "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)"
   5 and 9 say: `plans/**` and `platforms/**` only on `design/…`, except a `work/<id>-…` branch (a part's too) writing
   `plans/work/items/<id>-*.md` and `plans/work/results/<id>-*.md` (matched with the hyphen); the root build files,
   `AGENTS.md`, `CLAUDE.md` and the other root `*.md`, `.claude/**`, `.agents/**`,
-  `.github/pull_request_template.md`, the map, `scripts/check-ownership.py`, `LICENSE`,
-  `docs/stakeholder-report.html` only on `design/…`; `release/…` may write what a release folds and archives;
+  `.github/pull_request_template.md`, the map, `scripts/check-ownership.py` and `LICENSE` only on `design/…`; `release/…` may write what a release folds and archives;
   `dependabot/…` may change `Directory.Packages.props`, lock files and `.github/workflows/`; registries stay sorted
   (`check-sorted.py`), shared files append-only; any other prefix fails, except `a/`, `b/` and `main-session/` until
   the branches open at the switch are merged (then that exception goes). `verify.yml`'s guard runs the **base's**

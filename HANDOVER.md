@@ -47,7 +47,7 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 - **Claude Code's memory stays on the machine it was written on**; what binds is in the handbook and `AGENTS.md`.
 
-## State (2026-12-04, after the plans cleanup)
+## State (2026-12-04, after the docs structure)
 
 - **Release:** `v0.13.0` (P2 waves 3 to 6: tools and MCP, the admin assistant with *Writes* off, the handbook and Help
   with its search off, e-mail attachments, site-profile learning, the worker split). The Portainer stack is pinned to
@@ -63,9 +63,22 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
   `plans/archive/design-history/roadmap.md`, `plans/architecture.md` redrawn as built, a new `plans/roadmap.html` from
   the item queue, `decisions.md`'s *Product and process*; the user's four answers in
   `plans/decisions-log/2026-12-04-plans-cleanup.md`).
-- **The queue:** K-2 to K-6 first (process), then A-46, A-47, A-49, A-50, A-53, A-54 ready; K-1 ready; A-51 and B-101
-  waiting; A-55 held; the live block (A-L1 to A-L10, B-L2, B-L3, B-L5, M-4) waits on its inputs; A-34, A-35, B-42 to
-  B-46, B-94, B-95 built, their live checks open.
+- **The docs structure is done** (#1378; `plans/archive/proposals/docs-structure.md`, Decisions "Documentation by
+  reader"): `docs/README.md` indexes every page by reader; the runbook and production-setup are split into task pages
+  (`backup-and-restore`, `secrets-and-certificates`, `costs`, `public-records`, `optional-components`,
+  `admin-assistant`, `tools`); `keycloak.md` is the one sign-in page; the upgrade guide starts with its procedure (the
+  release sections unchanged); developer pages in `docs/develop/`; `test-host.md` in `plans/work/`, `p1a-local-run.md`
+  and the two HTML pages in `plans/archive/docs/`. K-7 #1383, K-8 #1384, K-9 #1385, K-10 #1390, K-11 #1391, the moves
+  in `design/docs-archive`. Each page touched was checked against the code and `deploy/`, and reviewed by a
+  fresh-context subagent. **The handbook evaluation's expected pages changed** (hb-007, -009, -011, -019, -113, -114,
+  -115, -118): recall@5 is re-run before the next release.
+- **K-2 is in** (#1388, the other session): the guard checks every branch against the protected-paths list, so the
+  root `*.md` change only on `design/…` or `release/…`.
+- **The handbook search on by default from the next release** (#1386, #1387; Decisions "Handbook", admin §19.1, §19.3):
+  the user's answers; item K-12 builds it, with a frame line that says why when the search is off. 0.13.0 ships it off.
+- **The queue:** K-3 to K-6 first (process), K-12, then A-46, A-47, A-49, A-50, A-53, A-54 ready; K-1 ready; A-51 and
+  B-101 waiting; A-55 held; the live block (A-L1 to A-L10, B-L2, B-L3, B-L5, M-4) waits on its inputs; A-34, A-35, B-42
+  to B-46, B-94, B-95 built, their live checks open.
 - **Issues:** 22 open after the triage of 2026-12-04 (every open issue read against `main`; 8 closed with evidence:
   #1324, #1313, #1135, #333, #100, #1084, #995, and #1366 by #1370; the pull request #1346 closed, its finding in
   #1373). **To become items** (status comments posted): #1314, #1271, #1260, #1190, #1189, #1147, #993. **Questions for
@@ -75,18 +88,27 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
   #1323, #1340. **Waiting on others:** #1371 (the other machine's switch), #1209 (`thekim1` deletes the branch), #48
   (on-prem hardware).
 - **Switches that stay off** until the user says otherwise: the admin assistant's *Writes* (described to nobody as
-  ready), the handbook search. No write tool runs in a loop.
+  ready). The handbook search stays off in 0.13.0 and turns on by default with K-12. No write tool runs in a loop.
+- **Issues opened 2026-12-04 by the docs work:** #1379 (no restore procedure for Portainer or Kubernetes), #1380
+  (`rolling-update.sh` leaves the profile services on the old image; the page says to run `up -d` afterwards), #1381
+  (`SecurityEventsDocTests` misses events outside `SecurityEvents`), #1389 (the admin UI's read-back help names the
+  runbook; the runbook keeps a pointer section until it is fixed), #1394 (Help shows a link split across a line as raw
+  text; the docs' links are on one line now). #1386 became K-12.
 
 ## Next
 
-1. **Read the daily audit's first run on the 0.13.0 images** (`audit.yml`, 04:17 UTC; the run of 2026-12-03 03:54 was
-   before the tag, and today's had not started at 05:00 on 2026-12-04). The thirteen FFmpeg exceptions until 2027-01-31
-   stay; a new finding gets a pull request, not an exception, unless the file's rules allow one.
-2. **Watch #1371** for the other machine's answer, and review its pull requests' security-relevant parts as comments.
-3. **K-2 to K-6** (any machine may claim them). K-3's pilot is the first big item (K-1 is one).
-4. **A design session** writes items from #1314, #1271 (with #1260, a big item), #1190, #1189 (with the two stale
+1. **Watch #1371** for the other machine's answer, and review its pull requests' security-relevant parts as comments.
+2. **K-3 to K-6 and K-12** (any machine may claim them). K-3's pilot is the first big item (K-1 is one). K-12 needs
+   the browser tests (the settings form); fold #1389's label into the same run if it is still open.
+3. **A design session** writes items from #1314, #1271 (with #1260, a big item), #1190, #1189 (with the two stale
    `/mcp` docs lines), #1147 and #993, and settles #1373, #1374 and #1376 with the user; it points B-95's "report a #187
    failure on #1135" line at a new issue (#1135 is closed). Each issue is closed with its item's number.
+4. **Before the next release:** recall@5 with real embeddings (the docs pages' sections moved); look at Help's
+   operations pages on the release candidate. Small deploy-code leftovers the docs work found, for a `fix/…`
+   branch: `bootstrap.sh:100` (and the generated stack) print `docs/portainer.md, "Upgrade"` for the pre-0.9 rename,
+   now at `v0.12.0`; `rolling-update.sh:3` says the pins go in `deploy/.env`; `compose.rag.yaml:683-684` still calls
+   the `kalla-mcp-kommun` image a placeholder; `src/Kalla.AppHost/Program.cs:486` names a `deploy/compose.mcp.yaml`
+   that doesn't exist; `deploy/pgbackrest/pgbackrest.conf` calls its retention "proposed".
 5. **Open from before:** #1314 (the frame's fixes, after 0.13.0 by the user's word), #1313 (the Swedish gap in the
    handbook search); carried over since 2026-11-30, check each before relying on it: #1084's timing, #1147, Fors #143,
    the NVDA pass on 0.12.0 (the user's team), the chat stage metrics of chat §17 and a filter for files not scanned
@@ -120,12 +142,17 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 
 ## This machine (`~/research/rag`)
 
-- The main clone on `main`. No stack running. Worktrees of this session (remove each with its branch once merged):
-  `../rag-conflicts2`, `../rag-a56text`, `../rag-proposals`, `../rag-adopt`, `../rag-health`, `../rag-process`,
+- The main clone on `main`. **A dev stack runs** (started 2026-12-04 for the user's own test, against the interim
+  gateway on the development data `kalla-dev-postgres`; the user's settings there: the admin assistant on with
+  `gpt-6-luna`, the handbook search and *Writes* on). Worktrees of this session (remove each with its branch once
+  merged): `../rag-docs-structure`, `../rag-k7` to `../rag-k11`, `../rag-hb`, `../rag-docs-archive`; of the session
+  before: `../rag-conflicts2`, `../rag-a56text`, `../rag-proposals`, `../rag-adopt`, `../rag-health`, `../rag-process`,
   `../rag-handover`, `../rag-plans-cleanup`. `../rag-dryrun` (detached at `6547fcd3`) is not this session's.
 - Docker volumes kept: `kalla-m25-copy` (a cleaned copy with the 0.13.0 handbook embedded with real vectors; reuse it
   for the next recall@5 or `docker volume rm` it), `kalla-e2e-postgres` (the last browser run). The user secrets
-  `kalla-apphost-dev` hold the admin's and the worker's gateway keys (the interim gateway, ceiling `Eu`).
+  `kalla-apphost-dev` hold the api's, the admin's and the worker's gateway keys (one interim key, ceiling `Eu`; the
+  api's set 2026-12-04 so chat reaches the gateway). `~/ume-rag-tools/admin.py` still reads the old secrets folder
+  `ume-rag-apphost-dev`.
 - About forty local branches of earlier sessions remain; their pull requests are merged and they can go.
 - The other machines: `~/git/ume-rag-platform` (the user's WSL machine; Docker 29.9.3, started by hand) and
   `thekim1`'s (a fresh clone after the rename). Fors: `~/git/llmgateway`, a clone of `thekim1/fors` at `v0.13.0`;

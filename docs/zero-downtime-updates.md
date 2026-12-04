@@ -125,11 +125,11 @@ the monitor interval times the failures before a member is marked down, for exam
 Only for a release whose section in the [upgrade guide](upgrade-guide.md) says **Rolling update: yes**; for a "no"
 release, see *What is still interrupted*, below.
 
-1. **Prepare as for every upgrade:** the upgrade guide's [Upgrade procedure (Compose
-   host)](upgrade-guide.md#upgrade-procedure-compose-host), steps 1 to 6: the doctor, the release's section, the
-   announcement, the backup and the escrow check, the new `deploy/` with `init-deployment.sh`, your image pins and
-   `host/install.sh` again, and the superuser statements the release lists. A new `KALLA_POSTGRES_IMAGE` is the
-   exception: the script replaces kalla-postgres (this page's step 2).
+1. **Prepare as for every upgrade:** the upgrade guide's
+   [Upgrade procedure (Compose host)](upgrade-guide.md#upgrade-procedure-compose-host), steps 1 to 6: the doctor, the
+   release's section, the announcement, the backup and the escrow check, the new `deploy/` with `init-deployment.sh`,
+   your image pins and `host/install.sh` again, and the superuser statements the release lists. A new
+   `KALLA_POSTGRES_IMAGE` is the exception: the script replaces kalla-postgres (this page's step 2).
 2. **Replace the slots one at a time**, instead of the procedure's step 7:
 
    ```bash
