@@ -92,7 +92,8 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 - **Issues opened 2026-12-04 by the docs work:** #1379 (no restore procedure for Portainer or Kubernetes), #1380
   (`rolling-update.sh` leaves the profile services on the old image; the page says to run `up -d` afterwards), #1381
   (`SecurityEventsDocTests` misses events outside `SecurityEvents`), #1389 (the admin UI's read-back help names the
-  runbook; the runbook keeps a pointer section until it is fixed). #1386 became K-12.
+  runbook; the runbook keeps a pointer section until it is fixed), #1394 (Help shows a link split across a line as raw
+  text; the docs' links are on one line now). #1386 became K-12.
 
 ## Next
 
