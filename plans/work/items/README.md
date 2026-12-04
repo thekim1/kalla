@@ -92,6 +92,12 @@ audit key in the bootstrap, the Entra registrations) is stream a's A-56.
 The page *Platform → Health* and the heartbeats behind it: [`health-page.md`](../../proposals/health-page.md), with
 the user's four answers under *Decided*. K-1 is a big item in two parts.
 
+### Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)
+
+What Adoption step 1 (#1369) left: the ownership check as the protected-paths list (K-2), the CI changes for big
+items (K-3), `verify-local.sh` (K-4), `plan-entries.py queue` (K-5) and the area labels (K-6). Lowest `order` of all,
+so they are taken first. K-2 changes protected paths itself, so its branch is `design/…`.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.
