@@ -1,14 +1,15 @@
 # Network and ports
 
-This page is for the infrastructure and security teams that open ports and write firewall and proxy rules for
-Källa. It lists every listener, every outbound destination and every container-internal port, per supported setup,
-and says where each one is configured. Each rule cites the file it comes from. Where the repository doesn't set a
-value, the page says **not set by Källa; agree with infra**.
+Every listener, outbound destination and container-internal port of Källa, per supported setup, and where each one is
+configured.
 
-Installation is in [production-setup.md](production-setup.md), operation (including the host firewall's commands) in
-the [runbook](runbook.md), the units on the host in [`deploy/host/README.md`](../deploy/host/README.md). The design is
-[`plans/platform/repo-and-deployment.md`](../plans/platform/repo-and-deployment.md) §6.1 (networks) and
-[`plans/identity/design.md`](../plans/identity/design.md) (sign-in flows).
+**For:** the infrastructure and security teams that open ports and write firewall and proxy rules for Källa.
+**Before you start:** the setup you run or plan: a Compose host ([production setup](production-setup.md)), a
+[Portainer](portainer.md) stack or [Kubernetes](kubernetes.md).
+
+Each rule cites the file it comes from. Where the repository doesn't set a value, the page says **not set by Källa;
+agree with infra**. Installation is in [production-setup.md](production-setup.md), operation (including the host
+firewall's commands) in the [runbook](runbook.md), and the units on the host in `deploy/host/README.md`.
 
 Everything is IPv4: the Compose networks have no IPv6 (`deploy/host/docker-user-firewall.sh`).
 
@@ -17,12 +18,12 @@ Everything is IPv4: the Compose networks have no IPv6 (`deploy/host/docker-user-
 | Component | Where | What it is to Källa |
 |---|---|---|
 | **RAG host** | one Linux host, Docker Compose project `kalla` (`deploy/compose.rag.yaml` and its overlays) | `kalla-postgres`, `kalla-api`, `kalla-admin`, `kalla-worker`, `kalla-parser`; `kalla-clamav` (profile `clamav`, on by default); with the profile `render`, `kalla-renderer`; with the profile `openwebui`, `kalla-openwebui`; with the profile `proxy`, `kalla-proxy`; with the profile `mcp`, the hosted MCP server `kalla-mcp-kommun` |
-| **Gateway host** | Fors's host, run by the gateway team | the gateway (every model call, and the admin's organisation and model syncs), and in the pilot the **shared Keycloak** (realm `fors`). Källa reaches each by URL only |
+| **Gateway host** | Fors's host, run by the gateway team | the gateway (every model call, and the admin's organisation and model syncs), and, where it runs there, the **shared Keycloak** (realm `fors`). Källa reaches each by URL only |
 | **Reverse proxy** | in front of the RAG host (and the gateway host): the municipal one, or the stack's own `kalla-proxy` (profile `proxy`) | terminates public TLS and re-encrypts to the RAG listeners |
-| **Identity provider** | the shared Keycloak (pilot), a standalone Keycloak, or Entra ID / AD FS directly | OIDC for the admin UI and Open WebUI |
+| **Identity provider** | the shared Keycloak, a standalone Keycloak, or Entra ID / AD FS directly | OIDC for the admin UI and Open WebUI; tokens of MCP clients on kalla-api's `/mcp` |
 | **Crawled sites** | municipal hosts (private ranges) and public web sites | read by `kalla-worker` over HTTP(S) |
 | **Backup target** | a share mounted on the RAG host, or an S3-compatible store | pgBackRest repository and the upload copy |
-| **ClamAV signatures** | `database.clamav.net` (no internal mirror, Decisions "ClamAV updates"), or through an egress proxy | `freshclam` inside `kalla-clamav`; not reached without the profile `clamav` |
+| **ClamAV signatures** | `database.clamav.net` (no internal mirror), or through an egress proxy | `freshclam` inside `kalla-clamav`; not reached without the profile `clamav` |
 | **OTLP collector** (optional) | municipal monitoring | logs, metrics and traces of the .NET services |
 
 The gateway repository publishes its own services on loopback by default and serves them through its proxy:
@@ -71,6 +72,7 @@ flowchart LR
   api -- feedback import, inside the stack --> owui
   owui -- back channel --> kc
   adm -- back channel --> kc
+  api -- back channel --> kc
   api --> gw
   adm --> gw
   worker --> gw
@@ -94,12 +96,12 @@ flowchart LR
 ## 2. Inbound to the RAG host
 
 Two ports are published, four with `--rolling` (8544 and 9544), plus one per profile: Open WebUI's 3000 with
-`openwebui`, the TLS proxy's 443 with `proxy` (`deploy/compose.rag.yaml`, `deploy/compose.rolling.yaml`;
-repo-and-deployment §6.1: "Nothing else is published").
+`openwebui`, the TLS proxy's 443 with `proxy` (`deploy/compose.rag.yaml`, `deploy/compose.rolling.yaml`). Nothing
+else is published.
 
 | Listener | Host port (default) | Container port | Protocol | Who connects | Purpose | Required | Configured by |
 |---|---|---|---|---|---|---|---|
-| `kalla-api` | `${KALLA_API_BIND}:${KALLA_API_PORT}`, `0.0.0.0:8543` | 8443 | HTTPS (TLS: internal CA, or your PKI's certificate in `KALLA_PKI_DIR`) | the reverse proxy only, on behalf of: API clients with `kalla-sk-` keys, staff browsers following citation download links | chat, retrieval, health (`Rag__Roles: knowledge,chat,mcp`; MCP itself is not served yet, [how it works](how-it-works.md#mcp)) | yes | `KALLA_API_PORT`, `KALLA_API_BIND` (`init-deployment.sh --set`) |
+| `kalla-api` | `${KALLA_API_BIND}:${KALLA_API_PORT}`, `0.0.0.0:8543` | 8443 | HTTPS (TLS: internal CA, or your PKI's certificate in `KALLA_PKI_DIR`) | the reverse proxy only, on behalf of: API clients with `kalla-sk-` keys, staff browsers following citation download links | chat, retrieval, MCP on `/mcp` for registered MCP clients ([sign-in](keycloak.md#mcp-clients-mcp)), health (`Rag__Roles: knowledge,chat,mcp`) | yes | `KALLA_API_PORT`, `KALLA_API_BIND` (`init-deployment.sh --set`) |
 | `kalla-admin` | `${KALLA_ADMIN_BIND}:${KALLA_ADMIN_PORT}`, `0.0.0.0:9543` | 8443 | HTTPS (as above) | the reverse proxy only, on behalf of admins' browsers | admin UI and its BFF, OIDC redirects `/signin-oidc` and `/signout-callback-oidc`, uploads, health | yes | `KALLA_ADMIN_PORT`, `KALLA_ADMIN_BIND` |
 | `kalla-api-b`, `kalla-admin-b` (only with `--rolling`) | `${KALLA_API_BIND}:${KALLA_API_B_PORT}`, `${KALLA_ADMIN_BIND}:${KALLA_ADMIN_B_PORT}`, `0.0.0.0:8544` and `:9544` | 8443 | as kalla-api and kalla-admin | the reverse proxy only | the second slots of [updates without downtime](zero-downtime-updates.md) | yes | `--rolling` |
 | `kalla-openwebui` (profile `openwebui`) | `${KALLA_OPENWEBUI_BIND}:${KALLA_OPENWEBUI_PORT}`, `127.0.0.1:3000` | 8080 | **plain HTTP**: the proxy terminates TLS | the reverse proxy only, on behalf of staff browsers | the chat UI, OIDC callback `/oauth/oidc/login/callback` | optional | `KALLA_OPENWEBUI_PORT`, `KALLA_OPENWEBUI_BIND` |
@@ -124,26 +126,29 @@ and, with Open WebUI, `KALLA_OPENWEBUI_PORT` whose source is not one of them:
 ```
 
 (the same for 9543 and 3000, and for the second slots' 8544 and 9544 when `COMPOSE_FILE` lists `compose.rolling.yaml`,
-[Updates without downtime](zero-downtime-updates.md)). It matches the original destination port of DNATed connections only, so container egress
-is never affected; `kalla-proxy`'s port is not in the list. Without `--hardened`, or without `--proxy-address`, nothing
-on the host limits who reaches the listeners: restrict them in a network firewall in front of the host instead, or
-bind them to an address only the proxy reaches. A network firewall is still the better second layer. The rules are
-checked by `iptables-restore --test` (iptables-nft); they have not run on a pilot host yet.
+[Updates without downtime](zero-downtime-updates.md)). It matches the original destination port of DNATed connections
+only, so container egress is never affected; `kalla-proxy`'s port is not in the list. Without `--hardened`, or without
+`--proxy-address`, nothing on the host limits who reaches the listeners: restrict them in a network firewall in front of
+the host instead, or bind them to an address only the proxy reaches. A network firewall is still the better second
+layer. The rules are checked by `iptables-restore --test` (iptables-nft); they have not run on a production host yet.
 
 **Proxy routes.** `kalla-proxy` (profile `proxy`) has them built in (`deploy/proxy/nginx.portainer.conf.template`). For
 a proxy of your own, `deploy/proxy/nginx.conf.example` has them: `https://<api host>` to `https://<upstream host>:8543`
 and `https://<admin host>` to `https://<upstream host>:9543` (`<upstream host>`: the address the proxy reaches the RAG
-host at), keeping the `Host` header; `client_max_body_size 60m` and
-`proxy_request_buffering off` on `PUT /api/upload-batches/{batchId}/files/{n}` of the admin host, 2 MB on the api host (the chat route takes the
-whole conversation), 1 MB elsewhere. The
-proxy must trust the listeners' certificates (the internal CA, `ca.pem` in the `kalla-certs` volume, or your PKI), and
-set `X-Forwarded-For`; add its
-addresses to the trusted proxies in the admin UI (Settings, *Network*) so key IP allow-lists and security events see
-the client's address ([production-setup.md](production-setup.md#reverse-proxy-and-pki)). Which kalla-api paths the proxy
-exposes to whom (identity design §5.3): `GET /v1/documents/*` and `GET /v1/documents/*/content` to the staff network
-(citation downloads); every other path only to the integration clients you have agreed (Open WebUI calls kalla-api inside
-the stack, not through the proxy). Open WebUI's route is `https://<owui host>` to `http://<upstream host>:3000`, which
-needs `KALLA_OPENWEBUI_BIND` set to an address the proxy reaches.
+host at), keeping the `Host` header; `client_max_body_size 60m` and `proxy_request_buffering off` on `PUT
+/api/upload-batches/{batchId}/files/{n}` of the admin host, 2 MB on the api host (the chat route takes the whole
+conversation), 1 MB elsewhere.
+
+The proxy must trust the listeners' certificates (the internal CA, `ca.pem` in the `kalla-certs` volume, or your PKI),
+and set `X-Forwarded-For`; add its addresses to the trusted proxies in the admin UI (Settings, *Network*) so key IP
+allow-lists and security events see the client's address
+([production-setup.md](production-setup.md#reverse-proxy-and-pki)).
+
+Which kalla-api paths the proxy exposes to whom: `GET /v1/documents/*` and `GET /v1/documents/*/content` to the staff
+network (citation downloads); `/mcp` and `/.well-known/oauth-protected-resource/mcp` to the MCP clients you have
+registered; every other path only to the integration clients you have agreed (Open WebUI calls kalla-api inside the
+stack, not through the proxy). Open WebUI's route is `https://<owui host>` to `http://<upstream host>:3000`, which needs
+`KALLA_OPENWEBUI_BIND` set to an address the proxy reaches.
 
 **Monitoring.** No metrics port is published. Health is `/health/live`, `/health/ready` and `/version` on the two
 listeners (through the proxy, or on the host with `curl --cacert rag-ca.pem https://localhost:8543/...`, the internal
@@ -161,21 +166,23 @@ over OTLP (§3), never scraped.
 With `--hardened`, each Compose network has a fixed subnet (`deploy/compose.hardened.yaml`), and
 `deploy/host/docker-user-firewall.sh` (run by `rag-firewall.service` after Docker starts and by `rag-firewall.timer`
 every 15 minutes) gives each one an allow-list in chain `UME-RAG-EGRESS`, jumped to from `DOCKER-USER`. Without
-`--hardened` the networks take subnets Docker chooses and no host firewall runs: a network that is not internal
-reaches whatever the host reaches, and the table below is what the services use, for a network firewall to allow. A
-container sends all its egress through the network that holds its default route, pinned with `gw_priority` in the
-Compose file: kalla-api and kalla-admin leave through `llm`, kalla-worker through `kalla-crawl`. Destinations are host names
-resolved when the script runs; the port is the URL's (443 for `https://` without a port, 80 for `http://`), and an
+`--hardened` the networks take subnets Docker chooses and no host firewall runs: a network that is not internal reaches
+whatever the host reaches, and the table below is what the services use, for a network firewall to allow.
+
+A container sends all its egress through the network that holds its default route, pinned with `gw_priority` in the
+Compose file: kalla-api and kalla-admin leave through `llm`, kalla-worker through `kalla-crawl`. Destinations are host
+names resolved when the script runs; the port is the URL's (443 for `https://` without a port, 80 for `http://`), and an
 allow-listed endpoint is matched both by address and port and, when it is published on the RAG host itself, by its
-original destination (`--ctorigdst`). Everything else from a network is rejected (`icmp-admin-prohibited`). New
-connections from any RAG subnet to the host's own addresses are rejected in chain `UME-RAG-INPUT`, except
+original destination (`--ctorigdst`). Everything else from a network is rejected (`icmp-admin-prohibited`).
+
+New connections from any RAG subnet to the host's own addresses are rejected in chain `UME-RAG-INPUT`, except
 allow-listed endpoints that resolve to the host (a gateway or Keycloak on the same machine).
 
 | Network (subnet with `--hardened`) | Members | Destination | Port, protocol | Purpose | When | Config key |
 |---|---|---|---|---|---|---|
 | `llm` (172.30.3.0/24) | kalla-api, kalla-admin (default route); kalla-worker is a member but leaves through `kalla-crawl` | the gateway, host of `KALLA_GATEWAY_URL` | the URL's port (443), HTTPS | every model call: chat, embeddings, rerank, model checks; kalla-admin's organisation and model syncs | always | `--gateway-url` → `Gateway__BaseUrl` |
 | | | the gateway's Admin API, host of the context's `integration_api_url` | the URL's port (443; 9443 in the gateway's own Compose stack), HTTPS | kalla-admin's cost and budget read-back, `/integration/v1` (production-setup.md, *Cost and budget read-back*) | when the gateway names it | the gateway's `FORS_INTEGRATION_API_URL`; the firewall: `--allow llm=HOST:PORT` |
-| | | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | kalla-admin's back channel: discovery, JWKS, token endpoint (code + PKCE). kalla-api validates no OIDC tokens yet (`RagApi:Authority` is not built, identity design §7.1) | always | `--oidc-authority` → `Oidc__Authority`; the firewall knows no provider set only in the setup wizard |
+| | | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | kalla-admin's back channel: discovery, JWKS, token endpoint (code + PKCE). kalla-api's: discovery and JWKS, to check MCP clients' tokens on `/mcp`, and the tool hub's token endpoint (§3.3) | always | `--oidc-authority` → `Oidc__Authority` (kalla-admin and kalla-api); the firewall knows no provider set only in the setup wizard |
 | | | the OTLP endpoint, `FORS_OTEL_ENDPOINT` | the URL's port, HTTP(S) | telemetry | optional | `init-deployment.sh --set FORS_OTEL_ENDPOINT=...` |
 | | | DNS: the host's upstream resolvers | 53, UDP and TCP | name resolution through Docker's embedded DNS | always | `--dns IP` overrides |
 | `kalla-crawl` (172.30.6.0/24) | kalla-worker (default route) | the gateway | the URL's port (443), HTTPS | embeddings, evaluation models, catalogue | always | `--gateway-url` |
@@ -193,10 +200,10 @@ allow-listed endpoints that resolve to the host (a gateway or Keycloak on the sa
 | `kalla-edge` (172.30.1.0/24) | kalla-api, kalla-admin, kalla-openwebui, kalla-openwebui-setup, kalla-proxy (Open WebUI's default route) | the OIDC provider, `KALLA_OPENWEBUI_OIDC_PROVIDER_URL`, else `KALLA_OIDC_AUTHORITY` | its port (443), HTTPS | Open WebUI's back channel: discovery, token, JWKS | with the profile `openwebui` | `--set KALLA_OPENWEBUI_OIDC_PROVIDER_URL=...` (default: the authority's discovery document); a provider set only in the setup wizard: `--allow kalla-edge=HOST` |
 | | | DNS | 53 | | with the profile `openwebui` | |
 | | | nothing else: it carries the published ports, kalla-proxy's upstreams, Open WebUI's model connection to kalla-api and kalla-api's feedback import from Open WebUI, all within the network | – | – | – | – |
-| `mcp-kommun-egress` (172.30.8.0/24) | kalla-mcp-kommun (default route) | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | discovery and JWKS: it checks the tool hub's tokens with the provider's keys (tools design §8.1) | with the profile `mcp` | `--oidc-authority` → `Mcp__Authority` |
+| `mcp-kommun-egress` (172.30.8.0/24) | kalla-mcp-kommun (default route) | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | discovery and JWKS: it checks the tool hub's tokens with the provider's keys | with the profile `mcp` | `--oidc-authority` → `Mcp__Authority` |
 | | | the OTLP endpoint | the URL's port | telemetry | optional | `FORS_OTEL_ENDPOINT` |
 | | | DNS | 53, UDP and TCP | | with the profile `mcp` | |
-| | | nothing else: it wraps no system yet; a system a hosted server wraps is added to its own egress network's allow-list (tools design §8.3, to-verify #93) | – | – | – | – |
+| | | nothing else: it wraps no system yet; a system a hosted server wraps is added to its own egress network's allow-list | – | – | – | – |
 | `kalla-data` (172.30.2.0/24), `kalla-ingestion` (172.30.4.0/24), `kalla-parser` (172.30.5.0/24), `kalla-render` (172.30.18.0/24), `mcp` (10.217.17.0/24, `KALLA_MCP_SUBNET`; fixed without `--hardened` too) | see §4 | nothing (Docker `internal: true`, and rejected) | – | – | – | – |
 
 Sources: `deploy/host/docker-user-firewall.sh` (allow-lists, DNS, `private=`, `INPUT`), `deploy/compose.rag.yaml`
@@ -204,12 +211,13 @@ and `deploy/compose.backup.yaml` (members, `gw_priority`), `deploy/compose.harde
 `src/Kalla.Worker.Connectors/Connectors/Egress/EgressGuard.cs` (schemes and ports of the crawler).
 
 **The organisation and model syncs.** kalla-admin reads the organisation, its assigned gateway keys and the model list
-from the gateway itself, `GET /v1/fors/context` and `GET /v1/models` at `Gateway:BaseUrl`, with its credential key, which
-holds the scope `organisation.read` ([production-setup.md](production-setup.md), *Gateway credential keys*;
-`src/Kalla.AdminApi/OrganisationSync.cs`, `GatewayModelSync.cs`). They take the gateway's row of `llm` above. The
-only other gateway service RAG calls is the gateway's Admin API, for kalla-admin's cost and budget read-back
-(`/integration/v1`, with the same credential key and its scope `usage.read`; `src/Kalla.AdminApi/IntegrationApiClient.cs`),
-and only while the gateway's context names its address (`integration_api_url`).
+from the gateway itself, `GET /v1/fors/context` and `GET /v1/models` at `Gateway:BaseUrl`, with its credential key,
+which holds the scope `organisation.read` ([production-setup.md](production-setup.md), *Gateway credential keys*;
+`src/Kalla.AdminApi/OrganisationSync.cs`, `GatewayModelSync.cs`). They take the gateway's row of `llm` above. The only
+other gateway service RAG calls is the gateway's Admin API, for kalla-admin's cost and budget read-back
+(`/integration/v1`, with the same credential key and its scope `usage.read`;
+`src/Kalla.AdminApi/IntegrationApiClient.cs`), and only while the gateway's context names its address
+(`integration_api_url`).
 
 ### 3.2 From the host itself
 
@@ -236,11 +244,13 @@ Two kinds of traffic reach the identity provider, from different places:
 | Open WebUI sign-in (browser) | the user's browser | the IdP, then `https://<owui host>/oauth/oidc/login/callback` | 443 | |
 | Open WebUI sign-in (back channel) | kalla-openwebui, network `kalla-edge` | the provider URL's host: discovery, token, JWKS | the provider URL's port | firewall `kalla-edge` rule |
 | Citation downloads (browser) | the user's browser | `https://<api host>/v1/documents/...` (absolute links from `Knowledge__PublicBaseUrl`) | 443 | through the proxy |
-| Tool identity's tokens (back channel) | the tool hub in kalla-api and kalla-admin, network `llm` | the IdP's discovery and token endpoints (`client_credentials` as `kalla-tools`) | the authority URL's port | firewall `llm` rule; only while a hosted MCP server is registered (tools design §4.6) |
+| MCP clients' tokens (back channel) | kalla-api, network `llm` | the IdP's discovery and JWKS (the signing keys it checks each `/mcp` token with) | the authority URL's port | firewall `llm` rule; when the deployment declares the provider (`KALLA_OIDC_AUTHORITY`) |
+| MCP client sign-in | the MCP client application, on the user's machine | the IdP, for a user's token with the scope `Mcp.Use`; then `https://<api host>/mcp` | 443 | through the proxy ([sign-in](keycloak.md#mcp-clients-mcp)) |
+| Tool identity's tokens (back channel) | the tool hub in kalla-api and kalla-admin, network `llm` | the IdP's discovery and token endpoints (`client_credentials` as `kalla-tools`) | the authority URL's port | firewall `llm` rule; only while a hosted MCP server is registered |
 | Hosted MCP server's key check (back channel) | kalla-mcp-kommun, network `mcp-kommun-egress` | the IdP's discovery and JWKS | the authority URL's port | firewall `mcp-kommun-egress` rule; profile `mcp` |
 
-kalla-worker never calls the IdP; kalla-api only for the tool identity's tokens above. Open WebUI's user identity reaches kalla-api as a JWT signed
-with a shared secret (`OpenWebUi__JwtSecret`), not through the IdP (identity design §5.3).
+kalla-worker never calls the IdP; kalla-api only for the MCP clients' and the tool identity's tokens above. Open WebUI's
+user identity reaches kalla-api as a JWT signed with a shared secret (`OpenWebUi__JwtSecret`), not through the IdP.
 
 ## 4. Internal only
 
@@ -265,24 +275,25 @@ listeners of §2) and `ss -ltnp`.
 | `kalla-bootstrap`, `rag-upload-backup` | – | no network (`network_mode: none`) | – | – | `deploy/compose.rag.yaml`, `deploy/compose.backup.yaml` |
 | Redis | – | none in the production Compose files (planned; the dev AppHost starts one only with `Redis:Enabled`) | – | – | `src/Kalla.AppHost/Program.cs` |
 
-Docker keeps the bridge networks apart, and members of one network reach each other on it (the firewall returns
-traffic within a subnet). `kalla-data`, `kalla-ingestion`, `kalla-parser` and `kalla-render` are `internal: true`, so they have
+Docker keeps the bridge networks apart, and members of one network reach each other on it (the firewall returns traffic
+within a subnet). `kalla-data`, `kalla-ingestion`, `kalla-parser` and `kalla-render` are `internal: true`, so they have
 no route out at all. The renderer's Chromium runs the scripts of crawled pages: it is on `kalla-render` only, every
 request it makes goes to the worker (which fetches it with the crawler's guard, from `kalla-crawl`), and with
 `--hardened` the host firewall's `UME-RAG-INPUT` chain rejects the `kalla-render` subnet, because the bridge's gateway
-address (the host) answers at the IP level (connectors design §8.3). `mcp` is internal too: the tool hub reaches the
-hosted MCP servers there and nothing else, the worker is not on it, and the hub calls a server only at an address in its
-subnet (`Tools:HostedNetworks`, which the Compose file sets from `KALLA_MCP_SUBNET`). That subnet is fixed in every
-form, outside Docker's default address pools (172.17-31.x, 192.168.x) so that no network Docker made earlier holds
-it; a host where 10.217.17.0/24 is taken (an update stops with "Pool overlaps with other one on this address
-space") moves it with `--set KALLA_MCP_SUBNET=<free /24>`.
+address (the host) answers at the IP level.
+
+`mcp` is internal too: the tool hub reaches the hosted MCP servers there and nothing else, the worker is not on it, and
+the hub calls a server only at an address in its subnet (`Tools:HostedNetworks`, which the Compose file sets from
+`KALLA_MCP_SUBNET`). That subnet is fixed in every form, outside Docker's default address pools (172.17-31.x, 192.168.x)
+so that no network Docker made earlier holds it; a host where 10.217.17.0/24 is taken (an update stops with "Pool
+overlaps with other one on this address space") moves it with `--set KALLA_MCP_SUBNET=<free /24>`.
 
 ## 5. Per setup
 
-### 5.1 Pilot: shared Keycloak and gateway on the gateway host
+### 5.1 One Compose host, with the gateway's Keycloak
 
-Decisions "P1 pilot sign-in" and "Gateway releases": Keycloak runs on the gateway's
-host, realm `fors`, and RAG's clients come from `deploy/keycloak/rag-additions.json`.
+Keycloak runs on the gateway's host, realm `fors`, and Källa's clients come from `deploy/keycloak/rag-additions.json`
+([sign-in](keycloak.md)).
 
 - `KALLA_OIDC_AUTHORITY=https://<keycloak host>/realms/fors`; `KALLA_GATEWAY_URL=https://<gateway host>`.
 - RAG host egress: `llm` → `<gateway host>:443` and `<keycloak host>:443`; `kalla-crawl` → `<gateway host>:443`;
@@ -296,9 +307,8 @@ host, realm `fors`, and RAG's clients come from `deploy/keycloak/rag-additions.j
 
 ### 5.2 Standalone, with its own Keycloak
 
-Decisions "Identity providers: AD and Entra ID through Keycloak, Källa standalone later". The repository ships only
-the realm file (`deploy/keycloak/standalone/10-rag-realm.json`, applied with keycloak-config-cli as in
-[`deploy/keycloak/README.md`](../deploy/keycloak/README.md#standalone)); it has no Compose file for Keycloak. Its
+The repository ships only the realm file (`deploy/keycloak/standalone/10-rag-realm.json`, applied with
+keycloak-config-cli as `deploy/keycloak/README.md`, *Standalone*, says); it has no Compose file for Keycloak. Its
 host, port, proxy route and database are **not set by Källa; agree with infra**.
 
 - Point `KALLA_OIDC_AUTHORITY` (and Open WebUI's provider URL, which follows it) at that Keycloak; the firewall
@@ -309,22 +319,20 @@ host, port, proxy route and database are **not set by Källa; agree with infra**
 
 ### 5.3 Entra ID or AD FS directly through `Oidc:*`
 
-Switching is configuration, not code (production-setup.md, *Sign-in (OIDC)*).
+Switching is configuration, not code ([sign-in](keycloak.md#entra-id-and-ad-fs-directly)).
 
-- **Entra ID:** `--oidc-authority https://login.microsoftonline.com/<tenant>/v2.0`, and for Open WebUI
-  `--set KALLA_OPENWEBUI_OIDC_PROVIDER_URL=https://login.microsoftonline.com/<tenant>/v2.0/.well-known/openid-configuration`
-  with client `kalla-open-webui` (`--set KALLA_OPENWEBUI_OIDC_CLIENT_ID=kalla-open-webui`;
-  `deploy/compose.rag.yaml`). The firewall then
-  allows `login.microsoftonline.com:443` from `llm` and `kalla-edge`. It is a CDN-served name: the firewall resolves it
-  every 15 minutes, and an address change can block sign-in until the next run (`deploy/host/README.md`). The browsers
-  need `login.microsoftonline.com` and whatever else Microsoft's sign-in pages load: not set by Källa; agree with
-  infra.
+- **Entra ID:** `--oidc-authority https://login.microsoftonline.com/<tenant>/v2.0`, and for Open WebUI `--set
+  KALLA_OPENWEBUI_OIDC_PROVIDER_URL=https://login.microsoftonline.com/<tenant>/v2.0/.well-known/openid-configuration`
+  with client `kalla-open-webui` (`--set KALLA_OPENWEBUI_OIDC_CLIENT_ID=kalla-open-webui`; `deploy/compose.rag.yaml`).
+  The firewall then allows `login.microsoftonline.com:443` from `llm` and `kalla-edge`. It is a CDN-served name: the
+  firewall resolves it every 15 minutes, and an address change can block sign-in until the next run
+  (`deploy/host/README.md`). The browsers need `login.microsoftonline.com` and whatever else Microsoft's sign-in pages
+  load: not set by Källa; agree with infra.
 - **AD FS:** the authority is the AD FS issuer URL; the firewall allows its host and port. Its form is not set by
   Källa; agree with infra.
 - The discovery document names the JWKS and token endpoints. If one is on another host than the authority, add it
   with `--allow llm=<host>` (and `--allow kalla-edge=<host>`).
-- **No Microsoft Graph** in this release: Graph comes later, for the member-group lookup (repo-and-deployment §6.1,
-  identity design §14).
+- **No Microsoft Graph** in this release: Graph comes later, for the member-group lookup.
 - No Keycloak is needed, and nothing goes to the gateway host's Keycloak.
 
 ### 5.4 Open WebUI on the RAG host
@@ -333,26 +341,26 @@ Optional, off by default: the profile `openwebui` in the same Compose project (`
 24 GB host.
 
 `kalla-openwebui` is on `kalla-edge` only and publishes `3000` on `127.0.0.1`. It calls kalla-api inside the stack
-(`https://kalla-api:8443`), and kalla-api's feedback import calls it inside the stack (`http://kalla-openwebui:8080`), so
-neither goes through the proxy. The proxy reaches it either inside the stack (`kalla-proxy`, profile `proxy`) or on the
-published port, which then needs `KALLA_OPENWEBUI_BIND` set to an address the proxy reaches (and, with
+(`https://kalla-api:8443`), and kalla-api's feedback import calls it inside the stack (`http://kalla-openwebui:8080`),
+so neither goes through the proxy. The proxy reaches it either inside the stack (`kalla-proxy`, profile `proxy`) or on
+the published port, which then needs `KALLA_OPENWEBUI_BIND` set to an address the proxy reaches (and, with
 `--proxy-address`, the host firewall admits only the proxy to it). Its only egress is its OIDC provider's back channel
 on `kalla-edge` (§3.1).
 
-Open WebUI's calls reach kalla-api directly on `kalla-edge`, not through the proxy, so kalla-api sees kalla-openwebui's own
-address.
+Open WebUI's calls reach kalla-api directly on `kalla-edge`, not through the proxy, so kalla-api sees kalla-openwebui's
+own address.
 
 ### 5.5 Ingestion
 
 `deploy/compose.rag.yaml` always runs kalla-worker and kalla-parser; kalla-clamav runs with the profile `clamav` (the
 default), kalla-renderer with the profile `render`.
 
-- The `kalla-crawl`, `kalla-mirror`, `kalla-ingestion`, `kalla-parser` and `kalla-render` rules of §3 and §4 apply: egress to
-  crawled sites, to `database.clamav.net` (or the proxy) and to the gateway from `kalla-crawl`. Without the profile
-  `clamav` no `kalla-clamav` runs, so nothing uses `kalla-mirror` and the worker sends nothing to port 3310; files are
-  stored without a malware scan (production-setup.md, *Malware scan*). The firewall still writes the `kalla-mirror`
-  rules; they match nothing.
-- **Ingestion on its own host** (repo-and-deployment §6.4): planned, not built (`compose.ingestion-remote.yaml`
+- The `kalla-crawl`, `kalla-mirror`, `kalla-ingestion`, `kalla-parser` and `kalla-render` rules of §3 and §4 apply:
+  egress to crawled sites, to `database.clamav.net` (or the proxy) and to the gateway from `kalla-crawl`. Without the
+  profile `clamav` no `kalla-clamav` runs, so nothing uses `kalla-mirror` and the worker sends nothing to port 3310;
+  files are stored without a malware scan ([optional components](optional-components.md#malware-scan)). The firewall
+  still writes the `kalla-mirror` rules; they match nothing.
+- **Ingestion on its own host**: planned, not built (`compose.ingestion-remote.yaml`
   doesn't exist). It would publish Postgres `5432` on the data host's LAN address for the ingestion host only.
 
 ### 5.6 freshclam directly or through a proxy
@@ -361,20 +369,33 @@ default), kalla-renderer with the profile `render`.
 - **Through a proxy:** `--freshclam-proxy HOST:PORT` has `kalla-bootstrap` write `HTTPProxyServer`/`HTTPProxyPort` into
   a copy of `freshclam.conf` in `kalla-config`, which `deploy/compose.clamav-conf.yaml` mounts, and the firewall lets
   `kalla-mirror` reach only that proxy. The proxy then needs `database.clamav.net:443`. Recommended where IT has an
-  egress proxy (production-setup.md, *ClamAV signatures*), since the CDN's addresses change.
+  egress proxy ([optional components](optional-components.md#clamav-signatures)), since the CDN's addresses change.
 
 ### 5.7 Test host
 
-[test-host.md](test-host.md): the same as the pilot, with `--hardened`, `--proxy-address`, `--host-memory 24` and
+[test-host.md](test-host.md): the same as 5.1, with `--hardened`, `--proxy-address`, `--host-memory 24` and
 `--freshclam-proxy`. Listeners on `0.0.0.0:8543` and `0.0.0.0:9543`, restricted to the proxy by the host firewall
 (§2); its own host names (`rag-api-test...`, `rag-admin-test...`), redirect URIs, gateway keys and backup path. Egress
 as §3.
 
 ### 5.8 Local development
 
-The Aspire AppHost's ports (services `7401`–`7404`, containers `7410`–`7417`, admin UI `5174`, dashboard `17470`) are
-for developers on their own machines and are never opened on a server firewall. See
-[local-development.md](develop/local-development.md).
+The Aspire AppHost's ports (services `7401`–`7405`, containers `7410`–`7417`, admin UI `5174`, dashboard `17470`) are
+for developers on their own machines and are never opened on a server firewall. The repository's local development
+guide describes them.
+
+### 5.9 Portainer stack
+
+The stack runs the same services as a Compose host, joined with the gateway's, but **without fixed subnets and without
+the host firewall**: the networks take subnets Docker chooses, and nothing on the host restricts egress or the published
+ports. The rules of §3 are what the services use, for a network firewall to allow; restrict 8543 and 9543 to your
+proxy yourself, or use the stack's own TLS proxy (the profile `proxy`, [Portainer](portainer.md#tls-proxy)). The `mcp`
+network keeps its fixed subnet (`KALLA_MCP_SUBNET`).
+
+### 5.10 Kubernetes
+
+NetworkPolicies take the place of the Compose networks and the host firewall: the base denies all traffic and opens only
+the stack's own flows. [Kubernetes](kubernetes.md#network-policies) lists them and the patches an overlay needs.
 
 ## 6. Checklist for the firewall and proxy request
 
@@ -442,7 +463,7 @@ what its options name and keeps the rest of `/etc/kalla/.env`. After a change of
 | The `mcp` network's subnet (10.217.17.0/24) | `--set KALLA_MCP_SUBNET=CIDR` | `KALLA_MCP_SUBNET` | the network's `ipam`, `Tools__HostedNetworks__0` (api, admin), the firewall (`mcp`) |
 | Gateway URL | `--gateway-url` | `KALLA_GATEWAY_URL` | `Gateway__BaseUrl` (api, admin, worker), the firewall (`llm`, `kalla-crawl`) |
 | Gateway Admin API (cost and budget read-back) | the gateway's `FORS_INTEGRATION_API_URL` (its context's `integration_api_url`); `docker-user-firewall.sh --allow llm=HOST:PORT` | none in Källa | kalla-admin's Integration API client, the firewall (`llm`, by `--allow`) |
-| OIDC authority | `--oidc-authority`, or the setup wizard | `KALLA_OIDC_AUTHORITY` (the wizard's: the database) | `Oidc__Authority` (admin; api for Open WebUI's default provider URL), `Mcp__Authority` (kalla-mcp-kommun), the firewall (`llm`, `mcp-kommun-egress`, and `kalla-edge` without a provider URL; only `KALLA_OIDC_AUTHORITY`) |
+| OIDC authority | `--oidc-authority`, or the setup wizard | `KALLA_OIDC_AUTHORITY` (the wizard's: the database) | `Oidc__Authority` (admin; api for `/mcp` tokens and Open WebUI's default provider URL), `Mcp__Authority` (kalla-mcp-kommun), the firewall (`llm`, `mcp-kommun-egress`, and `kalla-edge` without a provider URL; only `KALLA_OIDC_AUTHORITY`) |
 | Open WebUI's OIDC provider | `--set KALLA_OPENWEBUI_OIDC_PROVIDER_URL=URL`, or the setup wizard | `KALLA_OPENWEBUI_OIDC_PROVIDER_URL` (empty: the setup wizard's, else the default) | `OpenWebUi__Oidc__ProviderUrl` (api, admin), which kalla-api serves to Open WebUI's start wrapper as `OPENID_PROVIDER_URL`; the firewall (`kalla-edge`) |
 | Open WebUI's sign-in internal route | fixed | none | kalla-api's `/internal/openwebui/sign-in` (the managed Open WebUI client's key only); Open WebUI's `KALLA_SIGN_IN_URL`, `https://kalla-api:8443/...` inside the stack |
 | kalla-api's public URL | `--domain` or `--api-host`; `--set KALLA_API_PUBLIC_URL=URL` for a port or a path | `KALLA_API_PUBLIC_URL` (default `https://<api host>`) | `Knowledge__PublicBaseUrl`, kalla-admin's `Admin__ApiPublicUrl` (the address in *How to connect*) |

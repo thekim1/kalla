@@ -50,7 +50,8 @@ and `--hardened`:
 
 `/etc/kalla/trust` holds the municipal CA as a `*.pem` file, which the services trust besides the internal CA (the
 gateway's and the sign-in provider's certificates). Sign-in is set in kalla-admin's setup wizard after the first start
-(production-setup.md, *Sign-in*); `--oidc-authority` names the provider that the host firewall lets kalla-admin reach.
+(keycloak.md, *Set up sign-in in the setup wizard*); `--oidc-authority` names the provider that the host firewall
+lets kalla-admin reach.
 
 `--host-memory 24` lists `compose.host-24g.yaml` and `compose.clamav-conf.yaml` in `COMPOSE_FILE`. The base Compose
 file keeps every `cpus` cap at 2 or less during development (decisions table, "Low CPU during development"); the
@@ -146,7 +147,8 @@ The runbook's *Restore drill*, with these test-host specifics:
 
 ## Open WebUI
 
-Optional, as production-setup.md, *Open WebUI*: the 24 GB host may run it beside the stack (repo-and-deployment §6.2).
+Optional, as optional-components.md, *Open WebUI*: the 24 GB host may run it beside the stack
+(repo-and-deployment §6.2).
 It is the profile `openwebui` (`--profiles clamav,openwebui`). Once it runs, its one-shot `kalla-openwebui-setup` gives kalla-api the
 feedback service account's key and checks that the key reads the feedback list; `dc logs kalla-openwebui-setup` says
 *minted* or *kept*. That the key reaches only the feedback routes and password sign-in is refused is checked here too.

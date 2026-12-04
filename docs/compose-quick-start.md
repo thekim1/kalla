@@ -1,10 +1,16 @@
 # Quick start: the gateway and the platform on one host with Docker Compose
 
-The shortest path from an empty Linux host to a first knowledge base: two downloads, two setup scripts, two setup
-wizards. It covers the common case, Fors and Källa as two Compose projects on the same machine. Everything
-it leaves out (sizing, a reverse proxy, your own PKI, Open WebUI, the renderer, backups to a share or S3) is in
-[production-setup.md](production-setup.md); a host without shell access uses [portainer.md](portainer.md) instead, and
-ports and firewall rules per setup are in [network-and-ports.md](network-and-ports.md).
+The shortest path from an empty Linux host to a first knowledge base, with Fors and Källa as two Compose projects on
+the same machine.
+
+**For:** an operator who installs Fors and Källa together on one host, for a test or a first production host.
+**Before you start:** the host, the sign-in provider and the addresses of step 1.
+
+It takes two downloads, two setup scripts and two setup wizards. Everything it leaves out (sizing, a reverse proxy,
+your own PKI, backups to a share or S3) is in [production-setup.md](production-setup.md), and Open WebUI, the renderer
+and the other optional parts are in [optional components](optional-components.md). A host without shell access uses
+[portainer.md](portainer.md) instead; ports and firewall rules per setup are in
+[network-and-ports.md](network-and-ports.md).
 
 What you type, in all: the host names, the gateway's address, the sign-in provider's address (once, in the gateway's
 setup wizard; Källa's wizard suggests it) and the two client secrets. Every certificate, password and
@@ -30,8 +36,8 @@ ss -ltn | grep -E ':(8443|9443|8543|9543)\b' || echo "the four ports are free"
 **The sign-in provider** (Keycloak, Entra ID or AD FS) with two clients, one per admin console: `fors-admin` for the
 gateway and `kalla-admin` for Källa (a confidential client, code + PKCE). Each wizard shows the redirect URIs to
 register on its client. A person who tests a sign-in must come out as `gateway-admin` in the gateway and as
-`rag-platform-admin` in Källa. For Keycloak, the gateway's `docs/keycloak.md` and Källa's
-[`deploy/keycloak/README.md`](../deploy/keycloak/README.md) hold the clients and roles as importable files.
+`rag-platform-admin` in Källa. For Keycloak, the gateway's `docs/keycloak.md` and Källa's [sign-in](keycloak.md) page
+describe the realm files that hold the clients and roles; the same page covers Entra ID and AD FS.
 
 **The addresses.** The gateway's script publishes its listeners on `127.0.0.1` unless told otherwise; Källa
 publishes kalla-api and kalla-admin on `0.0.0.0`. Neither a browser on another machine nor Källa's containers reach the
@@ -102,8 +108,8 @@ and `Eu`, the ceiling header required, PII policy `Off`, kalla-admin's scopes). 
 manifest can stay where it is.
 
 **A gateway on another host, or keys issued by hand:** in the gateway's admin, *Access → Integrations → Add from
-manifest*, pick the preset **Källa** and create it. The three secrets are shown once: put each in a file of its own
-and pass them with `--gateway-credential-key-file` ([Gateway credential keys](production-setup.md#gateway-credential-keys)).
+manifest*, pick the preset **Källa** and create it. The three secrets are shown once: put each in a file of its own and
+pass them with `--gateway-credential-key-file` ([Gateway credential keys](production-setup.md#gateway-credential-keys)).
 
 ## 4. Install and start the platform
 
@@ -124,9 +130,9 @@ sudo systemctl start rag-backup.service
 - **The script writes only `/etc/kalla/.env`** (mode 600). The certificates and secrets are created at the first `up` by
   the one-shot `kalla-bootstrap`, in Docker volumes; the end of its log lists what is still missing (a credential key,
   for example) and the setup wizard's address.
-- **`--gateway-ca-file` is the gateway's CA certificate**, which the script copies to `deploy/gateway-ca` (only the
-  certificate: the gateway's directory also holds its private keys): Källa's services then
-  trust the gateway's internal CA.
+- **`--gateway-ca-file` is the gateway's CA certificate**, which the script copies to the state directory,
+  `/etc/kalla/gateway-ca/ca.pem` (only the certificate: the gateway's directory also holds its private keys). Källa's
+  services then trust the gateway's internal CA.
 - **No sign-in value is asked for:** sign-in is set in the setup wizard below, which suggests the provider saved in
   the gateway's wizard.
 - **`KALLA_API_PUBLIC_URL`** is kalla-api's address with its port, for the citation links; behind a proxy it is
@@ -155,7 +161,7 @@ The script ends with the next steps, the setup wizard's address among them.
    organisation sync and the gateway's models. If it shows none, see *When something fails* below.
 2. **Create the embedding profile** (*Home* asks for it until one exists): *Models → Embedding profiles → Create
    profile*, pick the gateway's embedding model. For a model that shortens its vectors, such as
-   `text-embedding-3-large`, tick *Send dimensions* and give the size (1024 in the pilot).
+   `text-embedding-3-large`, tick *Send dimensions* and give the size (for example 1024).
 3. **In the gateway's admin**, move the integration to your own team (*Access → Integrations → Kalla*, *Edit*), and
    create the **assigned keys** that knowledge bases and assistants run on: one or more per department, in the
    integration, with role *Assigned*.
@@ -173,10 +179,10 @@ The script ends with the next steps, the setup wizard's address among them.
 - **A real backup target, a reverse proxy with certificates from your PKI, and the proxy's addresses** under
   *Settings → Network* in Källa's admin: production-setup.md.
 - **The cost and budget read-back is off** after this guide: *Models* shows *Cost and budgets from the AI gateway:
-  Off*, since the gateway names no Integration API address (its `FORS_INTEGRATION_API_URL`). The gateway's
-  `/etc/kalla/.env` needs it and kalla-admin a route to the gateway's Admin API:
+  Off*, since the gateway names no Integration API address (its `FORS_INTEGRATION_API_URL`). The gateway's own env
+  file (`deploy/.env` in the gateway's directory) needs it, and kalla-admin a route to the gateway's Admin API:
   [production-setup.md](production-setup.md#cost-and-budget-read-back).
-- **Open WebUI** for staff chat: [production-setup.md](production-setup.md#open-webui-optional).
+- **Open WebUI** for staff chat, the renderer, telemetry: [optional components](optional-components.md).
 - **Upgrades:** the [upgrade guide](upgrade-guide.md); day-to-day operation: the [runbook](runbook.md).
 
 ## 7. Harden the host (production)
@@ -196,10 +202,10 @@ sudo docker compose --env-file /etc/kalla/.env up -d --wait
 ```
 
 - **The cgroup driver must be `systemd` on cgroup v2**, and **no Docker network may use `172.30.0.0/16`**: with
-  `--hardened` Källa's networks have fixed subnets there, so its host firewall can give each its own rule,
-  and its ingestion containers run in a slice. If either check differs, set both in `/etc/docker/daemon.json` as
-  [production-setup.md](production-setup.md#host-prerequisites) shows: a restart of
-  Docker stops every container on the host, the gateway's too, and a network that already holds `172.30.x.x` has to be recreated.
+  `--hardened` Källa's networks have fixed subnets there, so its host firewall can give each its own rule, and its
+  ingestion containers run in a slice. If either check differs, set both in `/etc/docker/daemon.json` as
+  [production-setup.md](production-setup.md#host-prerequisites) shows: a restart of Docker stops every container on the
+  host, the gateway's too, and a network that already holds `172.30.x.x` has to be recreated.
 - **`--oidc-authority` is the provider's address** (Keycloak: `https://<host>/realms/<realm>`; Entra ID:
   `https://login.microsoftonline.com/<tenant>/v2.0`): the firewall lets kalla-admin reach only this provider, which a
   later re-open of the setup wizard needs. A run without `--yes` asks for it when the option is missing.
@@ -207,6 +213,14 @@ sudo docker compose --env-file /etc/kalla/.env up -d --wait
   the database and every secret, stay. `install.sh` installs the slice and the firewall before the services start.
 - **`--proxy-address`** names your reverse proxy's addresses, which the firewall then alone admits to ports 8543 and
   9543. The firewall lets Källa's networks through to a gateway that this host serves.
+
+## Check it worked
+
+Run the doctor, `deploy/doctor.sh`, from Källa's directory: `sudo deploy/doctor.sh`. It is the read-only check before
+and after every upgrade, and changes nothing. It reads `/etc/kalla/.env` and reports the Compose project and its
+services' versions, the volumes and their free space, the overlays and profiles, the backup stanza, the WAL archive and
+the newest backups, and whether the host units' timers run. Each line is `ok`, `warn` or `BLOCK`; it exits 0 when
+nothing blocks an upgrade. The first backup of step 4 must have run, or the doctor reports no recent backup.
 
 ## When something fails
 

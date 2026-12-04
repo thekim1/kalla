@@ -48,8 +48,8 @@ Gateway side: providers and models are added as in `~/git/llmgateway/docs/provid
 section "Reranking (optional)"). Källa side, after any model change: a platform admin runs the model sync
 (`POST /api/gateway/sync` in `src/Kalla.AdminApi/GatewayEndpoints.cs`) and, for an embedding change, the embedding
 canary (`POST /api/gateway/canary-check`; Decisions "Embedding canary on demand"). Rerank models are set in
-`PUT /api/settings/retrieval` ([`../../../docs/production-setup.md`](../../../docs/production-setup.md), "Rerank
-(optional)").
+`PUT /api/settings/retrieval`
+([`../../../docs/optional-components.md`](../../../docs/optional-components.md), "Rerank").
 
 **The Foundry reranker.** The gateway routes rerankers on Azure AI Foundry natively since v0.9.1 (thekim1/fors#72, ADR
 019; release notes "Rerankers on Azure AI Foundry, and a residency per model"):

@@ -1,11 +1,17 @@
 # Kubernetes
 
-`deploy/kubernetes` has Kustomize manifests for running Källa on Kubernetes, with updates that do not interrupt
-clients, in the shape of the gateway's (its [Kubernetes guide](https://github.com/thekim1/fors/blob/main/docs/kubernetes.md)).
-They are the same services, settings, certificates and secrets as the [Docker Compose setup](production-setup.md), and
-the certificates and secrets come from the same script as theirs (`deploy/portainer/bootstrap.sh`, which
-`create-secrets.sh` runs on your machine). Docker Compose stays the default. The design is
-[`repo-and-deployment.md`](../plans/platform/repo-and-deployment.md) §10.
+How to install and update Källa on a Kubernetes cluster with the Kustomize manifests in `deploy/kubernetes`.
+
+**For:** the operator of a cluster, instead of a Compose host or a Portainer stack.
+**Before you start:** a cluster that meets the requirements under *What you get*, the gateway's credential keys
+(the production setup's [*Gateway credential keys*](production-setup.md#gateway-credential-keys)), and a sign-in
+provider ([sign-in](keycloak.md)).
+
+The manifests update without interrupting clients, in the shape of the gateway's (its
+[Kubernetes guide](https://github.com/thekim1/fors/blob/main/docs/kubernetes.md)). They are the same services,
+settings, certificates and secrets as the [Docker Compose setup](production-setup.md), and the certificates and secrets
+come from the same script as theirs (`deploy/portainer/bootstrap.sh`, which `create-secrets.sh` runs on your machine).
+Docker Compose stays the default.
 
 ## What you get
 
@@ -17,9 +23,11 @@ the certificates and secrets come from the same script as theirs (`deploy/portai
 | `components/clamav/` | kalla-clamav, the malware scan, with its signature volume and NetworkPolicies; in the example by default (below) |
 | `components/renderer/` | Optional kalla-renderer for JavaScript-rendered pages (needs a seccomp profile on the nodes, below) |
 | `components/ingress-controller/` | The NetworkPolicy that lets the Ingress controller reach kalla-api and kalla-admin; in the example by default (below) |
+| `components/mcp-kommun/` | Optional hosted MCP server `kalla-mcp-kommun` for tools, with its NetworkPolicies (*Tools*, below) |
 | `example/` | An overlay to copy: namespace, images, settings, Ingress, the blob volume's storage class |
 | `create-secrets.sh` | Generates the certificates and secrets and creates the Kubernetes secrets from them |
 | `deploy.sh` | Deploys or updates an overlay: Postgres, the migration, then a rolling update |
+| `sync-config.sh` | Copies the database's configuration files from `deploy/postgres` into the manifests (Kustomize reads only files inside its own directory); run it after changing those files |
 
 Every pod runs as non-root with a read-only file system, no privileges and the runtime's default seccomp profile (the
 renderer: its own Localhost profile), so the namespace can enforce the **restricted** Pod Security Standard.
@@ -64,11 +72,6 @@ volume (NFS, CephFS, Azure Files, Longhorn RWX).
    offline in between). After a run that changed something, restart the deployments (`kubectl rollout restart`; for a
    rotated credential key, passed with `--gateway-credential-key-file SERVICE=FILE`, only `deployment/kalla-<service>`).
 
-   **An installation made with `init-deployment.sh`** (before this script generated the files itself): run
-   `create-secrets.sh` with the same `--certs-dir` and `--secrets-dir`. It keeps the CA, the passwords, the keys, the
-   pepper and the Data Protection certificate, and issues the five service certificates again from the same CA, so
-   have `ca.key` in place and restart the deployments afterwards.
-
 2. **Make an overlay.** Copy `deploy/kubernetes/example` (for example to `deploy/kubernetes/prod`, or into your GitOps
    repository with the `../base` paths adjusted) and change:
    - `images`: the release's images (`ghcr.io/thekim1/kalla/<service>`), pinned by digest from the release notes.
@@ -77,7 +80,7 @@ volume (NFS, CephFS, Azure Files, Longhorn RWX).
    - `Gateway__BaseUrl`, `Knowledge__PublicBaseUrl` (and the same address as kalla-admin's `Admin__ApiPublicUrl`) and,
      only for an identity provider without roles in its tokens, the break-glass
      `Oidc__RoleGroups__rag-platform-admin` (a `rag-` group name or an Entra object id); the other roles' groups are set
-     in RAG's admin (*Settings → Role groups*). The other `Oidc__*` literals stay commented out unless you declare
+     in Källa's admin (*Settings → Role groups*). The other `Oidc__*` literals stay commented out unless you declare
      sign-in (*Sign-in*, below).
    - The blob volume's `storageClassName` (ReadWriteMany). With ReadWriteOnce, every pod that mounts it (kalla-api,
      kalla-admin, kalla-worker) must run on one node.
@@ -113,18 +116,13 @@ Settings go into the overlay as ConfigMap literals named the way the apps read t
 
 ## Sign-in
 
-kalla-admin's sign-in is set in its setup wizard (identity design §19). The base sets no `Oidc__*` value.
+kalla-admin's sign-in is set in its setup wizard. The base sets no `Oidc__*` value.
 
 1. After the first `deploy.sh`, read the setup code: `kubectl -n kalla logs deploy/kalla-admin | grep 'Setup code'`.
-   Both pods print the same code; `deploy.sh` reminds you while setup is open. The code is valid for one hour; while
-   setup was never finished, `kubectl -n kalla rollout restart deployment/kalla-admin` prints a new one. Treat it like a
-   password: whoever holds it chooses the sign-in provider while setup is open.
-2. Open `https://<admin host>/setup` through the Ingress (the redirect URIs are built from the address you open it at)
-   and enter the code.
-3. The wizard shows the redirect URIs, takes the provider address, the client ID (default `kalla-admin`), the client
-   secret and its optional expiry date, and the claim names under *Advanced* (presets for Keycloak and Entra ID).
-   **Test sign-in** opens the provider in a new window; sign in as yourself. *Finish* is offered only when the test
-   passed for a platform admin (the role `rag-platform-admin`, or a group in `Oidc__RoleGroups__rag-platform-admin`).
+   Both pods print the same code, and `deploy.sh` reminds you while setup is open.
+2. Open `https://<admin host>/setup` through the Ingress and follow the wizard as
+   [sign-in](keycloak.md#set-up-sign-in-in-the-setup-wizard) says. *Finish* is offered only when the test passed for a
+   platform admin (the role `rag-platform-admin`, or a group in `Oidc__RoleGroups__rag-platform-admin`).
 
 The base's NetworkPolicies let kalla-admin reach any address on 443, so the wizard's test reaches the provider; one on
 another port needs its own egress rule (*Network policies*).
@@ -153,8 +151,8 @@ Change the image digests in the overlay and run `deploy.sh` again. It:
 3. applies the rest. kalla-api and kalla-admin roll one pod at a time (`maxUnavailable: 0`, `maxSurge: 1`). A new pod
    receives traffic only once `/health/ready` passes. An old pod then fails readiness, leaves the Service endpoints
    during its 10-second drain while still answering (with `Connection: close`), and finishes its requests within the
-   shutdown timeout (kalla-api 310 s). The worker is replaced stop-then-start (`Recreate`), as in Compose. How this works
-   is described in [Updates without downtime](zero-downtime-updates.md).
+   shutdown timeout (kalla-api 310 s). The worker is replaced stop-then-start (`Recreate`), as in Compose. How this
+   works is described in [Updates without downtime](zero-downtime-updates.md).
 
 Only releases the [upgrade guide](upgrade-guide.md) marks **Rolling update: yes** may be rolled this way, and until the
 first production deployment releases may break compatibility. For the others, scale kalla-api and kalla-admin to 0, run
@@ -189,17 +187,23 @@ production prefer your platform's database service (Postgres 17 with pgvector 0.
   passwords, or put your own in the files and run the script again.
 - Backups (and the point-in-time restore of the runbook) are then your platform's.
 
+**Backups and restore with `components/datastores`:** its Postgres archives WAL to the pgBackRest repository, but the
+component schedules no backup, and there is no restore procedure for it yet: the runbook's backups and point-in-time
+restore (`deploy/restore-pitr.sh`) are written for a Compose host. Keep the escrow set of *Install* step 1, and use your
+platform's volume snapshots until a procedure exists.
+
 ## Malware scan
 
 `components/clamav` runs `kalla-clamav`, which the worker uses to scan every upload and fetched file (fail-closed); the
-example overlay includes it. The worker's mode is the ConfigMap literal `ClamAv__Mode` in `kalla-worker-config`:
-the base sets `on`, so a worker without `kalla-clamav` fails closed and its files wait with `clamav.unavailable`. To run
-**without a malware scan**, do both in your overlay: remove `- ../components/clamav`, and uncomment
-`- ClamAv__Mode=off` under `kalla-worker-config` (the overlay's value replaces the base's). The worker then stores
-files unscanned and says so: a warning and security event 5106 at every start, and in the admin UI the Files card's
-summary counts the files not scanned for malware ([production setup](production-setup.md), *Malware scan*, which also says what turning it on later does not do).
-The mode is not derived from the component on purpose: forgetting one of the two steps stops ingestion instead of
-silently storing unscanned files.
+example overlay includes it. The worker's mode is the ConfigMap literal `ClamAv__Mode` in `kalla-worker-config`: the
+base sets `on`, so a worker without `kalla-clamav` fails closed and its files wait with `clamav.unavailable`.
+
+To run **without a malware scan**, do both in your overlay: remove `- ../components/clamav`, and uncomment
+`- ClamAv__Mode=off` under `kalla-worker-config` (the overlay's value replaces the base's). The worker then stores files
+unscanned and says so: a warning and security event 5106 at every start, and in the admin UI the Files card's summary
+counts the files not scanned for malware ([optional components](optional-components.md#malware-scan), which also says
+what turning it on later does not do). The mode is not derived from the component on purpose: forgetting one of the two
+steps stops ingestion instead of silently storing unscanned files.
 
 Removing the component from an overlay that ran with it does not delete what `kubectl apply` created before:
 `kubectl -n kalla delete deployment,service,pvc -l app.kubernetes.io/component=kalla-clamav` removes `kalla-clamav` and
@@ -208,8 +212,8 @@ its signature volume. To turn the scan on again, add the component back, remove 
 
 ## Renderer
 
-Chromium's sandbox needs user namespaces, which the runtime's default seccomp profile blocks, so `kalla-renderer` uses the
-repository's profile `images/renderer/seccomp.json` (Docker's default plus the namespace calls) as a **Localhost**
+Chromium's sandbox needs user namespaces, which the runtime's default seccomp profile blocks, so `kalla-renderer` uses
+the repository's profile `images/renderer/seccomp.json` (Docker's default plus the namespace calls) as a **Localhost**
 profile. Copy it to every node that may run the pod, before enabling the component:
 
 ```bash
@@ -235,7 +239,8 @@ let only kalla-api and kalla-admin reach it on 8443, and it reaches the sign-in 
    `kalla-admin-config`: the cluster's **Service CIDR** (kubeadm `10.96.0.0/12`, k3s `10.43.0.0/16`), since the tool
    hub calls a server only at an address inside it and the server's name resolves to its Service. On Entra also
    `Tools__ClientId`.
-3. `deploy.sh`, then register `https://kalla-mcp-kommun:8443/mcp` as a platform admin ([runbook](runbook.md#tools-hosted-mcp-servers)).
+3. `deploy.sh`, then register `https://kalla-mcp-kommun:8443/mcp` as a platform admin
+   ([runbook](runbook.md#tools-hosted-mcp-servers)).
 
 ## Network policies
 
@@ -254,8 +259,8 @@ pods in the cluster away from them. On by default:
   `0.0.0.0/0` except `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16` (the cloud metadata service),
   `100.64.0.0/10` and `127.0.0.0/8`. A gap in the crawler's guard therefore cannot reach the API server, the metadata
   service or other pods and Services.
-- With `components/ingress-controller` (in the example), the Ingress controller to kalla-api and kalla-admin on 8443. The
-  base admits nothing inbound to them, so without that component, or a policy of your own for another entry, the
+- With `components/ingress-controller` (in the example), the Ingress controller to kalla-api and kalla-admin on 8443.
+  The base admits nothing inbound to them, so without that component, or a policy of your own for another entry, the
   stack is unreachable.
 
 The flows are listed in [Network and ports](network-and-ports.md). NetworkPolicy cannot filter by host name: keep the
@@ -285,11 +290,11 @@ page, upload a file).
 - **kalla-api and kalla-admin** are stateless (all state in Postgres) and spread across nodes where possible; the
   PodDisruptionBudgets keep one of each through node drains. Two replicas each fit the database roles' connection
   limits (api 26 = 2 × 12, admin 12 = 2 × 5). More replicas need a higher `CONNECTION LIMIT` (upgrade guide,
-  *Superuser steps*) and `max_connections`, or PgBouncer in transaction mode in front of Postgres (design §10). Each
+  *Superuser steps*) and `max_connections`, or PgBouncer in transaction mode in front of Postgres. Each
   replica applies the request rate limits on its own.
 - **kalla-worker** stays at one replica: a second would exceed the worker role's connection limit.
 - **Ingestion on its own nodes:** the parser and the worker are CPU-heavy (OCR). Give `components/ingestion` a
-  `nodeSelector` and toleration in your overlay so they never take CPU from kalla-api (design §10).
+  `nodeSelector` and toleration in your overlay so they never take CPU from kalla-api.
 
 ## Tested
 
