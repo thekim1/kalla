@@ -114,6 +114,26 @@ volume (NFS, CephFS, Azure Files, Longhorn RWX).
 Settings go into the overlay as ConfigMap literals named the way the apps read them (`Section__Key`), for example
 `OTEL_EXPORTER_OTLP_ENDPOINT` or `Crawl__AllowedPrivateRanges`. Secrets stay in the secret files.
 
+### Check it worked
+
+1. `deploy.sh` ends with `==> Done`, and while setup is open it prints the command that reads the setup code.
+2. Every pod is running and ready: `kubectl -n kalla get pods` (the example overlay's namespace), and the Job
+   `kalla-migrate` is complete.
+3. Both hosts answer through the Ingress: `curl https://<api host>/health/ready` and
+   `curl https://<admin host>/health/ready`. Every .NET service also answers `/health/live` and `/version`.
+4. After the setup wizard, sign in at `https://<admin host>`: *Models* shows the gateway's version, a recent
+   organisation sync and the gateway's models.
+
+### When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `deploy.sh` stops with `error: kalla-migrate failed` and prints the Job's last log lines | the migration failed; the old version keeps running | read those lines (`kubectl -n kalla logs job/kalla-migrate`), fix the cause, and run `deploy.sh` again |
+| `deploy.sh` waits on `rollout status` until its time-out | the new pods do not become ready | `kubectl -n kalla describe pod` and the pod's log; the NetworkPolicies (*Network policies*, below) are a common cause on a cluster whose destinations differ from the base's |
+| WAL archiving fails | the pgBackRest stanza is missing, or `components/datastores` cannot reach the S3 store | *Install* step 4; an egress rule of `kalla-postgres` for the store (*Network policies*) |
+| kalla-api and kalla-admin are unreachable through the Ingress | no policy admits the Ingress controller | `components/ingress-controller` in the overlay, with your controller's namespace (*Network policies*) |
+| A service's model calls are refused (`gateway_key_missing`, or the gateway answers `401`) | its credential key is missing, wrong or rotated | `create-secrets.sh --gateway-credential-key-file SERVICE=FILE` again, then `kubectl -n kalla rollout restart deployment/kalla-<service>` |
+
 ## Sign-in
 
 kalla-admin's sign-in is set in its setup wizard. The base sets no `Oidc__*` value.

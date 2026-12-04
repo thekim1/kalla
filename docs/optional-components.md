@@ -11,7 +11,7 @@ deployment's env file `/etc/kalla/.env` that `init-deployment.sh` writes.
 | Component | On by default | Compose | Portainer | Kubernetes |
 |---|---|---|---|---|
 | [Malware scan](#malware-scan) | yes | the profile `clamav` | the profile `clamav` | `components/clamav` and `ClamAv__Mode` |
-| [ClamAV signatures through a proxy](#clamav-signatures) | no | `--freshclam-proxy` | not available | an egress rule in the overlay |
+| [ClamAV signatures through a proxy](#clamav-signatures) | no | `--freshclam-proxy` | not available | not available |
 | [Renderer](#renderer) for JavaScript pages | no | the profile `render` | the profile `render` | `components/renderer` |
 | [Rerank](#rerank) | no | admin setting | admin setting | admin setting |
 | [Telemetry](#telemetry) | no | `FORS_OTEL_ENDPOINT` | `FORS_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
@@ -56,6 +56,10 @@ host needs less: the `kalla-clamav` row of the production setup's [*Sizing*](pro
 When turning it on, freshclam downloads the signatures first, which takes several minutes; files wait with
 `clamav.unavailable` until clamd is ready.
 
+**Check it worked:** with the scan on, `docker compose --env-file /etc/kalla/.env ps kalla-clamav` shows it healthy (its
+health check scans a file through clamd, after a start period of up to ten minutes for the first signatures). With the
+scan off, the worker's log has the warning at start and security event 5106 is logged.
+
 **Portainer:** add `clamav` to `COMPOSE_PROFILES`, or take it out, and update the stack; when turning it off, remove the
 stopped `kalla-clamav` container. **Kubernetes:** the component `components/clamav` and the worker's `ClamAv__Mode`
 literal, both changed in the overlay ([Kubernetes](kubernetes.md#malware-scan) has the steps).
@@ -86,8 +90,9 @@ it reloads signatures (`ConcurrentDatabaseReload yes`) and test-loads updates (`
 image's own configuration is used.
 
 **Portainer:** the stack has no setting for a freshclam proxy; freshclam fetches from `database.clamav.net` directly.
-**Kubernetes:** `kalla-clamav` may reach public addresses on ports 80 and 443; a proxy at a private address needs an
-egress rule of its own in the overlay ([Kubernetes](kubernetes.md#network-policies)).
+**Kubernetes:** `components/clamav` sets no proxy for freshclam; its NetworkPolicy lets `kalla-clamav` reach public
+addresses on ports 80 and 443. To go through a proxy, an overlay of your own would have to add both freshclam's proxy
+settings and an egress rule for the proxy ([Kubernetes](kubernetes.md#network-policies)).
 
 ## Renderer
 
@@ -172,11 +177,14 @@ Logs and metrics are not sampled.
 1. Run `./deploy/init-deployment.sh --set FORS_OTEL_ENDPOINT=<collector>`.
 2. Run `docker compose --env-file /etc/kalla/.env up -d`.
 3. With `--hardened`, run `sudo systemctl start rag-firewall.service`: the firewall then allows the endpoint from the
-   `llm` and `kalla-crawl` networks.
+   `llm`, `kalla-crawl` and `mcp-kommun-egress` networks.
 
 **Portainer:** the stack's variable `FORS_OTEL_ENDPOINT`, which the gateway's services use too; update the stack.
 **Kubernetes:** the ConfigMap literal `OTEL_EXPORTER_OTLP_ENDPOINT` in the overlay (the example overlay has it commented
 out), and an egress rule for the collector's port ([Kubernetes](kubernetes.md#network-policies)).
+
+**Check it worked:** the collector receives logs, metrics and traces under the service names `kalla-api`,
+`kalla-admin`, `kalla-worker` and, with the profile `mcp`, `kalla-mcp-kommun` (`OTEL_SERVICE_NAME`).
 
 The backup scripts of a Compose host write Prometheus text files to `/var/lib/kalla/` (the [runbook](runbook.md),
 *Backups*). Security events (logger category `Kalla.Security`, [security events](security-events.md)) go to the SIEM
@@ -197,8 +205,8 @@ no Open WebUI.
 
 **Compose:**
 
-1. At the sign-in provider, create Open WebUI's client: `open-webui` on Keycloak (confidential, code + PKCE), with the
-   redirect URI `https://<owui host>/oauth/oidc/login/callback` ([sign-in](keycloak.md)).
+1. At the sign-in provider, create Open WebUI's client: `open-webui` on Keycloak (confidential, code flow, no PKCE),
+   with the redirect URI `https://<owui host>/oauth/oidc/login/callback` ([sign-in](keycloak.md)).
 2. Add the profile and its host name, keeping the profiles you have:
 
    ```bash

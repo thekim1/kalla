@@ -388,9 +388,13 @@ guide describes them.
 
 The stack runs the same services as a Compose host, joined with the gateway's, but **without fixed subnets and without
 the host firewall**: the networks take subnets Docker chooses, and nothing on the host restricts egress or the published
-ports. The rules of §3 are what the services use, for a network firewall to allow; restrict 8543 and 9543 to your
-proxy yourself, or use the stack's own TLS proxy (the profile `proxy`, [Portainer](portainer.md#tls-proxy)). The `mcp`
-network keeps its fixed subnet (`KALLA_MCP_SUBNET`).
+ports. The rules of §3 are what the services use, for a network firewall to allow.
+
+The stack's published ports (`deploy/portainer/compose.portainer.yaml`): the gateway's API 8443 and admin 9443, the
+gateway's Data API 10443 with its profile `data`, kalla-api 8543 and kalla-admin 9543, all on `0.0.0.0` by default;
+Open WebUI 3000 on `127.0.0.1` with the profile `openwebui`; and the TLS proxy's 443 with the profile `proxy`. Restrict
+them to your proxy yourself, or put the stack's own TLS proxy in front and bind the others to loopback
+([Portainer](portainer.md#tls-proxy)). The `mcp` network keeps its fixed subnet (`KALLA_MCP_SUBNET`).
 
 ### 5.10 Kubernetes
 

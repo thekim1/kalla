@@ -121,7 +121,7 @@ and *Costs* in the admin UI shows what each assistant and knowledge base cost.
 ## Signing in to the admin UI
 
 The admin UI signs in with OIDC: Keycloak (on its own, or the gateway's shared realm), Entra ID or AD FS. A new
-installation sets the provider in the **setup wizard** ([Keycloak](keycloak.md); the runbook's *Sign-in and the setup
+installation sets the provider in the **setup wizard** ([sign-in](keycloak.md); the runbook's *Sign-in and the setup
 wizard*). Chat users never sign in to Källa: they sign in to their app, such as Open WebUI, and the app vouches for
 them.
 

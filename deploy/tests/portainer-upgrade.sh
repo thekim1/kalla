@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# An existing deployment's variables with the current Portainer stack file (docs/portainer.md, "Upgrade"):
+# An existing deployment's variables with the current Portainer stack file (docs/portainer.md, "Upgrade";
+# from before the rename, the page at v0.12.0):
 # the upgrade is "paste the new file, keep your variables", so the new file must render with the previous release's
 # variables and give each service what the upgrade steps promise. The fixtures are the old releases' variables as they
 # were (UME_RAG_*, RAG_*_IMAGE, UME_*); each is first renamed as 0.9.0's upgrade note tells a Portainer operator to
@@ -135,7 +136,7 @@ else
   fail "stage 1: the gateway's bootstrap's FORS_INTEGRATION_MANIFEST is not the stack's own: $(manifest)"
 fi
 
-# A 0.5.x stack (docs/portainer.md, "Upgrade": one step from 0.5.x): its variables, with keys issued by hand.
+# A 0.5.x stack (docs/portainer.md at v0.12.0, "Upgrade": one step from 0.5.x): its variables, with keys issued by hand.
 old5="$(renamed 0.5.1)"
 sed -e 's/^KALLA_API_GATEWAY_KEY=$/KALLA_API_GATEWAY_KEY=hand-issued-api-key/' "$old5" > "$work/0.5.env"
 render "$work/0.5.env" "0.5.x's variables"

@@ -8,12 +8,13 @@ setup wizard, declaring sign-in instead, roles from groups, the clients of `/mcp
 (`https://<admin host>`), and an installed deployment that has started once: [Compose](production-setup.md),
 [Portainer](portainer.md) or [Kubernetes](kubernetes.md).
 
-Källa's admin UI signs in with OIDC (`Oidc:*`) through the client `kalla-admin`, a confidential client with code and
-PKCE. Open WebUI, where it runs, has a client of its own, and kalla-api accepts tokens from the same provider on `/mcp`
-(*MCP clients*, below). Any OIDC provider works. Keycloak itself (the Compose project, production settings, two-factor
-sign-in, brokering Entra ID or AD, accounts, backup) is operated as the gateway's
-[Keycloak guide](https://github.com/thekim1/fors/blob/main/docs/keycloak.md) says: Källa adds realm files to it and
-does not run its own. The realm files and their placeholders are described in `deploy/keycloak/README.md`.
+Källa's admin UI signs in with OIDC (`Oidc:*`) through the client `kalla-admin`, a confidential client with the
+authorization code flow and PKCE (a one-time proof that the code is redeemed by the client that asked for it). Open
+WebUI, where it runs, has a client of its own, and kalla-api accepts tokens from the same provider on `/mcp` (*MCP
+clients*, below). Any OIDC provider works. Keycloak itself (the Compose project, production settings, two-factor
+sign-in, brokering Entra ID or AD, accounts, backup) is operated as the gateway's [Keycloak
+guide](https://github.com/thekim1/fors/blob/main/docs/keycloak.md) says: Källa adds realm files to it and does not run
+its own. The realm files and their placeholders are described in `deploy/keycloak/README.md`.
 
 ## Your setup
 
@@ -52,22 +53,28 @@ while setup is open.
    - Portainer: *Containers → kalla-admin → Logs* ([Portainer](portainer.md), *First deploy* step 5).
    - Kubernetes: `kubectl -n kalla logs deploy/kalla-admin | grep 'Setup code'`; both pods print the same code.
 
-   If the hour ends before you finish, restart kalla-admin (Compose:
-   `docker compose --env-file /etc/kalla/.env restart kalla-admin`; Kubernetes:
-   `kubectl -n kalla rollout restart deployment/kalla-admin`): a setup that was never finished opens again with a new
-   code.
-2. **Open** `https://<admin host>[:<admin port>]/setup` at the address users will use, and enter the code. The wizard
-   builds the redirect URIs from the address you open it at.
-3. **Register the redirect URIs** the wizard shows on the `kalla-admin` client at the provider.
-4. **Enter the provider and the client.** The client ID defaults to `kalla-admin`; type the client secret and, if you
-   like, the date it expires. *Advanced* holds the claim names, with presets for Keycloak and Entra ID (the tenant ID).
-   The wizard fills in the provider address saved in the gateway's setup wizard (*From the AI gateway*; you can change
-   it), and locks the address when the deployment sets it (`--oidc-authority`).
-5. **Test sign-in** opens the provider in a new window: sign in there as yourself. The result shows who signed in, the
-   roles, groups and departments the token carried, and whether that person is a platform admin.
-6. **Finish.** *Finish* is offered only after a test by a platform admin: the role `rag-platform-admin` in the token's
-   `roles` claim, or a group named in the break-glass variable (*Roles from groups*, below). Where Open WebUI runs, its
-   step comes before the summary ([optional components](optional-components.md#open-webuis-sign-in-settings)).
+   If the hour ends before you finish, restart kalla-admin (Compose: `docker compose --env-file /etc/kalla/.env restart
+   kalla-admin`; Kubernetes: `kubectl -n kalla rollout restart deployment/kalla-admin`; Portainer: *Containers*, select,
+   *Restart*): a setup that was never finished opens again with a new code.
+2. **Open** `https://<admin host>[:<admin port>]/setup` at the address users will use. The wizard builds the redirect
+   URIs from the address you open it at.
+3. *Setup code*: paste the code.
+4. *Addresses*: the redirect URI and the post-logout redirect URI. Register both on the `kalla-admin` client at the
+   provider now. The page also shows what the deployment sets (the gateway's address, kalla-api's public address, the
+   platform admin groups).
+5. *Sign-in*: the provider address, the client ID (default `kalla-admin`), the client secret and, if you like, the date
+   it expires. When the gateway's own setup wizard has saved a provider, the wizard fills in that address ("From the AI
+   gateway, which signs in at the same provider. You can change it."), so it is typed once for both; while the gateway
+   has none, the wizard says so and links to the gateway's setup. Where the deployment sets the address
+   (`--oidc-authority`; in a Portainer stack `FORS_OIDC_AUTHORITY` or `KALLA_OIDC_AUTHORITY`), it is locked instead
+   (*Set by the deployment*). *Advanced* holds the claim names, with presets for Keycloak and Entra ID (the tenant ID).
+6. **Test sign-in** opens the provider in a new window: sign in there as yourself. The result shows who signed in, the
+   roles, groups and departments the token carried, and whether that person is a platform admin. Only a test by a
+   platform admin enables *Finish*: the role `rag-platform-admin` in the token's `roles` claim, or a group named in the
+   break-glass variable (*Roles from groups*, below). The wizard says which claim it read.
+7. *Open WebUI*, shown only when the deployment runs it: its client secret, or **Skip for now**
+   ([optional components](optional-components.md#open-webuis-sign-in-settings)).
+8. *Summary and finish*: the values to save and where each comes from. **Finish**, then **Sign in**.
 
 After *Finish* setup is closed: the setup API answers 404 and the code is void. The provider, client and secret change
 only after a re-open (*Opening the setup wizard again*), never from an admin session.
@@ -77,8 +84,9 @@ lets kalla-admin reach only the provider in `KALLA_OIDC_AUTHORITY`, so without i
 provider. The script asks for it, and ends with a reminder while it is empty. Without `--hardened` the wizard takes the
 address.
 
-**Check it worked:** sign in at `https://<admin host>`. The admin shows your name, and *Settings* shows the sign-in
-values, marked *Set by the deployment* where the deployment sets them.
+**Check it worked:** **Sign in** at the end of the wizard, or later at `https://<admin host>`, takes you through the
+provider and into the admin. The wizard's *Summary and finish* step listed each value with its source (*Set by the
+deployment*, *Set here* or *Default*).
 
 ## Declaring sign-in instead
 
@@ -126,18 +134,29 @@ Re-open the wizard for a client secret about to expire, a new provider or client
 1. Set the re-open variable to a new value, for example today's date:
    - Compose: `./deploy/init-deployment.sh --set KALLA_SETUP_REOPEN=$(date +%F)`, then
      `docker compose --env-file /etc/kalla/.env up -d`;
-   - Portainer: `KALLA_SETUP_REOPEN`, then update the stack
-     ([Portainer](portainer.md#opening-the-setup-wizard-again));
+   - Portainer: the stack's variable `KALLA_SETUP_REOPEN`, then update the stack (the gateway's own wizard:
+     [Portainer](portainer.md#opening-the-setup-wizard-again));
    - Kubernetes: `Setup__Reopen` in the overlay's `kalla-admin-config`, then deploy.
 2. kalla-admin opens the wizard once and prints a new setup code, valid for one hour, in its log. The current sign-in
    keeps working until you finish.
 3. Open `https://<admin host>/setup`, enter the code, change what you need (a stored secret is never shown: type the
    new one, and its expiry date), test the sign-in and finish.
 
-`init-deployment.sh` keeps the value on a re-run. Before restoring a database, remove the variable first
-(`--set KALLA_SETUP_REOPEN=`), or the restored database opens the wizard again. The client secrets the wizard stores
-need the same `kalla-certs/data-protection.pfx` as the database. The runbook has the lock-out and restore cases
-(*Sign-in and the setup wizard*).
+The value is used once: a restart doesn't open the wizard again, and an abandoned re-open ends after the hour. The
+next re-open needs another new value; `init-deployment.sh` keeps the value on a re-run. Values the deployment sets stay
+locked; to change one, change the variable.
+
+**A client secret that expires:** enter its expiry date in the wizard; Home reminds platform admins from 30 days before
+it. Create the new secret at the provider before the old one expires, then re-open and enter it.
+
+**Before restoring a database,** remove the variable (Compose: `--set KALLA_SETUP_REOPEN=`), or keep its value
+unchanged afterwards: a restored database may have consumed an older value, and the wizard would open again for an
+hour. The client secrets the wizard stored need the same `kalla-certs/data-protection.pfx` as the database; with
+another certificate they can't be read, and sign-in fails until you re-open and type them again. The runbook has the
+lock-out and restore cases (*Sign-in and the setup wizard*).
+
+The code is derived from `kalla-secrets/admin/Setup__Secret` (Kubernetes: `Setup__Secret` in `kalla-admin-secrets`),
+which is generated once; it needs no backup, as a new one only changes future codes.
 
 ## MCP clients (`/mcp`)
 

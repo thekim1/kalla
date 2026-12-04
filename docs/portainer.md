@@ -11,7 +11,7 @@ Background and the full variable list: the header of `deploy/portainer/compose.p
 optional parts (the renderer, telemetry and the others) are switched on as
 [optional components](optional-components.md) says; sign-in for every provider is on [sign-in](keycloak.md).
 
-> **Each release has its own stack file.** An upgrade from `0.9.x` or later takes only the new release's file, in one
+> **Each release has its own stack file.** An upgrade from `0.5.x` or later takes only the new release's file, in one
 > update (*Upgrade*); releases in between need not be installed.
 
 ## Which file
@@ -174,31 +174,14 @@ read the CA only at start.
      is valid for one hour. Treat it like a password: whoever holds it chooses the sign-in provider while setup is open.
      If the hour ends before you finish, restart kalla-admin (*Containers*, select, *Restart*): a setup that was never
      finished opens again with a new code.
-   - **Open** `https://rag-admin.<domain>/setup`, at the public address users will use: the wizard builds the redirect
-     URIs from the address you open it at.
-   - **The wizard's steps:**
-     1. *Setup code*: paste the code.
-     2. *Addresses*: the redirect URI and the post-logout redirect URI. Register both on the `kalla-admin` client at the
-        provider now. The page also shows what the stack sets (the gateway's address, kalla-api's public address, the
-        platform admin groups).
-     3. *Sign-in*: the wizard fills in the provider address saved in the gateway's wizard (*From the AI gateway*; you
-        can change it), so the address is typed once for both. While the gateway has none, the wizard says so and links
-        to the gateway's wizard: finish step 4 first. Where the stack sets `FORS_OIDC_AUTHORITY` (or
-        `KALLA_OIDC_AUTHORITY`), the address is locked instead (*Set by the deployment*). The
-        client ID defaults to `kalla-admin`; type the client secret and, if you like, the date it expires. *Advanced*
-        holds the claim names, with a preset for Keycloak and for Entra ID (the tenant ID). **Test sign-in** opens the
-        provider in a new window: sign in there as yourself. The result shows who signed in, the roles, groups and
-        departments the token carried, and whether that person is a platform admin.
-     4. *Open WebUI*, shown only when the stack runs it (*Adding Open WebUI*): its client secret, or **Skip for now**.
-     5. *Summary and finish*: the values to save and where each comes from. **Finish**, then **Sign in**.
-   - **Who may finish:** only a test sign-in by a platform admin enables *Finish*: the role `rag-platform-admin` in the
-     token's `roles` claim (Keycloak: that realm role, directly or through a group, [sign-in](keycloak.md)), or a group
-     named in
-     `KALLA_OIDC_GROUPS_PLATFORM_ADMIN` (only for an identity provider whose tokens carry groups instead). The wizard
-     says which claim it read.
+   - **Open** `https://rag-admin.<domain>/setup`, at the public address users will use, enter the code and follow the
+     wizard as [sign-in](keycloak.md#set-up-sign-in-in-the-setup-wizard) says, from its step 3. In this stack the
+     wizard fills in the provider address you saved in step 4; where the stack sets `FORS_OIDC_AUTHORITY` (or
+     `KALLA_OIDC_AUTHORITY`), the address is locked instead. *Finish* needs a test sign-in by a platform admin (the
+     role `rag-platform-admin`, or a group named in `KALLA_OIDC_GROUPS_PLATFORM_ADMIN`).
 
-   After *Finish* setup is closed: the setup API answers 404 and the code is void. The sign-in provider, client and
-   secret change only after a re-open (*Opening the setup wizard again*), never from an admin session.
+   After *Finish* setup is closed: the sign-in provider, client and secret change only after a re-open (*Opening the
+   setup wizard again*), never from an admin session.
 6. **Open WebUI is not part of this path.** To give users the chat, now or later: *Adding Open WebUI*, below.
 7. **In the gateway's admin**, as a gateway admin ([production-setup.md](production-setup.md#gateway-credential-keys)
    has every field): **move the integration to your own team** (skip it if your manifest names an owner): *Access →
@@ -275,7 +258,7 @@ Open WebUI is the chat for users. It is optional: without the profile `openwebui
 secrets, no client in Källa's admin, no `chat.` host name in the TLS proxy) and Källa's admin has no Open WebUI
 step in its setup wizard. The steps are the same at a first deploy and on a running installation.
 
-1. **At the sign-in provider,** create the client `open-webui` (confidential, code + PKCE) with the redirect URI
+1. **At the sign-in provider,** create the client `open-webui` (confidential, code flow, no PKCE) with the redirect URI
    `https://chat.<domain>/oauth/oidc/login/callback`.
 2. **A host name and its certificate:** `chat.<domain>` under `FORS_DOMAIN`, or `KALLA_OPENWEBUI_HOST` for another
    name. With the stack's TLS proxy the certificate in `KALLA_PROXY_CERTS_DIR` must cover that name too; with your
@@ -354,9 +337,10 @@ say what each one adds to do by hand.
 that this version no longer reads (*Internal certificates*, above), and *Models* in Källa's admin shows the gateway's
 version and a recent organisation sync.
 
-**From 0.5.x to 0.8.x**, before the rename to Källa and Fors: first to 0.12.0, with the steps and the stack file of that
-time: [*Upgrade* in this page at `v0.12.0`](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade) and
-the `v0.12.0` release's `compose.portainer.yaml`. Then the update above.
+**From 0.5.x to 0.8.x**, before the rename to Källa and Fors, the upgrade is also one update, with the stack's
+variables renamed first and more to check before and after. Those steps are on
+[this page at `v0.12.0`, *Upgrade*](https://github.com/thekim1/kalla/blob/v0.12.0/docs/portainer.md#upgrade): follow
+them with this release's `compose.portainer.yaml` in place of that release's.
 
 ## Upgrade from before 0.5.0
 
@@ -366,30 +350,10 @@ First to 0.5.1, with the steps and the stack file of that time: [*Upgrade from 0
 
 ## Opening the setup wizard again
 
-After setup, the sign-in provider, the client and its secret change only in the wizard, and only after a re-open:
-never from an admin session. Re-open it for a client secret that is about to expire, a new provider or client, or a
-sign-in that broke.
-
-1. Set `KALLA_SETUP_REOPEN` to a new value (for example today's date) and update the stack.
-2. kalla-admin opens the wizard once, for one hour, and prints a new setup code in its log (*Containers → kalla-admin →
-   Logs*). The current sign-in keeps working until you finish.
-3. Open `https://rag-admin.<domain>/setup`, enter the code, change what you need (a stored secret is never shown: type
-   the new one, and its expiry date), test the sign-in and finish.
-
-The value is used once: a restart doesn't open the wizard again, and an abandoned re-open ends after the hour. The next
-re-open needs another new value. Values the stack sets stay locked; to change one, change the variable.
-
-**A client secret that expires:** enter its expiry date in the wizard; Home reminds platform admins from 30 days
-before it. Create the new secret at the provider before
-the old one expires, then re-open and enter it.
-
-**Before restoring a database,** remove `KALLA_SETUP_REOPEN` (or keep its value unchanged afterwards): a restored
-database may have consumed an older value, and the wizard would open again for an hour. The client secrets the wizard
-stored need the same `kalla-certs/data-protection.pfx` as the database; with another certificate they can't be read
-and sign-in fails until you re-open and type them again.
-
-The code is derived from `kalla-secrets/admin/Setup__Secret`, which `kalla-bootstrap` generates once; it needs no backup
-(a new one only changes future codes).
+Set `KALLA_SETUP_REOPEN` to a new value (for example today's date) and update the stack; kalla-admin then prints a new
+setup code in its log (*Containers → kalla-admin → Logs*). The rest of the procedure, and what to do before restoring a
+database, is in [sign-in](keycloak.md#opening-the-setup-wizard-again). Values the stack sets stay locked in the wizard;
+to change one, change the variable.
 
 **The gateway's wizard** re-opens the same way with its own variable: set `FORS_SETUP_REOPEN` to a new value and update
 the stack; `adminapi` prints a new setup code in its log, valid for an hour, for `https://llm-admin.<domain>/setup`.
