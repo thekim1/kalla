@@ -12,7 +12,9 @@
 # to shard (N-1) mod 4, read from the sources, so a new class or collection is placed without a change here; every
 # other class runs in a fifth process that excludes those. Each class therefore runs in exactly one shard.
 #
-# Usage: scripts/ci/backend-tests.sh [configuration]   (default Release; run from anywhere in the repository)
+# Usage: scripts/ci/backend-tests.sh [configuration] [project ...]   (default Release; run from anywhere in the repository)
+# With project names (tests/<name>, e.g. Kalla.Api.Tests), only those run (scripts/ci/verify-local.sh picks them from the
+# project graph); without, every test project.
 # Tests with the traits Category=Flaky and Category=EvaluationSmoke are left out, as in verify.yml before this script.
 # Each process's output goes to a file under $RUNNER_TEMP (or a new temporary directory) and is printed when it ends
 # badly; the summary line of every process and the sum are always printed. Exit code 1 when any process failed.
@@ -21,6 +23,8 @@ set -euo pipefail
 unset LC_ALL; export LC_NUMERIC=C   # LC_ALL would override it
 
 configuration="${1:-Release}"
+shift || true
+only=("$@")   # empty: every project
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 logs="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/backend-tests.XXXXXX")"
@@ -29,6 +33,12 @@ admin=Kalla.AdminApi.Tests
 skip=(-trait- "Category=Flaky" -trait- "Category=EvaluationSmoke")
 
 exe() { echo "tests/$1/bin/$configuration/net10.0/$1"; }
+# Whether the run includes a project: every one without a list, else only the ones named.
+wanted() { [ "${#only[@]}" -eq 0 ] && return 0; local p; for p in "${only[@]}"; do [ "$p" = "$1" ] && return 0; done; return 1; }
+for p in "${only[@]}"; do
+  case "$p" in Kalla.TestKit|Kalla.Benchmarks) echo "error: $p is not a test project to run" >&2; exit 1 ;; esac
+  [ -d "tests/$p" ] || { echo "error: no test project tests/$p" >&2; exit 1; }
+done
 
 names=(); pids=()
 start() { # start <name> <executable> [arguments]
@@ -49,10 +59,12 @@ phase_start=$SECONDS
 for dir in tests/Kalla.*/; do
   project="$(basename "$dir")"
   case "$project" in Kalla.TestKit|Kalla.Benchmarks|"$admin") continue ;; esac
+  wanted "$project" || continue
   [ -x "$(exe "$project")" ] || { echo "error: $(exe "$project") is not built (dotnet build Kalla.slnx -c $configuration)" >&2; exit 1; }
   start "$project" "$(exe "$project")" "${skip[@]}"
 done
 
+if wanted "$admin"; then
 [ -x "$(exe "$admin")" ] || { echo "error: $(exe "$admin") is not built" >&2; exit 1; }
 # "<N> <class>" for every class in a database collection: the attribute, other attributes and comments, then the class.
 grouped="$(python3 -I - "tests/$admin" <<'EOF'
@@ -82,6 +94,7 @@ for ((shard = 0; shard < shards; shard++)); do
   start "$admin.shard$((shard + 1))" "$(exe "$admin")" "${skip[@]}" "${include[@]}"
 done
 start "$admin.rest" "$(exe "$admin")" "${skip[@]}" "${all_grouped[@]}"
+fi
 
 failed=0; total=0
 for i in "${!pids[@]}"; do
