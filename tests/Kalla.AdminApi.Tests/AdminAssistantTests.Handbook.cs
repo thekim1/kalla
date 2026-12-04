@@ -23,7 +23,7 @@ using FakeGatewayProgram = fakegateway::Program;
 
 namespace Kalla.AdminApi.Tests;
 
-// search_handbook, the thirteenth read tool (admin design §19.3, §19.5): listed for every role with Read only while the setting is on (off by default),
+// search_handbook, the thirteenth read tool (admin design §19.3, §19.5): listed for every role with Read only while the setting is on (on by default),
 // the handbook's embedding profile is not retired and it has live content; a scripted turn's result (the cut, the Help routes, the
 // version, the untrusted wrapper) and the frame's rule and page; its embedding cost counted against the turn; and what a search keeps:
 // one added to the day's row and the metric, the query in no log, trace, metric or table. The handbook's content is seeded here (chunks
@@ -87,10 +87,10 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync("publish greyed out " + Code());
         try
         {
-            // A group without the switch reads off (the default until a release switches it on, admin design §19.1).
+            // A group without the switch reads on (admin design §19.1: on by default from the release after 0.13.0, #1386).
             using (var fresh = await UserAsync(RagRoles.Viewer))
             {
-                (await ToolsAsync(fresh)).ShouldNotContain(AdminToolRegistry.SearchHandbook);
+                (await ToolsAsync(fresh)).ShouldContain(AdminToolRegistry.SearchHandbook);
             }
 
             await SetHandbookAsync(on: true);
@@ -119,6 +119,59 @@ public sealed partial class AdminAssistantTests
         {
             await RemoveHandbookAsync(seed);
         }
+    }
+
+    [Fact]
+    public async Task While_search_handbook_is_not_listed_the_frame_says_why()
+    {
+        // admin design §19.3: the off line with the setting off, the unavailable line with it on but nothing to search, neither while listed.
+        await PrepareAsync(EuModel, "Eu");
+        using var viewer = await UserAsync(RagRoles.Viewer);
+
+        // The setting on by default, but this class's database has no handbook knowledge base: nothing to search yet.
+        var unavailable = await FrameAsync(viewer);
+        unavailable.ShouldContain(AdminAgentLoop.HandbookUnavailableRule);
+        unavailable.ShouldNotContain(AdminAgentLoop.HandbookOffRule);
+        unavailable.ShouldNotContain(AdminAgentLoop.HandbookRule);
+
+        await SetHandbookAsync(on: false);
+        var off = await FrameAsync(viewer);
+        off.ShouldContain(AdminAgentLoop.HandbookOffRule);
+        off.ShouldContain("Settings → Admin assistant");
+        off.ShouldNotContain(AdminAgentLoop.HandbookUnavailableRule);
+
+        var seed = await SeedHandbookAsync("frame lines " + Code());
+        try
+        {
+            // Off with content to search: still not listed, still the off line.
+            (await ToolsAsync(viewer)).ShouldNotContain(AdminToolRegistry.SearchHandbook);
+            (await FrameAsync(viewer)).ShouldContain(AdminAgentLoop.HandbookOffRule);
+
+            await SetHandbookAsync(on: true);
+            var listed = await FrameAsync(viewer);
+            listed.ShouldContain(AdminAgentLoop.HandbookRule);
+            listed.ShouldNotContain(AdminAgentLoop.HandbookOffRule);
+            listed.ShouldNotContain(AdminAgentLoop.HandbookUnavailableRule);
+
+            // On, with a profile but no live content: the unavailable line.
+            await using var db = DatabaseContext();
+            await db.Documents.Where(d => d.SourceId == HandbookKnowledgeBase.SourceId).ExecuteUpdateAsync(u => u.SetProperty(d => d.LiveChunkSetId, (Guid?)null), Ct);
+            (await FrameAsync(viewer)).ShouldContain(AdminAgentLoop.HandbookUnavailableRule);
+        }
+        finally
+        {
+            await RemoveHandbookAsync(seed);
+        }
+    }
+
+    /// <summary>The frame of a one-step scripted turn: the first message of its one model call.</summary>
+    private async Task<string> FrameAsync(HttpClient client)
+    {
+        var code = Code();
+        Script($"frame-{code}", """["Answered."]""");
+        var turn = await ChatAsync(client, Question($"fake-tools:frame-{code}"));
+        turn.Status.ShouldBe(HttpStatusCode.OK, turn.Body);
+        return Messages(CallsOf($"frame-{code}").ShouldHaveSingleItem())[0].GetProperty("content").GetString()!;
     }
 
     [Fact]

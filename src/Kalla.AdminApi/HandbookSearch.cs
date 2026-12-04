@@ -33,6 +33,22 @@ public sealed record HandbookSearchResult(IReadOnlyList<HandbookSearchHit> Hits,
 /// admin assistant's <c>search_handbook</c> and Help's search box, so it knows neither: the caller decides who may search (the handbook is
 /// <c>public</c> documentation, every role's) and what is counted. It stores, logs and traces nothing of the query or the results.
 /// </summary>
+/// <summary>Whether the handbook search can run (admin design §19.3), and when not, why: what the assistant's frame says.</summary>
+public enum HandbookAvailability
+{
+    /// <summary>The search runs.</summary>
+    Available,
+
+    /// <summary><c>Settings.AdminAssistant.Handbook</c> is off.</summary>
+    Off,
+
+    /// <summary>The setting is on, but the handbook's knowledge base is missing or has no embedding profile that is not retired.</summary>
+    NoProfile,
+
+    /// <summary>The setting is on and the profile is there, but the handbook has no live content yet.</summary>
+    NoContent,
+}
+
 public sealed class HandbookSearch(RagDbContext db, AdminRetrieval retrieval, IConfiguration configuration)
 {
     /// <summary>The sections a search returns without a limit.</summary>
@@ -54,18 +70,28 @@ public sealed class HandbookSearch(RagDbContext db, AdminRetrieval retrieval, IC
     /// Whether the search can run: <c>Settings.AdminAssistant.Handbook</c> is on, the handbook's knowledge base exists with an embedding
     /// profile that is not retired, and it has live content (a live document of its source).
     /// </summary>
-    public async Task<bool> IsAvailableAsync(CancellationToken ct)
+    public async Task<bool> IsAvailableAsync(CancellationToken ct) => await AvailabilityAsync(ct) == HandbookAvailability.Available;
+
+    /// <summary>
+    /// <see cref="IsAvailableAsync"/> with the reason when the search can't run: the setting off, no embedding profile (or no knowledge
+    /// base), or no live content, checked in that order.
+    /// </summary>
+    public async Task<HandbookAvailability> AvailabilityAsync(CancellationToken ct)
     {
         if (!AdminAssistantConfig.Parse(await db.Settings.AsNoTracking().Select(s => s.AdminAssistant).SingleOrDefaultAsync(ct)).Handbook)
         {
-            return false;
+            return HandbookAvailability.Off;
         }
 
         var profile = await db.Collections.AsNoTracking().Where(c => c.Id == HandbookKnowledgeBase.Id && c.DeletedAt == null)
             .Select(c => (Guid?)c.EmbeddingProfileId).SingleOrDefaultAsync(ct);
-        return profile is { } id
-            && await db.EmbeddingProfiles.AsNoTracking().AnyAsync(p => p.Id == id && p.State != EmbeddingProfileStates.Retired, ct)
-            && await db.Documents.AsNoTracking().AnyAsync(d => d.SourceId == HandbookKnowledgeBase.SourceId && d.DeletedAt == null && d.LiveChunkSetId != null, ct);
+        if (profile is not { } id || !await db.EmbeddingProfiles.AsNoTracking().AnyAsync(p => p.Id == id && p.State != EmbeddingProfileStates.Retired, ct))
+        {
+            return HandbookAvailability.NoProfile;
+        }
+
+        return await db.Documents.AsNoTracking().AnyAsync(d => d.SourceId == HandbookKnowledgeBase.SourceId && d.DeletedAt == null && d.LiveChunkSetId != null, ct)
+            ? HandbookAvailability.Available : HandbookAvailability.NoContent;
     }
 
     /// <summary>

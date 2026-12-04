@@ -347,24 +347,29 @@ public sealed class HandbookTests(AdminDatabaseFixture database, HandbookTests.H
     }
 
     [Fact]
-    public async Task The_handbook_setting_is_off_by_default_and_saved_on()
+    public async Task The_handbook_setting_is_on_by_default_and_a_stored_off_stays_off()
     {
         using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.PlatformAdmin);
         var current = await admin.GetFromJsonAsync<JsonElement>("/api/settings/admin-assistant", Ct);
         var version = current.GetProperty("version").GetString();
         var limits = current.GetProperty("limits");
         using var saved = await admin.PutAsJsonAsync("/api/settings/admin-assistant",
-            new { model = "", ceiling = "", limits, writes = "off", handbook = "on", version }, Ct);
+            new { model = "", ceiling = "", limits, writes = "off", handbook = "off", version }, Ct);
         saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));
-        (await Json(saved)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.On);
+        (await Json(saved)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.Off);
         var back = await admin.GetFromJsonAsync<JsonElement>("/api/settings/admin-assistant", Ct);
+        back.GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.Off);
+        // Left out of a save, it is on: the request's default, as for a group that never had it.
         using var restored = await admin.PutAsJsonAsync("/api/settings/admin-assistant",
             new { model = "", ceiling = "", limits, writes = "off", version = back.GetProperty("version").GetString() }, Ct);
-        (await Json(restored)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.Off);
-        AdminAssistantConfig.Parse(null).Handbook.ShouldBeFalse();
-        AdminAssistantConfig.Parse("""{"model":"m","ceiling":"Eu"}""").Handbook.ShouldBeFalse();
-        AdminAssistantConfig.Parse("""{"handbook":"yes"}""").Handbook.ShouldBeFalse();
+        (await Json(restored)).GetProperty("handbook").GetString().ShouldBe(AdminAssistantHandbook.On);
+        // admin design §19.1: on where the group has no value, off only when stored off.
+        AdminAssistantConfig.Parse(null).Handbook.ShouldBeTrue();
+        AdminAssistantConfig.Parse("").Handbook.ShouldBeTrue();
+        AdminAssistantConfig.Parse("""{"model":"m","ceiling":"Eu"}""").Handbook.ShouldBeTrue();
         AdminAssistantConfig.Parse("""{"handbook":"on"}""").Handbook.ShouldBeTrue();
+        AdminAssistantConfig.Parse("""{"handbook":"off"}""").Handbook.ShouldBeFalse();
+        AdminAssistantSettings.Of(new PlatformSettings { UpdatedAt = DateTimeOffset.UnixEpoch }).Handbook.ShouldBe(AdminAssistantHandbook.On);
     }
 
     private static async Task<JsonElement> Json(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(Ct);

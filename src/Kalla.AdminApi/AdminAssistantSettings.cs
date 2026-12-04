@@ -16,10 +16,11 @@ namespace Kalla.AdminApi;
 /// kalla-admin's credential key), the limits per user message and whether it may propose changes (<see cref="Writes"/>, §18.11;
 /// off by default). The assistant is on only when the model and the ceiling are both set. A stored value this code cannot read
 /// counts as unset, so a damaged group switches the assistant off, and a <c>writes</c> value other than <c>on</c> is off.
-/// <see cref="Handbook"/> (§19.1) is off by default, and only <c>on</c> switches it on: off, the handbook search and Help's search box are
-/// absent; the handbook's knowledge base is kept in step with the release either way.
+/// <see cref="Handbook"/> (§19.1) is on by default, where the group has no value (or no <c>handbook</c> in it), and only a stored <c>off</c>
+/// switches it off: off, the handbook search and Help's search box are absent; the handbook's knowledge base is kept in step with the
+/// release either way.
 /// </summary>
-public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, bool Writes, bool Handbook = false)
+public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, bool Writes, bool Handbook = true)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -59,7 +60,7 @@ public sealed record AdminAssistantConfig(string? Model, string? Ceiling, Guid? 
                 : AdminAssistantLimits.Defaults;
             return new AdminAssistantConfig(string.IsNullOrWhiteSpace(stored.Model) ? null : stored.Model.Trim(),
                 AdminAssistantCeilings.Parse(stored.Ceiling) is { } ceiling ? ResidencyCeiling.ToHeader(ceiling) : null, stored.GatewayKeyId, limits,
-                stored.Writes == AdminAssistantWrites.On, stored.Handbook == AdminAssistantHandbook.On);
+                stored.Writes == AdminAssistantWrites.On, stored.Handbook != AdminAssistantHandbook.Off);
         }
         catch (JsonException)
         {
@@ -108,8 +109,8 @@ public static class AdminAssistantWrites
 }
 
 /// <summary>
-/// <c>Settings.AdminAssistant.Handbook</c>' values (admin design §19.1): <c>off</c> by default, which hides the handbook search and Help's
-/// search box. Platform admins.
+/// <c>Settings.AdminAssistant.Handbook</c>' values (admin design §19.1): <c>on</c> by default (on from the release after 0.13.0, #1386);
+/// <c>off</c> hides the handbook search and Help's search box. Platform admins.
 /// </summary>
 public static class AdminAssistantHandbook
 {
@@ -138,7 +139,7 @@ public static class AdminAssistantCeilings
 /// </summary>
 public sealed record AdminAssistantSettings(string? Model, string? Ceiling, Guid? GatewayKeyId, AdminAssistantLimits Limits, string Writes, bool Enabled, string Version)
 {
-    public string Handbook { get; init; } = AdminAssistantHandbook.Off;
+    public string Handbook { get; init; } = AdminAssistantHandbook.On;
 
     public static AdminAssistantSettings Of(PlatformSettings s)
     {
@@ -155,8 +156,8 @@ public sealed record AdminAssistantSettings(string? Model, string? Ceiling, Guid
 /// <summary>
 /// <c>PUT /api/settings/admin-assistant</c> (admin design §18.6, §18.11): an empty model or ceiling unsets it (and switches the
 /// assistant off); the ceiling is <c>Eu</c> or <c>OnPrem</c>; the limits within the hard caps (V30); <c>writes</c> is <c>off</c>
-/// (the default when left out) or <c>on</c>, anything else <c>invalid_value</c>; <c>handbook</c> is <c>off</c> (the default when left out) or
-/// <c>on</c>. V32 runs on save (<see cref="AdminAssistantRules"/>).
+/// (the default when left out) or <c>on</c>, anything else <c>invalid_value</c>; <c>handbook</c> is <c>on</c> (the default when left out) or
+/// <c>off</c>. V32 runs on save (<see cref="AdminAssistantRules"/>).
 /// </summary>
 public sealed record AdminAssistantSettingsRequest : SettingsRequest
 {
@@ -176,7 +177,7 @@ public sealed record AdminAssistantSettingsRequest : SettingsRequest
 
     /// <summary>The handbook search and Help's search box (admin design §19.1): <c>off</c> or <c>on</c>.</summary>
     [Required, AllowedValues(AdminAssistantHandbook.Off, AdminAssistantHandbook.On)]
-    public string Handbook { get; init; } = AdminAssistantHandbook.Off;
+    public string Handbook { get; init; } = AdminAssistantHandbook.On;
 
     /// <summary>The group to store: blanks unset, the model trimmed.</summary>
     public AdminAssistantConfig ToConfig() => new(string.IsNullOrWhiteSpace(Model) ? null : Model.Trim(), string.IsNullOrEmpty(Ceiling) ? null : Ceiling,
