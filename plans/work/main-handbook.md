@@ -179,6 +179,11 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 
 ### CI and releases
 
+- **Big items' CI** (K-3; `plans/proposals/big-item-prs.md`, *Pitfalls*): a draft or a part shows green for every
+  skipped job, which is no verification. A pull request with a merge conflict gets no run at all: resolve it first.
+  Editing a title or body starts no run; a part retargeted to `main` gets its run from a merge of `main` or a close and
+  reopen. The final run tests the merge with `main` as it was when the run started: merge `main` into the primary right
+  before marking it ready, and re-run only the failed job (`gh run rerun --failed`) when a flake breaks it.
 - **A new GitHub advisory turns every backend job red** through `dotnet list package --vulnerable` (NU1903) with no
   code change: look at the audit step first when an unrelated pull request fails.
 - **Run the browser tests locally before every push that touches the UI** (Decisions "E2E runs locally"; CI no longer

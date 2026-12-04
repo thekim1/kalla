@@ -108,14 +108,16 @@ against `FORS_HEALTHCHECK_URL` (default `https://localhost:8443/health/ready`).
 
 ## CI
 
-`verify.yml` runs on every pull request that is not a draft (on open, each push, and when it leaves draft) and by
-hand, not on a push to `main`. Its jobs are filtered by the paths a pull request changes:
+`verify.yml` runs on every pull request to `main` that is not a draft (on open, each push, and when it leaves draft)
+and by hand, not on a push to `main`; a draft, and a pull request to another branch (a big item's part), run only its
+guard job. Its jobs are filtered by the paths a pull request changes:
 - `changes` with the `ownership` (stream paths) and `doc-refs` (links and section references in the documents) guards;
 - `backend` (build and tests, and the evaluation smoke when its paths changed);
 - `images`, `renderer` and `deploy-checks` (Compose files, `init-deployment.sh`, the host scripts, the release bundle);
 - `admin-ui`.
 
-`parser.yml` runs the `parser`, `parser-image` and `contract` jobs only when the parser or its contract changed.
+`parser.yml` runs the `parser`, `parser-image` and `contract` jobs, on a pull request to `main`, only when the parser
+or its contract changed.
 `audit.yml` checks the dependencies of `main` for known vulnerabilities every night, the one workflow on a schedule.
 `release.yml` builds, tests, pins and publishes a release on a `v*.*.*` tag (dispatch: a dry run that pushes nothing).
 The browser tests run locally before a push (`tests/e2e/README.md`); `e2e.yml` only runs them by hand. `perf.yml` (the R1 release test) and

@@ -453,8 +453,9 @@ by `entra.yml`. Actions are pinned by commit SHA, with automated pin bumps (A-20
 
 ### CI on the self-hosted runner
 
-Every workflow runs on the self-hosted runners; `verify.yml` and `parser.yml` run on every non-draft PR, each job only
-when its paths change, and the full set before a release. Agents run only the test projects they touch. `main` is
+Every workflow runs on the self-hosted runners; `verify.yml` and `parser.yml` run on every non-draft PR to `main`,
+each job only when its paths change, and the full set before a release; a PR to another branch (a big item's part), and
+a draft, runs only `verify.yml`'s guard job. Agents run only the test projects they touch. `main` is
 protected (the ruleset *Protect main*, 2026-11-16): a pull request needs one approving review and the required checks; a
 red `main` is fixed first. `perf.yml` and `evaluation.yml` schedules stay off until the test host; its runner awaits IT
 security. Pull-request jobs share the runners' OS user, so a tag release reads no local build cache and starts with
