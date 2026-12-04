@@ -1300,6 +1300,9 @@ not switched on in a release before every page file and the generated reference 
 kept (found, missed), never the question. The handbook is English first; Swedish synonyms in each file let a Swedish
 question find it. Detail: `admin/design.md` §19, §18.4; `platform/data-model.md` §2.1.
 
+The handbook search is on by default from the release after 0.13.0 (a stored `off` stays off), and while it is not
+listed the assistant's frame says why, off or unavailable (user, 2026-12-04, #1386; `admin/design.md` §19.1, §19.3).
+
 *From:* proposal `archive/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`; decided by user,
 2026-12-02.
 
