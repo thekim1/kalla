@@ -69,11 +69,10 @@ work is vertical, and the rule is mostly worked around.
      `.github/workflows/`, which the root-build-file rule would otherwise refuse it;
    - shared registries stay append-only, and #1324's sorted check replaces the rule for those it covers;
    - a path that matches no rule is free. About 15 lines instead of 80 rules.
-6. **Roles by activity:** the *design session* changes `plans/` and settles deviations; an *implementer* takes an
-   item; a *reviewer* is any fresh-context session that didn't write the change, on either machine, or a subagent
-   the author starts for it with a fresh context and a brief of its own (*Decided*); the
-   approval on `main` stays with the other account or the user, as GitHub enforces. The main session keeps the merge
-   duty and the roadmap.
+6. **Roles by activity:** the *design session* changes `plans/` and settles deviations; an *implementer* takes an item;
+   a *reviewer* is any fresh-context session that didn't write the change, on either machine, or a subagent the author
+   starts for it with a fresh context and a brief of its own (*Decided*); the approval on `main` stays with the other
+   account or the user, as GitHub enforces. The main session keeps the merge duty and the roadmap.
 7. **Labels:** `stream-a`/`stream-b` become area labels (`area:worker`, `area:admin`, `area:deploy`, `area:ci`), which
    is how they are used. An issue is a fault or a question, no longer a request for permission.
 

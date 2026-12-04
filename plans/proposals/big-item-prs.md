@@ -44,7 +44,8 @@ the parts. The second has no review unit.
    switched off when the base is not `main`.
 4. **Review of a part:** while it is open, by the main session or a fresh-context reviewer (another session, or a
    subagent the author starts with a fresh context and a brief of its own: the diff, the design sections, what to look
-   for, not the author's conclusions), recorded as a comment "reviewed at `<sha>`" that says which. No GitHub approval, since the primary is unprotected. Squash-merge into the primary.
+   for, not the author's conclusions), recorded as a comment "reviewed at `<sha>`" that says which. No GitHub approval,
+   since the primary is unprotected. Squash-merge into the primary.
 5. **Local tests replace CI for parts:** each part's body names the test projects that ran.
 6. **Keeping up with `main`:** the primary's owner merges `origin/main` in (no rebase) daily and before marking ready.
    A part starts from the primary's current tip. Parts cut from the tip don't conflict with each other's squash; a part
