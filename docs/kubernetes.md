@@ -246,21 +246,9 @@ namespaces (Ubuntu 23.10 and later), check that the pod becomes ready. The worke
 
 ## Tools
 
-The hosted MCP server `kalla-mcp-kommun` is the component `components/mcp-kommun`
-([production-setup.md](production-setup.md#tools-hosted-mcp-servers-optional) explains the parts). Its NetworkPolicies
-let only kalla-api and kalla-admin reach it on 8443, and it reaches the sign-in provider on 443 for its keys.
-
-1. `create-secrets.sh --mcp-kommun` (its certificate, `kalla-mcp-kommun-certs`) and the tool identity's credential:
-   `--tools-client-secret-file FILE` on Keycloak (the value of the realm's `rag-additions.tools.json`,
-   [keycloak.md](keycloak.md#tools)), or `--tools-certificate-file kalla-tools-entra.pfx` on Entra. Both go to kalla-api
-   and kalla-admin only.
-2. In the overlay: uncomment `- ../components/mcp-kommun`, set `Mcp__Authority` in `kalla-mcp-kommun-config` (on Entra
-   also `Mcp__Audience` and `Mcp__TenantId`), and `Tools__HostedNetworks__0` in `kalla-api-config` and
-   `kalla-admin-config`: the cluster's **Service CIDR** (kubeadm `10.96.0.0/12`, k3s `10.43.0.0/16`), since the tool
-   hub calls a server only at an address inside it and the server's name resolves to its Service. On Entra also
-   `Tools__ClientId`.
-3. `deploy.sh`, then register `https://kalla-mcp-kommun:8443/mcp` as a platform admin
-   ([runbook](runbook.md#tools-hosted-mcp-servers)).
+The hosted MCP server `kalla-mcp-kommun` is the component `components/mcp-kommun`, with its certificate and the tool
+identity's credential from `create-secrets.sh` and `Tools__HostedNetworks__0` set to the cluster's Service CIDR. The
+steps and registering it: [tools](tools.md#kubernetes).
 
 ## Network policies
 

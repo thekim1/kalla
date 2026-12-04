@@ -32,7 +32,7 @@ other variable in `/etc/kalla/.env`; only comments and empty values are dropped.
 | The api's signing keys (`Security__DownloadGrantKeys__<kid>`, `Security__ConversationIdKeys__<kid>`) | `kalla-secrets/api/` | none | *The api's signing keys*; conversation id keys escrowed |
 | The pepper, the Data Protection certificate, the blob master key, the pgBackRest passphrase | `kalla-secrets`, `kalla-certs` | none | **never regenerated**: *Other generated keys*; escrowed |
 | The tool-call audit key, the feedback service account's key, the setup secret | `kalla-secrets` | none | *Other generated keys* |
-| The tool identity's credential (`kalla-tools`) | a secret or a certificate | Entra certificate: its validity | the runbook's [*Tools: hosted MCP servers*](runbook.md#tools-hosted-mcp-servers) |
+| The tool identity's credential (`kalla-tools`) | a secret or a certificate | Entra certificate: its validity | [tools](tools.md#the-certificate-of-the-tool-identity-entra) |
 
 ## Internal certificates
 
@@ -129,7 +129,7 @@ the escrow set.
 - **The tool identity's credential** (`kalla-tools`): on Keycloak the secret file `Tools__ClientSecret` of kalla-api
   and kalla-admin, from `KALLA_TOOLS_CLIENT_SECRET`, the same value as in the realm (rotated in both places:
   [sign-in](keycloak.md#tools)); on Entra ID the certificate `kalla-tools-entra.pfx` from the PKI directory, renewed as
-  the runbook's [*Tools: hosted MCP servers*](runbook.md#tools-hosted-mcp-servers) says. Never in the worker.
+  [tools](tools.md#the-certificate-of-the-tool-identity-entra) says. Never in the worker.
 - **The feedback service account's Open WebUI key** (`kalla-secrets/openwebui-feedback/OpenWebUi__AdminApiKey`): delete
   the file and `dc up -d` (Portainer: update the stack); `kalla-openwebui-setup` mints a new one, the old one stops
   working at once, and kalla-api reads the new one without a restart. Its password stays in

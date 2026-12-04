@@ -172,15 +172,16 @@ enough.
    Portainer stack's variable of the same name).
 2. **The client.** Each MCP client application is a public client with code and PKCE at the provider; add `Mcp.Use` to
    it as an optional client scope.
-3. **Register it in Källa:** in the admin, *Apps and keys → Add app*, the type *MCP client*, with the provider's client
-   id as *OAuth client ID*. A client that is not registered is refused (403 `client_unknown`, security event 5009).
+3. **Register it in Källa** as an app of the kind `mcp-client`, with the provider's client id as its OAuth client ID.
+   The admin UI's *Add app* still shows the type *MCP client* as *Later*, so a platform admin registers it through the
+   admin API (`POST /api/clients` with `kind` `mcp-client` and `oAuthClientId`; tag *Clients* in its OpenAPI document).
+   A client that is not registered is refused (403 `client_unknown`, security event 5009).
 4. **Let it in:** a knowledge base's owners add the app under *Access over MCP* on the knowledge base's *Sharing* tab.
    Until one does, the client finds no knowledge base to search.
 
 ## Tools
 
-A deployment that runs hosted MCP servers (the profile `mcp`, the production setup's
-[*Tools: hosted MCP servers*](production-setup.md#tools-hosted-mcp-servers-optional)) needs a second realm file,
+A deployment that runs hosted MCP servers (the profile `mcp`, [tools](tools.md)) needs a second realm file,
 `deploy/keycloak/rag-additions.tools.json`. It holds the tool hub's identity `kalla-tools` (service account only,
 client credentials), and for `kalla-mcp-kommun` its client (the audience), its client role `Tools.Invoke` given to
 `service-account-kalla-tools`, and the optional client scope `kalla-mcp-kommun` that puts the audience and the role
@@ -200,7 +201,7 @@ The server is then registered with the scope `kalla-mcp-kommun` (the client scop
 asked for with that scope carries `kalla-mcp-kommun` as its only audience and `Tools.Invoke` in `roles`; without the
 scope, neither. A new secret: change both values, re-run the gateway's Keycloak `up` and Källa's update; the hub fails
 its calls with security event 5013 (`token_failed`) in between. On Entra ID the tool identity is a registration with a
-certificate instead (the repository's `infra/entra/tools.bicep`; the production setup's *Tools*).
+certificate instead (the repository's `infra/entra/tools.bicep`; [tools](tools.md#the-tool-identitys-sign-in)).
 
 ## When something fails
 

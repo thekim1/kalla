@@ -330,23 +330,9 @@ and kalla-api accepts no Open WebUI user without the profile.
 ## Tools
 
 The hosted MCP server `kalla-mcp-kommun` (the mock fee calculator) is optional, like Open WebUI: it runs with the
-profile `mcp`, on the internal network `mcp` with kalla-api and kalla-admin only
-([production-setup.md](production-setup.md#tools-hosted-mcp-servers-optional) explains the parts).
-
-1. **The sign-in provider declared:** `KALLA_OIDC_AUTHORITY` (or the gateway's `FORS_OIDC_AUTHORITY`); a realm saved
-   only in the setup wizard is not enough, since `kalla-mcp-kommun` checks the tool hub's tokens against it.
-2. **The tool identity:** on the gateway's Keycloak, add `rag-additions.tools.json` with a secret
-   ([keycloak.md](keycloak.md#tools)) and set the same value as `KALLA_TOOLS_CLIENT_SECRET` in the stack. On Entra,
-   see the production setup (the certificate goes into the `kalla-certs` volume's `api/` and `admin/` as
-   `kalla-tools-entra.pfx`, and `KALLA_TOOLS_CLIENT_ID`, `KALLA_MCP_KOMMUN_AUDIENCE` name the registrations).
-3. **Add the profile:** `COMPOSE_PROFILES=clamav,mcp` (keep the profiles you have) and update the stack.
-   `kalla-bootstrap`'s log names what is still missing.
-4. **Register it** as a platform admin ([runbook](runbook.md#tools-hosted-mcp-servers)): URL
-   `https://kalla-mcp-kommun:8443/mcp`, scope `kalla-mcp-kommun` (Keycloak).
-
-If the update stops with "Pool overlaps with other one on this address space", another network on the host has the
-`mcp` network's range: set `KALLA_MCP_SUBNET` to a free /24 and update again. **Taking it out again:** disable the
-server in the admin, remove `mcp` from `COMPOSE_PROFILES`, update the stack and remove the stopped container.
+profile `mcp` in `COMPOSE_PROFILES`, with the stack variables `KALLA_OIDC_AUTHORITY` (or the gateway's
+`FORS_OIDC_AUTHORITY`) and `KALLA_TOOLS_CLIENT_SECRET`, or on Entra the certificate in the `kalla-certs` volume. The
+steps, registering it and taking it out again: [tools](tools.md#portainer).
 
 ## Backup and restore
 

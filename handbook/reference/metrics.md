@@ -15,7 +15,7 @@ The metrics the services export, with their kind, unit and description.
 
 ## Where do the metrics come from?
 
-The services export their metrics with OpenTelemetry to the collector the deployment sets in `OTEL_EXPORTER_OTLP_ENDPOINT`. Every metric name starts with `rag.`; the tags a metric has, such as outcome or reason, are named in its description. The operations pages [Costs](../../docs/costs.md) and [Runbook](../../docs/runbook.md) say what to look for in them.
+The services export their metrics with OpenTelemetry to the collector the deployment sets in `OTEL_EXPORTER_OTLP_ENDPOINT`. Every metric name starts with `rag.`; the tags a metric has, such as outcome or reason, are named in its description. The operations pages [Costs](../../docs/costs.md) and [The admin assistant](../../docs/admin-assistant.md) say what to look for in them.
 
 ## rag.admin.answer_runs
 

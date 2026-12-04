@@ -129,7 +129,7 @@ usually matter:
    - The admin's own calls outside the test panel: the retrieval test (on the knowledge base's key), and the embedding
      canary, embedding profile test and status checks (on kalla-admin's credential key).
    - The admin assistant's calls (steps `admin-assistant-1`, `admin-assistant-2`, …), on kalla-admin's credential key
-     or the key assigned to it (the runbook's [*The admin assistant*](runbook.md#the-admin-assistant)). They belong to
+     or the key assigned to it ([the admin assistant](admin-assistant.md#its-cost)). They belong to
      no assistant, so no Källa table counts them.
 5. **The test panel.** Its calls run as the assistant's key and are counted under the client `admin-console`, so they
    show as *Test panel*, apart from real use. kalla-migrate creates that client (type `internal`, managed by the

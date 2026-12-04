@@ -646,7 +646,8 @@ def build_metrics(ts: Ts):
                  "The services export their metrics with OpenTelemetry to the collector the deployment sets in "
                  "`OTEL_EXPORTER_OTLP_ENDPOINT`. Every metric name starts with `rag.`; the tags a metric has, such as "
                  "outcome or reason, are named in its description. The operations pages "
-                 "[Costs](../../docs/costs.md) and [Runbook](../../docs/runbook.md) say what to look for in them.")]
+                 "[Costs](../../docs/costs.md) and [The admin assistant](../../docs/admin-assistant.md) say what to "
+                 "look for in them.")]
     for name, kind, unit, description in instruments():
         body = f"The metric `{name}` is {_KIND[kind]}"
         if unit:

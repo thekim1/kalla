@@ -1,6 +1,6 @@
 ---
 id: K-10
-status: waiting
+status: done
 order: 63
 waits-on: [K-9]
 area: docs
