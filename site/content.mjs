@@ -16,10 +16,11 @@ export const DOCS = [
     { slug: 'compose-quick-start', title: 'Quick start with Compose', source: 'docs/compose-quick-start.md', lead: 'From an empty Linux host to a first knowledge base: the gateway and Källa on one machine.' },
   ] },
   { group: 'Deploy', items: [
-    { slug: 'production-setup', title: 'Production setup', source: 'docs/production-setup.md', lead: 'The pilot host with Docker Compose: services, sizing, certificates, backups and the reverse proxy.' },
-    { slug: 'portainer', title: 'Portainer', source: 'docs/portainer.md', lead: 'Källa and the gateway as one Portainer stack: a first deploy and the upgrade in one update.' },
+    { slug: 'production-setup', title: 'Production setup', source: 'docs/production-setup.md', lead: 'The Compose reference: prerequisites, sizing, every install option, gateway keys, backups, internal TLS and the reverse proxy.' },
+    { slug: 'portainer', title: 'Portainer', source: 'docs/portainer.md', lead: 'Källa and the gateway as one Portainer stack: a first deploy and each upgrade in one update.' },
     { slug: 'kubernetes', title: 'Kubernetes', source: 'docs/kubernetes.md', lead: 'Kustomize manifests with the same services, settings and secrets as the Compose setup.' },
-    { slug: 'keycloak', title: 'Keycloak', source: 'docs/keycloak.md', lead: 'The admin UI\'s OIDC client and roles in Keycloak.' },
+    { slug: 'keycloak', title: 'Sign-in', source: 'docs/keycloak.md', lead: 'Sign-in with Keycloak, Entra ID or AD FS: the clients, the setup wizard, roles from groups, MCP clients and the tool identity.' },
+    { slug: 'optional-components', title: 'Optional components', source: 'docs/optional-components.md', lead: 'The malware scan, the renderer, rerank, telemetry and Open WebUI, each switched on for Compose, Portainer and Kubernetes.' },
     { slug: 'network-and-ports', title: 'Network and ports', source: 'docs/network-and-ports.md', lead: 'Every listener, outbound destination and internal port per setup, for the firewall and proxy teams.' },
   ] },
   { group: 'Run it', items: [

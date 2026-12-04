@@ -18,8 +18,8 @@
 #   - the end of kalla-bootstrap's log (its checklist) is printed, as the upgrade guide tells the operator to read it
 #
 # With --rename-0.9 (an earlier release before 0.9.0, the rename to Källa and Fors 0.12) the upgrade is the steps of
-# docs/portainer.md, "Upgrade": the stack's variables are renamed (rename-0.9.sh; the test's ports and binds too) and
-# the new file applied once over the running stack, with the old containers pruned. Nothing is stopped and no role is
+# docs/portainer.md at v0.12.0, "Upgrade": the stack's variables are renamed (rename-0.9.sh; the test's ports and binds
+# too) and the new file applied once over the running stack, with the old containers pruned. Nothing is stopped and no role is
 # renamed by hand: the gateway's one-shot roles (Fors 0.12.2) renames ume_* to fors_* in its postgres before its
 # migrations, kalla-bootstrap copies the old volumes, and kalla-roles renames the roles ume_rag_* in the copy before
 # kalla-migrate signs in (both logs must name the rename). The checks after the upgrade are the same; nothing is fenced,
@@ -179,7 +179,7 @@ echo "  schema at $migration_before ($history_before migrations), embedding prof
 
 if [ "$rename" = 1 ]; then
   echo "== the upgrade to 0.9: rename the stack's variables, update it once over the running stack"
-  # docs/portainer.md, "Upgrade": the variables renamed and the new file applied once with "Prune services", nothing
+  # docs/portainer.md at v0.12.0, "Upgrade": the variables renamed and the new file applied once with "Prune services", nothing
   # stopped first.
   "$here/rename-0.9.sh" "$from_env" "$work/renamed.env"
   env_file="$work/renamed.env"; test_env="$work/test.env"; pg=kalla-postgres; migrate=kalla-migrate; volume_prefix=kalla

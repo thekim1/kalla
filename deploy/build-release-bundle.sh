@@ -69,7 +69,7 @@ cp "$repo/images/renderer/seccomp.json" "$stage/$name/images/renderer/"
 cp "$repo/docs/production-setup.md" "$repo/docs/runbook.md" "$repo/docs/upgrade-guide.md" "$repo/docs/test-host.md" \
   "$repo/docs/zero-downtime-updates.md" "$repo/docs/compose-quick-start.md" "$repo/docs/portainer.md" \
   "$repo/docs/kubernetes.md" "$repo/docs/keycloak.md" "$repo/docs/network-and-ports.md" \
-  "$repo/docs/security-events.md" "$stage/$name/docs/"
+  "$repo/docs/optional-components.md" "$repo/docs/how-it-works.md" "$repo/docs/security-events.md" "$stage/$name/docs/"
 
 cd "$dest"
 # Line endings matter: these files are mounted into Linux containers or run by bash.

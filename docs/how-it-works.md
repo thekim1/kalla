@@ -121,7 +121,7 @@ and *Costs* in the admin UI shows what each assistant and knowledge base cost.
 ## Signing in to the admin UI
 
 The admin UI signs in with OIDC: Keycloak (on its own, or the gateway's shared realm), Entra ID or AD FS. A new
-installation sets the provider in the **setup wizard** ([Keycloak](keycloak.md); the runbook's *Sign-in and the setup
+installation sets the provider in the **setup wizard** ([sign-in](keycloak.md); the runbook's *Sign-in and the setup
 wizard*). Chat users never sign in to Källa: they sign in to their app, such as Open WebUI, and the app vouches for
 them.
 
@@ -306,7 +306,7 @@ them and what the card showed, never a message. A proposal goes with its convers
 
 | What | Where | Kept |
 |---|---|---|
-| **Service logs** (kalla-api, kalla-admin, kalla-worker and the others) | JSON on each container's standard output: `docker compose logs <service>`. With `FORS_OTEL_ENDPOINT` set, also sent with metrics and traces to your OpenTelemetry collector ([production setup](production-setup.md), *Telemetry*); traces are sampled, a tenth of the requests by default. | As Docker's log driver keeps them on the host (set rotation in `/etc/docker/daemon.json`), or as the collector's backend keeps them |
+| **Service logs** (kalla-api, kalla-admin, kalla-worker and the others) | JSON on each container's standard output: `docker compose logs <service>`. With `FORS_OTEL_ENDPOINT` set, also sent with metrics and traces to your OpenTelemetry collector ([optional components](optional-components.md), *Telemetry*); traces are sampled, a tenth of the requests by default. | As Docker's log driver keeps them on the host (set rotation in `/etc/docker/daemon.json`), or as the collector's backend keeps them |
 | **Security events** (refused keys and sign-ins, access denials, malware and personal-data findings, admin changes) | Log records under the category `Kalla.Security`, which the collector sends on to the SIEM ([security events](security-events.md)) | As the SIEM keeps them |
 | **Audit log** (every change made in the admin UI or the admin API, with who made it and the values before and after) | The database, schema `audit`; *Audit log* in the admin UI | 2 years by default (`Settings.AuditRetentionDays`, at least 90 days) |
 | **Backup metrics** | Prometheus text files in `/var/lib/kalla/` on the host | Overwritten at each run |

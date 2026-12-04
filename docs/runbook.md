@@ -599,7 +599,7 @@ below, and *Update the stack*. Källa's images on GHCR are public, so no registr
 | `FORS_DOMAIN`, `KALLA_API_PUBLIC_URL` | `FORS_DOMAIN` is required, and the one value a new stack types (without it, `FORS_GATEWAY_HOST` and `KALLA_API_HOST`): the host names default to `llm.<domain>` and `llm-admin.<domain>` (the gateway's), `rag.<domain>` (kalla-api), `rag-admin.<domain>` and `chat.<domain>` (Open WebUI); `FORS_GATEWAY_HOST`, `FORS_ADMIN_HOST`, `KALLA_API_HOST`, `KALLA_ADMIN_HOST` and `KALLA_OPENWEBUI_HOST` override one each. kalla-api's public URL is `https://<host>` unless `KALLA_API_PUBLIC_URL` gives another (a port: `https://rag.example.se:8543`) |
 | `FORS_INTEGRATION_MANIFEST` | the gateway's; unset, the stack file's default, `deploy/portainer/integration-manifest.json`: the gateway creates the integration *Kalla* and its three credential keys (in a team and department `kalla` that a gateway admin can move) and `kalla-bootstrap` gives each service its key. Set, your own manifest wins; set and empty, nothing is created |
 | `KALLA_API_GATEWAY_KEY`, `KALLA_ADMIN_GATEWAY_KEY`, `KALLA_WORKER_GATEWAY_KEY` | optional: each service's credential key of the gateway integration *Kalla*, issued by a gateway admin as [production-setup.md](production-setup.md), *Gateway credential keys*, says (an empty manifest, or a gateway elsewhere); set, it wins over the manifest's. Without a key that service's model calls are refused |
-| `COMPOSE_PROFILES` | `clamav`: `kalla-clamav`, the malware scan; `clamav,render` adds the renderer; `openwebui` the chat. `kalla-bootstrap` sets the worker's malware scan from it: on with `clamav`, else off, which stores files without a scan, marked so ([production-setup.md](production-setup.md), *Malware scan*) |
+| `COMPOSE_PROFILES` | `clamav`: `kalla-clamav`, the malware scan; `clamav,render` adds the renderer; `openwebui` the chat. `kalla-bootstrap` sets the worker's malware scan from it: on with `clamav`, else off, which stores files without a scan, marked so ([optional-components.md](optional-components.md), *Malware scan*) |
 | `KALLA_OIDC_GROUPS_PLATFORM_ADMIN` | optional: roles come from the token's `roles` claim (Keycloak: the realm role `rag-platform-admin`), and a group grants one only for an identity provider whose tokens carry groups instead: this is the break-glass for the first platform admin, and every other role's groups are set in RAG's admin (*Settings → Role groups*) |
 
 Sign-in is no variable: after the first start a gateway admin sets the gateway's in its own setup wizard
@@ -765,7 +765,7 @@ chosen one and drops the others.
 2. *A temporary, logged admin-access window.* `ENABLE_ADMIN_CHAT_ACCESS=true` on the Open WebUI service, recreate it,
    an admin signs in and uses *Admin > Users > Chats*, then the flag goes back and the container is recreated again.
    While it is on, **every** Open WebUI admin can read **every** chat. In the pilot stack the only admin is the
-   feedback service account (production-setup.md, *Open WebUI*): nobody signs in as it, and its key reaches only the
+   feedback service account (optional-components.md, *Open WebUI*): nobody signs in as it, and its key reaches only the
    feedback routes. So the window needs a person with the admin role for its duration, which the chat-copy retention decision prefers to avoid, and
    how the window is logged is not settled. Not tested.
 3. *Another route the DPIA names.* The chat design lists a read-only query as the third option, but direct SQL against Open
@@ -777,7 +777,8 @@ Also for the DPIA and the chat-copy retention decision:
 
 - *Feedback snapshots* cover only rated conversations, as of the rating.
 - *Backups of Open WebUI's data (the volume `kalla-openwebui-data`)*: none yet, so a deleted conversation cannot be recovered.
-- Open WebUI (the profile `openwebui`) is off by default and not deployed in the pilot (production-setup.md, *Open WebUI*).
+- Open WebUI (the profile `openwebui`) is off by default and not deployed in the pilot (optional-components.md,
+  *Open WebUI*).
 
 ## Adding a department
 
@@ -987,10 +988,10 @@ arguments. When it is down, its tools fail as *unavailable* and the assistant an
 ## Sign-in and the setup wizard
 
 kalla-admin's sign-in provider, client and secret, and Open WebUI's, are set in the setup wizard (identity design §19;
-first setup: [production-setup.md](production-setup.md), *3. Sign-in*, or [portainer.md](portainer.md), *First deploy*
-step 5). After setup they change only in the wizard after a re-open, never from an admin session. A value the
-deployment sets (`/etc/kalla/.env`, the Portainer variables, the Kubernetes literals and secret files) wins and is
-locked there.
+first setup: [keycloak.md](keycloak.md), *Set up sign-in in the setup wizard*, or [portainer.md](portainer.md),
+*First deploy* step 5). After setup they change only in the wizard after a re-open, never from an admin session. A
+value the deployment sets (`/etc/kalla/.env`, the Portainer variables, the Kubernetes literals and secret files) wins
+and is locked there.
 
 **Re-open:** give `KALLA_SETUP_REOPEN` (Kubernetes: `Setup__Reopen`) a new value, for example today's date, and
 `dc up -d` (Portainer: update the stack; Kubernetes: `deploy.sh`). kalla-admin opens the wizard once, for one hour, and
@@ -1058,11 +1059,11 @@ open it again; the next re-open needs another new value.
 | `rag-firewall.service` failed: "no DOCKER-USER chain" | Docker is not running, or runs without its iptables integration |
 | `install.sh` warns "Docker does not use the systemd cgroup driver" | The ingestion slice caps nothing: set `native.cgroupdriver=systemd` (production-setup.md), restart Docker, then `dc up -d --force-recreate` |
 | `escrow-keys.sh --verify`: "differs from the deployment's key" | A key was rotated after that escrow: escrow again and verify |
-| `kalla-renderer` restarts in a loop; its log says "No usable sandbox" | Chromium cannot create the user namespaces of its sandbox: with `--hardened`, the seccomp profile is not applied (`images/renderer/seccomp.json` missing next to `deploy/`), or the host restricts unprivileged user namespaces (AppArmor on Ubuntu 23.10+). Don't turn the sandbox off: production-setup.md, *Renderer* |
+| `kalla-renderer` restarts in a loop; its log says "No usable sandbox" | Chromium cannot create the user namespaces of its sandbox: with `--hardened`, the seccomp profile is not applied (`images/renderer/seccomp.json` missing next to `deploy/`), or the host restricts unprivileged user namespaces (AppArmor on Ubuntu 23.10+). Don't turn the sandbox off: optional-components.md, *Renderer* |
 | `kalla-renderer` exits at once: "KALLA_RENDER_WS_PATH is required" | `kalla-secrets/renderer/ws-path` is missing or empty: `dc up -d --wait`, so `kalla-bootstrap` writes it again (it keeps every other secret), then `dc logs kalla-bootstrap` |
 | Uploads and fetched files wait with `clamav.unavailable`; `dc ps` lists no `kalla-clamav` | The worker's malware scan is `on` but `kalla-clamav` does not run: `COMPOSE_PROFILES` or the containers changed without an `up`. `dc up -d --wait` starts `kalla-clamav` while the profile `clamav` is on, and otherwise recreates the worker with the mode that follows the profiles (`kalla-bootstrap` writes it); to store files unscanned, take `clamav` out (`init-deployment.sh --profiles`) |
-| Worker log warns at every start that the malware scan is off; security event 5106 `rag.malware.scan_off`; the Files card's summary counts files not scanned for malware | `COMPOSE_PROFILES` lacks `clamav`: intended there, or re-run `init-deployment.sh --profiles` with `clamav` in the list, then `dc up -d --wait`. Files stored meanwhile stay unscanned (production-setup.md, *Malware scan*) |
-| Sources with fetch mode `browser` wait with `render.not_configured`; `dc ps` lists no `kalla-renderer` | The renderer is off (its Compose profile `render`, production-setup.md, *Renderer*): re-run `init-deployment.sh --profiles` with `render` in the list, then `dc up -d --wait` |
+| Worker log warns at every start that the malware scan is off; security event 5106 `rag.malware.scan_off`; the Files card's summary counts files not scanned for malware | `COMPOSE_PROFILES` lacks `clamav`: intended there, or re-run `init-deployment.sh --profiles` with `clamav` in the list, then `dc up -d --wait`. Files stored meanwhile stay unscanned (optional-components.md, *Malware scan*) |
+| Sources with fetch mode `browser` wait with `render.not_configured`; `dc ps` lists no `kalla-renderer` | The renderer is off (its Compose profile `render`, optional-components.md, *Renderer*): re-run `init-deployment.sh --profiles` with `render` in the list, then `dc up -d --wait` |
 | Every render fails with `render.unavailable` and `dc ps` lists no `kalla-renderer` | The worker has `kalla-secrets/worker/Render__Endpoint` but `kalla-renderer` does not run: `COMPOSE_PROFILES` or the containers changed without an `up`. `dc up -d --wait` starts `kalla-renderer` while the profile `render` is on, and otherwise recreates the worker without the endpoint |
 | The parser stays unhealthy for minutes after a start | It warms its slots and runs a self-test first; the worker reports it in its own health and retries |
 | Worker health unhealthy on `embedding-canary`; embed, preview and evaluation jobs wait with `embed.canary_mismatch` | The last embedding canary check of a profile came out below 0.999: the gateway's model alias now answers with another model, which would mix vector spaces. Ask the gateway team what changed; once the profile's model is restored, run **Check embedding canary** again (admin UI, *Models*). The jobs continue when a check passes. A new model is a profile migration, not a fix here |
