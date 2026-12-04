@@ -515,6 +515,8 @@ export const OVERVIEW = {
   failures: (n: number) => (n === 1 ? '1 failure in a row' : `${n} failures in a row`),
   /** Health's one line (admin design §5.5.1 item 6). */
   fetches24h: 'Fetches, 24 h',
+  gatewayVersion: (version: string) => `AI gateway (Fors) ${version}`,
+  gatewayVersionUnknown: 'AI gateway (Fors): not reached yet',
   /** Home's greeting by the time of day, with the first name when there is one (admin design §5.7). */
   greeting: (part: 'morning' | 'afternoon' | 'evening', firstName: string | null) =>
     `Good ${part}${firstName ? `, ${firstName}` : ''}`,
@@ -523,6 +525,7 @@ export const OVERVIEW = {
   hideFor: (name: string) => `Hide Get started: ${name}`,
   /** Under the greeting: the departments, then the roles (admin design §5.7). */
   identity: (departments: string[], roles: string[]) => [departments.join(OVERVIEW_LIST), roles.join(OVERVIEW_LIST)].filter(Boolean).join(OVERVIEW_PARTS),
+  kallaVersion: (version: string) => `Källa ${version}`,
   lastSuccess: (when: string) => `Last success: ${when}`,
   /** The greeting line's separators, for the page that marks the department names up (#1049). */
   listSeparator: OVERVIEW_LIST,
@@ -567,6 +570,8 @@ export const OVERVIEW = {
   thumbsDown: 'Thumbs down',
   thumbsUp: 'Thumbs up',
   unknownDepartment: (code: string) => `Unknown department (code ${code})`,
+  /** Your access: the running releases of Källa and of the AI gateway it is connected to. */
+  versions: 'Versions',
 } as const
 
 export const ORGANISATION = {
@@ -1402,6 +1407,7 @@ export const PLATFORM = {
       'Each night every published assistant whose knowledge bases have test questions answers up to this many, and the judge model checks each answer: as many answers and judge calls, charged to the assistant’s gateway key. Switched off, no assistant gets a run.',
     notFound: 'The texts and links shown when the search finds nothing: sv, en and links [{ title, url }]. Empty: the platform’s texts.',
     querySteps: 'As an assistant’s query steps. Empty: the platform’s defaults.',
+    classification: 'Preselected when an assistant is created from this template; the admin can change it. Empty: none.',
     platformAdmin:
       'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id. A role in the sign-in token counts too, and the deployment’s break-glass group for platform administrators always applies.',
     departmentAdmin: 'Sign-in groups whose members get this role, one per line: a rag- name or an Entra object id.',
@@ -1457,6 +1463,7 @@ export const PLATFORM = {
     notFound: 'When nothing is found',
     querySteps: 'Query steps',
     isActive: 'Offered when an assistant is created',
+    classification: 'Information class',
     oAuthClientId: 'OAuth client ID',
     classificationCeiling: 'Highest information class',
     storesHistory: 'Stores chat history',

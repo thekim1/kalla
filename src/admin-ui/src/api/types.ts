@@ -34,6 +34,8 @@ export type DepartmentSource = 'claim' | 'group'
 
 export interface BffUser {
   isAuthenticated: boolean
+  /** Under Your access, after sign-in only: Källa's release and the connected gateway's (null until the gateway has answered). */
+  versions?: { kalla: string; fors: string | null } | null
   /** ASP.NET Core environment name of the admin API, for example Development or Production. */
   environment?: string
   /** The gateway's organisation name (its context's `organisation_name`), shown in the header and on the sign-in page; null when it has none. */
@@ -1487,6 +1489,8 @@ export interface AssistantTemplate {
   querySteps: Record<string, unknown>
   /** Offered when an assistant is created. */
   isActive: boolean
+  /** The information class the create form preselects with this template; null: none. */
+  classification: Level | null
   updatedAt: IsoDateTime
   updatedBy: string | null
   version: string

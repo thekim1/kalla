@@ -104,25 +104,26 @@ public static class AssistantTemplateEndpoints
 
 public sealed record AssistantTemplateDto(
     Guid Id, string Name, string Description, string SystemPrompt, JsonElement NotFound, JsonElement QuerySteps, bool IsActive,
-    DateTimeOffset UpdatedAt, string? UpdatedBy, string Version)
+    string? Classification, DateTimeOffset UpdatedAt, string? UpdatedBy, string Version)
 {
     public static AssistantTemplateDto Of(AssistantTemplate t)
     {
         ArgumentNullException.ThrowIfNull(t);
-        return new(t.Id, t.Name, t.Description, t.SystemPrompt, Json(t.NotFound), Json(t.QuerySteps), t.IsActive, t.UpdatedAt, t.UpdatedBy,
-            t.Version.ToString(CultureInfo.InvariantCulture));
+        return new(t.Id, t.Name, t.Description, t.SystemPrompt, Json(t.NotFound), Json(t.QuerySteps), t.IsActive, t.Classification,
+            t.UpdatedAt, t.UpdatedBy, t.Version.ToString(CultureInfo.InvariantCulture));
     }
 
     private static JsonElement Json(string value) => JsonDocument.Parse(string.IsNullOrWhiteSpace(value) ? "{}" : value).RootElement.Clone();
 }
 
 /// <summary>The audit snapshot of a template: its own columns.</summary>
-public sealed record AssistantTemplateAudit(Guid Id, string Name, string Description, string SystemPrompt, JsonElement NotFound, JsonElement QuerySteps, bool IsActive)
+public sealed record AssistantTemplateAudit(
+    Guid Id, string Name, string Description, string SystemPrompt, JsonElement NotFound, JsonElement QuerySteps, bool IsActive, string? Classification)
 {
     public static AssistantTemplateAudit Of(AssistantTemplate t)
     {
         var dto = AssistantTemplateDto.Of(t);
-        return new(dto.Id, dto.Name, dto.Description, dto.SystemPrompt, dto.NotFound, dto.QuerySteps, dto.IsActive);
+        return new(dto.Id, dto.Name, dto.Description, dto.SystemPrompt, dto.NotFound, dto.QuerySteps, dto.IsActive, dto.Classification);
     }
 }
 
@@ -147,6 +148,10 @@ public sealed record AssistantTemplateRequest : AdminRequest
     /// <summary>Offered when an assistant is created.</summary>
     public bool IsActive { get; init; } = true;
 
+    /// <summary>The information class the create form preselects with this template; empty or null preselects none.</summary>
+    [AllowedValues(null, "", Kalla.Domain.Classification.Public, Kalla.Domain.Classification.Internal, Kalla.Domain.Classification.Sensitive)]
+    public string? Classification { get; init; }
+
     /// <summary>The row's <c>version</c>; required to change it.</summary>
     public string? Version { get; init; }
 
@@ -158,6 +163,7 @@ public sealed record AssistantTemplateRequest : AdminRequest
         template.NotFound = Object("notFound", NotFound);
         template.QuerySteps = Object("querySteps", QuerySteps);
         template.IsActive = IsActive;
+        template.Classification = string.IsNullOrEmpty(Classification) ? null : Classification;
     }
 
     /// <summary>A JSON object as stored; null or absent is <c>{}</c>, anything else is refused.</summary>

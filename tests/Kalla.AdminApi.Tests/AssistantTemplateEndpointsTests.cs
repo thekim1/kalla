@@ -31,13 +31,14 @@ public sealed class AssistantTemplateEndpointsTests(AdminDatabaseFixture databas
         {
             name = "  " + name + " ", description = "Lärare med frågor om skolans rutiner.", systemPrompt = "Svara lärare kort.",
             notFound = new { sv = "Det hittar jag inte.", links = new[] { new { title = "Skolkontoret", url = "https://www.umea.se/skola" } } },
-            querySteps = new { answer = new { maxOutputTokens = 800 } },
+            querySteps = new { answer = new { maxOutputTokens = 800 } }, classification = "internal",
         }, Ct);
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
         var template = await Json(created);
         var id = template.GetProperty("id").GetGuid();
         template.GetProperty("name").GetString().ShouldBe(name);
         template.GetProperty("isActive").GetBoolean().ShouldBeTrue();
+        template.GetProperty("classification").GetString().ShouldBe("internal");
         template.GetProperty("notFound").GetProperty("links")[0].GetProperty("title").GetString().ShouldBe("Skolkontoret");
         template.GetProperty("querySteps").GetProperty("answer").GetProperty("maxOutputTokens").GetInt32().ShouldBe(800);
 
@@ -59,6 +60,12 @@ public sealed class AssistantTemplateEndpointsTests(AdminDatabaseFixture databas
             stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         }
 
+        // The class the create form preselects is one of the three, or none.
+        using (var badClass = await admin.PutAsJsonAsync($"/api/assistant-templates/{id}", new { name, classification = "secret", version }, Ct))
+        {
+            badClass.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
         using (var notAnObject = await admin.PutAsJsonAsync($"/api/assistant-templates/{id}", new { name, notFound = new[] { "sv" }, version }, Ct))
         {
             notAnObject.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -69,6 +76,7 @@ public sealed class AssistantTemplateEndpointsTests(AdminDatabaseFixture databas
         var after = await Json(changed);
         (after.GetProperty("systemPrompt").GetString(), after.GetProperty("isActive").GetBoolean(), after.GetProperty("notFound").EnumerateObject().Count())
             .ShouldBe(("Svara lärare mycket kort.", false, 0));
+        after.GetProperty("classification").ValueKind.ShouldBe(JsonValueKind.Null);
         (await viewer.GetFromJsonAsync<JsonElement>($"/api/assistant-templates/{id}", Ct)).GetProperty("description").GetString().ShouldBe("");
 
         (await admin.DeleteAsync($"/api/assistant-templates/{id}?version=1", Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
