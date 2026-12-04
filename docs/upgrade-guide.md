@@ -59,7 +59,7 @@ and the release preparation folds the notes in here and writes the release's *Ro
 - **The tool-call audit key is generated** (A-56): `kalla-bootstrap` writes `Security__ToolAuditKey` for kalla-api and
   kalla-admin on the first update; the warning about a random key goes away. Nothing to do.
 - **Tools are opt-in** (A-56): nothing runs until you add the profile `mcp`. To run `kalla-mcp-kommun`, follow the
-  steps in `docs/tools.md` (Keycloak: `rag-additions.tools.json` and `KALLA_TOOLS_CLIENT_SECRET`,
+  production setup's *Tools: hosted MCP servers* (Keycloak: `rag-additions.tools.json` and `KALLA_TOOLS_CLIENT_SECRET`,
   the same value in both; `docs/keycloak.md`, *Tools*).
 
 ## 0.12.0
