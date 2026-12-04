@@ -1,13 +1,13 @@
 ---
 id: K-12
-status: ready
+status: done
 order: 65
 waits-on: []
 area: admin
 wave: "Handbook search on (user, 2026-12-04; #1386)"
 ---
 
-# K-12 The handbook search on by default, and the frame says why when it is not listed
+# K-12 The handbook search on by default, and the frame says why when it is not listed (#1402)
 
 - **Do:** as admin design §19.1 *Setting* and §19.3 *Not listed, the frame says why* say: the default of
   `Settings.AdminAssistant.Handbook` becomes `on` where the group has no value (`AdminAssistantConfig`,
