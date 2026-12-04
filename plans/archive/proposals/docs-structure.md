@@ -1,6 +1,7 @@
 # docs/: structure and readability
 
-**Status:** decided 2026-12-04 (the user's four answers under *Decided*); items K-7 to K-11 build it (#1378).
+**Status:** built 2026-12-04 by K-7 to K-11 (#1383, #1384, #1385, #1390, #1391) and the closing design pull request
+(the moves into `plans/`); the user's four answers under *Decided* (#1378). Kept as the record of why.
 
 The request (#1378): make `docs/` better structured and easier to read, so that an operator, a developer and a
 stakeholder each find their page quickly and every page reads plainly and is current against the release as built

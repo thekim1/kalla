@@ -79,7 +79,8 @@ dotnet user-secrets --project src/Kalla.AppHost set Parser:Mode off
 ```
 
 To run against the interim gateway instead of FakeGateway, see
-[`docs/develop/local-development.md`](docs/develop/local-development.md#fake-gateway) (*Against a real local gateway*).
+[`docs/develop/local-development.md`](docs/develop/local-development.md#fake-gateway) (*Against a real local gateway*:
+the settings) and its *Working notes* (*A real gateway instead of the fake*: what to expect from it).
 Addresses and keys go only in user secrets or secret files, never in the repository.
 
 On Linux or WSL, `aspire start --apphost src/Kalla.AppHost/Kalla.AppHost.csproj` runs the same stack in the
