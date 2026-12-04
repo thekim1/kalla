@@ -107,7 +107,7 @@ At a wave boundary, when few stream pull requests are open:
      `plans/work/prompts/` gets one start prompt.
    - A decision "Work is divided by item" in `decisions.md`, and the roadmap and `plans/README.md` follow.
    - The pull-request template loses its stream line.
-2. **One code pull request**, after #1328 (which changes the same map, `AGENTS.md` and the prompts):
+2. **One code pull request**, after #1328 (merged 2026-12-04; it changed the same map, `AGENTS.md` and the prompts):
    `.github/stream-ownership.txt` becomes the protected-paths list and `scripts/check-ownership.py` checks it on every
    branch. Open `a/…`, `b/…` and `main-session/…` pull requests finish under their names (point 4 lets those prefixes
    through until they are merged); then the exception goes.

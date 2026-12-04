@@ -143,10 +143,10 @@ branch runs only the guard job", with the same wording in `README.md` and `repo-
 
 In this order:
 
-1. **#1324's changes first** (#1328: sorted registries, the handbook manifest not committed, per-file results,
-   `scripts/inflight.py`): they remove most of the conflicts a long-lived primary would collect. #1328 also adds steps
-   to `verify.yml`'s guard job, so the CI changes below are written on top of it. #1328 is itself shape C: one draft,
-   one commit per point, full CI once.
+1. **Done: #1324's changes first** (#1328, merged 2026-12-04 as `ff664f86`: sorted registries, the handbook manifest not
+   committed, per-file results, `scripts/inflight.py`): they remove most of the conflicts a long-lived primary would
+   collect. #1328 also adds steps to `verify.yml`'s guard job, so the CI changes below are written on top of it. #1328
+   is itself shape C: one draft, one commit per point, full CI once.
 2. **The CI changes C1, C2, C4, C5's input and C8** in one pull request to `.github/workflows/`;
    `scripts/ci/verify-local.sh` (C6) in another.
 3. **The rule:** the main session adds the text above to `AGENTS.md`, with C5's exception to "don't dispatch workflows
