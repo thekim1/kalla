@@ -1,13 +1,13 @@
 ---
 id: K-5
-status: ready
+status: done
 order: 40
 waits-on: []
 area: ci
 wave: "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)"
 ---
 
-# K-5 `scripts/plan-entries.py queue`: the next items, and who has claimed what
+# K-5 `scripts/plan-entries.py queue`: the next items, and who has claimed what (#1400)
 
 - **Do:** a subcommand that reads the item files' front matter and prints the items with `status: ready` by `order`,
   each with whether an open pull request claims it (a `work/<id>-…` or `design/<id>-…` branch, or the ID at the start
