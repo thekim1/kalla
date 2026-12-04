@@ -50,6 +50,8 @@ With something still to choose from:
   and branch prefixes by kind in place of streams a and b; direction agreed, not yet adopted (2026-12-03).
 
 Adopted, being built (their rules are in the decisions and designs each names):
+- [`health-page.md`](proposals/health-page.md): *Platform → Health*, every deployed part with its state and version for
+  platform admins, each service reporting into `ServiceInstances` (#1366; user, 2026-12-04; item K-1).
 - [`admin-ui-ux-pass.md`](proposals/admin-ui-ux-pass.md): a UX pass over every admin page with mockups; eleven
   layout rules and UX1 A, UX2–UX6 C (Decisions "Admin API and UI", admin §5.12, 2026-11-23; B-74 to B-81).
 - [`code-quality-top7.md`](proposals/code-quality-top7.md): seven DRY and best-practice fixes in the admin UI,
