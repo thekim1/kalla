@@ -26,7 +26,8 @@ and do the update once.
 
 Contents: *Upgrade procedure (Compose host)* (with *Your host differs from the bundle*) · *Image pins* · *Superuser
 steps* · *Change types* · *Rolling back* · then a section per release, newest first: *Unreleased* (what the next
-release brings so far), *0.13.0* down to *0.5.1*, and *Before 0.5.0*.
+release brings so far), *0.13.0* down to *0.5.1*, and *Before 0.5.0*. The release sections are kept as written:
+where an older one says the procedure is "below", it means the procedure at the top of this page.
 
 ## Upgrade procedure (Compose host)
 
