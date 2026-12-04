@@ -1,13 +1,13 @@
 ---
 id: K-2
-status: ready
+status: done
 order: 10
 waits-on: []
 area: ci
 wave: "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)"
 ---
 
-# K-2 The ownership check becomes the protected-paths list (items-instead-of-streams Adoption step 2)
+# K-2 The ownership check becomes the protected-paths list (items-instead-of-streams Adoption step 2) (#1388)
 
 - **Do:** `.github/stream-ownership.txt` becomes the protected-paths list and `scripts/check-ownership.py` checks it on
   **every** branch, by prefix, as [`items-instead-of-streams.md`](../../proposals/items-instead-of-streams.md) points 4,

@@ -46,8 +46,9 @@ model call goes through, with a Python parser and PostgreSQL with pgvector.
 
 ## How it runs
 
-A deployment runs these services, the same on one Linux host with Docker Compose, as one Portainer stack together with
-the gateway, or on Kubernetes:
+A deployment with Docker Compose on one Linux host, or as one Portainer stack together with the gateway, runs these
+services. On Kubernetes the application services run from the manifests, with a migration Job instead of the one-shot
+containers, your ingress instead of the TLS proxy, and no Open WebUI ([Kubernetes](kubernetes.md)):
 
 | Service | What it does |
 |---|---|
@@ -73,11 +74,11 @@ components](optional-components.md), [tools](tools.md)).
 
 ## Where the project stands
 
-The pilot is built and released: the latest release is 0.13.0 (2026-12-03), on Fors 0.14.0. It brought skills and
-tools, `/mcp`, the admin assistant and Help, e-mail ingestion and site-profile learning, and an ingestion worker
-restructured inside. Running the pilot against the real gateway, the shared sign-in, the umea.se crawl and its test
-questions is ahead. Every release is in the changelog (CHANGELOG.md in the repository, *Changelog* on the website),
-and the plan ahead in the roadmap (plans/roadmap.md in the repository).
+The pilot is built and released: the latest release is 0.13.0 (2026-12-03), on Fors 0.14.0. It brought skills and tools,
+`/mcp`, the admin assistant and Help, e-mail ingestion and site-profile learning. Running the pilot against the real
+gateway, the shared sign-in, the umea.se crawl and its test questions is ahead. Every release is in the changelog
+(CHANGELOG.md in the repository, *Changelog* on the website), and the plan ahead in the roadmap (plans/roadmap.md in the
+repository).
 
 ## Where to go next
 

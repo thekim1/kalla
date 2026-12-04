@@ -129,7 +129,7 @@ release, see *What is still interrupted*, below.
    host)](upgrade-guide.md#upgrade-procedure-compose-host), steps 1 to 6: the doctor, the release's section, the
    announcement, the backup and the escrow check, the new `deploy/` with `init-deployment.sh`, your image pins and
    `host/install.sh` again, and the superuser statements the release lists. A new `KALLA_POSTGRES_IMAGE` is the
-   exception: the script below replaces kalla-postgres (step 2).
+   exception: the script replaces kalla-postgres (this page's step 2).
 2. **Replace the slots one at a time**, instead of the procedure's step 7:
 
    ```bash
@@ -149,7 +149,7 @@ release, see *What is still interrupted*, below.
 3. **Move the profile services to the new images:** `dc up -d --wait`. The script leaves out the services of the
    profiles `mcp`, `openwebui` and `proxy` (`kalla-mcp-kommun`, `kalla-openwebui`, `kalla-proxy`), so they still run
    the old release. Compose recreates only what changed, so the slots the script replaced are left as they are; Open
-   WebUI, where it runs, restarts for a moment.
+   WebUI is recreated, and restarts for a moment, only when its image or settings changed.
 4. **Finish as the procedure does**, its steps 8 to 10: verify, run the doctor again and record the release.
 
 ### Settings
