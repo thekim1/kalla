@@ -1,6 +1,6 @@
 ## Item
 
-Stream (a / b / main) and P0 checklist item(s): `plans/platform/repo-and-deployment.md` §11 #…
+The item's ID and file (`plans/work/items/<id>-<slug>.md`), or the issue this fixes.
 
 ## Done when
 
@@ -17,8 +17,9 @@ message, an error code, a setting, a metric, a `docs/` page): `python3 -I script
 
 ## To-verify results
 
-Rows of `plans/to-verify.md` checked here (also recorded in `plans/work/results-<stream>.md`). "None" if none.
+Rows of `plans/to-verify.md` checked here (also recorded in `plans/work/results/<id>-<row>-<slug>.md`). "None" if
+none.
 
 ## Hand-offs
 
-What the other stream can now use, or the issue this unblocks. "None" if none.
+What other items can now use, or the issue this unblocks. "None" if none.

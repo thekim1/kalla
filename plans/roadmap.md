@@ -67,7 +67,7 @@ pilot department uses its assistant in Open WebUI. The steps, in order; a step s
 | 2 | U1 with the web editors, then the umea.se crawl in full and the `lastmod` sample's first pass (A-L1, A-L4) | U1 page URL, owner, contact | user + web editors | open |
 | 3 | Gold set written with DoIT, entered (B-L2), run three ways by the worker's evaluation run; not-found thresholds set from it; answers hand-graded with `scripts/grading/` for the gate | the gold set and its reviewers | user + DoIT | open |
 | 4 | Test host: deploy from the release bundle, restore drill, R1 performance test, a week of nightly evaluation (A-L5–A-L7) | test host, backup target, key-escrow location, runner (R1) | user, IT security | open |
-| 5 | Checks on the crawled collection: `lastmod` result, freshness and HNSW recall, personal-data dry run (A-L8, A-L9) | steps 2, 4 | stream a | open |
+| 5 | Checks on the crawled collection: `lastmod` result, freshness and HNSW recall, personal-data dry run (A-L8, A-L9) | steps 2, 4 | implementer | open |
 | 6 | Live feedback import, banner and public-records route | G1 | user + data protection officer | open |
 | 7 | Before go-live: the 7-day package rule applies again; `release.yml` and `entra.yml` on a runner of their own under a separate user (#704, Decisions "CI on the self-hosted runner"); LibreOffice placement with the parser sandbox question (Decisions "Parser"); to-verify #182–#184 (M-4) | – | streams, main | postponed on purpose (2026-11-08) |
 | 8 | The gate graded by department reviewers; the pilot goes live (M-4) | steps 1–7 | user + main | open |
@@ -138,7 +138,7 @@ Every postponed decision with its stopgap and deadline: [`postponed-decisions.md
 
 Several departments, internal sources, tools, and the first multi-host deployment. **P2 code is built beside the
 live block since `v0.9.0`** (Decisions "P2 starts before go-live"); go-live keeps its gate. P2 runs in waves, each a
-set of queue items in `work/stream-a.md` and `work/stream-b.md`; the next wave is picked by the user when one is
+set of items in `work/items/`; the next wave is picked by the user when one is
 nearly done.
 
 **Wave 1: assistants and answer quality** (user, 2026-11-20). Designed; no input needed, built on FakeGateway:

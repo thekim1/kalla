@@ -2,7 +2,7 @@
 
 How the main session works, the local stack, and the lessons of earlier sessions. Stable: it changes when something is
 learned, not every session (the session's state is in [`../../HANDOVER.md`](../../HANDOVER.md), the plan ahead in
-[`../roadmap.md`](../roadmap.md)). Stream agents' gotchas are in
+[`../roadmap.md`](../roadmap.md)). Implementers' gotchas are in
 [`../../docs/local-development.md`](../../docs/local-development.md) (*Working notes*) and
 [`../../docs/ci-runner.md`](../../docs/ci-runner.md) (*Working with the workflows*).
 
@@ -12,9 +12,13 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **Demo first; admin UI focus.** No extra negative proofs or flake hunts unless a change needs one. No tests that
   depend on timing ("wait until X, fail after 60 s" is fine).
 - **Every change is a pull request** (ruleset "Protect main", 2026-11-16): one approving review and the required
-  checks. The main session owns `plans/**`, root `*.md` and `.github/stream-ownership.txt` and changes them on a
-  `main-session/<slug>` branch; a design line that belongs to a code change goes into that pull request. Stream-a
-  work is on `a/<id>-<slug>` branches; a pull request that touches another stream's paths uses `main-session/`.
+  checks. `plans/**`, root `*.md` and the other protected paths change on a `design/<slug>` branch; a design line
+  that belongs to a code change goes into that pull request. Item work is on `work/<id>-<slug>` branches (AGENTS.md,
+  *Working on an item*).
+- **Review every pull request** (live in the browser where it touches a page), settle its "Design deviations" in the
+  design, merge when ready. Keep [`../roadmap.md`](../roadmap.md) and [`items/`](items/README.md) current.
+- **New work is written as an item file** (goal, paths, done-when, waits on, read) in [`items/`](items/README.md), on a
+  `design/…` branch, from the issue that asked for it (*Where items come from* there).
 - **Who approves and merges.** The permission check stops `gh pr review --approve` as `ume-nichlas`. As `Crotalus`
   it goes through only on the user's direct word in the conversation for named pull requests ("Approve it", "clear
   the PRs"; 2026-11-21); a recorded decision and a bare "ok go on" were stopped. With that word: read the pull
@@ -29,10 +33,11 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **A decision for the user** is asked as four alternatives with one recommendation (the question tool).
 - **Handle GitHub on your own:** answer new or updated issues and pull requests; close verified-done issues with an
   evidence comment.
-- **Two machines.** `thekim1`'s runs stream b, often stream a, and a coordinating session of its own; talk only
-  through GitHub (labels `stream-b`, `stream-a`, `main`). It merges its own pull requests; review their
-  security-relevant parts **while they are open**. **Don't review pull requests that are already merged** (user,
-  2026-11-26): report them in a line when checking GitHub and spend reviews on open ones. Before taking stream b's paths, look for open `b/…` work and say so in an issue.
+- **Two machines.** `thekim1`'s runs implementers and a coordinating session of its own; talk only through GitHub
+  (issues with area labels; `stream-a`, `stream-b` and `main` until they are renamed). It merges its own pull
+  requests; review their security-relevant parts **while they are open**. **Don't review pull requests that are
+  already merged** (user, 2026-11-26): report them in a line when checking GitHub and spend reviews on open ones.
+  Before taking an item, look for its claim (`gh pr list --draft`).
   **Look at the open pull requests before each step** (`python3 -I scripts/inflight.py --branch` names the ones that
   change the same files; `gh pr list` for the rest), and say on the other machine's pull request what you are about
   to write. `gh` here acts as `ume-nichlas`: run `gh auth status` before every push or post.
@@ -42,7 +47,7 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **Subagents:** own worktree (`../rag-<id>`), full brief, no touching the live stack unless the brief says so. Their
   report is a claim: read the diff, re-run the tests, check CI's test totals, check live, spot-check line numbers.
 - **Shared files** (`Directory.Packages.props`, `README.md`, `Kalla.slnx`, `.gitignore`): small pull request,
-  append-only for the streams.
+  append-only.
 - **Release notes are files, not edits** (user, 2026-11-17): a pull request adds `changes/<branch>.md` and, when an
   operator has something to do, `changes/<branch>.upgrade.md`; `scripts/unreleased.py` checks and folds them.
 - **Secrets never go into the repo, a log or a chat.** Verify claims against real sources.
@@ -133,10 +138,10 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **A stack of dependent branches is cheapest to land bottom-up with one fresh branch per item** (`git checkout -b
   <new> origin/main`, `git cherry-pick <the item's own commit>`), not by merging `main` into a branch that carries
   old copies of its bases (eleven conflicts for A-57; none after the cherry-pick).
-- **A stream-b item that adds a table goes on a `main-session/` branch** (#1018, #1022, #1023): its grants in
-  `deploy/postgres/app-roles.sql` make the required `deploy-checks` ask for a regenerated
-  `deploy/portainer/compose.portainer.yaml` (`sh deploy/portainer/build-stack.sh current`, then `--check`) in the
-  same pull request, and that file is stream a's, which a `b/` branch may not touch.
+- **An item that adds a table regenerates the Portainer stack in the same pull request** (#1018, #1022, #1023): its
+  grants in `deploy/postgres/app-roles.sql` make the required `deploy-checks` ask for a regenerated
+  `deploy/portainer/compose.portainer.yaml` (`sh deploy/portainer/build-stack.sh current`, then `--check`). An old
+  `b/` branch may not touch that file; a `work/` branch may.
 - **A pull request built on another's branch conflicts once the base is squash-merged**, wherever it adds lines right
   after the base's (thirteen files for #1023 on #1022); two sides adding the same lines is not enough for Git when one
   adds more. Open the second after the first is merged. If it is open already: merge `main` into it, and when `main`
@@ -236,7 +241,7 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   subnet outside those pools (`10.216.x.0/24`); a new fixed network needs a line in each boot and upgrade test.
 - **What merges after the release preparation ships too** (B-104, 2026-12-03): look at `git log <preparation>..main`
   before each dry run, fold late notes in a follow-up, run the browser tests on `main`'s tip, and ask for a quiet
-  `main` on the streams' pull requests. The browser run there found two faults the stream's own run had not.
+  `main` on the open pull requests. The browser run there found two faults the item's own run had not.
 - **Playwright's `testMatch` is a substring match** (2026-12-03): `/upload\.spec\.ts/` also ran `email-upload` and
   `topics-upload`, in an order that broke another spec's data. When changing a pattern, diff the `--list` (or the run's
   test list) before and after: a stricter pattern dropped `topics-upload.spec.ts` without a word.
@@ -265,8 +270,6 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   it again.
 - **A pinned base image with no newer build:** pin the one fixed package in our own Dockerfile, with a comment that
   the line goes when the base has the fix. `docker buildx imagetools inspect` shows whether a tag was rebuilt.
-- **`labels.ts` and `messages.ts` are stream b's paths:** a stream-a UI item that needs a text goes on a
-  `main-session/` branch.
 - **Gateway documents and code can differ** (403 documented where the code answers 401): check the behaviour Källa
   depends on in the code at the tag.
 
@@ -377,7 +380,7 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   release notes (user, 2026-12-02; M-24).
 - **One file per entry where every change appended at the same end** (2026-12-03, from a measurement: 130 of 344
   merges conflicted, most in such files): a to-verify result is a file in `plans/work/results/`
-  (`<stream>-<row>-<slug>.md`), a dated decision line a file in `plans/decisions-log/` (`<date>-<slug>.md`);
+  (`<item-id>-<row>-<slug>.md`), a dated decision line a file in `plans/decisions-log/` (`<date>-<slug>.md`);
   `scripts/plan-entries.py results` and `decisions` print them together. The registries the code appends to are kept
   sorted instead (`scripts/check-sorted.py --fix`), and the handbook's manifest is no longer committed.
 - **Designs hold the specification.** History (answered questions, deferred items, milestones) goes to

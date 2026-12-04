@@ -1,8 +1,9 @@
 # Items instead of streams
 
-> **Status:** **proposal, direction agreed** (user, 2026-12-03: the streams were "mostly something we used at the start
-> of the project"; "sounds like a good workflow plan"). Not binding until its steps under *Adoption* are done: until
-> then `AGENTS.md`, the queues in `plans/work/` and `.github/stream-ownership.txt` hold as they stand. Written by the
+> **Status:** **adopted 2026-12-04: Adoption step 1 done (this PR); step 2 (the ownership check) and the CI changes
+> follow.** The rules are in Decisions "Work is divided by item" and `AGENTS.md` (*Working on an item*). Direction
+> agreed by the user, 2026-12-03 (the streams were "mostly something we used at the start of the project"; "sounds
+> like a good workflow plan"). Written by the
 > main session, 2026-12-03, at `main` 3a3398d2, from the pull requests and issues since 2026-10-01 and a read of the
 > ownership check. Revised 2026-12-04 from the review on #1357 (the protected list, the branches it lets through, the
 > item's own files, the queue command) and the user's answers to *Open*, now under *Decided*.
