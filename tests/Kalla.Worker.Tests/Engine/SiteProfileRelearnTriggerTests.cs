@@ -14,7 +14,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// A-46 (connectors design §5.6 <i>Re-learning</i>): when a crawl's run finishes, its report gets a <c>siteProfiles</c> section
 /// comparing the host's parses in the run with the parses before it under the applied version. The umea.se redesign's numbers
 /// (<see cref="Processing.SiteProfileRelearnCheckTests"/>: every page's profile root gone) are a drop that enqueues a
-/// re-learning of the host; the same host not yet due records <c>not-due</c> and enqueues nothing; the corpus parsed again is
+/// re-learning of the host; the same host not yet due gets it delayed until it is (<c>scheduled</c>); the corpus parsed again is
 /// no drop; and parses older than the applied version are not its baseline.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
@@ -55,10 +55,12 @@ public sealed class SiteProfileRelearnTriggerTests(RagDatabaseFixture database) 
             section.GetProperty("drop").EnumerateArray().Select(r => r.GetString()).ShouldBe(["emptyRoot"]);
             section.GetProperty("relearn").GetString().ShouldBe("enqueued");
 
-            // Not due yet (re-learned inside the week): recorded, nothing enqueued.
+            // Not due yet (re-learned inside the week): the re-learning waits in the queue until the host is due, so later runs
+            // whose parses join the baseline cannot talk the drop away.
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."SiteProfiles" SET "NextLearnAfter" = now() + interval '3 days' WHERE "Id" = $1""", profileId);
-            (await AfterRunAsync(seed, runId)).ShouldBeEmpty();
-            (await SectionAsync(runId)).GetProperty("relearn").GetString().ShouldBe("not-due");
+            var delayed = (await AfterRunAsync(seed, runId)).ShouldHaveSingleItem();
+            delayed.Delay.ShouldBeInRange(TimeSpan.FromDays(3) - TimeSpan.FromMinutes(5), TimeSpan.FromDays(3));
+            (await SectionAsync(runId)).GetProperty("relearn").GetString().ShouldBe("scheduled");
         }
         finally
         {

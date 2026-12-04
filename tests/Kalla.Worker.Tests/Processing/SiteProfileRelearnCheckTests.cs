@@ -51,10 +51,10 @@ public sealed class SiteProfileRelearnCheckTests(ITestOutputHelper output)
         output.WriteLine($"corpus:   pages {corpus.Pages}, empty-root rate {corpus.EmptyRoot}, boilerplate share {corpus.Boilerplate}, median chars {corpus.Chars}");
         output.WriteLine($"redesign: pages {redesign.Pages}, empty-root rate {redesign.EmptyRoot}, boilerplate share {redesign.Boilerplate}, median chars {redesign.Chars}");
         output.WriteLine($"div:      pages {divRedesign.Pages}, empty-root rate {divRedesign.EmptyRoot}, boilerplate share {divRedesign.Boilerplate}, median chars {divRedesign.Chars}");
-        new SiteProfileRelearnTriggers.HostQuality("www.umea.se", true, divRedesign, corpus).Drop().ShouldContain("emptyRoot");
+        new SiteProfileRelearnTriggers.HostQuality("www.umea.se", null, divRedesign, corpus).Drop().ShouldContain("emptyRoot");
 
-        new SiteProfileRelearnTriggers.HostQuality("www.umea.se", true, corpus, corpus).Drop().ShouldBeEmpty();
-        var drop = new SiteProfileRelearnTriggers.HostQuality("www.umea.se", true, redesign, corpus).Drop();
+        new SiteProfileRelearnTriggers.HostQuality("www.umea.se", null, corpus, corpus).Drop().ShouldBeEmpty();
+        var drop = new SiteProfileRelearnTriggers.HostQuality("www.umea.se", null, redesign, corpus).Drop();
         drop.ShouldContain("emptyRoot");
         output.WriteLine("drop: " + string.Join(", ", drop));
 
@@ -68,9 +68,9 @@ public sealed class SiteProfileRelearnCheckTests(ITestOutputHelper output)
     {
         var full = new SiteProfileRelearnTriggers.Side(SiteProfileRelearnTriggers.MinPages, 1, 0.9, 10);
         var baseline = new SiteProfileRelearnTriggers.Side(SiteProfileRelearnTriggers.MinPages, 0, 0, 5000);
-        new SiteProfileRelearnTriggers.HostQuality("h", true, full, baseline).Drop().ShouldBe(["emptyRoot", "boilerplateShare", "textYield"]);
-        new SiteProfileRelearnTriggers.HostQuality("h", true, full with { Pages = SiteProfileRelearnTriggers.MinPages - 1 }, baseline).Drop().ShouldBeEmpty();
-        new SiteProfileRelearnTriggers.HostQuality("h", true, full, baseline with { Pages = SiteProfileRelearnTriggers.MinPages - 1 }).Drop().ShouldBeEmpty();
+        new SiteProfileRelearnTriggers.HostQuality("h", null, full, baseline).Drop().ShouldBe(["emptyRoot", "boilerplateShare", "textYield"]);
+        new SiteProfileRelearnTriggers.HostQuality("h", null, full with { Pages = SiteProfileRelearnTriggers.MinPages - 1 }, baseline).Drop().ShouldBeEmpty();
+        new SiteProfileRelearnTriggers.HostQuality("h", null, full, baseline with { Pages = SiteProfileRelearnTriggers.MinPages - 1 }).Drop().ShouldBeEmpty();
     }
 
     [Fact]

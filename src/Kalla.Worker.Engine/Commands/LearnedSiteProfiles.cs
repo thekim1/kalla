@@ -70,8 +70,8 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
     private const string RelearnedVersionSql = """
         INSERT INTO content."SiteProfileVersions"
             ("Id", "SiteProfileId", "Number", "Profile", "Origin", "State", "CreatedBy", "CreatedAt", "AppliedAt", "AppliedBy", "LearnedFromRunId", "Sample")
-        SELECT $1, $2, coalesce(max("Number"), 0) + 1, $3::jsonb, 'learned', $8, $4, $5,
-               CASE WHEN $8 = 'applied' THEN $5 END, CASE WHEN $8 = 'applied' THEN $4 END, $6, $7::jsonb
+        SELECT $1, $2, coalesce(max("Number"), 0) + 1, $3::jsonb, 'learned', $8::text, $4::text, $5::timestamptz,
+               CASE WHEN $8::text = 'applied' THEN $5::timestamptz END, CASE WHEN $8::text = 'applied' THEN $4::text END, $6, $7::jsonb
         FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $2
         RETURNING "Number"
         """;
@@ -164,6 +164,12 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
             return await CommandCommit.CompleteAsync(commit, queue, job, identity, Result(SiteProfileLearnOutcome.NotDue, appliedId, profile.AppliedNumber), cancellationToken);
         }
 
+        if (profile.AppliedNumber != check.AgainstVersion)
+        {
+            // An admin applied another version while the host was sampled: the check is against a version no longer applied.
+            return new JobResult.FatalError(SiteProfileRows.ConflictCode);
+        }
+
         await CommandCommit.ExecuteAsync(commit, LearnedSql, cancellationToken, Db.P(profile.Id), Db.P(now), Db.P(now + RelearnAfter));
         var applied = await SiteProfileFollowUp.ProfileAsync(commit, appliedId, cancellationToken);
         var relearned = ContractJson.Serialize(learned.Profile);
@@ -173,6 +179,7 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
         }
 
         var state = check.Passed ? "applied" : "proposed";
+        // A newer proposal replaces an older one (an applied version supersedes it in SiteProfileRows.ApplyAsync too).
         await CommandCommit.ExecuteAsync(commit, SupersedeProposalsSql, cancellationToken, Db.P(profile.Id));
         var versionId = Guid.CreateVersion7();
         var number = (int)(await CommandCommit.ScalarAsync(commit, RelearnedVersionSql, cancellationToken,

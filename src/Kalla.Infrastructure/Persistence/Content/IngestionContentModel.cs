@@ -348,6 +348,9 @@ internal static class IngestionContentModel
             e.Property(x => x.Metrics).HasColumnType("jsonb");
             e.Property(x => x.ObservedAt).HasDefaultValueSql("now()");
             e.HasIndex(x => new { x.Domain, x.PathPattern, x.DocumentType });
+            // A-46: a run's parses (ObservedAt since it started; the 180-day retention deletes by it too) and a host's baseline.
+            e.HasIndex(x => x.ObservedAt);
+            e.HasIndex(x => new { x.Classification, x.Domain, x.ObservedAt });
         });
 
         modelBuilder.Entity<ParseProfile>(e =>

@@ -317,8 +317,9 @@ internal sealed partial class DocumentIngest(
                         await commit.SetFactsAsync(document.Id, embed.Facts, cancellationToken);
                         if (embed.Observed is { } observed)
                         {
-                            await commit.AddObservationAsync(ParseObservations.Create(document.Id, document.Classification, document.Url is { } url ? new Uri(url) : null,
-                                document.DisplayName, embed.Facts.MediaType ?? "unknown", observed, time.GetUtcNow()), cancellationToken);
+                            Uri.TryCreate(document.Url, UriKind.Absolute, out var url);
+                            await commit.AddObservationAsync(ParseObservations.Create(document.Id, document.Classification, url, document.DisplayName,
+                                embed.Facts.MediaType ?? "unknown", observed, time.GetUtcNow()), cancellationToken);
                         }
                         if (embed.Attachments is { } attachments)
                         {

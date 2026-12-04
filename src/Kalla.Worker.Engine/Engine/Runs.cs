@@ -423,9 +423,22 @@ internal sealed partial class RunFinalizer(
 
             if (run is { SourceType: SourceTypes.Crawl, Kind: RunKinds.Sync or RunKinds.Continue })
             {
-                // Connectors design §5.6 Re-learning: the report's site-profile section, and a re-learning where it shows a drop.
-                var relearn = await SiteProfileRelearnTriggers.AfterRunAsync(connection, transaction, run.Id, run.SourceId, run.Classification, run.DepartmentId,
-                    time.GetUtcNow(), cancellationToken);
+                // Connectors design §5.6 Re-learning: the report's site-profile section, and a re-learning where it shows a drop. Under a
+                // savepoint: this transaction finishes every idle run, and a failure here must cost only this run's section.
+                IReadOnlyList<JobRequest> relearn = [];
+                await transaction.SaveAsync(RelearnSavepoint, cancellationToken);
+                try
+                {
+                    relearn = await SiteProfileRelearnTriggers.AfterRunAsync(connection, transaction, run.Id, run.SourceId, run.Classification, run.DepartmentId,
+                        time.GetUtcNow(), cancellationToken);
+                    await transaction.ReleaseAsync(RelearnSavepoint, cancellationToken);
+                }
+                catch (Exception ex) when (ex is NpgsqlException or System.Text.Json.JsonException or InvalidOperationException)
+                {
+                    await transaction.RollbackAsync(RelearnSavepoint, cancellationToken);
+                    LogRelearnFailed(logger, run.Id, ex.GetType().Name);
+                }
+
                 if (relearn.Count > 0)
                 {
                     await queue.EnqueueAsync(relearn, transaction, cancellationToken);
@@ -468,6 +481,11 @@ internal sealed partial class RunFinalizer(
         var changed = processed - c.Unchanged;
         return c.Malware > 0 || (changed > 0 && (decimal)c.Failed / changed > degradedRatio) ? RunStates.Degraded : RunStates.Succeeded;
     }
+
+    private const string RelearnSavepoint = "site_profile_relearn";
+
+    [LoggerMessage(LogLevel.Warning, "Run {RunId}: the site-profile quality check failed ({ExceptionType}); the run finishes without it")]
+    private static partial void LogRelearnFailed(ILogger logger, Guid runId, string exceptionType);
 
     [LoggerMessage(LogLevel.Information, "Run {RunId} showed a site-profile quality drop: {Count} host(s) to re-learn")]
     private static partial void LogRelearn(ILogger logger, Guid runId, int count);

@@ -279,11 +279,40 @@ public sealed class SiteProfileCommandTests(RagDatabaseFixture database) : Datab
         }
     }
 
+    [Fact]
+    public async Task A_proposal_checked_against_an_older_version_is_stale_and_an_edit_supersedes_open_proposals()
+    {
+        var seed = await EngineKit.SeedUrlListAsync(database, []);
+        try
+        {
+            var host = Host();
+            var created = await _runner.RunAsync(Edit(host, null, null), seed.DepartmentId);
+            var profileId = (await CommandSeeds.ResultAsync(database, created.Job.Id)).GetProperty("siteProfileId").GetGuid();
+            (await _runner.RunAsync(Edit(host, profileId, 1), seed.DepartmentId)).Result.ShouldBeOfType<JobResult.Committed>();
+            // Checked against version 1, while version 2 is applied now.
+            await ProposeAsync(profileId, 3, againstVersion: 1);
+
+            (await _runner.RunAsync(new ApproveSiteProfileCommand { SiteProfileId = profileId, Version = 3 }, seed.DepartmentId)).Result
+                .ShouldBe(new JobResult.FatalError(SiteProfileRows.ConflictCode));
+            (await AppliedNumberAsync(profileId)).ShouldBe(2);
+
+            // An edit applies a new version: the open proposal is superseded, so nobody approves it later.
+            (await _runner.RunAsync(Edit(host, profileId, 2), seed.DepartmentId)).Result.ShouldBeOfType<JobResult.Committed>();
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT "State" FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1 AND "Number" = 3
+                """, profileId)).ShouldBe("superseded");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
     /// <summary>A re-learned version stored <c>proposed</c> (as a failed check leaves it): the umea.se profile, unlike the applied preset.</summary>
-    private Task ProposeAsync(Guid profileId, int number) => Sql.ExecuteAsync(database.Connection(null), """
-        INSERT INTO content."SiteProfileVersions" ("Id", "SiteProfileId", "Number", "Profile", "Origin", "State", "CreatedBy", "CreatedAt")
-        VALUES ($1, $2, $3, $4::jsonb, 'learned', 'proposed', 'system:worker', now())
-        """, Guid.CreateVersion7(), profileId, number, ContractJson.Serialize(UmeaProfile()));
+    private Task ProposeAsync(Guid profileId, int number, int againstVersion = 1) => Sql.ExecuteAsync(database.Connection(null), """
+        INSERT INTO content."SiteProfileVersions" ("Id", "SiteProfileId", "Number", "Profile", "Origin", "State", "CreatedBy", "CreatedAt", "Sample")
+        VALUES ($1, $2, $3, $4::jsonb, 'learned', 'proposed', 'system:worker', now(), jsonb_build_object('check', jsonb_build_object('againstVersion', $5::int)))
+        """, Guid.CreateVersion7(), profileId, number, ContractJson.Serialize(UmeaProfile()), againstVersion);
 
     /// <summary>The queued syncs as <c>sourceId:kind</c>.</summary>
     private async Task<List<string>> SyncKindsAsync()

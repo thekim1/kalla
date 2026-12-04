@@ -488,7 +488,6 @@ public sealed class EngineCommit : IAsyncDisposable
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>A document that ended at a stage (<c>skipped</c>, <c>unsupported</c>, …) keeps that as its parse outcome.</summary>
     /// <summary>
     /// One <c>ParseObservations</c> row (processing design §3.5): what a parse of the document gave, with its quality facts; the
     /// run report's site-profile section reads the HTML ones (connectors design §5.6 <i>Re-learning</i>).
@@ -508,6 +507,7 @@ public sealed class EngineCommit : IAsyncDisposable
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>A document that ended at a stage (<c>skipped</c>, <c>unsupported</c>, …) keeps that as its parse outcome.</summary>
     public async Task SetParseOutcomeAsync(Guid documentId, string outcome, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(OutcomeSql, Connection, Transaction) { Parameters = { Db.P(documentId), Db.P(EngineText.Cut(outcome, 30)) } };
