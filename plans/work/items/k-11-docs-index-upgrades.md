@@ -18,6 +18,7 @@ wave: "Docs structure (user, 2026-12-04; #1378)"
   only. `zero-downtime-updates.md`: the releases that cannot roll as the upgrade guide says, *Update* in step with
   the upgrade procedure, the profile services after the script (#1380). The root `README.md`'s docs list follows the
   index and drops the archived pages' links; `site/content.mjs` groups match the index.
+- **Branch:** `design/k-11-docs-index-upgrades` (the root `README.md` and `plans/**` links are protected paths, K-2).
 - **Paths:** `docs/README.md`, `docs/introduction.md`, `docs/upgrade-guide.md`, `docs/zero-downtime-updates.md`,
   `README.md` (its docs list), `scripts/handbook/generate.py`, `site/content.mjs`,
   `scripts/evaluation/handbook/questions.jsonl`, files that link to moved sections (grep), `plans/**` links only.

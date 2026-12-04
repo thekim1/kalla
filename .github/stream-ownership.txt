@@ -1,104 +1,51 @@
-# Who may change which path. One rule per line: <glob> <owner>. The first matching rule wins.
-# Owners: a = stream A (platform and ingestion side), b = stream B (application and serving side),
-#         shared = either stream, append-only, in a PR of its own, main = main session (design and coordination).
+# Protected paths: which kind of branch may change a path (AGENTS.md, "Working on an item";
+# plans/proposals/items-instead-of-streams.md points 4, 5 and 9). One rule per line: <glob> <kind> [<kind> ...].
+# The first rule that matches a path decides; a path no rule matches is free for every branch kind.
+# Kinds are branch prefixes: design, work, fix, release, dependabot. A branch with any other prefix fails the check,
+# except a/, b/ and main-session/ until the branches open at the switch (2026-12-04) are merged:
+# scripts/check-ownership.py lets a/ and b/ through as work branches (each may tick its own a-/b- items, below) and
+# main-session/ as design and release.
 # Globs are anchored at the repository root (*.md is a root file only): * stays inside one directory, ** crosses
-# directories. A path that matches no rule fails the check, so add a rule here first (main session). A PR from branch
-# a/* or b/* may touch only its own paths and shared paths (check: scripts/check-ownership.py, in verify.yml's guard
-# job "changes, ownership, doc-refs").
-# A generated file follows its sources (#1191): deploy/portainer/compose.portainer.yaml may change in a PR that also
-# changes one of its sources the stream owns (e.g. b's deploy/postgres/app-roles.sql); see scripts/check-ownership.py.
-# Work: plans/work/items/ (one file per item) and plans/work/results/ (one file per result). Until this map becomes
-# the protected-paths list (plans/proposals/items-instead-of-streams.md, Adoption step 2), an a/* or b/* branch may
-# tick its own items and record its own results; work/* branches are not checked yet.
-# History: plans/archive/p0, p1, p1b.
+# directories. <id> is the item ID of a work/<id>-<slug> branch (a part's branch work/<id>-<slug>-p<n>-<part> too), in
+# lower case; a rule with <id> applies only on such a branch, and the hyphen after it keeps K-1 out of K-12's files.
+# Shared files (Kalla.slnx, Directory.Packages.props, .gitignore) are free here and stay append-only; the registries
+# are kept sorted instead (scripts/check-sorted.py). Check: scripts/check-ownership.py, in verify.yml's guard job
+# "changes, ownership, doc-refs", which runs the base's copies of the script and this file.
 
-# Items and results of the streams' open branches
-plans/work/items/a-*.md                       a
-plans/work/results/a-*.md                     a
-plans/work/items/b-*.md                       b
-plans/work/results/b-*.md                     b
+# An item's own file and its results
+plans/work/items/<id>-*.md                    work design release
+plans/work/results/<id>-*.md                  work design release
 
-# Design, coordination and the root build files (Stage 0; later changes through an issue to the main session)
-plans/**                                      main
-platforms/**                                  main
-docs/stakeholder-report.html                  main
-README.md                                     shared
-CHANGELOG.md                                  shared
-# Release notes (changes/README.md): each PR adds its own files here, in that PR
-changes/**                                    shared
-LICENSE                                       main
-NOTICE                                        a
-*.md                                          main
-global.json                                   main
-Directory.Build.*                             main
-.editorconfig                                 main
-.gitattributes                                main
-dotnet-tools.json                             main
-aspire.config.json                            main
-.github/stream-ownership.txt                  main
-.github/pull_request_template.md              main
-.claude/**                                    main
-.agents/**                                    main
+# The streams' items, for the a/ and b/ branches open at the switch (goes with them)
+plans/work/items/a-*.md                       a design release
+plans/work/results/a-*.md                     a design release
+plans/work/items/b-*.md                       b design release
+plans/work/results/b-*.md                     b design release
 
-# Shared, append-only
-Kalla.slnx                                   shared
-Directory.Packages.props                      shared
-.gitignore                                    shared
+# What a release folds and archives
+plans/work/items/**                           design release
+plans/work/results/**                         design release
+plans/decisions-log/**                        design release
+plans/archive/**                              design release
+CHANGELOG.md                                  design release
+README.md                                     design release
 
-# Stream A: platform and the ingestion side
-.github/**                                    a
-.githooks/**                                  a
-images/**                                     a
-infra/**                                      a
-scripts/**                                    a
-deploy/postgres/init.sql                      b
-deploy/postgres/app-roles.sql                 b
-deploy/postgres/pg_hba.conf                   b
-deploy/kubernetes/base/app-roles.sql          b
-deploy/keycloak/**                            b
-deploy/**                                     a
-src/parser/**                                 a
-contracts/parser/**                           a
-contracts/pipeline/**                         a
-contracts/sources/**                          a
-contracts/jobs/**                             a
-contracts/site-profiles/**                    a
-src/Kalla.MigrationService/Templates/**     a
-src/Kalla.Worker.Processing/Processing/Pii/** b
-src/Kalla.Worker.Engine/Engine/HnswIndexHealth.cs b
-src/Kalla.Worker/**                         a
-src/Kalla.Worker.Core/**                    a
-src/Kalla.Worker.Processing/**              a
-src/Kalla.Worker.Connectors/**              a
-src/Kalla.Worker.Engine/**                  a
-src/Kalla.Worker.Evaluation/**              a
-src/Kalla.Worker.Libraries.globalconfig     a
-src/Kalla.Pipelines/**                      a
-src/Kalla.Domain/Ports/IJobQueue.cs         a
-src/Kalla.Domain/Ports/IBlobStore.cs        a
-src/Kalla.Infrastructure/Jobs/**            a
-src/Kalla.Infrastructure/Blobs/**           a
-tests/Kalla.Worker.Tests/Engine/HnswIndexHealthTests.cs b
-tests/Kalla.Worker.Tests/Processing/PersonalDataTests.cs b
-tests/Kalla.Worker.Tests/Processing/PiiFlaggedAtTests.cs b
-tests/Kalla.Worker.Tests/**                 a
-tests/Kalla.Pipelines.Tests/**              a
-tests/Kalla.ContractTests/**                a
-tests/fixtures/**                             a
-benchmarks/**                                 a
-handbook/**                                   a
-docs/security-events.md                       b
-docs/accessibility-statement.md               b
-docs/**                                       a
-site/**                                       a
+# Design documents
+plans/**                                      design
+platforms/**                                  design
 
-# Stream B: application and the serving side
-src/Kalla.AppHost/**                        b
-src/admin-ui/src/platform/**                  a
-src/**                                        b
-tests/**                                      b
-contracts/admin/**                            b
-contracts/gateway/**                          b
-contracts/skill/**                            b
-templates/**                                  b
-dev/**                                        b
+# The root build files, the agents' instructions, this map and its check
+*.md                                          design
+LICENSE                                       design
+global.json                                   design
+Directory.Build.*                             design
+.editorconfig                                 design
+.gitattributes                                design
+dotnet-tools.json                             design dependabot
+aspire.config.json                            design
+.claude/**                                    design
+.agents/**                                    design
+.github/pull_request_template.md              design
+.github/stream-ownership.txt                  design
+scripts/check-ownership.py                    design
+docs/stakeholder-report.html                  design

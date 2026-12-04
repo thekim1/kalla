@@ -102,15 +102,27 @@ jobs:
           { echo "code=$(flag "$code")"; echo "deploy=$(flag "$deploy")"; echo "adminui=$(flag "$adminui")"
             echo "images=$(flag "$images")"; echo "renderer=$(flag "$renderer")"; echo "smoke=$(flag "$smoke")"
             echo "grading=$(flag "$grading")"; } >> "$GITHUB_OUTPUT"
-      - name: Changed paths belong to the branch's stream
-        # ownership: every pull request that is not a draft, design-only ones included: a stream branch may change only
-        # its own and the shared paths.
+      - name: Protected paths change only on the branches allowed to change them
+        # ownership: every pull request that is not a draft, design-only ones included: the branch's prefix is its kind (work/, design/,
+        # fix/, release/, dependabot/), and .github/stream-ownership.txt names the paths only some kinds may change
+        # (AGENTS.md, "Working on an item"). The base's copies of the script and the map run, so a pull request that
+        # edits either is checked by the rules it started from.
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           HEAD_REF: ${{ github.head_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | python3 -I scripts/check-ownership.py "$HEAD_REF"
+        run: |
+          set -o pipefail
+          base="$(mktemp -d "$RUNNER_TEMP/base-guard.XXXXXX")"; mkdir "$base/scripts" "$base/.github"
+          git show "$BASE_SHA:scripts/check-ownership.py" > "$base/scripts/check-ownership.py"
+          git show "$BASE_SHA:.github/stream-ownership.txt" > "$base/.github/stream-ownership.txt"
+          git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | python3 -I "$base/scripts/check-ownership.py" "$HEAD_REF"
+      - name: The protected-paths check passes its own table
+        # The pull request's copy of scripts/check-ownership.py against its map: which branch kinds may change which
+        # paths (the --self-test cases), so a change to either is tested before it becomes the base.
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/check-ownership.py --self-test
       - name: Section citations and links resolve
         # doc-refs: every design-section citation ("engine design §9.6") in code, tests and documents names a section
         # that exists, and every relative Markdown link resolves (scripts/check-doc-refs.py). Design-only pull requests
