@@ -6,8 +6,8 @@ export const GH = 'https://github.com/thekim1/kalla'
 export const GATEWAY_SITE = 'https://thekim1.github.io/fors/'
 
 /**
- * Documentation sidebar, grouped by what the reader came to do: try or install it, run it, check it, or look something
- * up. `source` is relative to the repository root; `slug` is the page's URL under /docs/.
+ * Documentation sidebar, grouped by what the reader came to do: try or install it, run it, check it, develop it, or
+ * look something up. `source` is relative to the repository root; `slug` is the page's URL under /docs/.
  */
 export const DOCS = [
   { group: 'Get started', items: [

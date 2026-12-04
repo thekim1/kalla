@@ -125,7 +125,8 @@ stacks can run side by side. Container ports are fixed too: Open WebUI `http://l
 calculator, which only the tool hub inside the api and the admin API calls. With the bundled Keycloak the hub signs in
 as the realm's `kalla-tools` client (its secret is the `tools-client-secret` parameter) and gets tokens for the
 audience `kalla-mcp-kommun`; loopback stands for the deployment's `mcp` network (`Tools:HostedNetworks`). With
-`Oidc:Authority` set, the server takes tokens of that provider. Deployments run it from `deploy/compose.mcp.yaml`.
+`Oidc:Authority` set, the server takes tokens of that provider. Deployments run it as `kalla-mcp-kommun`, the `mcp`
+profile of `deploy/compose.rag.yaml`.
 
 ## Keycloak test realm
 
@@ -144,11 +145,11 @@ design §11). Every test user has the same password, the `dev-user-password` par
 | `rag-no-role` | none (every `/api` call answers 403) | 1000 |
 | `rag-chat-user` | none (delegated chat tokens) | none |
 
-Clients: `kalla-admin` (the admin BFF, code + PKCE), `kalla-api-dev` (client credentials, roles
-`Knowledge.Read.All` and `Chat.Invoke.All`), `kalla-chat-dev` (public, PKCE, loopback redirect, scopes `Chat.Use`,
-`Knowledge.Read`, `Mcp.Use`), `open-webui-dev`, `kalla-tools` (client credentials: the tool hub's identity, with the
-optional scope `kalla-mcp-kommun`) and `kalla-mcp-kommun` (the hosted MCP server's audience). Their secrets are
-AppHost parameters as well.
+Clients: `kalla-admin` (the admin BFF, code + PKCE), `kalla-api-dev` (client credentials, roles `Knowledge.Read.All` and
+`Chat.Invoke.All`), `kalla-chat-dev` (public, PKCE, loopback redirect, scopes `Chat.Use`, `Knowledge.Read`, `Mcp.Use`),
+`open-webui-dev`, `kalla-tools` (client credentials: the tool hub's identity, with the optional scope
+`kalla-mcp-kommun`) and `kalla-mcp-kommun` (the hosted MCP server's audience, with no secret of its own). The
+confidential clients' secrets are AppHost parameters as well.
 
 ## Fake gateway
 
@@ -350,11 +351,18 @@ file against the test database.
 | Failures | `SELECT "Identity", "Outcome", "Reason" FROM content."RunItems" WHERE "RunId" = '<sync job id>' ORDER BY "Id";` | none, or the reason per page |
 
 **When something fails:** `401 invalid_key` is a mistyped key or one hashed under another pepper (a new user-secrets
-store: revoke it and run again); `403 client_not_allowed` a client of another kind; `404 collection_not_found` a
-knowledge base the client may not see; `503 config_unconfirmed` right after a start, so try again. A page the
-personal-data check flagged in a public knowledge base is held: it counts in `Added` with `pii.flagged` in its run
-item, and is not served until an admin clears it. On Linux, where curl does not trust the development certificate,
-add `-k`.
+store: revoke it, as below, and run again); `403 client_not_allowed` a client of another kind; `404
+collection_not_found` a knowledge base the client may not see; `503 config_unconfirmed` right after a start, so try
+again. With `--pii-mode hold`, or for a personnummer or samordningsnummer in report mode, a page the personal-data check
+flagged is held: it counts in `Added` with `pii.flagged` in its run item, and is not served until an admin clears it. On
+Linux, where curl does not trust the development certificate, add `-k`.
+
+A re-run with `--api-key` finds the usable key and prints nothing secret. To replace a key whose text is lost, revoke
+it first (or in the admin UI's *Apps and keys*):
+
+```sql
+UPDATE config."Keys" SET "RevokedAt" = now() WHERE "Name" = 'dev seed: pilot-public' AND "RevokedAt" IS NULL;
+```
 
 ## Production Compose on your machine
 
@@ -388,9 +396,10 @@ gateway whose certificate comes from its own CA needs `--gateway-ca-file` (its C
 `images/renderer/seccomp.json` at `~/rag-deploy-test/images/renderer/` (the layout of a release bundle) and, without the
 slice installed, the line `KALLA_INGESTION_SLICE=` in `deploy/.env` (`--set KALLA_INGESTION_SLICE=`; the script keeps
 this one empty value on a re-run). The .NET images are tagged `kalla/<service>:latest` (`ContainerImageTag` in
-`Directory.Build.props`). The hosted MCP server (the `mcp` profile) needs its image too: `dotnet publish
-src/Kalla.Mcp.Kommun -c Release -t:PublishContainer` and `--set KALLA_MCP_KOMMUN_IMAGE=kalla/mcp-kommun:latest`. See
-[production-setup.md](../production-setup.md) for what `kalla-bootstrap` generates.
+`Directory.Build.props`). With the `mcp` profile on (`--profiles …,mcp`; it is off by default) the hosted MCP server
+needs its image too: `dotnet publish src/Kalla.Mcp.Kommun -c Release -t:PublishContainer` and `--set
+KALLA_MCP_KOMMUN_IMAGE=kalla/mcp-kommun:latest`. See [production-setup.md](../production-setup.md) for what
+`kalla-bootstrap` generates.
 
 ## Working notes
 
