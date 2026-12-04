@@ -420,7 +420,7 @@ means all, on either key; no residency in common answers `403 delegation_not_all
 max_residency_not_met` when the ceiling header excludes it; `/v1/models` with `x-fors-on-behalf-of` lists only models
 within both keys' residencies, so V8 and V39 see the bound. Källa's own ceiling header and `x-fors-residency` check stay
 (identity §4.7); this is the gateway-side guard beside them. Until the gateway release with it is deployed, Källa
-sends no `x-fors-on-behalf-of` (phase 2 items wait on it, `work/main.md` M-12).
+sends no `x-fors-on-behalf-of` (phase 2 items wait on it, M-12 in `archive/work/`).
 
 ### 5.4 Budgets, rate limits and cost
 

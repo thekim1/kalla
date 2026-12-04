@@ -12,7 +12,7 @@ when; then add its dated line (date, who, entry, what changed) as a file of its 
 [`decisions-log/`](decisions-log/README.md), which the next release folds under *Later decisions* at the end of the
 log. Decisions put off on purpose are in [`postponed-decisions.md`](postponed-decisions.md).
 
-## Phases and planning
+## Product and process
 
 ### Product names
 
@@ -58,7 +58,7 @@ and Källa by hand. The umea.se pilot (full crawl, gold set, go-live gate) follo
 
 P1 code is built against FakeGateway, fixtures and the dev Keycloak first; the live block (real gateway and EU routes,
 umea.se crawl, gold set, shared Keycloak, first pilot answer, test-host deploy and restore drill) runs at the end in
-one go. Detail: `roadmap.md` "Now", track 2.
+one go. Detail: `roadmap.md` "Then: the umea.se pilot".
 
 *From:* log row 85; decided by user, 2026-10-31.
 
@@ -102,57 +102,6 @@ Every item that blocks the next phase has a named person and a date before that 
 go-live, not the start of P2 code ("P2 starts before go-live"). Detail: `postponed-decisions.md` (header).
 
 *From:* log row 66; decided by user, 2026-10-30.
-
-### M2 and test hosting
-
-Until on-prem model hardware exists (M2), every model call is EU-hosted through the gateway; moving to on-prem BGE-M3
-re-embeds every chunk, and the on-prem capacity run waits for the hardware. Tests use the cheapest host; the test-host
-deploy, restore drill, R1 and the cgroup v2 check (to-verify #90) run before go-live. Detail: `platform/repo-and-deployment.md` §11 (#14, #16, #22);
-`postponed-decisions.md` M2.
-
-*From:* log rows 66, 77; decided by user, 2026-10-30.
-
-### P1a plan answers
-
-Accepted risk: with no on-prem hardware, a DPIA refusal of EU processing leaves the pilot waiting for hardware or
-another provider. The embedding ceiling is `EmbeddingProfiles.MaxResidency`. Detail: `identity/design.md` §4.1;
-`platform/data-model.md` §2.1.
-
-*From:* log row 78; decided by user, 2026-10-30.
-
-### Pilot set-up inputs, P1a item 20
-
-The pilot collection is `Turkos` (`public`), owned by DoIT, with `piiMode: report`. Scope patterns match the URL
-before the site profile's identity rule. Detail: `ingestion-worker/design-connectors.md` §5.2.
-
-*From:* log row 93; decided by user, 2026-11-01.
-
-### P1b briefs
-
-E1 moves to P2 with Entra and the W3 spike runs in P1b (O3); `evaluation.yml` uses the deployment's own profile (O4);
-the `lastmod` sample starts once U1 is done (O5); H8 is no P1b gate (O6); the preview kind is `stage-preview` (O9);
-the go-live host (O7) is open. Until W3 and E1
-are solved, each department gets an Open WebUI of its own. Detail: `identity/design.md` §16; `roadmap.md` "Waiting on people".
-
-*From:* log rows 66, 86; decided by main session, 2026-10-31.
-
-### M-3 settlements
-
-The test panel is as built; its extras (collection subset, condense detail, token budget, filtered texts, `ttftMs`,
-`costUsd`), the Overview attention items and editors' site-profile read access are P2. The interaction-audit
-benchmark is dropped. Retrieval latency over budget at 100,000 chunks in one scope is accepted for the pilot. Detail:
-`admin/design.md` §4.9; `chat-api/design.md` §16.2.
-
-*From:* log row 119; decided by user, 2026-11-07.
-
-### P0 as built
-
-P0's deviations are written into the designs as built: blob keys use only `a–z0–9-_.`, and blob tombstones are
-database rows. Open for P2 (H7): `Group.Create` or `Group.ReadWrite.All` for the Entra deployer. Detail:
-`platform/data-model.md` §9; `identity/design.md` §12.4.
-
-*From:* log rows 79, 80; decided by main session, 2026-10-31.
-*Also:* "P0 integration, stream A", "P0 integration, stream B"
 
 ## Development rules
 
@@ -244,6 +193,15 @@ gets its own VM. Detail: `platform/repo-and-deployment.md` §6.4; performance pa
 
 *From:* log rows 52, 53, 54; decided by user, 2026-10-30.
 
+### P0 as built
+
+P0's deviations are written into the designs as built: blob keys use only `a–z0–9-_.`, and blob tombstones are
+database rows. Open for P2 (H7): `Group.Create` or `Group.ReadWrite.All` for the Entra deployer. Detail:
+`platform/data-model.md` §9; `identity/design.md` §12.4.
+
+*From:* log rows 79, 80; decided by main session, 2026-10-31.
+*Also:* "P0 integration, stream A", "P0 integration, stream B"
+
 ## Containers and images
 
 ### Pilot containers
@@ -280,7 +238,7 @@ feedback import's address with the `openwebui` profile and a fixed 15-minute int
 `clamav` profile; the embedding profile created in the admin UI from the gateway's embedding models, its dimensions
 measured; the organisation's name and the Integration API from the gateway (G4 #89, G5 #90). The Portainer stack has
 an optional `proxy` profile: nginx with the operator's certificates, in Källa's template, for all five host names.
-Detail and order: `proposals/deploy-configuration.md`; built as M-17 (`archive/work/to-v0.9.0.md`).
+Detail and order: `archive/proposals/deploy-configuration.md`; built as M-17 (`archive/work/to-v0.9.0.md`).
 
 *From:* decided by user, 2026-11-13 (session 34, D1–D10); sign-in values to the setup wizard and `FORS_DOMAIN`, decided
 by user, 2026-11-15.
@@ -299,7 +257,7 @@ typed client secrets are stored encrypted with Data Protection and are write-onl
 options when the settings version differs at a sign-in; Open WebUI's start wrapper fetches its sign-in settings from
 kalla-api and exits when they change. It covers Portainer, Compose and Kubernetes; the gateway's part follows in its own
 repository. The main session builds it (user, 2026-11-15). Detail:
-`identity/design.md` §19; `admin/design.md` §5.11; `proposals/setup-wizard.md`; work: M-20 in `archive/work/`.
+`identity/design.md` §19; `admin/design.md` §5.11; `archive/proposals/setup-wizard.md`; work: M-20 in `archive/work/`.
 
 In the Portainer stack (stage 2, one typed value, `FORS_DOMAIN`):
 
@@ -335,7 +293,7 @@ hand on one slot.
   typed by nobody.
 
 *From:* main session, 2026-11-17 (session 47; the user asked for M-22's remaining points with the recommended choices),
-`proposals/deploy-simplification.md` S4b and S4c.
+`archive/proposals/deploy-simplification.md` S4b and S4c.
 
 ### One deployment bootstrap
 
@@ -369,7 +327,7 @@ Every deployment form gets its certificates, secrets and derived files from one 
   migration in the bootstrap. *Install again* is the answer only when no reasonable path exists, and the release says
   so.
 
-Detail: `proposals/deploy-simplification.md` (S1); work: M-22 in `archive/work/`. Detail of the files:
+Detail: `archive/proposals/deploy-simplification.md` (S1); work: M-22 in `archive/work/`. Detail of the files:
 `platform/repo-and-deployment.md` §6 and §7.1.
 
 *From:* decided by user, 2026-11-16 (session 46, four points with four alternatives each; the wizard and the upgrade
@@ -573,6 +531,15 @@ products are separate Compose projects with the same layout, and Källa's ports 
 
 *From:* log rows 74, 118; decided by user, 2026-11-07.
 
+### P1b briefs
+
+E1 moves to P2 with Entra and the W3 spike runs in P1b (O3); `evaluation.yml` uses the deployment's own profile (O4);
+the `lastmod` sample starts once U1 is done (O5); H8 is no P1b gate (O6); the preview kind is `stage-preview` (O9);
+the go-live host (O7) is open. Until W3 and E1
+are solved, each department gets an Open WebUI of its own. Detail: `identity/design.md` §16; `roadmap.md` "Waiting on people".
+
+*From:* log rows 66, 86; decided by main session, 2026-10-31.
+
 ## Keys and the gateway
 
 ### Key service
@@ -644,6 +611,14 @@ Every model call sends an explicit ceiling from its data's level: `public` `Exte
 
 *From:* log rows 14, 17, 25, 55, 77, 100; decided by user, 2026-10-30.
 
+### P1a plan answers
+
+Accepted risk: with no on-prem hardware, a DPIA refusal of EU processing leaves the pilot waiting for hardware or
+another provider. The embedding ceiling is `EmbeddingProfiles.MaxResidency`. Detail: `identity/design.md` §4.1;
+`platform/data-model.md` §2.1.
+
+*From:* log row 78; decided by user, 2026-10-30.
+
 ## Chat history and data protection
 
 ### Chat history
@@ -684,6 +659,15 @@ returned). A platform admin creates the profile in the admin UI; nothing seeds i
 `platform/data-model.md` §2.1; `ingestion-worker/design-processing.md` §11.
 
 *From:* decided by user, 2026-11-11 (#547).
+
+### M2 and test hosting
+
+Until on-prem model hardware exists (M2), every model call is EU-hosted through the gateway; moving to on-prem BGE-M3
+re-embeds every chunk, and the on-prem capacity run waits for the hardware. Tests use the cheapest host; the test-host
+deploy, restore drill, R1 and the cgroup v2 check (to-verify #90) run before go-live. Detail: `platform/repo-and-deployment.md` §11 (#14, #16, #22);
+`postponed-decisions.md` M2.
+
+*From:* log rows 66, 77; decided by user, 2026-10-30.
 
 ## Pipelines and the engine
 
@@ -781,6 +765,13 @@ adopted: its URL normalisation, retries without backoff, fail-open robots, in-me
 fingerprints, proxies and clicking elements. Detail: `ingestion-worker/design-connectors.md` §3.2, §5.3, §8.3.
 
 *From:* log row 117; decided by main session, 2026-11-07; shadow DOM and iframes later, user, 2026-11-08.
+
+### Pilot set-up inputs, P1a item 20
+
+The pilot collection is `Turkos` (`public`), owned by DoIT, with `piiMode: report`. Scope patterns match the URL
+before the site profile's identity rule. Detail: `ingestion-worker/design-connectors.md` §5.2.
+
+*From:* log row 93; decided by user, 2026-11-01.
 
 ## Parser and processing
 
@@ -1132,7 +1123,7 @@ and Home shows what needs attention, then what runs: notices, *Needs attention*,
 *Health* (§5.5.1; UX6 C).
 Detail: `admin/design.md` §1, §4.9, §5, §5.12, §9.1.
 
-*From:* log rows 50, 51, 55, 99, 119; decided by user, 2026-11-07; clients and keys page, user 2026-11-13; connect flow, menu and Settings page, user 2026-11-13; admin UI review UI1 B, UI2 B, UI3 A, UI4 B, user 2026-11-15 (`proposals/admin-ui-review.md`); UX pass UX1 A, UX2–UX6 C, user 2026-11-23 (`proposals/admin-ui-ux-pass.md`).
+*From:* log rows 50, 51, 55, 99, 119; decided by user, 2026-11-07; clients and keys page, user 2026-11-13; connect flow, menu and Settings page, user 2026-11-13; admin UI review UI1 B, UI2 B, UI3 A, UI4 B, user 2026-11-15 (`archive/proposals/admin-ui-review.md`); UX pass UX1 A, UX2–UX6 C, user 2026-11-23 (`archive/proposals/admin-ui-ux-pass.md`).
 
 ### Assistants
 
@@ -1242,7 +1233,7 @@ grouped by tag, saved as one plan per processing). The suggestions show URLs and
 department only, never to a department the knowledge base is shared with, and never in logs. Detail:
 `admin/design.md` §4.5, §5.5.2; `ingestion-worker/design-processing.md` §7.
 
-*From:* proposal `proposals/topics-editor.md` (#929, #932) with the main session's answers; decided by user,
+*From:* proposal `archive/proposals/topics-editor.md` (#929, #932) with the main session's answers; decided by user,
 2026-11-22. Host-first rules and *pending removal*: user, 2026-11-25 (#1075, #1076).
 
 ### Admin assistant
@@ -1278,8 +1269,8 @@ panel is docked on the right, stays open across pages and gets the current page 
 `admin/design.md` §18 (writes: §18.11 to §18.15; the thirteenth read tool, `search_handbook`: §19.3, Decisions
 "Handbook"); `tools/design.md` §5.5, §17; `platform/data-model.md` §2.1, §2.4.
 
-*From:* proposal `proposals/admin-assistant/`; decided by user, 2026-12-01; writes (the proposal's file 06) by user,
-2026-12-02.
+*From:* proposal `archive/proposals/admin-assistant/`; decided by user, 2026-12-01; writes (the proposal's file 06) by
+user, 2026-12-02.
 
 ### Handbook
 
@@ -1297,7 +1288,17 @@ not switched on in a release before every page file and the generated reference 
 kept (found, missed), never the question. The handbook is English first; Swedish synonyms in each file let a Swedish
 question find it. Detail: `admin/design.md` §19, §18.4; `platform/data-model.md` §2.1.
 
-*From:* proposal `proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`; decided by user, 2026-12-02.
+*From:* proposal `archive/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`; decided by user,
+2026-12-02.
+
+### M-3 settlements
+
+The test panel is as built; its extras (collection subset, condense detail, token budget, filtered texts, `ttftMs`,
+`costUsd`), the Overview attention items and editors' site-profile read access are P2. The interaction-audit
+benchmark is dropped. Retrieval latency over budget at 100,000 chunks in one scope is accepted for the pilot. Detail:
+`admin/design.md` §4.9; `chat-api/design.md` §16.2.
+
+*From:* log row 119; decided by user, 2026-11-07.
 
 ## Skills, tools and MCP (P2)
 

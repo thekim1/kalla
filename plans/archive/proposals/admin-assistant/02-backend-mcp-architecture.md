@@ -7,7 +7,7 @@ protocol of phases 2 and 3, which needs its own decision (README, AA2). §7 list
 
 The admin tools live **inside `Kalla.AdminApi`** (the `kalla-admin` container):
 
-- **Database roles stay as they are** ([`../../platform/data-model.md`](../../platform/data-model.md) §1.2):
+- **Database roles stay as they are** ([`../../platform/data-model.md`](../../../platform/data-model.md) §1.2):
   `kalla_admin` is the only role that writes `config.*`; `kalla_api` reads it.
 - **One place for sign-in and rules:** `Kalla.AdminApi` has `AdminAuthentication` (BFF cookie, OIDC claims),
   `AdminContext` (config version lock, `Departments()`, `ExpectVersion`, outbox, audit entry), `PermissionMatrix` and

@@ -76,6 +76,15 @@ gateway's conventions for names, config keys, claims, key format and security ev
   `<item-id>-<row>-<slug>.md` (`a-46-159-…`, `k-1-142-…`), or `row-<row>-<slug>.md` for a check tied to no item:
   row number, result, evidence (command, output, link), date
   ([`plans/work/results/README.md`](plans/work/results/README.md)).
+- **Roadmap and diagrams stay current** (user, 2026-12-04). `plans/roadmap.md` is the plan ahead,
+  `plans/roadmap.html` its picture (the stages and every file in `plans/work/items/`, in its `DATA` object), and
+  `plans/architecture.md` the Mermaid views of the platform as built. A design session that adds or changes items or
+  roadmap steps updates `roadmap.md` and `roadmap.html` in the same pull request, and brings `roadmap.html`'s items up
+  to date with the ticks merged since; one that changes a service, network, profile or request path updates
+  `architecture.md`. `plans/**` stays read-only for implementers: one whose change adds or changes a container,
+  network, profile, role or flow opens an issue for the diagram (`area:deploy`, `stream-a` until K-6) and names it
+  under *Hand-offs*. The main session's release preparation, a design-session task, brings `roadmap.html` to the
+  release and checks `architecture.md` against `deploy/compose.rag.yaml` and those issues before the tag.
 - **PRs.** One PR per item or smaller, on its `work/<id>-<slug>` branch, rebased on `main`, `verify.yml` green, reviewed
   as above, one approving review (`main` is protected), squash-merged. The PR body follows the template and shows the
   done-when evidence.

@@ -47,7 +47,7 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 - **Claude Code's memory stays on the machine it was written on**; what binds is in the handbook and `AGENTS.md`.
 
-## State (2026-12-04, morning)
+## State (2026-12-04, after the plans cleanup)
 
 - **Release:** `v0.13.0` (P2 waves 3 to 6: tools and MCP, the admin assistant with *Writes* off, the handbook and Help
   with its search off, e-mail attachments, site-profile learning, the worker split). The Portainer stack is pinned to
@@ -58,14 +58,19 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
   sorted registries with `check-sorted.py --fix`, the handbook manifest written only into a bundle, kalla-admin's
   registrations in `AdminServices.cs` / `AdminEndpoints.cs`, results as files in `plans/work/results/`,
   `scripts/inflight.py`), **#1357** (the two proposals), **#1368** (A-56's design text; data-model's CHECKs as
-  built), **#1369** (work by item), **#1370** (the health page, K-1), **#1372** (K-2 to K-6).
+  built), **#1369** (work by item), **#1370** (the health page, K-1), **#1372** (K-2 to K-6), and
+  the plans cleanup (`design/plans-cleanup`: built proposals in `plans/archive/proposals/`, the finished P2 waves in
+  `plans/archive/design-history/roadmap.md`, `plans/architecture.md` redrawn as built, a new `plans/roadmap.html` from
+  the item queue, `decisions.md`'s *Product and process*; the user's four answers in
+  `plans/decisions-log/2026-12-04-plans-cleanup.md`).
 - **The queue:** K-2 to K-6 first (process), then A-46, A-47, A-49, A-50, A-53, A-54 ready; K-1 ready; A-51 and B-101
   waiting; A-55 held; the live block (A-L1 to A-L10, B-L2, B-L3, B-L5, M-4) waits on its inputs; A-34, A-35, B-42 to
   B-46, B-94, B-95 built, their live checks open.
 - **Issues:** 22 open after the triage of 2026-12-04 (every open issue read against `main`; 8 closed with evidence:
   #1324, #1313, #1135, #333, #100, #1084, #995, and #1366 by #1370; the pull request #1346 closed, its finding in
   #1373). **To become items** (status comments posted): #1314, #1271, #1260, #1190, #1189, #1147, #993. **Questions for
-  a design session:** #1373 (docling 2.153's table headers and OCR), #1374 (how metrics reach the municipal monitoring).
+  a design session:** #1373 (docling 2.153's table headers and OCR), #1374 (how metrics reach the municipal monitoring),
+  #1376 (the personal-data review's steps 2–4: decided 2026-11-21, never written into the decisions, designs or items).
   **Small fixes for `fix/…` branches:** #1365, #1272 and the flaky tests #1200, #1201, #1226, #1273, #1288, #1297,
   #1323, #1340. **Waiting on others:** #1371 (the other machine's switch), #1209 (`thekim1` deletes the branch), #48
   (on-prem hardware).
@@ -74,13 +79,13 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 
 ## Next
 
-1. **Read the daily audit's first run on the 0.13.0 images** (`audit.yml`, 04:17 UTC; it had not started at 04:35 on
-   2026-12-04). The thirteen FFmpeg exceptions until 2027-01-31 stay; a new finding gets a pull request, not an
-   exception, unless the file's rules allow one.
+1. **Read the daily audit's first run on the 0.13.0 images** (`audit.yml`, 04:17 UTC; the run of 2026-12-03 03:54 was
+   before the tag, and today's had not started at 05:00 on 2026-12-04). The thirteen FFmpeg exceptions until 2027-01-31
+   stay; a new finding gets a pull request, not an exception, unless the file's rules allow one.
 2. **Watch #1371** for the other machine's answer, and review its pull requests' security-relevant parts as comments.
 3. **K-2 to K-6** (any machine may claim them). K-3's pilot is the first big item (K-1 is one).
 4. **A design session** writes items from #1314, #1271 (with #1260, a big item), #1190, #1189 (with the two stale
-   `/mcp` docs lines), #1147 and #993, and settles #1373 and #1374 with the user; it points B-95's "report a #187
+   `/mcp` docs lines), #1147 and #993, and settles #1373, #1374 and #1376 with the user; it points B-95's "report a #187
    failure on #1135" line at a new issue (#1135 is closed). Each issue is closed with its item's number.
 5. **Open from before:** #1314 (the frame's fixes, after 0.13.0 by the user's word), #1313 (the Swedish gap in the
    handbook search); carried over since 2026-11-30, check each before relying on it: #1084's timing, #1147, Fors #143,
@@ -107,8 +112,9 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
   for 0.11.0 (#1061); the result goes in `plans/work/results/main-96-<slug>.md`.
 - **The gold set's scope:** the draft covers the 1,166-page "Kommun och politik" slice; whether DoIT extends it to the
   full umea.se crawl or accepts the slice is open (`plans/gold-set/README.md`).
-- **The support-chatbot proposal:** F3, F4, F8 built; F10, F7, F6 queued (B-61, B-62, B-66); F1, F2, F5, F9 are the
-  user's pick (F2 and F1 best after DoIT's real tickets).
+- **The support-chatbot proposal:** F3, F4, F6, F7, F8 and F10 built; F1, F2, F5, F9 are the user's pick (F2 and F1
+  best after DoIT's real tickets). The support-assistant case is backend work here; its UI is the other team's, in its
+  own repository (user, 2026-12-04).
 - **To-verify row 79:** whether `NerMinScore` moves for the int8 NER model (left at 0.80: the sample is small).
 - **U1 (pictures in uploads)** waits for DoIT's files at T6 (decided 2026-11-15).
 
@@ -116,7 +122,7 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 
 - The main clone on `main`. No stack running. Worktrees of this session (remove each with its branch once merged):
   `../rag-conflicts2`, `../rag-a56text`, `../rag-proposals`, `../rag-adopt`, `../rag-health`, `../rag-process`,
-  `../rag-handover`. `../rag-dryrun` (detached at `6547fcd3`) is not this session's.
+  `../rag-handover`, `../rag-plans-cleanup`. `../rag-dryrun` (detached at `6547fcd3`) is not this session's.
 - Docker volumes kept: `kalla-m25-copy` (a cleaned copy with the 0.13.0 handbook embedded with real vectors; reuse it
   for the next recall@5 or `docker volume rm` it), `kalla-e2e-postgres` (the last browser run). The user secrets
   `kalla-apphost-dev` hold the admin's and the worker's gateway keys (the interim gateway, ceiling `Eu`).

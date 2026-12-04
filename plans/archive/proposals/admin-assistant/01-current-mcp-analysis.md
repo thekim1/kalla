@@ -8,7 +8,7 @@ This document audits Källa's MCP and tool-calling architecture as it stands on 
 
 ## 1. What exists today (code & design)
 
-Källa's MCP surface is currently split across **four components**, all designed around **end-user RAG chat** ([`../../tools/design.md`](../../tools/design.md)) and **external knowledge retrieval** ([`../../identity/design.md`](../../identity/design.md) §8):
+Källa's MCP surface is currently split across **four components**, all designed around **end-user RAG chat** ([`../../tools/design.md`](../../../tools/design.md)) and **external knowledge retrieval** ([`../../identity/design.md`](../../../identity/design.md) §8):
 
 ### 1.1 In-process Tool Hub (`src/Kalla.Tools/`)
 - **Status:** Part 1 built (B-89, `#1195`); Part 2 (execution, rate limits, normalisation, audit — B-90) and Admin API management (B-91) are queued.

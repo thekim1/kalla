@@ -1,6 +1,6 @@
 # Case: a support assistant for ticket handling
 
-Status: **case plan, non-binding** (main session, 2026-11-06; brought up to date with `v0.9.2` on 2026-11-23). It
+Status: **case plan, non-binding** (main session, 2026-11-06; brought up to date with `v0.13.0` on 2026-12-04). It
 applies the platform to one use; it does not change the platform. The decisions
 ([`../../decisions.md`](../../decisions.md)) and the design documents ([`../../README.md`](../../README.md)) bind and
 win where this plan differs from them. Every claim about existing behaviour names the file it was checked in;
@@ -24,16 +24,20 @@ is the other team's; tickets come in by chat only (staff paste the text); ticket
 
 ## Scope
 
+**The work in this repository is backend features** (user, 2026-12-04): the APIs, the worker and the admin backend
+that the case needs, and the contract in [`05-frontend-integration.md`](05-frontend-integration.md). The case's UI is
+the other team's, in its own repository; a gap that needs a UI there is a change to the contract, not a page here.
+
 | In | Out |
 |---|---|
-| Gateway setup for the case's models and keys | Building the frontend (the other team) |
+| Gateway setup for the case's models and keys | Building the frontend (the other team, in its own repository) |
 | One department-owned knowledge base: intranet crawl, uploaded Word/PDF/Markdown | Ticket-system integration (read a ticket, write back): [`07-rollout.md`](07-rollout.md) "Later" |
 | One assistant tuned for ticket solving | SharePoint as a source (P2, connectors §14) |
 | The contract the frontend team builds against | Public or citizen use |
 | Keeping the knowledge base current | Changes to the binding designs (they go to the main session as gaps) |
 | Evaluation, pilot and go-live | |
 
-## Where it stands (2026-11-23)
+## Where it stands (2026-12-04)
 
 **No platform code is missing for the pilot.** Every gap chosen before the pilot is built and released since `v0.2.0`:
 related documents and the outcome (#433), follow-up suggestions (#434), long tickets (#431), the key's own rate limit
@@ -43,8 +47,9 @@ uploads (#481), restoring a deleted file (#489), legacy Office uploads (connecto
 (B-57, #956), and three of the support chatbot features
 ([`../../proposals/support-chatbot-features.md`](../../proposals/support-chatbot-features.md)), released in `v0.9.0`:
 the escalation hand-off `kalla.escalation` (F3), the dates on citations and related documents (F4) and narrowing by
-topic per request `kalla.topics` (F8). Queued for stream b: cost per outcome (F10, B-61), the content-gap report (F7,
-B-62), downvotes per document (F6, B-66), and `kalla.progress`, `kalla.timings` and `kalla.nearest` (B-72, B-73).
+topic per request `kalla.topics` (F8). Released in `v0.11.0`: cost per outcome (F10, B-61), the content-gap report
+(F7, B-62), downvotes per document (F6, B-66), `kalla.progress`, `kalla.timings` and `kalla.nearest` (B-72, B-73), and
+replace an upload by name (SA-11, B-83).
 
 Every assistant and knowledge base runs on an **assigned gateway key** of its department (Decisions "Cost
 attribution", "Gateway keys"): this case runs on DoIT's ([`01-gateway-setup.md`](01-gateway-setup.md) §2).

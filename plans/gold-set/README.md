@@ -177,7 +177,7 @@ The draft does not load as it is:
 - The admin API takes one question per call (`POST /api/collections/{id}/evaluation/questions`, with `question`,
   `expectedAnswer` and `expectedDocumentIds`, the collection's live document ids).
 
-Entry is stream b's B-L2 ("Gold set in, thresholds out"), after DoIT has approved the set. Targets are mapped by
+Entry is item B-L2 ("Gold set in, thresholds out"), after DoIT has approved the set. Targets are mapped by
 `dokument_url`, not `dokument_id`: the ids come from the local crawl of 2026-11-01 and do not exist in the pilot crawl,
 so each URL is looked up among the pilot collection's documents and a URL with no live document is reported, not
 dropped. The main session records DoIT's approval (who approved, the date, the file's version) in

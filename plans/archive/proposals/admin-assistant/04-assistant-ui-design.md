@@ -3,7 +3,7 @@
 > Revised 2026-12-01 after the review (README, *What the review changed*). Phase 1 is §1 to §3, §5 and §6 without the
 > proposal card; §4 and the page refresh of §2 come with writes, which need their own decision (AA2).
 
-This document designs the Admin Chat Assistant interface in `src/admin-ui/` so it feels native to Källa's calm, Nordic design system and strictly follows the eleven layout rules of [`../../admin/design.md`](../../admin/design.md) §5.12 (`Decisions "Admin API and UI"`, `"Admin UI in English"`).
+This document designs the Admin Chat Assistant interface in `src/admin-ui/` so it feels native to Källa's calm, Nordic design system and strictly follows the eleven layout rules of [`../../admin/design.md`](../../../admin/design.md) §5.12 (`Decisions "Admin API and UI"`, `"Admin UI in English"`).
 
 ## 1. Placement & Layout (Decision AA6)
 

@@ -156,7 +156,7 @@ items.
 ## Main session (`main.md`)
 
 ### [x] M-22 Deploy simplification (user, 2026-11-16; closed 2026-11-20, S8 as a standing rule)
-- **Do:** [`../proposals/deploy-simplification.md`](../../proposals/deploy-simplification.md), starting with S1 (one
+- **Do:** [`../proposals/deploy-simplification.md`](../proposals/deploy-simplification.md), starting with S1 (one
   bootstrap for Compose and Portainer; decided 2026-11-16, Decisions "One deployment bootstrap"; the proposal's S1
   lists its five steps, one pull request each), S3 with S9 (Open WebUI as a profile in Compose, off unless asked for
   and invisible when off) and S4a (delete the upgrade paths older than the VM's version). Upgrades may break, but each
@@ -224,7 +224,7 @@ items.
   open until the session that owns it closes it.
 
 ### [x] M-17 Deploy configuration: settings, automatic setup and the gateway (user, 2026-11-13; #662; closed 2026-11-21)
-- **Do:** the steps C0–C13 of [`../proposals/deploy-configuration.md`](../../proposals/deploy-configuration.md) §5 in their
+- **Do:** the steps C0–C13 of [`../proposals/deploy-configuration.md`](../proposals/deploy-configuration.md) §5 in their
   order, one PR per step, each step's paths, done-when and stream as listed there. Decided: Decisions "Deploy
   configuration", "Residency per level", "Role groups as a setting". C0–C6, C8–C10 and C13 need nothing more; C7 waits
   on llmgateway#87 (G1, accepted with changes: create-only, its own volume), C11 on #90's replacement (the context's
