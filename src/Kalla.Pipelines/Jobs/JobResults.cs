@@ -85,8 +85,11 @@ public sealed record CancelRunResult
     public required int CancelledJobs { get; init; }
 }
 
-/// <summary>Result of <c>edit-site-profile</c> and <c>rollback-site-profile</c>: the version now applied.</summary>
-[Description("Result of the commands edit-site-profile and rollback-site-profile: the version now applied (SiteProfiles.AppliedVersionId).")]
+/// <summary>
+/// Result of <c>edit-site-profile</c>, <c>rollback-site-profile</c>, <c>approve-site-profile</c> and <c>reject-site-profile</c>:
+/// the version now applied (after a rejection, the one that stays applied).
+/// </summary>
+[Description("Result of the commands edit-site-profile, rollback-site-profile, approve-site-profile and reject-site-profile: the version now applied (SiteProfiles.AppliedVersionId; after a rejection the one that stays applied).")]
 public sealed record SiteProfileCommandResult
 {
     public required Guid SiteProfileId { get; init; }
@@ -98,7 +101,7 @@ public sealed record SiteProfileCommandResult
 }
 
 /// <summary>Result of a <c>preview</c> <c>site-profile</c> (connectors design §5.6).</summary>
-[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one.")]
+[Description("Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, or unchanged.")]
 public sealed record SiteProfileLearnResult
 {
     [Description("The profile key: the canonical host without a port.")]
@@ -109,7 +112,7 @@ public sealed record SiteProfileLearnResult
 
     public required Guid SiteProfileId { get; init; }
 
-    [Description("SiteProfileVersions.Id of the version learned here, or of the host's applied version when it exists.")]
+    [Description("SiteProfileVersions.Id of the version learned here (applied or proposed), or of the host's applied version when nothing was stored.")]
     public Guid? VersionId { get; init; }
 
     [Range(1, int.MaxValue)]

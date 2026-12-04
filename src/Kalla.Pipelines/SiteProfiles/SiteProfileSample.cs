@@ -39,6 +39,73 @@ public sealed record SiteProfileSample
 
     [MaxLength(50)]
     public required IReadOnlyList<SiteProfileSamplePage> Pages { get; init; }
+
+    [Description("A re-learned version's check against the version applied when it was learned (connectors design §5.6 Applied automatically): absent for a host's first version.")]
+    public SiteProfileCheck? Check { get; init; }
+}
+
+/// <summary>
+/// A re-learned version's guardrail (connectors design §5.6): on the sample, no page loses more than
+/// <see cref="MaxLoss"/> of the main-text words it had under the applied version, no page that had text ends empty, and the
+/// boilerplate share does not rise. A page the applied version's root did not match (its text came from a landmark or
+/// <c>body</c>) has no main text to lose; it still counts for empty pages and the boilerplate share.
+/// </summary>
+[Description("A re-learned site-profile version's check on its sample against the applied version: words lost per page, pages that end empty, and the mean boilerplate share before and after.")]
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SiteProfileCheck
+{
+    /// <summary>The most main-text words a page may lose (10 %).</summary>
+    public const double MaxLoss = 0.10;
+
+    [Description("True when the version was applied automatically: no page lost more than 10 % of its main-text words, none ended empty, and the boilerplate share did not rise.")]
+    public required bool Passed { get; init; }
+
+    [Description("SiteProfileVersions.Number of the version it was checked against (the applied one).")]
+    [Range(1, int.MaxValue)]
+    public required int AgainstVersion { get; init; }
+
+    [Description("The largest share of main-text words a page lost (0-1).")]
+    [Range(0.0, 1.0)]
+    public required double LargestLoss { get; init; }
+
+    [Description("Pages that had text under the applied version and have none under this one.")]
+    [Range(0, 50)]
+    public required int EmptyPages { get; init; }
+
+    [Description("Mean boilerplate share of the sample under the applied version.")]
+    [Range(0.0, 1.0)]
+    public required double BoilerplateBefore { get; init; }
+
+    [Description("Mean boilerplate share of the sample under this version.")]
+    [Range(0.0, 1.0)]
+    public required double BoilerplateAfter { get; init; }
+
+    [MaxLength(50)]
+    public required IReadOnlyList<SiteProfileCheckPage> Pages { get; init; }
+}
+
+/// <summary>One sampled page under the applied version and under the re-learned one.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SiteProfileCheckPage
+{
+    [MaxLength(2048)]
+    public required string Url { get; init; }
+
+    [Description("Main-text words under the applied version.")]
+    [Range(0, int.MaxValue)]
+    public required int WordsBefore { get; init; }
+
+    [Description("Main-text words under this version.")]
+    [Range(0, int.MaxValue)]
+    public required int WordsAfter { get; init; }
+
+    [Description("Share of WordsBefore lost (0 when none were lost, or when the applied version's root did not match the page).")]
+    [Range(0.0, 1.0)]
+    public required double Lost { get; init; }
+
+    [Description("Where the applied version took the page's main text from: profile, landmark or body.")]
+    [SchemaKeyword("enum", "[\"profile\", \"landmark\", \"body\"]")]
+    public required string RootBefore { get; init; }
 }
 
 /// <summary>One sampled page under the learned version.</summary>

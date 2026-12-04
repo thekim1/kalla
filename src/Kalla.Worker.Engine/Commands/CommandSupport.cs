@@ -23,6 +23,8 @@ public static class CommandExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, CancelRunCommand>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, EditSiteProfileHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, RollbackSiteProfileHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, ApproveSiteProfileHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, RejectSiteProfileHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, EditEvalQuestionHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, ConfirmDeletionHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, RejectDeletionHandler>());
