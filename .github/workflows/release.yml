@@ -629,7 +629,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"; branch="a/pin-portainer-$version"
+          version="${GITHUB_REF_NAME#v}"; branch="release/$version-pin-portainer"
           git fetch --depth 1 origin main
           git switch -c "$branch" FETCH_HEAD
           sh deploy/portainer/build-stack.sh --images release/images.env current

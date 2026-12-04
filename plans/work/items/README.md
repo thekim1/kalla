@@ -41,7 +41,8 @@ wave: "P2 wave 3: ingestion breadth"
    first commit `git commit --allow-empty -m "Claim <id>: <slug>"`, then `gh pr create --draft`. The draft is the claim,
    on either machine; there is no other register.
 3. **Tick it** in the pull request that does the work: set `status: done` and add `(#PR)` to the heading. That pull
-   request may change its own item file and its results (`plans/work/results/<id>-…`), nothing else under `plans/`.
+   request may change its own item file and its results (`plans/work/results/<id>-…`), nothing else under `plans/`
+   (the guard job's protected-paths check, `scripts/check-ownership.py`, refuses the rest).
 
 ## Where items come from
 
