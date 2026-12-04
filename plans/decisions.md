@@ -73,13 +73,28 @@ wave holds, and the themes that wait on people with their inputs, are in the roa
 *From:* decided by user, 2026-11-20 (the first wave picked from four themes); wave 2 by user, 2026-11-22; wave 3 by
 user, 2026-11-26; the entry reduced to the rule by user, 2026-11-29 (#1135).
 
-### Two streams
+### Work is divided by item
 
-The code lives in this repository. Stream A owns the platform and worker side, stream B the serving side and all admin
-UI and admin API work; they meet on written contracts in `contracts/`. Items that need other people are the user's.
-Detail: `AGENTS.md` "Working in a stream"; `.github/stream-ownership.txt`.
+The code lives in this repository, and work is divided by item, not by path owner. One queue of vertical items,
+one file each in `work/items/` (a slice a user would recognise: worker, migration, API, page, docs together); existing
+IDs keep `A-`, `B-` and `M-`, new items take the series `K-` from `K-1`, and only `design/…` branches create item
+files. A request for work is a GitHub issue; a design session turns it into items. The draft pull request is the
+claim. Branch prefixes say the kind of change: `work/<id>-<slug>` (parts `work/<id>-<slug>-p<n>-<part>`),
+`design/<slug>`, `fix/<issue>-<slug>` or `fix/<slug>`, `release/<version>`, `dependabot/…`. Roles go by activity: a
+design session changes `plans/` and settles deviations, an implementer takes an item, a reviewer is any fresh-context
+session that did not write the change or a subagent the author starts with a fresh context and a brief of its own;
+the approval on `main` stays with the other account or the user. Design documents and the other protected paths
+change only on `design/…` branches. A result of a to-verify check is named by its item
+(`work/results/<item-id>-<row>-<slug>.md`, or `row-<row>-<slug>.md`). A big item is a draft primary pull request with
+parts, reviewed once on the primary to `main` per part commit; until the CI changes it needs are in, one draft pull
+request with one commit per part. Items that need other people are the user's. Detail: `AGENTS.md` "Working on an
+item"; `work/items/README.md`; `proposals/items-instead-of-streams.md`; `proposals/big-item-prs.md`. The ownership
+check (`.github/stream-ownership.txt`) still checks the old `a/` and `b/` stream map until it becomes the
+protected-paths list.
 
-*From:* log rows 61, 76; decided by user, 2026-10-30.
+*From:* log rows 61, 76; decided by user, 2026-10-30 (two streams); items instead of streams by user, 2026-12-03 and
+2026-12-04 (#1357).
+*Also:* "Two streams".
 
 ### Phase-start rule
 
@@ -283,8 +298,8 @@ opens. A value the deployment sets wins and is shown locked (an empty value is u
 typed client secrets are stored encrypted with Data Protection and are write-only. kalla-admin rebuilds its sign-in
 options when the settings version differs at a sign-in; Open WebUI's start wrapper fetches its sign-in settings from
 kalla-api and exits when they change. It covers Portainer, Compose and Kubernetes; the gateway's part follows in its own
-repository. The main session builds it, stream b's paths included (user, 2026-11-15). Detail:
-`identity/design.md` §19; `admin/design.md` §5.11; `proposals/setup-wizard.md`; work: `work/main.md` M-20.
+repository. The main session builds it (user, 2026-11-15). Detail:
+`identity/design.md` §19; `admin/design.md` §5.11; `proposals/setup-wizard.md`; work: M-20 in `archive/work/`.
 
 In the Portainer stack (stage 2, one typed value, `FORS_DOMAIN`):
 
@@ -354,7 +369,7 @@ Every deployment form gets its certificates, secrets and derived files from one 
   migration in the bootstrap. *Install again* is the answer only when no reasonable path exists, and the release says
   so.
 
-Detail: `proposals/deploy-simplification.md` (S1); work: `work/main.md` M-22. Detail of the files:
+Detail: `proposals/deploy-simplification.md` (S1); work: M-22 in `archive/work/`. Detail of the files:
 `platform/repo-and-deployment.md` §6 and §7.1.
 
 *From:* decided by user, 2026-11-16 (session 46, four points with four alternatives each; the wizard and the upgrade
@@ -437,7 +452,7 @@ release and upgrade script knows.
   "CI on the self-hosted runner").
 
 Order: the doctor, the upgrade page and the host units first; then the upgrade library and the single role-rename path;
-then the state directory and the host-paths overlay; the upgrade test last. Stream a builds it. Detail:
+then the state directory and the host-paths overlay; the upgrade test last. Detail:
 `platform/repo-and-deployment.md` §6.3, §7.1, §7.3, §7.5.
 
 *From:* proposals from the VM's upgrade (#1101, #920); decided by user, 2026-11-25 (four questions, four

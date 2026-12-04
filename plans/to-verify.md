@@ -8,7 +8,7 @@ there. The per-document "To verify" sections hold the full context; this file is
 plan and track them.
 
 *Status*: `open`, or `open: <note>` when the item is accepted for now and checked again later. When a recorded result
-settles a row, write the result in the document's section (the evidence goes in the row and the streams' results
+settles a row, write the result in the document's section (the evidence goes in the row and the results
 files), set the status to `resolved (<date>)`, or `dropped: <why>` when it no longer applies, and move the row to the
 archive file under its topic. Numbers are never reused: a new check takes the next free number (195 on 2026-12-02) and
 goes in the section of when it can run. Version checks follow the 7-day package rule
