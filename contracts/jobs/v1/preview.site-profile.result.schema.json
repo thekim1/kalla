@@ -12,7 +12,10 @@
     "outcome": {
       "enum": [
         "applied",
-        "exists"
+        "exists",
+        "proposed",
+        "not-due",
+        "unchanged"
       ]
     },
     "siteProfileId": {
@@ -25,7 +28,7 @@
         "null"
       ],
       "format": "uuid",
-      "description": "SiteProfileVersions.Id of the version learned here, or of the host's applied version when it exists."
+      "description": "SiteProfileVersions.Id of the version learned here (applied or proposed), or of the host's applied version when nothing was stored."
     },
     "version": {
       "type": [
@@ -59,5 +62,5 @@
     "outcome",
     "siteProfileId"
   ],
-  "description": "Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one."
+  "description": "Result of a preview job of kind site-profile (connectors design §5.6): the learned version applied to a host without a profile, or exists when the host has one; a re-learning's version applied or proposed, not due, or unchanged."
 }

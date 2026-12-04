@@ -12,7 +12,9 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// <c>edit-site-profile</c> and <c>rollback-site-profile</c> (P1a item 10; connectors design §5.6): the first edit creates the
 /// host's profile, every edit is a new applied <c>manual</c> version behind the <c>baseVersion</c> check, a rollback applies
 /// an earlier version, and each new applied version enqueues a <c>reprocess</c> sync only for the sources with live HTML
-/// documents on that host at that level. Writes commit with the job or not at all.
+/// documents on that host at that level. Writes commit with the job or not at all. <c>approve-site-profile</c> applies a
+/// re-learned <c>proposed</c> version with the same effects, and <c>reject-site-profile</c> rejects one and keeps the applied
+/// version (A-46).
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
 public sealed class SiteProfileCommandTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
@@ -227,6 +229,61 @@ public sealed class SiteProfileCommandTests(RagDatabaseFixture database) : Datab
             await EngineKit.PauseAsync(database, b);
         }
     }
+
+    [Fact]
+    public async Task Approving_a_proposal_applies_it_and_reprocesses_the_hosts_sources_and_rejecting_one_keeps_the_applied_version()
+    {
+        var seed = await EngineKit.SeedUrlListAsync(database, []);
+        try
+        {
+            var host = Host();
+            await CommandSeeds.DocumentAsync(database, seed, $"https://{host}/sida");
+            var created = await _runner.RunAsync(Edit(host, null, null), seed.DepartmentId);
+            var profileId = (await CommandSeeds.ResultAsync(database, created.Job.Id)).GetProperty("siteProfileId").GetGuid();
+            await ProposeAsync(profileId, 2);
+            await ProposeAsync(profileId, 3);
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "Class" = 'sync'""");
+
+            // Rejecting one: it is rejected, the applied version stays, nothing is enqueued.
+            var rejected = await _runner.RunAsync(new RejectSiteProfileCommand { SiteProfileId = profileId, Version = 3, DecidedBy = "admin-oid" }, seed.DepartmentId);
+            rejected.Result.ShouldBeOfType<JobResult.Committed>();
+            (await CommandSeeds.ResultAsync(database, rejected.Job.Id)).GetProperty("appliedVersion").GetInt32().ShouldBe(1);
+            (await AppliedNumberAsync(profileId)).ShouldBe(1);
+            (await CommandSeeds.SyncJobsAsync(database, seed.SourceId)).ShouldBe(0);
+
+            // Approving one: applied as the admin, the version it replaces superseded, the host's source re-processed.
+            var approved = await _runner.RunAsync(new ApproveSiteProfileCommand { SiteProfileId = profileId, Version = 2, DecidedBy = "admin-oid" }, seed.DepartmentId);
+            approved.Result.ShouldBeOfType<JobResult.Committed>();
+            var result = await CommandSeeds.ResultAsync(database, approved.Job.Id);
+            result.GetProperty("appliedVersion").GetInt32().ShouldBe(2);
+            (await AppliedNumberAsync(profileId)).ShouldBe(2);
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT string_agg("Number" || ':' || "State" || ':' || coalesce("AppliedBy", '-'), ',' ORDER BY "Number") FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1
+                """, profileId)).ShouldBe("1:superseded:admin-oid,2:applied:admin-oid,3:rejected:-");
+            (await SyncKindsAsync()).ShouldBe([$"{seed.SourceId}:{SyncKind.Reprocess}"]);
+
+            // Neither decides a version that is not proposed, or one that does not exist.
+            (await _runner.RunAsync(new ApproveSiteProfileCommand { SiteProfileId = profileId, Version = 2 }, seed.DepartmentId)).Result
+                .ShouldBe(new JobResult.FatalError(SiteProfileProposals.NotProposed));
+            (await _runner.RunAsync(new RejectSiteProfileCommand { SiteProfileId = profileId, Version = 1 }, seed.DepartmentId)).Result
+                .ShouldBe(new JobResult.FatalError(SiteProfileProposals.NotProposed));
+            (await _runner.RunAsync(new ApproveSiteProfileCommand { SiteProfileId = profileId, Version = 9 }, seed.DepartmentId)).Result
+                .ShouldBe(new JobResult.FatalError(RollbackSiteProfileHandler.VersionUnknown));
+            (await _runner.RunAsync(new RejectSiteProfileCommand { SiteProfileId = Guid.NewGuid(), Version = 2 }, seed.DepartmentId)).Result
+                .ShouldBe(new JobResult.FatalError(SiteProfileRows.UnknownCode));
+            (await AppliedNumberAsync(profileId)).ShouldBe(2);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    /// <summary>A re-learned version stored <c>proposed</c> (as a failed check leaves it): the umea.se profile, unlike the applied preset.</summary>
+    private Task ProposeAsync(Guid profileId, int number) => Sql.ExecuteAsync(database.Connection(null), """
+        INSERT INTO content."SiteProfileVersions" ("Id", "SiteProfileId", "Number", "Profile", "Origin", "State", "CreatedBy", "CreatedAt")
+        VALUES ($1, $2, $3, $4::jsonb, 'learned', 'proposed', 'system:worker', now())
+        """, Guid.CreateVersion7(), profileId, number, ContractJson.Serialize(UmeaProfile()));
 
     /// <summary>The queued syncs as <c>sourceId:kind</c>.</summary>
     private async Task<List<string>> SyncKindsAsync()
