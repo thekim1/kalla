@@ -112,7 +112,7 @@ the code and `deploy/`; a page that is wrong because the code is wrong gets an i
 
 What Adoption step 1 (#1369) left: the ownership check as the protected-paths list (K-2), the CI changes for big
 items (K-3), `verify-local.sh` (K-4), `plan-entries.py queue` (K-5) and the area labels (K-6). Lowest `order` of all,
-so they are taken first. K-2 (#1388), K-3 (#1395) and K-4 (#1397) are done; both changed protected paths, so their branches were
+so they are taken first. K-2 (#1388), K-3 (#1395), K-4 (#1397) and K-5 (#1400) are done; both changed protected paths, so their branches were
 `design/…`.
 
 ### Held
