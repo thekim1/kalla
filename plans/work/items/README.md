@@ -33,10 +33,12 @@ wave: "P2 wave 3: ingestion breadth"
 
 ## Taking an item
 
-1. **The next item** is the one with the lowest `order` and `status: ready` that no open pull request claims. List the
-   ready ones with `grep -l '^status: ready' plans/work/items/*.md | xargs grep -H '^order:' | sort -t: -k3 -n`, and
-   the claims with `gh pr list --draft` and `python3 -I scripts/inflight.py` (an open `work/<id>-…` branch, or the ID
-   in a pull request's title).
+1. **The next item** is the one with the lowest `order` and `status: ready` that no open pull request claims:
+   `python3 -I scripts/plan-entries.py queue` lists the ready ones by `order`, each with the open pull request that
+   claims it (a `work/<id>-…` or `design/<id>-…` branch, or the ID at the start of its title), and names the next;
+   `--all` lists every status. The guard job's `plan-entries.py check` refuses a header with a missing field, an
+   unknown `status` or `area`, a repeated `id` or `order`, or a `waits-on` ID that exists neither here nor in
+   [`../../archive/work/`](../../archive/work/).
 2. **Claim it** with a draft pull request before any code: branch `work/<id>-<slug>` from an up-to-date `main`, an empty
    first commit `git commit --allow-empty -m "Claim <id>: <slug>"`, then `gh pr create --draft`. The draft is the claim,
    on either machine; there is no other register.
@@ -110,7 +112,7 @@ the code and `deploy/`; a page that is wrong because the code is wrong gets an i
 
 What Adoption step 1 (#1369) left: the ownership check as the protected-paths list (K-2), the CI changes for big
 items (K-3), `verify-local.sh` (K-4), `plan-entries.py queue` (K-5) and the area labels (K-6). Lowest `order` of all,
-so they are taken first. K-2 (#1388), K-3 (#1395) and K-4 (#1397) are done; both changed protected paths, so their branches were
+so they are taken first. K-2 (#1388), K-3 (#1395), K-4 (#1397) and K-5 (#1400) are done; both changed protected paths, so their branches were
 `design/…`.
 
 ### Held
