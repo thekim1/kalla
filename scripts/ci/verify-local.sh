@@ -40,7 +40,10 @@ done
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root" || exit 2
 mergebase="$(git merge-base "$base" HEAD 2>/dev/null)" || { echo "error: no merge base with $base (git fetch?)" >&2; exit 2; }
-changed="$( { git diff --name-only "$mergebase"; git ls-files --others --exclude-standard; } | sort -u)"
+# --no-renames as the guard job's ownership step: a moved file counts at its old path too. Unquoted non-ASCII paths, so
+# the patterns below see them as they are.
+changed="$( { git -c core.quotePath=false diff --name-only --no-renames "$mergebase"
+              git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u)"
 [ -n "$changed" ] || { echo "Nothing changed since $base ($(git rev-parse --short "$mergebase"))."; exit 0; }
 logs="$(mktemp -d "${TMPDIR:-/tmp}/verify-local.XXXXXX")"
 
@@ -84,6 +87,18 @@ def refs(csproj):
         out.append(os.path.splitext(os.path.basename(path))[0])
     return out
 
+def links(csproj):
+    """Files a project takes from outside its own folder by an item other than a ProjectReference (a <Compile>, an
+    <EmbeddedResource>, a <None> ... Include="../..."): each as a path from the repository root, wildcards kept."""
+    text = open(csproj, encoding='utf-8').read()
+    out = []
+    for tag, inc in re.findall(r'<(\w+)\s+Include="([^"]+)"', text):
+        if tag == 'ProjectReference' or '..' not in inc:
+            continue
+        path = os.path.normpath(os.path.join(os.path.dirname(csproj), inc.replace('\\', '/')))
+        out.append(os.path.relpath(path, root))
+    return out
+
 projects = {}  # name -> csproj path, src/ and tests/
 for top in ('src', 'tests'):
     for name in sorted(os.listdir(top)):
@@ -91,6 +106,25 @@ for top in ('src', 'tests'):
         if os.path.isfile(csproj):
             projects[name] = csproj
 graph = {name: refs(path) for name, path in projects.items()}
+linked = [(name, l) for name, path in projects.items() for l in links(path)]
+
+def linked_by(path):
+    """The projects that take this file through a link: an exact match, or below the link's folder up to its first
+    wildcard (src/Kalla.MigrationService/Templates/*.json takes every file of that folder; a little more is fine)."""
+    out = set()
+    for name, l in linked:
+        star = l.find('*')
+        if path == l or (star >= 0 and path.startswith(l[:star].rsplit('/', 1)[0] + '/')):
+            out.add(name)
+    return out
+
+def reach(name):
+    """The test projects that test project or library `name`."""
+    if name in tests:
+        return {name}
+    if name == 'Kalla.Benchmarks':
+        return set()  # run by hand, never by the test runner
+    return {t for t in tests if name in closure(t)}
 
 def closure(name, seen=None):
     seen = set() if seen is None else seen
@@ -108,16 +142,13 @@ for path in changed:
     if everything.match(path):
         print('all'); sys.exit()
     parts = path.split('/')
+    owners = linked_by(path)
     if len(parts) > 2 and parts[0] in ('src', 'tests') and parts[1] in projects:
-        name = parts[1]
-        if name in tests:
-            hit.add(name)
-        elif name == 'Kalla.Benchmarks':
-            pass  # run by hand, never by the test runner
-        else:
-            hit.update(t for t in tests if name in closure(t))
-    else:
+        owners.add(parts[1])
+    elif not owners:
         unmapped.append(path)
+    for name in owners:
+        hit.update(reach(name))
 print('\n'.join(sorted(hit)) if hit else 'none')
 print('--unmapped--')
 print('\n'.join(unmapped))
@@ -172,7 +203,12 @@ step() { # step <name> <command ...>: runs it with its output in a log, printed 
 # The guard job's script checks.
 case "$branch" in
   work/*|design/*|fix/*|release/*|dependabot/*|a/*|b/*|main-session/*)
-    step ownership bash -c 'printf "%s\n" "$1" | python3 -I scripts/check-ownership.py "$2"' _ "$changed" "$branch" ;;
+    # The base's copies of the check and its list, as the guard job runs them: a branch that changes either is checked
+    # by the rules it started from.
+    mkdir -p "$logs/base/scripts" "$logs/base/.github"
+    git show "$mergebase:scripts/check-ownership.py" > "$logs/base/scripts/check-ownership.py"
+    git show "$mergebase:.github/stream-ownership.txt" > "$logs/base/.github/stream-ownership.txt"
+    step ownership bash -c 'printf "%s\n" "$1" | python3 -I "$3/base/scripts/check-ownership.py" "$2"' _ "$changed" "$branch" "$logs" ;;
   *) results+=("ownership skipped (branch $branch has no kind)") ;;
 esac
 step ownership-self-test python3 -I scripts/check-ownership.py --self-test
