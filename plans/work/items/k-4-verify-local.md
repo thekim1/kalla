@@ -1,13 +1,13 @@
 ---
 id: K-4
-status: ready
+status: done
 order: 30
 waits-on: []
 area: ci
 wave: "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)"
 ---
 
-# K-4 `scripts/ci/verify-local.sh`: the checks a change needs, run locally, one line for the PR (big-item-prs C6)
+# K-4 `scripts/ci/verify-local.sh`: the checks a change needs, run locally, one line for the PR (big-item-prs C6) (#1397)
 
 - **Do:** one command that computes `verify.yml`'s path filters from the diff against the base, runs the matching local
   steps (the build, `backend-tests.sh` for the touched test projects, the admin UI's typecheck `npx vue-tsc -b

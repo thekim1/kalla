@@ -189,6 +189,7 @@ if [ "$code" = true ]; then
   if [ "$tests_line" = "every project" ] || [ "${#tests_list[@]}" -gt 0 ]; then
     if [ "$built" = true ]; then
       step "backend tests" scripts/ci/backend-tests.sh Release "${tests_list[@]}"
+      grep -E '^(passed|FAILED|total)' "$logs/backend_tests.log" | sed 's/^/  /'
     else results+=("backend tests not run (the build failed)"); fi
   fi
   if [ "$smoke" = true ] && [ "$built" = true ]; then
