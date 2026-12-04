@@ -92,6 +92,14 @@ audit key in the bootstrap, the Entra registrations) is stream a's A-56.
 The page *Platform → Health* and the heartbeats behind it: [`health-page.md`](../../proposals/health-page.md), with
 the user's four answers under *Decided*. K-1 is a big item in two parts.
 
+### Docs structure (user, 2026-12-04; #1378)
+
+`docs/` by reader: an index, task pages split out of the runbook and production-setup, developer pages in
+`docs/develop/` ([`docs-structure.md`](../../proposals/docs-structure.md), the user's four answers under *Decided*).
+K-7 to K-11 go one after another, as they share pages; the moves into `plans/` (test-host, the phase-named and
+stakeholder pages) follow on a `design/…` branch after K-11. Every claim on a page touched is checked again against
+the code and `deploy/`; a page that is wrong because the code is wrong gets an issue, not an edit.
+
 ### Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)
 
 What Adoption step 1 (#1369) left: the ownership check as the protected-paths list (K-2), the CI changes for big
