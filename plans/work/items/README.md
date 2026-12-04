@@ -92,6 +92,11 @@ audit key in the bootstrap, the Entra registrations) is stream a's A-56.
 The page *Platform → Health* and the heartbeats behind it: [`health-page.md`](../../proposals/health-page.md), with
 the user's four answers under *Decided*. K-1 is a big item in two parts.
 
+### Handbook search on (user, 2026-12-04; #1386)
+
+The admin assistant's handbook search on by default from the next release, and a frame line that says why when the
+tool is not listed (admin design §19.1, §19.3; Decisions "Handbook"). One item, K-12.
+
 ### Docs structure (user, 2026-12-04; #1378)
 
 `docs/` by reader: an index, task pages split out of the runbook and production-setup, developer pages in

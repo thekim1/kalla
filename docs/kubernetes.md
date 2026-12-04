@@ -212,6 +212,11 @@ component schedules no backup, and there is no restore procedure for it yet: [ba
 (`deploy/restore-pitr.sh`) is written for a Compose host. Keep the escrow set of *Install* step 1, and use your
 platform's volume snapshots until a procedure exists.
 
+**Backups and restore with `components/datastores`:** its Postgres archives WAL to the pgBackRest repository, but the
+component schedules no backup, and there is no restore procedure for it yet: the runbook's backups and point-in-time
+restore (`deploy/restore-pitr.sh`) are written for a Compose host. Keep the escrow set of *Install* step 1, and use your
+platform's volume snapshots until a procedure exists.
+
 ## Malware scan
 
 `components/clamav` runs `kalla-clamav`, which the worker uses to scan every upload and fetched file (fail-closed); the

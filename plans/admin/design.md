@@ -3312,8 +3312,9 @@ UI and by the admin assistant through a thirteenth read tool. Adopted by the use
 - **Embedding** with the deployment's default embedding profile, at its residency. A deployment without an embedding
   profile (before the setup wizard's step for it) has no handbook search: the tool is not listed, and the Help pages
   still work.
-- **Setting.** `Settings.AdminAssistant.Handbook`: `off` (default) or `on` (off by default until a release switches it
-  on; user, 2026-12-03), platform admins. Off: the tool is not listed and Help's search box is absent; the pages stay.
+- **Setting.** `Settings.AdminAssistant.Handbook`: `on` (default) or `off`, platform admins (on by default from the
+  release after 0.13.0, user, 2026-12-04, #1386; it shipped off in 0.13.0). Off: the tool is not listed and Help's
+  search box is absent; the pages stay. A stored `off` stays off: the default applies where the group has no value.
 - **As built (B-116).** Read-only is one guard, not a check per route: middleware after authorization refuses every
   `POST`, `PUT`, `PATCH` and `DELETE` under `/api` whose route names the handbook's knowledge base or source, or a
   document or run of its source (`collection_built_in` for a platform admin, 404 for anyone else). Two routes are named
@@ -3412,6 +3413,12 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   any knowledge base, unpublished ones too. This tool is fixed to one `public` knowledge base, so `Read` is right.
   §18.3's policy test carries the exception by name, and no other.
 - **Listed** when the assistant is on, `Settings.AdminAssistant.Handbook` is on and the handbook has live content.
+- **Not listed, the frame says why** (user, 2026-12-04, #1386): while the tool is not listed the frame (§18.5) carries
+  one line, so the model never guesses at a tool's limits. With the setting off: the handbook search is switched off,
+  a platform admin switches it on in *Settings → Admin assistant*, and the pages are in Help (`/help`). With the
+  setting on but the search unavailable (no embedding profile on the handbook, or no live content yet): the handbook
+  cannot be searched on this deployment yet, and the pages are in Help. In both cases the assistant says so when asked
+  how the platform works, instead of answering from knowledge-base metadata.
 - **Cost.** One embedding call for the query (and the reranker when the profile has one), counted against the turn's
   cost limit (§18.4). No chat model call.
 - **Every page for every role.** It is documentation, not data. Each result carries the page's `policy`, so the
