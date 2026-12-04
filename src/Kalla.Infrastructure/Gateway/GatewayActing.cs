@@ -78,6 +78,7 @@ public sealed class GatewayFeatures
     private volatile string? _organisationName;
     private volatile string? _integrationApiUrl;
     private volatile string? _oidcAuthority;
+    private volatile string? _version;
 
     public IReadOnlySet<string> Current => _features;
 
@@ -114,6 +115,19 @@ public sealed class GatewayFeatures
     /// an absolute <c>https</c> address without user information (<see cref="ValidOidcAuthority"/>), or before the first context answer.
     /// </summary>
     public string? OidcAuthority => _oidcAuthority;
+
+    /// <summary>
+    /// The gateway's version (the context's <c>gateway.version</c>), trimmed and at most 50 characters; null when the gateway
+    /// sends none or before the first context answer. Shown to signed-in users under <i>Your access</i>.
+    /// </summary>
+    public string? Version => _version;
+
+    /// <summary>Sets <see cref="Version"/>: an empty, overlong or control-character value is none.</summary>
+    public void UpdateVersion(string? version)
+    {
+        var trimmed = version?.Trim();
+        _version = string.IsNullOrEmpty(trimmed) || trimmed.Length > 50 || trimmed.Any(char.IsControl) ? null : trimmed;
+    }
 
     public void Update(IEnumerable<string> features) => _features = new HashSet<string>(features, StringComparer.Ordinal);
 
@@ -346,6 +360,7 @@ public sealed partial class GatewayContextReader(
             var context = await response.Content.ReadFromJsonAsync<ContextFeatures>(Json, cancellationToken);
             features.Update(context?.Gateway?.Features ?? []);
             features.UpdateGateway(context?.Gateway?.OrganisationName, context?.Gateway?.IntegrationApiUrl, context?.Gateway?.OidcAuthority);
+            features.UpdateVersion(context?.Gateway?.Version);
             // The credential key's residencies bound every call's ceiling (Decisions "Residency per level", M-17 C9); an
             // answer without them keeps the ceiling as it was (unknown: OnPrem).
             if (context?.Key?.AllowedResidencies is { } residencies)
@@ -369,7 +384,7 @@ public sealed partial class GatewayContextReader(
 
     private sealed record ContextKeyPart(IReadOnlyList<string>? AllowedResidencies);
 
-    private sealed record ContextGatewayPart(IReadOnlyList<string>? Features, string? OrganisationName, string? IntegrationApiUrl, string? OidcAuthority);
+    private sealed record ContextGatewayPart(IReadOnlyList<string>? Features, string? OrganisationName, string? IntegrationApiUrl, string? OidcAuthority, string? Version);
 
     [LoggerMessage(LogLevel.Information, "Gateway features: {Features}; the credential key's ceiling: {Ceiling}")]
     private static partial void LogRead(ILogger logger, string features, string ceiling);
