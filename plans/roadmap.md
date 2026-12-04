@@ -2,8 +2,9 @@
 
 Where Källa stands and what comes next: **the one place for the plan ahead.** The binding rules are in
 [`decisions.md`](decisions.md) and the design documents ([`README.md`](README.md)); the work items are in
-[`work/`](work/), and `HANDOVER.md` links here instead of restating it. The main session updates this page when a step
-lands or an input arrives.
+[`work/`](work/), and `HANDOVER.md` links here instead of restating it. A design session updates this page, and its
+picture `roadmap.html`, when a step lands, an input arrives or items change (`AGENTS.md`, *Roadmap and diagrams stay
+current*).
 
 A picture of it is [`roadmap.html`](roadmap.html) (open it in a browser); this Markdown file remains the source of
 truth.
