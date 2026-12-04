@@ -8,8 +8,9 @@ the table that stood in `01-general-idea.md` §10). Paths are relative to `plans
 `NOTICE`, the root `README.md`) and `docs/`, `deploy/` and `.github/`.
 
 **Recording a decision:** change the entry in place, or add one under its area, with a Detail link and who decided it
-when; then add a line under *Later decisions* at the end of the log (date, who, entry, what changed). Decisions put
-off on purpose are in [`postponed-decisions.md`](postponed-decisions.md).
+when; then add its dated line (date, who, entry, what changed) as a file of its own in
+[`decisions-log/`](decisions-log/README.md), which the next release folds under *Later decisions* at the end of the
+log. Decisions put off on purpose are in [`postponed-decisions.md`](postponed-decisions.md).
 
 ## Phases and planning
 

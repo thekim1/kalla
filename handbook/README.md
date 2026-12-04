@@ -31,9 +31,9 @@ The search is not switched on in a release before every page file and the genera
 The operations pages are the `docs/` pages, kept where they are and not copied here. The generator lists every
 `docs/*.md` file in the manifest as `operations/<name>.md` with `source: docs/<name>.md`, except the accessibility
 statement and the team's own notes (`OPERATIONS_EXCLUDED` in `generate.py`). `generate.py --bundle` copies them to
-`operations/` in the bundle the admin image carries. A change to a `docs/` page therefore changes the manifest: run
-the generator in the same pull request. Operations pages keep their own style and have no front matter; the checks of
-this folder do not apply to them, and `scripts/check-doc-refs.py` checks their links.
+`operations/` in the bundle the admin image carries; a change to a `docs/` page reaches the bundle with no step of its
+own. Operations pages keep their own style and have no front matter; the checks of this folder do not apply to them,
+and `scripts/check-doc-refs.py` checks their links.
 
 ## How is a section written?
 
@@ -113,25 +113,23 @@ listed in `PAGE_PARTS` (the assistant's test panel). The skeleton holds the fron
 
 The generator writes a skeleton only where no page file exists, so it never overwrites a person's text; from then on the
 file is the writer's, front matter included, and `generate.py --check` does not compare it with anything. A new route or
-tab fails `check.py` until its page file exists: run `generate.py --pages`, then `generate.py` for the manifest. The
-routes that need no page file, each with its reason, are `ROUTES_WITHOUT_PAGE` in `generate.py`.
+tab fails `check.py` until its page file exists: run `generate.py --pages`. The routes that need no page file, each with
+its reason, are `ROUTES_WITHOUT_PAGE` in `generate.py`.
 
 ## How is the reference generated?
 
-`scripts/handbook/generate.py` writes every file of `reference/` from the code table it describes, and
-`handbook/manifest.json`. Run it after changing one of its sources (each file's `sources` names them) and commit what
-it writes; `generate.py --check` fails, naming the file, when a generated file or the manifest is stale. A source whose
-shape the generator does not know stops it with a message naming the source. To change a generated text, change the
-code table or the generator, never the file.
+`scripts/handbook/generate.py` writes every file of `reference/` from the code table it describes. Run it after
+changing one of its sources (each file's `sources` names them) and commit what it writes; `generate.py --check` fails,
+naming the file, when a generated file is stale. A source whose shape the generator does not know stops it with a
+message naming the source. To change a generated text, change the code table or the generator, never the file.
 
 ## What does the manifest hold?
 
 `manifest.json` holds the handbook's version and, per file of the bundle, its `path` in the bundle, its `source` in
-this repository and the SHA-256 of its content with LF line ends. The committed manifest carries the repository's
-placeholder version (`Directory.Build.props`); the release writes the bundle with its own:
-`generate.py --bundle <dir> --version X.Y.Z`. On start, `kalla-admin` compares the manifest with what it stored and
-ingests the files whose hash changed. A changed page file therefore changes the manifest too: run the generator after
-editing one.
+this repository and the SHA-256 of its content with LF line ends. It is not committed: `generate.py --bundle <dir>
+--version X.Y.Z` writes it into a bundle only, which the release does for the image and a Debug build of the AppHost for
+the development stack (`0.0.0-local`). The other modes build it in memory, so a file the bundle cannot take fails them
+too. On start, `kalla-admin` compares the manifest with what it stored and ingests the files whose hash changed.
 
 ## What do the checks enforce?
 
@@ -146,7 +144,7 @@ python3 -I scripts/handbook/check.py
 The check fails on a page file's route that the router does not have, a marked label that is not in `labels.ts`, a
 link that does not resolve or leaves the bundle, a section above 600 words (above 350 is a warning), a second `#`
 heading or a skipped heading level, a section that starts with "above", "below" or "this page", front matter that is
-missing or wrong, a page file without its sections, and a stale generated file or manifest. `--release` adds a
+missing or wrong, a page file without its sections, and a stale generated file. `--release` adds a
 `TODO` in a page file. Every router route and tab must have a page file, and a page file's route must name a route
 and, where the page has tabs, one of its tabs (`EVERY_ROUTE_HAS_A_PAGE`; `--every-route` forces it when it is off).
 

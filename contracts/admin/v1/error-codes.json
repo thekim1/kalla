@@ -2,24 +2,24 @@
   "version": 1,
   "codes": [
     {
-      "code": "invalid_value",
-      "status": 400,
-      "message": "The value is invalid."
-    },
-    {
-      "code": "platform_rule",
-      "status": 400,
-      "message": "The change breaks a platform rule ({constraint})."
-    },
-    {
-      "code": "not_found",
+      "code": "action_gone",
       "status": 404,
-      "message": "It does not exist, or you do not have access to it."
+      "message": "This proposal can no longer be applied. Ask the assistant again."
     },
     {
-      "code": "concurrent_change",
+      "code": "admin_assistant_off",
       "status": 409,
-      "message": "Someone else changed this while you were working. Reload and compare."
+      "message": "The admin assistant is off. A platform admin turns it on by choosing its model and ceiling."
+    },
+    {
+      "code": "admin_assistant_writes_off",
+      "status": 409,
+      "message": "The admin assistant cannot make changes now. A platform admin turns its changes on under Settings."
+    },
+    {
+      "code": "admin_only",
+      "status": 403,
+      "message": "Only a platform administrator can change this."
     },
     {
       "code": "already_exists",
@@ -27,59 +27,44 @@
       "message": "Something with the same name or key already exists."
     },
     {
-      "code": "in_use",
+      "code": "assistant_below_collection",
       "status": 409,
-      "message": "The change conflicts with something that refers to it."
+      "message": "An assistant\u0027s level is below the collection {collection} ({level})."
     },
     {
-      "code": "config_busy",
-      "status": 503,
-      "message": "Another change is being saved. Try again in a moment."
-    },
-    {
-      "code": "sync_off",
+      "code": "assistant_below_skill",
       "status": 409,
-      "message": "The sync with the AI gateway is not configured."
+      "message": "The assistant\u0027s level is below a linked skill ({level})."
     },
     {
-      "code": "sync_failed",
-      "status": 502,
-      "message": "The sync with the AI gateway failed ({error}). The last synced data is kept."
-    },
-    {
-      "code": "model_residency",
+      "code": "assistant_contact_missing",
       "status": 409,
-      "message": "The model {model} cannot run at the level\u0027s ceiling {ceiling}."
+      "message": "Add a description and a contact before publishing."
     },
     {
-      "code": "model_not_listed",
+      "code": "attachment_follows_parent",
       "status": 409,
-      "message": "The AI gateway does not offer {model} at {ceiling} right now. Try again later."
+      "message": "{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail."
     },
     {
-      "code": "gateway_unavailable",
-      "status": 503,
-      "message": "The AI gateway could not be reached to check the model. Try again."
-    },
-    {
-      "code": "gateway_key_missing",
-      "status": 503,
-      "message": "No AI gateway key is configured for {ceiling}, so {model} cannot be checked there."
-    },
-    {
-      "code": "policy_rule",
-      "status": 400,
-      "message": "The data protection policy breaks a rule: {rule}"
-    },
-    {
-      "code": "not_in_scope",
-      "status": 400,
-      "message": "That department is not one of yours."
-    },
-    {
-      "code": "no_embedding_profile",
+      "code": "audience_above_ceiling",
       "status": 409,
-      "message": "There is no default embedding profile. Ask the platform team."
+      "message": "A client cannot reach an assistant or a collection at level {level}."
+    },
+    {
+      "code": "client_managed_by_deployment",
+      "status": 409,
+      "message": "The deployment manages this client\u0027s key; deploy a new one to replace it."
+    },
+    {
+      "code": "client_stores_history",
+      "status": 409,
+      "message": "A sensitive assistant cannot be offered to a client that stores chat history."
+    },
+    {
+      "code": "collection_built_in",
+      "status": 409,
+      "message": "The handbook\u0027s knowledge base is built in and read-only. Each release brings its content."
     },
     {
       "code": "collection_in_use",
@@ -92,49 +77,34 @@
       "message": "The collection cannot be lowered to {level}: a source has a higher level."
     },
     {
-      "code": "assistant_below_collection",
+      "code": "collection_not_shared",
       "status": 409,
-      "message": "An assistant\u0027s level is below the collection {collection} ({level})."
+      "message": "A knowledge bank belongs to another department and is not shared with this one."
     },
     {
-      "code": "retrieval_settings_invalid",
-      "status": 400,
-      "message": "The retrieval setting {field} must be {expected}."
-    },
-    {
-      "code": "source_above_collection",
-      "status": 400,
-      "message": "A source cannot have a higher level than its collection {collection} ({level})."
-    },
-    {
-      "code": "source_settings_invalid",
-      "status": 400,
-      "message": "The source setting {field} is invalid: {problem}"
-    },
-    {
-      "code": "impact_not_confirmed",
+      "code": "collection_shared_in_use",
       "status": 409,
-      "message": "The change affects which documents the source holds. Check its impact and confirm."
+      "message": "Assistants of other departments use the knowledge bank. They lose it if the sharing is narrowed."
     },
     {
-      "code": "template_unsupported",
-      "status": 400,
-      "message": "There is no pipeline for the source type {type} that the running workers support."
-    },
-    {
-      "code": "admin_only",
-      "status": 403,
-      "message": "Only a platform administrator can change this."
-    },
-    {
-      "code": "run_not_active",
+      "code": "concurrent_change",
       "status": 409,
-      "message": "The run has already ended ({state})."
+      "message": "Someone else changed this while you were working. Reload and compare."
     },
     {
-      "code": "reason_too_short",
+      "code": "config_busy",
+      "status": 503,
+      "message": "Another change is being saved. Try again in a moment."
+    },
+    {
+      "code": "conversation_required",
       "status": 400,
-      "message": "The reason must be at least {min} characters."
+      "message": "Earlier messages need the conversation they belong to. A new conversation starts with one message."
+    },
+    {
+      "code": "crawl_politeness_invalid",
+      "status": 400,
+      "message": "The politeness setting {field} for {host} is invalid: {problem}"
     },
     {
       "code": "deletion_superseded",
@@ -142,54 +112,94 @@
       "message": "This deletion proposal is no longer current. Open the source\u0027s latest run."
     },
     {
-      "code": "pii_not_flagged",
+      "code": "draft_base_changed",
       "status": 409,
-      "message": "The document is not flagged for personal data."
+      "message": "The draft is based on an older version than the published one. Confirm to publish it anyway."
     },
     {
-      "code": "not_an_upload_source",
+      "code": "draft_is_only_version",
       "status": 409,
-      "message": "Files can only be uploaded to an upload source."
+      "message": "The draft is the assistant\u0027s only version."
     },
     {
-      "code": "upload_type_refused",
-      "status": 415,
-      "message": "Files of type {extension} cannot be uploaded."
-    },
-    {
-      "code": "upload_too_large",
-      "status": 413,
-      "message": "The file is larger than {mb} MB."
-    },
-    {
-      "code": "upload_file_exists",
+      "code": "evaluation_model_unset",
       "status": 409,
-      "message": "File {n} of the batch has already been sent."
+      "message": "No model is chosen for generating test questions."
     },
     {
-      "code": "upload_file_missing",
+      "code": "file_not_restorable",
+      "status": 409,
+      "message": "The file {name} cannot be restored: it is not deleted, or its 14 days have passed."
+    },
+    {
+      "code": "gate_not_finished",
+      "status": 409,
+      "message": "The test run of version {version} has not finished. Serve it when its report is ready."
+    },
+    {
+      "code": "gateway_key_embedding_residency",
+      "status": 409,
+      "message": "The AI gateway key {key} reaches {model}, the knowledge base\u0027s embedding model, only at {modelResidencies}, which the key does not allow (it allows {keyResidencies})."
+    },
+    {
+      "code": "gateway_key_invalid",
+      "status": 409,
+      "message": "The AI gateway key {key} cannot be used: {reason}."
+    },
+    {
+      "code": "gateway_key_missing",
+      "status": 503,
+      "message": "No AI gateway key is configured for {ceiling}, so {model} cannot be checked there."
+    },
+    {
+      "code": "gateway_key_model",
+      "status": 409,
+      "message": "The AI gateway key {key} does not allow every model this uses."
+    },
+    {
+      "code": "gateway_key_model_residency",
+      "status": 409,
+      "message": "The AI gateway key {key} reaches {model} only at {modelResidencies}, which the key does not allow (it allows {keyResidencies})."
+    },
+    {
+      "code": "gateway_key_required",
+      "status": 409,
+      "message": "No AI gateway key is chosen: the assistant can\u0027t be published without one, and until then its calls are charged to the platform\u0027s owner team."
+    },
+    {
+      "code": "gateway_key_residency",
+      "status": 409,
+      "message": "The AI gateway key {key} allows no residency within the ceiling {ceiling}."
+    },
+    {
+      "code": "gateway_key_system_prompt",
+      "status": 409,
+      "message": "The AI gateway key {key} adds its team\u0027s system prompt to every call, which changes the assistant\u0027s prompts."
+    },
+    {
+      "code": "gateway_unavailable",
+      "status": 503,
+      "message": "The AI gateway could not be reached to check the model. Try again."
+    },
+    {
+      "code": "general_knowledge_public_unconfirmed",
+      "status": 409,
+      "message": "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Ume\u00E5 kommun. Confirm to go ahead."
+    },
+    {
+      "code": "impact_not_confirmed",
+      "status": 409,
+      "message": "The change affects which documents the source holds. Check its impact and confirm."
+    },
+    {
+      "code": "in_use",
+      "status": 409,
+      "message": "The change conflicts with something that refers to it."
+    },
+    {
+      "code": "invalid_value",
       "status": 400,
-      "message": "File {n} has not been uploaded to the batch."
-    },
-    {
-      "code": "upload_batch_too_large",
-      "status": 400,
-      "message": "A batch holds 1 to 100 files and at most 500 MB."
-    },
-    {
-      "code": "source_paused",
-      "status": 409,
-      "message": "The source is paused. Resume it first."
-    },
-    {
-      "code": "slug_taken",
-      "status": 400,
-      "message": "The short name {slug} is already used. Try {suggestion}."
-    },
-    {
-      "code": "upload_batch_committed",
-      "status": 409,
-      "message": "The batch has already been committed with other files."
+      "message": "The value is invalid."
     },
     {
       "code": "key_not_rotatable",
@@ -197,19 +207,9 @@
       "message": "Only an active key that has not been rotated can be rotated."
     },
     {
-      "code": "client_managed_by_deployment",
-      "status": 409,
-      "message": "The deployment manages this client\u0027s key; deploy a new one to replace it."
-    },
-    {
       "code": "key_revoked",
       "status": 409,
       "message": "The key is revoked."
-    },
-    {
-      "code": "key_secret_unavailable",
-      "status": 409,
-      "message": "The key\u0027s secret cannot be shown. Rotate the key to get one that can."
     },
     {
       "code": "key_scope_invalid",
@@ -222,34 +222,59 @@
       "message": "Limit the key to at least one assistant or knowledge bank of your department."
     },
     {
+      "code": "key_secret_unavailable",
+      "status": 409,
+      "message": "The key\u0027s secret cannot be shown. Rotate the key to get one that can."
+    },
+    {
       "code": "keys_unavailable",
       "status": 503,
       "message": "Keys cannot be created right now. Ask the platform team."
     },
     {
-      "code": "no_evaluation_set",
+      "code": "lethal_trifecta",
       "status": 409,
-      "message": "The knowledge bank has no test questions yet."
+      "message": "The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool."
     },
     {
-      "code": "question_not_human",
+      "code": "limit_above_cap",
       "status": 409,
-      "message": "Only questions written by people can be changed here."
+      "message": "{field} is above the platform\u0027s hard cap."
     },
     {
-      "code": "question_edit_pending",
+      "code": "limit_above_default",
+      "status": 403,
+      "message": "Only a platform admin can raise {field} above the default."
+    },
+    {
+      "code": "link_host_not_allowed",
       "status": 409,
-      "message": "An earlier change of this question is still being saved. Try again in a moment."
+      "message": "A link must be https on an allowed site, at most 5 links."
     },
     {
-      "code": "site_profile_invalid",
-      "status": 400,
-      "message": "The site profile field {field} is invalid: {problem}"
+      "code": "model_no_tools",
+      "status": 409,
+      "message": "The model {model} cannot use tools."
     },
     {
-      "code": "site_profile_version_applied",
-      "status": 400,
-      "message": "That version is already applied."
+      "code": "model_not_listed",
+      "status": 409,
+      "message": "The AI gateway does not offer {model} at {ceiling} right now. Try again later."
+    },
+    {
+      "code": "model_residency",
+      "status": 409,
+      "message": "The model {model} cannot run at the level\u0027s ceiling {ceiling}."
+    },
+    {
+      "code": "move_not_confirmed",
+      "status": 409,
+      "message": "Check what moving it to the other department does and confirm."
+    },
+    {
+      "code": "move_pipeline_department",
+      "status": 409,
+      "message": "Sources use a pipeline of the old department. Give them a platform pipeline or one of the new department first."
     },
     {
       "code": "no_department",
@@ -262,114 +287,14 @@
       "message": "There is no draft to publish."
     },
     {
-      "code": "draft_is_only_version",
+      "code": "no_embedding_profile",
       "status": 409,
-      "message": "The draft is the assistant\u0027s only version."
+      "message": "There is no default embedding profile. Ask the platform team."
     },
     {
-      "code": "draft_base_changed",
+      "code": "no_evaluation_set",
       "status": 409,
-      "message": "The draft is based on an older version than the published one. Confirm to publish it anyway."
-    },
-    {
-      "code": "assistant_contact_missing",
-      "status": 409,
-      "message": "Add a description and a contact before publishing."
-    },
-    {
-      "code": "version_link_missing",
-      "status": 409,
-      "message": "The assistant refers to something that is missing: {link}."
-    },
-    {
-      "code": "too_many_collections",
-      "status": 409,
-      "message": "An assistant can use at most 20 knowledge banks."
-    },
-    {
-      "code": "collection_not_shared",
-      "status": 409,
-      "message": "A knowledge bank belongs to another department and is not shared with this one."
-    },
-    {
-      "code": "topic_invalid",
-      "status": 409,
-      "message": "A topic is invalid: at most 20 per knowledge bank, each lower case letters, digits and hyphens, at most 50 characters."
-    },
-    {
-      "code": "collection_shared_in_use",
-      "status": 409,
-      "message": "Assistants of other departments use the knowledge bank. They lose it if the sharing is narrowed."
-    },
-    {
-      "code": "audience_above_ceiling",
-      "status": 409,
-      "message": "A client cannot reach an assistant or a collection at level {level}."
-    },
-    {
-      "code": "client_stores_history",
-      "status": 409,
-      "message": "A sensitive assistant cannot be offered to a client that stores chat history."
-    },
-    {
-      "code": "query_steps_invalid",
-      "status": 409,
-      "message": "The setting {field} is outside its allowed range."
-    },
-    {
-      "code": "general_knowledge_public_unconfirmed",
-      "status": 409,
-      "message": "General knowledge ({generalKnowledge}) on a public assistant is not recommended: citizens may get general answers that are wrong for Ume\u00E5 kommun. Confirm to go ahead."
-    },
-    {
-      "code": "link_host_not_allowed",
-      "status": 409,
-      "message": "A link must be https on an allowed site, at most 5 links."
-    },
-    {
-      "code": "evaluation_model_unset",
-      "status": 409,
-      "message": "No model is chosen for generating test questions."
-    },
-    {
-      "code": "search_unavailable",
-      "status": 503,
-      "message": "The search could not run right now. Try again."
-    },
-    {
-      "code": "version_not_restorable",
-      "status": 409,
-      "message": "Version {number} is the draft or the published version and cannot be restored."
-    },
-    {
-      "code": "retention_outside_policy",
-      "status": 409,
-      "message": "The level {level} allows history {modes} and at most {maxDays} days."
-    },
-    {
-      "code": "test_answer_failed",
-      "status": 502,
-      "message": "The model could not answer the test question ({reason}). Try again."
-    },
-    {
-      "code": "test_question_invalid",
-      "status": 409,
-      "message": "The test question is not valid: {rule}."
-    },
-    {
-      "code": "test_question_document_unlinked",
-      "status": 409,
-      "message": "The expected document is not in a knowledge base the assistant uses."
-    },
-    {
-      "code": "test_run_running",
-      "status": 409,
-      "message": "The test questions are already running. Wait for that run to finish."
-    },
-    {
-      "code": "test_runs_waiting",
-      "status": 429,
-      "message": "You already have 3 test-question runs waiting or running. Start another when one has finished."
+      "message": "The knowledge bank has no test questions yet."
     },
     {
       "code": "no_test_questions",
@@ -377,39 +302,54 @@
       "message": "The assistant has no test questions to run."
     },
     {
+      "code": "not_an_upload_source",
+      "status": 409,
+      "message": "Files can only be uploaded to an upload source."
+    },
+    {
+      "code": "not_found",
+      "status": 404,
+      "message": "It does not exist, or you do not have access to it."
+    },
+    {
+      "code": "not_in_scope",
+      "status": 400,
+      "message": "That department is not one of yours."
+    },
+    {
+      "code": "not_system_owner",
+      "status": 403,
+      "message": "Only a listed system owner of the tool server can do this."
+    },
+    {
+      "code": "period_too_long",
+      "status": 400,
+      "message": "The period is too long: at most 400 days by day, or 36 months by month."
+    },
+    {
+      "code": "pii_not_flagged",
+      "status": 409,
+      "message": "The document is not flagged for personal data."
+    },
+    {
       "code": "pipeline_params_invalid",
       "status": 400,
       "message": "The setting {param} is not valid for this processing: {message}"
     },
     {
-      "code": "publication_not_ready",
-      "status": 409,
-      "message": "The plan is not ready. Wait for it or make a new one."
-    },
-    {
-      "code": "publication_stale",
-      "status": 409,
-      "message": "The processing changed after the plan was made. Make a new plan."
-    },
-    {
-      "code": "version_not_rollbackable",
-      "status": 409,
-      "message": "Only an earlier published version can be restored."
-    },
-    {
-      "code": "settings_model_residency",
-      "status": 409,
-      "message": "The model {model} cannot be used for {setting}: it is not a {kind} model the gateway serves at {ceiling}."
-    },
-    {
-      "code": "crawl_politeness_invalid",
+      "code": "platform_rule",
       "status": 400,
-      "message": "The politeness setting {field} for {host} is invalid: {problem}"
+      "message": "The change breaks a platform rule ({constraint})."
     },
     {
-      "code": "file_not_restorable",
+      "code": "policy_rule",
+      "status": 400,
+      "message": "The data protection policy breaks a rule: {rule}"
+    },
+    {
+      "code": "price_unknown",
       "status": 409,
-      "message": "The file {name} cannot be restored: it is not deleted, or its 14 days have passed."
+      "message": "The model {model} has no known price, so the cost of tool calls cannot be limited."
     },
     {
       "code": "profile_in_use",
@@ -427,69 +367,84 @@
       "message": "The prompt text {field} is not valid: {problem}."
     },
     {
-      "code": "gateway_key_invalid",
+      "code": "publication_not_ready",
       "status": 409,
-      "message": "The AI gateway key {key} cannot be used: {reason}."
+      "message": "The plan is not ready. Wait for it or make a new one."
     },
     {
-      "code": "gateway_key_residency",
+      "code": "publication_stale",
       "status": 409,
-      "message": "The AI gateway key {key} allows no residency within the ceiling {ceiling}."
+      "message": "The processing changed after the plan was made. Make a new plan."
     },
     {
-      "code": "gateway_key_model",
+      "code": "query_steps_invalid",
       "status": 409,
-      "message": "The AI gateway key {key} does not allow every model this uses."
+      "message": "The setting {field} is outside its allowed range."
     },
     {
-      "code": "gateway_key_model_residency",
+      "code": "question_edit_pending",
       "status": 409,
-      "message": "The AI gateway key {key} reaches {model} only at {modelResidencies}, which the key does not allow (it allows {keyResidencies})."
+      "message": "An earlier change of this question is still being saved. Try again in a moment."
     },
     {
-      "code": "gateway_key_embedding_residency",
+      "code": "question_not_human",
       "status": 409,
-      "message": "The AI gateway key {key} reaches {model}, the knowledge base\u0027s embedding model, only at {modelResidencies}, which the key does not allow (it allows {keyResidencies})."
+      "message": "Only questions written by people can be changed here."
     },
     {
-      "code": "gateway_key_required",
-      "status": 409,
-      "message": "No AI gateway key is chosen: the assistant can\u0027t be published without one, and until then its calls are charged to the platform\u0027s owner team."
-    },
-    {
-      "code": "gateway_key_system_prompt",
-      "status": 409,
-      "message": "The AI gateway key {key} adds its team\u0027s system prompt to every call, which changes the assistant\u0027s prompts."
-    },
-    {
-      "code": "period_too_long",
+      "code": "reason_too_short",
       "status": 400,
-      "message": "The period is too long: at most 400 days by day, or 36 months by month."
+      "message": "The reason must be at least {min} characters."
     },
     {
-      "code": "test_assistant_unavailable",
+      "code": "retention_outside_policy",
+      "status": 409,
+      "message": "The level {level} allows history {modes} and at most {maxDays} days."
+    },
+    {
+      "code": "retrieval_settings_invalid",
+      "status": 400,
+      "message": "The retrieval setting {field} must be {expected}."
+    },
+    {
+      "code": "run_not_active",
+      "status": 409,
+      "message": "The run has already ended ({state})."
+    },
+    {
+      "code": "run_not_continuable",
+      "status": 409,
+      "message": "Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now."
+    },
+    {
+      "code": "same_approver",
+      "status": 409,
+      "message": "The two approvals must come from two different people."
+    },
+    {
+      "code": "search_unavailable",
       "status": 503,
-      "message": "{reason}"
+      "message": "The search could not run right now. Try again."
     },
     {
-      "code": "test_budget_exceeded",
-      "status": 402,
-      "message": "{reason}"
-    },
-    {
-      "code": "sign_in_not_configured",
+      "code": "serve_breaks_assistants",
       "status": 409,
-      "message": "Sign-in is not set up yet."
+      "message": "Assistants that use the skill would break with this version."
     },
     {
-      "code": "setup_code_invalid",
-      "status": 400,
-      "message": "The setup code is not right."
+      "code": "settings_model_residency",
+      "status": 409,
+      "message": "The model {model} cannot be used for {setting}: it is not a {kind} model the gateway serves at {ceiling}."
     },
     {
       "code": "setup_attempts_exhausted",
       "status": 429,
       "message": "Too many setup code attempts. Wait a minute and try again."
+    },
+    {
+      "code": "setup_code_invalid",
+      "status": 400,
+      "message": "The setup code is not right."
     },
     {
       "code": "setup_session_required",
@@ -507,39 +462,19 @@
       "message": "Saving needs a passed test sign-in by a platform admin with exactly these values ({reason})."
     },
     {
-      "code": "move_not_confirmed",
+      "code": "sign_in_not_configured",
       "status": 409,
-      "message": "Check what moving it to the other department does and confirm."
+      "message": "Sign-in is not set up yet."
     },
     {
-      "code": "move_pipeline_department",
-      "status": 409,
-      "message": "Sources use a pipeline of the old department. Give them a platform pipeline or one of the new department first."
-    },
-    {
-      "code": "run_not_continuable",
-      "status": 409,
-      "message": "Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now."
-    },
-    {
-      "code": "source_not_pausable",
-      "status": 409,
-      "message": "An upload source has no schedule to pause."
-    },
-    {
-      "code": "skill_format",
+      "code": "site_profile_invalid",
       "status": 400,
-      "message": "The skill breaks a format rule: {rule}."
+      "message": "The site profile field {field} is invalid: {problem}"
     },
     {
-      "code": "skill_tests_too_few",
-      "status": 409,
-      "message": "A skill needs at least 5 test questions, one of them a question the skill should not answer, before it is published."
-    },
-    {
-      "code": "tool_grant_missing",
-      "status": 409,
-      "message": "A tool is not available to the department."
+      "code": "site_profile_version_applied",
+      "status": 400,
+      "message": "That version is already applied."
     },
     {
       "code": "skill_below_link",
@@ -547,24 +482,14 @@
       "message": "The skill\u0027s level is below what a linked tool returns ({level})."
     },
     {
-      "code": "assistant_below_skill",
+      "code": "skill_bodies_too_long",
       "status": 409,
-      "message": "The assistant\u0027s level is below a linked skill ({level})."
+      "message": "The skills\u0027 instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000)."
     },
     {
-      "code": "tool_clearance",
-      "status": 409,
-      "message": "A tool server may not receive conversations at the assistant\u0027s level."
-    },
-    {
-      "code": "tool_result_level",
-      "status": 409,
-      "message": "A tool server returns data above the assistant\u0027s level."
-    },
-    {
-      "code": "too_many_skills",
-      "status": 409,
-      "message": "An assistant can use at most 20 skills."
+      "code": "skill_format",
+      "status": 400,
+      "message": "The skill breaks a format rule: {rule}."
     },
     {
       "code": "skill_not_shared",
@@ -572,39 +497,14 @@
       "message": "A skill belongs to another department and is not shared with this one."
     },
     {
-      "code": "skill_bodies_too_long",
+      "code": "skill_shared_in_use",
       "status": 409,
-      "message": "The skills\u0027 instructions are too long for an assistant without tools ({tokens} estimated tokens, at most 6,000)."
+      "message": "Assistants of the departments you remove use the skill. Remove the skill from them first."
     },
     {
-      "code": "lethal_trifecta",
+      "code": "skill_tests_too_few",
       "status": 409,
-      "message": "The assistant would combine non-public data, text from others and a way to send data out. Remove a knowledge base or a tool."
-    },
-    {
-      "code": "model_no_tools",
-      "status": 409,
-      "message": "The model {model} cannot use tools."
-    },
-    {
-      "code": "price_unknown",
-      "status": 409,
-      "message": "The model {model} has no known price, so the cost of tool calls cannot be limited."
-    },
-    {
-      "code": "version_not_increasing",
-      "status": 409,
-      "message": "The version must be greater than every existing version ({latest})."
-    },
-    {
-      "code": "serve_breaks_assistants",
-      "status": 409,
-      "message": "Assistants that use the skill would break with this version."
-    },
-    {
-      "code": "gate_not_finished",
-      "status": 409,
-      "message": "The test run of version {version} has not finished. Serve it when its report is ready."
+      "message": "A skill needs at least 5 test questions, one of them a question the skill should not answer, before it is published."
     },
     {
       "code": "skill_version_not_servable",
@@ -617,9 +517,89 @@
       "message": "Version {version} is served. Serve another version before retiring it."
     },
     {
-      "code": "skill_shared_in_use",
+      "code": "slug_taken",
+      "status": 400,
+      "message": "The short name {slug} is already used. Try {suggestion}."
+    },
+    {
+      "code": "source_above_collection",
+      "status": 400,
+      "message": "A source cannot have a higher level than its collection {collection} ({level})."
+    },
+    {
+      "code": "source_not_pausable",
       "status": 409,
-      "message": "Assistants of the departments you remove use the skill. Remove the skill from them first."
+      "message": "An upload source has no schedule to pause."
+    },
+    {
+      "code": "source_paused",
+      "status": 409,
+      "message": "The source is paused. Resume it first."
+    },
+    {
+      "code": "source_settings_invalid",
+      "status": 400,
+      "message": "The source setting {field} is invalid: {problem}"
+    },
+    {
+      "code": "sync_failed",
+      "status": 502,
+      "message": "The sync with the AI gateway failed ({error}). The last synced data is kept."
+    },
+    {
+      "code": "sync_off",
+      "status": 409,
+      "message": "The sync with the AI gateway is not configured."
+    },
+    {
+      "code": "template_unsupported",
+      "status": 400,
+      "message": "There is no pipeline for the source type {type} that the running workers support."
+    },
+    {
+      "code": "test_answer_failed",
+      "status": 502,
+      "message": "The model could not answer the test question ({reason}). Try again."
+    },
+    {
+      "code": "test_assistant_unavailable",
+      "status": 503,
+      "message": "{reason}"
+    },
+    {
+      "code": "test_budget_exceeded",
+      "status": 402,
+      "message": "{reason}"
+    },
+    {
+      "code": "test_question_document_unlinked",
+      "status": 409,
+      "message": "The expected document is not in a knowledge base the assistant uses."
+    },
+    {
+      "code": "test_question_invalid",
+      "status": 409,
+      "message": "The test question is not valid: {rule}."
+    },
+    {
+      "code": "test_run_running",
+      "status": 409,
+      "message": "The test questions are already running. Wait for that run to finish."
+    },
+    {
+      "code": "test_runs_waiting",
+      "status": 429,
+      "message": "You already have 3 test-question runs waiting or running. Start another when one has finished."
+    },
+    {
+      "code": "too_many_collections",
+      "status": 409,
+      "message": "An assistant can use at most 20 knowledge banks."
+    },
+    {
+      "code": "too_many_skills",
+      "status": 409,
+      "message": "An assistant can use at most 20 skills."
     },
     {
       "code": "too_many_tools",
@@ -627,79 +607,14 @@
       "message": "An assistant can link at most 20 tools directly."
     },
     {
-      "code": "tool_not_granted",
-      "status": 409,
-      "message": "A linked tool is not active or not available to the assistant\u0027s department."
-    },
-    {
-      "code": "admin_assistant_off",
-      "status": 409,
-      "message": "The admin assistant is off. A platform admin turns it on by choosing its model and ceiling."
-    },
-    {
-      "code": "turn_in_progress",
-      "status": 409,
-      "message": "The previous question in this conversation is still being answered."
-    },
-    {
-      "code": "conversation_required",
-      "status": 400,
-      "message": "Earlier messages need the conversation they belong to. A new conversation starts with one message."
-    },
-    {
-      "code": "admin_assistant_writes_off",
-      "status": 409,
-      "message": "The admin assistant cannot make changes now. A platform admin turns its changes on under Settings."
-    },
-    {
-      "code": "action_gone",
-      "status": 404,
-      "message": "This proposal can no longer be applied. Ask the assistant again."
-    },
-    {
-      "code": "collection_built_in",
-      "status": 409,
-      "message": "The handbook\u0027s knowledge base is built in and read-only. Each release brings its content."
-    },
-    {
-      "code": "toolserver_rule",
-      "status": 400,
-      "message": "The tool server breaks a platform rule: {rule}."
-    },
-    {
-      "code": "same_approver",
-      "status": 409,
-      "message": "The two approvals must come from two different people."
-    },
-    {
-      "code": "not_system_owner",
-      "status": 403,
-      "message": "Only a listed system owner of the tool server can do this."
-    },
-    {
-      "code": "write_tool_refused",
-      "status": 409,
-      "message": "Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed."
-    },
-    {
-      "code": "tool_not_approved",
-      "status": 409,
-      "message": "The tool has no approved definition yet."
-    },
-    {
       "code": "tool_change_breaks_assistants",
       "status": 409,
       "message": "Assistants that use the tool would break with this change."
     },
     {
-      "code": "tool_grant_in_use",
+      "code": "tool_clearance",
       "status": 409,
-      "message": "Assistants or skills of the department use the tool. Remove the tool from them first."
-    },
-    {
-      "code": "toolserver_unreachable",
-      "status": 502,
-      "message": "The tool server could not be reached ({reason})."
+      "message": "A tool server may not receive conversations at the assistant\u0027s level."
     },
     {
       "code": "tool_definition_superseded",
@@ -707,19 +622,104 @@
       "message": "The definition is older than the approved one and cannot be approved again."
     },
     {
-      "code": "limit_above_default",
-      "status": 403,
-      "message": "Only a platform admin can raise {field} above the default."
+      "code": "tool_grant_in_use",
+      "status": 409,
+      "message": "Assistants or skills of the department use the tool. Remove the tool from them first."
     },
     {
-      "code": "limit_above_cap",
+      "code": "tool_grant_missing",
       "status": 409,
-      "message": "{field} is above the platform\u0027s hard cap."
+      "message": "A tool is not available to the department."
     },
     {
-      "code": "attachment_follows_parent",
+      "code": "tool_not_approved",
       "status": 409,
-      "message": "{name} is an attachment of an e-mail. It is deleted, replaced or kept with its e-mail."
+      "message": "The tool has no approved definition yet."
+    },
+    {
+      "code": "tool_not_granted",
+      "status": 409,
+      "message": "A linked tool is not active or not available to the assistant\u0027s department."
+    },
+    {
+      "code": "tool_result_level",
+      "status": 409,
+      "message": "A tool server returns data above the assistant\u0027s level."
+    },
+    {
+      "code": "toolserver_rule",
+      "status": 400,
+      "message": "The tool server breaks a platform rule: {rule}."
+    },
+    {
+      "code": "toolserver_unreachable",
+      "status": 502,
+      "message": "The tool server could not be reached ({reason})."
+    },
+    {
+      "code": "topic_invalid",
+      "status": 409,
+      "message": "A topic is invalid: at most 20 per knowledge bank, each lower case letters, digits and hyphens, at most 50 characters."
+    },
+    {
+      "code": "turn_in_progress",
+      "status": 409,
+      "message": "The previous question in this conversation is still being answered."
+    },
+    {
+      "code": "upload_batch_committed",
+      "status": 409,
+      "message": "The batch has already been committed with other files."
+    },
+    {
+      "code": "upload_batch_too_large",
+      "status": 400,
+      "message": "A batch holds 1 to 100 files and at most 500 MB."
+    },
+    {
+      "code": "upload_file_exists",
+      "status": 409,
+      "message": "File {n} of the batch has already been sent."
+    },
+    {
+      "code": "upload_file_missing",
+      "status": 400,
+      "message": "File {n} has not been uploaded to the batch."
+    },
+    {
+      "code": "upload_too_large",
+      "status": 413,
+      "message": "The file is larger than {mb} MB."
+    },
+    {
+      "code": "upload_type_refused",
+      "status": 415,
+      "message": "Files of type {extension} cannot be uploaded."
+    },
+    {
+      "code": "version_link_missing",
+      "status": 409,
+      "message": "The assistant refers to something that is missing: {link}."
+    },
+    {
+      "code": "version_not_increasing",
+      "status": 409,
+      "message": "The version must be greater than every existing version ({latest})."
+    },
+    {
+      "code": "version_not_restorable",
+      "status": 409,
+      "message": "Version {number} is the draft or the published version and cannot be restored."
+    },
+    {
+      "code": "version_not_rollbackable",
+      "status": 409,
+      "message": "Only an earlier published version can be restored."
+    },
+    {
+      "code": "write_tool_refused",
+      "status": 409,
+      "message": "Write tools are not enabled. Only a tool marked read-only and not destructive can be approved or allowed."
     }
   ]
 }

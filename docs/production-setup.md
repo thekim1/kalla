@@ -567,9 +567,9 @@ Compose profile `mcp`.
 
 - **Network.** It is on the internal network `mcp` with kalla-api and kalla-admin only, never the worker, and the hub
   calls a server only at an address inside that network's subnet (`Tools__HostedNetworks__0`). The subnet is fixed,
-  `172.30.17.0/24`; where the range is taken on the host (`up` stops with "Pool overlaps with other one on this address
-  space"), choose a free one with `--set KALLA_MCP_SUBNET=172.31.250.0/24` (any free /24). Its other network,
-  `mcp-kommun-egress`, reaches only the sign-in provider (its keys) and the OTLP endpoint; with `--hardened` the host
+  `10.217.17.0/24`, outside Docker's default address pools (172.17-31.x, 192.168.x); where the range is taken on the
+  host (`up` stops with "Pool overlaps with other one on this address space"), choose a free /24 outside those pools
+  with `--set KALLA_MCP_SUBNET=10.217.18.0/24`. Its other network, `mcp-kommun-egress`, reaches only the sign-in provider (its keys) and the OTLP endpoint; with `--hardened` the host
   firewall holds it to those ([network-and-ports.md](network-and-ports.md#31-per-docker-network)). Zone
   `tools-hosted`: 0.5 CPU, 384 MB, CPU weight 256.
 - **Tokens.** The hub asks the sign-in provider for a client-credentials token as the tool identity **`kalla-tools`**,

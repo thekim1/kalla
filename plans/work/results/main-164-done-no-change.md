@@ -1,0 +1,3 @@
+| Row | Result | Evidence (command, output, PR) | Date |
+|---|---|---|---|
+| 164 | **Done; no change.** A whole reload of the api snapshot (`PolicySnapshotStore.LoadAsync`, api role, TestKit Postgres) with 300 published versions of about 20 KB instructions each, 3 collection links and 2 audiences per assistant: p50 15.6–24.8 ms and p95 23–44 ms over 7 runs of 50 reloads (max 27–75 ms, one run 142 ms), 12.6 MB allocated per reload, 11.6 MB of instruction text held. WSL2 with Docker Desktop, load average 3–4. Under the 50 ms threshold, so no reload by outbox `EntityId`; 1,000 assistants take 33–54 ms | `dotnet run -c Release --project tests/Kalla.Benchmarks -- measure snapshot`; #791 | 2026-11-16 |

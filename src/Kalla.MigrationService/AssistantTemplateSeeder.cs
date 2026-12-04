@@ -7,18 +7,25 @@ namespace Kalla.MigrationService;
 
 /// <summary>
 /// Seeds the three assistant templates of the architecture plan's item 3 (admin design §4.5, P2) into an empty
-/// <c>config."AssistantTemplates"</c>, in every environment: <i>Allmän rådgivning</i> (citizen service, its instructions the
-/// text of <c>Settings.Chat.defaultSystemPrompt</c> at seeding), <i>Intern policy</i> and <i>Handläggningsstöd</i>. Only into
-/// an empty table, so a template the platform team deleted or changed stays as they left it. Runs after the settings row is
-/// seeded.
+/// <c>config."AssistantTemplates"</c>, in every environment: <i>Citizen service</i> (its instructions the text of
+/// <c>Settings.Chat.defaultSystemPrompt</c> at seeding; class public), <i>Staff policy questions</i> and <i>Case handling
+/// support</i> (class internal). Names and descriptions are admin UI text, so English (Decisions "Admin UI in English"); the
+/// instructions are Swedish, the language the assistant answers in. Only into an empty table, so a template the platform
+/// team deleted or changed stays as they left it. Runs after the settings row is seeded.
 /// </summary>
 public static class AssistantTemplateSeeder
 {
     public const string Actor = "system:seed";
 
-    public const string GeneralAdvice = "Allmän rådgivning";
-    public const string InternalPolicy = "Intern policy";
-    public const string CaseHandling = "Handläggningsstöd";
+    public const string GeneralAdvice = "Citizen service";
+    public const string InternalPolicy = "Staff policy questions";
+    public const string CaseHandling = "Case handling support";
+
+    public const string GeneralAdviceDescription = "Residents, businesses and visitors with questions about the municipality's services.";
+    public const string InternalPolicyDescription =
+        "Staff with questions about the organisation's policies and guidelines. Answers only from the documents and names each document's owner.";
+    public const string CaseHandlingDescription =
+        "Case officers who want step-by-step guidance from the routines. Never makes a decision in a case.";
 
     /// <summary>Internal policy questions from staff (Swedish, in the style of <see cref="ChatDefaults.SystemPrompt"/>).</summary>
     public const string InternalPolicyPrompt = """
@@ -58,11 +65,9 @@ public static class AssistantTemplateSeeder
             var general = ChatDefaults.SystemPromptFrom(await db.Settings.AsNoTracking().Select(s => s.Chat).FirstOrDefaultAsync(ct));
             AssistantTemplate[] templates =
             [
-                Template(GeneralAdvice, "Invånare, företagare och besökare med frågor om kommunens tjänster.", general, now),
-                Template(InternalPolicy, "Medarbetare med frågor om interna policyer och riktlinjer. Svarar bara utifrån dokumenten och anger dokumentets ägare.",
-                    InternalPolicyPrompt, now),
-                Template(CaseHandling, "Handläggare som vill ha vägledning steg för steg ur rutinerna. Fattar aldrig beslut i ett ärende.",
-                    CaseHandlingPrompt, now),
+                Template(GeneralAdvice, GeneralAdviceDescription, general, Classification.Public, now),
+                Template(InternalPolicy, InternalPolicyDescription, InternalPolicyPrompt, Classification.Internal, now),
+                Template(CaseHandling, CaseHandlingDescription, CaseHandlingPrompt, Classification.Internal, now),
             ];
             db.AssistantTemplates.AddRange(templates);
             await db.SaveChangesAsync(ct);
@@ -71,6 +76,6 @@ public static class AssistantTemplateSeeder
         }, cancellationToken);
     }
 
-    private static AssistantTemplate Template(string name, string description, string prompt, DateTimeOffset now) =>
-        new() { Name = name, Description = description, SystemPrompt = prompt, UpdatedAt = now, UpdatedBy = Actor };
+    private static AssistantTemplate Template(string name, string description, string prompt, string classification, DateTimeOffset now) =>
+        new() { Name = name, Description = description, SystemPrompt = prompt, Classification = classification, UpdatedAt = now, UpdatedBy = Actor };
 }

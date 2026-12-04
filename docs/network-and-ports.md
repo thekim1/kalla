@@ -197,7 +197,7 @@ allow-listed endpoints that resolve to the host (a gateway or Keycloak on the sa
 | | | the OTLP endpoint | the URL's port | telemetry | optional | `FORS_OTEL_ENDPOINT` |
 | | | DNS | 53, UDP and TCP | | with the profile `mcp` | |
 | | | nothing else: it wraps no system yet; a system a hosted server wraps is added to its own egress network's allow-list (tools design §8.3, to-verify #93) | – | – | – | – |
-| `kalla-data` (172.30.2.0/24), `kalla-ingestion` (172.30.4.0/24), `kalla-parser` (172.30.5.0/24), `kalla-render` (172.30.18.0/24), `mcp` (172.30.17.0/24, `KALLA_MCP_SUBNET`; fixed without `--hardened` too) | see §4 | nothing (Docker `internal: true`, and rejected) | – | – | – | – |
+| `kalla-data` (172.30.2.0/24), `kalla-ingestion` (172.30.4.0/24), `kalla-parser` (172.30.5.0/24), `kalla-render` (172.30.18.0/24), `mcp` (10.217.17.0/24, `KALLA_MCP_SUBNET`; fixed without `--hardened` too) | see §4 | nothing (Docker `internal: true`, and rejected) | – | – | – | – |
 
 Sources: `deploy/host/docker-user-firewall.sh` (allow-lists, DNS, `private=`, `INPUT`), `deploy/compose.rag.yaml`
 and `deploy/compose.backup.yaml` (members, `gw_priority`), `deploy/compose.hardened.yaml` (subnets),
@@ -273,7 +273,8 @@ request it makes goes to the worker (which fetches it with the crawler's guard, 
 address (the host) answers at the IP level (connectors design §8.3). `mcp` is internal too: the tool hub reaches the
 hosted MCP servers there and nothing else, the worker is not on it, and the hub calls a server only at an address in its
 subnet (`Tools:HostedNetworks`, which the Compose file sets from `KALLA_MCP_SUBNET`). That subnet is fixed in every
-form, so a host where 172.30.17.0/24 is taken (an update stops with "Pool overlaps with other one on this address
+form, outside Docker's default address pools (172.17-31.x, 192.168.x) so that no network Docker made earlier holds
+it; a host where 10.217.17.0/24 is taken (an update stops with "Pool overlaps with other one on this address
 space") moves it with `--set KALLA_MCP_SUBNET=<free /24>`.
 
 ## 5. Per setup
@@ -438,7 +439,7 @@ what its options name and keeps the rest of `/etc/kalla/.env`. After a change of
 | Parser 8000 | fixed | `Parser__BaseUrl` in `deploy/compose.rag.yaml` | kalla-worker |
 | clamd 3310 | fixed | `images/clamav/clamd.conf` (`TCPSocket`), `ClamAv__Port` in `deploy/compose.rag.yaml` | kalla-worker |
 | Renderer 3000 and its secret path | fixed port; the path generated once by `kalla-bootstrap` (`kalla-secrets/.render-ws-path`) | `images/renderer/launch-server.json` (`port`), `kalla-secrets/renderer/ws-path` (the renderer's entrypoint passes it on as `KALLA_RENDER_WS_PATH`), `kalla-secrets/worker/Render__Endpoint` | kalla-renderer, kalla-worker |
-| The `mcp` network's subnet (172.30.17.0/24) | `--set KALLA_MCP_SUBNET=CIDR` | `KALLA_MCP_SUBNET` | the network's `ipam`, `Tools__HostedNetworks__0` (api, admin), the firewall (`mcp`) |
+| The `mcp` network's subnet (10.217.17.0/24) | `--set KALLA_MCP_SUBNET=CIDR` | `KALLA_MCP_SUBNET` | the network's `ipam`, `Tools__HostedNetworks__0` (api, admin), the firewall (`mcp`) |
 | Gateway URL | `--gateway-url` | `KALLA_GATEWAY_URL` | `Gateway__BaseUrl` (api, admin, worker), the firewall (`llm`, `kalla-crawl`) |
 | Gateway Admin API (cost and budget read-back) | the gateway's `FORS_INTEGRATION_API_URL` (its context's `integration_api_url`); `docker-user-firewall.sh --allow llm=HOST:PORT` | none in Källa | kalla-admin's Integration API client, the firewall (`llm`, by `--allow`) |
 | OIDC authority | `--oidc-authority`, or the setup wizard | `KALLA_OIDC_AUTHORITY` (the wizard's: the database) | `Oidc__Authority` (admin; api for Open WebUI's default provider URL), `Mcp__Authority` (kalla-mcp-kommun), the firewall (`llm`, `mcp-kommun-egress`, and `kalla-edge` without a provider URL; only `KALLA_OIDC_AUTHORITY`) |

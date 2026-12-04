@@ -105,7 +105,7 @@ docker run --rm --network none -v "$work/proxy-certs:/c" --entrypoint sh \
      -addext "subjectAltName=DNS:llm.boot.test,DNS:llm-admin.boot.test,DNS:rag.boot.test,DNS:rag-admin.boot.test,DNS:chat.boot.test" \
      >/dev/null 2>&1 && chmod 644 /c/tls.key /c/tls.crt'
 # The mcp network gets a subnet of its own: release.yml boots this stack beside release-smoke.sh's, which keeps the
-# default (172.30.17.0/24), and a second network with the same fixed subnet on one host does not start.
+# default (10.217.17.0/24), and a second network with the same fixed subnet on one host does not start.
 cat > "$work/test.env" <<EOF
 COMPOSE_PROFILES=clamav,openwebui,proxy
 KALLA_PROXY_CERTS_DIR=$work/proxy-certs

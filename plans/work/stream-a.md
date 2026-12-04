@@ -4,7 +4,7 @@ Stream A owns the worker, parser, connectors, pipelines, evaluation runs, Compos
 (`.github/stream-ownership.txt`). Rules: [`../../AGENTS.md`](../../AGENTS.md). Context: [`../roadmap.md`](../roadmap.md).
 
 **How to use:** take the first item that is not ticked and not waiting. One PR per item (branch `a/<id>-<slug>`), and
-tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows in [`results-a.md`](results-a.md). If an item is
+tick it here in that PR (`[x] … (#PR)`). Record `to-verify` rows as files [`results/a-<row>-<slug>.md`](results/README.md). If an item is
 waiting, take the next one. Live items need the inputs named in *Waits on*; don't start them early.
 
 Finished items move to [`../archive/work/`](../archive/work/) at each release (the main session); find one by its ID.
@@ -140,11 +140,11 @@ carries it. Show what a crawl or preview changes on the FakeGateway stack with t
   ≈ 0.6 s in a browser.
 - **Paths:** `src/Kalla.Worker*/**` (Connectors), `tests/Kalla.Worker.Tests/**`.
 - **Done when:** on the fixture single-page app at 1 req/s a page renders in well under `Render:PageTimeout` with its
-  subrequests not paced (page time measured again and recorded in `results-a.md` beside A-13's); the next page on the
+  subrequests not paced (page time measured again and recorded in `results/` beside A-13's); the next page on the
   host starts no earlier than the interval after the previous one finished; a `Crawl-delay` host spaces pages, not
   subrequests; a host in back-off gets no burst; a disallowed or blocked subrequest is still refused.
 - **Waits on:** A-44.
-- **Read:** connectors §6.3, §6.4, §8.3, §8.8; `results-a.md` "item A-13 (live sites)".
+- **Read:** connectors §6.3, §6.4, §8.3, §8.8; `results/a-item-a-13-live-…`.
 
 ## P2 wave 3: stream b's tools in the deployment (user, 2026-11-26; #1135)
 
@@ -175,7 +175,7 @@ the main session reads every file that way before it merges.
 - **Paths:** as A-54.
 - **Done when:** set when the user releases it.
 - **Waits on:** the user's release after a measurement (A-54's page times); A-54.
-- **Read:** connectors §8.3; roadmap *P2 Broaden* (*Held until measured*); `results-a.md` "item A-13 (live sites)".
+- **Read:** connectors §8.3; roadmap *P2 Broaden* (*Held until measured*); `results/a-item-a-13-live-…`.
 
 ## Live (the live block, see the roadmap)
 

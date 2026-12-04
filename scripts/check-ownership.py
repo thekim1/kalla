@@ -10,8 +10,7 @@ repository root: * stays inside one path segment, ** crosses segments, and a tra
 A generated file follows its sources (#1191): a stream may change it in a PR that also changes one of its sources the
 stream owns, since verify's checks need the regenerated file in the same PR. deploy/portainer/compose.portainer.yaml is
 generated (deploy/portainer/build-stack.sh) from deploy/compose.rag.yaml and the files its configs embed. The handbook's
-reference files and manifest are generated (scripts/handbook/generate.py) from the code tables and docs/ pages it names,
-as globs.
+reference files are generated (scripts/handbook/generate.py) from the code tables it names, as globs.
 """
 
 import importlib.util

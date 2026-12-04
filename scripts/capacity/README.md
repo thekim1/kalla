@@ -108,8 +108,9 @@ The user runs `all` (or lets the agent run it on the test host) and hands over t
 ## Recording the results
 
 1. Run `all` (or the commands one by one) with `--label "<hardware>, gateway <version>, <date/window>"`.
-2. Record each row of `plans/to-verify.md` in `plans/archive/p0/results-a.md`: #98 and #125 from `embed-throughput` and
-   `query-under-load`, #99 from the `idle` phase of `query-under-load`, #104 from `condense`, #149 from `answer-ttft`.
+2. Record each row of `plans/to-verify.md` as a file of its own in `plans/work/results/` (its `README.md`): #98 and
+   #125 from `embed-throughput` and `query-under-load`, #99 from the `idle` phase of `query-under-load`, #104 from
+   `condense`, #149 from `answer-ttft`.
    Evidence: the command line, the summary lines and the run ids (also visible in the gateway's usage by
    `x-fors-run-id`). Attach the JSON files to the PR or issue; they are not committed.
 3. Compare each number with the estimate printed next to it. A `FAIL` on embedding throughput (below the pilot's 10k
