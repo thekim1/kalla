@@ -1980,7 +1980,7 @@ Home shows platform admins a notice 30 days before a client secret's expiry date
 
 Every page is built, and every new page reviewed, against these rules. They change no token, font, radius, colour or
 icon set (the design system stays Fors's, `design-system.lock`); they decide how much asks for attention at once.
-The mockups in [`proposals/admin-ui-ux-pass/mockups/`](../archive/proposals/admin-ui-ux-pass/mockups/) show them.
+The mockups in [`archive/proposals/admin-ui-ux-pass/mockups/`](../archive/proposals/admin-ui-ux-pass/mockups/) show them.
 
 1. **One primary action per view.** A filled button only for the one thing the page is for (*Create knowledge base*,
    *Publish draft*, *Save changes*). Other frequent actions are secondary (outlined). Rare and destructive actions go

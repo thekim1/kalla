@@ -19,7 +19,8 @@ One host runs every zone from one Compose file. The long-running containers are 
 `kalla-renderer` (`render`, JavaScript pages), `kalla-openwebui` and its one-shot setup (`openwebui`), `kalla-proxy`
 (`proxy`, the stack's own TLS proxy) and the hosted MCP server `kalla-mcp-kommun` (`mcp`). The one-shots
 `kalla-bootstrap` (certificates, secrets, static configuration), `kalla-roles` and `kalla-migrate` run before the
-services. Dashed boxes and edges are later (P2 or P3, [`roadmap.md`](roadmap.md)).
+services. Dashed boxes are later (P2 or P3, [`roadmap.md`](roadmap.md)); dashed edges are notifications
+(`LISTEN/NOTIFY`) or later paths, as their labels say.
 
 ```mermaid
 flowchart LR
@@ -112,14 +113,15 @@ flowchart LR
 ```
 
 The networks are `compose.rag.yaml`'s (repo-and-deployment §6.1): `kalla-edge` (inbound), `kalla-data` (internal),
-`llm` (the gateway and the sign-in provider for api and admin), `mcp` (internal, fixed subnet, api, admin and the hosted
-servers, never the worker), one `mcp-<name>-egress` per hosted server, and the ingestion networks `kalla-ingestion`,
-`kalla-parser`, `kalla-render` (internal), `kalla-crawl` (the worker's default route) and `kalla-mirror` (freshclam).
-The worker is one container whose code is split into five libraries (`Kalla.Worker.Core`, `Processing`, `Connectors`,
-`Engine`, `Evaluation`; repo-and-deployment §3); `Worker:Classes` can split its job classes across instances, which no
-deployment does yet. In process today: rate limits and the query-embedding cache (`IRateLimitStore`,
-`ISharedCache`); admin sessions are in Postgres. The `x-fors-on-behalf-of` header and its echo check apply once the
-service's gateway context lists `act-as-key`; an object without a key runs as the service's credential key.
+`llm` (the gateway for api, admin and the worker, and the sign-in provider for api and admin), `mcp` (internal, fixed
+subnet, api, admin and the hosted servers, never the worker), one `mcp-<name>-egress` per hosted server, and the
+ingestion networks `kalla-ingestion`, `kalla-parser`, `kalla-render` (internal), `kalla-crawl` (the worker's default
+route) and `kalla-mirror` (freshclam). The worker is one container whose code is split into five libraries
+(`Kalla.Worker.Core`, `Processing`, `Connectors`, `Engine`, `Evaluation`; repo-and-deployment §3); `Worker:Classes` can
+split its job classes across instances, which no deployment does yet. In process today: rate limits and the
+query-embedding cache (`IRateLimitStore`, `ISharedCache`); admin sessions are in Postgres. The `x-fors-on-behalf-of`
+header and its echo check apply once the service's gateway context lists `act-as-key`; an object without a key runs as
+the service's credential key.
 
 **Later** (roadmap): the multi-host topology (P2: Redis, an S3-compatible object store in place of the `kalla-blobs`
 volume, a Postgres standby, Compose per host role; repo-and-deployment §6.4), Entra ID with Källa's own registrations
@@ -147,8 +149,8 @@ sequenceDiagram
     C->>C: per-user rate limit (in process, IRateLimitStore)
     C->>C: effective level (history-keeping client: max of assistant level and client ceiling) and the assistant's key
     opt follow-up that is not self-contained, or a question over 2,000 characters
-        C->>G: condense on Settings.Chat.CondenseModel (x-fors-step condense, explicit ceiling)
-        G-->>C: search query (timeout 1,200 ms, else the raw question)
+        C->>G: condense on Settings.Chat.CondenseModel (x-fors-step condense or condense-long, explicit ceiling)
+        G-->>C: search query (1,200 ms, else the raw question; long: 3,000 ms, else its first 2,000 characters)
     end
     C->>K: RetrieveAsync over the published version's knowledge bases, top_k 10
     par keyword in parallel with the embedding

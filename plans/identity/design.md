@@ -1472,7 +1472,7 @@ Moved to [`../archive/design-history/identity.md`](../archive/design-history/ide
 
 ## 19. Setup mode and the sign-in settings (2026-11-15, Decisions "Setup wizard")
 
-The reasons and the alternatives are in [`../proposals/setup-wizard.md`](../archive/proposals/setup-wizard.md); the
+The reasons and the alternatives are in [`../archive/proposals/setup-wizard.md`](../archive/proposals/setup-wizard.md); the
 rules:
 
 **Effective sign-in values.** kalla-admin's sign-in values (`Authority`, `ClientId`, `ClientSecret`, the role,

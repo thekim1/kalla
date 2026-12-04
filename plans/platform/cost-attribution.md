@@ -4,8 +4,8 @@ Who pays for each model call Källa makes, and how departments see and limit it.
 Decisions "Cost attribution" (user, 2026-11-11, #580). The target is **each assistant and knowledge base on an assigned
 gateway key of its department** (§4, stage 2), with the gateway as the record of cost; Källa's own metering (§5,
 stage 1) comes first and stays as the finer breakdown per step. The design documents named in each step bind where
-they and this plan differ. Stages 1 and 2 are built and released in `v0.5.0` (M-9, B-38–B-41, A-31–A-32, in
-`archive/work/`); stage 2's live done-when (§6) waits on the roadmap's step 0.
+they and this plan differ. Stages 1 and 2 are built and released in `v0.5.0`: stage 1 as M-9, B-38–B-41 and A-31–A-32
+(in `archive/work/`), stage 2 as B-42–B-46, A-34 and A-35, whose live checks (§6) are open items in `work/items/`.
 
 ## 1. Goal
 
