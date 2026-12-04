@@ -20,3 +20,4 @@ const router = createAppRouter()
 app.use(router)
 
 void router.isReady().then(() => app.mount('#app'))
+// K-3 scratch part: not to be merged.

@@ -102,3 +102,4 @@ page has nothing true for is left out.
 On every operator page: no project phase names, work item IDs, issue numbers or design-section citations; a link only
 to a page the bundle and Help carry (another page in this folder, not one in `develop/`; the changelog through the
 website); prose paragraphs of eight lines at most; lines of 120 characters at most, tables aside.
+<!-- K-3 scratch part: not to be merged. -->

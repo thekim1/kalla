@@ -153,3 +153,4 @@ Every pin is at least 7 days old when it is set (`AGENTS.md`).
 - **Models:** change the commit and the SHA-256 of every file in `ume_parser/model_manifest.json` (the Hugging Face
   API lists them: `https://huggingface.co/api/models/<repo>/revision/<commit>?blobs=true`). Any change of a
   package, model or revision changes `build_hash`.
+K-3 scratch part: not to be merged.
