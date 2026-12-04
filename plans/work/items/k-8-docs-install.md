@@ -9,7 +9,7 @@ wave: "Docs structure (user, 2026-12-04; #1378)"
 
 # K-8 The install pages: one path per target, shared steps once
 
-- **Do:** as `plans/proposals/docs-structure.md` §3 *Where each page's text comes from* says for the install pages:
+- **Do:** as `plans/archive/proposals/docs-structure.md` §3 *Where each page's text comes from* says for the install pages:
   `production-setup.md` stays the Compose reference and gives its optional components to a new
   `optional-components.md` and its sign-in step to `keycloak.md` (every provider: Keycloak, Entra ID, AD FS, the
   `/mcp` client); its *Portainer* and *Kubernetes* sections become one line each; its tools and admin-assistant
@@ -32,5 +32,5 @@ wave: "Docs structure (user, 2026-12-04; #1378)"
   when a handbook path changes); `changes/<branch>.md` (and `.upgrade.md` when a page an operator uses moved); the PR
   says whether recall@5 needs a re-run.
 - **Waits on:** K-7.
-- **Read:** `plans/proposals/docs-structure.md`; `deploy/init-deployment.sh`, `deploy/portainer/`,
+- **Read:** `plans/archive/proposals/docs-structure.md`; `deploy/init-deployment.sh`, `deploy/portainer/`,
   `deploy/kubernetes/`.

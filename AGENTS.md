@@ -57,7 +57,7 @@ gateway's conventions for names, config keys, claims, key format and security ev
   deviations" in the PR; a design session settles it in the design.
 - **Protected paths** change only on `design/…` branches: the root build files, `AGENTS.md`, `CLAUDE.md` and the other
   root `*.md`, `.claude/**`, `.agents/**`, `.github/pull_request_template.md`, `.github/stream-ownership.txt` and
-  `scripts/check-ownership.py`, `LICENSE`, `docs/stakeholder-report.html`. CI doesn't enforce this yet: the guard job's
+  `scripts/check-ownership.py`, `LICENSE`. CI doesn't enforce this yet: the guard job's
   check (`.github/stream-ownership.txt`, `scripts/check-ownership.py`) still checks only `a/` and `b/` branches against
   the old stream map, until a code pull request turns the map into the protected-paths list for every branch. Until
   then the author and the reviewer keep the rule.

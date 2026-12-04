@@ -66,7 +66,7 @@ cp portainer/integration-manifest.json portainer/bootstrap.sh "$dest/portainer/"
 cp "$repo/images/clamav/clamd.conf" "$repo/images/clamav/freshclam.conf" "$stage/$name/images/clamav/"
 cp "$repo/images/renderer/seccomp.json" "$stage/$name/images/renderer/"
 # The operator documents (platform plan §10: the upgrade guide ships with the release).
-cp "$repo/docs/production-setup.md" "$repo/docs/runbook.md" "$repo/docs/upgrade-guide.md" "$repo/docs/test-host.md" \
+cp "$repo/docs/production-setup.md" "$repo/docs/runbook.md" "$repo/docs/upgrade-guide.md" "$repo/docs/introduction.md" \
   "$repo/docs/zero-downtime-updates.md" "$repo/docs/compose-quick-start.md" "$repo/docs/portainer.md" \
   "$repo/docs/kubernetes.md" "$repo/docs/keycloak.md" "$repo/docs/network-and-ports.md" \
   "$repo/docs/optional-components.md" "$repo/docs/how-it-works.md" "$repo/docs/security-events.md" \

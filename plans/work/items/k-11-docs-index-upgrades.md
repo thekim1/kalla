@@ -28,4 +28,4 @@ wave: "Docs structure (user, 2026-12-04; #1378)"
   when a handbook path changes); `changes/<branch>.md` (and `.upgrade.md` when a page an operator uses moved); the PR
   says whether recall@5 needs a re-run.
 - **Waits on:** K-10.
-- **Read:** `plans/proposals/docs-structure.md`; `plans/platform/repo-and-deployment.md` §7.5.
+- **Read:** `plans/archive/proposals/docs-structure.md`; `plans/platform/repo-and-deployment.md` §7.5.

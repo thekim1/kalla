@@ -34,7 +34,7 @@ section, with phase and method: [`to-verify.md`](../to-verify.md).
 Architecture diagrams (Mermaid: system overview, chat request, ingestion and publishing, agent tool call):
 [`architecture.md`](../architecture.md).
 
-Plain-language overview for stakeholders: [`../docs/stakeholder-report.html`](../../docs/stakeholder-report.html) (open
+Plain-language overview for stakeholders: [`../docs/stakeholder-report.html`](docs/stakeholder-report.html) (open
 in a browser).
 
 Working name for the platform and its code: **Ume.Rag** (placeholder, to be renamed).

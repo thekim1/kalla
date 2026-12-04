@@ -420,7 +420,7 @@ default), kalla-renderer with the profile `render`.
 
 ### 5.7 Test host
 
-[test-host.md](test-host.md): the same as 5.1, with `--hardened`, `--proxy-address`, `--host-memory 24` and
+A test host before go-live is the same as 5.1, with `--hardened`, `--proxy-address`, `--host-memory 24` and
 `--freshclam-proxy`. Listeners on `0.0.0.0:8543` and `0.0.0.0:9543`, restricted to the proxy by the host firewall
 (§2); its own host names (`rag-api-test...`, `rag-admin-test...`), redirect URIs, gateway keys and backup path. Egress
 as §3.

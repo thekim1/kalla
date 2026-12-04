@@ -15,9 +15,9 @@ marked **copy** (as-is apart from names), **adapt** (same structure, our content
 ## 1. Repository layout
 
 Code lives in this repository (`thekim1/kalla`): the tree below sits at the repo root beside
-`plans/`, `platforms/` and the numbered design documents, `docs/` holds both the design-side `stakeholder-report.html`
-and the operations documents, and `verify.yml` ignores changes under `plans/**`, `platforms/**` and the root `*.md`
-files. Solution `Kalla.slnx` (gateway: `Fors.slnx`),
+`plans/`, `platforms/` and the numbered design documents, `docs/` holds the operations documents (the
+stakeholder report of October 2026 is history in `plans/archive/docs/`), and `verify.yml` ignores changes under
+`plans/**`, `platforms/**` and the root `*.md` files. Solution `Kalla.slnx` (gateway: `Fors.slnx`),
 namespaces and assembly names `Kalla.*`, image repositories `ghcr.io/thekim1/kalla/<service>`, Compose project `kalla`.
 
 ```
@@ -433,7 +433,8 @@ vectors when we run against a real local gateway.
   (not by `IsDefault`) and a URL-list source on the migrator's published platform `url-list` pipeline (it creates no
   pipelines), and enqueues a sync as "sync now" does (priority 10, dedup `sync:{id}`, `MaxAttempts` 3). It takes the
   version lock as `ConfigWrites` does and leaves the version bump to the config triggers; it writes no audit entry.
-  Steps: `docs/p1a-local-run.md` §4. `--api-key` also creates, insert-if-absent, an
+  Steps: `docs/develop/local-development.md`, *Seed a URL-list source and query retrieval* (the first run's steps are
+  history in `plans/archive/docs/p1a-local-run.md` §4). `--api-key` also creates, insert-if-absent, an
   `internal` client at ceiling `public`, an `sk` key scoped to the seeded collection and valid for 30 days (hashed in
   Python as HMAC-SHA256 under `KALLA_DEV_KEY_PEPPER`, tied to `KeyHasher` by a shared test vector, so the plaintext
   never reaches psql; printed once when created) and the `public` `DataProtectionPolicies` row if absent. A key can

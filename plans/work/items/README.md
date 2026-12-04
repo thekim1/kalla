@@ -100,7 +100,7 @@ tool is not listed (admin design §19.1, §19.3; Decisions "Handbook"). One item
 ### Docs structure (user, 2026-12-04; #1378)
 
 `docs/` by reader: an index, task pages split out of the runbook and production-setup, developer pages in
-`docs/develop/` ([`docs-structure.md`](../../proposals/docs-structure.md), the user's four answers under *Decided*).
+`docs/develop/` ([`docs-structure.md`](../../archive/proposals/docs-structure.md), the user's four answers under *Decided*).
 K-7 to K-11 go one after another, as they share pages; the moves into `plans/` (test-host, the phase-named and
 stakeholder pages) follow on a `design/…` branch after K-11. Every claim on a page touched is checked again against
 the code and `deploy/`; a page that is wrong because the code is wrong gets an issue, not an edit.

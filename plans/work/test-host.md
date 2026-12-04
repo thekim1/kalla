@@ -5,7 +5,7 @@ pilot's CPU caps, the real backup target and escrowed keys. It is the cheapest h
 "M2 and test hosting"), and production-style tests run on it shortly before go-live. **Status: not deployed.**
 It waits for the test host, the backup target and the key-escrow location.
 
-Install with [production-setup.md](production-setup.md) and operate with the [runbook](runbook.md). This page lists only
+Install with [production-setup.md](../../docs/production-setup.md) and operate with the [runbook](../../docs/runbook.md). This page lists only
 the test host's own choices and the checks to record. `dc` stands for `docker compose --env-file /etc/kalla/.env`, run
 from the directory that holds `deploy/`.
 
@@ -21,7 +21,7 @@ from the directory that holds `deploy/`.
 
 - **8 vCPU and 24 GB**, the pilot's 24 GB profile (repo-and-deployment §6.2). The `cpus` values are caps, not
   reservations, so a smaller host starts the stack, but its performance numbers do not stand for the pilot.
-- The [host prerequisites](production-setup.md#host-prerequisites): systemd, Docker 28+ with Compose v2.33.1+, cgroup v2
+- The [host prerequisites](../../docs/production-setup.md#host-prerequisites): systemd, Docker 28+ with Compose v2.33.1+, cgroup v2
   with the systemd cgroup driver, `default-address-pools` outside `172.30.0.0/16`, an encrypted disk. Record the
   driver check:
 
