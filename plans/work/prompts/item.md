@@ -24,8 +24,10 @@ item). Each item's branch is `work/<id>-<slug>` from an up-to-date `main`.
 2. Claim it: push `work/<id>-<slug>` with an empty commit `git commit --allow-empty -m "Claim <id>: <slug>"` and open a
    draft pull request from the template. Then `python3 -I scripts/inflight.py <the paths it names>` and say on any
    overlapping pull request what you are about to change.
-3. Build it, touching the paths the item names. Pin exact package versions. Run locally the test projects your change
-   touches (and the browser tests for an admin UI change); CI runs the rest.
+3. Build it, touching the paths the item names. Pin exact package versions. Run locally the checks your change
+   needs with `scripts/ci/verify-local.sh` (`--base origin/<primary branch>` for a part of a big item) and paste its
+   last line into the pull request; it says when the browser tests are needed (an admin UI change), which you run
+   yourself. CI runs the rest.
 4. Prove the done-when with tests, with a negative proof for the central behaviour (break it, see the test fail,
    restore). Record `to-verify` rows as files `plans/work/results/<id>-<row>-<slug>.md` (the ID in lower case).
 5. Tick the item in the same pull request: `status: done` in its file and `(#PR)` in its heading. Add

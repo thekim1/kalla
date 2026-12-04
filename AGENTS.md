@@ -66,8 +66,10 @@ gateway's conventions for names, config keys, claims, key format and security ev
 - **Release notes.** Don't edit `CHANGELOG.md` or the upgrade guide's *Unreleased*: add `changes/<branch>.md` (and
   `changes/<branch>.upgrade.md` when an operator has something to do) in the same PR, one per item
   ([`changes/`](changes/README.md)).
-- **Tests.** Run locally the test projects your change touches, and say which in the PR. CI runs the full backend
-  suite; the image tests and the evaluation smoke run when their paths change or before a release. **CI never runs
+- **Tests.** Run locally the test projects your change touches, and say which in the PR:
+  `scripts/ci/verify-local.sh` (`--base origin/<primary>` for a part) picks them from the project graph, runs them with
+  the guard job's checks and the admin UI's lint, typecheck and Vitest, and prints the line for the PR. CI runs the full
+  backend suite; the image tests and the evaluation smoke run when their paths change or before a release. **CI never runs
   the browser tests** (Decisions "E2E runs locally"): before you push a change to the admin UI, its API or `tests/e2e`,
   run them locally (`scripts/Start-E2E.ps1`, then the projects in `tests/e2e/README.md`) and say in the PR which ran and
   passed. Don't dispatch workflows by hand unless an item's done-when asks for it, or for a big item's one mid-way

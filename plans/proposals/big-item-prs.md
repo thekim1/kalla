@@ -1,7 +1,7 @@
 # Big items: a primary pull request with parts
 
 > **Status:** **adopted 2026-12-04: Adoption step 1 done (#1369); step 2 (the ownership check) in K-2 (#1388); the CI
-> changes C1, C2, C4, C5 and C8 in K-3 (#1395); C6 is K-4.** `AGENTS.md` (*Big items*) and Decisions "Work is divided
+> changes C1, C2, C4, C5 and C8 in K-3 (#1395); C6 in K-4 (#1397).** `AGENTS.md` (*Big items*) and Decisions "Work is divided
 > by item" carry the rule. Direction agreed by the user, 2026-12-03 ("sounds like a good workflow plan").
 > Written by the main session, 2026-12-03, at `main` 3a3398d2, from a read of the workflows, the
 > ownership check, the ruleset *Protect main* and the last 40 `verify.yml` runs. The CI changes are untested on a real
