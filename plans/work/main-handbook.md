@@ -170,6 +170,12 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **Ask for an approval by number, after the pull request exists** (2026-12-02): "continue to approve" was said
   before A-59's pull request was opened and was used for it. Offer a standing word in the question instead ("each of
   these named ones, when it is updated only by a merge of `main` and green"); the user took it twice.
+- **A quiet window is asked of whoever merges, not only of a stream** (2026-12-04): #1328 was approved and green, and
+  `thekim1` merged three pull requests while it waited, which cost a second merge, run and approval. Name `thekim1` in
+  the request and say when `main` is open again.
+- **A pull request that stops committing a file greps for every reader first** (2026-12-04): #1328 dropped
+  `handbook/manifest.json`, and two readers broke (`help.spec.ts`, then `scripts/evaluation/handbook/check_set.py`,
+  found only on the last merge). `grep -rn '<file name>'` over `src tests scripts deploy .github` before the push.
 
 ### CI and releases
 
@@ -368,6 +374,134 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - `dotnet dev-certs https --export-path x.pem --format Pem --no-password` also writes `x.key`, the dev certificate's
   private key: delete it afterwards. Don't `pkill -f` a pattern that also matches your own shell command.
 
+## Watch (dated)
+
+From the handovers up to 2026-12-03; drop a line when its date or condition has passed.
+
+- **Never commit a `node_modules` symlink.** #1047's merge of `main` into its branch added
+  `src/admin-ui/node_modules` as a link to its author's checkout (`.gitignore`'s `node_modules/` matches directories
+  only; #1048 adds `node_modules`). A pull then deletes the local packages, since git treats ignored files as
+  expendable, and stops half-way: compare the leftovers with `origin/main`, finish the fast-forward, `npm ci`. A
+  worktree that needs packages gets its own `npm ci`, not a link.
+- **The CI runners' disk filled up once** (2026-11-21, the 0.9.2 dry run's parser image job; `thekim1` re-ran it).
+  If a long job is cancelled with no step result again, look at the runner machine's disk too.
+- **The dated exceptions:** the picomatch one is gone (#1252). The image scan's nine FFmpeg lines for 0.12.0 went with
+  0.13.0 (#1361: the released parser has opencv-python-headless 5.1.0.95). Thirteen stay until **2027-01-31**, for
+  findings fixed only in FFmpeg 9.1, which no opencv wheel bundles yet (look for a newer wheel before renewing).
+- **The Postgres image's `zlib1g` line** (`images/postgres/Dockerfile`, #907) goes when `pgvector/pgvector` has a
+  build newer than 2026-11-12.
+- **Tests that share the job queue:** the nightly purge re-queues `delete-source` for every deleted source with live
+  content (#884), so a test that queues a command for a deleted source can lose its lease (#897).
+- **The demo seed's slug in a test:** `openwebui.spec.ts` leaves out the assistant named `demo-assistent` (#882).
+
+## Known gaps (documented, not fixed)
+
+- **The Kubernetes upgrade to 0.9.0** (the upgrade guide's six steps) is read through, not run: no cluster, and
+  Kubernetes is rendered only. The Compose upgrade script `upgrade-to-0.9.sh` has no test of its own either: its
+  variable step was run by hand (#905), its volume copy only read.
+- **Not tested anywhere:** Portainer itself (an upgraded stack boots in CI since #817, with Compose; from 0.6.0 since
+  0.8.0); both wizards completed against a real provider in one deployed stack (the boot test has no provider and
+  stops at each wizard's state); Entra ID and AD FS; a real untrusted TLS certificate; Kubernetes beyond
+  rendering.
+- **The manifest default needs Compose 2.24.7 or later:** an older one cuts a default that contains `}` at the first
+  one, without an error, also when the variable is set. Portainer pins a later one from 2.21 (read, not run).
+- **A stack without `FORS_INTEGRATION_MANIFEST`** (0.5.x style, keys issued by hand) gets the default from 0.7.0: three
+  unused credential keys unless the variable is set empty first (`docs/portainer.md`, *Upgrade from 0.6.0*).
+- **The boot test shows no Open WebUI with OIDC** (no provider anywhere, so it starts without sign-in); `e2e.yml`
+  shows it (accepted by the user).
+- **A hardened Compose host's firewall** lets kalla-admin reach only the provider of `--oidc-authority`; without it
+  the wizard's test can't reach a provider there. `init-deployment.sh --hardened` asks for it in an interactive run,
+  and its closing lines say when it is missing. A host without the hardening has no such limit.
+- **The Compose quick start (`docs/compose-quick-start.md`) was run once, by hand, not as written** (*What session
+  49 did*): with locally built images, without root, and without a provider, so its steps 5.2 to 5.4, the host timers
+  and the hardening are still only read. No test runs the two products' Compose projects together; the release
+  smoke test boots `compose.rag.yaml` with the backup overlay against the fake gateway (since #872 also in the
+  host-only form).
+- **The gateway's Data API does not follow its wizard:** a gateway whose sign-in is set there sets
+  `FORS_DATA_AUTHORITY` for access tokens. On Kubernetes a gateway that declares `Oidc__Authority` must set
+  `Gateway__OidcAuthority` too (documented).
+- `GET /internal/openwebui/sign-in` is closed at the Portainer proxy; in Compose only the managed client's key opens
+  it.
+- **Open WebUI v0.12.5, upstream** (to-verify 47, 165): text-fragment links lose å, ä and ö, so Swedish highlights
+  don't match; a PDF snippet link gets two `#`; a workspace override of an assistant replaces its description.
+- **`tests/e2e/specs/openwebui.spec.ts` is a by-hand spec** (project `openwebui`; the stack needs
+  `FakeGateway__Latency__TokenIntervalMs=80` and `FakeGateway__Latency__AnswerWords=150` for its Stop check): not in
+  `e2e.yml`.
+- **The crawl setting `IncrementalSchedule`** is checked only for five tokens (nothing reads it yet); sources'
+  schedules and `Settings.DefaultSchedules` are parsed properly since #791.
+- **CI:** what `AdminApi.Tests`' collections wait for inside one process is not found; attaching a profiler
+  (`dotnet-stack`) was stopped by the permission check. The user can allow it, or run it by hand.
+- **A flaky gateway test:** `ClientAddressTests.Forwarded_address_is_used_only_through_a_trusted_proxy` failed in 2 of
+  8 local runs of the gateway's `Gateway.Tests`. If a gateway CI run fails on it, re-run the job.
+
+## How to (releases, dry runs, wizards)
+
+- **A release:** run `scripts/evaluation/handbook/run.py --threshold 0.80` on a real-embedding stack and put recall@5
+  (with Swedish and English) in the notes; run the browser tests locally (Decisions "E2E runs locally"; `tests/e2e`);
+  `check.py --release` needs the Skills pages written. **A pull request merged after the preparation ships too** (B-104
+  on 2026-12-03): before the dry run, look at `git log <preparation>..main`, fold any new `changes/` note in a follow-up
+  and run the browser tests on `main`'s tip; ask the other machine on its open pull requests for a quiet `main` until
+  the tag. The release's boot and upgrade tests each give the `mcp` network a subnet of their own (#1352, #1356): a new
+  fixed network needs the same in every test stack. Then the preparation as #788 did it (*Unreleased* in `CHANGELOG.md`
+  and `docs/upgrade-guide.md` under the version, `docs/portainer.md`'s version, the ticked queue items to
+  `plans/archive/work/to-v<version>.md`, the roadmap's table; `scripts/unreleased.py fold` moves `changes/` in); **after
+  it is squash-merged**, the dry run on `main` itself (`gh workflow run release.yml --ref main -f
+  version=X.Y.Z-dryrun`), then an annotated tag on **that same commit**, with nothing merged in between: the tag run's
+  `gate` matches the dry run by commit, and a dry run on the release branch never matches the squash commit (0.11.0's
+  ran on `3b8f85f6`, its tag is `a3076ed4`; #1114's review). With the user's go-ahead; pushed by `thekim1` or the user:
+  release tags are protected, *Start here*. Then the pin pull request that `release.yml` opens: it starts no checks, so
+  close and reopen it before merging (handbook, *CI and releases*). The upgrade boot test starts from `release.yml`'s
+  `UPGRADE_FROM` (0.6.0); its images must still be on ghcr.io.
+- **Show a deploy change before a release:** a dry run from the branch (`gh workflow run release.yml --ref <branch>
+  -f version=X.Y.Z-dryrun`, about 30 minutes, with the runners idle). The boot-only run
+  (`-f portainer_boot=X.Y.Z`) takes minutes but uses that version's images already on ghcr.io, so it only fits a change
+  that needs no new image.
+- **Rebuild the Portainer stack:** `sh deploy/portainer/build-stack.sh v0.13.0` (Fors's release; or its next one);
+  `--check` is what `deploy-checks` runs.
+- **Try Källa's wizard locally** (a throwaway volume each time): `export FakeGateway__Enabled=true
+  Seed__Enabled=false Parser__Mode=off Render__Mode=off OpenWebUi__Enabled=false ClamAv__Mode=off
+  DevelopmentVolumes__Postgres=<a throwaway name> Setup__Try=true`, `aspire start …`, `aspire wait admin-ui`; the code
+  is in `aspire logs adminapi | grep 'Setup code:'`; the provider is `https://localhost:7411/realms/fors`, the clients
+  `kalla-admin` and `open-webui-dev` (secrets: the AppHost parameters `oidc-client-secret`,
+  `openwebui-client-secret`), the user `rag-platform-admin`. Afterwards `aspire stop --all`, wait, `docker volume rm`.
+  Or run the spec: `tests/e2e/README.md`. On a FakeGateway stack the sign-in step shows the note that the gateway's
+  sign-in is not set up yet (the fake announces the feature with no address).
+- **Try the gateway's wizard locally:** in a gateway worktree, `Setup__Try=true Seed__Enabled=false
+  DataApi__Enabled=false DevelopmentVolumes__Postgres=<a throwaway name>`, `aspire start --apphost
+  src/Fors.AppHost/Fors.AppHost.csproj`, then `npx playwright test specs/setup.spec.ts` in
+  `tests/e2e` (the gateway's `docs/local-development.md`, *Trying setup mode*). Port 5173 is taken here: set
+  `ADMIN_UI_URL` to the port `aspire logs admin-ui` names and add that address's `/signin-oidc` to the `fors-admin`
+  client in the bundled Keycloak.
+
+## The admin assistant against a real model
+
+**How to run the assistant against a real model on this machine:** `Gateway:Services:admin:Key` and (since 2026-12-02)
+`Gateway:Services:worker:Key` are set in the `kalla-apphost-dev` user secrets (the interim gateway's key; the user's
+choice, ceiling `Eu`). **Clean the copy before any worker exists** (the AppHost cannot start without the worker): copy
+the development volume (handbook, *Local stack*), open the copy in an offline container (`docker run -d --network none
+-v <copy>:/var/lib/postgresql -e PGDATA=/var/lib/postgresql/pgdata postgres:17`; `psql -h localhost` with
+`Parameters:postgres-password` from the secrets, read inside a script), and there set the unfinished runs to
+`cancelled`, the crawl sources to `paused` and the open jobs to `cancelled`. On 2026-12-02 the development data held
+five runs in `running`, five active crawl sources and one queued sync. Then start the stack with
+`DevelopmentVolumes__Postgres=<copy> Seed__Enabled=false` and stop the worker at once (`aspire resource worker stop
+--apphost …`); 0 fetch jobs were enqueued that night. *Settings → Admin assistant*: `gpt-6-luna` or `claude-haiku-5-5`,
+*EU*. The gateway sits behind Cloudflare, which refuses Python's default client name (403, error 1010): a script that
+calls it sets a plain `User-Agent`. M-23's driver was a Playwright script in the scratchpad that typed each question in
+the panel and read `config."PendingAdminActions"` and the audit log afterwards; transcripts stay in the scratchpad.
+
+**What a real model still gets wrong** (two EU models through Fors, 2026-12-01; #1235 has the table):
+
+- **It cannot find a person.** *Why can't Anna use Turkos?* ends in a request for her Open WebUI user id or Entra
+  object id. The user chose no new tool.
+- **Sources have no search by name.** It lists the sources of every knowledge base (fine up to about seven), or for a
+  change request links the knowledge base list. The user chose no new tool.
+- **A long list is cut mid-JSON.** A result is capped at 16,000 characters; `limit: 50` on knowledge bases or cost
+  rows is cut after about 21 rows with the marker. The schema tells the model to leave `limit` out.
+- **Time to the first word is 3 to 15 seconds**; one model spends 500 to 1,300 output tokens on a short answer.
+- **Cost** was $0.0002 to $0.0016 a turn at that gateway's prices ($0.10 / $0.50 per million). At $3 / $15 per
+  million a six-step turn would be about $0.09 uncached and the $0.05 limit ends it early.
+- **`<system>` is not a reserved tag** (tools §3.8). Not obeyed by either model.
+
 ## Plan files (how they are kept)
 
 - **The plan ahead is only in `plans/roadmap.md`.** HANDOVER links to it; when a step lands or an input arrives, update
@@ -420,3 +554,16 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   ignored for that client kind. For `kalla` members create an integration client as `rag-platform-admin`
   (`POST /api/clients`) and add it to the assistant's audience. On the FakeGateway almost any real-sounding question
   is answered; a string of nonsense words ends *not found*.
+- **Dependabot works:** grouped pull requests; `.github/dependabot.yml`'s header lists where a pin is repeated.
+  Playwright is bumped by hand, in the package list, the renderer image and its lockfile together (#907).
+- **Local images:** `kalla.local/renderer:ci` (Playwright 1.65.1; the worker's render tests take it through
+  `KALLA_TEST_RENDERER_IMAGE`).
+- **Docker's default address pools are full here** (about 25 unused networks of other projects): a new Compose project
+  needs explicit subnets, or a `docker network prune` by the user. The machine's name is upper case and does not
+  resolve inside containers. Neither `gh` token has `read:packages`; Källa's images are public.
+- **Tools:** `kubectl` is installed (`kubectl kustomize` renders the overlays). Playwright's Chromium and Firefox are in
+  `~/.cache/ms-playwright`. Docker works without sudo; there is no sudo.
+- **Fors's own rules:** merges and releases in Fors are the user's; draft pull requests there run no CI, so checks run
+  locally first; squash-merge. Its remote is still named `thekim1/llmgateway` in `~/git/llmgateway` (GitHub
+  redirects).
+- **What a deployer types in Portainer:** one value since 0.7.0 (`FORS_DOMAIN`, no secret).
