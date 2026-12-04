@@ -1,12 +1,20 @@
 # Upgrade guide and release checklist
 
+How to upgrade a Källa deployment to a later release: the procedure every upgrade follows, then what each release adds
+to it, newest first.
+
+**For:** the operator of a Compose host, and of a Portainer stack or a Kubernetes deployment for the release notes
+(their own steps: [Portainer](portainer.md#upgrade), [Kubernetes](kubernetes.md#updates-without-downtime)).
+**Before you start:** a host installed as in the [production setup](production-setup.md), its backups set up
+([backup and restore](backup-and-restore.md)), and the new release's bundle. `dc` below stands for
+`docker compose --env-file /etc/kalla/.env`, run from the directory that holds `deploy/`.
+
 Each release says whether it supports a **rolling update**: the previous version keeps running against the new schema
-while its containers are replaced. The pilot runs **one slot** (one `kalla-api`, one `kalla-admin`), so every pilot
-upgrade is a short, announced maintenance window whatever the answer. With two slots (`init-deployment.sh --rolling`) a
-"yes" release is updated without downtime by `deploy/rolling-update.sh` ([Updates without
-downtime](zero-downtime-updates.md)). Until the first production deployment releases may break compatibility (Decisions,
-"No backward compatibility before production"), so check the answer every time; from then on migrations are
-expand/contract only and "no" is the exception.
+while its containers are replaced. A deployment runs **one slot** (one `kalla-api`, one `kalla-admin`) unless it was
+set up with two, so an upgrade is a short, announced maintenance window whatever the answer. With two slots
+(`init-deployment.sh --rolling`) a "yes" release is updated without downtime by `deploy/rolling-update.sh` ([Updates
+without downtime](zero-downtime-updates.md)). Until the first production deployment releases may break compatibility,
+so check the answer every time; from then on migrations are expand/contract only and "no" is the exception.
 
 **A "no" release needs no manual stop on one slot.** From 0.8.0, `kalla-migrate` itself keeps the
 services a migration can't run beside out of the database until their new version starts: its log says *Migration …
@@ -16,10 +24,175 @@ before. **An upgrade may skip releases** (from 0.5.1 on; each release tests it b
 stack, named in its section, and applying the new file): read each skipped release's section for what it asks of you,
 and do the update once.
 
-`dc` below stands for `docker compose --env-file /etc/kalla/.env`, run from the directory that holds `deploy/`.
+Contents: *Upgrade procedure (Compose host)* (with *Your host differs from the bundle*) · *Image pins* · *Superuser
+steps* · *Change types* · *Rolling back* · then a section per release, newest first: *Unreleased* (what the next
+release brings so far), *0.13.0* down to *0.5.1*, and *Before 0.5.0*. The release sections are kept as written:
+where an older one says the procedure is "below", it means the procedure at the top of this page.
 
-A pull request does not edit *Unreleased* below: it adds `changes/<branch>.upgrade.md` ([`changes/`](../changes/README.md)),
-and the release preparation folds the notes in here and writes the release's *Rolling update* line.
+## Upgrade procedure (Compose host)
+
+The one procedure for a host that runs the bundle with `docker compose` (one slot; with two, [Updates without
+downtime](zero-downtime-updates.md); the Portainer stack, [portainer.md](portainer.md#upgrade)). A release's own section
+below says what that release adds to these steps (the older ones still repeat some of them). `deploy/doctor.sh` comes
+first and last: it is read-only, and exits 1 on what blocks an upgrade.
+
+1. **Check the host** with the new release's doctor. Unpack the release's bundle beside the live one (here
+   `~/kalla-<version>/`) and point its doctor at the live env file with `--env-file` (0.11.0 and older have no doctor
+   of their own). Without the option the doctor reads `/etc/kalla/.env`, and only when that file is missing the `.env`
+   beside its own `deploy/`, which the unpacked bundle doesn't have; a host that still keeps its env file in the old
+   `deploy/.env` names that file instead:
+
+   ```bash
+   sudo ~/kalla-<version>/deploy/doctor.sh --env-file /etc/kalla/.env --escrow-dir /media/<escrow>
+   ```
+
+   It names the project, the services' versions, where each volume's data is on the host and its free space, the
+   overlays and profiles, the pgBackRest stanza, the WAL backlog and the newest backups, the newest key set, and which
+   deploy directory the host units run from (run from the unpacked bundle, it warns that they run from another
+   directory: expected until step 5). Fix every `BLOCK` line before going on, and read the `warn` lines: each one that
+   applies is in *Your host differs from the bundle* below. Keep the output for step 9.
+2. **Read** this guide's section for every release between yours and the target: *Rolling update*, migrations, new
+   grants, superuser steps, settings. Review the release's image digests, SBOM and advisories.
+3. **Announce** the window. `kalla-api` and `kalla-admin` are replaced together: the admin's test panel and answer judge
+   run the same answering code as the api.
+4. **Back up and check the escrow:**
+
+   ```bash
+   sudo deploy/backup-postgres.sh --type full --start-fast
+   sudo deploy/escrow-keys.sh --verify /media/<escrow>
+   ```
+
+   Note the time: with the WAL archive, any later moment is restorable too
+   ([backup and restore](backup-and-restore.md#restore-point-in-time)).
+5. **New files and images.** Replace `deploy/` with the release's, or unpack it beside the old one. What is yours is
+   outside it (the internal certificates and the generated secrets are in the Docker volumes):
+   - the env file and the gateway's CA are in the state directory, `/etc/kalla`. Point the new `deploy/` at them with
+     its own `sudo deploy/init-deployment.sh` (no options: it keeps every value and writes `COMPOSE_FILE` with the new
+     directory), and remove or update any image pins you set (*Image pins* below). A host from before keeps its env
+     file in the old `deploy/.env`: copy that file into the new `deploy/` first, and this run moves it to
+     `/etc/kalla/.env`;
+   - any other directory a `KALLA_*_DIR` names (your own trust, certificate or gateway-secrets directory): keep it
+     outside `deploy/`. Their binds are not created when missing, so `up` fails without them;
+   - your own Compose overlays. Keep them outside `deploy/` (for example in `/etc/kalla/`), named by an absolute path
+     in `COMPOSE_FILE`, so the next upgrade doesn't replace them. Don't drop one from `COMPOSE_FILE` to make `up` start:
+     an overlay that puts the data on a host disk would then start on empty volumes.
+
+   Re-run `sudo deploy/host/install.sh` from the new `deploy/`: the units then act on it, through
+   `/etc/kalla/host.env`. `sudo deploy/host/install.sh --check` says whether they do.
+6. **Superuser steps**, only if the release lists them (below), all before step 7. Role caps and per-role settings
+   run against the running database. With a new `KALLA_POSTGRES_IMAGE`, first replace kalla-postgres alone with
+   `dc up -d --wait kalla-postgres` (a short outage of every service), then update the extension.
+7. **Migrate and replace.** Nothing is stopped first, also for a release marked *Rolling update: no*: `up` runs the
+   migration while the old containers are still running, `kalla-migrate` keeps the ones that can't run beside it out of
+   the database, and they are replaced right after.
+
+   ```bash
+   dc up -d --wait
+   ```
+
+   Compose recreates every container whose image or settings changed. `kalla-bootstrap` runs first, then
+   `kalla-migrate`; api, admin and the worker start only after it has finished successfully, so no service runs against
+   an older schema. The worker is stopped before its replacement starts (its leases make the pause harmless; an
+   overlap would exceed its role's connection limit). The parser and ClamAV are recreated only if their image changed.
+8. **Verify:** `dc ps` all healthy, `/health/ready` and `/version` of api and admin, `dc logs kalla-migrate` shows the
+   expected migration, a test question in the admin's test panel, and the backup-status metrics are back to normal
+   within a few minutes.
+9. **Check the host again**, now with the live `deploy/doctor.sh --escrow-dir /media/<escrow>` (as root): the new
+   versions, the same project, volumes and host paths as in step 1, the units warning of step 1 gone, and no `BLOCK`
+   line.
+10. **Record** the release, the image digests, the schema migration, both doctor outputs and the test evidence in
+    change management.
+
+> **Your host differs from the bundle** when step 1 shows any of these. Each one changes a step above.
+>
+> - **Another project name** than `kalla` (a `warn` line under *Project*): every `dc` command needs it. Set
+>   `COMPOSE_PROJECT_NAME=<name>` in `/etc/kalla/.env` once, or Compose starts a second, empty deployment named `kalla`
+>   beside yours. With two projects on the host, pass `--project <name>` to the doctor.
+> - **Data on a host disk** (a *bind-backed volume* or a *bind* under *Volumes and free space*): this procedure leaves
+>   the data where it is. Keep the overlay or the volume definitions that put it there (step 5): the bundle's
+>   `compose.host-paths.yaml` with `KALLA_DATA_ROOT` (`init-deployment.sh --data-root`), or an overlay of yours outside
+>   `deploy/`. Check in step 9 that the same host paths are listed. An upgrade script that carries volumes over
+>   (0.9.0's `upgrade-to-0.9.sh`) points the new volumes at the same host paths instead of copying; read its plan
+>   before `--apply`.
+> - **Changed ports or a hand-edited Compose file**: carry the change over in step 5 as an overlay of your own outside
+>   `deploy/`, not as an edit of the release's files, which step 5 replaces. Compare `dc config --services` and
+>   `dc config --images` before and after (plain `dc config` prints the gateway credential keys from `/etc/kalla/.env`).
+> - **Host units from another directory or for another project** (a line under *Host units*): they run the old
+>   bundle's scripts (or none, when that directory is gone), or back up a project that isn't this one. Units from before
+>   0.12.0 have no `host.env` and act on `deploy/.env`'s project. Re-run `sudo deploy/host/install.sh` from the new
+>   `deploy/` in step 5; with a project other than `kalla`, set `COMPOSE_PROJECT_NAME` in `/etc/kalla/.env` first, or
+>   pass `--project <name>`.
+> - **No backups configured** (no `compose.backup.yaml`, a `BLOCK` line under *Backups*): there is nothing to restore
+>   from if step 7 fails, step 4's `backup-postgres.sh` fails, and step 8's backup metrics don't exist. Set up a backup
+>   target first ([production-setup](production-setup.md)). To go on without one (a test host you can rebuild), pass
+>   `--no-backups-ok` to the doctor in steps 1 and 9, and replace step 4 with a copy of the data:
+>   `dc stop`, then copy each path the doctor lists under *Volumes and free space* (the host path of a bind-backed
+>   volume, or the volume's `_data` directory) with `sudo cp -a` to a disk of its own, and `dc start`. Rolling back is
+>   then copying it back with the services stopped.
+
+## Image pins
+
+Production runs images pinned by digest. A release bundle (from `v0.1.0`) has each digest written into the Compose
+files' `${KALLA_X_IMAGE:-…}` defaults by `deploy/build-release-bundle.sh`, which refuses an unpinned image; in a clone
+the defaults of `deploy/compose.rag.yaml` are the last release's pins. To run images from a registry or built on the
+host, or to override one, set the variable in `/etc/kalla/.env` (`init-deployment.sh --set
+KALLA_API_IMAGE=<image>@sha256:…`; `--set KALLA_API_IMAGE=` removes it again):
+
+| Variable | Image |
+|---|---|
+| `KALLA_POSTGRES_IMAGE` | `kalla/postgres` (pinned `pgvector/pgvector` plus pgBackRest) |
+| `KALLA_MIGRATIONS_IMAGE`, `KALLA_API_IMAGE`, `KALLA_ADMIN_IMAGE`, `KALLA_WORKER_IMAGE` | the .NET services |
+| `KALLA_PARSER_IMAGE` | the parser |
+| `KALLA_CLAMAV_IMAGE` | `kalla/clamav` |
+| `KALLA_RENDERER_IMAGE` | `kalla/renderer` |
+| `OPENWEBUI_IMAGE` | Open WebUI, the profile `openwebui` (pinned in `deploy/compose.rag.yaml`) |
+| `KALLA_PROXY_IMAGE` | nginx of the TLS proxy, the profile `proxy` (pinned in `deploy/compose.rag.yaml`) |
+| `KALLA_MCP_KOMMUN_IMAGE` | `kalla/mcp-kommun`, the hosted MCP server, the profile `mcp` |
+
+## Superuser steps
+
+The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles, so two kinds of
+change need the bootstrap superuser. They run inside the kalla-postgres container over its socket, as the
+`postgres` user (peer authentication):
+
+```bash
+dc exec -T kalla-postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c '<statement>'
+```
+
+**Role caps and per-role settings.** Connection limits, timeouts and the `hnsw.*` defaults of the service roles are
+set only by `deploy/postgres/init.sql`, which runs once, when the database is created. `app-roles.sql`, which the
+migration service applies on every run, re-grants table privileges but cannot change a role. A release that changes a
+cap or a per-role setting lists the statements here; run them on existing databases before `dc up`, for example:
+
+```sql
+ALTER ROLE kalla_api CONNECTION LIMIT 26;
+ALTER ROLE kalla_api IN DATABASE ragdb SET statement_timeout = '5s';
+```
+
+New sessions pick up a per-role setting; restart the service to make all its connections use it. Check the current
+values with `SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname LIKE 'kalla_%'` and `\drds`.
+
+**Extensions.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE;` once the new
+image runs (`dc up -d --wait kalla-postgres`) and before the migrations. Recreating kalla-postgres restarts the
+database: a short outage of every service.
+
+## Change types
+
+| Change | Procedure |
+|---|---|
+| pgvector minor | new `KALLA_POSTGRES_IMAGE`; extension step above |
+| Postgres major (17 → 18) | not rolling: `pg_upgrade` where possible (else `pg_dump`/`pg_restore` into a new volume), then a new pgBackRest stanza and a full backup |
+| Word list or decompounder | changes the stored search text: the release ships a worker command that recomputes it in batches; the evaluation smoke set is compared before and after |
+| Parser image (Docling, models) | the parse cache key includes the parser build, so old outputs stay valid; re-parsing is an opt-in publish |
+| Embedding profile | never a migration: a background re-embed with the evaluation report |
+
+None of these has happened yet; the first release that brings one adds its commands to its section below.
+
+## Rolling back
+
+An image rollback is safe only when the previous version supports the new schema (a release with *Rolling update:
+yes*). Never run a destructive down-migration: restore the backup of step 4 of the *Upgrade procedure* in place
+(`restore-pitr.sh`, [backup and restore](backup-and-restore.md#restore-point-in-time)) and start the previous images.
 
 ## Unreleased
 
@@ -596,165 +769,3 @@ and the release preparation folds the notes in here and writes the release's *Ro
 A deployment older than 0.5.0 first moves to 0.5.1 by the sections for 0.2.0 to 0.5.1 in an older copy of this guide,
 [`docs/upgrade-guide.md` at `v0.7.0`](https://github.com/thekim1/kalla/blob/v0.7.0/docs/upgrade-guide.md), as
 [portainer.md](portainer.md) (*Upgrade from before 0.5.0*) does. From 0.5.x, one update to this release.
-
-## Upgrade procedure (Compose host)
-
-The one procedure for a host that runs the bundle with `docker compose` (one slot; with two, [Updates without
-downtime](zero-downtime-updates.md); the Portainer stack, [portainer.md](portainer.md#upgrade)). A release's own section
-above says what that release adds to these steps (the older ones still repeat some of them). `deploy/doctor.sh` comes
-first and last: it is read-only, and exits 1 on what blocks an upgrade.
-
-1. **Check the host** with the new release's doctor. Unpack the release's bundle beside the live one (here
-   `~/kalla-<version>/`) and point its doctor at the live `/etc/kalla/.env`; 0.11.0 and older have no doctor of their
-   own, and without `--env-file` the doctor reads the unpacked bundle's `.env`, which doesn't exist:
-
-   ```bash
-   sudo ~/kalla-<version>/deploy/doctor.sh --env-file /etc/kalla/.env --escrow-dir /media/<escrow>
-   ```
-
-   It names the project, the services' versions, where each volume's data is on the host and its free space, the
-   overlays and profiles, the pgBackRest stanza, the WAL backlog and the newest backups, the newest key set, and which
-   deploy directory the host units run from (run from the unpacked bundle, it warns that they run from another
-   directory: expected until step 5). Fix every `BLOCK` line before going on, and read the `warn` lines: each one that
-   applies is in *Your host differs from the bundle* below. Keep the output for step 9.
-2. **Read** this guide's section for every release between yours and the target: *Rolling update*, migrations, new
-   grants, superuser steps, settings. Review the release's image digests, SBOM and advisories.
-3. **Announce** the window. `kalla-api` and `kalla-admin` are replaced together: the admin's test panel and answer judge
-   run the same answering code as the api.
-4. **Back up and check the escrow:**
-
-   ```bash
-   sudo deploy/backup-postgres.sh --type full --start-fast
-   sudo deploy/escrow-keys.sh --verify /media/<escrow>
-   ```
-
-   Note the time: with the WAL archive, any later moment is restorable too
-   ([backup and restore](backup-and-restore.md#restore-point-in-time)).
-5. **New files and images.** Replace `deploy/` with the release's, or unpack it beside the old one. What is yours is
-   outside it (the internal certificates and the generated secrets are in the Docker volumes):
-   - the env file and the gateway's CA are in the state directory, `/etc/kalla` (Decisions "Compose host layout and
-     upgrades"). Point the new `deploy/` at them with its own `sudo deploy/init-deployment.sh` (no options: it keeps
-     every value and writes `COMPOSE_FILE` with the new directory), and remove or update any image pins you set
-     (*Image pins* below). A host from before keeps its env file in the old `deploy/.env`: copy that file into the new
-     `deploy/` first, and this run moves it to `/etc/kalla/.env`;
-   - any other directory a `KALLA_*_DIR` names (your own trust, certificate or gateway-secrets directory): keep it
-     outside `deploy/`. Their binds are not created when missing, so `up` fails without them;
-   - your own Compose overlays. Keep them outside `deploy/` (for example in `/etc/kalla/`), named by an absolute path
-     in `COMPOSE_FILE`, so the next upgrade doesn't replace them. Don't drop one from `COMPOSE_FILE` to make `up` start:
-     an overlay that puts the data on a host disk would then start on empty volumes.
-
-   Re-run `sudo deploy/host/install.sh` from the new `deploy/`: the units then act on it, through
-   `/etc/kalla/host.env`. `sudo deploy/host/install.sh --check` says whether they do.
-6. **Superuser steps**, only if the release lists them (below), all before step 7. Role caps and per-role settings
-   run against the running database. With a new `KALLA_POSTGRES_IMAGE`, first replace kalla-postgres alone with
-   `dc up -d --wait kalla-postgres` (a short outage of every service), then update the extension.
-7. **Migrate and replace.** Nothing is stopped first, also for a release marked *Rolling update: no*: `up` runs the
-   migration while the old containers are still running, `kalla-migrate` keeps the ones that can't run beside it out of
-   the database, and they are replaced right after.
-
-   ```bash
-   dc up -d --wait
-   ```
-
-   Compose recreates every container whose image or settings changed. `kalla-bootstrap` runs first, then
-   `kalla-migrate`; api, admin and the worker start only after it has finished successfully, so no service runs against
-   an older schema. The worker is stopped before its replacement starts (its leases make the pause harmless; an
-   overlap would exceed its role's connection limit). The parser and ClamAV are recreated only if their image changed.
-8. **Verify:** `dc ps` all healthy, `/health/ready` and `/version` of api and admin, `dc logs kalla-migrate` shows the
-   expected migration, a test question in the admin's test panel, and the backup-status metrics are back to normal
-   within a few minutes.
-9. **Check the host again**, now with the live `deploy/doctor.sh --escrow-dir /media/<escrow>` (as root): the new
-   versions, the same project, volumes and host paths as in step 1, the units warning of step 1 gone, and no `BLOCK`
-   line.
-10. **Record** the release, the image digests, the schema migration, both doctor outputs and the test evidence in
-    change management.
-
-> **Your host differs from the bundle** when step 1 shows any of these. Each one changes a step above.
->
-> - **Another project name** than `kalla` (a `warn` line under *Project*): every `dc` command needs it. Set
->   `COMPOSE_PROJECT_NAME=<name>` in `/etc/kalla/.env` once, or Compose starts a second, empty deployment named `kalla`
->   beside yours. With two projects on the host, pass `--project <name>` to the doctor.
-> - **Data on a host disk** (a *bind-backed volume* or a *bind* under *Volumes and free space*): this procedure leaves
->   the data where it is. Keep the overlay or the volume definitions that put it there (step 5): the bundle's
->   `compose.host-paths.yaml` with `KALLA_DATA_ROOT` (`init-deployment.sh --data-root`), or an overlay of yours outside
->   `deploy/`. Check in step 9 that the same host paths are listed. An upgrade script that carries volumes over
->   (0.9.0's `upgrade-to-0.9.sh`) points the new volumes at the same host paths instead of copying; read its plan
->   before `--apply`.
-> - **Changed ports or a hand-edited Compose file**: carry the change over in step 5 as an overlay of your own outside
->   `deploy/`, not as an edit of the release's files, which step 5 replaces. Compare `dc config --services` and
->   `dc config --images` before and after (plain `dc config` prints the gateway credential keys from `/etc/kalla/.env`).
-> - **Host units from another directory or for another project** (a line under *Host units*): they run the old
->   bundle's scripts (or none, when that directory is gone), or back up a project that isn't this one. Units from before
->   0.12.0 have no `host.env` and act on `deploy/.env`'s project. Re-run `sudo deploy/host/install.sh` from the new
->   `deploy/` in step 5; with a project other than `kalla`, set `COMPOSE_PROJECT_NAME` in `/etc/kalla/.env` first, or
->   pass `--project <name>`.
-> - **No backups configured** (no `compose.backup.yaml`, a `BLOCK` line under *Backups*): there is nothing to restore
->   from if step 7 fails, step 4's `backup-postgres.sh` fails, and step 8's backup metrics don't exist. Set up a backup
->   target first ([production-setup](production-setup.md)). To go on without one (a test host you can rebuild), pass
->   `--no-backups-ok` to the doctor in steps 1 and 9, and replace step 4 with a copy of the data:
->   `dc stop`, then copy each path the doctor lists under *Volumes and free space* (the host path of a bind-backed
->   volume, or the volume's `_data` directory) with `sudo cp -a` to a disk of its own, and `dc start`. Rolling back is
->   then copying it back with the services stopped.
-
-**Rolling back.** An image rollback is safe only when the previous version supports the new schema (a release with
-*Rolling update: yes*). Never run a destructive down-migration: restore the backup of step 4 in place
-(`restore-pitr.sh`, [backup and restore](backup-and-restore.md#restore-point-in-time)) and start the previous images.
-
-## Image pins
-
-Production runs images pinned by digest. A release bundle (from `v0.1.0`) has each digest written into the Compose
-files' `${KALLA_X_IMAGE:-…}` defaults by `deploy/build-release-bundle.sh`, which refuses an unpinned image; in a clone
-the defaults of `deploy/compose.rag.yaml` are the last release's pins. To run images from a registry or built on the
-host, or to override one, set the variable in `/etc/kalla/.env` (`init-deployment.sh --set
-KALLA_API_IMAGE=<image>@sha256:…`; `--set KALLA_API_IMAGE=` removes it again):
-
-| Variable | Image |
-|---|---|
-| `KALLA_POSTGRES_IMAGE` | `kalla/postgres` (pinned `pgvector/pgvector` plus pgBackRest) |
-| `KALLA_MIGRATIONS_IMAGE`, `KALLA_API_IMAGE`, `KALLA_ADMIN_IMAGE`, `KALLA_WORKER_IMAGE` | the .NET services |
-| `KALLA_PARSER_IMAGE` | the parser |
-| `KALLA_CLAMAV_IMAGE` | `kalla/clamav` |
-| `KALLA_RENDERER_IMAGE` | `kalla/renderer` |
-| `OPENWEBUI_IMAGE` | Open WebUI, the profile `openwebui` (pinned in `deploy/compose.rag.yaml`) |
-| `KALLA_PROXY_IMAGE` | nginx of the TLS proxy, the profile `proxy` (pinned in `deploy/compose.rag.yaml`) |
-
-Every pin, image or package, was released at least 7 days before it was pinned.
-
-## Superuser steps
-
-The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles, so two kinds of
-change need the bootstrap superuser. They run inside the kalla-postgres container over its socket, as the
-`postgres` user (peer authentication):
-
-```bash
-dc exec -T kalla-postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c '<statement>'
-```
-
-**Role caps and per-role settings.** Connection limits, timeouts and the `hnsw.*` defaults of the service roles are
-set only by `deploy/postgres/init.sql`, which runs once, when the database is created. `app-roles.sql`, which the
-migration service applies on every run, re-grants table privileges but cannot change a role. A release that changes a
-cap or a per-role setting lists the statements here; run them on existing databases before `dc up`, for example:
-
-```sql
-ALTER ROLE kalla_api CONNECTION LIMIT 26;
-ALTER ROLE kalla_api IN DATABASE ragdb SET statement_timeout = '5s';
-```
-
-New sessions pick up a per-role setting; restart the service to make all its connections use it. Check the current
-values with `SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname LIKE 'kalla_%'` and `\drds`.
-
-**Extensions.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE;` once the new
-image runs (`dc up -d --wait kalla-postgres`) and before the migrations. Recreating kalla-postgres restarts the
-database: a short outage of every service.
-
-## Change types
-
-| Change | Procedure |
-|---|---|
-| pgvector minor | new `KALLA_POSTGRES_IMAGE`; extension step above |
-| Postgres major (17 → 18) | not rolling: `pg_upgrade` where possible (else `pg_dump`/`pg_restore` into a new volume), then a new pgBackRest stanza and a full backup |
-| Word list or decompounder | changes the stored search text: the release ships a worker command that recomputes it in batches; the evaluation smoke set is compared before and after |
-| Parser image (Docling, models) | the parse cache key includes the parser build, so old outputs stay valid; re-parsing is an opt-in publish |
-| Embedding profile | never a migration: a background re-embed with the evaluation report |
-
-None of these has happened yet; the first release that brings one adds its commands to its section above.

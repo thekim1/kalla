@@ -6,16 +6,17 @@ export const GH = 'https://github.com/thekim1/kalla'
 export const GATEWAY_SITE = 'https://thekim1.github.io/fors/'
 
 /**
- * Documentation sidebar, grouped by what the reader came to do: try or install it, run it, check it, develop it, or
- * look something up. `source` is relative to the repository root; `slug` is the page's URL under /docs/.
+ * Documentation sidebar, grouped by reader as docs/README.md is (its Overview is Get started here, its Install is
+ * Deploy), with the changelog under Reference. `source` is relative to the repository root; `slug` is the page's URL
+ * under /docs/.
  */
 export const DOCS = [
   { group: 'Get started', items: [
-    { slug: '', title: 'Introduction', source: 'docs/introduction.md', lead: 'What Källa does, how it sits on Fors, and where to go next.' },
+    { slug: '', title: 'Introduction', source: 'docs/introduction.md', lead: 'What Källa does, the services a deployment runs, where the project stands and where to go next.' },
     { slug: 'how-it-works', title: 'How it fits together', source: 'docs/how-it-works.md', lead: 'Knowledge bases, assistants, skills and tools, apps and keys, gateway keys and sign-in, MCP, and where the data is kept.' },
-    { slug: 'compose-quick-start', title: 'Quick start with Compose', source: 'docs/compose-quick-start.md', lead: 'From an empty Linux host to a first knowledge base: the gateway and Källa on one machine.' },
   ] },
   { group: 'Deploy', items: [
+    { slug: 'compose-quick-start', title: 'Quick start with Compose', source: 'docs/compose-quick-start.md', lead: 'From an empty Linux host to a first knowledge base: the gateway and Källa on one machine.' },
     { slug: 'production-setup', title: 'Production setup', source: 'docs/production-setup.md', lead: 'The Compose reference: prerequisites, sizing, every install option, gateway keys, backups, internal TLS and the reverse proxy.' },
     { slug: 'portainer', title: 'Portainer', source: 'docs/portainer.md', lead: 'Källa and the gateway as one Portainer stack: a first deploy and each upgrade in one update.' },
     { slug: 'kubernetes', title: 'Kubernetes', source: 'docs/kubernetes.md', lead: 'Kustomize manifests with the same services, settings and secrets as the Compose setup.' },
@@ -27,9 +28,8 @@ export const DOCS = [
     { slug: 'runbook', title: 'Runbook', source: 'docs/runbook.md', lead: 'Day-to-day operation: daily checks, updates and restarts, crawl politeness, new departments and incidents.' },
     { slug: 'backup-and-restore', title: 'Backup and restore', source: 'docs/backup-and-restore.md', lead: 'Backups, the point-in-time restore and its drill, key escrow and the upload copy.' },
     { slug: 'secrets-and-certificates', title: 'Secrets and certificates', source: 'docs/secrets-and-certificates.md', lead: 'What expires, what may be rotated and how, and what must never be regenerated.' },
-    { slug: 'upgrade-guide', title: 'Upgrade guide', source: 'docs/upgrade-guide.md', lead: 'What to do per release, rolling updates, rollback and the release checklist.' },
+    { slug: 'upgrade-guide', title: 'Upgrade guide', source: 'docs/upgrade-guide.md', lead: 'The upgrade procedure every release uses, image pins, superuser steps and rolling back, then what each release adds.' },
     { slug: 'zero-downtime-updates', title: 'Updates without downtime', source: 'docs/zero-downtime-updates.md', lead: 'Two instances behind a load balancer, replaced one at a time.' },
-    { slug: 'test-host', title: 'Test host', source: 'docs/test-host.md', lead: 'A release run the way the pilot will, before go-live.' },
   ] },
   { group: 'Admin and compliance', items: [
     { slug: 'admin-assistant', title: 'Admin assistant', source: 'docs/admin-assistant.md', lead: 'The admin UI\'s chat assistant: what it can do, what it sends to the model, switching it on and operating it.' },
@@ -41,6 +41,7 @@ export const DOCS = [
   ] },
   { group: 'Develop', items: [
     { slug: 'local-development', title: 'Local development', source: 'docs/develop/local-development.md', lead: 'Run the full stack with Aspire, demo data, the fake gateway and the test users, and run the tests.' },
+    { slug: 'ci-runner', title: 'CI runner', source: 'docs/develop/ci-runner.md', lead: 'The machine that runs the CI workflows, and working with the workflows.' },
   ] },
   { group: 'Reference', items: [
     { slug: 'changelog', title: 'Changelog', source: 'CHANGELOG.md', lead: 'Changes per release.' },
