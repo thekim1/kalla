@@ -17,7 +17,7 @@ wave: "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)"
   (`Directory.Packages.props`, `Directory.Build.*`, `global.json`, `contracts/`, `tests/fixtures/`,
   `deploy/postgres/`, `Kalla.TestKit`). `backend-tests.sh` learns to take a project list. It doesn't run the browser
   tests; it says when they are needed. Then `AGENTS.md` *Tests* and `prompts/item.md` name it (a `design/…` change).
-- **Paths:** `scripts/ci/verify-local.sh` (new), `scripts/ci/backend-tests.sh`, `docs/ci-runner.md`.
+- **Paths:** `scripts/ci/verify-local.sh` (new), `scripts/ci/backend-tests.sh`, `docs/develop/ci-runner.md`.
 - **Done when:** on three diffs (admin UI only; one `src/` library; `Directory.Packages.props`) it picks, in turn,
   the UI checks only; that library's test projects and the ones that reach it; every project. Exit code non-zero when
   any step fails, without being piped away.

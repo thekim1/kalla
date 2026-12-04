@@ -1,4 +1,4 @@
-# Every 30 minutes, and 5 minutes after boot (#1140; docs/ci-runner.md, "Docker's address pools").
+# Every 30 minutes, and 5 minutes after boot (#1140; docs/develop/ci-runner.md, "Docker's address pools").
 [Unit]
 Description=Remove old CI leftovers from the runner host's Docker daemon, every 30 minutes
 

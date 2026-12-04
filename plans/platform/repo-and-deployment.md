@@ -1019,7 +1019,7 @@ update: yes/no*, migrations, new grants, settings), newest first. *Certificate a
 (identity §2 approval packages) are also created by a GitHub workflow (`entra.yml`, below).
 
 **Runners**: every workflow runs on the self-hosted runners `ume-rag` and `ume-rag2` (labels `[self-hosted, linux,
-x64]`; one machine, one user and one Docker daemon, `docs/ci-runner.md`), not on GitHub-hosted runners. `verify.yml` and `parser.yml` run for every non-draft pull request.
+x64]`; one machine, one user and one Docker daemon, `docs/develop/ci-runner.md`), not on GitHub-hosted runners. `verify.yml` and `parser.yml` run for every non-draft pull request.
 `main` is protected (the ruleset *Protect main*, user, 2026-11-16): a pull request needs one approving review and the
 required checks, and is squash-merged; a red `main` is fixed before the next merge. The scheduled
 workflows (`perf.yml`, `evaluation.yml`) stay off until the test host exists (Decisions "CI on the

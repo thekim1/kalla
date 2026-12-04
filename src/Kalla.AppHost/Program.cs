@@ -288,7 +288,7 @@ var adminApi = builder.AddProject<Projects.Kalla_AdminApi>("adminapi", o => o.La
     .WithEnvironment("Security__KeyPepper", pepper)
     .WithEnvironment("Oidc__ClientId", "kalla-admin")
     // The handbook's bundle (admin design §19.1, §19.4): the image carries handbook/; a development stack reads the one this
-    // project's Debug build writes (WriteDevelopmentHandbook in Kalla.AppHost.csproj; docs/local-development.md).
+    // project's Debug build writes (WriteDevelopmentHandbook in Kalla.AppHost.csproj; docs/develop/local-development.md).
     .WithEnvironment("Handbook__Path", Path.Combine(builder.AppHostDirectory, "obj", "handbook"))
     .WithEnvironment("Security__ToolAuditKey", toolAuditKey)
     .WaitFor(database)

@@ -46,10 +46,10 @@ REFERENCE = HANDBOOK / "reference"
 SINCE = "0.13.0"
 
 # handbook/operations/ holds the docs/ pages (admin design §19.2, "as today"): every docs/*.md but these, which are not
-# for the people who run a deployment: the accessibility statement is published on the website only, and ci-runner,
-# local-development, p1a-local-run and test-host are the team's own notes (#1313: their working notes reached admins'
-# answers).
-OPERATIONS_EXCLUDED = {"accessibility-statement.md", "ci-runner.md", "local-development.md", "p1a-local-run.md", "test-host.md"}
+# for the people who run a deployment: the accessibility statement is published on the website only, and p1a-local-run
+# and test-host are the team's own notes (#1313: their working notes reached admins' answers). The developer pages are
+# in docs/develop/, which the flat glob below leaves out (Decisions "Documentation by reader").
+OPERATIONS_EXCLUDED = {"accessibility-statement.md", "p1a-local-run.md", "test-host.md"}
 
 LABELS = "src/admin-ui/src/utils/labels.ts"
 MESSAGES = "src/admin-ui/src/utils/messages.ts"

@@ -1,8 +1,14 @@
 # Local development
 
+How to run Källa's full stack on your own machine with Aspire, the fake gateway and the test users, and how to build
+and test it.
+
+**For:** developers working on this repository. Installing a release on a server is in the operator pages (start
+from [the introduction](../introduction.md)).
+
 You need:
 
-- the .NET SDK that [`global.json`](../global.json) selects: 10.0.100 or a later 10.0 feature band (`rollForward:
+- the .NET SDK that [`global.json`](../../global.json) selects: 10.0.100 or a later 10.0 feature band (`rollForward:
   latestFeature`; CI uses 10.0.403);
 - Docker 28+ (Docker Desktop on Windows, or Docker Engine on Linux and WSL);
 - PowerShell 7 (`pwsh`) for the start scripts in `scripts/`;
@@ -24,9 +30,8 @@ git config core.hooksPath .githooks
 .\scripts\Start-Dev.ps1 -Empty   # empty database, only the Keycloak test users
 ```
 
-The script sets `Seed__Enabled`, runs `aspire start` on `src/Kalla.AppHost`, then `aspire wait` for the admin UI, or
-for `adminapi` while `src/admin-ui` does not exist yet. You can run the same commands yourself, or start the AppHost
-directly:
+The script sets `Seed__Enabled`, runs `aspire start` on `src/Kalla.AppHost`, then `aspire wait` for the admin UI. You
+can run the same commands yourself, or start the AppHost directly:
 
 ```bash
 aspire run      # or: dotnet run --project src/Kalla.AppHost
@@ -47,20 +52,20 @@ existing environment between demo and empty, stop the stack, delete the AppHost'
 (`docker volume ls`, then `docker volume rm <name>`, or the volume named in `DevelopmentVolumes:Postgres`), and start
 again.
 
-**Generated secrets.** The AppHost generates its passwords and keys on the first run and keeps them in its user
-secrets (`UserSecretsId` `kalla-apphost-dev`) as `Parameters:<name>`: `postgres-password`, `key-pepper`, `dev-key`,
-`oidc-client-secret`, `dev-user-password`, `api-client-secret`, `openwebui-client-secret`, `cache-key-pepper`,
-`download-grant-key`, `render-ws-path`, `openwebui-jwt-secret`, `openwebui-secret-key`, the services' dev credential
-keys for the fake gateway (`gateway-key-api`, `gateway-key-admin`, `gateway-key-worker`) and, when their switch is on,
-`setup-secret` and `redis-password`. Keep them stable. The Postgres volume
-stores the password it was created with, and the key pepper hashes every key in the database, so changing either
+**Generated secrets.** The AppHost generates its passwords and keys on the first run and keeps them in its user secrets
+(`UserSecretsId` `kalla-apphost-dev`) as `Parameters:<name>`: `postgres-password`, `key-pepper`, `dev-key`,
+`oidc-client-secret`, `dev-user-password`, `api-client-secret`, `openwebui-client-secret`, `tools-client-secret`,
+`cache-key-pepper`, `download-grant-key`, `tool-audit-key`, `render-ws-path`, `openwebui-jwt-secret`,
+`openwebui-secret-key`, the services' dev credential keys for the fake gateway (`gateway-key-api`, `gateway-key-admin`,
+`gateway-key-worker`) and, when their switch is on, `setup-secret` and `redis-password`. Keep them stable. The Postgres
+volume stores the password it was created with, and the key pepper hashes every key in the database, so changing either
 breaks the existing data. Do not print them into logs, transcripts or screenshots; the dashboard shows a parameter's
 value when you need it.
 
 ## AppHost switches
 
-The resource graph is in [`src/Kalla.AppHost/Program.cs`](../src/Kalla.AppHost/Program.cs) and
-[`plans/platform/repo-and-deployment.md`](../plans/platform/repo-and-deployment.md) §4.1. Set a switch in the AppHost
+The resource graph is in [`src/Kalla.AppHost/Program.cs`](../../src/Kalla.AppHost/Program.cs) and
+[`plans/platform/repo-and-deployment.md`](../../plans/platform/repo-and-deployment.md) §4.1. Set a switch in the AppHost
 user secrets, for example:
 
 ```bash
@@ -69,14 +74,14 @@ dotnet user-secrets --project src/Kalla.AppHost set Parser:Mode off
 
 | Setting | Default | Effect |
 |---|---|---|
-| `Parser:Mode` | `container` | `container` builds `src/parser/Dockerfile`; `local` runs `uvicorn ume_parser.app:app` from `src/parser` with hot reload (see [the parser's README](../src/parser/README.md) for the models it then needs); `off` starts no parser |
+| `Parser:Mode` | `container` | `container` builds `src/parser/Dockerfile`; `local` runs `uvicorn ume_parser.app:app` from `src/parser` with hot reload (see [the parser's README](../../src/parser/README.md) for the models it then needs); `off` starts no parser |
 | `ClamAv:Mode` | `on` | `off` starts no ClamAV and gives the worker `ClamAv__Mode=off`: files are stored without a malware scan and marked as not scanned (Decisions "Malware scan optional"). With `on` and no clamd configured, a Development worker run outside the AppHost uses its EICAR-only scanner |
 | `Render:Mode` | `container` | `container` builds `images/renderer` (Chromium behind Playwright's `launch-server`, hardened as in Compose with `images/renderer/seccomp.json`) and gives the worker `Render__Endpoint` with a generated secret path (parameter `render-ws-path`); `off` starts no renderer, and `browser` sources wait with `render.not_configured`. Unlike production the renderer is on Aspire's network, not an internal one |
 | `OpenWebUi:Enabled` | `true` | `false` starts no Open WebUI |
 | `FakeGateway:Enabled` | `true` | `false` runs against a real gateway (below) |
 | `FakeGateway:Latency:*` | 0 (off) | a real gateway's timing on the fake (below) |
 | `Ollama:Enabled` | `false` | real BGE-M3 embeddings from Ollama behind the fake gateway (development only: the AppHost refuses it outside run mode) |
-| `Redis:Enabled` | `false` | adds Redis (the P2 multi-host path; the pilot keeps rate limits and caches in process) |
+| `Redis:Enabled` | `false` | adds Redis (for running several hosts; one host keeps rate limits and caches in process) |
 | `Oidc:Authority` | unset | an existing identity provider instead of the bundled Keycloak, which then does not start; every `Oidc:*` setting is passed to the admin API |
 | `Setup:Try` | `false` | `true` starts the admin API without `Oidc__Authority` and `Oidc__ClientSecret` and with a generated `Setup__Secret` (parameter `setup-secret`), so the setup wizard opens (identity design §19); below |
 | `Seed:Enabled` | `true` | demo data on an empty database |
@@ -90,7 +95,7 @@ that way.
 `rag-blob-internal` in `KeyProvider:Directory` (default `/run/keys`, the Compose mount). Without it, syncs of `internal`
 sources fail with "Master key 'rag-blob-internal' is not available"; `public` sources need no key. In run mode the
 AppHost creates a development key once under `~/.kalla/keys/rag-blob-internal` (32 random bytes, base64, mode 600)
-and passes `KeyProvider__Directory` to the worker, the api and the admin (#165); `KeyProvider:Directory` in the AppHost's
+and passes `KeyProvider__Directory` to the worker, the api and the admin; `KeyProvider:Directory` in the AppHost's
 configuration wins. Keep the file as long as the development blobs: without it their `internal` blobs cannot be read.
 An earlier manual key in the same place is used as it is.
 
@@ -103,21 +108,29 @@ Without `python3` nothing is written: the admin API logs that it found no bundle
 handbook. Another bundle: set `Handbook:Path` in the admin API's user secrets (`kalla-adminapi`).
 
 **Trying the setup wizard.** With `Setup:Try=true` the admin API prints the setup code in its console log: the
-dashboard's `adminapi` resource, or `aspire logs adminapi` when the stack runs under `aspire start`; the wizard is the admin UI's `/setup`. A database whose setup is already done (any earlier run signed in with the AppHost's
-values) stays closed: also set `Setup:Reopen` to a new value, which the AppHost passes on. In the wizard the values to
-test are the bundled Keycloak's realm, `https://localhost:7411/realms/fors`, and the AppHost parameter
-`oidc-client-secret` as the client secret; the client ID `kalla-admin` is set by the AppHost and shows as locked.
-Remove both settings to go back.
+dashboard's `adminapi` resource, or `aspire logs adminapi` when the stack runs under `aspire start`; the wizard is the
+admin UI's `/setup`. A database whose setup is already done (any earlier run signed in with the AppHost's values) stays
+closed: also set `Setup:Reopen` to a new value, which the AppHost passes on. In the wizard the values to test are the
+bundled Keycloak's realm, `https://localhost:7411/realms/fors`, and the AppHost parameter `oidc-client-secret` as the
+client secret; the client ID `kalla-admin` is set by the AppHost and shows as locked. Remove both settings to go back.
 
-Service ports (launch profiles): api `https://localhost:7401`, worker `7403`, admin API `7402`, fake gateway `7404`.
-The admin UI is on `https://localhost:5174`, beside the gateway's 5173, so both stacks can run side by side.
-Container ports are fixed too: Open WebUI `http://localhost:7410`, Keycloak `https://localhost:7411`, Postgres `7412`,
-parser `7413`, ClamAV `7414`, Redis `7415` (when `Redis:Enabled`), renderer `7417` (WebSocket, the path is secret).
+Service ports (launch profiles): api `https://localhost:7401`, worker `7403`, admin API `7402`, fake gateway `7404`, the
+hosted MCP server `mcp-kommun` `7405`. The admin UI is on `https://localhost:5174`, beside the gateway's 5173, so both
+stacks can run side by side. Container ports are fixed too: Open WebUI `http://localhost:7410`, Keycloak
+`https://localhost:7411`, Postgres `7412`, parser `7413`, ClamAV `7414`, Redis `7415` (when `Redis:Enabled`), renderer
+`7417` (WebSocket, the path is secret), and with `E2E:Enabled` the browser tests' static website `fixture-site` on
+`7416`.
+
+**The hosted MCP server.** In run mode the AppHost also starts `mcp-kommun`, the hosted MCP server with the mock fee
+calculator, which only the tool hub inside the api and the admin API calls. With the bundled Keycloak the hub signs in
+as the realm's `kalla-tools` client (its secret is the `tools-client-secret` parameter) and gets tokens for the
+audience `kalla-mcp-kommun`; loopback stands for the deployment's `mcp` network (`Tools:HostedNetworks`). With
+`Oidc:Authority` set, the server takes tokens of that provider. Deployments run it from `deploy/compose.mcp.yaml`.
 
 ## Keycloak test realm
 
-Without `Oidc:Authority` the AppHost starts Keycloak and imports the realm `fors` from `dev/keycloak/` (stream B,
-identity design §11). Every test user has the same password, the `dev-user-password` parameter.
+Without `Oidc:Authority` the AppHost starts Keycloak and imports the realm `fors` from `dev/keycloak/` (identity
+design §11). Every test user has the same password, the `dev-user-password` parameter.
 
 | User | Roles | Department codes |
 |---|---|---|
@@ -133,20 +146,22 @@ identity design §11). Every test user has the same password, the `dev-user-pass
 
 Clients: `kalla-admin` (the admin BFF, code + PKCE), `kalla-api-dev` (client credentials, roles
 `Knowledge.Read.All` and `Chat.Invoke.All`), `kalla-chat-dev` (public, PKCE, loopback redirect, scopes `Chat.Use`,
-`Knowledge.Read`, `Mcp.Use`) and `open-webui-dev`. Their secrets are AppHost parameters as well.
+`Knowledge.Read`, `Mcp.Use`), `open-webui-dev`, `kalla-tools` (client credentials: the tool hub's identity, with the
+optional scope `kalla-mcp-kommun`) and `kalla-mcp-kommun` (the hosted MCP server's audience). Their secrets are
+AppHost parameters as well.
 
 ## Fake gateway
 
 Every model call goes through the gateway; locally that is `Kalla.FakeGateway`
-([`repo-and-deployment.md`](../plans/platform/repo-and-deployment.md) §4.3). It serves 1024-dimension embeddings,
+([`repo-and-deployment.md`](../../plans/platform/repo-and-deployment.md) §4.3). It serves 1024-dimension embeddings,
 chat completions built from the prompt (streamed or not), `/v1/models`, `/v1/rerank` and `/v1/fors/context` (the
-organisation and the assigned keys, which the admin's syncs read). Like the real gateway it requires `x-fors-max-residency` and answers
-with `x-fors-residency`. Each service has its own dev credential key, as the gateway integration *Kalla* gives
-(production-setup.md, *Gateway credential keys*): the service gets it as `Gateway__Key`, and the fake accepts api's and
-admin's at every ceiling and the worker's up to `Eu`, narrowing a higher ceiling to the key's residencies as the gateway
-does. Only the admin's holds the scope `organisation.read`.
+organisation and the assigned keys, which the admin's syncs read). Like the real gateway it requires
+`x-fors-max-residency` and answers with `x-fors-residency`. Each service has its own dev credential key, as the gateway
+integration *Kalla* gives (production-setup.md, *Gateway credential keys*): the service gets it as `Gateway__Key`, and
+the fake accepts api's and admin's at every ceiling and the worker's up to `Eu`, narrowing a higher ceiling to the key's
+residencies as the gateway does. Only the admin's holds the scope `organisation.read`.
 
-Its models are in [`src/Kalla.FakeGateway/appsettings.json`](../src/Kalla.FakeGateway/appsettings.json), including
+Its models are in [`src/Kalla.FakeGateway/appsettings.json`](../../src/Kalla.FakeGateway/appsettings.json), including
 fault models for tests: `fake-fail-500` (502 `all_providers_failed`, as the gateway answers when every target within
 the ceiling fails; there is no circuit-open 503), `fake-fail-timeout` (504 `all_providers_failed`),
 `fake-fail-fallback` (its `OnPrem` target fails: 502 at `OnPrem`, an answer from `Eu` at `Eu`), `fake-slow`,
@@ -165,8 +180,8 @@ Switches:
   which the AppHost does not set), a ceiling other than the key's level answers 403 `key_level_mismatch` (fake-only).
   It does not apply to the credential keys.
 - `FakeGateway:CachedInputTokens` (default `0`): the prompt tokens every chat answer reports as cached
-  (`usage.prompt_tokens_details.cached_tokens`, at most the prompt), priced at the cached rate. Tests set it to check the
-  cached-input price (chat design §8.3).
+  (`usage.prompt_tokens_details.cached_tokens`, at most the prompt), priced at the cached rate. Tests set it to check
+  the cached-input price (chat design §8.3).
 
 Every gateway client registered with `AddGatewayClient` sends a 502 or 504 once more with the same request (same
 ceiling, key and body; `GatewayRetryHandler`, `Gateway:RetryDelay` 250 ms) before any job retry. 403, 503 and 404
@@ -180,7 +195,7 @@ By default it answers at once. `FakeGateway:Latency:*` in the AppHost user secre
 `Gateway:BaseUrl=https://localhost:<gateway port>` and each service's credential key of a local integration *Kalla*
 in the AppHost user secrets, made as production-setup.md, *Gateway credential keys*, says:
 `Gateway:Services:<service>:Key` (service `api`, `admin` or `worker`), which the service gets as `Gateway:Key`. The
-AppHost stops on an unknown service, and on the per-level keys of before B-37 (`Gateway:Keys:<level>`): remove them.
+AppHost stops on an unknown service, and on the old per-level keys (`Gateway:Keys:<level>`): remove them.
 Every other `Gateway:*` setting (`BaseUrl`, ...) goes to all three, and `OrgSync:IntervalMinutes` to the admin API,
 whose organisation and model syncs read the gateway with its credential key (scope `organisation.read`). The AppHost
 stops on `OrgSync:BaseUrl` and `OrgSync:DataApiKey`, the Data API settings of before: remove them. The gateway's
@@ -241,7 +256,7 @@ The renderer test uses the subnets `10.214.0.0/24` and `10.214.1.0/24`; set `REN
 
 **Browser tests.** `Start-E2E.ps1` starts the stack on its own Postgres volume (`kalla-e2e-postgres`), reset on every
 start, with demo data and the fake gateway forced on. It uses the dev stack's ports, so stop the dev stack first. The
-Playwright tests are in `tests/e2e` ([its README](../tests/e2e/README.md)).
+Playwright tests are in `tests/e2e` ([its README](../../tests/e2e/README.md)).
 
 ```powershell
 .\scripts\Start-E2E.ps1          # reset the test volume, start
@@ -250,17 +265,18 @@ Playwright tests are in `tests/e2e` ([its README](../tests/e2e/README.md)).
 .\scripts\Start-E2E.ps1 -Stop    # stop the stack and remove both test volumes
 ```
 
-The setup wizard's spec (`tests/e2e/specs/setup.spec.ts`) needs `Setup:Try` on a fresh database, so `-Setup` starts
-that stack on a volume of its own (`kalla-e2e-setup-postgres`, reset on every start, without parser, renderer, ClamAV
-and Open WebUI). Run it with `npx playwright test --project=setup` in `tests/e2e`, and the other specs with
-`--project=pilot --project=accessibility` on the normal stack. Finishing closes setup, so start `-Setup` again before
-another run. Without pwsh, set the script's variables by hand (`DevelopmentVolumes__Postgres=kalla-e2e-setup-postgres
+The setup wizard's spec (`tests/e2e/specs/setup.spec.ts`) needs `Setup:Try` on a fresh database, so `-Setup` starts that
+stack on a volume of its own (`kalla-e2e-setup-postgres`, reset on every start, without parser, renderer, ClamAV and
+Open WebUI). Run it with `npx playwright test --project=setup` in `tests/e2e`, and the other specs with `--project=pilot
+--project=accessibility` on the normal stack. Finishing closes setup, so start `-Setup` again before another run.
+Without pwsh, set the script's variables by hand (`DevelopmentVolumes__Postgres=kalla-e2e-setup-postgres
 Seed__Enabled=true FakeGateway__Enabled=true Setup__Try=true Parser__Mode=off Render__Mode=off ClamAv__Mode=off
-OpenWebUi__Enabled=false`), and set `ASPIRE_CLI` when `aspire` is not on the path: the spec reads the setup code with it.
+OpenWebUi__Enabled=false`), and set `ASPIRE_CLI` when `aspire` is not on the path: the spec reads the setup code with
+it.
 
 ## Parser
 
-The parser is a Python service in `src/parser` with its own README: [`src/parser/README.md`](../src/parser/README.md)
+The parser is a Python service in `src/parser` with its own README: [`src/parser/README.md`](../../src/parser/README.md)
 (uv, ruff, pytest, the image's test target, the contract and its goldens, updating pins). In short:
 
 ```bash
@@ -274,6 +290,71 @@ docker run --rm --network none kalla/parser:test     # the tests that need Docli
 
 The image is about 3 GB. After changing `ume_parser/models.py`, run `uv run python -m scripts.export_schema` and
 commit `contracts/parser/v1/`; CI fails when they differ.
+
+## Seed a URL-list source and query retrieval
+
+`scripts/dev/seed_url_list.py` gives a local stack a public URL-list source without the admin UI, in the local
+database only. It creates a department (`Pilot (dev seed)`), a public, published knowledge base (`pilot-public`) on
+the embedding profile you name, and a URL-list source (`Pilot URL list`) with `piiMode: report`, then queues a sync
+as *Sync now* does. A re-run finds the same rows and replaces the URL list. It refuses any database host but
+`localhost`, `127.0.0.1` or `::1`. The SQL is `scripts/dev/seed-url-list.sql`; `DevSeedScriptTests` runs the same
+file against the test database.
+
+1. Point the script at the AppHost's Postgres (port 7412) without putting the password in the shell history:
+
+   ```bash
+   C=$(docker ps --format '{{.Names}}' | grep -E '^postgres-' | head -1)
+   P=$(docker exec "$C" printenv POSTGRES_PASSWORD)
+   export KALLA_DEV_DB="Host=localhost;Port=7412;Username=postgres;Password=$P;Database=ragdb"
+   ```
+
+2. Seed a handful of public pages. The worker fetches them as `UmeaKommunBot/1.0`, reads robots.txt first and keeps
+   its per-host budget. `dev-embedding` is the profile the demo data seeds:
+
+   ```bash
+   python3 -I scripts/dev/seed_url_list.py --profile dev-embedding \
+     https://www.umea.se/<page 1> https://www.umea.se/<page 2>
+   ```
+
+   The output lists every row it found or created, the sync job's id (the run's id) and the config version. Options:
+   `--urls-file` (one URL per line), `--no-sync` (leave the first run to the schedule), `--docker <container>` (run
+   psql inside the Postgres container when the machine has none), `--department-id` (use a synced department),
+   `--pii-mode hold` (hold flagged pages instead of reporting them).
+
+3. Get a key for `/v1/retrieve`. kalla-api's knowledge routes take an `internal` client's key. Either sign in to the
+   admin API's Scalar (`https://localhost:7402/scalar`) as `rag-platform-admin` and `POST /api/clients` (`"kind":
+   "internal"`, `"classificationCeiling": "public"`), then `POST /api/keys` for it, scoped to `pilot-public`'s id;
+   or let the script make one with `--api-key` (it reads the key pepper, the `key-pepper` parameter, from
+   `KALLA_DEV_KEY_PEPPER` and prints the new key once, at the end of its output):
+
+   ```bash
+   read -rs KALLA_DEV_KEY_PEPPER && export KALLA_DEV_KEY_PEPPER
+   python3 -I scripts/dev/seed_url_list.py --profile dev-embedding --api-key https://www.umea.se/<page 1>
+   ```
+
+4. Ask a question about one of the pages:
+
+   ```bash
+   read -rs KALLA_KEY   # paste the kalla-sk-… key
+   curl -sS https://localhost:7401/v1/retrieve -H "Authorization: Bearer $KALLA_KEY" \
+     -H 'Content-Type: application/json' \
+     -d '{"query": "Hur ansöker jag om bygglov?", "collections": ["pilot-public"], "top_k": 5}'
+   ```
+
+**Check it worked**, in `psql` (`docker exec -it "$C" psql -U postgres -d ragdb`):
+
+| Check | Query | Expected |
+|---|---|---|
+| The run finished | `SELECT "State", "Added", "Failed" FROM content."Runs" WHERE "Id" = '<sync job id>';` | `succeeded`, `Added` = the number of URLs |
+| Chunks with vectors | `SELECT count(*), min(vector_dims(c."Embedding")) FROM content."Chunks" c JOIN content."Documents" d ON d."LiveChunkSetId" = c."ChunkSetId" WHERE d."SourceId" = '<source id>' AND c."DeletedAt" IS NULL;` | at least one chunk per page, 1024 |
+| Failures | `SELECT "Identity", "Outcome", "Reason" FROM content."RunItems" WHERE "RunId" = '<sync job id>' ORDER BY "Id";` | none, or the reason per page |
+
+**When something fails:** `401 invalid_key` is a mistyped key or one hashed under another pepper (a new user-secrets
+store: revoke it and run again); `403 client_not_allowed` a client of another kind; `404 collection_not_found` a
+knowledge base the client may not see; `503 config_unconfirmed` right after a start, so try again. A page the
+personal-data check flagged in a public knowledge base is held: it counts in `Added` with `pii.flagged` in its run
+item, and is not served until an admin clears it. On Linux, where curl does not trust the development certificate,
+add `-k`.
 
 ## Production Compose on your machine
 
@@ -291,8 +372,11 @@ docker build -t kalla/renderer:latest images/renderer
 for p in Api AdminApi Worker MigrationService; do dotnet publish src/Kalla.$p -c Release -t:PublishContainer; done
 mkdir -p ~/rag-deploy-test && cp -r deploy ~/rag-deploy-test/
 images=()
-for s in postgres migrations api admin worker parser clamav renderer; do images+=(--set "KALLA_${s^^}_IMAGE=kalla/$s:latest"); done
-KALLA_STATE_DIR=~/rag-deploy-test/deploy ~/rag-deploy-test/deploy/init-deployment.sh --api-host localhost --gateway-url https://<a gateway> \
+for s in postgres migrations api admin worker parser clamav renderer; do
+  images+=(--set "KALLA_${s^^}_IMAGE=kalla/$s:latest")
+done
+KALLA_STATE_DIR=~/rag-deploy-test/deploy ~/rag-deploy-test/deploy/init-deployment.sh \
+  --api-host localhost --gateway-url https://<a gateway> \
   --backup-target local "${images[@]}" --yes
 docker compose --env-file ~/rag-deploy-test/deploy/.env up -d --wait
 docker compose --env-file ~/rag-deploy-test/deploy/.env logs kalla-admin | grep 'Setup code'
@@ -301,12 +385,12 @@ docker compose --env-file ~/rag-deploy-test/deploy/.env logs kalla-admin | grep 
 Sign-in is then set in the setup wizard at `https://localhost:9543/setup`, with the setup code from kalla-admin's log. A
 gateway whose certificate comes from its own CA needs `--gateway-ca-file` (its CA certificate, `ca.pem`). With
 `--hardened` (the host firewall's subnets, the ingestion slice, the renderer's seccomp profile) the copy also needs
-`images/renderer/seccomp.json` at `~/rag-deploy-test/images/renderer/` (the layout of a release bundle) and, without
-the slice installed, the line `KALLA_INGESTION_SLICE=` in `deploy/.env` (`--set KALLA_INGESTION_SLICE=`; the script keeps this one
-empty value on a re-run). The .NET images are tagged `kalla/<service>:latest` (`ContainerImageTag` in
-`Directory.Build.props`). See [production-setup.md](production-setup.md) for what `kalla-bootstrap` generates, and
-[p1a-local-run.md](p1a-local-run.md) for the local P1a run (now on the dev Keycloak and FakeGateway, then the live
-block's shared Keycloak and gateway).
+`images/renderer/seccomp.json` at `~/rag-deploy-test/images/renderer/` (the layout of a release bundle) and, without the
+slice installed, the line `KALLA_INGESTION_SLICE=` in `deploy/.env` (`--set KALLA_INGESTION_SLICE=`; the script keeps
+this one empty value on a re-run). The .NET images are tagged `kalla/<service>:latest` (`ContainerImageTag` in
+`Directory.Build.props`). The hosted MCP server (the `mcp` profile) needs its image too: `dotnet publish
+src/Kalla.Mcp.Kommun -c Release -t:PublishContainer` and `--set KALLA_MCP_KOMMUN_IMAGE=kalla/mcp-kommun:latest`. See
+[production-setup.md](../production-setup.md) for what `kalla-bootstrap` generates.
 
 ## Working notes
 
@@ -333,14 +417,14 @@ worktree. Admin UI checks in a worktree: symlink `node_modules` from the main cl
 --incremental false`, then remove the symlink.
 
 **Tests.** Read the first real failure, and don't run two `Worker.Tests` runs at once. A test that listens to a
-process-wide `ActivitySource` or meter must filter to its own scope (#431), or another test's activity leaks in.
+process-wide `ActivitySource` or meter must filter to its own scope, or another test's activity leaks in.
 
 **Settings that surprise.**
 
 - `Chat:*Timeout` knobs are TimeSpans (`00:00:03`); a bare `3` means three days.
 - Some knobs live in two services: `Render:MaxConcurrent` is the worker's render cap *and* the admin API's ceiling for
   `renderPerHost`, so a local test value needs both user secrets (`kalla-worker`, `kalla-adminapi`).
-- kalla-api writes snake_case JSON on every route (its OpenAI routes set it globally), including `/version` (#497).
+- kalla-api writes snake_case JSON on every route (its OpenAI routes set it globally), including `/version`.
 - AppHost containers cannot have a read-only root: DCP copies files into a container before it starts. The production
   Compose files keep it read-only.
 
@@ -352,19 +436,19 @@ its front proxy answers an intermittent `error code: 502`, so chat-model rerank 
 
 - **A PR that changes `deploy/postgres/*.sql`, `deploy/portainer/bootstrap.sh` or the Portainer template** must also
   regenerate `deploy/portainer/compose.portainer.yaml` (`sh deploy/portainer/build-stack.sh current`: the gateway
-  release the file already names), or the Portainer stack lacks the change (#566 caught B-30's grants missing).
-  `verify.yml`'s deploy-checks fail on a stale file (`build-stack.sh --check`).
-- **xunit v3 test output** (`TestOutputHelper.WriteLine`) shows only in a report: `--report-xunit-trx --results-directory
-  DIR`, then the TRX's `<Message>` elements.
+  release the file already names), or the Portainer stack lacks the change (new database grants went missing that way
+  once). `verify.yml`'s deploy-checks fail on a stale file (`build-stack.sh --check`).
+- **xunit v3 test output** (`TestOutputHelper.WriteLine`) shows only in a report: `--report-xunit-trx
+  --results-directory DIR`, then the TRX's `<Message>` elements.
 - **Two open PRs with an EF migration each:** the second to merge regenerates its own. Keep a copy of the migration's
   `.cs`, remove it and its designer, restore `RagDbContextModelSnapshot.cs` from `main`, `dotnet ef migrations add
   <Name> --project src/Kalla.Infrastructure --startup-project src/Kalla.Infrastructure --output-dir
   Persistence/Migrations`, compare the new `.cs` with the copy (it should differ only by the header and hand-written
   SQL) and put the copy back under the new timestamp. The file needs `// <auto-generated />` as its first line or the
-  build fails on style rules. A new worktree needs `dotnet restore` first. Tell the other stream on its PR.
+  build fails on style rules. A new worktree needs `dotnet restore` first. Say so on the other pull request.
 - **SQL in `src/Kalla.Infrastructure/` is in the API's SQL contract** (`tests/Kalla.Api.Tests/sql-shapes.json`),
   not only the worker's: an agent that adds a statement there must also run `tests/Kalla.Api.Tests` (regenerate with
-  `KALLA_UPDATE_CONTRACTS=1`). A-39's agent ran only the worker tests and CI failed.
+  `KALLA_UPDATE_CONTRACTS=1`). Running only the worker tests misses it, and CI fails.
 
 **Shell.** `pkill -f <pattern>` kills its own shell when the pattern appears in its command line: use
 `pgrep -f '<pat>[.]sh' | xargs -r kill`, or kill by PID.

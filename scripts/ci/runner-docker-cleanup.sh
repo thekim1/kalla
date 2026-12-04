@@ -2,7 +2,7 @@
 # Removes what CI jobs left behind on the runner host's Docker daemon (#1140). Both runners share one daemon, and a
 # cancelled or hard-killed job skips its scripts' `trap ... down -v`; a Testcontainers fixture whose process dies leaves
 # its network. Docker's default address pools hold about 31 networks, and once they are used up a new network fails with
-# "all predefined address pools have been fully subnetted" (docs/ci-runner.md).
+# "all predefined address pools have been fully subnetted" (docs/develop/ci-runner.md).
 #
 #   scripts/ci/runner-docker-cleanup.sh                 the host's timer: only what is old (below)
 #   scripts/ci/runner-docker-cleanup.sh --networks      a job's start: unused networks older than 2 hours

@@ -1,4 +1,4 @@
-"""Dev seed: a public URL-list source in the local AppHost database (P1a item 18, milestone 1; docs/p1a-local-run.md).
+"""Dev seed: a public URL-list source in the local AppHost database (docs/develop/local-development.md).
 Standard library only; runs seed-url-list.sql (next to this file) with psql. Until the admin's set-up endpoints (J7)
 exist, this is how a local run gets a source.
 

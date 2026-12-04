@@ -70,7 +70,8 @@ The Aspire dashboard opens at `https://localhost:17470`. The AppHost starts post
 the fake gateway, the parser, ClamAV and the renderer (built from their Dockerfiles), the migration service, api,
 worker, adminapi, the admin UI (`https://localhost:5174`) and Open WebUI (`http://localhost:7410`). Its switches
 (`Parser:Mode`, `ClamAv:Mode`, `Render:Mode`, `OpenWebUi:Enabled`, `FakeGateway:Enabled`, `Ollama:Enabled`,
-`Redis:Enabled`, `Oidc:Authority`, `Setup:Try`) are in [`docs/local-development.md`](docs/local-development.md). Set
+`Redis:Enabled`, `Oidc:Authority`, `Setup:Try`) are in
+[`docs/develop/local-development.md`](docs/develop/local-development.md). Set
 them as AppHost user secrets:
 
 ```bash
@@ -90,7 +91,8 @@ against `FORS_HEALTHCHECK_URL` (default `https://localhost:8443/health/ready`).
 ## Docs
 
 - [`docs/introduction.md`](docs/introduction.md) and [`docs/how-it-works.md`](docs/how-it-works.md): what Källa is and how its parts work together.
-- [`docs/local-development.md`](docs/local-development.md): the dev stack in detail and the start scripts.
+- [`docs/develop/local-development.md`](docs/develop/local-development.md): the dev stack in detail and the start
+  scripts.
 - [`docs/p1a-local-run.md`](docs/p1a-local-run.md): the local P1a run, against FakeGateway now and the interim gateway later.
 - [`docs/compose-quick-start.md`](docs/compose-quick-start.md): the gateway and Källa on one host with Docker Compose, the short path.
 - [`docs/production-setup.md`](docs/production-setup.md): the Compose reference: host sizing, `init-deployment.sh`, sign-in, backups, Open WebUI.
@@ -102,7 +104,8 @@ against `FORS_HEALTHCHECK_URL` (default `https://localhost:8443/health/ready`).
 - [`docs/keycloak.md`](docs/keycloak.md): Keycloak as the sign-in provider.
 - [`docs/security-events.md`](docs/security-events.md): the security event ids.
 - [`docs/upgrade-guide.md`](docs/upgrade-guide.md) and [`docs/zero-downtime-updates.md`](docs/zero-downtime-updates.md): upgrading between releases, and which releases update without a stop.
-- [`docs/ci-runner.md`](docs/ci-runner.md): the self-hosted runners and working with the workflows.
+- [`docs/develop/ci-runner.md`](docs/develop/ci-runner.md): the self-hosted runners and working with the
+  workflows.
 - [`docs/accessibility-statement.md`](docs/accessibility-statement.md): the admin UI's accessibility statement.
 - [`docs/phase1-guide.html`](docs/phase1-guide.html) (Swedish) and [`docs/stakeholder-report.html`](docs/stakeholder-report.html): overviews for stakeholders.
 
@@ -124,7 +127,8 @@ The browser tests run locally before a push (`tests/e2e/README.md`); `e2e.yml` o
 on a push to `main` that changes them.
 
 **CI runs on self-hosted runners** (Decisions "CI on the self-hosted runner";
-[`docs/ci-runner.md`](docs/ci-runner.md)): GitHub-hosted minutes are used up, so nothing runs on GitHub's runners.
+[`docs/develop/ci-runner.md`](docs/develop/ci-runner.md)): GitHub-hosted minutes are used up, so nothing runs on
+GitHub's runners.
 **`main` is protected:** a change goes in through a pull request with one approving review and green required checks
 (`changes, ownership, doc-refs`, `backend`, `admin-ui`, `deploy-checks`, `images`, `renderer`; a job
 that the path filter skips counts as passed).
