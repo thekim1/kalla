@@ -70,7 +70,8 @@ work is vertical, and the rule is mostly worked around.
    - shared registries stay append-only, and #1324's sorted check replaces the rule for those it covers;
    - a path that matches no rule is free. About 15 lines instead of 80 rules.
 6. **Roles by activity:** the *design session* changes `plans/` and settles deviations; an *implementer* takes an
-   item; a *reviewer* is any fresh-context session that didn't write the change, on either machine (*Decided*); the
+   item; a *reviewer* is any fresh-context session that didn't write the change, on either machine, or a subagent
+   the author starts for it with a fresh context and a brief of its own (*Decided*); the
    approval on `main` stays with the other account or the user, as GitHub enforces. The main session keeps the merge
    duty and the roadmap.
 7. **Labels:** `stream-a`/`stream-b` become area labels (`area:worker`, `area:admin`, `area:deploy`, `area:ci`), which
@@ -126,8 +127,11 @@ The user, 2026-12-04 (the question tool, the recommended option each time):
   stay valid; new items start at `K-1` (`I-1` reads as `1-1` or `l-1`). Only `design/…` branches create item files, so
   two sessions cannot take the same number.
 - **Who reviews:** two things. *Code review* of a part or an item: any fresh-context session that did not write it, on
-  either machine. *Approval on `main`:* the other account or the user, which GitHub already enforces (no
-  self-approval).
+  either machine. The author may also review its own change through a **subagent with a fresh context** (user,
+  2026-12-04): the brief gives the diff, the item and the design sections it implements, and what to look for (the
+  threat model, producer and consumer on both sides), never the author's own conclusions; the author checks each
+  finding in the files before acting on it, and the comment says "reviewed at `<sha>` by a fresh-context subagent".
+  *Approval on `main`:* the other account or the user, which GitHub already enforces (no self-approval).
 - **The results files** (#1328 makes them `plans/work/results/<stream>-<row>-<slug>.md`): new files are
   `<item-id>-<row>-<slug>.md` (`k-1-142-…`), or `row-<row>-<slug>.md` for a check that belongs to no item, so a result
   stays traceable to its item and point 5's rule covers it. The two stream rules go, and `scripts/plan-entries.py check`
