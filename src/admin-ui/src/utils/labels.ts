@@ -511,6 +511,11 @@ export const OVERVIEW = {
   noDepartments: 'No departments are linked to your account.',
   unknownDepartment: (code: string) => `Unknown department (code ${code})`,
   allDepartments: 'As a platform administrator you see all departments.',
+  /** Your access: the running releases of Källa and of the AI gateway it is connected to. */
+  versions: 'Versions',
+  kallaVersion: (version: string) => `Källa ${version}`,
+  gatewayVersion: (version: string) => `AI gateway (Fors) ${version}`,
+  gatewayVersionUnknown: 'AI gateway (Fors): not reached yet',
   profileTitle: 'Set up the platform',
   profileText: 'Create the embedding profile first: it is the model that indexes the content, and no knowledge base can be created without it.',
   profileAction: 'Create the embedding profile',
