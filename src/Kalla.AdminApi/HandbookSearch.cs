@@ -27,12 +27,6 @@ public sealed record HandbookSearchHit(string Title, string Page, string Section
 /// </summary>
 public sealed record HandbookSearchResult(IReadOnlyList<HandbookSearchHit> Hits, bool Missed, decimal? CostUsd, bool CostEstimated);
 
-/// <summary>
-/// The handbook search (admin design §19.3, §19.4): a query through <see cref="AdminRetrieval"/>'s core, fixed to the handbook's
-/// built-in knowledge base (<see cref="HandbookKnowledgeBase"/>), hybrid, the sections it finds with their chunk metadata. Shared by the
-/// admin assistant's <c>search_handbook</c> and Help's search box, so it knows neither: the caller decides who may search (the handbook is
-/// <c>public</c> documentation, every role's) and what is counted. It stores, logs and traces nothing of the query or the results.
-/// </summary>
 /// <summary>Whether the handbook search can run (admin design §19.3), and when not, why: what the assistant's frame says.</summary>
 public enum HandbookAvailability
 {
@@ -49,6 +43,12 @@ public enum HandbookAvailability
     NoContent,
 }
 
+/// <summary>
+/// The handbook search (admin design §19.3, §19.4): a query through <see cref="AdminRetrieval"/>'s core, fixed to the handbook's
+/// built-in knowledge base (<see cref="HandbookKnowledgeBase"/>), hybrid, the sections it finds with their chunk metadata. Shared by the
+/// admin assistant's <c>search_handbook</c> and Help's search box, so it knows neither: the caller decides who may search (the handbook is
+/// <c>public</c> documentation, every role's) and what is counted. It stores, logs and traces nothing of the query or the results.
+/// </summary>
 public sealed class HandbookSearch(RagDbContext db, AdminRetrieval retrieval, IConfiguration configuration)
 {
     /// <summary>The sections a search returns without a limit.</summary>
