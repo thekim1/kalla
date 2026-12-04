@@ -4,7 +4,7 @@ import { appHostSecret, ready, scan, setupCode, loadSteadily, typeSecret, watchB
 // The setup wizard (admin design §5.11, identity design §19) end to end on the stack of `scripts/Start-E2E.ps1 -Setup`: a fresh
 // database with Setup:Try, so kalla-admin starts without a sign-in and the wizard opens. Finishing closes setup, so the tests
 // run in order in one browser context, and a second run needs a fresh stack. The values to enter are the bundled Keycloak's
-// (docs/local-development.md, "Trying the setup wizard").
+// (docs/develop/local-development.md, "Trying the setup wizard").
 //
 // Secrets and the setup code: read in this process only, typed with typeSecret (no locator fill in a call log), never put in
 // an assertion message. Traces, screenshots and videos are off (playwright.config.ts), and the line below keeps the page's

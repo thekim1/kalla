@@ -6,15 +6,14 @@ export const GH = 'https://github.com/thekim1/kalla'
 export const GATEWAY_SITE = 'https://thekim1.github.io/fors/'
 
 /**
- * Documentation sidebar, grouped by what the reader came to do: try or install it, run it, check it, or look something
- * up. `source` is relative to the repository root; `slug` is the page's URL under /docs/.
+ * Documentation sidebar, grouped by what the reader came to do: try or install it, run it, check it, develop it, or
+ * look something up. `source` is relative to the repository root; `slug` is the page's URL under /docs/.
  */
 export const DOCS = [
   { group: 'Get started', items: [
     { slug: '', title: 'Introduction', source: 'docs/introduction.md', lead: 'What Källa does, how it sits on Fors, and where to go next.' },
     { slug: 'how-it-works', title: 'How it fits together', source: 'docs/how-it-works.md', lead: 'Knowledge bases, assistants, apps and keys, gateway keys and sign-in, and how a request is checked.' },
     { slug: 'compose-quick-start', title: 'Quick start with Compose', source: 'docs/compose-quick-start.md', lead: 'From an empty Linux host to a first knowledge base: the gateway and Källa on one machine.' },
-    { slug: 'local-development', title: 'Local development', source: 'docs/local-development.md', lead: 'Run the full stack with Aspire, demo data, the fake gateway and the test users, and run the tests.' },
   ] },
   { group: 'Deploy', items: [
     { slug: 'production-setup', title: 'Production setup', source: 'docs/production-setup.md', lead: 'The pilot host with Docker Compose: services, sizing, certificates, backups and the reverse proxy.' },
@@ -32,6 +31,9 @@ export const DOCS = [
   { group: 'Security and compliance', items: [
     { slug: 'security-events', title: 'Security events', source: 'docs/security-events.md', lead: 'The events the services log for a SIEM, with stable ids and what to do about each.' },
     { slug: 'accessibility-statement', title: 'Accessibility statement', source: 'docs/accessibility-statement.md', lead: 'A draft for the pilot: automated evidence and outstanding manual checks.' },
+  ] },
+  { group: 'Develop', items: [
+    { slug: 'local-development', title: 'Local development', source: 'docs/develop/local-development.md', lead: 'Run the full stack with Aspire, demo data, the fake gateway and the test users, and run the tests.' },
   ] },
   { group: 'Reference', items: [
     { slug: 'changelog', title: 'Changelog', source: 'CHANGELOG.md', lead: 'Changes per release.' },

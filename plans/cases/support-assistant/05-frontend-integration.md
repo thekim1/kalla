@@ -311,7 +311,8 @@ address once the trusted proxies are set (§2).
 ## 8. Developing against Källa
 
 - **Locally:** run Källa's AppHost with the FakeGateway
-  ([`../../../docs/local-development.md`](../../../docs/local-development.md)); sign in to the admin UI as a test
+  ([`../../../docs/develop/local-development.md`](../../../docs/develop/local-development.md));
+  sign in to the admin UI as a test
   platform admin, create an `integration` client and key, a small collection and an assistant. The FakeGateway answers
   deterministically, so the app's parsing and rendering can be tested without model cost.
 - **API reference:** kalla-api publishes an OpenAPI document and a Scalar page when `Knowledge:PublishApiReference` is

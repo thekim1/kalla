@@ -1,5 +1,9 @@
 # CI runner host
 
+What the machine that runs the CI workflows needs, and what to know when working with the workflows.
+
+**For:** maintainers of the runner host and whoever drives a release.
+
 The self-hosted runners `ume-rag` and `ume-rag2` share one machine and one user (Decisions "CI on the self-hosted
 runner for every pull request"). This page lists what that machine needs on a fresh **Ubuntu 26.04**. The workflows
 install .NET (`actions/setup-dotnet`), Node (`actions/setup-node`), the Aspire CLI, PowerShell (as a .NET tool) and the
@@ -25,11 +29,12 @@ the browser ("The server cannot be reached") although the same commit passed alo
 
   About 13 minutes. Once it is green, the tag run of the same commit skips `verify.yml` and `parser.yml`: its
   `gate` job finds the dry run and says so in a notice. It still builds, boot-tests and publishes the images; without a
-  green dry run of that commit it runs everything (#1084). The dry run is the only way to run the
+  green dry run of that commit it runs everything. The dry run is the only way to run the
   bundle's smoke test (`deploy/tests/release-smoke.sh`) and the Portainer stack's boot test
   (`deploy/tests/portainer-boot.sh`: the release's `compose.portainer.yaml` with the gateway's pinned release, `clamav`,
   `openwebui` and `proxy`) before the tag, and it never reaches the publish job. `-f portainer_boot=X.Y.Z` runs only
-  the boot test, against that version's published images.
+  the boot test, against that version's published images; add `-f portainer_upgrade_from=X.Y.Z` to boot that earlier
+  release's stack first and upgrade it instead.
 - **Actions are pinned by commit SHA** (`uses: owner/name@<40-hex commit> # vX.Y.Z`), and `verify.yml`'s guard job
   (`changes, ownership, doc-refs`) fails on a tag. To move one: take the commit of the release's tag
   (`gh api repos/<owner>/<name>/commits/<tag> --jq .sha`), check it is the release you mean, and change the SHA and
@@ -39,19 +44,19 @@ the browser ("The server cannot be reached") although the same commit passed alo
 - **Reading a failed smoke test:** `gh run view <id> --log-failed` is long; grep `ok:|error:` for the script's own
   lines. An `up --wait` "not healthy within 900s" a few seconds after the start means a one-shot container failed:
   read its log lines.
-- **A flaky test can be a real bug** (#471): read the failed attempt's full log (`gh run view <id> --attempt 1
+- **A flaky test can be a real bug:** read the failed attempt's full log (`gh run view <id> --attempt 1
   --log-failed`) before calling it a race.
 - **`/tmp` on the runner host is a tmpfs** (half the RAM, about 5.5 GiB), not disk. A tool that unpacks images or
   large archives there fills it and takes the RAM with it: the 0.11.0 tag run's Syft scan left 2.9 GiB behind, and the
-  next attempts failed with *no space left on device* and out-of-memory kills of test containers (#1069).
+  next attempts failed with *no space left on device* and out-of-memory kills of test containers.
   `release.yml` points Syft's `TMPDIR` at `$RUNNER_TEMP` and stops a leftover scan at the start and the end of the
   job; give any new tool of that kind a `TMPDIR` under `$RUNNER_TEMP` too. If a release job dies hard, check the host
   for `syft scan` processes and `stereoscope-*` directories (`/usr/local/sbin/runner-cleanup.sh` prunes old ones).
 - `gh pr checks --watch` right after a push returns at once with "no checks reported": wait about 30 s first.
 - **Docker's address pools:** both runners share one Docker daemon, and its default address pools hold about 31
-  networks. A release's `build` uses about ten at once, `verify.yml`'s backend (Testcontainers) a few more. A cancelled or
-  hard-killed job leaves its stacks and networks behind (it skips the scripts' `trap ... down -v`), and once the pools
-  are used up a new network fails with `all predefined address pools have been fully subnetted` (#1140). Three things
+  networks. A release's `build` uses about ten at once, `verify.yml`'s backend (Testcontainers) a few more. A cancelled
+  or hard-killed job leaves its stacks and networks behind (it skips the scripts' `trap ... down -v`), and once the
+  pools are used up a new network fails with `all predefined address pools have been fully subnetted`. Three things
   clean up: the runner-docker-cleanup timer on the host (below); `release.yml`'s `build` and `verify.yml`'s `backend`
   prune unused networks older than 2 hours when they start; and `release.yml` runs `down -v` of its boot tests' projects
   (`kalla-smoke`, `kalla-portainer-boot`, `kalla-portainer-upgrade`, `kalla-odd`) in an `if: always()` step. Check the
@@ -85,7 +90,8 @@ own, so every such project on it is a test's. It runs every 30 minutes, beside `
 
 ```bash
 sudo install -m 0755 scripts/ci/runner-docker-cleanup.sh /usr/local/sbin/runner-docker-cleanup.sh
-sudo install -m 0644 scripts/ci/runner-docker-cleanup.service scripts/ci/runner-docker-cleanup.timer /etc/systemd/system/
+sudo install -m 0644 scripts/ci/runner-docker-cleanup.service scripts/ci/runner-docker-cleanup.timer \
+  /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now runner-docker-cleanup.timer
 sudo systemctl start runner-docker-cleanup.service && journalctl -u runner-docker-cleanup.service -n 20 --no-pager
@@ -103,7 +109,8 @@ container, the runners' jobs included:
 
 ```bash
 sudo systemctl restart docker
-docker network create pool-check && docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' pool-check && docker network rm pool-check
+docker network create pool-check && docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' pool-check \
+  && docker network rm pool-check
 ```
 
 The subnet printed is a /24. The fixed test subnets above (`10.214.*`, `10.215.0.0/24`) are outside that pool.
@@ -130,11 +137,13 @@ sudo apt-get install -y libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libat
 
 ## Check
 
-As the runner user, after one `e2e.yml` run (dispatch it from the Actions tab) (or `npx playwright install chromium` in `tests/e2e`):
+As the runner user, after one `e2e.yml` run (dispatch it from the Actions tab) (or `npx playwright install chromium` in
+`tests/e2e`):
 
 ```bash
-ldd ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | grep 'not found'
+ldd ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell \
+  | grep 'not found'
 ```
 
-prints nothing. A library it still names is the package to add (`apt-file search <lib>` finds it). A missing library shows
-in CI as `browserType.launch: Target page, context or browser has been closed` after 0 ms (#370).
+prints nothing. A library it still names is the package to add (`apt-file search <lib>` finds it). A missing library
+shows in CI as `browserType.launch: Target page, context or browser has been closed` after 0 ms.

@@ -1,6 +1,6 @@
-"""Dev seed: a public URL-list source in the local AppHost database (P1a item 18, milestone 1; docs/p1a-local-run.md).
-Standard library only; runs seed-url-list.sql (next to this file) with psql. Until the admin's set-up endpoints (J7)
-exist, this is how a local run gets a source.
+"""Dev seed: a public URL-list source in the local AppHost database (docs/develop/local-development.md).
+Standard library only; runs seed-url-list.sql (next to this file) with psql. It gives a local run a source without the
+admin UI.
 
 Usage:
   python3 -I scripts/dev/seed_url_list.py --profile pilot-embedding URL [URL ...]
@@ -18,7 +18,7 @@ does (--no-sync leaves it to the scheduler's url-list schedule). It prints what 
 source gets piiMode report, as a source on the municipality's own published site does (Decisions table, 2026-11-01);
 --pii-mode hold keeps personal-data flags holding the chunk set.
 
---api-key also creates, until the admin's key endpoints (J7) exist, what a /v1/retrieve call on kalla-api needs: the
+--api-key also creates, for a run without signing in to the admin API, what a /v1/retrieve call on kalla-api needs: the
 public level's data-protection row (when missing), an internal client with ceiling public (by --client-name) and a
 secret key of that client scoped to the collection. The key is generated here (secrets, the KeyHasher format
 kalla-sk- + 43 base62) and only its HMAC-SHA256 with the AppHost's key pepper reaches the database; the pepper comes

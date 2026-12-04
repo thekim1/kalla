@@ -8,7 +8,7 @@ never in the repository, a transcript or a screenshot. Every host name below is 
 
 There are two ways to run the stack locally:
 
-| | The AppHost ([local-development.md](local-development.md)) | The pilot stack (production Compose) |
+| | The AppHost ([local-development.md](develop/local-development.md)) | The pilot stack (production Compose) |
 |---|---|---|
 | What runs | the services from source, the dev Keycloak (realm `fors` from `dev/keycloak/`), FakeGateway, Open WebUI (`http://localhost:7410`) | the images, as on the pilot host: `compose.rag.yaml` with `compose.backup.yaml` (the pilot host adds `compose.hardened.yaml`), Open WebUI as the profile `openwebui` |
 | Sign-in and model calls now | yes: dev Keycloak test users, FakeGateway | no: Compose has no Keycloak and no FakeGateway, so sign-in and answers wait for the live block |
@@ -23,13 +23,14 @@ There are two ways to run the stack locally:
 The AppHost starts Postgres, the dev Keycloak, FakeGateway (1024-dimension embeddings, a dev credential key per
 service), the parser, ClamAV, the renderer, the api, the worker, the admin API, the admin UI and Open WebUI
 (`OpenWebUi:Enabled`, the dev realm's client `open-webui-dev`, the seeded dev key; repo-and-deployment §4.1). Sign in
-to the admin with a test user from [local-development.md](local-development.md#keycloak-test-realm) (password: the
+to the admin with a test user from [local-development.md](develop/local-development.md#keycloak-test-realm)
+(password: the
 `dev-user-password` parameter).
 
 ## 2. Now: the pilot stack on your machine
 
 Build the images from the commit you are testing (as in
-[local-development.md](local-development.md#production-compose-on-your-machine)): `kalla-bootstrap` copies
+[local-development.md](develop/local-development.md#production-compose-on-your-machine)): `kalla-bootstrap` copies
 `deploy/postgres/app-roles.sql` from the tree into the stack, so older `kalla-migrate` images fail on tables they do not
 have yet. Then run `init-deployment.sh` in a scratch copy of `deploy/` with a placeholder for the gateway, which is not
 there yet, and the local images:

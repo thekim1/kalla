@@ -1,6 +1,6 @@
 ---
 id: K-7
-status: ready
+status: done
 order: 60
 waits-on: []
 area: docs

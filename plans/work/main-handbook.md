@@ -3,8 +3,8 @@
 How the main session works, the local stack, and the lessons of earlier sessions. Stable: it changes when something is
 learned, not every session (the session's state is in [`../../HANDOVER.md`](../../HANDOVER.md), the plan ahead in
 [`../roadmap.md`](../roadmap.md)). Implementers' gotchas are in
-[`../../docs/local-development.md`](../../docs/local-development.md) (*Working notes*) and
-[`../../docs/ci-runner.md`](../../docs/ci-runner.md) (*Working with the workflows*).
+[`../../docs/develop/local-development.md`](../../docs/develop/local-development.md) (*Working notes*) and
+[`../../docs/develop/ci-runner.md`](../../docs/develop/ci-runner.md) (*Working with the workflows*).
 
 ## How we work (user preferences, binding)
 
@@ -63,7 +63,7 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
   0.9 migrations and showed the five collections. Left out of the copy, because the AppHost refuses or no longer
   reads them: `Gateway:Keys:Eu`, `Parameters:gateway-key-{eu,onprem,external}` and `Parameters:data-api-key`. **A
   start against a real gateway** (the secret `FakeGateway:Enabled` is `false`) needs
-  `Gateway:Services:<api|admin|worker>:Key` set first (`docs/local-development.md`); until then start with
+  `Gateway:Services:<api|admin|worker>:Key` set first (`docs/develop/local-development.md`); until then start with
   `FakeGateway__Enabled=true`. Helper scripts are in `~/ume-rag-tools/`.
 - **What the development data holds** (department DoIT; in `kalla-dev-postgres`): the collections `turkos` (1,166
   documents, about 10,000 chunks, a 100-question evaluation set), `renderer-demo`, `a13-klimatkollen`, `a19-e-umea`

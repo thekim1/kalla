@@ -374,7 +374,7 @@ as §3.
 
 The Aspire AppHost's ports (services `7401`–`7404`, containers `7410`–`7417`, admin UI `5174`, dashboard `17470`) are
 for developers on their own machines and are never opened on a server firewall. See
-[local-development.md](local-development.md).
+[local-development.md](develop/local-development.md).
 
 ## 6. Checklist for the firewall and proxy request
 

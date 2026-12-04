@@ -16,7 +16,7 @@ name: Release
 # build doesn't wait for verify and parser when they run (about 8 minutes on both runners): a red test stops publish, so
 # only the version's images (never :latest) can reach ghcr.io from a commit whose tests fail, as when a boot test fails.
 # A release starts with a dry run of the commit that gets tagged: main after the release PR merges, then the tag on that
-# exact commit (Decisions "CI on the self-hosted runner", #1084; docs/ci-runner.md). The gate job finds the green dry
+# exact commit (Decisions "CI on the self-hosted runner", #1084; docs/develop/ci-runner.md). The gate job finds the green dry
 # run of the tag's commit, and then verify and parser are skipped. The images are
 # still built, boot-tested and published. Without such a dry run, or when the gate itself fails, everything runs
 # (scripts/ci/release-gate.sh); a skip needs a gate that succeeded.
@@ -188,7 +188,7 @@ jobs:
           persist-credentials: false
       - name: Prune old unused Docker networks
         # The boot tests below need about ten networks from the daemon's address pools, which the leftovers of cancelled
-        # jobs used up (#1140, docs/ci-runner.md). Only networks older than 2 hours: one the other runner's job has just
+        # jobs used up (#1140, docs/develop/ci-runner.md). Only networks older than 2 hours: one the other runner's job has just
         # made stays.
         run: bash scripts/ci/runner-docker-cleanup.sh --networks
       - name: A Docker client config of this job's own
