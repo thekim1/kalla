@@ -23,7 +23,7 @@ server (the Model Context Protocol). The **tool hub** inside kalla-api (chat) an
 drift checks, the test panel) calls the server as the tool identity **`kalla-tools`**. An editor links a tool to an
 assistant directly (its *Build* tab) or through a skill, and any tool switches the assistant to answering with tools.
 Nothing a server offers is callable before its definition is approved by two people, the tool is allowed, and it is
-granted to the assistant's department. Tools only read: a tool that says it changes data cannot be approved.
+granted to the assistant's department. Tools only read: a tool that does not mark itself read-only cannot be approved.
 
 The first server is **`kalla-mcp-kommun`**, the mock fee calculator: sample data, marked so in every result. Nothing of
 it runs until you ask for it: the service has the Compose profile `mcp`.
@@ -123,12 +123,20 @@ A platform admin works on the admin UI's *Tool servers* page (under *Build*); th
    anything. A failed test names the step (TLS, the token, `401` or `403` from the server, the transport).
 3. *Discover tools*: every tool is stored as *Waiting for approval*.
 
+**From a script**, the same steps through the admin API as a platform admin: `POST /api/tool-servers` (the fields
+above, with `auth` `client-credentials`), then `POST /api/tool-servers/{id}/test` and `/discover`; the approvals
+`POST /api/tool-definitions/{id}/approvals` with `platform-admin` or `system-owner`; `PUT /api/tools/{id}` to allow a
+tool and `PUT /api/tools/{id}/grants/{departmentId}` to grant it. A planned change is
+`POST /api/tool-servers/{id}/pre-registrations`, *Check now* is `POST /api/tool-servers/{id}/check`, and the
+observations are `GET /api/tool-observations`.
+
 ## Approvals and grants
 
 1. **Two approvals.** Each tool's definition needs two approvals by two different people, from *Review* on the tool's
-   row: *Approve as platform admin (security)*, after checking the description and schema (the drawer's heuristic
-   warnings point at text that may read as instructions to a model) and confirming *I have checked that the tool only
-   reads and changes nothing*; and *Approve as system owner (correctness)*, by a listed system owner.
+   row: *Approve as platform admin* (the security approval), after checking the description and schema (the drawer's
+   heuristic warnings point at text that may read as instructions to a model) and confirming *I have checked that the
+   tool only reads and changes nothing*; and *Approve as system owner* (the correctness approval), by a listed system
+   owner.
 2. **Allowed and granted.** *Access* on the tool's row: a platform admin ticks *Allowed* (only an approved tool that
    reads only can be allowed) and grants it to departments (*Grant to department*, or *Every department*), with
    optional *Calls per minute, all users* and *Calls per minute per user*.

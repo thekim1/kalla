@@ -90,8 +90,8 @@ departments' entries, with or without the filter.
 ## What it sends to the model
 
 The assistant's lookups return what the admin pages show, and every question sends the lookups' results to the model
-through the gateway, together with the signed-in person's name, roles and departments and the earlier questions and
-answers of the chat. That is:
+through the gateway, together with the signed-in person's name, roles, policies and departments, the page they are on,
+today's date and the earlier questions and answers of the chat. That is:
 
 - names and roles of staff: the person asking, and the contact (name and e-mail address) of each assistant and
   knowledge base read;
@@ -173,13 +173,13 @@ The assistant has no deployment variable and no upgrade step: it is a run-time s
 8. Save. The save bar names what the save does: *The Assistant button appears in the top bar* when it switches the
    assistant on.
 
-**Switching it off:** *Switch off* clears the model and the ceiling; save, and the assistant switches off for
-everyone. It also saves *Let the assistant propose changes* off.
+**Switching it off:** *Switch off* clears the model and the ceiling (clearing either by hand does the same); save, and
+the assistant switches off for everyone. It also saves *Let the assistant propose changes* off.
 
 ### Check it worked
 
-The *Assistant* button is at the right end of the top bar, for every role. Open it and ask *What needs attention?*:
-the answer comes with the lookups it made and their links, and the caption under it shows the model, *EU* or
+The *Assistant* button is at the right end of the top bar, for every role. Open it and ask *What needs attention
+today?*: the answer comes with the lookups it made and their links, and the caption under it shows the model, *EU* or
 *On-prem*, the tokens and the cost. A question that ends without an answer: *When something fails*, below.
 
 ## Using it
@@ -241,7 +241,7 @@ kalla-admin exports these; a message, an argument or a result is never in a metr
 | `rag.admin.assistant.step.duration` | histogram (s) | `kind` | each model step, to the end of its stream: `tool` (may call tools) or `final` (the step after a limit) |
 | `rag.admin.assistant.tokens` | counter | `kind` | input and output tokens (`input`, `output`) |
 | `rag.admin.assistant.cost_usd` | counter (USD) | – | the gateway's cost of each step and query embedding, else the model list's estimate; a call with neither adds nothing |
-| `rag.admin.assistant.actions` | counter | `tool`, `outcome` | each proposed change and what became of it (*Proposal outcomes*, below) |
+| `rag.admin.assistant.actions` | counter | `tool`, `outcome` | each proposed change and what became of it (*Proposal outcomes*, below); `tool` is the write tool's name |
 | `rag.admin.assistant.handbook_searches` | counter | `outcome` | each search: `found`, or `missed` (nothing came back, or the best section was under the not-found threshold) |
 
 A trace has one span per turn (`admin_assistant.turn`) with a child per step (`admin_assistant.step`) and per tool
@@ -264,22 +264,23 @@ The `outcome` of `rag.admin.assistant.turns`, with the text the person sees when
   choose a cheaper model. **Every** turn `limited`, with no tool calls at all: the model has no input or output price in
   the model list (*Models*), and an unknown price fails closed (or *Estimated model cost* is 0).
 - **`cancelled`**: the browser closed the connection mid-turn (*Stop*, a reload or a lost connection).
-- **`gateway_unavailable`**: *The AI gateway could not be reached. Try again in a moment.* The gateway refused the
+- **`gateway_unavailable`**: *The AI gateway could not be reached. Ask again in a moment.* The gateway refused the
   step, could not be reached or broke off the answer, or kalla-admin has no credential key. kalla-admin's log says
   "Admin assistant step … refused by the gateway: <code>" or "… broke off (<type>)". Then as any gateway failure:
   [costs](costs.md#gateway-keys-budgets-and-the-read-back), and the runbook's
   [*Where to look first*](runbook.md#where-to-look-first) (`gateway_key_missing`, a `401`).
-- **`budget_exceeded`**: *The AI gateway's budget for the assistant is used up. Try again later.* The gateway answered
-  `402`: a budget of the key the calls run on (its own, its team's or its department's) is used up. Look at the budget
-  in the gateway, of kalla-admin's credential key's owner team or of the assigned key; budgets are never set in Källa.
-  A key of its own for the assistant keeps it from using up the platform team's budget.
+- **`budget_exceeded`**: *The assistant’s budget in the AI gateway is used up for now. Try again later, or ask the
+  platform team.* The gateway answered `402`: a budget of the key the calls run on (its own, its team's or its
+  department's) is used up. Look at the budget in the gateway, of kalla-admin's credential key's owner team or of the
+  assigned key; budgets are never set in Källa. A key of its own for the assistant keeps it from using up the platform
+  team's budget.
 - **`residency_not_met`**: *This chat touched sensitive content, which needs an on-prem model. None is available.* The
   conversation runs at `OnPrem` and the model has no on-prem route. Expected for a tightened chat until an on-prem
   model with tool support exists. On every question, even a first one: the ceiling is *On-prem*, or kalla-admin's
   credential key allows no `Eu`, or (at `OnPrem`) kalla-admin has no credential key. Nothing was sent to an EU model.
-- **`limit_reached`**: *The question needed more work than one answer may use. Ask something narrower, or start a new
-  chat.* Even the final step gave no answer: it wrote nothing, or the conversation no longer fits the model's context.
-  Occasional: a long chat, so *New chat*. Often: check the model's context window in the model list.
+- **`limit_reached`**: *The question needed more work than one answer may use. Ask something narrower.* Even the final
+  step gave no answer: it wrote nothing, or the conversation no longer fits the model's context. Occasional: a long
+  chat, so *New chat*. Often: check the model's context window in the model list.
 
 ### Tool call outcomes
 
