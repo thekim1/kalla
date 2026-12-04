@@ -45,6 +45,8 @@ With something still to choose from:
   Källa's own, not the records in RAG; the trifecta rating, egress and quota are the user's to settle (2026-12-03).
 
 Adopted, being built (their rules are in the decisions and designs each names):
+- [`docs-structure.md`](proposals/docs-structure.md): `docs/` by reader, with an index, task pages split out of the
+  runbook and production-setup, developer pages in `docs/develop/` (#1378; user, 2026-12-04; items K-7 to K-11).
 - [`health-page.md`](proposals/health-page.md): *Platform → Health*, every deployed part with its state and version for
   platform admins, each service reporting into `ServiceInstances` (#1366; user, 2026-12-04; item K-1).
 - [`items-instead-of-streams.md`](proposals/items-instead-of-streams.md): one queue of vertical items, protected paths

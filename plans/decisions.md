@@ -161,6 +161,18 @@ re-sets before go-live. Detail: `platform/repo-and-deployment.md` §6.2.
 
 *From:* log row 84; decided by user, 2026-10-31.
 
+### Documentation by reader
+
+`docs/` is flat, with an index (`docs/README.md`) that lists every page under its reader: overview, install, run it,
+admin and compliance, develop. A page has one task or one reference and starts with its purpose, its reader and what
+must be in place; a task page goes on with numbered steps, a check and what to do when something fails. A page keeps
+its name while its reader stays (Help, the website, the release bundle and the deploy files name it); a split adds
+pages beside it. Developer pages are in `docs/develop/`, out of Help and the release bundle; project history goes to
+`plans/archive/`, a project checklist to `plans/work/`. Detail: `proposals/docs-structure.md` §3, §4;
+`platform/repo-and-deployment.md` §1.
+
+*From:* proposal `proposals/docs-structure.md` (#1378); decided by user, 2026-12-04.
+
 ## Database and hosting
 
 ### Postgres hosting

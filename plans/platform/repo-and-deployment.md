@@ -101,9 +101,12 @@ deploy/
   portainer/                         bootstrap.sh (`kalla-bootstrap`: the one bootstrap of every deployment form), build-stack.sh, stack-header.txt, compose.portainer.yaml (generated: the gateway and Källa as one stack), stack.env.example, integration-manifest.json (§7.1)
   tests/                             compose-init.sh, compose-bootstrap.sh, kubernetes-secrets.sh, pilot-stack.sh, compose-rolling-e2e.sh, release-smoke.sh, portainer-{boot,upgrade,rerun,hosts}.sh
 dev/keycloak/fors-realm.json          realm `fors` with the gateway's claims + rag-* roles
-docs/                                local-development, p1a-local-run, compose-quick-start, production-setup, portainer,
-                                     kubernetes, keycloak, runbook, upgrade-guide, zero-downtime-updates, network-and-ports,
-                                     test-host, ci-runner, security-events, accessibility-statement
+docs/                                README (the index by reader; Decisions "Documentation by reader"), introduction,
+                                     how-it-works, compose-quick-start, production-setup, portainer, kubernetes, keycloak,
+                                     optional-components, network-and-ports, runbook, backup-and-restore,
+                                     secrets-and-certificates, upgrade-guide, zero-downtime-updates, admin-assistant,
+                                     tools, costs, public-records, security-events, accessibility-statement
+  develop/                           local-development, ci-runner (out of Help and the release bundle)
 scripts/Start-Dev.ps1  scripts/Start-E2E.ps1
 ```
 
@@ -997,8 +1000,10 @@ Rules:
 
 ### 7.5 Upgrade guide (`docs/upgrade-guide.md`)
 
-Same structure as the gateway's: a section per release (*Rolling update: yes/no*, migrations, new grants, settings),
-then the gateway's six-step *Upgrade procedure* and *Certificate and secret rotation*. RAG additions:
+A contents line, then the procedure every upgrade uses: *Upgrade procedure (Compose host)* (the gateway's six steps,
+adapted), *Image pins*, *Superuser steps*, *Change types* and the rollback; then a section per release (*Rolling
+update: yes/no*, migrations, new grants, settings), newest first. *Certificate and secret rotation* is in
+`docs/secrets-and-certificates.md` (Decisions "Documentation by reader"). RAG additions:
 
 | Change type | Procedure |
 |---|---|
