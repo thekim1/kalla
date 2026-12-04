@@ -42,10 +42,10 @@ the parts. The second has no review unit.
    `a/X/p1` while `a/X` exists.
 3. **CI on a part:** only the guard job (ownership, doc references, fragment form), about 30 seconds. The heavy jobs are
    switched off when the base is not `main`.
-4. **Review of a part:** while it is open, by the main session or a fresh-context reviewer (another session, or a
-   subagent the author starts with a fresh context and a brief of its own: the diff, the design sections, what to look
-   for, not the author's conclusions), recorded as a comment "reviewed at `<sha>`" that says which. No GitHub approval,
-   since the primary is unprotected. Squash-merge into the primary.
+4. **Review happens once, on the primary → `main`, part by part** (user, 2026-12-04). Only `main` is protected, so a
+   part's review would be a habit, not a gate. A part merges into the primary on the guard job and its local tests
+   (step 5), squash-merged. It is reviewed while open only when it touches security, a schema or a contract, where a
+   fault the next parts build on costs most.
 5. **Local tests replace CI for parts:** each part's body names the test projects that ran.
 6. **Keeping up with `main`:** the primary's owner merges `origin/main` in (no rebase) daily and before marking ready.
    A part starts from the primary's current tip. Parts cut from the tip don't conflict with each other's squash; a part
@@ -54,8 +54,12 @@ the parts. The second has no review unit.
    primary with a merge commit instead of a squash (the primary is squashed into `main` anyway). Not a rebase: force
    pushes are stopped here.
 7. **Finish:** on the primary's tip, build the solution and run the touched test projects (and the browser tests for
-   UI changes); list every part in the body with link, reviewed sha and tests; mark ready. That is the one full CI run.
-   Ask for approval once it is green, since any later push dismisses it. Squash into `main`.
+   UI changes); list every part in the body with its link, its squash commit on the primary and its tests; mark ready.
+   That is the one full CI run. **The review goes part by part:** each part's squash commit is one review unit, read by
+   another session or by a fresh-context subagent per part, run in parallel (a brief of its own: the commit, the design
+   sections, what to look for, not the author's conclusions; each finding checked in the files before it is acted on).
+   The body records "reviewed at `<sha>`" per part and by whom. Ask for approval once it is green and reviewed, since
+   any later push dismisses it. Squash into `main`.
 8. **Bookkeeping:** one `changes/` fragment per item, not per part (five parts would otherwise be five changelog
    bullets): `changes/<the primary's branch>.md`, written in the last part or on the primary before it is marked ready
    (`unreleased.py check` reads the form only). The last part ticks the queue item. Delete the primary only when
@@ -108,7 +112,7 @@ most of the conflicts a long-lived primary would otherwise collect: 45 of Decemb
 
 | Option | CI per part | Per-part review | Parallel agents | Weakness |
 |---|---|---|---|---|
-| **A. Draft primary, parts target it, guard job only on parts (chosen)** | 30 s | Yes | Yes | Late CI surprise; drift |
+| **A. Draft primary, parts target it, guard job only on parts (chosen)** | 30 s | At the final PR, per part commit | Yes | Late CI surprise; drift; a fault found late |
 | B. As A but zero CI on parts (`branches: [main]` everywhere) | None | Yes | Yes | Loses the per-part ownership and doc-reference guards |
 | C. One draft PR, one commit per part, no sub-PRs | None | No | No | No review unit; two agents share a branch. Needs no CI change |
 | D. Stacked PRs to `main` in sequence (today's practice for big items) | Full | Yes | Partly | Full CI per part; the squash-conflict pain already recorded |
@@ -116,19 +120,21 @@ most of the conflicts a long-lived primary would otherwise collect: 45 of Decemb
 **Chosen: A** (user, 2026-12-03). It keeps the cheap guards where mistakes are cheapest to fix and costs one full run
 per item. C is a good fallback for a single agent with a medium change and works today.
 
-One consequence to keep in view: **the user's approval moves from per PR to per item.** The parts are reviewed by agents
-only, and the final PR is larger. The part list in the primary's body is what keeps that review tractable.
+One consequence to keep in view: **the user's approval moves from per PR to per item.** The final PR is larger;
+reviewing it per part commit, with the part list in the primary's body, is what keeps that review tractable.
 
 ## Text for AGENTS.md (after "PRs.")
 
 > - **Big items.** When an item needs three or more parts, or two agents: open `a/<id>-<slug>` as a **draft** PR to
 >   `main` (the primary; an empty first commit `Claim <id>: <slug>` lets it open) and target each part's PR
 >   (`a/<id>-<slug>-p<n>-<part>`) at it. A part runs only the guard job in CI: run its test projects locally and name
->   them in its body; it is reviewed while open and squash-merged without an approval. One `changes/` file per item,
->   named after the primary's branch; the last part ticks the item. A part that needs another part waits until that one
->   is merged into the primary. Merge `main` into the primary daily (no rebase). Before marking it ready: the touched
->   test projects and, for UI changes, the browser tests on its tip, with every part listed in its body. Three days at
->   most. A cross-stream primary is `int/<id>-<slug>`, opened by the main session.
+>   them in its body; it is squash-merged without an approval, and reviewed while open only when it touches security, a
+>   schema or a contract. The final PR is reviewed part by part (each part's squash commit, a fresh-context reviewer
+>   each). One `changes/` file per item, named after the primary's branch; the last part ticks the item. A part that
+>   needs another part waits until that one is merged into the primary. Merge `main` into the primary daily (no rebase).
+>   Before marking it ready: the touched test projects and, for UI changes, the browser tests on its tip, with every
+>   part listed in its body. Three days at most. A cross-stream primary is `int/<id>-<slug>`, opened by the main
+>   session.
 
 Decisions "CI on the self-hosted runner" would then read "run on every non-draft PR **to `main`**; a PR to another
 branch runs only the guard job", with the same wording in `README.md` and `repo-and-deployment.md`.
@@ -161,7 +167,6 @@ In this order:
   the branch's own pull request: the primary, which holds every merged part's files, then shows as an overlap. Either
   it learns to leave out the base branch's pull request too, or the rule says to read past that line.
 
-- Whether a part needs a second agent's review at all when it is a pure move.
 - Whether the primary should merge into `main` as a merge commit, so the parts stay bisectable. Squash is proposed
   because every other pull request is squashed.
 - A merge queue, if the repository moves to an organisation.

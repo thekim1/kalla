@@ -125,12 +125,13 @@ The user, 2026-12-04 (the question tool, the recommended option each time):
 - **The ID series:** `A-`, `B-` and `M-` stay for existing items, so references in Git, pull requests and the roadmap
   stay valid; new items start at `K-1` (`I-1` reads as `1-1` or `l-1`). Only `design/…` branches create item files, so
   two sessions cannot take the same number.
-- **Who reviews:** two things. *Code review* of a part or an item: any fresh-context session that did not write it, on
-  either machine. The author may also review its own change through a **subagent with a fresh context** (user,
-  2026-12-04): the brief gives the diff, the item and the design sections it implements, and what to look for (the
-  threat model, producer and consumer on both sides), never the author's own conclusions; the author checks each
-  finding in the files before acting on it, and the comment says "reviewed at `<sha>` by a fresh-context subagent".
-  *Approval on `main`:* the other account or the user, which GitHub already enforces (no self-approval).
+- **Who reviews:** two things. *Code review* of an item (for a big item, per part at the final pull request,
+  `big-item-prs.md` step 7): any fresh-context session that did not write it, on either machine. The author may also
+  review its own change through a **subagent with a fresh context** (user, 2026-12-04): the brief gives the diff, the
+  item and the design sections it implements, and what to look for (the threat model, producer and consumer on both
+  sides), never the author's own conclusions; the author checks each finding in the files before acting on it, and the
+  comment says "reviewed at `<sha>` by a fresh-context subagent". *Approval on `main`:* the other account or the user,
+  which GitHub already enforces (no self-approval).
 - **The results files** (#1328 makes them `plans/work/results/<stream>-<row>-<slug>.md`): new files are
   `<item-id>-<row>-<slug>.md` (`k-1-142-…`), or `row-<row>-<slug>.md` for a check that belongs to no item, so a result
   stays traceable to its item and point 5's rule covers it. The two stream rules go, and `scripts/plan-entries.py check`
