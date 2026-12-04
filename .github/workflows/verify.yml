@@ -103,7 +103,7 @@ jobs:
             echo "images=$(flag "$images")"; echo "renderer=$(flag "$renderer")"; echo "smoke=$(flag "$smoke")"
             echo "grading=$(flag "$grading")"; } >> "$GITHUB_OUTPUT"
       - name: Protected paths change only on the branches allowed to change them
-        # ownership: every pull request, design-only ones included: the branch's prefix is its kind (work/, design/,
+        # ownership: every pull request that is not a draft, design-only ones included: the branch's prefix is its kind (work/, design/,
         # fix/, release/, dependabot/), and .github/stream-ownership.txt names the paths only some kinds may change
         # (AGENTS.md, "Working on an item"). The base's copies of the script and the map run, so a pull request that
         # edits either is checked by the rules it started from.
@@ -113,6 +113,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -o pipefail
           base="$(mktemp -d "$RUNNER_TEMP/base-guard.XXXXXX")"; mkdir "$base/scripts" "$base/.github"
           git show "$BASE_SHA:scripts/check-ownership.py" > "$base/scripts/check-ownership.py"
           git show "$BASE_SHA:.github/stream-ownership.txt" > "$base/.github/stream-ownership.txt"

@@ -2,9 +2,9 @@
 # plans/proposals/items-instead-of-streams.md points 4, 5 and 9). One rule per line: <glob> <kind> [<kind> ...].
 # The first rule that matches a path decides; a path no rule matches is free for every branch kind.
 # Kinds are branch prefixes: design, work, fix, release, dependabot. A branch with any other prefix fails the check,
-# except a/, b/ and main-session/ until the branches open at the switch (2026-12-04) are merged: scripts/check-ownership.py
-# lets a/ and b/ through as work branches (each may tick its own a-/b- items, below) and main-session/ as design and
-# release.
+# except a/, b/ and main-session/ until the branches open at the switch (2026-12-04) are merged:
+# scripts/check-ownership.py lets a/ and b/ through as work branches (each may tick its own a-/b- items, below) and
+# main-session/ as design and release.
 # Globs are anchored at the repository root (*.md is a root file only): * stays inside one directory, ** crosses
 # directories. <id> is the item ID of a work/<id>-<slug> branch (a part's branch work/<id>-<slug>-p<n>-<part> too), in
 # lower case; a rule with <id> applies only on such a branch, and the hyphen after it keeps K-1 out of K-12's files.
@@ -41,7 +41,7 @@ global.json                                   design
 Directory.Build.*                             design
 .editorconfig                                 design
 .gitattributes                                design
-dotnet-tools.json                             design
+dotnet-tools.json                             design dependabot
 aspire.config.json                            design
 .claude/**                                    design
 .agents/**                                    design

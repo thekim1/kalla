@@ -61,9 +61,9 @@ gateway's conventions for names, config keys, claims, key format and security ev
   `scripts/check-ownership.py`, `LICENSE`, `docs/stakeholder-report.html`; `release/…` may also write what a release
   folds and archives. The guard job checks every pull request against the list in `.github/stream-ownership.txt`
   (`scripts/check-ownership.py`, the base's copies of both), so a change there is checked by the rules it started from.
-- **Shared files** (`Kalla.slnx`, `Directory.Packages.props`, `.gitignore`) are append-only. Add your lines in a small PR of their own, and leave the
-  ordering and formatting of existing lines as they are. The registries every feature adds to are kept sorted instead
-  (`python3 -I scripts/check-sorted.py --fix`; the guard job checks them).
+- **Shared files** (`Kalla.slnx`, `Directory.Packages.props`, `.gitignore`) are append-only. Add your lines in a small
+  PR of their own, and leave the ordering and formatting of existing lines as they are. The registries every feature
+  adds to are kept sorted instead (`python3 -I scripts/check-sorted.py --fix`; the guard job checks them).
 - **Release notes.** Don't edit `CHANGELOG.md` or the upgrade guide's *Unreleased*: add `changes/<branch>.md` (and
   `changes/<branch>.upgrade.md` when an operator has something to do) in the same PR, one per item
   ([`changes/`](changes/README.md)).

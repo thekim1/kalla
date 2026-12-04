@@ -3398,9 +3398,9 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   chunk of its own; rule 1's 100 words do not apply to it. *Run states* and *failure reasons* are two files. The
   V-rules are read from §4.6's headings and joined with the error-code contract (the code has no table of them); a
   rule without a contract code is left out.
-- **Ownership:** a generated handbook file follows its sources (`scripts/check-ownership.py`), so a stream that
-  changes a label, a message, an error code, a metric or a `docs/` page commits the regenerated file. Open: a
-  renamed label that a hand-written page marks fails the other stream's pull request (to settle with A-61).
+- **Ownership:** a generated handbook file is not a protected path, so a pull request that changes a label, a
+  message, an error code, a metric or a `docs/` page commits the regenerated file. A renamed label that a
+  hand-written page marks fails `check.py` in that pull request.
 - **`check.py`'s route check** (every route has a page file) is off until A-61's skeletons exist.
 
 ### 19.3 `search_handbook`, the thirteenth read tool

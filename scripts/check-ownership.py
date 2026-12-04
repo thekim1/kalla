@@ -24,7 +24,7 @@ KINDS = {"design", "work", "fix", "release", "dependabot"}
 # The branches open at the switch to items (2026-12-04) finish under their names; this goes once they are merged,
 # with the a-/b- lines of the map.
 LEGACY = {"a": {"a", "work"}, "b": {"b", "work"}, "main-session": {"design", "release"}}
-WORK_ID = re.compile(r"work/([a-z]+-\d+)-", re.IGNORECASE)
+WORK_ID = re.compile(r"work/([a-z]+-[a-z]?\d+)-", re.IGNORECASE)
 HELP = "AGENTS.md, 'Working on an item'"
 
 
@@ -100,6 +100,9 @@ SELF_TEST = [
     ("work/k-1-health-page-p2-api", "plans/work/items/k-1-health-page.md", True),
     ("work/K-1-health-page", "plans/work/items/k-1-health-page.md", True),
     ("work/k-1-health-page", "plans/work/items/k-12-handbook-search-default.md", False),
+    ("work/a-l1-umea-se-inventory", "plans/work/items/a-l1-umea-se-inventory.md", True),
+    ("work/a-l1-umea-se-inventory", "plans/work/results/a-l1-171-umea-se.md", True),
+    ("work/a-l1-umea-se-inventory", "plans/work/items/a-l10-banner-public-records-route.md", False),
     ("work/k-1-health-page", "plans/work/items/README.md", False),
     ("work/k-1-health-page", "plans/roadmap.md", False),
     ("work/k-1-health-page", "platforms/openwebui.md", False),
@@ -131,6 +134,8 @@ SELF_TEST = [
     ("dependabot/npm_and_yarn/src/admin-ui/vite-8.0.1", "src/admin-ui/package-lock.json", True),
     ("dependabot/github_actions/actions/checkout-7.0.2", ".github/workflows/verify.yml", True),
     ("dependabot/nuget/x", "global.json", False),
+    ("dependabot/nuget/dotnet-ef-10.0.15", "dotnet-tools.json", True),
+    ("work/k-1-health-page", "dotnet-tools.json", False),
     ("foo/x", "src/Kalla.AdminApi/Program.cs", False),
     ("no-slash", "src/Kalla.AdminApi/Program.cs", False),
     ("b/x", "src/Kalla.AdminApi/Program.cs", True),
