@@ -28,8 +28,8 @@ and wants to do better than **Eneo**, a slow "kitchen sink" monolith. Design and
    `plans/archive/decisions-log.md` at each release; `scripts/plan-entries.py`).
 3. **[`plans/work/main-handbook.md`](plans/work/main-handbook.md): how we work (the user's preferences, binding), the
    local stack, lessons, environment notes.** Read it at the start of a session; add a lesson there when you learn one.
-4. `plans/work/`: the queues `stream-a.md`, `stream-b.md`, `main.md` (open items only; finished ones are in
-   `plans/archive/work/`), results in `results/`, one file per result (`python3 -I scripts/plan-entries.py results`).
+4. `plans/work/items/`: the queue, one file per open item (finished ones are in `plans/archive/work/`), results in
+   `plans/work/results/`, one file per result (`python3 -I scripts/plan-entries.py results`).
 5. The design for the area at hand (map in `plans/README.md`). History is in `plans/archive/` and doesn't bind.
 
 ## Start here (the session after 2026-12-03, evening)

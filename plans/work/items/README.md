@@ -1,0 +1,169 @@
+# Work items
+
+The queue: one file per open item, `<id>-<slug>.md` (the ID in lower case). Rules:
+[`../../../AGENTS.md`](../../../AGENTS.md) (*Working on an item*). Context: [`../../roadmap.md`](../../roadmap.md).
+An item is a slice a user would recognise: worker, migration, API, page, handbook text and Compose variable together.
+Finished items move to [`../../archive/work/`](../../archive/work/) at each release; find one there by its ID.
+
+## The file
+
+A short header a script can read, then the item as `# <ID> <title>` with its *Do*, *Paths*, *Done when*, *Waits on*
+and *Read* lines:
+
+```
+---
+id: A-46
+status: ready
+order: 100
+waits-on: [A-45]
+area: connectors
+wave: "P2 wave 3: ingestion breadth"
+---
+```
+
+- **`status`:** `ready` (can be taken), `waiting` (an item or input in *Waits on* is not there yet), `held` (the user
+  holds it; don't take it), `live` (needs the live block's inputs; don't start it early), `built-live-check-open` (the
+  code is merged, only its live check is left), `done` (set by the pull request that finishes it).
+- **`order`:** the queue position; lower comes first. The items that came from stream a's queue start at 100, stream
+  b's at 300, the main session's at 500; a new item takes a free number where it belongs.
+- **`waits-on`:** the IDs and inputs its *Waits on* line names, `[]` when none. `status` says whether it still waits.
+- **`area`:** one of `worker`, `parser`, `connectors`, `deploy`, `ci`, `admin`, `api`, `chat`, `knowledge`, `tools`,
+  `docs`, `live`.
+- **`wave`:** the heading below that holds the wave's notes.
+
+## Taking an item
+
+1. **The next item** is the one with the lowest `order` and `status: ready` that no open pull request claims. List the
+   ready ones with `grep -l '^status: ready' plans/work/items/*.md | xargs grep -H '^order:' | sort -t: -k3 -n`, and
+   the claims with `gh pr list --draft` and `python3 -I scripts/inflight.py` (an open `work/<id>-…` branch, or the ID
+   in a pull request's title).
+2. **Claim it** with a draft pull request before any code: branch `work/<id>-<slug>` from an up-to-date `main`, an empty
+   first commit `git commit --allow-empty -m "Claim <id>: <slug>"`, then `gh pr create --draft`. The draft is the claim,
+   on either machine; there is no other register.
+3. **Tick it** in the pull request that does the work: set `status: done` and add `(#PR)` to the heading. That pull
+   request may change its own item file and its results (`plans/work/results/<id>-…`), nothing else under `plans/`.
+
+## Where items come from
+
+A request for work, from the user, another session or an implementer, arrives as a GitHub issue (#1366, the health
+page, for example). A design session takes it on a `design/<slug>` branch: it writes a proposal in
+[`../../proposals/`](../../proposals/) when there is something to choose (open questions go to the user as four
+alternatives with one recommendation), records the answers (a Decisions entry or the proposal's *Decided*), and writes
+the item files: vertical (migration, API, page and docs together), and a big item when it needs parts
+([`big-item-prs.md`](../../proposals/big-item-prs.md)). New items take the next free number of the series `K-` (from
+`K-1`); `A-`, `B-` and `M-` stay for the items that had them. Only `design/…` branches create item files, so two
+sessions never take the same number. The issue gets a comment naming the items and is closed when they are written.
+Implementers never write `plans/**` to get work queued: they open the issue.
+
+## Waves
+
+Each wave's notes as they stood in the queues. Those written for the two streams name the side that built a part
+("stream a" for the worker, parser, connectors, deploy, CI and docs; "stream b" for the schema, the APIs, the admin
+pages and chat); read them as areas, not owners.
+
+### P2 wave 3: ingestion breadth
+
+User, 2026-11-26; #1135; Decisions "P2 starts before go-live".
+
+The roadmap's *P2 Broaden*, wave 3. #511's split comes first, so the later items land in the split libraries: an
+item's `src/Kalla.Worker*/**` means the worker host and its libraries (not the stream-b paths the ownership map keeps,
+`Processing/Pii/**` and `Engine/HnswIndexHealth.cs`, wherever #511 moves them). A table or column the design names goes
+into a migration by stream b (`src/Kalla.Infrastructure/Persistence/**` is b's): the item names the B item that
+carries it. Show what a crawl or preview changes on the FakeGateway stack with the demo seed before the PR.
+
+### P2 wave 3: tools and MCP
+
+User, 2026-11-26; #1135; Decisions "Skills", "Tools and MCP".
+
+The roadmap's *P2 Broaden*, wave 3: read-only tools under Källa's own identity (`client-credentials`, tools §4.6, §5.5);
+per-user tools (on-behalf-of, identity §9), write tools, `external` servers, the separate `kalla-tools` service, `/mcp`
+resources, prompts and `ask_assistant`, per-skill endpoints and skill import/export stay P3. B-84 comes first; the rest
+in order where *Waits on* says so. **Since 2026-11-30** (user; Decisions "Skills", "Tools and MCP") an assistant links
+tools directly (B-105), so the tool path (B-90, B-91, B-92 → B-94) works with or without skills; B-90 adds the pool's
+verify age that B-89 was built without; B-106 hardens the trifecta's free-text rule; and B-107 extracts the shared
+server projects and switches B-99's template to copies of them. Each table goes in a migration of its own (no
+backward compatibility before production). Model-facing texts are the design's Swedish ones; admin UI texts go in
+`labels.ts` and `messages.ts`. Show each page and each agent turn in a real browser on the FakeGateway stack with the
+demo seed before the PR. The deployment side (the `mcp` network, the server's container, the credential's mount, the
+audit key in the bootstrap, the Entra registrations) is stream a's A-56.
+
+### Health page (user, 2026-12-04; #1366)
+
+The page *Platform → Health* and the heartbeats behind it: [`health-page.md`](../../proposals/health-page.md), with
+the user's four answers under *Decided*. K-1 is a big item in two parts.
+
+### Held
+
+User, 2026-11-29; #1135: not in a wave, don't take.
+
+### Live
+
+The live block, see the roadmap. Live items need the inputs named in *Waits on*; don't start them early.
+
+### Earlier waves (no open item)
+
+**P2 wave 1: assistants and answer quality** (Decisions "P2 starts before go-live"). `v0.9.0` is released, so these can
+start (the roadmap's *P2 Broaden*). Each adds its tables in one migration of its own (no backward compatibility before
+production). The UI texts go in `labels.ts` and `messages.ts`; show each page in a real browser before the PR
+(FakeGateway stack with the demo seed).
+
+**Support chatbot F10 and F7** (user, 2026-11-21). After P2 wave 1, or beside it when a wave item waits. Each adds its
+table in a migration of its own.
+
+**Topics editor** (user, 2026-11-22; Decisions "Topics editor"). Beside P2 wave 1: take B-64 when a wave item waits, or
+after it. `proposals/topics-editor.md` is the record of why.
+
+**P2 wave 2: assistants, the rest** (user, 2026-11-22; Decisions "P2 starts before go-live"). After wave 1, or beside it
+when a wave-1 item waits.
+
+**Chat extension for streaming clients** (user, 2026-11-23; #959). Decisions "Progress, timings and the nearest subject
+in the chat extension". After the wave items, or beside them when one waits. Neither changes an answer that doesn't
+ask.
+
+**Admin UI UX pass** (user, 2026-11-23; Decisions "Admin API and UI"). The rules are admin §5.12, the pages §5.2,
+§5.5.1, §5.5.2, §5.5.4, §5.5.7, §5.7 and §5.10; [`proposals/admin-ui-ux-pass.md`](../../proposals/admin-ui-ux-pass.md)
+is the record of why, with the mockups. One pull request per step, in this order, smallest first; each step adapts to
+what has landed before it (B-55's *Copy*, B-56's *Compare*, B-64/B-65's *Topics*, B-67's Map switch, B-68's *Archive*
+and *Keep*). New UI text in `labels.ts` and `messages.ts`; the four shared components (`MenuButton`, `FilterChip` with
+`PeriodPicker`, `SaveBar`, `SummaryTile`) go in `components/ui/` and are offered to Fors (an issue on thekim1/fors) when
+built.
+
+**Every step's checks** (admin §5.12, *How a change is checked*): shown in a browser at 1,440, 390 and 320 px in the
+light, dark and Lumen themes, with a keyboard-only pass and a screen-reader pass (NVDA or VoiceOver) of each changed
+page; the accessibility spec and `router/*.spec.ts` updated where the step changes them; the `tests/e2e` specs that
+drive a renamed tab, button or filter (`pilot.spec.ts` mostly) run locally (main handbook, *Browser tests locally*)
+and fixed in the same pull request, named in its body. **Every step's hand-offs**, listed in the pull request: a
+`stream-a` issue when the step renames a tab, button or menu group that `docs/` names (grep `docs/` for the old
+names), and a `stream-a` issue for any change in `src/admin-ui/src/platform/**` (stream a's), built against the
+design meanwhile.
+
+**P2 wave 4: the admin assistant** (user, 2026-12-01; Decisions "Admin assistant"). From stream b's queue: a read-only
+chat assistant in the admin UI that answers as the signed-in user (admin §18; what it shares with the agent loop, tools
+§17). **Picked by the user on 2026-12-01** as the wave after wave 3's tool items (the roadmap's *P2 Broaden*): wave
+3's open items come first by the queue rule, and B-108 and B-110 wait on none of them, so either can be taken when a
+wave 3 item waits. Nothing here writes, and nothing about writes through the assistant is to be built (not decided).
+Texts go in `labels.ts` and `messages.ts`; the model-facing frame and tool descriptions are English. Show the panel in a
+real browser on the FakeGateway stack with the demo seed before the pull request. The Settings section and the docs are
+stream a's (A-57, A-58). From stream a's queue: stream b builds the assistant (B-108 to B-111; admin §18). These two
+are stream a's paths. **Picked by the user on 2026-12-01** as the wave after wave 3's tool items (the roadmap's *P2
+Broaden*); both wait on stream b's items.
+
+**P2 wave 5: writes through the admin assistant** (user, 2026-12-02; Decisions "Admin assistant"). The model proposes a
+change on a card; the user's click runs it, as that user (admin §18.11 to §18.15; the record of why is
+`plans/proposals/admin-assistant/06-writes-as-the-signed-in-user.md`). **Adopted by the user on 2026-12-02**, to build
+now and ship off. Order: B-113, then B-114 and B-115 side by side, then stream a's A-59. No write tool ever runs in the
+loop, no model output appears on a card, and nothing of a message, an argument or a result goes into a log, a trace, a
+metric or browser storage. Show the card in a real browser before the pull request. From stream a's queue (the switch,
+the audit page and the docs): stream b builds the protocol, the tools and the card (B-113 to B-115; admin §18.11 to
+§18.15). **Adopted by the user on 2026-12-02.**
+
+**P2 wave 6: the handbook** (user, 2026-12-02; Decisions "Handbook"). The handbook comes before the tool that searches
+it (admin §19; the record of why is `plans/proposals/admin-assistant/07-the-handbook-as-a-knowledge-base.md`). Stream b
+builds the knowledge base, the tool and Help (B-116 to B-118). A page is written against the running page in a
+browser, not from the code alone; the main session reads every file that way before it merges. From stream b's queue
+(the knowledge base, its tool and Help): stream a writes the handbook (A-60 to A-62; admin §19.2). These three make it
+searchable and readable in the admin. `search_handbook` is the thirteenth read tool and the only one whose policy is
+not its route's; nothing of a query or a result goes into a log, a trace, a metric or a table.
+
+**Admin UI aligned with Fors** (user, 2026-12-01; admin §5.2), **Support chatbot F6** (user, 2026-11-22), **Sources**
+(user, 2026-11-22) and **Uploads** (user, 2026-11-23) had no notes.

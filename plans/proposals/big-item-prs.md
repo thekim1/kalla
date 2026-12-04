@@ -1,8 +1,9 @@
 # Big items: a primary pull request with parts
 
-> **Status:** **proposal, direction agreed** (user, 2026-12-03: "sounds like a good workflow plan"). Not binding until
-> its steps under *Adoption* are done: the rule is in force when `AGENTS.md` and Decisions "CI on the self-hosted
-> runner" say so. Written by the main session, 2026-12-03, at `main` 3a3398d2, from a read of the workflows, the
+> **Status:** **adopted 2026-12-04: Adoption step 1 done (this PR); step 2 (the ownership check) and the CI changes
+> follow.** `AGENTS.md` (*Big items*) and Decisions "Work is divided by item" carry the rule; until C1, C2, C4 and C5
+> are in, a big item uses shape C. Direction agreed by the user, 2026-12-03 ("sounds like a good workflow plan").
+> Written by the main session, 2026-12-03, at `main` 3a3398d2, from a read of the workflows, the
 > ownership check, the ruleset *Protect main* and the last 40 `verify.yml` runs. The CI changes are untested on a real
 > pull request until the pilot. Revised 2026-12-04 from the review on #1357 (C3 dropped; C1, C2, C4 to C6 and steps 1, 6
 > and 8 corrected), every point checked against the workflows at `main` 33bdee56.
