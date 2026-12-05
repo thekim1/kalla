@@ -1,13 +1,13 @@
 ---
 id: K-6
-status: ready
+status: done
 order: 50
 waits-on: []
 area: ci
 wave: "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)"
 ---
 
-# K-6 Area labels instead of `stream-a` and `stream-b` (items-instead-of-streams Adoption step 3)
+# K-6 Area labels instead of `stream-a` and `stream-b` (items-instead-of-streams Adoption step 3) (#1401)
 
 - **Do:** create `area:worker`, `area:admin`, `area:deploy`, `area:ci` (and `area:docs` if issues need it) on
   GitHub; relabel the open issues that carry `stream-a` or `stream-b` by what they are about (`gh issue edit

@@ -1,6 +1,6 @@
 ---
 id: B-101
-status: waiting
+status: ready
 order: 320
 waits-on: [A-46]
 area: admin
@@ -15,7 +15,7 @@ wave: "P2 wave 3: ingestion breadth"
   texts; Home's *Needs attention* row for site-profile proposals (platform admins); the source page's profile line with
   `learned` versions.
 - **Paths:** `src/Kalla.AdminApi/**`, `contracts/admin/**`, `src/admin-ui/**` (not `src/platform/**`; the platform
-  pages' part through a `stream-a` issue), `labels.ts`, `messages.ts`, `tests/**` (b's).
+  pages' part through an `area:admin` issue), `labels.ts`, `messages.ts`, `tests/**` (b's).
 - **Done when:** API tests for approve and reject (roles, a version not `proposed` refused, the command enqueued); the
   attention item; Vitest for the proposal view; shown in a browser with a seeded proposal.
 - **Waits on:** A-46 (the command contracts).

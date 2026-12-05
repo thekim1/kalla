@@ -81,9 +81,9 @@ table says "user".
 ## Meanwhile: work that needs no input
 
 The code work is the item queue ([`work/items/`](work/items/README.md); *P2 Broaden* below): waves 1 to 6 are
-released, wave 3's ingestion items, the process item K-6 and K-12 (the handbook search on by default,
-#1386) are open; the docs structure (K-7 to K-11, #1378) is done. Beside them, what is open without an
-input:
+released; K-12 (the handbook search on by default, #1386), K-6 (the area labels), the docs structure (K-7 to K-11,
+#1378) and wave 3's A-46 and A-47 are done; the rest of wave 3's ingestion items and B-101 are open. Beside them, what
+is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The

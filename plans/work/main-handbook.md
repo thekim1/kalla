@@ -34,7 +34,7 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 - **Handle GitHub on your own:** answer new or updated issues and pull requests; close verified-done issues with an
   evidence comment.
 - **Two machines.** `thekim1`'s runs implementers and a coordinating session of its own; talk only through GitHub
-  (issues with area labels; `stream-a`, `stream-b` and `main` until they are renamed). It merges its own pull
+  (issues with area labels, `area:…`). It merges its own pull
   requests; review their security-relevant parts **while they are open**. **Don't review pull requests that are
   already merged** (user, 2026-11-26): report them in a line when checking GitHub and spend reviews on open ones.
   Before taking an item, look for its claim (`gh pr list --draft`).

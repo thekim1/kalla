@@ -3,7 +3,7 @@
 The last open part of the admin UI's accessibility check (`admin/design.md` §10.1: "one NVDA + Firefox pass of the
 pilot journey"). The automated checks (axe in three themes, target size, reflow, the keyboard-only pilot journey) run
 in CI. This pass is the one thing they can't show: what a screen-reader user hears. Your team runs it on a Windows PC
-(user, 2026-11-22). Report what you find as GitHub issues labelled `area:admin` (`stream-b` until it is renamed), one
+(user, 2026-11-22). Report what you find as GitHub issues labelled `area:admin`, one
 per problem. When the pass is done, record it for row 96 as a file of its own, `results/row-96-<slug>.md`
 ([`results/README.md`](results/README.md)).
 
