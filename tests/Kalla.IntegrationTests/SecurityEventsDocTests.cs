@@ -14,10 +14,17 @@ public sealed partial class SecurityEventsDocTests
 {
     private static readonly string Doc = File.ReadAllText(TestPostgres.RepositoryFile(Path.Combine("docs", "security-events.md")));
 
-    /// <summary>Every <c>[LoggerMessage]</c> of <see cref="SecurityEvents"/>.</summary>
+    /// <summary>
+    /// Every <c>[LoggerMessage]</c> with a security event's id (5000–6999) in the Kalla assemblies next to the tests, not only
+    /// <see cref="SecurityEvents"/>'s: 5103 is in the worker's processing, and a class of any library may add one.
+    /// </summary>
     private static IEnumerable<LoggerMessageAttribute> Emitted() =>
-        typeof(SecurityEvents).GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Select(m => m.GetCustomAttribute<LoggerMessageAttribute>()).OfType<LoggerMessageAttribute>().OrderBy(a => a.EventId);
+        Directory.EnumerateFiles(AppContext.BaseDirectory, "Kalla.*.dll")
+            .Select(path => Assembly.Load(AssemblyName.GetAssemblyName(path)))
+            .SelectMany(assembly => assembly.GetTypes())
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Select(m => m.GetCustomAttribute<LoggerMessageAttribute>()).OfType<LoggerMessageAttribute>()
+            .Where(a => a.EventId is >= 5000 and <= 6999).OrderBy(a => a.EventId);
 
     public static TheoryData<int, string, string> Events()
     {
@@ -39,6 +46,12 @@ public sealed partial class SecurityEventsDocTests
         row.Groups["name"].Value.ShouldBe(name);
         row.Groups["level"].Value.ShouldBe(level);
         row.Groups["status"].Value.Trim().ShouldBe("emitted", $"{id} is defined in code, so its row says emitted");
+    }
+
+    [Fact]
+    public void Every_event_id_is_defined_once()
+    {
+        Emitted().GroupBy(a => a.EventId).Where(g => g.Count() > 1).Select(g => g.Key).ShouldBeEmpty();
     }
 
     [Fact]

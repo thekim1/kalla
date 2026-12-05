@@ -10,5 +10,16 @@
     <ProjectReference Include="..\Kalla.TestKit\Kalla.TestKit.csproj" />
     <ProjectReference Include="..\..\src\Kalla.MigrationService\Kalla.MigrationService.csproj" />
     <ProjectReference Include="..\..\src\Kalla.Retrieval\Kalla.Retrieval.csproj" />
+    <!--
+      SecurityEventsDocTests scans every Kalla library for security events. The worker's under an alias: their Kalla.Worker
+      namespace would hide RagDatabase.Worker, the role name the tests here use.
+    -->
+    <ProjectReference Include="..\..\src\Kalla.Answering\Kalla.Answering.csproj" />
+    <ProjectReference Include="..\..\src\Kalla.Tools\Kalla.Tools.csproj" />
+    <ProjectReference Include="..\..\src\Kalla.Worker.Connectors\Kalla.Worker.Connectors.csproj" Aliases="worker" />
+    <ProjectReference Include="..\..\src\Kalla.Worker.Core\Kalla.Worker.Core.csproj" Aliases="worker" />
+    <ProjectReference Include="..\..\src\Kalla.Worker.Engine\Kalla.Worker.Engine.csproj" Aliases="worker" />
+    <ProjectReference Include="..\..\src\Kalla.Worker.Evaluation\Kalla.Worker.Evaluation.csproj" Aliases="worker" />
+    <ProjectReference Include="..\..\src\Kalla.Worker.Processing\Kalla.Worker.Processing.csproj" Aliases="worker" />
   </ItemGroup>
 </Project>
