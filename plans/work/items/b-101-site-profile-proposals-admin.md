@@ -1,6 +1,6 @@
 ---
 id: B-101
-status: waiting
+status: ready
 order: 320
 waits-on: [A-46]
 area: admin

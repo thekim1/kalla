@@ -69,7 +69,7 @@ pages and chat); read them as areas, not owners.
 User, 2026-11-26; #1135; Decisions "P2 starts before go-live".
 
 The roadmap's *P2 Broaden*, wave 3. #511's split comes first, so the later items land in the split libraries: an
-item's `src/Kalla.Worker*/**` means the worker host and its libraries (not the stream-b paths the ownership map keeps,
+item's `src/Kalla.Worker*/**` means the worker host and its libraries (not the paths the old ownership map kept for stream b,
 `Processing/Pii/**` and `Engine/HnswIndexHealth.cs`, wherever #511 moves them). A table or column the design names goes
 into a migration by stream b (`src/Kalla.Infrastructure/Persistence/**` is b's): the item names the B item that
 carries it. Show what a crawl or preview changes on the FakeGateway stack with the demo seed before the PR.
@@ -112,8 +112,8 @@ the code and `deploy/`; a page that is wrong because the code is wrong gets an i
 
 What Adoption step 1 (#1369) left: the ownership check as the protected-paths list (K-2), the CI changes for big
 items (K-3), `verify-local.sh` (K-4), `plan-entries.py queue` (K-5) and the area labels (K-6). Lowest `order` of all,
-so they are taken first. K-2 (#1388), K-3 (#1395), K-4 (#1397) and K-5 (#1400) are done; both changed protected paths, so their branches were
-`design/…`.
+so they are taken first. K-2 (#1388), K-3 (#1395), K-4 (#1397), K-5 (#1400) and K-6 (#1401) are done; each changed protected
+paths, so their branches were `design/…`.
 
 ### Held
 
