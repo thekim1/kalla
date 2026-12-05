@@ -26,7 +26,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from ume_parser import macro
+from ume_parser import limits, macro
 from ume_parser.errors import ParserError
 from ume_parser.models import Format
 
@@ -181,6 +181,14 @@ def _ole_root(data: mmap.mmap) -> "Format | None":
     return _OLE_ROOTS.get(uuid.UUID(bytes_le=bytes(data[offset + 80 : offset + 96])))
 
 
+def ooxml_format(names: list[str]) -> Format | None:
+    """The plain OOXML format a package's entry names give (its main part), before anything in it is read."""
+    present = set(names)
+    if macro.CONTENT_TYPES not in present:
+        return None
+    return next((fmt for main, fmt in _OOXML_MAIN.items() if main in present), None)
+
+
 def classify_zip(archive: zipfile.ZipFile) -> Sniffed:
     """The document format of an open zip from its entry names (and an ODF file's `mimetype`), or a refusal."""
     names = archive.namelist()
@@ -188,10 +196,11 @@ def classify_zip(archive: zipfile.ZipFile) -> Sniffed:
     if macro.CONTENT_TYPES in present:
         for main, fmt in _OOXML_MAIN.items():
             if main in present:
-                if (
-                    macro.has_code_parts(names)
-                    or "macroenabled" in (macro.main_content_type(archive, main) or "").lower()
-                ):
+                # The index parts are read only after the bomb pre-check, and only with unique entry names.
+                macro.unique_names(archive)
+                limits.check_zip(archive.infolist())
+                main_type = (macro.main_content_type(archive, main) or "").lower()
+                if "macroenabled" in main_type or macro.code_parts(archive):
                     return of(_MACRO_OF[fmt])
                 return of(fmt)
         raise ParserError("unsupported_format", reason="unknown")

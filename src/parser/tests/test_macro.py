@@ -7,6 +7,7 @@ and an Excel 4.0 macro sheet, each holding a marker text that no output may hold
 import gzip
 import io
 import json
+import posixpath
 import zipfile
 
 import pytest
@@ -18,6 +19,25 @@ from ume_parser.errors import ParserError
 from ume_parser.models import ConvertRequest
 from ume_parser.sniff import classify_zip
 
+VBA_REL = "http://schemas.microsoft.com/office/2006/relationships/vbaProject"
+TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
+
+# The code parts each fixture carries, written out here rather than computed by the code under test.
+CODE_PARTS = {
+    "macro.docm": {
+        "word/vbaProject.bin",
+        "word/vbaProjectSignature.bin",
+        "word/vbaData.xml",
+        "word/_rels/vbaProject.bin.rels",
+    },
+    "macro.xlsm": {
+        "xl/vbaProject.bin",
+        "xl/vbaProjectSignature.bin",
+        "xl/_rels/vbaProject.bin.rels",
+        "xl/macrosheets/sheet1.xml",
+    },
+    "macro.pptm": {"ppt/vbaProject.bin", "ppt/vbaProjectSignature.bin", "ppt/_rels/vbaProject.bin.rels"},
+}
 CASES = [
     ("macro.docm", "docm", "application/vnd.ms-word.document.macroEnabled.12", "Riktlinjer för bygglov i Umeå kommun"),
     ("macro.xlsm", "xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12", "Bygglov"),
@@ -74,8 +94,9 @@ def test_macro_enabled_files_are_read_as_their_plain_format_without_the_code(
     assert (out["status"], out["format"], out["media_type_sniffed"]) == ("success", fmt, media_type)
     assert out["warnings"][0] == {"code": "macros_removed", "page": None}
     assert text in out["markdown"]
-    # The code parts were never opened, by the copy or by anything after it (§3.1, §15.3).
-    assert opened and not [n for n in opened if macro.is_code_part(n)]
+    # The code parts were never opened, by the copy or by anything after it (§3.1, §15.3); their relationship parts are
+    # index entries, read to find the parts they name.
+    assert opened and not {p for p in CODE_PARTS[name] if not p.endswith(".rels")} & set(opened)
     # No output holds anything of them: not the result, not Docling's JSON, not the copy in the job directory.
     result = json.dumps(out, ensure_ascii=False)
     docling = gzip.decompress((tmp_path / convert.DOCLING_JSON).read_bytes()).decode("utf-8")
@@ -91,11 +112,11 @@ def test_the_copy_has_no_code_parts_and_the_plain_main_type(tmp_path, name, fmt,
     source = tmp_path / name
     source.write_bytes(fixture_bytes(name))
     original = _package(source.read_bytes())
-    assert [n for n in original if macro.is_code_part(n)], "the fixture carries code parts"
+    assert CODE_PARTS[name] <= set(original), "the fixture carries its code parts"
     copy = _package(macro.strip(source, fmt, tmp_path / "copy").read_bytes())
 
-    assert not [n for n in copy if macro.is_code_part(n) or "vba" in n.lower()]
-    assert set(copy) == {n for n in original if not macro.is_code_part(n)}
+    assert not [n for n in copy if "vba" in n.lower() or "macrosheet" in n.lower()]
+    assert set(copy) == set(original) - CODE_PARTS[name]
     plain = macro.MACRO[fmt]
     with zipfile.ZipFile(tmp_path / "copy") as archive:
         assert macro.main_content_type(archive, macro.MAIN_PARTS[plain]) == macro.PLAIN_MAIN_TYPES[plain]
@@ -166,3 +187,108 @@ def test_an_archive_is_still_refused(tmp_path, pipelines):
     with pytest.raises(ParserError) as raised:
         convert.run_job(_job(tmp_path, fixture_bytes("archive.zip"), ".zip"), pipelines)
     assert (raised.value.code, raised.value.reason) == ("unsupported_format", "archive")
+
+
+def _renamed(name: str, old: str, new: str) -> dict[str, bytes]:
+    """A fixture's package with one code part moved to an innocent name, every reference to it moved with it."""
+    entries = _package(fixture_bytes(name))
+    entries[new] = entries.pop(old)
+    folder = posixpath.dirname(old)
+    for part, body in list(entries.items()):
+        if part.endswith(".rels") or part == "[Content_Types].xml":
+            entries[part] = body.replace(f"/{old}".encode(), f"/{new}".encode()).replace(
+                f'Target="{posixpath.relpath(old, folder)}"'.encode(), f'Target="/{new}"'.encode()
+            )
+    old_rels = posixpath.join(folder, "_rels", posixpath.basename(old) + ".rels")
+    if old_rels in entries:
+        entries[posixpath.join(posixpath.dirname(new), "_rels", posixpath.basename(new) + ".rels")] = entries.pop(
+            old_rels
+        )
+    return entries
+
+
+@pytest.mark.parametrize(
+    ("name", "fmt", "old", "new"),
+    [
+        # Found by its relationship type, whatever its name (a macro sheet among the worksheets, a VBA project as data).
+        ("macro.xlsm", "xlsm", "xl/macrosheets/sheet1.xml", "xl/worksheets/sheet9.xml"),
+        ("macro.docm", "docm", "word/vbaProject.bin", "word/media/data.bin"),
+        ("macro.pptm", "pptm", "ppt/vbaProject.bin", "ppt/media/data.bin"),
+    ],
+)
+def test_a_renamed_code_part_is_found_and_never_reaches_the_output(tmp_path, pipelines, name, fmt, old, new):
+    entries = _renamed(name, old, new)
+    job = _job(tmp_path, _zip(entries), "." + fmt, outputs={"markdown": True})
+    out = convert.run_job(job, pipelines)
+
+    assert out["format"] == fmt
+    copy = _package(next((tmp_path / "macro-free").iterdir()).read_bytes())
+    assert new not in copy and old not in copy
+    text = json.dumps(out, ensure_ascii=False) + b"".join(copy.values()).decode("utf-8", "replace")
+    assert VBA_MARKER not in text and XLM_MARKER not in text
+
+
+def test_a_part_of_a_code_content_type_is_removed_by_its_type(tmp_path):
+    entries = _package(fixture_bytes("macro.docm"))
+    # No relationship names it and its name is innocent; the content-type override says what it is.
+    entries["word/media/extra.bin"] = b"Attribute VB_Name"
+    entries["[Content_Types].xml"] = entries["[Content_Types].xml"].replace(
+        b"</Types>",
+        b'<Override PartName="/word/media/extra.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>',
+    )
+    source = tmp_path / "in.docm"
+    source.write_bytes(_zip(entries))
+    assert "word/media/extra.bin" not in _package(macro.strip(source, "docm", tmp_path / "copy").read_bytes())
+
+
+def _plain_docx_with(types: bytes, *extra: tuple[str, bytes]) -> bytes:
+    entries = _package(fixture_bytes("text.docx"))
+    entries["[Content_Types].xml"] = types
+    entries.update(extra)
+    return _zip(entries)
+
+
+def test_a_macro_enabled_main_type_from_a_default_or_another_case_is_seen():
+    main = b"application/vnd.ms-word.document.macroEnabled.main+xml"
+    by_default = _plain_docx_with(
+        f'<Types xmlns="{TYPES_NS}"><Default Extension="rels" '
+        f'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'.encode()
+        + b'<Default Extension="xml" ContentType="'
+        + main
+        + b'"/></Types>'
+    )
+    by_case = _plain_docx_with(
+        f'<Types xmlns="{TYPES_NS}"><Default Extension="xml" ContentType="application/xml"/>'.encode()
+        + b'<Override PartName="/WORD/Document.xml" ContentType="'
+        + main
+        + b'"/></Types>'
+    )
+    for data in (by_default, by_case):
+        assert classify_zip(zipfile.ZipFile(io.BytesIO(data))).format == "docm"
+
+
+def test_two_entries_of_one_name_are_refused():
+    entries = _package(fixture_bytes("text.docx"))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for part, body in entries.items():
+            archive.writestr(part, body)
+        archive.writestr("word/vbaproject.bin", b"x")
+        archive.writestr("word/vbaProject.bin", b"y")
+    with pytest.raises(ParserError) as raised:
+        classify_zip(zipfile.ZipFile(io.BytesIO(out.getvalue())))
+    assert raised.value.code == "corrupt"
+
+
+def test_a_damaged_entry_in_the_package_is_corrupt(tmp_path):
+    data = bytearray(fixture_bytes("macro.docm"))
+    with zipfile.ZipFile(io.BytesIO(bytes(data))) as archive:
+        info = archive.getinfo("word/styles.xml")
+    # Flip a byte inside the entry's compressed data: its CRC no longer matches.
+    offset = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra) + 5
+    data[offset] ^= 0xFF
+    source = tmp_path / "in.docm"
+    source.write_bytes(bytes(data))
+    with pytest.raises(ParserError) as raised:
+        macro.strip(source, "docm", tmp_path / "copy")
+    assert raised.value.code == "corrupt"

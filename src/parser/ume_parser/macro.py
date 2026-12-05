@@ -2,28 +2,37 @@
 
 A `.docm`, `.xlsm` or `.pptm` is an OOXML package with code parts and another content type on its main part. Before any
 backend sees it, `strip` writes a copy into the job directory without the code parts and with the main part's content
-type set to the plain format's; the declarative backend converts the copy. The code parts are:
+type set to the plain format's; the declarative backend converts the copy. The code parts (`code_parts`) are found three
+ways, so that renaming a part hides nothing:
 
-- the VBA project and everything that belongs to it: `vbaProject.bin`, `vbaData.xml` and the project's signatures
-  (`vbaProjectSignature.bin`, `…Agile.bin`, `…V3.bin`), in whatever folder;
-- Excel 4.0 macro sheets (`xl/macrosheets/`), whose formulas are code an `.xlsm` can carry without a VBA project;
-- the relationship parts of all these (`_rels/<part>.rels`).
+- by name: a VBA project's parts (`vbaProject.bin`, `vbaData.xml` and the signatures `vbaProjectSignature.bin`,
+  `…Agile.bin`, `…V3.bin`) in whatever folder, and Excel 4.0 macro sheets (`xl/macrosheets/`), whose formulas are
+  code an `.xlsm` can carry without a VBA project;
+- by relationship: any part a relationship of a code type names (`vbaProject`, its signatures, `wordVbaData`,
+  `xlMacrosheet`, `xlIntlMacrosheet`), and any part a code part's own relationships name;
+- by content type: any part whose type, from its `Override` or else the `Default` for its extension, is a VBA
+  project's, its data's, a signature's or a macro sheet's;
 
-Nothing here opens a removed part: the names come from the zip's central directory, and only the parts that stay are
-read. The relationship parts that stay lose the relationships whose target was removed, except a workbook's macro-sheet
-relationships, which the workbook's `<sheet>` element names by id: they stay, pointing at nothing, and the spreadsheet
-reader skips a sheet whose part is missing. `[Content_Types].xml` loses the overrides of the removed parts and keeps its
-defaults (a `Default` for `bin` may name the VBA project's type, but other `.bin` parts, such as printer settings, rely
-on it). `[Content_Types].xml` and the `.rels` parts are flat lists, parsed with `defusedxml` (no DTD, no entity)
-and written again from what they held; every other part is copied byte for byte.
+and with them the relationship parts of all these (`_rels/<part>.rels`). Part names compare without case, as OPC
+names do; a package with two entries of one name is refused (`corrupt`), since readers disagree on which one counts.
 
-The package passed the bomb pre-check (`limits.check_zip`) before this runs; the copy holds a subset of its entries, and
-is checked again all the same, as LibreOffice's output is (`ume_parser.legacy`).
+Nothing here opens a code part: the names come from the zip's central directory, and only `[Content_Types].xml` and
+the `.rels` parts (a code part's own among them, which are index entries, not code) are read to find them. The
+relationship parts that stay lose the relationships whose target was removed, except the workbook's sheet
+relationships: a workbook names its sheets by relationship id, so those stay, pointing at nothing, and the spreadsheet
+reader skips a sheet whose part is missing. `[Content_Types].xml` loses the overrides of
+the removed parts and keeps its defaults (a `Default` for `bin` may name the VBA project's type, but other `.bin` parts,
+such as printer settings, rely on it). These index parts are flat lists, at most 1 MB each, parsed with `defusedxml`
+(no DTD, no entity) and written again from what they held; every other part is copied byte for byte.
+
+The package passed the bomb pre-check (`limits.check_zip`) before any of this reads it; the copy holds a subset of its
+entries, and is checked again all the same, as LibreOffice's output is (`ume_parser.legacy`).
 """
 
 import posixpath
 import re
 import zipfile
+import zlib
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -47,37 +56,103 @@ VBA_PART = re.compile(
     r"(^|/)vba(Project|ProjectSignature|ProjectSignatureAgile|ProjectSignatureV3)\.bin$|(^|/)vbaData\.xml$", re.I
 )
 _MACRO_SHEET = re.compile(r"^xl/macrosheets/", re.I)
-_MACRO_SHEET_REL = re.compile(r"/(xlMacrosheet|xlIntlMacrosheet)$")
-# The content types of the removed parts: an override naming one goes even when its part is missing.
+# Relationship types that name a code part (MS-OFFMACRO2, MS-XLSX `xlMacrosheet`, `xlIntlMacrosheet`).
+_CODE_REL = re.compile(
+    r"/(vbaProject|vbaProjectSignature|vbaProjectSignatureAgile|vbaProjectSignatureV3|wordVbaData|xlMacrosheet|"
+    r"xlIntlMacrosheet)$",
+    re.I,
+)
+# The content types of the code parts: a part of one is removed, and an override naming one goes even without its part.
 _REMOVED_TYPE = re.compile(r"vbaProject|vbaData|vbaProjectSignature|macrosheet", re.I)
 
 CONTENT_TYPES = "[Content_Types].xml"
 # The index parts are read whole; a real one is a few kilobytes.
 _INDEX_MAX_BYTES = 1024 * 1024
+# The workbook names its sheets by relationship id: its sheet relationships to removed parts stay.
+_WORKBOOK_RELS = "xl/_rels/workbook.xml.rels"
+_SHEET_REL = re.compile(r"/(worksheet|chartsheet|dialogsheet|xlMacrosheet|xlIntlMacrosheet)$", re.I)
 
 _TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 _RELS_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 
 
-def is_code_part(name: str) -> bool:
-    """A part the copy leaves out: a VBA project's part, an Excel 4.0 macro sheet, or the relationship part of one."""
+def _rels_source(name: str) -> str | None:
+    """The source part of a relationship part (`a/_rels/b.xml.rels` → `a/b.xml`, `_rels/.rels` → ``), else None."""
     folder, base = posixpath.split(name)
-    if posixpath.basename(folder) == "_rels" and base.endswith(".rels"):
-        source = posixpath.join(posixpath.dirname(folder), base[: -len(".rels")])
-        return bool(VBA_PART.search(source) or _MACRO_SHEET.match(source))
-    return bool(VBA_PART.search(name) or _MACRO_SHEET.match(name))
+    if posixpath.basename(folder) != "_rels" or not base.lower().endswith(".rels"):
+        return None
+    return posixpath.join(posixpath.dirname(folder), base[: -len(".rels")])
 
 
-def has_code_parts(names: list[str]) -> bool:
-    return any(is_code_part(name) for name in names)
+def _resolve(source: str, target: str) -> str:
+    """A relationship's target as a part name: absolute from the package root, else relative to the source's folder."""
+    if target.startswith("/"):
+        return posixpath.normpath(target.lstrip("/"))
+    return posixpath.normpath(posixpath.join(posixpath.dirname(source), target))
+
+
+def _rels_part(name: str) -> str:
+    folder, base = posixpath.split(name)
+    return posixpath.join(folder, "_rels", base + ".rels")
+
+
+def unique_names(archive: zipfile.ZipFile) -> None:
+    """Refuses a package with two entries of one name (OPC part names compare without case): `corrupt`."""
+    names = archive.namelist()
+    if len({n.lower() for n in names}) != len(names):
+        raise ParserError("corrupt")
+
+
+def code_parts(archive: zipfile.ZipFile) -> set[str]:
+    """The entry names of the package's code parts and their relationship parts (see the module's docstring)."""
+    names = [n for n in archive.namelist() if not n.endswith("/")]
+    by_lower = {n.lower(): n for n in names}
+    found = {n for n in names if VBA_PART.search(n) or _MACRO_SHEET.match(n)}
+
+    overrides: dict[str, str] = {}
+    defaults: dict[str, str] = {}
+    for kind, attrs in _read_flat(archive, CONTENT_TYPES, _TYPES_NS):
+        if kind == "Override":
+            overrides[attrs.get("PartName", "").lstrip("/").lower()] = attrs.get("ContentType", "")
+        elif kind == "Default":
+            defaults[attrs.get("Extension", "").lower()] = attrs.get("ContentType", "")
+    for name in names:
+        extension = posixpath.splitext(name)[1].lstrip(".").lower()
+        content_type = overrides.get(name.lower(), defaults.get(extension, ""))
+        if _REMOVED_TYPE.search(content_type):
+            found.add(name)
+
+    # Relationships: every relationship part is read once; a code type's target, and every target of a code part's own
+    # relationships, is a code part. Repeat until nothing new is found (a code part's relationships may name another).
+    rels: dict[str, list[tuple[str, str]]] = {}
+    for name in names:
+        source = _rels_source(name)
+        if source is None:
+            continue
+        rels[source.lower()] = [
+            (attrs.get("Type", ""), by_lower.get(_resolve(source, attrs.get("Target", "")).lower(), ""))
+            for kind, attrs in _read_flat(archive, name, _RELS_NS)
+            if kind == "Relationship" and attrs.get("TargetMode") != "External"
+        ]
+    for targets in rels.values():
+        found.update(target for rel_type, target in targets if target and _CODE_REL.search(rel_type))
+    while True:
+        more = {t for part in found for _, t in rels.get(part.lower(), []) if t and t not in found}
+        if not more:
+            break
+        found |= more
+    return found | {by_lower[_rels_part(p).lower()] for p in found if _rels_part(p).lower() in by_lower}
 
 
 def main_content_type(archive: zipfile.ZipFile, main_part: str) -> str | None:
-    """The content type `[Content_Types].xml` gives the main part, or None."""
+    """The content type `[Content_Types].xml` gives the main part (its `Override`, else the `Default` for `xml`)."""
+    default = None
     for kind, attrs in _read_flat(archive, CONTENT_TYPES, _TYPES_NS):
-        if kind == "Override" and attrs.get("PartName", "").lstrip("/") == main_part:
+        if kind == "Override" and attrs.get("PartName", "").lstrip("/").lower() == main_part.lower():
             return attrs.get("ContentType")
-    return None
+        if kind == "Default" and attrs.get("Extension", "").lower() == posixpath.splitext(main_part)[1].lstrip("."):
+            default = attrs.get("ContentType")
+    return default
 
 
 def strip(source: Path, fmt: Format, target: Path) -> Path:
@@ -85,7 +160,8 @@ def strip(source: Path, fmt: Format, target: Path) -> Path:
     plain = MACRO[fmt]
     with limits.open_zip(source) as archive:
         entries = archive.infolist()
-        removed = {e.filename for e in entries if is_code_part(e.filename)}
+        removed = code_parts(archive)
+        lowered = {n.lower() for n in removed}
         target.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as out:
             for entry in entries:
@@ -93,11 +169,11 @@ def strip(source: Path, fmt: Format, target: Path) -> Path:
                 if name in removed:
                     continue
                 if name == CONTENT_TYPES:
-                    body = _content_types(archive, removed, MAIN_PARTS[plain], PLAIN_MAIN_TYPES[plain])
-                elif name.endswith(".rels") and posixpath.basename(posixpath.dirname(name)) == "_rels":
-                    body = _relationships(archive, name, removed)
+                    body = _content_types(archive, lowered, MAIN_PARTS[plain], PLAIN_MAIN_TYPES[plain])
+                elif _rels_source(name) is not None:
+                    body = _relationships(archive, name, lowered)
                 else:
-                    body = archive.read(entry)
+                    body = _read(archive, entry)
                 info = zipfile.ZipInfo(name, date_time=entry.date_time)
                 info.compress_type = zipfile.ZIP_DEFLATED
                 out.writestr(info, body)
@@ -117,11 +193,19 @@ def _read_flat(archive: zipfile.ZipFile, name: str, namespace: str) -> list[tupl
     if info.file_size > _INDEX_MAX_BYTES:
         raise ParserError("limit_exceeded", limit="index_part_bytes")
     try:
-        root = fromstring(archive.read(info))
+        root = fromstring(_read(archive, info))
     except (ValueError, SyntaxError):  # defusedxml's refusals (a DTD, an entity) and ParseError: a broken package
         raise ParserError("corrupt") from None
     prefix = f"{{{namespace}}}"
     return [(child.tag.removeprefix(prefix), dict(child.attrib)) for child in root if isinstance(child.tag, str)]
+
+
+def _read(archive: zipfile.ZipFile, entry: zipfile.ZipInfo) -> bytes:
+    """An entry's bytes; a damaged entry (CRC, deflate stream) is a broken package: `corrupt`."""
+    try:
+        return archive.read(entry)
+    except (zipfile.BadZipFile, zlib.error, OSError, EOFError, ValueError):
+        raise ParserError("corrupt") from None
 
 
 def _content_types(archive: zipfile.ZipFile, removed: set[str], main_part: str, main_type: str) -> bytes:
@@ -134,9 +218,9 @@ def _content_types(archive: zipfile.ZipFile, removed: set[str], main_part: str, 
             )
         elif kind == "Override":
             part = attrs.get("PartName", "")
-            if part.lstrip("/") in removed or _REMOVED_TYPE.search(content_type):
+            if part.lstrip("/").lower() in removed or _REMOVED_TYPE.search(content_type):
                 continue
-            if part.lstrip("/") == main_part:
+            if part.lstrip("/").lower() == main_part.lower():
                 content_type = main_type
             lines.append(f"<Override PartName={quoteattr(part)} ContentType={quoteattr(content_type)}/>")
     lines.append("</Types>")
@@ -144,16 +228,16 @@ def _content_types(archive: zipfile.ZipFile, removed: set[str], main_part: str, 
 
 
 def _relationships(archive: zipfile.ZipFile, name: str, removed: set[str]) -> bytes:
-    # The source part of `a/_rels/b.xml.rels` is `a/b.xml`; a relative target resolves against `a/`.
-    base = posixpath.dirname(posixpath.dirname(name))
+    source = _rels_source(name) or ""
+    workbook = name.lower() == _WORKBOOK_RELS
     lines = [f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="{_RELS_NS}">']
     for kind, attrs in _read_flat(archive, name, _RELS_NS):
         if kind != "Relationship":
             continue
         rel_type, target = attrs.get("Type", ""), attrs.get("Target", "")
         external = attrs.get("TargetMode") == "External"
-        resolved = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join(base, target))
-        if not external and resolved in removed and not _MACRO_SHEET_REL.search(rel_type):
+        dangling_sheet = workbook and _SHEET_REL.search(rel_type)
+        if not external and not dangling_sheet and _resolve(source, target).lower() in removed:
             continue
         mode = f" TargetMode={quoteattr(attrs['TargetMode'])}" if "TargetMode" in attrs else ""
         rel_id = quoteattr(attrs.get("Id", ""))
