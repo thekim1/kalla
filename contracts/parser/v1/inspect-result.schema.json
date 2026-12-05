@@ -220,7 +220,10 @@
         "ppt",
         "rtf",
         "eml",
-        "msg"
+        "msg",
+        "docm",
+        "xlsm",
+        "pptm"
       ],
       "title": "Format",
       "type": "string"

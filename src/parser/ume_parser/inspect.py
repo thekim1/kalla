@@ -189,7 +189,9 @@ def inspect(job: dict[str, Any]) -> dict[str, Any]:
             out["encrypted"] = "none"  # an encrypted OOXML package is an OLE file, refused before this
             try:
                 limits.check_zip(archive.infolist())
-                out["page_count"] = _package_pages(archive, fmt)
+                # A macro-enabled package is counted as its plain format: slides and the workbook's sheet list are
+                # not code parts (ume_parser.macro), so nothing removed from the copy is read here either.
+                out["page_count"] = _package_pages(archive, sniff.MACRO.get(fmt, fmt))
             except ParserError as exc:
                 out["refusal"] = exc.code
             except (zipfile.BadZipFile, OSError, SyntaxError, ValueError, EOFError):

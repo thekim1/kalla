@@ -418,9 +418,115 @@ def slides_odp() -> bytes:
     return _rezip(buffer.getvalue())
 
 
+# Text that sits only in the code parts of the macro-enabled fixtures: no conversion output may hold it (§3.1, §15.3).
+VBA_MARKER = "VBAKODMARKOR"
+XLM_MARKER = "XLMKODMARKOR"
+_MS_RELS = "http://schemas.microsoft.com/office/2006/relationships"
+
+
+def _vba_project() -> bytes:
+    """Stands in for a VBA project: an OLE header and an AutoOpen macro in clear text that carries the marker."""
+    source = f'Attribute VB_Name = "Modul1"\r\nSub AutoOpen()\r\n    Shell "{VBA_MARKER}"\r\nEnd Sub\r\n'
+    return bytes.fromhex("d0cf11e0a1b11ae1") + bytes(24) + source.encode("ascii")
+
+
+def _macro_package(data: bytes, folder: str, main: str, macro_type: str, add: dict[str, bytes] | None = None) -> bytes:
+    """A plain package made macro-enabled as Office writes it: the main part's macro-enabled content type, a VBA project
+    with a signature (and Word's `vbaData.xml`), the relationships that name them and their content types."""
+    package = zipfile.ZipFile(io.BytesIO(data))
+    main_rels = f"{folder}/_rels/{main}.rels"
+    project_rels = [
+        f'<Relationship Id="rIdSig" Type="{_MS_RELS}/vbaProjectSignature" Target="vbaProjectSignature.bin"/>'
+    ]
+    parts = {
+        f"{folder}/vbaProject.bin": _vba_project(),
+        f"{folder}/vbaProjectSignature.bin": b"\x30\x82" + f"PKCS7 {VBA_MARKER}".encode("ascii"),
+    }
+    signature_type = "application/vnd.ms-office.vbaProjectSignature"
+    overrides = [f'<Override PartName="/{folder}/vbaProjectSignature.bin" ContentType="{signature_type}"/>']
+    if folder == "word":
+        project_rels.append(f'<Relationship Id="rIdData" Type="{_MS_RELS}/wordVbaData" Target="vbaData.xml"/>')
+        parts["word/vbaData.xml"] = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            '<wne:vbaSuppData xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml"><wne:mcds>'
+            f'<wne:mcd wne:macroName="PROJECT.MODUL1.{VBA_MARKER}" wne:name="Project" wne:bEncrypt="00" wne:cmg="56"/>'
+            "</wne:mcds></wne:vbaSuppData>"
+        ).encode()
+        overrides.append('<Override PartName="/word/vbaData.xml" ContentType="application/vnd.ms-word.vbaData+xml"/>')
+    parts[f"{folder}/_rels/vbaProject.bin.rels"] = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + "".join(project_rels)
+        + "</Relationships>"
+    ).encode("utf-8")
+    parts.update(add or {})
+    rels = package.read(main_rels).replace(
+        b"</Relationships>",
+        f'<Relationship Id="rIdVba" Type="{_MS_RELS}/vbaProject" Target="vbaProject.bin"/></Relationships>'.encode(),
+    )
+    types = package.read("[Content_Types].xml")
+    main_type = re.search(rb'PartName="/' + re.escape(f"{folder}/{main}".encode()) + rb'" ContentType="([^"]+)"', types)
+    assert main_type, "the main part has no override"  # noqa: S101
+    types = types.replace(main_type.group(1), macro_type.encode())
+    project_type = "application/vnd.ms-office.vbaProject"
+    if b'Extension="bin"' in types:  # PowerPoint's printer settings already have the default for .bin
+        overrides.append(f'<Override PartName="/{folder}/vbaProject.bin" ContentType="{project_type}"/>')
+    else:
+        overrides.insert(0, f'<Default Extension="bin" ContentType="{project_type}"/>')
+    types = types.replace(b"</Types>", ("".join(overrides) + "</Types>").encode())
+    return _rezip(data, replace={main_rels: rels, "[Content_Types].xml": types}, add=parts)
+
+
 def macro_docm() -> bytes:
-    """The DOCX with a VBA project part: macro-enabled, refused as `unsupported_format`."""
-    return _rezip(text_docx(), add={"word/vbaProject.bin": b"\xcc\x61" + bytes(62)})
+    """The DOCX as a macro-enabled `.docm` with a VBA project: converted from its macro-free copy (§3.1)."""
+    return _macro_package(text_docx(), "word", "document.xml", "application/vnd.ms-word.document.macroEnabled.main+xml")
+
+
+def macro_pptm() -> bytes:
+    """The PPTX as a macro-enabled `.pptm` with a VBA project."""
+    return _macro_package(
+        slides_pptx(), "ppt", "presentation.xml", "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml"
+    )
+
+
+def macro_xlsm() -> bytes:
+    """The XLSX as a macro-enabled `.xlsm` with a VBA project and an Excel 4.0 macro sheet, whose cached value would
+    be read as a table if the copy kept it."""
+    data = sheets_xlsx()
+    package = zipfile.ZipFile(io.BytesIO(data))
+    sheet = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<xm:macrosheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><sheetData>'
+        f'<row r="1"><c r="A1" t="str"><f>EXEC("{XLM_MARKER}")</f><v>{XLM_MARKER}</v></c></row>'
+        f'<row r="2"><c r="A2" t="str"><v>{XLM_MARKER}</v></c></row>'
+        "</sheetData></xm:macrosheet>"
+    ).encode()
+    workbook = package.read("xl/workbook.xml")
+    with_sheet = re.sub(
+        rb"</sheets>",
+        b'<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="Makro1" '
+        b'sheetId="9" state="visible" r:id="rIdXlm"/></sheets>',
+        workbook,
+        count=1,
+    )
+    assert with_sheet != workbook, "openpyxl's workbook part changed shape"  # noqa: S101
+    rels = package.read("xl/_rels/workbook.xml.rels").replace(
+        b"</Relationships>",
+        f'<Relationship Id="rIdXlm" Type="{_MS_RELS}/xlMacrosheet" Target="macrosheets/sheet1.xml"/>'.encode()
+        + b"</Relationships>",
+    )
+    types = package.read("[Content_Types].xml").replace(
+        b"</Types>",
+        b'<Override PartName="/xl/macrosheets/sheet1.xml" ContentType="application/vnd.ms-excel.macrosheet+xml"/>'
+        b"</Types>",
+    )
+    staged = _rezip(
+        data,
+        replace={"xl/workbook.xml": with_sheet, "xl/_rels/workbook.xml.rels": rels, "[Content_Types].xml": types},
+        add={"xl/macrosheets/sheet1.xml": sheet},
+    )
+    return _macro_package(staged, "xl", "workbook.xml", "application/vnd.ms-excel.sheet.macroEnabled.main+xml")
 
 
 def bomb_docx() -> bytes:
@@ -1073,6 +1179,8 @@ FIXTURES = {
     "scan.jpg": scan_jpeg,
     "frames.tiff": frames_tiff,
     "macro.docm": macro_docm,
+    "macro.xlsm": macro_xlsm,
+    "macro.pptm": macro_pptm,
     "bomb.docx": bomb_docx,
     "xxe.docx": xxe_docx,
     "xxe.odt": xxe_odt,

@@ -139,7 +139,6 @@ def test_external_entities_are_never_resolved(tmp_path, pipelines, name):
     ("name", "code", "detail"),
     [
         ("bomb.docx", "limit_exceeded", "zip_ratio"),
-        ("macro.docm", "unsupported_format", "macro_enabled"),
         ("archive.zip", "unsupported_format", "archive"),
     ],
 )

@@ -9,12 +9,13 @@ name (`WordDocument`, `PowerPoint Document`, `Workbook`/`Book`) names legacy Wor
 `unsupported_format`. The `.msg` names come before the others because names are searched in the whole file, and an
 attached document by value carries its own. It parses nothing beyond the header and the root entry. `classify_zip`
 reads a zip's central directory and runs in a slot or the inspect process, never in the API process (a hostile
-directory can be large): it names DOCX, PPTX, XLSX, ODT, ODS and ODP and refuses macro-enabled OOXML and every other
-zip.
+directory can be large): it names DOCX, PPTX, XLSX, ODT, ODS and ODP, the macro-enabled DOCM, XLSM and PPTM, and
+refuses every other zip. A package is macro-enabled when it holds a code part (`ume_parser.macro`) or its main part's
+content type is a macro-enabled one, whatever its extension says.
 
 Legacy Word, Excel, PowerPoint and RTF are converted to their OOXML counterpart by LibreOffice in the slot (`LEGACY`,
 `ume_parser.legacy`); `.eml` and `.msg` go to Docling's e-mail backend with our attachment splitter (`ume_parser.mail`,
-§5).
+§5). Macro-enabled packages are converted from their macro-free copy (`MACRO`, `ume_parser.macro`, §3.1).
 """
 
 import mmap
@@ -25,6 +26,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from ume_parser import macro
 from ume_parser.errors import ParserError
 from ume_parser.models import Format
 
@@ -79,6 +81,9 @@ MEDIA_TYPES: dict[Format, str] = {
     "rtf": "application/rtf",
     "eml": "message/rfc822",
     "msg": "application/vnd.ms-outlook",
+    "docm": "application/vnd.ms-word.document.macroEnabled.12",
+    "xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+    "pptm": "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
 }
 EXTENSIONS: dict[Format, set[str]] = {f: {f} for f in MEDIA_TYPES} | {"jpeg": {"jpeg", "jpg"}, "tiff": {"tiff", "tif"}}
 # Formats whose pages can be requested as ranges (§8): PDF pages and TIFF frames.
@@ -86,16 +91,14 @@ RANGEABLE: frozenset[Format] = frozenset({"pdf", "tiff"})
 DECLARATIVE: frozenset[Format] = frozenset({"docx", "pptx", "xlsx", "odt", "ods", "odp"})
 # Legacy formats and the OOXML format LibreOffice converts each to before the declarative backend reads it.
 LEGACY: dict[Format, Format] = {"doc": "docx", "xls": "xlsx", "ppt": "pptx", "rtf": "docx"}
+# Macro-enabled formats and the plain format whose backend reads their macro-free copy (§3.1).
+MACRO: dict[Format, Format] = macro.MACRO
+_MACRO_OF: dict[Format, Format] = {plain: fmt for fmt, plain in MACRO.items()}
 IMAGES: frozenset[Format] = frozenset({"jpeg", "png", "tiff"})
 EMAIL: frozenset[Format] = frozenset({"eml", "msg"})
 
-_OOXML_MAIN: dict[str, Format] = {
-    "word/document.xml": "docx",
-    "ppt/presentation.xml": "pptx",
-    "xl/workbook.xml": "xlsx",
-}
+_OOXML_MAIN: dict[str, Format] = {part: fmt for fmt, part in macro.MAIN_PARTS.items()}
 _ODF_MIMETYPES: dict[str, Format] = {MEDIA_TYPES[f]: f for f in ("odt", "ods", "odp")}
-_MACRO_ENTRIES = re.compile(r"(^|/)(vbaProject\.bin|vbaData\.xml)$", re.IGNORECASE)
 _MIMETYPE_MAX_BYTES = 128
 
 
@@ -181,12 +184,15 @@ def _ole_root(data: mmap.mmap) -> "Format | None":
 def classify_zip(archive: zipfile.ZipFile) -> Sniffed:
     """The document format of an open zip from its entry names (and an ODF file's `mimetype`), or a refusal."""
     names = archive.namelist()
-    if any(_MACRO_ENTRIES.search(name) for name in names):
-        raise ParserError("unsupported_format", reason="macro_enabled")
     present = set(names)
-    if "[Content_Types].xml" in present:
+    if macro.CONTENT_TYPES in present:
         for main, fmt in _OOXML_MAIN.items():
             if main in present:
+                if (
+                    macro.has_code_parts(names)
+                    or "macroenabled" in (macro.main_content_type(archive, main) or "").lower()
+                ):
+                    return of(_MACRO_OF[fmt])
                 return of(fmt)
         raise ParserError("unsupported_format", reason="unknown")
     if "mimetype" in present:
@@ -203,4 +209,4 @@ def declared_mismatch(sniffed: Format, file_ext: str | None, media_type: str | N
     """True when the worker's declared extension or media type differs from the sniffed format (a warning only)."""
     if file_ext is not None and file_ext.removeprefix(".") not in EXTENSIONS[sniffed]:
         return True
-    return media_type is not None and media_type != MEDIA_TYPES[sniffed]
+    return media_type is not None and media_type.lower() != MEDIA_TYPES[sniffed].lower()  # media types ignore case

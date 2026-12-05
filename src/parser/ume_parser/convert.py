@@ -9,6 +9,8 @@ the bomb pre-check):
   is cut out of the file first, so only its frames are decoded, and its pages are renumbered to the original frames.
 - **DOCX, PPTX, XLSX, ODT, ODS, ODP**: Docling's declarative backends (no models, no ranges).
 - **DOC, XLS, PPT, RTF**: LibreOffice converts the file to DOCX, XLSX or PPTX (`ume_parser.legacy`), then as above.
+- **DOCM, XLSM, PPTM** (§3.1): a macro-free copy of the package (`ume_parser.macro`), then the plain format as above;
+  the result keeps the macro-enabled format, with the warning `macros_removed`.
 - **EML, MSG** (§5): our splitter writes the attachments into the job directory under the limits of §5.3
   (`ume_parser.mail`), then Docling's e-mail backend converts the body; the header lines it writes (subject, sender,
   recipients, date) are replaced by one `email_header` block with the subject and the date.
@@ -50,7 +52,7 @@ from docling.document_converter import DocumentConverter, EmailFormatOption, Ima
 from docling_core.types.doc import DocItemLabel, DoclingDocument
 from docling_core.types.io import DocumentStream
 
-from ume_parser import legacy, limits, mail, signals, sniff, textlayer
+from ume_parser import legacy, limits, macro, mail, signals, sniff, textlayer
 from ume_parser.assemble import (
     Assembled,
     area,
@@ -686,6 +688,13 @@ def run_job(job: dict[str, Any], pipelines: Pipelines) -> dict[str, Any]:
         work_dir = Path(job["dir"]) / "legacy"
         converted = legacy.convert(Path(job["input"]), fmt, target, work_dir, options.deadline_ms / 1000)
         out = _run_declarative({**job, "input": str(converted)}, options, pipelines, target)
+    elif fmt in sniff.MACRO:
+        # The macro-free copy first (ume_parser.macro: the code parts are never opened), then the copy through the plain
+        # format's declarative backend; the result keeps the macro-enabled format and says the macros were removed.
+        target = sniff.MACRO[fmt]
+        copy = macro.strip(Path(job["input"]), fmt, Path(job["dir"]) / "macro-free" / f"copy.{target}")
+        out = _run_declarative({**job, "input": str(copy)}, options, pipelines, target)
+        out["warnings"] = [{"code": "macros_removed", "page": None}, *out["warnings"]]
     elif fmt in sniff.EMAIL:
         out = _run_email(job, options, pipelines, fmt)
     else:

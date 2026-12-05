@@ -68,6 +68,7 @@ def test_info_hashes_everything_but_capacity(settings):
     assert after["formats"]["supported"] == [
         *("pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff"),
         *("doc", "xls", "ppt", "rtf", "eml", "msg"),
+        *("docm", "xlsm", "pptm"),
     ]
     assert after["formats"]["deferred"] == []
     assert (after["limits"]["max_attachments"], after["limits"]["max_mime_depth"]) == (100, 10)
