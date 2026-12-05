@@ -57,7 +57,7 @@ if (-not $Setup) {
     Write-Output "Starting the test stack with demo data on volume $volume."
     aspire start --apphost $apphost --non-interactive
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    aspire wait $last --apphost $apphost
+    aspire wait $last --apphost $apphost --timeout 600
     exit $LASTEXITCODE
 }
 
@@ -76,5 +76,5 @@ try {
     foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name]) }
 }
 if ($started -ne 0) { exit $started }
-aspire wait $last --apphost $apphost
+aspire wait $last --apphost $apphost --timeout 600
 exit $LASTEXITCODE
