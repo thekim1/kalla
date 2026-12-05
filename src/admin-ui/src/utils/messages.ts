@@ -373,7 +373,6 @@ export const JOB_MESSAGES: Record<string, string> = {
   'upload.duplicate': 'The same file is already in the source.',
   'upload.format_deferred': 'This file format is not supported yet.',
   'upload.hash_mismatch': 'The uploaded file does not match what was sent. Upload it again.',
-  'upload.macro_enabled': 'Files with macros are not accepted.',
   'upload.manifest_missing': 'The upload’s file list is missing. Upload the files again.',
   'upload.slot_in_use': 'Another upload is already changing this file.',
   'upload.too_large': 'The file is too large.',

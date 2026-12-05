@@ -15,7 +15,7 @@ The worker's codes for a failed or refused run, command or preview, and the text
 
 ## How do I read a failure reason?
 
-A failure reason is the worker's code for why a run, a command or a preview failed or was refused, such as `upload.macro_enabled`. The admin UI shows the text of the code. A code that starts with `gateway.` or `parser.` and is not listed here gets the text of its prefix with the code after it, and any other unknown code a general text that names the code for support.
+A failure reason is the worker's code for why a run, a command or a preview failed or was refused, such as `upload.archive`. The admin UI shows the text of the code. A code that starts with `gateway.` or `parser.` and is not listed here gets the text of its prefix with the code after it, and any other unknown code a general text that names the code for support.
 
 ## attachment.depth
 
@@ -812,10 +812,6 @@ The failure reason `upload.format_deferred` is shown as “This file format is n
 ## upload.hash_mismatch
 
 The failure reason `upload.hash_mismatch` is shown as “The uploaded file does not match what was sent. Upload it again.”
-
-## upload.macro_enabled
-
-The failure reason `upload.macro_enabled` is shown as “Files with macros are not accepted.”
 
 ## upload.manifest_missing
 

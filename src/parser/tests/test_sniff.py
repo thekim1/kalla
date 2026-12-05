@@ -133,6 +133,9 @@ def test_an_ole_file_is_told_apart_by_its_stream_names(tmp_path, name, code):
         ("text.odt", "odt"),
         ("sheets.ods", "ods"),
         ("slides.odp", "odp"),
+        ("macro.docm", "docm"),
+        ("macro.xlsm", "xlsm"),
+        ("macro.pptm", "pptm"),
     ],
 )
 def test_packages_are_named_by_their_parts(name, fmt):
@@ -142,8 +145,6 @@ def test_packages_are_named_by_their_parts(name, fmt):
 @pytest.mark.parametrize(
     ("archive", "reason"),
     [
-        (lambda: _open("macro.docm"), "macro_enabled"),
-        (lambda: _zip("[Content_Types].xml", "xl/workbook.xml", "xl/vbaProject.bin"), "macro_enabled"),
         (lambda: _open("archive.zip"), "archive"),
         (lambda: _zip("[Content_Types].xml", "visio/document.xml"), "unknown"),
         (lambda: _zip("content.xml", mimetype=b"application/vnd.oasis.opendocument.graphics"), "unknown"),

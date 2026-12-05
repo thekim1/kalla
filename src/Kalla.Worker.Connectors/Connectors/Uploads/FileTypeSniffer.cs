@@ -14,9 +14,6 @@ internal enum FileClass
     /// <summary>A type a later wave builds: <c>upload.format_deferred</c> (none since e-mail is read, P2 wave 3).</summary>
     Deferred,
 
-    /// <summary><c>.docm</c>, <c>.xlsm</c>, <c>.pptm</c> and other macro-enabled OOXML: <c>upload.macro_enabled</c>.</summary>
-    MacroEnabled,
-
     /// <summary>zip, 7z, rar, tar, gzip that are not OOXML or ODF: <c>upload.archive</c>.</summary>
     Archive,
 
@@ -40,9 +37,13 @@ internal static class FileTypeSniffer
     public const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     public const string Pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
     public const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    public const string Docm = ProcessingMediaTypes.Docm;
+    public const string Xlsm = ProcessingMediaTypes.Xlsm;
+    public const string Pptm = ProcessingMediaTypes.Pptm;
 
     private const int HeadLength = 8192;
     private const long MaxEntryBytes = 1024 * 1024;
+    private const int MaxEntries = 10_000;
 
     private static readonly Dictionary<string, string> OoxmlMainTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -141,13 +142,16 @@ internal static class FileTypeSniffer
             using var zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
             if (zip.GetEntry("[Content_Types].xml") is { } types)
             {
+                // Macro-enabled (a code part, or a macro-enabled main type) whatever its name or its first override says:
+                // read as text from a macro-free copy (A-49; parser design §3.1) and never served (knowledge design §3.5).
+                // Named by its folders as the crawl's sniffer names it; the parser refuses one whose main part is missing.
+                if (OoxmlMacro.IsMacroEnabled(zip))
+                {
+                    return MacroFolder(zip) is { } macro ? new(macro, FileClass.Allowed) : new(null, FileClass.Unknown);
+                }
+
                 foreach (var contentType in OverrideTypes(types))
                 {
-                    if (contentType.Contains("macroEnabled", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return new(contentType, FileClass.MacroEnabled);
-                    }
-
                     if (OoxmlMainTypes.TryGetValue(contentType, out var main))
                     {
                         return new(main, FileClass.Allowed);
@@ -174,6 +178,15 @@ internal static class FileTypeSniffer
         {
             file.Position = 0;
         }
+    }
+
+    private static string? MacroFolder(ZipArchive zip)
+    {
+        var names = zip.Entries.Take(MaxEntries).Select(e => e.FullName).ToList();
+        return names.Any(n => n.StartsWith("word/", StringComparison.Ordinal)) ? Docm
+            : names.Any(n => n.StartsWith("xl/", StringComparison.Ordinal)) ? Xlsm
+            : names.Any(n => n.StartsWith("ppt/", StringComparison.Ordinal)) ? Pptm
+            : null;
     }
 
     /// <summary>The <c>ContentType</c> of every <c>Override</c> in <c>[Content_Types].xml</c> (DTDs refused, at most 1 MB).</summary>
@@ -272,7 +285,7 @@ internal static class FileTypeSniffer
 
 /// <param name="Allowed">The file may be parsed as <paramref name="MediaType"/>.</param>
 /// <param name="MediaType">The sniffed type (it wins over the declared one).</param>
-/// <param name="Reason">Why not: <c>upload.format_deferred</c>, <c>upload.macro_enabled</c>, <c>upload.archive</c>, <c>upload.type_unknown</c>, <c>upload.type_mismatch</c>.</param>
+/// <param name="Reason">Why not: <c>upload.format_deferred</c>, <c>upload.archive</c>, <c>upload.type_unknown</c>, <c>upload.type_mismatch</c>.</param>
 /// <param name="DeclaredDiffers">The declared type or the extension names another type (a fact on the run item).</param>
 internal sealed record TypeVerdict(bool Allowed, string? MediaType, string? Reason, bool DeclaredDiffers);
 
@@ -284,7 +297,6 @@ internal sealed record TypeVerdict(bool Allowed, string? MediaType, string? Reas
 internal static class UploadTypeCheck
 {
     public const string FormatDeferred = "upload.format_deferred";
-    public const string MacroEnabled = "upload.macro_enabled";
     public const string Archive = "upload.archive";
     public const string TypeUnknown = "upload.type_unknown";
     public const string TypeMismatch = "upload.type_mismatch";
@@ -298,6 +310,7 @@ internal static class UploadTypeCheck
         [".md"] = "text/markdown", [".csv"] = "text/csv", [".html"] = "text/html", [".htm"] = "text/html",
         [".doc"] = "application/msword", [".xls"] = "application/vnd.ms-excel", [".ppt"] = "application/vnd.ms-powerpoint",
         [".rtf"] = "application/rtf", [".eml"] = "message/rfc822", [".msg"] = "application/vnd.ms-outlook",
+        [".docm"] = FileTypeSniffer.Docm, [".xlsm"] = FileTypeSniffer.Xlsm, [".pptm"] = FileTypeSniffer.Pptm,
     };
 
     public static TypeVerdict Check(SniffedType sniffed, string fileName, string? declaredMediaType)
@@ -316,7 +329,6 @@ internal static class UploadTypeCheck
         var reason = declaredAllowed ? TypeMismatch : sniffed.Class switch
         {
             FileClass.Deferred => FormatDeferred,
-            FileClass.MacroEnabled => MacroEnabled,
             FileClass.Archive => Archive,
             _ => TypeUnknown,
         };

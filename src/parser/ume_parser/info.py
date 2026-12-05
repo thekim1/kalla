@@ -54,6 +54,9 @@ SUPPORTED_FORMATS = (
     "rtf",
     "eml",
     "msg",
+    "docm",
+    "xlsm",
+    "pptm",
 )
 DEFERRED_FORMATS: tuple[str, ...] = ()
 

@@ -19,7 +19,25 @@ CONTRACT = "parser/v1"
 
 Pipeline = Literal["text_layer", "docling"]
 Format = Literal[
-    "pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff", "doc", "xls", "ppt", "rtf", "eml", "msg"
+    "pdf",
+    "docx",
+    "pptx",
+    "xlsx",
+    "odt",
+    "ods",
+    "odp",
+    "jpeg",
+    "png",
+    "tiff",
+    "doc",
+    "xls",
+    "ppt",
+    "rtf",
+    "eml",
+    "msg",
+    "docm",
+    "xlsm",
+    "pptm",
 ]
 BlockKind = Literal[
     "title",
@@ -59,7 +77,7 @@ ErrorCode = Literal[
     "not_ready",
     "not_implemented",
 ]
-UnsupportedReason = Literal["archive", "macro_enabled", "executable", "unknown"]
+UnsupportedReason = Literal["archive", "executable", "unknown"]
 BBox = Annotated[list[float], Field(min_length=4, max_length=4, description="left, top, right, bottom in points")]
 
 

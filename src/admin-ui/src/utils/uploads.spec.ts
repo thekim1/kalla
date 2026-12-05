@@ -26,6 +26,10 @@ describe('upload file choice (connectors §9.2)', () => {
     expect(skipReason(file('brev.RTF'), 100)).toBeNull()
     expect(skipReason(file('mejl.msg'), 100)).toBeNull()
     expect(skipReason(file('svar.EML'), 100)).toBeNull()
+    // Macro-enabled Office is read without its macros (A-49).
+    expect(skipReason(file('blankett.docm'), 100)).toBeNull()
+    expect(skipReason(file('berakning.XLSM'), 100)).toBeNull()
+    expect(skipReason(file('bildspel.pptm'), 100)).toBeNull()
     expect(skipReason(file('a.txt', 0), 100)).toBe('empty')
     expect(skipReason(file('a.txt', 101), 100)).toBe('too-large')
   })

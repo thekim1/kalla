@@ -183,13 +183,25 @@ def inspect(job: dict[str, Any]) -> dict[str, Any]:
     path = Path(job["input"])
     if job["format"] is None:
         with limits.open_zip(path) as archive:
-            sniffed = sniff.classify_zip(archive)
+            try:
+                sniffed = sniff.classify_zip(archive)
+            except ParserError as exc:
+                # An OOXML package refused by the pre-check (or broken) before it could be told plain or macro-enabled
+                # keeps the format its main part names; any other refusal stays an error.
+                plain = sniff.ooxml_format(archive.namelist())
+                if plain is None or exc.code == "unsupported_format":
+                    raise
+                out = _empty(plain, sniff.MEDIA_TYPES[plain])
+                out.update(encrypted="none", refusal=exc.code, inspect_ms=round((time.monotonic() - started) * 1000))
+                return out
             fmt: Format = sniffed.format  # type: ignore[assignment]
             out = _empty(fmt, sniffed.media_type or "")
             out["encrypted"] = "none"  # an encrypted OOXML package is an OLE file, refused before this
             try:
                 limits.check_zip(archive.infolist())
-                out["page_count"] = _package_pages(archive, fmt)
+                # A macro-enabled package is counted as its plain format: slides and the workbook's sheet list are
+                # not code parts (ume_parser.macro), so nothing removed from the copy is read here either.
+                out["page_count"] = _package_pages(archive, sniff.MACRO.get(fmt, fmt))
             except ParserError as exc:
                 out["refusal"] = exc.code
             except (zipfile.BadZipFile, OSError, SyntaxError, ValueError, EOFError):

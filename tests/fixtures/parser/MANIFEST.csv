@@ -20,7 +20,9 @@ slides.odp,"synthetic: src/parser/scripts/make_fixtures.py (odfdo: the two slide
 scan.png,"synthetic: src/parser/scripts/make_fixtures.py (invented Swedish notice rendered to a grey 150 dpi PNG with seeded noise)",CC0-1.0,no
 scan.jpg,"synthetic: src/parser/scripts/make_fixtures.py (the same notice as a JPEG without resolution)",CC0-1.0,no
 frames.tiff,"synthetic: src/parser/scripts/make_fixtures.py (three 150 dpi frames, one sentence each)",CC0-1.0,no
-macro.docm,"synthetic: src/parser/scripts/make_fixtures.py (text.docx with a vbaProject.bin part; refused as macro_enabled)",CC0-1.0,no
+macro.docm,"synthetic: src/parser/scripts/make_fixtures.py (text.docx made macro-enabled: a VBA project, its signature, vbaData.xml; converted from its macro-free copy)",CC0-1.0,no
+macro.xlsm,"synthetic: src/parser/scripts/make_fixtures.py (sheets.xlsx made macro-enabled: a VBA project, its signature, an Excel 4.0 macro sheet)",CC0-1.0,no
+macro.pptm,"synthetic: src/parser/scripts/make_fixtures.py (slides.pptx made macro-enabled: a VBA project and its signature)",CC0-1.0,no
 bomb.docx,"synthetic: src/parser/scripts/make_fixtures.py (text.docx with a 4 MB part of zeros, ratio over 1000:1; refused by the bomb pre-check)",CC0-1.0,no
 xxe.docx,"synthetic: src/parser/scripts/make_fixtures.py (text.docx whose document part declares an external entity to /etc/passwd)",CC0-1.0,no
 xxe.odt,"synthetic: src/parser/scripts/make_fixtures.py (text.odt whose content part declares an external entity to /etc/passwd)",CC0-1.0,no

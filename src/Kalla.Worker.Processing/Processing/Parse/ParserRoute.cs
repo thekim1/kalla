@@ -341,7 +341,7 @@ public sealed partial class ParserRoute(IParserConverter converter, IParsePlanne
             var tables = result.Tables.ToDictionary(t => t.Id, ToTable, StringComparer.Ordinal);
             var heights = result.Pages.Where(p => p.Page is not null).ToDictionary(p => p.Page!.Value, p => p.Height);
             // Spreadsheets: the page is the sheet and its label the sheet name, which joins the heading path (§6.3).
-            var sheets = result.Input.Format is "xlsx" or "ods"
+            var sheets = result.Input.Format is "xlsx" or "xlsm" or "ods"
                 ? result.Pages.Where(p => p.Page is not null && p.Label is not null).ToDictionary(p => p.Page!.Value, p => p.Label!)
                 : [];
             var fresh = new Dictionary<int, PageResult>();

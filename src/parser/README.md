@@ -26,6 +26,7 @@ bigram table. Not yet: OpenTelemetry traces and metrics, the licence inventory, 
 | `ume_parser/inspect.py` | `inspect-0`: page count and per-page signals without models, under `RLIMIT_AS` |
 | `ume_parser/ner.py` | `ner-0`: the KB BERT NER model, label mapping and code-point spans |
 | `ume_parser/mail.py` | e-mail (design §5): the attachment splitter (`.eml` by the stdlib, `.msg` by python-oxmsg, embedded messages rebuilt), metadata, names as data only, the limits of §5.3 |
+| `ume_parser/macro.py` | macro-enabled Office (design §3.1): the macro-free copy of a `.docm`, `.xlsm` or `.pptm` (no VBA parts, no Excel 4.0 macro sheets, the plain main type), made without opening a removed part |
 | `ume_parser/limits.py` | request limits and the bomb pre-checks (zip, pixels, frames) |
 | `ume_parser/textlayer.py`, `signals.py`, `garble_bigrams.json` | the pypdfium2 text-layer fast path; the garble score with its bigram table, and per-page text-layer facts |
 | `ume_parser/selftest.py` | the one-page self-test PDF (text layer, ruled table, scanned strip) and its checks (Docling and fast path) |
