@@ -55,6 +55,9 @@ LABEL = re.compile(r"(?<![*\w\\])\*(?![*\s])(.+?)(?<![*\s\\])\*(?![*\w])")
 LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 # A link or image whose text holds a line break: Help's renderer reads a link within one line only (#1394).
 SPLIT_LINK = re.compile(r"(?<!\\)!?\[([^\[\]]*\n[^\[\]]*)\]\([^)\s]+(?:\s+\"[^\"]*\")?\)")
+# Help's renderer's fence and list item (src/admin-ui/src/components/assistant/markdown.ts: FENCE, LIST_ITEM).
+FENCE = re.compile(r"^\s*(```|~~~)")
+LIST_ITEM = re.compile(r"^( *)([-*+]|\d{1,9}[.)])\s+(.*)$")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 STRIP = " \t:(,·—–-"
 
@@ -141,23 +144,34 @@ def strip_inline(line: str) -> str:
 
 def check_split_links(rel: str, lines: list[str], first: int, report: Report) -> None:
     """Refuses a link whose text spans a line break, which Help shows as raw text. `lines` start at line `first`; a
-    blank line or a code fence ends the text a link can span, and code spans and fenced code are left out."""
-    fence, block = False, []
+    blank line or a code fence (``` or ~~~, as Help's renderer reads them) ends the text a link can span, and code spans
+    and fenced code are left out. From a list item to the end of its block Help joins the lines into the item's text
+    (`markdown.ts`, `parseBlocks`), so a link that starts there renders and is not refused."""
+    fence: str | None = None
+    block: list[tuple[int, str]] = []
 
     def flush() -> None:
         text = "\n".join(line for _, line in block)
+        listed = next((k for k, (_, line) in enumerate(block) if LIST_ITEM.match(line)), len(block))
         for m in SPLIT_LINK.finditer(text):
-            no = block[text.count("\n", 0, m.start())][0]
+            index = text.count("\n", 0, m.start())
+            if index >= listed:
+                continue
+            no = block[index][0]
             label = " ".join(m.group(1).split())
             report.error(rel, no, f"link [{label}]: its text spans a line break, so Help shows it as raw text; put the "
                          "text on one line")
         block.clear()
 
     for no, line in enumerate(lines, first):
-        if line.lstrip().startswith("```"):
-            fence = not fence
+        opener = FENCE.match(line)
+        if fence is None and opener:
+            fence = opener.group(1)
             flush()
-        elif fence or not line.strip():
+        elif fence is not None:
+            if line.strip().startswith(fence):
+                fence = None
+        elif not line.strip():
             flush()
         else:
             block.append((no, re.sub(r"`[^`]*`", "", line)))

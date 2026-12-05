@@ -35,7 +35,13 @@ class SplitLinks(unittest.TestCase):
         self.assertEqual(len(errors("[one\ntwo\nthree](x.md)")), 1)
         self.assertEqual(len(errors("![a\npicture](p.png)")), 1)
         self.assertEqual(len(errors('[a\nb](c.md "title")')), 1)
-        self.assertEqual(len(errors("- an item [a\n  b](c.md)")), 1)
+
+    def test_a_list_item_joins_its_lines_so_its_link_renders(self) -> None:
+        # Help joins a list item's lines before reading its links (markdown.ts parseBlocks).
+        self.assertEqual(errors("- an item [a\n  b](c.md)"), [])
+        self.assertEqual(errors("Intro.\n- an item [a\n  b](c.md)"), [])
+        # A paragraph line before the list is read on its own.
+        self.assertEqual(len(errors("Text [a\nb](c.md)\n- item")), 1)
 
     def test_every_split_link_is_named(self) -> None:
         self.assertEqual(len(errors("[a\nb](c.md) and [d\ne](f.md)")), 2)
@@ -50,6 +56,7 @@ class SplitLinks(unittest.TestCase):
         self.assertEqual(errors("```\n[a\nb](c.md)\n```"), [])
         self.assertEqual(errors("`[a`\n`b](c.md)`"), [])
         self.assertEqual(errors("Text\n```bash\necho [a\n```\nb](c.md)"), [])
+        self.assertEqual(errors("~~~\n[a\nb](c.md)\n~~~"), [])
 
     def test_brackets_that_are_not_a_link_pass(self) -> None:
         self.assertEqual(errors("[a\nb]: c.md"), [])           # a reference definition
