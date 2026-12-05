@@ -45,8 +45,8 @@ do on the tab.
 | *Skill editor* | Reads the sources and the file list; no upload area, no selection and no row menu. |
 | *Read access* | Reads the sources and the file list; no upload area, no selection and no row menu. |
 
-A file's passages, in its details, show their text only to the roles that may upload. [Roles and
-policies](../reference/roles-and-policies.md) lists the policies behind each role.
+A file's passages, in its details, show their text only to the roles that may upload.
+[Roles and policies](../reference/roles-and-policies.md) lists the policies behind each role.
 
 ## What is on it
 
