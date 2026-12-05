@@ -346,16 +346,14 @@ def test_namespaced_attributes_hide_no_code_part(tmp_path, rels, types):
 
 def test_a_long_relationship_chain_costs_its_length(tmp_path):
     entries = _package(fixture_bytes("macro.docm"))
-    many = "".join(
-        f'<Relationship Id="x{i}" Type="http://x/other" Target="https://example.org/{i}" TargetMode="External"/>'
-        for i in range(5000)
-    )
+    # Internal relationships to parts that don't exist: each pass of a naive loop would walk them again.
+    many = "".join(f'<Relationship Id="x{i}" Type="http://x/other" Target="missing{i}.xml"/>' for i in range(15000))
     rels = '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>'
     previous = "vbaProject.bin"
-    for i in range(1500):
-        part = f"chain{i}.bin"
+    for i in range(2000):
+        part = f"chain{i}.dat"  # not .bin: the docm default for .bin is the VBA project type
         entries[f"word/{part}"] = b"x"
-        extra = many if i % 100 == 0 else ""
+        extra = many if i % 100 == 0 else ""  # 20 parts of the chain with 15,000 relationships each
         entries[f"word/_rels/{previous}.rels"] = rels.format(
             f'<Relationship Id="c" Type="http://x/next" Target="{part}"/>{extra}'
         ).encode()
@@ -363,8 +361,8 @@ def test_a_long_relationship_chain_costs_its_length(tmp_path):
     archive = zipfile.ZipFile(io.BytesIO(_zip(entries)))
     started = time.monotonic()
     found = macro.code_parts(archive)
-    assert "word/chain1499.bin" in found
-    assert time.monotonic() - started < 5
+    assert "word/chain1999.dat" in found
+    assert time.monotonic() - started < 8  # about 2 s here; the naive loop took 15 s
 
 
 def test_a_plain_workbook_with_a_large_relationship_part_is_still_read():
