@@ -23,8 +23,12 @@ const options = SETTINGS_PAGE_SECTIONS.map((s) => ({ value: s.id, label: s.label
 const dirty = ref(false)
 useUnsavedGuard(() => dirty.value)
 
-function go(id: string): void {
-  void router.push({ name: 'platform-settings', params: { section: id } })
+async function go(id: string): Promise<void> {
+  const refused = await router.push({ name: 'platform-settings', params: { section: id } })
+  // The leave guard kept the open section (#1392): the picker's value never changed in Vue's eyes, so the browser's choice
+  // would stay on show; put the open section back.
+  const select = document.getElementById('settings-section')
+  if (refused && select instanceof HTMLSelectElement) select.value = current.value.id
 }
 </script>
 
