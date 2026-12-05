@@ -1,13 +1,13 @@
 ---
 id: A-47
-status: ready
+status: done
 order: 110
 waits-on: [A-44]
 area: parser
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# A-47 Crawled legacy Office and RTF (Decisions "Parser"; postponed Z1)
+# A-47 Crawled legacy Office and RTF (Decisions "Parser"; postponed Z1) (#1405)
 
 - **Do:** crawled and URL-list `.doc`, `.xls`, `.ppt` and `.rtf` no longer end `http.format_deferred`: they are
   downloaded and sent to the parser's LibreOffice route as uploads are (parser §4), with the same limits and error
