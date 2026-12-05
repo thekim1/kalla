@@ -50,17 +50,6 @@ internal static class FileTypeSniffer
         ["application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"] = Docx,
         ["application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"] = Pptx,
         ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"] = Xlsx,
-        // Macro-enabled: read as text from a macro-free copy (A-49; parser design §3.1). Other macro-enabled main types
-        // (templates, add-ins, binary workbooks, slide shows) are no format the parser reads.
-        ["application/vnd.ms-word.document.macroEnabled.main+xml"] = Docm,
-        ["application/vnd.ms-excel.sheet.macroEnabled.main+xml"] = Xlsm,
-        ["application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml"] = Pptm,
-    };
-
-    /// <summary>The macro-enabled type of a plain package that carries a code part all the same.</summary>
-    private static readonly Dictionary<string, string> MacroEnabledOf = new(StringComparer.Ordinal)
-    {
-        [Docx] = Docm, [Xlsx] = Xlsm, [Pptx] = Pptm,
     };
 
     private static readonly HashSet<string> OdfTypes = new(StringComparer.Ordinal)
@@ -153,14 +142,19 @@ internal static class FileTypeSniffer
             using var zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
             if (zip.GetEntry("[Content_Types].xml") is { } types)
             {
+                // Macro-enabled (a code part, or a macro-enabled main type) whatever its name or its first override says:
+                // read as text from a macro-free copy (A-49; parser design §3.1) and never served (knowledge design §3.5).
+                // Named by its folders as the crawl's sniffer names it; the parser refuses one whose main part is missing.
+                if (OoxmlMacro.IsMacroEnabled(zip))
+                {
+                    return MacroFolder(zip) is { } macro ? new(macro, FileClass.Allowed) : new(null, FileClass.Unknown);
+                }
+
                 foreach (var contentType in OverrideTypes(types))
                 {
                     if (OoxmlMainTypes.TryGetValue(contentType, out var main))
                     {
-                        // A code part makes a package macro-enabled whatever its main type says, so it is never served
-                        // (knowledge design §3.5) and the parser converts it from its macro-free copy.
-                        var macro = zip.Entries.Take(MaxEntries).Any(e => MediaTypeSniffer.IsCodePart(e.FullName));
-                        return new(macro ? MacroEnabledOf.GetValueOrDefault(main, main) : main, FileClass.Allowed);
+                        return new(main, FileClass.Allowed);
                     }
                 }
 
@@ -184,6 +178,15 @@ internal static class FileTypeSniffer
         {
             file.Position = 0;
         }
+    }
+
+    private static string? MacroFolder(ZipArchive zip)
+    {
+        var names = zip.Entries.Take(MaxEntries).Select(e => e.FullName).ToList();
+        return names.Any(n => n.StartsWith("word/", StringComparison.Ordinal)) ? Docm
+            : names.Any(n => n.StartsWith("xl/", StringComparison.Ordinal)) ? Xlsm
+            : names.Any(n => n.StartsWith("ppt/", StringComparison.Ordinal)) ? Pptm
+            : null;
     }
 
     /// <summary>The <c>ContentType</c> of every <c>Override</c> in <c>[Content_Types].xml</c> (DTDs refused, at most 1 MB).</summary>

@@ -81,7 +81,7 @@ public static class ProcessingMediaTypes
     public static string? FileExtension(string mediaType) => Extensions.GetValueOrDefault(mediaType);
 
     /// <summary>Types the parser inspects (PDF, TIFF, Office, ODF; processing design §2).</summary>
-    public static bool IsInspected(string mediaType) => mediaType is Pdf or Tiff or Docx or Pptx or Xlsx or Odt or Ods or Odp;
+    public static bool IsInspected(string mediaType) => mediaType is Pdf or Tiff or Docx or Pptx or Xlsx or Odt or Ods or Odp or Docm or Xlsm or Pptm;
 
     public static ParseRoute Route(string mediaType) => mediaType switch
     {
@@ -114,7 +114,6 @@ public static class ProcessingMediaTypes
 public static class MediaTypeSniffer
 {
     private const int MaxZipEntries = 10_000;
-    private const long MaxContentTypesBytes = 1024 * 1024;
 
     public static string Sniff(ReadOnlySpan<byte> bytes, string? declared)
     {
@@ -187,7 +186,7 @@ public static class MediaTypeSniffer
             {
                 // Macro-enabled when a code part is there (a VBA project, an Excel 4.0 macro sheet) or the main part's
                 // content type says so, whatever the extension (parser design §3.1: the parser names it the same way).
-                var macro = names.Any(IsCodePart) || MainTypeIsMacroEnabled(archive.GetEntry("[Content_Types].xml")!);
+                var macro = OoxmlMacro.IsMacroEnabled(archive);
                 if (names.Any(n => n.StartsWith("word/", StringComparison.Ordinal)))
                 {
                     return macro ? ProcessingMediaTypes.Docm : ProcessingMediaTypes.Docx;
@@ -227,8 +226,38 @@ public static class MediaTypeSniffer
         return ProcessingMediaTypes.Zip;
     }
 
-    /// <summary>A VBA project's part (project, data, signatures) or an Excel 4.0 macro sheet (parser <c>ume_parser/macro.py</c>).</summary>
-    public static bool IsCodePart(string name)
+    private static bool LooksLikeHtml(ReadOnlySpan<byte> bytes)
+    {
+        var head = Encoding.UTF8.GetString(bytes[..Math.Min(bytes.Length, 1024)]).TrimStart('﻿', ' ', '\t', '\r', '\n');
+        return head.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase)
+            || head.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>
+/// Whether an OOXML package carries code (parser design §3.1; the parser's <c>ume_parser/macro.py</c> finds the same parts
+/// and leaves them out of the copy it converts). A package is macro-enabled when a part is a VBA project's (project, data,
+/// signatures) or an Excel 4.0 macro sheet by its name, by a relationship of a code type, or by its content type, or when
+/// a main part's content type is a macro-enabled one (its <c>Override</c>, else the <c>Default</c> for <c>xml</c>). Names
+/// compare without case, as OPC part names do. Whatever cannot be read safely (two entries of one name, an index part
+/// over 1 MB or with a DTD, broken XML) counts as macro-enabled: such a file is never served (knowledge design §3.5), and
+/// the parser refuses it.
+/// </summary>
+public static class OoxmlMacro
+{
+    private const int MaxEntries = 10_000;
+    private const long MaxIndexBytes = 1024 * 1024;
+    private const long MaxIndexBytesInAll = 16 * 1024 * 1024;
+
+    private static readonly string[] CodeRelationships =
+        ["/vbaProject", "/vbaProjectSignature", "/vbaProjectSignatureAgile", "/vbaProjectSignatureV3", "/wordVbaData", "/xlMacrosheet", "/xlIntlMacrosheet"];
+
+    private static readonly string[] CodeContentTypes = ["vbaProject", "vbaData", "vbaProjectSignature", "macrosheet"];
+
+    private static readonly string[] MainParts = ["word/document.xml", "xl/workbook.xml", "ppt/presentation.xml"];
+
+    /// <summary>A VBA project's part (project, data, signatures) or an Excel 4.0 macro sheet, by its name.</summary>
+    public static bool IsCodePartName(string name)
     {
         var file = name[(name.LastIndexOf('/') + 1)..];
         return file.Equals("vbaProject.bin", StringComparison.OrdinalIgnoreCase)
@@ -237,41 +266,98 @@ public static class MediaTypeSniffer
             || name.StartsWith("xl/macrosheets/", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>An <c>Override</c> in <c>[Content_Types].xml</c> gives a main part a macro-enabled type (DTDs refused, at most 1 MB).</summary>
-    public static bool MainTypeIsMacroEnabled(ZipArchiveEntry contentTypes)
+    public static bool IsMacroEnabled(ZipArchive archive)
     {
-        if (contentTypes.Length > MaxContentTypesBytes)
+        ArgumentNullException.ThrowIfNull(archive);
+        var entries = archive.Entries.Take(MaxEntries).ToList();
+        if (entries.Select(e => e.FullName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count
+            || entries.Any(e => IsCodePartName(e.FullName)))
         {
-            return false;
+            return true;
         }
 
+        var budget = MaxIndexBytesInAll;
         try
         {
-            using var stream = contentTypes.Open();
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            while (reader.Read())
+            var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var defaults = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (entries.FirstOrDefault(e => e.FullName == "[Content_Types].xml") is { } types)
             {
-                if (reader is { NodeType: XmlNodeType.Element, LocalName: "Override" }
-                    && reader.GetAttribute("ContentType") is { } type
-                    && type.Contains("macroEnabled", StringComparison.OrdinalIgnoreCase)
-                    && type.EndsWith("main+xml", StringComparison.OrdinalIgnoreCase))
+                foreach (var (name, attributes) in Elements(types, ref budget))
                 {
-                    return true;
+                    if (name == "Override" && attributes.GetValueOrDefault("PartName") is { } part)
+                    {
+                        overrides[part.TrimStart('/')] = attributes.GetValueOrDefault("ContentType") ?? "";
+                    }
+                    else if (name == "Default" && attributes.GetValueOrDefault("Extension") is { } extension)
+                    {
+                        defaults[extension] = attributes.GetValueOrDefault("ContentType") ?? "";
+                    }
+                }
+            }
+
+            string TypeOf(string part) =>
+                overrides.GetValueOrDefault(part) ?? defaults.GetValueOrDefault(Path.GetExtension(part).TrimStart('.')) ?? "";
+
+            if (entries.Any(e => CodeContentTypes.Any(t => TypeOf(e.FullName).Contains(t, StringComparison.OrdinalIgnoreCase)))
+                || MainParts.Any(p => TypeOf(p).Contains("macroEnabled", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            foreach (var rels in entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)
+                && (e.FullName.StartsWith("_rels/", StringComparison.Ordinal) || e.FullName.Contains("/_rels/", StringComparison.Ordinal))))
+            {
+                foreach (var (name, attributes) in Elements(rels, ref budget))
+                {
+                    if (name == "Relationship" && attributes.GetValueOrDefault("TargetMode") != "External"
+                        && attributes.GetValueOrDefault("Type") is { } type
+                        && CodeRelationships.Any(c => type.EndsWith(c, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return true;
+                    }
                 }
             }
         }
-        catch (XmlException)
+        catch (Exception e) when (e is XmlException or InvalidDataException or IOException)
         {
-            // An unreadable index: the parser refuses the package (corrupt); here it is named by its folders.
+            return true;
         }
 
         return false;
     }
 
-    private static bool LooksLikeHtml(ReadOnlySpan<byte> bytes)
+    /// <summary>The child elements of a flat index part, with their attributes (DTDs refused, at most 1 MB, within the budget).</summary>
+    private static List<(string Name, Dictionary<string, string> Attributes)> Elements(ZipArchiveEntry entry, ref long budget)
     {
-        var head = Encoding.UTF8.GetString(bytes[..Math.Min(bytes.Length, 1024)]).TrimStart('﻿', ' ', '\t', '\r', '\n');
-        return head.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase)
-            || head.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
+        if (entry.Length > MaxIndexBytes || (budget -= entry.Length) < 0)
+        {
+            throw new InvalidDataException("index part too large");
+        }
+
+        var found = new List<(string, Dictionary<string, string>)>();
+        if (entry.Length == 0)
+        {
+            return found; // an empty index names nothing (the parser refuses such a package as corrupt)
+        }
+
+        using var stream = entry.Open();
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        while (reader.Read())
+        {
+            if (reader is { NodeType: XmlNodeType.Element, Depth: 1 })
+            {
+                var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+                for (var more = reader.MoveToFirstAttribute(); more; more = reader.MoveToNextAttribute())
+                {
+                    attributes[reader.LocalName] = reader.Value;
+                }
+
+                reader.MoveToElement();
+                found.Add((reader.LocalName, attributes));
+            }
+        }
+
+        return found;
     }
 }

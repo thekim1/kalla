@@ -46,8 +46,8 @@ public sealed class UploadTests : IDisposable
         { "makro.xlsm", "xlsm", null, true, null },
         { "makro.pptm", "pptm", null, true, null },
         { "makro.docx", "docm", FileTypeSniffer.Docx, true, null },
-        // A template is no format the parser reads.
-        { "mall.dotm", "dotm", null, false, UploadTypeCheck.TypeUnknown },
+        // A macro-enabled template is read as its document (the copy gets the plain main type), as a crawl reads it.
+        { "mall.dotm", "dotm", null, true, null },
         { "arkiv.zip", "zip", "application/zip", false, UploadTypeCheck.Archive },
         { "gammal.doc", "doc", "application/msword", true, null },
         { "brev.rtf", "rtf", "application/rtf", true, null },
@@ -75,6 +75,11 @@ public sealed class UploadTests : IDisposable
     // A code part makes a package macro-enabled whatever its main type and name say: it is never served (knowledge §3.5).
     [InlineData("rapport.docx", "docx-vba", FileTypeSniffer.Docm)]
     [InlineData("tabell.xlsx", "xlsx-xlm", FileTypeSniffer.Xlsm)]
+    // The main type from a Default behind a decoy Override, a VBA project known only by its relationship, and two entries of
+    // one name (which readers resolve differently) are all macro-enabled: the parser finds the same (ume_parser/macro.py).
+    [InlineData("rapport.docx", "docx-default-macro", FileTypeSniffer.Docm)]
+    [InlineData("rapport.docx", "docx-vba-rel", FileTypeSniffer.Docm)]
+    [InlineData("rapport.docx", "docx-duplicate", FileTypeSniffer.Docm)]
     [InlineData("rapport.docx", "docx", FileTypeSniffer.Docx)]
     public void A_macro_enabled_file_keeps_its_macro_enabled_type(string name, string kind, string mediaType)
     {
@@ -85,6 +90,8 @@ public sealed class UploadTests : IDisposable
         verdict.ShouldBe(new TypeVerdict(true, mediaType, null, DeclaredDiffers: verdict.DeclaredDiffers));
         MacroEnabledMediaTypes.Contains(verdict.MediaType).ShouldBe(mediaType != FileTypeSniffer.Docx);
         ProcessingMediaTypes.Route(mediaType).ShouldBe(ParseRoute.Parser);
+        // A crawl's sniffer names the same bytes the same way.
+        MediaTypeSniffer.Sniff(Bytes(kind), "application/octet-stream").ShouldBe(mediaType);
     }
 
     [Fact]
@@ -343,6 +350,16 @@ public sealed class UploadTests : IDisposable
         "dotm" => Ooxml("application/vnd.ms-word.template.macroEnabledTemplate.main+xml", "/word/document.xml"),
         "docx-vba" => Ooxml("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "/word/document.xml", "word/vbaProject.bin"),
         "xlsx-xlm" => Ooxml("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", "/xl/workbook.xml", "xl/macrosheets/sheet1.xml"),
+        "docx-default-macro" => Zip(
+            ("[Content_Types].xml", """<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/><Override PartName="/word/x.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"""),
+            ("word/document.xml", "<x/>"), ("word/x.xml", "<x/>")),
+        "docx-vba-rel" => Zip(
+            ("[Content_Types].xml", """<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"""),
+            ("word/document.xml", "<x/>"), ("word/media/data.dat", "Attribute VB_Name"),
+            ("word/_rels/document.xml.rels", """<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="media/data.dat"/></Relationships>""")),
+        "docx-duplicate" => Zip(
+            ("[Content_Types].xml", """<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"""),
+            ("word/document.xml", "<x/>"), ("word/styles.xml", "<a/>"), ("WORD/styles.xml", "<b/>")),
         "odt" => Zip(("mimetype", "application/vnd.oasis.opendocument.text"), ("content.xml", "<office:document-content/>")),
         "zip" => Zip(("readme.txt", "hej")),
         "doc" => Ole(new Guid("00020906-0000-0000-C000-000000000046")),
