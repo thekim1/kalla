@@ -6,7 +6,7 @@
 /** Extensions the worker accepts (mirror of `UploadEndpoints.Allowed`). */
 export const UPLOAD_EXTENSIONS: ReadonlySet<string> = new Set([
   '.pdf', '.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp', '.jpg', '.jpeg', '.png', '.tif', '.tiff', '.txt', '.md', '.csv', '.html', '.htm',
-  '.doc', '.xls', '.ppt', '.rtf', '.eml', '.msg',
+  '.doc', '.xls', '.ppt', '.rtf', '.eml', '.msg', '.docm', '.xlsm', '.pptm',
 ])
 
 /** The `accept` list of the file pickers. */

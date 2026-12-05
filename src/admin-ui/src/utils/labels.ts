@@ -1274,7 +1274,7 @@ export const FILES = {
   knownList: 'Files already uploaded',
   /** Added files whose name and folder match files already in the source (admin design §5.5.7 point 6). */
   knownTitle: (n: number) => (n === 1 ? 'This file is already uploaded' : `${formatNumber(n)} of these files are already uploaded`),
-  lead: (mb: number) => `PDF, Word, PowerPoint and Excel (also the older .doc, .xls and .ppt), RTF, OpenDocument, images, text and HTML. At most ${mb} MB per file. Large folders are sent in batches of 100 files.`,
+  lead: (mb: number) => `PDF, Word, PowerPoint and Excel (also the older .doc, .xls and .ppt, and files with macros, read without them), RTF, OpenDocument, e-mail, images, text and HTML. At most ${mb} MB per file. Large folders are sent in batches of 100 files.`,
   list: 'Uploaded files',
   more: 'Show more',
   /** Under the pending list, for the files it does not show (failed, sending and skipped files come first). */

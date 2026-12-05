@@ -517,7 +517,7 @@ def build_failure_reasons(ts: Ts):
     prefixes = ts.strings(MESSAGES, "JOB_MESSAGE_PREFIXES")
     sections = [("How do I read a failure reason?",
                  "A failure reason is the worker's code for why a run, a command or a preview failed or was refused, "
-                 "such as `upload.macro_enabled`. The admin UI shows the text of the code. A code that starts with "
+                 "such as `upload.archive`. The admin UI shows the text of the code. A code that starts with "
                  "`gateway.` or `parser.` and is not listed here gets the text of its prefix with the code after it, "
                  "and any other unknown code a general text that names the code for support.")]
     for code, text in messages.items():

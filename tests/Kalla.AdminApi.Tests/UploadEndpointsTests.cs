@@ -163,6 +163,10 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
         // #1319: an e-mail uploads as any allowed type; the worker sniffs it.
         (await PutFileAsync(admin, batch, 9, "mejl.msg", pdf)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await PutFileAsync(admin, batch, 8, "svar.eml", pdf)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // A-49: macro-enabled Office uploads too; the worker reads it from a macro-free copy.
+        (await PutFileAsync(admin, batch, 10, "blankett.docm", pdf)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PutFileAsync(admin, batch, 11, "berakning.xlsm", pdf)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PutFileAsync(admin, batch, 12, "bildspel.pptm", pdf)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await PutFileAsync(admin, batch, 2, "program.exe", pdf)).StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
         using (var large = await PutFileAsync(admin, batch, 3, "stor.pdf", new byte[1024 * 1024 + 1]))

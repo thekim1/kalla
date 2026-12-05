@@ -100,7 +100,7 @@
 {"id": "hb-100", "lang": "sv", "question": "vad betyder nekandekoderna som kontrollen av åtkomst visar?", "page": "reference/deny-codes.md", "section": "What is a deny code?", "kind": "what-is", "baseline": false}
 {"id": "hb-101", "lang": "en", "question": "Half the pages of our crawl failed with robots.disallow.", "page": "reference/failure-reasons.md", "section": "robots.disallow", "kind": "troubleshoot", "baseline": false}
 {"id": "hb-102", "lang": "sv", "question": "körningen säger http.challenge på flera sidor från kommunens webb", "page": "reference/failure-reasons.md", "section": "http.challenge", "kind": "troubleshoot", "baseline": false}
-{"id": "hb-103", "lang": "en", "question": "Can we upload Excel files that have macros in them?", "page": "reference/failure-reasons.md", "section": "upload.macro_enabled", "kind": "what-is", "baseline": false}
+{"id": "hb-103", "lang": "en", "question": "Can we upload Excel files that have macros in them?", "page": "pages/collection-content.md", "section": "Files", "kind": "what-is", "baseline": false}
 {"id": "hb-104", "lang": "en", "question": "What is event 5102 in our SIEM?", "page": "reference/security-events.md", "section": "5102 rag.malware.detected", "kind": "what-is", "baseline": false}
 {"id": "hb-105", "lang": "en", "question": "Home says \"Backups: the WAL archive is 12 minutes behind (at most 5 allowed)\". Should I worry?", "page": "reference/needs-attention.md", "section": "backup_wal_behind", "kind": "troubleshoot", "baseline": false}
 {"id": "hb-106", "lang": "sv", "question": "startsidan säger att sökkvaliteten i natt var 7 poäng under det vanliga, vad betyder det?", "page": "reference/needs-attention.md", "section": "recall_below_median", "kind": "what-is", "baseline": false}

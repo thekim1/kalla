@@ -113,8 +113,10 @@ takes new files into it.
 ### Files
 
 *Files*, a card on the *Content* tab, is an upload source's file list. Its lead names the file types it takes: PDF, Word,
-PowerPoint and Excel (also the older .doc, .xls and .ppt), RTF, OpenDocument, images, text and HTML, at most 50 MB per
-file by default; large folders are sent in batches of 100 files. While files are being processed, the summary and the
+PowerPoint and Excel (also the older .doc, .xls and .ppt, and files with macros, read without them), RTF, OpenDocument,
+e-mail, images, text and HTML, at most 50 MB per file by default; large folders are sent in batches of 100 files. A
+Word, Excel or PowerPoint file with macros (.docm, .xlsm, .pptm) is read as text from a copy without its macros, which
+are never run, and its original is never offered for download. While files are being processed, the summary and the
 rows refresh every three seconds, and the refreshing stops when nothing is processing.
 
 ### Drag files or folders here
@@ -124,8 +126,7 @@ rows refresh every three seconds, and the refreshing stops when nothing is proce
 *Department administrator* and *Editor* roles. Folders are kept: each file is saved with its folder path, at most 10
 folder levels and 300 characters. A topic rule on the path, for example HR/**, tags the documents of a folder;
 *Set topic rules* opens the *Topics* tab. A file of a type that cannot be uploaded, an empty file, a file above the
-limit or one with too long a path is listed as *Skipped* with the reason and never sent. E-mail files are not taken yet:
-"E-mail files are not supported yet. Save the message as PDF."
+limit or one with too long a path is listed as *Skipped* with the reason and never sent.
 
 ### Upload files
 

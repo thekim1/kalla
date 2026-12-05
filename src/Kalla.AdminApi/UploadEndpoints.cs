@@ -45,13 +45,13 @@ public static class UploadEndpoints
 
     /// <summary>
     /// Extensions the worker accepts (connectors §9.2); legacy Word, Excel, PowerPoint and RTF are converted by the parser's
-    /// LibreOffice, and an e-mail (<c>.eml</c>, <c>.msg</c>, from P2 wave 3, #1319) becomes a document with its attachments as
-    /// child documents.
+    /// LibreOffice, an e-mail (<c>.eml</c>, <c>.msg</c>, from P2 wave 3, #1319) becomes a document with its attachments as
+    /// child documents, and macro-enabled Word, Excel and PowerPoint are read from a macro-free copy (A-49; parser §3.1).
     /// </summary>
     public static IReadOnlySet<string> Allowed { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".txt", ".md", ".csv", ".html", ".htm",
-        ".doc", ".xls", ".ppt", ".rtf", ".eml", ".msg",
+        ".doc", ".xls", ".ppt", ".rtf", ".eml", ".msg", ".docm", ".xlsm", ".pptm",
     };
 
     public static RouteGroupBuilder MapUploads(this RouteGroupBuilder api)
