@@ -1,13 +1,13 @@
 ---
 id: A-49
-status: ready
+status: done
 order: 120
 waits-on: [A-44]
 area: parser
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# A-49 Macro-enabled Office files read as text (parser §3.1; Z1 decided 2026-11-29)
+# A-49 Macro-enabled Office files read as text (parser §3.1; Z1 decided 2026-11-29) (#1406)
 
 - **Do:** `.docm`, `.xlsm` and `.pptm`, uploaded and crawled, go the way of `.docx`, `.xlsx` and `.pptx`: the parser
   writes a **macro-free copy** into the job directory (the package without `vbaProject.bin`, `vbaData.xml`, their
