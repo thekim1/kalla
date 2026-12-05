@@ -218,6 +218,7 @@ step plan-entries python3 -I scripts/plan-entries.py check
 step sorted python3 -I scripts/check-sorted.py
 step handbook-generated python3 -I scripts/handbook/generate.py --check
 step handbook-rules python3 -I scripts/handbook/check.py
+step handbook-check-tests python3 -I -m unittest discover -s scripts/handbook
 
 if [ "$code" = true ]; then
   step build dotnet build Kalla.slnx -c Release --nologo

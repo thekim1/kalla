@@ -4,7 +4,7 @@
 Errors (exit 1): a page file's `route` that is not a router route, or lacks the `?tab=` its view's tabs need; a router
 route or tab without a page file (generate.py's ROUTES_WITHOUT_PAGE lists the routes that need none); a marked label
 (single-asterisk italics) that is not a text of labels.ts; a relative link that does not resolve, or leaves the
-bundle; a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with
+bundle; a link whose text spans a line break, here and in the docs/ pages the bundle holds (Help shows it as raw text); a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with
 "above", "below" or "this page"; front matter that is missing, malformed, lacks a required field or has a `kind` its
 folder does not hold; a page file without its fixed sections; a stale generated reference file, or a bundle the generator
 cannot build. Warnings: a
@@ -52,6 +52,8 @@ WORDS_ERROR, WORDS_WARNING = 600, 350
 TOPIC = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 LABEL = re.compile(r"(?<![*\w\\])\*(?![*\s])(.+?)(?<![*\s\\])\*(?![*\w])")
 LINK = re.compile(r"!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# A link or image whose text holds a line break: Help's renderer reads a link within one line only (#1394).
+SPLIT_LINK = re.compile(r"(?<!\\)!?\[([^\[\]]*\n[^\[\]]*)\]\([^)\s]+(?:\s+\"[^\"]*\")?\)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 STRIP = " \t:(,·—–-"
 
@@ -136,6 +138,31 @@ def strip_inline(line: str) -> str:
     return LINK.sub(lambda m: m.group(1), line)
 
 
+def check_split_links(rel: str, lines: list[str], first: int, report: Report) -> None:
+    """Refuses a link whose text spans a line break, which Help shows as raw text. `lines` start at line `first`; a
+    blank line or a code fence ends the text a link can span, and code spans and fenced code are left out."""
+    fence, block = False, []
+
+    def flush() -> None:
+        text = "\n".join(line for _, line in block)
+        for m in SPLIT_LINK.finditer(text):
+            no = block[text.count("\n", 0, m.start())][0]
+            label = " ".join(m.group(1).split())
+            report.error(rel, no, f"link [{label}]: its text spans a line break, so Help shows it as raw text; put the "
+                         "text on one line")
+        block.clear()
+
+    for no, line in enumerate(lines, first):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            flush()
+        elif fence or not line.strip():
+            flush()
+        else:
+            block.append((no, re.sub(r"`[^`]*`", "", line)))
+    flush()
+
+
 def anchors(rel: str, cache: dict) -> set[str]:
     if rel not in cache:
         seen, out, fence = {}, set(), False
@@ -194,6 +221,7 @@ def check_file(path: Path, report: Report, ctx: dict, release: bool) -> None:
         if "route" in meta:
             check_route(rel, str(meta["route"]), kind, report, ctx)
 
+    check_split_links(rel, lines[start:], start + 1, report)
     h1, last_level, fence = 0, 1, False
     sections = []  # [heading, line, level, words, first text line]
     todo = []
@@ -320,6 +348,8 @@ def main(argv: list[str]) -> int:
                        if not any(part.startswith(".") for part in p.relative_to(HANDBOOK).parts))
         for path in files:
             check_file(path, report, ctx, release)
+        for rel in sorted(s for s in ctx["bundle"] if s.startswith("docs/")):
+            check_split_links(rel, (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n").split("\n"), 1, report)
         for stale in G.stale():
             report.error(stale.split(" ")[0], 1, "stale generated file: run python3 -I scripts/handbook/generate.py")
     except S.SourceError as e:

@@ -46,8 +46,8 @@ shared by another department are not opened. Each row of the table is one role a
 | *Skill editor* | Reads the page. |
 | *Read access* | Reads the page. |
 
-The *Platform administrator* and *Department administrator* roles also continue and cancel runs. [Roles and
-policies](../reference/roles-and-policies.md) lists the policies behind each role.
+The *Platform administrator* and *Department administrator* roles also continue and cancel runs.
+[Roles and policies](../reference/roles-and-policies.md) lists the policies behind each role.
 
 ## What is on it
 

@@ -33,7 +33,7 @@ The operations pages are the `docs/` pages, kept where they are and not copied h
 statement and the team's own notes (`OPERATIONS_EXCLUDED` in `generate.py`). `generate.py --bundle` copies them to
 `operations/` in the bundle the admin image carries; a change to a `docs/` page reaches the bundle with no step of its
 own. Operations pages keep their own style and have no front matter; the checks of this folder do not apply to them,
-and `scripts/check-doc-refs.py` checks their links.
+but for a link's text on one line (rule 9), and `scripts/check-doc-refs.py` checks their links.
 
 ## How is a section written?
 
@@ -73,7 +73,8 @@ matches by its fixed part: `*Needs attention*`. Copy a label from `labels.ts`, t
    another handbook file (`../reference/error-codes.md#not_found`) or to an operations page by its `docs/` path
    (`../../docs/runbook.md`). Help turns a link into `/help/…` and the website into its own address; both look the
    target up by its `source` in the manifest. A link must land in the bundle, so Help can open it: a link to code or
-   to a design document fails the check.
+   to a design document fails the check. A link's text stays on one line: Help shows a link whose text spans a line
+   break as raw text, so the check refuses it here and in the `docs/` pages the bundle holds.
 
 ## What goes in the front matter?
 
@@ -142,7 +143,8 @@ python3 -I scripts/handbook/check.py
 ```
 
 The check fails on a page file's route that the router does not have, a marked label that is not in `labels.ts`, a
-link that does not resolve or leaves the bundle, a section above 600 words (above 350 is a warning), a second `#`
+link that does not resolve or leaves the bundle, a link whose text spans a line break (here and in the bundled
+`docs/` pages), a section above 600 words (above 350 is a warning), a second `#`
 heading or a skipped heading level, a section that starts with "above", "below" or "this page", front matter that is
 missing or wrong, a page file without its sections, and a stale generated file. `--release` adds a
 `TODO` in a page file. Every router route and tab must have a page file, and a page file's route must name a route
