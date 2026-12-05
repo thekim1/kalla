@@ -1553,7 +1553,7 @@ export const PLATFORM = {
       unavailable: 'no answer from the AI gateway (address, network or certificate)',
       failed: 'the AI gateway answered with an error',
     } as Record<string, string>,
-    readbackHelp: 'What each reason means and how to fix it: the runbook, “The read-back’s reasons”.',
+    readbackHelp: 'What each reason means and how to fix it: Help, Costs, “The read-back’s reasons”.',
   },
   lead: 'What the platform team sets up for the whole platform. The fields come from the API’s schemas.',
   organisation: {
@@ -3790,7 +3790,7 @@ export const ADMIN_ASSISTANT_SETTINGS = {
   ceilingNote: 'The assistant sends names, crawled text and usage figures to this model. Choose EU only when your data protection assessment covers it.',
   costRange: 'Enter an amount from 0 to 0.25.',
   handbook: 'Search the handbook',
-  /** The *Handbook* switch (admin design §19.1), always shown; off by default. */
+  /** The *Handbook* switch (admin design §19.1), always shown; on by default. */
   handbookGroup: 'Handbook',
   handbookNote: 'The assistant searches the handbook before it explains how the platform works, and Help has a search box. Off, the Help pages stay.',
   handbookSwitchOff: 'The assistant and Help stop searching the handbook',

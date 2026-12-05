@@ -225,6 +225,60 @@ public sealed partial class SiteProfileLearner(HtmlExtractor extractor)
         return count;
     }
 
+    /// <summary>
+    /// A re-learned version's guardrail (connectors design §5.6 <i>Applied automatically</i>, <see cref="SiteProfileCheck"/>): each
+    /// sampled page extracted under the <paramref name="applied"/> version (number <paramref name="appliedNumber"/>) and under the
+    /// <paramref name="relearned"/> one. It passes when no page loses more than <see cref="SiteProfileCheck.MaxLoss"/> of its
+    /// main-text words, no page that had text ends empty, and the mean boilerplate share does not rise. Loss counts only on
+    /// pages whose main text came from the applied version's own root: where it fell back to a landmark or <c>body</c> (a
+    /// redesign moved the root), that text was not the host's main text, and replacing it is what re-learning is for.
+    /// </summary>
+    public SiteProfileCheck Check(string host, IReadOnlyList<SiteProfileSampleInput> pages, SiteProfile applied, int appliedNumber, SiteProfile relearned)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        ArgumentNullException.ThrowIfNull(applied);
+        ArgumentNullException.ThrowIfNull(relearned);
+        var before = new HtmlProfileVersion(host, 0, applied);
+        var after = new HtmlProfileVersion(host, 0, relearned);
+        var parser = new HtmlParser();
+        var entries = new List<SiteProfileCheckPage>();
+        var (shareBefore, shareAfter, empty) = (0.0, 0.0, 0);
+        foreach (var page in pages)
+        {
+            using var stream = new MemoryStream(page.Html.ToArray(), writable: false);
+            using var document = parser.ParseDocument(stream);
+            var old = extractor.Extract(document, before).Document;
+            var relearnt = extractor.Extract(document, after).Document;
+            var (wordsBefore, wordsAfter) = (Words(old.Blocks), Words(relearnt.Blocks));
+            var root = RootOf(document, applied);
+            empty += wordsBefore > 0 && wordsAfter == 0 ? 1 : 0;
+            shareBefore += old.Facts.GetValueOrDefault("quality.boilerplateShare");
+            shareAfter += relearnt.Facts.GetValueOrDefault("quality.boilerplateShare");
+            entries.Add(new SiteProfileCheckPage
+            {
+                Url = page.Url.AbsoluteUri,
+                WordsBefore = wordsBefore,
+                WordsAfter = wordsAfter,
+                Lost = root == SampleRoots.Profile && wordsBefore > 0 && wordsAfter < wordsBefore ? Math.Round((wordsBefore - wordsAfter) / (double)wordsBefore, 4) : 0,
+                RootBefore = root,
+            });
+        }
+
+        var count = Math.Max(1, pages.Count);
+        var (meanBefore, meanAfter) = (Math.Round(shareBefore / count, 4), Math.Round(shareAfter / count, 4));
+        var largest = entries.Count == 0 ? 0 : entries.Max(e => e.Lost);
+        return new SiteProfileCheck
+        {
+            Passed = largest <= SiteProfileCheck.MaxLoss && empty == 0 && meanAfter <= meanBefore,
+            AgainstVersion = appliedNumber,
+            LargestLoss = largest,
+            EmptyPages = empty,
+            BoilerplateBefore = meanBefore,
+            BoilerplateAfter = meanAfter,
+            Pages = [.. entries.Take(50)],
+        };
+    }
+
     /// <summary>Where the extraction of <paramref name="document"/> under <paramref name="profile"/> takes its main text from.</summary>
     public static string RootOf(IHtmlDocument document, SiteProfile profile)
     {

@@ -137,6 +137,18 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// </summary>
     public const string HandbookRule = "- For how the platform works, what a setting, field, message or word means, or how to do something, search the handbook with search_handbook before you answer, answer from what it returned, and say so when it has nothing on it. For what is true of this deployment (its assistants, knowledge bases, sources, runs, costs, access), use the other tools. Never present what you know of other products as how Källa works. A handbook section's `policy` says who can do what it describes: when the user lacks it, say who can.";
 
+    /// <summary>
+    /// The frame's line while <c>search_handbook</c> is not listed because <c>Settings.AdminAssistant.Handbook</c> is off (admin design
+    /// §19.3), in English.
+    /// </summary>
+    public const string HandbookOffRule = "- The handbook search is switched off on this deployment, so you cannot search the handbook, the platform's own documentation. When asked how the platform works, what a setting, field, message or word means, or how to do something, say that the handbook search is switched off, that a platform admin switches it on in Settings → Admin assistant, and that the handbook's pages are in Help (/help); don't answer from the names and settings the other tools return or from what you know of other products.";
+
+    /// <summary>
+    /// The frame's line while <c>search_handbook</c> is not listed although the setting is on: the handbook has no embedding profile or no
+    /// live content yet (admin design §19.3), in English.
+    /// </summary>
+    public const string HandbookUnavailableRule = "- The handbook, the platform's own documentation, cannot be searched on this deployment yet. When asked how the platform works, what a setting, field, message or word means, or how to do something, say that the handbook cannot be searched here yet and that its pages are in Help (/help); don't answer from the names and settings the other tools return or from what you know of other products.";
+
     /// <summary>The system note of the final step after a proposal (admin design §18.11), in English.</summary>
     public const string ProposalNote = "The change is shown to the user on a card and is not made until the user applies it. Say in one or two sentences what you proposed.";
 
@@ -209,7 +221,11 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
             handbook = manifest is null ? [] : HandbookPages.Of(turn.PageRoute!, manifest.Files.Select(f => f.Path));
         }
 
-        var frame = Frame(turn, time, visible.Any(t => t.Tier != AdminToolTier.Read), lastProposal, handbook);
+        // §19.3: while search_handbook is not listed, the frame says why, so the model doesn't answer from metadata instead.
+        var unlisted = handbook is null
+            ? await turn.Http.RequestServices.GetRequiredService<HandbookSearch>().AvailabilityAsync(ct)
+            : HandbookAvailability.Available;
+        var frame = Frame(turn, time, visible.Any(t => t.Tier != AdminToolTier.Read), lastProposal, handbook, unlisted);
         var messages = new List<ToolStepMessage> { ToolStepMessage.System(frame) };
         messages.AddRange(History(turn.Messages, state.ModelRow?.ContextWindow ?? DefaultContextTokens, stepTokens, frame.Length + toolsChars + FinalStepNote.Length));
         var price = Price(state.ModelRow);
@@ -651,9 +667,12 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// With <paramref name="writes"/> (the user has a write tool, §18.11) the rules on changes are <see cref="WriteRules"/>;
     /// <paramref name="lastProposal"/> is the line on what happened to the conversation's last proposal, when it has one.
     /// <paramref name="handbook"/> is non-null while <c>search_handbook</c> is listed (§19.3): <see cref="HandbookRule"/> is added, and
-    /// the handbook files of the page context's route are named when there are any.
+    /// the handbook files of the page context's route are named when there are any. While it is not listed, <paramref name="unlisted"/>
+    /// says why (§19.3): <see cref="HandbookOffRule"/> for the setting off, <see cref="HandbookUnavailableRule"/> for no profile or no
+    /// content; <see cref="HandbookAvailability.Available"/> (listed, or left out for another reason) adds neither.
     /// </remarks>
-    internal static string Frame(AdminTurn turn, TimeProvider clock, bool writes, string? lastProposal, IReadOnlyList<string>? handbook = null)
+    internal static string Frame(AdminTurn turn, TimeProvider clock, bool writes, string? lastProposal, IReadOnlyList<string>? handbook = null,
+        HandbookAvailability unlisted = HandbookAvailability.Available)
     {
         var text = new StringBuilder();
         text.Append("You are the assistant in the admin of Källa, the municipality's platform for AI assistants and knowledge bases. ")
@@ -681,6 +700,10 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         if (handbook is not null)
         {
             text.Append('\n').Append(HandbookRule);
+        }
+        else if (unlisted != HandbookAvailability.Available)
+        {
+            text.Append('\n').Append(unlisted == HandbookAvailability.Off ? HandbookOffRule : HandbookUnavailableRule);
         }
 
         return text.ToString();

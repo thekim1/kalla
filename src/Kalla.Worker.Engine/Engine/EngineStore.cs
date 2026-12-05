@@ -386,6 +386,13 @@ public sealed class EngineCommit : IAsyncDisposable
 
     private const string OutcomeSql = """UPDATE content."Documents" SET "ParseOutcome" = $2 WHERE "Id" = $1""";
 
+    private const string ObservationSql = """
+        INSERT INTO content."ParseObservations" ("Id", "Classification", "DocumentId", "Domain", "PathPattern", "DocumentType", "Strategy", "Score",
+                                                "Metrics", "ObservedAt")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+        ON CONFLICT ("Id") DO NOTHING
+        """;
+
     private const string RunItemSql = """
         INSERT INTO content."RunItems" ("RunId", "Classification", "DocumentId", "Identity", "Outcome", "Reason", "Strategy", "PipelineVersionId",
                                        "ExecutionId", "DurationMs", "CostUsd")
@@ -476,6 +483,25 @@ public sealed class EngineCommit : IAsyncDisposable
                 Db.P(documentId), Db.P(EngineText.Cut(facts.MediaType, 200)), Db.P(EngineText.Cut(facts.Language, 20)), Db.P(facts.Title),
                 Db.P(facts.Description), Db.P(facts.Keywords.ToArray()), Db.P(EngineText.Cut(facts.ParseStrategy, 30)), Db.P(facts.ParseCacheKey),
                 Db.P(facts.PageCount), Db.P(facts.SiteProfileVersionId), Db.P(EngineText.Cut(facts.ParseOutcome, 30)),
+            },
+        };
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// One <c>ParseObservations</c> row (processing design §3.5): what a parse of the document gave, with its quality facts; the
+    /// run report's site-profile section reads the HTML ones (connectors design §5.6 <i>Re-learning</i>).
+    /// </summary>
+    public async Task AddObservationAsync(ParseObservationRecord observation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(observation);
+        await using var command = new NpgsqlCommand(ObservationSql, Connection, Transaction)
+        {
+            Parameters =
+            {
+                Db.P(observation.Id), Db.P(observation.Classification), Db.P(observation.DocumentId), Db.P(observation.Domain),
+                Db.P(observation.PathPattern), Db.P(observation.DocumentType), Db.P(observation.Strategy), Db.P(observation.Score),
+                Db.P(observation.Metrics), Db.P(observation.ObservedAt.ToUniversalTime()),
             },
         };
         await command.ExecuteNonQueryAsync(cancellationToken);

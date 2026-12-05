@@ -8,7 +8,7 @@ import { parseDecimal, parseInteger } from '@/utils/validation'
  * `Settings.AdminAssistant` as the Settings page edits it (admin design §18.6, §18.9; `AdminAssistantSettings.cs`): the model,
  * the ceiling (`Eu` or `OnPrem`, no default), the gateway key (empty: kalla-admin's own key) and the limits per question
  * within the hard caps of §18.5 (V30), whether it may propose changes (`writes`, §18.11; off by default) and whether the handbook
- * search and Help's search box are there (`handbook`, §19.1; off by default). An empty model or ceiling switches the assistant off.
+ * search and Help's search box are there (`handbook`, §19.1; on by default, off only when saved off). An empty model or ceiling switches the assistant off.
  */
 
 export const ADMIN_ASSISTANT_CEILINGS: readonly AdminAssistantCeiling[] = ['Eu', 'OnPrem']
@@ -46,7 +46,7 @@ export function adminAssistantForm(settings: AdminAssistantSettings): AdminAssis
     maxSeconds: String(limits.maxSeconds ?? LIMIT_DEFAULTS.maxSeconds),
     maxCostUsd: String(limits.maxCostUsd ?? LIMIT_DEFAULTS.maxCostUsd),
     writes: settings.writes === 'on',
-    handbook: settings.handbook === 'on',
+    handbook: settings.handbook !== 'off',
   }
 }
 

@@ -154,10 +154,11 @@ public sealed class FetchPathTests : IAsyncLifetime
         // No Content-Type at all, HTML by its bytes; then the URL's extension.
         (await Fetch("/untyped")).ShouldBeOfType<FetchOutcome.Content>().Raw.MediaType.ShouldBe("text/html");
         (await Fetch("/files/lista.csv")).ShouldBeOfType<FetchOutcome.Content>().Raw.MediaType.ShouldBe("text/csv");
-        // Nothing names an allowed type: refused as before, and a deferred one says so.
+        // Nothing names an allowed type: refused as before.
         (await Fetch("/getfile.aspx?id=9")).ShouldBe(new FetchOutcome.Refused(RunItemOutcome.Unsupported, "http.content_type"));
-        (await Fetch("/getfile.aspx?id=10")).ShouldBe(new FetchOutcome.Refused(RunItemOutcome.Unsupported, "http.format_deferred"));
-        scanner.Scans.ShouldBe(2);
+        // A legacy Word file named by its disposition is fetched and scanned like any file (A-47; it was format_deferred).
+        (await Fetch("/getfile.aspx?id=10")).ShouldBeOfType<FetchOutcome.Content>().Raw.MediaType.ShouldBe("application/msword");
+        scanner.Scans.ShouldBe(3);
     }
 
     [Theory]
@@ -234,7 +235,6 @@ public sealed class FetchPathTests : IAsyncLifetime
     [InlineData("/error", "transient:http.5xx")]
     [InlineData("/limited", "transient:rate_limited")]
     [InlineData("/zip", "refused:Unsupported:http.content_type")]
-    [InlineData("/doc", "refused:Unsupported:http.format_deferred")]
     [InlineData("/bomb", "refused:TooLarge:http.body_limit")]
     [InlineData("/declared-huge", "refused:TooLarge:http.body_limit")]
     public async Task Maps_responses_to_outcomes(string pathAndQuery, string expected)
@@ -456,7 +456,6 @@ public sealed class FetchPathTests : IAsyncLifetime
             return Results.StatusCode(429);
         });
         app.MapGet("/zip", () => Results.Bytes("PK\u0003\u0004"u8.ToArray(), "application/zip"));
-        app.MapGet("/doc", () => Results.Bytes([0xD0, 0xCF, 0x11, 0xE0], "application/msword"));
         app.MapGet("/bomb", async (HttpContext context) =>
         {
             // 11 MB of HTML in about 11 KB of gzip: the 10 MB cap counts decompressed bytes.

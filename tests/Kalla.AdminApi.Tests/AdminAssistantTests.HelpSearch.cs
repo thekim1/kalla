@@ -76,8 +76,8 @@ public sealed partial class AdminAssistantTests
         var seed = await SeedHandbookAsync("publish " + Code());
         try
         {
-            // The handbook with live content, but the switch left out: off by default, so no search box.
-            (await viewer.GetFromJsonAsync<JsonElement>("/api/handbook", Ct)).GetProperty("search").GetBoolean().ShouldBeFalse();
+            // The handbook with live content and the switch left out: on by default (admin design §19.1), so the search box is there.
+            (await viewer.GetFromJsonAsync<JsonElement>("/api/handbook", Ct)).GetProperty("search").GetBoolean().ShouldBeTrue();
             await SetHandbookAsync(on: true);
             (await viewer.GetFromJsonAsync<JsonElement>("/api/handbook", Ct)).GetProperty("search").GetBoolean().ShouldBeTrue();
             await SetHandbookAsync(on: false);

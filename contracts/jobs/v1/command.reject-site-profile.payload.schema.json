@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kalla.local/contracts/jobs/v1/command.reject-site-profile.payload.schema.json",
+  "title": "reject-site-profile command payload",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "reject-site-profile"
+    },
+    "siteProfileId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "version": {
+      "type": "integer",
+      "description": "SiteProfileVersions.Number of the proposed version. A version that is not proposed fails the command (site_profile.not_proposed).",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "decidedBy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The deciding platform admin's oid (the admin's audit entry names it); absent = system:worker.",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "minBuild": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The oldest worker build that may run the job; an older instance requeues it without an attempt (engine design §9.1).",
+      "maxLength": 100
+    },
+    "traceparent": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "traceparent of the job that enqueued this continuation; the job's span links to it (engine design §17).",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    }
+  },
+  "required": [
+    "kind",
+    "siteProfileId",
+    "version"
+  ],
+  "description": "Payload of the command reject-site-profile (connectors design §5.6): a proposed site-profile version becomes rejected and the applied version stays. Dedup site-profile:{siteProfileId}."
+}

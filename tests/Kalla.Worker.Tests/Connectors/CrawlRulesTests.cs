@@ -27,7 +27,7 @@ public sealed class CrawlRulesTests
     [InlineData("https://www.umea.se/film.mp4", false, false, "scope.type")]
     [InlineData("https://www.umea.se/paket.zip", false, false, "scope.type")]
     [InlineData("https://www.umea.se/setup.exe", false, false, "scope.type")]
-    [InlineData("https://www.umea.se/gammal.doc", false, false, "scope.type")]
+    [InlineData("https://www.umea.se/gammal.doc", true, false, null)] // A-47: legacy Office is fetched, no longer out of scope
     [InlineData("https://www.umea.se/beslut.pdf", true, false, null)]
     [InlineData("https://other.example/page", false, false, "scope.off_site")]
     [InlineData("https://umea.se/page", false, false, "scope.off_site")]

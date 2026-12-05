@@ -25,8 +25,11 @@ namespace Kalla.Worker.Preview;
 /// <see cref="SiteProfileLearner.MaxFetches"/> pages are fetched, each after its slot in the host budget
 /// (<c>CrawlHosts</c>, §6.3), until <see cref="SiteProfileLearner.TargetPages"/> are HTML. The preset's identity rule is
 /// verified on id-only URLs (at least two answered, all with the full URL's output hash), and two sampled pages are fetched
-/// again for their noise parameters. A host that already has a profile is reported as it is (outcome <c>exists</c>):
-/// re-learning is not this path. Fetching stops <see cref="Margin"/> before the preview deadline.
+/// again for their noise parameters. A host that already has a profile is reported as it is (outcome <c>exists</c>), unless
+/// the payload asks for a <b>re-learning</b> (§5.6 <i>Re-learning</i>, set off by a run report's quality drop): then, once the
+/// host is due (<c>NextLearnAfter</c>), the host is sampled the same way, the new version is checked against the applied one
+/// on the sample (<see cref="SiteProfileLearner.Check"/>) and stored applied or proposed (<see cref="LearnedSiteProfiles.RelearnAsync"/>);
+/// before then nothing runs (outcome <c>notDue</c>). Fetching stops <see cref="Margin"/> before the preview deadline.
 /// </summary>
 internal sealed partial class SiteProfileLearning(
     HttpFetcher fetcher,
@@ -60,7 +63,17 @@ internal sealed partial class SiteProfileLearning(
         }
 
         var level = job.Classification;
-        if (await store.ExistingAsync(level, host, cancellationToken) is { } existing)
+        var applied = payload.Relearn ? await store.AppliedAsync(level, host, cancellationToken) : null;
+        if (applied is { Due: false })
+        {
+            LogNotDue(logger, job.Id, host);
+            return new JobResult.Success(ContractJson.Serialize(new SiteProfileLearnResult
+            {
+                Host = host, Outcome = SiteProfileLearnOutcome.NotDue, SiteProfileId = applied.SiteProfileId, VersionId = applied.VersionId, Version = applied.Number,
+            }));
+        }
+
+        if (applied is null && await store.ExistingAsync(level, host, cancellationToken) is { } existing)
         {
             LogExists(logger, job.Id, host);
             return new JobResult.Success(ContractJson.Serialize(existing));
@@ -87,6 +100,12 @@ internal sealed partial class SiteProfileLearning(
         if (sample.Count == 0)
         {
             LogNoSample(logger, job.Id, host, listed.Count, fetched);
+            if (applied is not null)
+            {
+                // At most weekly per host, also when the host could not be sampled.
+                await store.DeferAsync(level, host, cancellationToken);
+            }
+
             return new JobResult.FatalError(NoSample);
         }
 
@@ -94,6 +113,13 @@ internal sealed partial class SiteProfileLearning(
         learned = await VerifyIdentityAsync(host, learned, sample, started, cancellationToken);
         learned = await NoiseAsync(learned, sample, started, cancellationToken);
         LogLearned(logger, job.Id, host, sample.Count, fetched, learned.PresetId ?? "none", learned.Sample.FellToBody);
+        if (applied is not null)
+        {
+            var check = learner.Check(host, sample, applied.Profile, applied.Number, learned.Profile);
+            LogChecked(logger, job.Id, host, applied.Number, check.Passed, check.LargestLoss, check.EmptyPages, check.BoilerplateBefore, check.BoilerplateAfter);
+            return await store.RelearnAsync(job, level, host, learned with { Sample = learned.Sample with { Check = check } }, payload.RunId, cancellationToken);
+        }
+
         return await store.ApplyNewAsync(job, level, host, learned, payload.RunId, cancellationToken);
     }
 
@@ -222,6 +248,12 @@ internal sealed partial class SiteProfileLearning(
 
     [LoggerMessage(LogLevel.Debug, "Site-profile learning: {Url} not sampled ({Outcome})")]
     private static partial void LogNotFetched(ILogger logger, Uri url, string outcome);
+
+    [LoggerMessage(LogLevel.Information, "Site-profile re-learning {JobId}: {Host} is not due yet; nothing learned")]
+    private static partial void LogNotDue(ILogger logger, Guid jobId, string host);
+
+    [LoggerMessage(LogLevel.Information, "Site-profile re-learning {JobId}: {Host} checked against version {Applied}: passed {Passed}, largest loss {Loss}, {Empty} empty, boilerplate {Before} -> {After}")]
+    private static partial void LogChecked(ILogger logger, Guid jobId, string host, int applied, bool passed, double loss, int empty, double before, double after);
 
     [LoggerMessage(LogLevel.Information, "Site-profile learning {JobId}: {Host} has a profile; nothing learned")]
     private static partial void LogExists(ILogger logger, Guid jobId, string host);

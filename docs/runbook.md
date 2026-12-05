@@ -234,11 +234,6 @@ and secret files) wins and is locked there.
 | 6012 `rag.admin.setup.completed` | Sign-in values saved and setup closed; the audit entry names the tested person |
 | 6013 `rag.admin.setup.openwebui_saved` | Open WebUI's sign-in values saved in setup mode (setup stays open) |
 
-## The read-back's reasons
-
-The admin UI's model list points here for the reasons a gateway key's cost and budget read-back fails. They are in
-[costs](costs.md#the-read-backs-reasons), with what each means and how to fix it.
-
 ## Incidents
 
 - **Security events** go to the SIEM under `Kalla.Security`; what each one means and which alerts to set up is in

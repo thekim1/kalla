@@ -155,4 +155,7 @@ public sealed record SiteProfileLearnPayload : JobPayload
 
     [Description("The run whose first sync set the learning off: SiteProfileVersions.LearnedFromRunId.")]
     public Guid? RunId { get; init; }
+
+    [Description("Re-learning a host that has a profile (connectors design §5.6 Re-learning): set by a run report's quality drop. The new version is applied only when its check against the applied one passes on the sample, else stored proposed; nothing runs before the host's NextLearnAfter.")]
+    public bool Relearn { get; init; }
 }

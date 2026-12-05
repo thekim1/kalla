@@ -327,14 +327,14 @@ public sealed class HttpFetcher
     }
 
     /// <summary>
-    /// Stops before the body: a type outside the accepted ones (<c>http.content_type</c>, or <c>http.format_deferred</c> for
-    /// the deferred formats), or a declared length above the type's cap.
+    /// Stops before the body: a type outside the accepted ones (<c>http.content_type</c>), or a declared length above the
+    /// type's cap.
     /// </summary>
     private static HttpFetchResult.Refused? Refusal(HttpFetchRequest request, HttpResponseMessage response, string mediaType)
     {
         if (request.AcceptedMediaTypes is { } accepted && !accepted.Contains(mediaType))
         {
-            return new HttpFetchResult.Refused(RunItemOutcome.Unsupported, MediaTypes.Deferred.Contains(mediaType) ? "http.format_deferred" : "http.content_type");
+            return new HttpFetchResult.Refused(RunItemOutcome.Unsupported, "http.content_type");
         }
 
         var limit = Math.Min(request.MaxBytes ?? long.MaxValue, MediaTypes.BodyLimit(mediaType));

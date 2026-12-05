@@ -108,6 +108,107 @@
         "additionalProperties": false
       },
       "maxItems": 50
+    },
+    "check": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "passed": {
+          "type": "boolean",
+          "description": "True when the version was applied automatically: no page lost more than 10 % of its main-text words, none ended empty, and the boilerplate share did not rise."
+        },
+        "againstVersion": {
+          "type": "integer",
+          "description": "SiteProfileVersions.Number of the version it was checked against (the applied one).",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "largestLoss": {
+          "type": "number",
+          "description": "The largest share of main-text words a page lost (0-1).",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "emptyPages": {
+          "type": "integer",
+          "description": "Pages that had text under the applied version and have none under this one.",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "boilerplateBefore": {
+          "type": "number",
+          "description": "Mean boilerplate share of the sample under the applied version.",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "boilerplateAfter": {
+          "type": "number",
+          "description": "Mean boilerplate share of the sample under this version.",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "wordsBefore": {
+                "type": "integer",
+                "description": "Main-text words under the applied version.",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "wordsAfter": {
+                "type": "integer",
+                "description": "Main-text words under this version.",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "lost": {
+                "type": "number",
+                "description": "Share of WordsBefore lost (0 when none were lost, or when the applied version's root did not match the page).",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "rootBefore": {
+                "type": "string",
+                "description": "Where the applied version took the page's main text from: profile, landmark or body.",
+                "enum": [
+                  "profile",
+                  "landmark",
+                  "body"
+                ]
+              }
+            },
+            "required": [
+              "url",
+              "wordsBefore",
+              "wordsAfter",
+              "lost",
+              "rootBefore"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "passed",
+        "againstVersion",
+        "largestLoss",
+        "emptyPages",
+        "boilerplateBefore",
+        "boilerplateAfter",
+        "pages"
+      ],
+      "additionalProperties": false,
+      "description": "A re-learned version's check against the version applied when it was learned (connectors design §5.6 Applied automatically): absent for a host's first version."
     }
   },
   "required": [

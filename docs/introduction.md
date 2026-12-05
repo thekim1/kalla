@@ -42,7 +42,7 @@ model call goes through, with a Python parser and PostgreSQL with pgvector.
   signed-in person, with that person's rights. It is off until a platform admin switches it on, and by default it only
   reads: proposing changes is a switch of its own, off as shipped.
 - **Help.** The admin UI's handbook ships in the image and is read under *Help*, these operator pages included. The
-  admin assistant can search it once a platform admin switches the handbook search on.
+  admin assistant searches it too, unless a platform admin switches the handbook search off.
 
 ## How it runs
 
