@@ -12,13 +12,11 @@ public static class MediaTypes
     /// <summary>Parsed in-process from text: not malware-scanned (§11).</summary>
     public static IReadOnlySet<string> Text { get; } = new HashSet<string>(StringComparer.Ordinal) { "text/plain", "text/markdown", "text/csv" };
 
-    /// <summary>Crawled legacy Office and RTF: <c>format_deferred</c> (Z1, §9.2). E-mail is fetched since P2 wave 3 (§10).</summary>
-    public static IReadOnlySet<string> Deferred { get; } = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint", "application/rtf", "text/rtf",
-    };
-
-    /// <summary>HTML, text and the P1 document formats (PDF, OOXML, ODF); images are excluded from fetches by default (§5.2).</summary>
+    /// <summary>
+    /// HTML, text, the document formats (PDF, OOXML, ODF), legacy Word, Excel, PowerPoint and RTF (converted by the parser's
+    /// LibreOffice as uploads are, A-47; parser design §4; <c>text/rtf</c> is how some servers name RTF, sniffed as
+    /// <c>application/rtf</c>), and e-mail; images are excluded from fetches by default (§5.2).
+    /// </summary>
     public static IReadOnlySet<string> DocumentFormats { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "text/html", "application/xhtml+xml", "text/plain", "text/markdown", "text/csv", "application/pdf",
@@ -29,15 +27,15 @@ public static class MediaTypes
         "application/vnd.oasis.opendocument.presentation",
         // E-mail with its attachments as child documents (§10), uploaded and crawled.
         "message/rfc822", "application/vnd.ms-outlook",
+        // Legacy Office and RTF (A-47, formerly format_deferred when fetched).
+        "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint", "application/rtf", "text/rtf",
     };
 
     /// <summary>
-    /// The upload types (§9.2): the document formats, JPG, PNG and TIFF (OCR), and legacy Word, Excel, PowerPoint and RTF
-    /// (converted by the parser's LibreOffice; fetched documents of these types stay <see cref="Deferred"/>).
+    /// The upload types (§9.2): the document formats (legacy Office and RTF among them) and JPG, PNG and TIFF (OCR).
     /// </summary>
     public static IReadOnlySet<string> UploadFormats { get; } = new HashSet<string>(
-        DocumentFormats.Concat(["image/jpeg", "image/png", "image/tiff", "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint", "application/rtf"]),
-        StringComparer.Ordinal);
+        DocumentFormats.Concat(["image/jpeg", "image/png", "image/tiff"]), StringComparer.Ordinal);
 
     public static bool IsHtml(string mediaType) => Html.Contains(mediaType);
 
