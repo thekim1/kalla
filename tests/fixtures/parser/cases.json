@@ -57,6 +57,27 @@
       "docling_part": false
     },
     {
+      "name": "macro-docm",
+      "file": "macro.docm",
+      "options": { "file_ext": ".docm", "media_type": "application/vnd.ms-word.document.macroenabled.12", "outputs": { "docling_json": false, "markdown": true } },
+      "pipeline": "docling",
+      "docling_part": false
+    },
+    {
+      "name": "macro-xlsm",
+      "file": "macro.xlsm",
+      "options": { "file_ext": ".xlsm", "outputs": { "docling_json": false } },
+      "pipeline": "docling",
+      "docling_part": false
+    },
+    {
+      "name": "macro-pptm",
+      "file": "macro.pptm",
+      "options": { "file_ext": ".pptm", "outputs": { "docling_json": false } },
+      "pipeline": "docling",
+      "docling_part": false
+    },
+    {
       "name": "text-odt",
       "file": "text.odt",
       "options": { "file_ext": ".odt", "outputs": { "docling_json": false } },
@@ -123,7 +144,6 @@
     { "name": "range-past-the-end", "file": "text-layer.pdf", "options": { "file_ext": ".pdf", "pages": { "from": 3, "to": 4 } }, "status": 400, "code": "invalid_request", "retry": "none" },
     { "name": "legacy-msg", "file": "legacy.msg", "options": { "file_ext": ".msg" }, "status": 422, "code": "corrupt", "retry": "none" },
     { "name": "encrypted-docx", "file": "encrypted.docx", "options": { "file_ext": ".docx" }, "status": 422, "code": "encrypted", "retry": "none" },
-    { "name": "macro-docm", "file": "macro.docm", "options": { "file_ext": ".docm" }, "status": 415, "code": "unsupported_format", "retry": "none", "reason": "macro_enabled" },
     { "name": "archive-zip", "file": "archive.zip", "options": { "file_ext": ".zip" }, "status": 415, "code": "unsupported_format", "retry": "none", "reason": "archive" },
     { "name": "bomb-docx", "file": "bomb.docx", "options": { "file_ext": ".docx" }, "status": 422, "code": "limit_exceeded", "retry": "none", "limit": "zip_ratio" },
     { "name": "huge-png", "file": "huge.png", "options": { "file_ext": ".png" }, "status": 422, "code": "limit_exceeded", "retry": "none", "limit": "image_pixels" },

@@ -116,7 +116,7 @@ public sealed class ParserContractTests(ParserContainer parser)
         info.BuildHash.ShouldStartWith("sha256:");
         info.Capacity.ConvertSlots.ShouldBeGreaterThanOrEqualTo(1);
         info.Formats.Supported.ShouldBe(
-            ["pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff", "doc", "xls", "ppt", "rtf", "eml", "msg"]);
+            ["pdf", "docx", "pptx", "xlsx", "odt", "ods", "odp", "jpeg", "png", "tiff", "doc", "xls", "ppt", "rtf", "eml", "msg", "docm", "xlsm", "pptm"]);
         info.Formats.Deferred.ShouldBeEmpty();
         (info.Limits.MaxAttachments, info.Limits.MaxMimeDepth, info.Limits.MaxEmbeddedMessages).ShouldBe((100, 10, 20));
         info.Tesseract.ShouldNotBeNull().Languages.ShouldContain("swe");

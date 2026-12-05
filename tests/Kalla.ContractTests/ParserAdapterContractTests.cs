@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using Kalla.Worker;
 using Kalla.Worker.Parsing;
 using Kalla.Worker.Processing.Detect;
 using Kalla.Worker.Processing.Parse;
@@ -49,6 +50,31 @@ public sealed class ParserAdapterContractTests(ParserContainer parser)
         parsed.Blocks.ShouldNotBeEmpty();
         parsed.MissingPages.ShouldBeEmpty();
         parsed.Strategy.ShouldNotBeNull().ShouldStartWith("parse=auto");
+    }
+
+    [Theory]
+    [InlineData("macro.docm", "Riktlinjer för bygglov")]
+    [InlineData("macro.xlsm", "Bygglov")]
+    [InlineData("macro.pptm", "Så går ansökan till")]
+    public async Task The_parser_route_reads_a_macro_enabled_file_as_text_without_its_code(string fixture, string text)
+    {
+        // A-49 (parser design §3.1): the worker sniffs the macro-enabled type and sends the file with its own extension;
+        // the parser converts a macro-free copy. The fixtures' code parts carry a marker that no block may hold.
+        await parser.RequireReadyAsync();
+        var client = parser.Client(strict: false);
+        var bytes = await File.ReadAllBytesAsync(ContractFiles.Fixture(fixture), Ct);
+        var media = MediaTypeSniffer.Sniff(bytes, "application/octet-stream");
+        ProcessingMediaTypes.Route(media).ShouldBe(ParseRoute.Parser);
+        var detected = await new DetectStage(new ParserInspector(client)).RunAsync(new RawContent(bytes, media), Ct);
+        detected.FileExtension.ShouldBe(Path.GetExtension(fixture));
+
+        var parsed = await new ParserRoute(new ParserClientConverter(client), new ParsePlanner(), Options.Create(new ParseOptions()))
+            .ParseAsync(bytes, detected, new ParseParams(), "contract-macro", Ct);
+
+        var all = string.Join("\n", parsed.Blocks.Select(b => b.Text));
+        all.ShouldContain(text);
+        all.ShouldNotContain("VBAKODMARKOR");
+        all.ShouldNotContain("XLMKODMARKOR");
     }
 
     [Fact]
