@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using Kalla.TestKit;
 using Kalla.Worker.Processing.Parse;
 using Kalla.Worker.Parsing;
 using Kalla.Worker.Tests.Connectors;
