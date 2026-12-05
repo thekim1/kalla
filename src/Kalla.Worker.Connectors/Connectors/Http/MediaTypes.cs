@@ -15,7 +15,8 @@ public static class MediaTypes
     /// <summary>
     /// HTML, text, the document formats (PDF, OOXML, ODF), legacy Word, Excel, PowerPoint and RTF (converted by the parser's
     /// LibreOffice as uploads are, A-47; parser design §4; <c>text/rtf</c> is how some servers name RTF, sniffed as
-    /// <c>application/rtf</c>), and e-mail; images are excluded from fetches by default (§5.2).
+    /// <c>application/rtf</c>), macro-enabled Word, Excel and PowerPoint (A-49), and e-mail; images are excluded from
+    /// fetches by default (§5.2).
     /// </summary>
     public static IReadOnlySet<string> DocumentFormats { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -29,6 +30,9 @@ public static class MediaTypes
         "message/rfc822", "application/vnd.ms-outlook",
         // Legacy Office and RTF (A-47, formerly format_deferred when fetched).
         "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint", "application/rtf", "text/rtf",
+        // Macro-enabled Office, read as text from a macro-free copy (A-49; parser design §3.1).
+        "application/vnd.ms-word.document.macroenabled.12", "application/vnd.ms-excel.sheet.macroenabled.12",
+        "application/vnd.ms-powerpoint.presentation.macroenabled.12",
     };
 
     /// <summary>

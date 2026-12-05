@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Kalla.Domain;
+using Kalla.Domain.Retrieval;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
@@ -40,8 +41,13 @@ public sealed class UploadTests : IDisposable
         { "sida.html", "html", "text/html", true, null },
         { "faktura.pdf", "exe", "application/pdf", false, UploadTypeCheck.TypeMismatch },
         { "program.exe", "exe", "application/x-msdownload", false, UploadTypeCheck.TypeUnknown },
-        { "makro.docm", "docm", "application/vnd.ms-word.document.macroEnabled.12", false, UploadTypeCheck.MacroEnabled },
-        { "makro.docx", "docm", FileTypeSniffer.Docx, false, UploadTypeCheck.TypeMismatch },
+        // Macro-enabled Word, Excel and PowerPoint are read as text from a macro-free copy (A-49; parser §3.1).
+        { "makro.docm", "docm", "application/vnd.ms-word.document.macroEnabled.12", true, null },
+        { "makro.xlsm", "xlsm", null, true, null },
+        { "makro.pptm", "pptm", null, true, null },
+        { "makro.docx", "docm", FileTypeSniffer.Docx, true, null },
+        // A template is no format the parser reads.
+        { "mall.dotm", "dotm", null, false, UploadTypeCheck.TypeUnknown },
         { "arkiv.zip", "zip", "application/zip", false, UploadTypeCheck.Archive },
         { "gammal.doc", "doc", "application/msword", true, null },
         { "brev.rtf", "rtf", "application/rtf", true, null },
@@ -60,6 +66,25 @@ public sealed class UploadTests : IDisposable
 
         verdict.Allowed.ShouldBe(allowed);
         verdict.Reason.ShouldBe(reason);
+    }
+
+    [Theory]
+    [InlineData("makro.docm", "docm", FileTypeSniffer.Docm)]
+    [InlineData("makro.xlsm", "xlsm", FileTypeSniffer.Xlsm)]
+    [InlineData("makro.pptm", "pptm", FileTypeSniffer.Pptm)]
+    // A code part makes a package macro-enabled whatever its main type and name say: it is never served (knowledge §3.5).
+    [InlineData("rapport.docx", "docx-vba", FileTypeSniffer.Docm)]
+    [InlineData("tabell.xlsx", "xlsx-xlm", FileTypeSniffer.Xlsm)]
+    [InlineData("rapport.docx", "docx", FileTypeSniffer.Docx)]
+    public void A_macro_enabled_file_keeps_its_macro_enabled_type(string name, string kind, string mediaType)
+    {
+        using var file = new MemoryStream(Bytes(kind));
+
+        var verdict = UploadTypeCheck.Check(FileTypeSniffer.Sniff(file, name), name, null);
+
+        verdict.ShouldBe(new TypeVerdict(true, mediaType, null, DeclaredDiffers: verdict.DeclaredDiffers));
+        MacroEnabledMediaTypes.Contains(verdict.MediaType).ShouldBe(mediaType != FileTypeSniffer.Docx);
+        ProcessingMediaTypes.Route(mediaType).ShouldBe(ParseRoute.Parser);
     }
 
     [Fact]
@@ -313,6 +338,11 @@ public sealed class UploadTests : IDisposable
         "docx" => Ooxml("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "/word/document.xml"),
         "xlsx" => Ooxml("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", "/xl/workbook.xml"),
         "docm" => Ooxml("application/vnd.ms-word.document.macroEnabled.main+xml", "/word/document.xml"),
+        "xlsm" => Ooxml("application/vnd.ms-excel.sheet.macroEnabled.main+xml", "/xl/workbook.xml"),
+        "pptm" => Ooxml("application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml", "/ppt/presentation.xml"),
+        "dotm" => Ooxml("application/vnd.ms-word.template.macroEnabledTemplate.main+xml", "/word/document.xml"),
+        "docx-vba" => Ooxml("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "/word/document.xml", "word/vbaProject.bin"),
+        "xlsx-xlm" => Ooxml("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", "/xl/workbook.xml", "xl/macrosheets/sheet1.xml"),
         "odt" => Zip(("mimetype", "application/vnd.oasis.opendocument.text"), ("content.xml", "<office:document-content/>")),
         "zip" => Zip(("readme.txt", "hej")),
         "doc" => Ole(new Guid("00020906-0000-0000-C000-000000000046")),
@@ -320,9 +350,12 @@ public sealed class UploadTests : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    private static byte[] Ooxml(string mainType, string part) => Zip(
-        ("[Content_Types].xml", $"""<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="{part}" ContentType="{mainType}"/></Types>"""),
-        (part.TrimStart('/'), "<x/>"));
+    private static byte[] Ooxml(string mainType, string part, string? codePart = null) => Zip(
+        [
+            ("[Content_Types].xml", $"""<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="{part}" ContentType="{mainType}"/></Types>"""),
+            (part.TrimStart('/'), "<x/>"),
+            .. codePart is null ? Array.Empty<(string, string)>() : [(codePart, "Attribute VB_Name")],
+        ]);
 
     private static byte[] Zip(params (string Name, string Content)[] entries)
     {

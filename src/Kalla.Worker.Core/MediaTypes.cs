@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml;
 
 namespace Kalla.Worker;
 
@@ -14,7 +15,7 @@ public enum ParseRoute
     /// <summary>An unnamed compound file: outcome <c>unsupported</c>, reason <c>format_deferred</c>.</summary>
     Deferred,
 
-    /// <summary>Archives, macro-enabled Office, executables, unknown: outcome <c>unsupported</c>.</summary>
+    /// <summary>Archives, executables, unknown: outcome <c>unsupported</c>.</summary>
     Unsupported,
 }
 
@@ -43,6 +44,14 @@ public static class ProcessingMediaTypes
     public const string Rtf = "application/rtf";
     public const string Eml = "message/rfc822";
     public const string Msg = "application/vnd.ms-outlook";
+
+    // Macro-enabled Word, Excel and PowerPoint (A-49; parser design §3.1), lower case as Essence leaves a declared type.
+    public const string Docm = "application/vnd.ms-word.document.macroenabled.12";
+    public const string Xlsm = "application/vnd.ms-excel.sheet.macroenabled.12";
+    public const string Pptm = "application/vnd.ms-powerpoint.presentation.macroenabled.12";
+
+    /// <summary>A macro-enabled package of no format the parser reads (a template, an add-in, a binary workbook).</summary>
+    public const string OtherMacroEnabled = "application/vnd.ms-office.macroenabled";
     public const string Zip = "application/zip";
     public const string OctetStream = "application/octet-stream";
 
@@ -54,6 +63,8 @@ public static class ProcessingMediaTypes
         [Doc] = ".doc", [Xls] = ".xls", [Ppt] = ".ppt", [Rtf] = ".rtf",
         // E-mail: Docling's e-mail backend and the parser's attachment splitter (parser design §5; connectors §10).
         [Eml] = ".eml", [Msg] = ".msg",
+        // Macro-enabled Office: the parser converts a macro-free copy, never the code parts (parser design §3.1).
+        [Docm] = ".docm", [Xlsm] = ".xlsm", [Pptm] = ".pptm",
     };
 
     // An unnamed compound file stays deferred. Declared text/rtf whose bytes are not RTF ({\rtf, sniffed as application/rtf)
@@ -103,6 +114,7 @@ public static class ProcessingMediaTypes
 public static class MediaTypeSniffer
 {
     private const int MaxZipEntries = 10_000;
+    private const long MaxContentTypesBytes = 1024 * 1024;
 
     public static string Sniff(ReadOnlySpan<byte> bytes, string? declared)
     {
@@ -173,24 +185,27 @@ public static class MediaTypeSniffer
             var names = archive.Entries.Take(MaxZipEntries).Select(e => e.FullName).ToList();
             if (names.Contains("[Content_Types].xml", StringComparer.Ordinal))
             {
-                if (names.Any(n => n.EndsWith("vbaProject.bin", StringComparison.OrdinalIgnoreCase)))
-                {
-                    return "application/vnd.ms-office.macroenabled"; // unsupported (macro_enabled)
-                }
-
+                // Macro-enabled when a code part is there (a VBA project, an Excel 4.0 macro sheet) or the main part's
+                // content type says so, whatever the extension (parser design §3.1: the parser names it the same way).
+                var macro = names.Any(IsCodePart) || MainTypeIsMacroEnabled(archive.GetEntry("[Content_Types].xml")!);
                 if (names.Any(n => n.StartsWith("word/", StringComparison.Ordinal)))
                 {
-                    return ProcessingMediaTypes.Docx;
+                    return macro ? ProcessingMediaTypes.Docm : ProcessingMediaTypes.Docx;
                 }
 
                 if (names.Any(n => n.StartsWith("xl/", StringComparison.Ordinal)))
                 {
-                    return ProcessingMediaTypes.Xlsx;
+                    return macro ? ProcessingMediaTypes.Xlsm : ProcessingMediaTypes.Xlsx;
                 }
 
                 if (names.Any(n => n.StartsWith("ppt/", StringComparison.Ordinal)))
                 {
-                    return ProcessingMediaTypes.Pptx;
+                    return macro ? ProcessingMediaTypes.Pptm : ProcessingMediaTypes.Pptx;
+                }
+
+                if (macro)
+                {
+                    return ProcessingMediaTypes.OtherMacroEnabled; // unsupported
                 }
             }
 
@@ -210,6 +225,47 @@ public static class MediaTypeSniffer
         }
 
         return ProcessingMediaTypes.Zip;
+    }
+
+    /// <summary>A VBA project's part (project, data, signatures) or an Excel 4.0 macro sheet (parser <c>ume_parser/macro.py</c>).</summary>
+    public static bool IsCodePart(string name)
+    {
+        var file = name[(name.LastIndexOf('/') + 1)..];
+        return file.Equals("vbaProject.bin", StringComparison.OrdinalIgnoreCase)
+            || file.Equals("vbaData.xml", StringComparison.OrdinalIgnoreCase)
+            || (file.StartsWith("vbaProjectSignature", StringComparison.OrdinalIgnoreCase) && file.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+            || name.StartsWith("xl/macrosheets/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>An <c>Override</c> in <c>[Content_Types].xml</c> gives a main part a macro-enabled type (DTDs refused, at most 1 MB).</summary>
+    public static bool MainTypeIsMacroEnabled(ZipArchiveEntry contentTypes)
+    {
+        if (contentTypes.Length > MaxContentTypesBytes)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = contentTypes.Open();
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            while (reader.Read())
+            {
+                if (reader is { NodeType: XmlNodeType.Element, LocalName: "Override" }
+                    && reader.GetAttribute("ContentType") is { } type
+                    && type.Contains("macroEnabled", StringComparison.OrdinalIgnoreCase)
+                    && type.EndsWith("main+xml", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (XmlException)
+        {
+            // An unreadable index: the parser refuses the package (corrupt); here it is named by its folders.
+        }
+
+        return false;
     }
 
     private static bool LooksLikeHtml(ReadOnlySpan<byte> bytes)
