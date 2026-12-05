@@ -11,7 +11,7 @@ public enum ParseRoute
     Csv,
     Parser,
 
-    /// <summary>An unnamed compound file, <c>text/rtf</c>: outcome <c>unsupported</c>, reason <c>format_deferred</c>.</summary>
+    /// <summary>An unnamed compound file: outcome <c>unsupported</c>, reason <c>format_deferred</c>.</summary>
     Deferred,
 
     /// <summary>Archives, macro-enabled Office, executables, unknown: outcome <c>unsupported</c>.</summary>
@@ -56,9 +56,11 @@ public static class ProcessingMediaTypes
         [Eml] = ".eml", [Msg] = ".msg",
     };
 
+    // An unnamed compound file stays deferred. Declared text/rtf whose bytes are not RTF ({\rtf, sniffed as application/rtf)
+    // is not RTF at all: unsupported (A-47; it used to be format_deferred).
     private static readonly HashSet<string> Deferred = new(StringComparer.Ordinal)
     {
-        Ole, "text/rtf",
+        Ole,
     };
 
     /// <summary>The parser-bound types: those <see cref="Route"/> sends to <see cref="ParseRoute.Parser"/>.</summary>

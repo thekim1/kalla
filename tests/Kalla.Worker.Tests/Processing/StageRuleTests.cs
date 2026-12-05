@@ -82,6 +82,10 @@ public sealed class StageRuleTests
             .Reason.ShouldBe("parser.format_deferred");
         (await Should.ThrowAsync<StageFatalException>(() => detect.RunAsync(new RawContent("MZ\x90\0"u8.ToArray(), "application/x-msdownload"), Ct)))
             .Outcome.ShouldBe(RunItemOutcome.Unsupported);
+        // Declared text/rtf that is not RTF: unsupported, not deferred (A-47); real RTF goes to the parser.
+        (await Should.ThrowAsync<StageFatalException>(() => detect.RunAsync(new RawContent("Ett felmeddelande."u8.ToArray(), "text/rtf"), Ct)))
+            .Reason.ShouldBe("parser.unsupported_format");
+        (await detect.RunAsync(new RawContent(@"{\rtf1\ansi Text}"u8.ToArray(), "text/rtf"), Ct)).Route.ShouldBe(ParseRoute.Parser);
     }
 
     [Fact]
