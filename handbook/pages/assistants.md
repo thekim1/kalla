@@ -109,8 +109,10 @@ without creating anything.
 ### Start from
 
 *Start from*, in the *Create assistant* drawer, chooses the template whose instructions and not-found texts are copied
-into the new assistant's first draft. It is shown only while the platform has templates. A template named Allmän
-rådgivning is chosen at first when the platform has one, else the first template.
+into the new assistant's first draft. It is shown only while the platform has templates. A template named Citizen
+service is chosen at first when the platform has one, else the first template. A template with an information class
+also chooses *Information class* when it is chosen; the class can still be changed, and a template without one leaves
+the choice as it is.
 *No template: the platform’s default instructions* starts the draft from the platform's own instructions instead.
 Nothing stays linked: a later change to the template does not change the assistant, and everything copied can be changed
 in the draft.
@@ -133,8 +135,8 @@ is not one of yours is refused with the message of [not_in_scope](../reference/e
 ### Information class of a new assistant
 
 *Information class*, in the *Create assistant* drawer, sets the new assistant's class: *Public*, *Internal* or
-*Sensitive*, each with a line on what it allows. There is no default, and the drawer says "Choose an information class."
-when none is chosen. The class must be at least as high as the class of every knowledge base the assistant will use, so
+*Sensitive*, each with a line on what it allows. The template chosen in *Start from* may have chosen it already;
+otherwise there is no default, and the drawer says "Choose an information class." when none is chosen. The class must be at least as high as the class of every knowledge base the assistant will use, so
 choose the highest class among them.
 
 ### Description
@@ -166,7 +168,7 @@ Creating an assistant on the *Assistants* page needs the *Platform administrator
 2. If the drawer shows *Start from*, choose a template, or *No template: the platform’s default instructions*.
 3. Type the assistant's *Name*.
 4. If you belong to several departments, choose the *Department* that will own the assistant.
-5. Choose the *Information class*.
+5. Choose the *Information class*, or check the one the template chose.
 6. Fill in *Description*, *Contact person* and *Contact person’s email*. They can wait, but publishing needs all three.
 7. Select *Create assistant* at the bottom of the drawer. The drawer closes, the notice "The assistant … has been
    created." shows, and the new assistant's page opens on its *Build* tab, with a draft.

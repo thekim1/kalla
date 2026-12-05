@@ -165,9 +165,11 @@ the field. The models are checked as in *Chat*. The fields are listed in
 
 *Assistant templates*, under *Answers*, lists the starting points offered when an assistant is created, with *Name*,
 *Description* and *Active*. A template's panel has *Name* (at most 200 characters), *Description* (at most 500),
-*Instructions* (at most 20,000), *When nothing is found* and *Query steps* as JSON, and the switch *Offered when an
-assistant is created*. An assistant created from a template keeps its own copy, so changing or deleting a template
-changes no assistant; only people creating an assistant afterwards notice it.
+*Instructions* (at most 20,000), *When nothing is found* and *Query steps* as JSON, the switch *Offered when an
+assistant is created*, and *Information class*: the class *Create assistant* chooses with the template, which the admin
+can change there (empty: none). A new installation has three templates: Citizen service (*Public*), Staff policy
+questions and Case handling support (both *Internal*). An assistant created from a template keeps its own copy, so
+changing or deleting a template changes no assistant; only people creating an assistant afterwards notice it.
 
 ### Delete
 
