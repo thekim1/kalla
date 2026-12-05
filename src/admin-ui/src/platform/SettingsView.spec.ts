@@ -80,6 +80,28 @@ describe('Settings page (admin design §5.10)', () => {
     wrapper.unmount()
   })
 
+  it('shows the open section in the phone picker again when the leave guard keeps it (#1392)', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(json({ paths: {} }))))
+    const wrapper = mountPage('retention')
+    await flushPromises()
+    const select = wrapper.get<HTMLSelectElement>('#settings-section')
+    expect(select.element.value).toBe('retention')
+
+    // Staying with the unsaved changes: the router refuses the navigation (a NavigationFailure).
+    push.mockResolvedValueOnce(new Error('Navigation aborted'))
+    await select.setValue('chat')
+    await flushPromises()
+    expect(push).toHaveBeenLastCalledWith({ name: 'platform-settings', params: { section: 'chat' } })
+    expect(select.element.value).toBe('retention')
+
+    // A navigation that goes ahead leaves the picker to the new address.
+    push.mockResolvedValueOnce(undefined)
+    await select.setValue('chat')
+    await flushPromises()
+    expect(select.element.value).toBe('chat')
+    wrapper.unmount()
+  })
+
   it('gives the evaluation section\'s model fields a picker over the mirror at the platform ceiling, and saves the section with its version (#466)', async () => {
     const evaluation = { evaluationModel: 'gpt-oss', evaluationJudgeModel: null, evaluationMaxQuestions: 100, version: '2' }
     const models = [
