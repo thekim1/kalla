@@ -4,7 +4,8 @@
 Errors (exit 1): a page file's `route` that is not a router route, or lacks the `?tab=` its view's tabs need; a router
 route or tab without a page file (generate.py's ROUTES_WITHOUT_PAGE lists the routes that need none); a marked label
 (single-asterisk italics) that is not a text of labels.ts; a relative link that does not resolve, or leaves the
-bundle; a link whose text spans a line break, here and in the docs/ pages the bundle holds (Help shows it as raw text); a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with
+bundle; a link whose text spans a line break, here and in the docs/ pages the bundle holds (Help shows it as raw text);
+a section above 600 words; more than one `#` heading, or a heading level skipped; a section that starts with
 "above", "below" or "this page"; front matter that is missing, malformed, lacks a required field or has a `kind` its
 folder does not hold; a page file without its fixed sections; a stale generated reference file, or a bundle the generator
 cannot build. Warnings: a
