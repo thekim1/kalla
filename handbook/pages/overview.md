@@ -59,9 +59,11 @@ if you need access." [Roles and policies](../reference/roles-and-policies.md) li
 
 The greeting at the top of *Home* says "Good morning", "Good afternoon" or "Good evening" by the time of day in Sweden,
 with your first name. Under it are your departments, your roles and the link *Your access*, which opens a side panel
-with your *Roles* and *Departments*. Each department shows its name, its code and where it came from:
-*From your account* or *Through a member group*. A *Platform administrator* also reads "As a platform administrator you see all
-departments." A department the platform does not know is shown as "Unknown department" with its code.
+with your *Roles* and *Departments*. Each department shows its name, its code and where it came from: *From your
+account* or *Through a member group*. A *Platform administrator* also reads "As a platform administrator you see all
+departments." A department the platform does not know is shown as "Unknown department" with its code. Under *Versions*
+the panel names the running Källa release and the AI gateway's, "AI gateway (Fors)" with its version, or "AI gateway
+(Fors): not reached yet" until the gateway has answered.
 
 ### Reminders and deployment notices
 
