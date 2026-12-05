@@ -19,7 +19,10 @@ public sealed partial class SecurityEventsDocTests
     /// <see cref="SecurityEvents"/>'s: 5103 is in the worker's processing, and a class of any library may add one.
     /// </summary>
     private static IEnumerable<LoggerMessageAttribute> Emitted() =>
-        Directory.EnumerateFiles(AppContext.BaseDirectory, "Kalla.*.dll")
+        // The assemblies the test host lists (its deps.json), not every file in the folder: a dll left over from an earlier
+        // build is no reference of this project.
+        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Where(path => Path.GetFileName(path).StartsWith("Kalla.", StringComparison.Ordinal) && path.EndsWith(".dll", StringComparison.Ordinal))
             .Select(path => Assembly.Load(AssemblyName.GetAssemblyName(path)))
             .SelectMany(assembly => assembly.GetTypes())
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
