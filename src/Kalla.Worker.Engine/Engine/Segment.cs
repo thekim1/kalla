@@ -154,6 +154,9 @@ internal abstract record SegmentResult(IReadOnlyList<NodeOutputRecord> Outputs)
     {
         /// <summary>The salt of the set the <c>embed</c> job writes (<see cref="ChunkSetSalt"/>): the admin rules the parse took, and a forced run's execution.</summary>
         public string? ParseRuleKey { get; init; }
+
+        /// <summary>The cleaned parse, for the <c>ParseObservations</c> row the segment commit writes (processing design §3.5).</summary>
+        public ParsedDocument? Observed { get; init; }
     }
 
     /// <summary>A parser-bound document at the end of the <c>fetch</c> job: the <c>parse</c> job continues from <paramref name="DetectKey"/>.</summary>
@@ -278,6 +281,7 @@ internal sealed class ProcessingSegment(
         {
             ParseRuleKey = ChunkSetSalt.Of(ChunkSetSalt.Rule(AdminParseRuleSet.Key(run.ParseContext!.Rules)), forcedExecutionId),
             Attachments = run.Parsed?.Attachments,
+            Observed = run.Cleaned ?? run.Parsed,
         };
     }
 

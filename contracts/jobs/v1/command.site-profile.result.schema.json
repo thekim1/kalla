@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kalla.local/contracts/jobs/v1/command.site-profile.result.schema.json",
-  "title": "edit-site-profile and rollback-site-profile command result",
+  "title": "edit-site-profile, rollback-site-profile, approve-site-profile and reject-site-profile command result",
   "type": "object",
   "properties": {
     "siteProfileId": {
@@ -23,5 +23,5 @@
     "appliedVersionId",
     "appliedVersion"
   ],
-  "description": "Result of the commands edit-site-profile and rollback-site-profile: the version now applied (SiteProfiles.AppliedVersionId)."
+  "description": "Result of the commands edit-site-profile, rollback-site-profile, approve-site-profile and reject-site-profile: the version now applied (SiteProfiles.AppliedVersionId; after a rejection the one that stays applied)."
 }

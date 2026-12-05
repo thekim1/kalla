@@ -124,6 +124,11 @@ internal static class SiteProfileRows
         UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "Id" = $1 AND "State" = 'applied'
         """;
 
+    // A proposal was checked against the version applied when it was learned; once another is applied it is stale.
+    private const string SupersedeProposalsSql = """
+        UPDATE content."SiteProfileVersions" SET "State" = 'superseded' WHERE "SiteProfileId" = $1 AND "State" = 'proposed' AND "Id" <> $2
+        """;
+
     private const string PointerSql = """
         UPDATE content."SiteProfiles" SET "AppliedVersionId" = $2, "PresetId" = coalesce($3, "PresetId"), "UpdatedAt" = $4 WHERE "Id" = $1
         """;
@@ -134,7 +139,10 @@ internal static class SiteProfileRows
     public static Task<LockedProfile?> LockAsync(EngineCommit commit, string classification, string host, CancellationToken cancellationToken) =>
         ReadAsync(commit, ByHostSql, cancellationToken, Db.P(classification), Db.P(host));
 
-    /// <summary>The applied version moves to <paramref name="versionId"/>; the one it replaces is superseded.</summary>
+    /// <summary>
+    /// The applied version moves to <paramref name="versionId"/>; the one it replaces is superseded, and so is any open proposal
+    /// of the host (it was checked against a version no longer applied).
+    /// </summary>
     public static async Task ApplyAsync(EngineCommit commit, LockedProfile profile, Guid versionId, string? presetId, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -143,6 +151,7 @@ internal static class SiteProfileRows
             await CommandCommit.ExecuteAsync(commit, SupersedeSql, cancellationToken, Db.P(previous));
         }
 
+        await CommandCommit.ExecuteAsync(commit, SupersedeProposalsSql, cancellationToken, Db.P(profile.Id), Db.P(versionId));
         await CommandCommit.ExecuteAsync(commit, PointerSql, cancellationToken, Db.P(profile.Id), Db.P(versionId), Db.P(presetId), Db.P(now.ToUniversalTime()));
     }
 
@@ -298,5 +307,129 @@ internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue
 
         return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
             new SiteProfileCommandResult { SiteProfileId = profile.Id, AppliedVersionId = versionId, AppliedVersion = rollback.ToVersion }, cancellationToken);
+    }
+}
+
+/// <summary>The proposed version a decision names, under the profile's row lock (connectors design §5.6).</summary>
+internal static class SiteProfileProposals
+{
+    public const string NotProposed = "site_profile.not_proposed";
+
+    private const string VersionSql = """
+        SELECT "Id", "State", ("Sample" -> 'check' ->> 'againstVersion')::int FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1 AND "Number" = $2
+        """;
+
+    /// <summary>
+    /// The version's id when it exists, is <c>proposed</c> and was checked against the version applied now
+    /// (<paramref name="appliedNumber"/>; null: not checked, as for a rejection); else the error to fail with. A proposal checked
+    /// against another version is stale (<see cref="SiteProfileRows.ConflictCode"/>); applying a version supersedes such
+    /// proposals, so this guards the rest.
+    /// </summary>
+    public static async Task<(Guid? VersionId, string? Error)> FindAsync(EngineCommit commit, Guid siteProfileId, int number, int? appliedNumber,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(VersionSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(siteProfileId), Db.P(number) } };
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return (null, RollbackSiteProfileHandler.VersionUnknown);
+        }
+
+        if (reader.GetString(1) != SiteProfileVersionStates.Proposed)
+        {
+            return (null, NotProposed);
+        }
+
+        return appliedNumber is { } current && Db.Nullable<int>(reader, 2) is { } against && against != current
+            ? (null, SiteProfileRows.ConflictCode)
+            : (reader.GetGuid(0), null);
+    }
+}
+
+/// <summary>
+/// <c>approve-site-profile</c> (connectors design §5.6 <i>Applied automatically</i>): a platform admin applies a re-learned
+/// version that failed its check and was stored <c>proposed</c>. It becomes <c>applied</c> (<c>AppliedBy</c> the deciding admin),
+/// the version it replaces is superseded, and the host's follow-up syncs are enqueued as for any new version
+/// (<see cref="SiteProfileFollowUp"/>: a reprocess per source with live HTML on the host, or a sync when scope or identity
+/// change), all with the job. A version that is not <c>proposed</c> fails with <c>site_profile.not_proposed</c> and writes
+/// nothing. Result <see cref="SiteProfileCommandResult"/>.
+/// </summary>
+internal sealed class ApproveSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+{
+    private const string ApplySql = """
+        UPDATE content."SiteProfileVersions" SET "State" = 'applied', "AppliedAt" = $2, "AppliedBy" = $3 WHERE "Id" = $1
+        """;
+
+    public string Kind => CommandKinds.ApproveSiteProfile;
+
+    public async Task<JobResult> ExecuteAsync(JobContext context, JsonElement payload, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (CommandPayload.Read<ApproveSiteProfileCommand>(payload) is not { } approve)
+        {
+            return new JobResult.FatalError(CommandJobHandler.InvalidPayload);
+        }
+
+        var now = time.GetUtcNow();
+        await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
+        if (await SiteProfileRows.LockAsync(commit, approve.SiteProfileId, cancellationToken) is not { } profile)
+        {
+            return new JobResult.FatalError(SiteProfileRows.UnknownCode);
+        }
+
+        var (found, error) = await SiteProfileProposals.FindAsync(commit, profile.Id, approve.Version, profile.AppliedNumber ?? 0, cancellationToken);
+        if (found is not { } versionId)
+        {
+            return new JobResult.FatalError(error!);
+        }
+
+        var crawlSync = SiteProfileFollowUp.ChangesCrawl(await SiteProfileFollowUp.ProfileAsync(commit, profile.AppliedVersionId, cancellationToken),
+            (await SiteProfileFollowUp.ProfileAsync(commit, versionId, cancellationToken))!);
+        await CommandCommit.ExecuteAsync(commit, ApplySql, cancellationToken,
+            Db.P(versionId), Db.P(now.ToUniversalTime()), Db.P(approve.DecidedBy ?? DeletionProposalLifecycle.System));
+        await SiteProfileRows.ApplyAsync(commit, profile, versionId, null, now, cancellationToken);
+        await SiteProfileFollowUp.EnqueueAsync(commit, queue, profile.Classification, profile.Host, crawlSync, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
+            new SiteProfileCommandResult { SiteProfileId = profile.Id, AppliedVersionId = versionId, AppliedVersion = approve.Version }, cancellationToken);
+    }
+}
+
+/// <summary>
+/// <c>reject-site-profile</c> (connectors design §5.6): a <c>proposed</c> version becomes <c>rejected</c>; the applied version
+/// stays and nothing is enqueued. A version that is not <c>proposed</c> fails with <c>site_profile.not_proposed</c>. Result
+/// <see cref="SiteProfileCommandResult"/> with the version that stays applied.
+/// </summary>
+internal sealed class RejectSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
+{
+    private const string RejectSql = """
+        UPDATE content."SiteProfileVersions" SET "State" = 'rejected' WHERE "Id" = $1
+        """;
+
+    public string Kind => CommandKinds.RejectSiteProfile;
+
+    public async Task<JobResult> ExecuteAsync(JobContext context, JsonElement payload, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (CommandPayload.Read<RejectSiteProfileCommand>(payload) is not { } reject)
+        {
+            return new JobResult.FatalError(CommandJobHandler.InvalidPayload);
+        }
+
+        await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
+        if (await SiteProfileRows.LockAsync(commit, reject.SiteProfileId, cancellationToken) is not { AppliedVersionId: { } applied, AppliedNumber: { } number } profile)
+        {
+            // A proposal exists only beside an applied version (a re-learning).
+            return new JobResult.FatalError(SiteProfileRows.UnknownCode);
+        }
+
+        var (found, error) = await SiteProfileProposals.FindAsync(commit, profile.Id, reject.Version, null, cancellationToken);
+        if (found is not { } versionId)
+        {
+            return new JobResult.FatalError(error!);
+        }
+
+        await CommandCommit.ExecuteAsync(commit, RejectSql, cancellationToken, Db.P(versionId));
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
+            new SiteProfileCommandResult { SiteProfileId = profile.Id, AppliedVersionId = applied, AppliedVersion = number }, cancellationToken);
     }
 }

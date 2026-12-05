@@ -9,14 +9,16 @@ namespace Kalla.Pipelines.Jobs;
 /// <summary>
 /// The P1 <c>command</c> kinds (engine design §9.1, admin design §4.7): admin decisions the worker applies, because
 /// the admin only reads <c>content</c>, and the worker's own <c>check-hnsw-index</c> (knowledge design §6.4). <c>kind</c>
-/// selects the handler. <c>approve-site-profile</c>,
-/// <c>reject-site-profile</c>, <c>approve-profile</c> and <c>reject-profile</c> are P2.
+/// selects the handler. <c>approve-site-profile</c> and <c>reject-site-profile</c> decide a re-learned proposal (P2,
+/// connectors design §5.6); <c>approve-profile</c> and <c>reject-profile</c> are P2.
 /// </summary>
 public static class CommandKinds
 {
     public const string CancelRun = "cancel-run";
     public const string EditSiteProfile = "edit-site-profile";
     public const string RollbackSiteProfile = "rollback-site-profile";
+    public const string ApproveSiteProfile = "approve-site-profile";
+    public const string RejectSiteProfile = "reject-site-profile";
     public const string EditEvalQuestion = "edit-eval-question";
     public const string ConfirmDeletion = "confirm-deletion";
     public const string RejectDeletion = "reject-deletion";
@@ -32,7 +34,7 @@ public static class CommandKinds
     [
         CancelRun, EditSiteProfile, RollbackSiteProfile, EditEvalQuestion,
         ConfirmDeletion, RejectDeletion, ReleaseHold, ClearPiiFlag, ReprocessDocument, EditParseRule, DisableParseRule,
-        CheckHnswIndex, DeleteSource,
+        CheckHnswIndex, DeleteSource, ApproveSiteProfile, RejectSiteProfile,
     ];
 }
 
@@ -98,6 +100,49 @@ public sealed record RollbackSiteProfileCommand : JobPayload
     public required int ToVersion { get; init; }
 
     [Description("The deciding platform admin's oid, written to SiteProfileVersions.AppliedBy; absent = system:worker.")]
+    [MinLength(1)]
+    [MaxLength(200)]
+    public string? DecidedBy { get; init; }
+}
+
+/// <summary>
+/// <c>approve-site-profile</c> (connectors design §5.6 <i>Applied automatically</i>): a platform admin applies a re-learned
+/// version stored <c>proposed</c>, with the effects of any new version (§12.3).
+/// </summary>
+[Description("Payload of the command approve-site-profile (connectors design §5.6): applies a proposed site-profile version, with the effects of a new version (a reprocess per source with live HTML on the host, or a sync when scope or identity change). Dedup site-profile:{siteProfileId}.")]
+public sealed record ApproveSiteProfileCommand : JobPayload
+{
+    [JsonRequired]
+    [SchemaKeyword("const", "\"approve-site-profile\"")]
+    public string Kind { get; init; } = CommandKinds.ApproveSiteProfile;
+
+    public required Guid SiteProfileId { get; init; }
+
+    [Description("SiteProfileVersions.Number of the proposed version. A version that is not proposed fails the command (site_profile.not_proposed).")]
+    [Range(1, int.MaxValue)]
+    public required int Version { get; init; }
+
+    [Description("The deciding platform admin's oid, written to SiteProfileVersions.AppliedBy; absent = system:worker.")]
+    [MinLength(1)]
+    [MaxLength(200)]
+    public string? DecidedBy { get; init; }
+}
+
+/// <summary><c>reject-site-profile</c> (connectors design §5.6): a proposed version becomes <c>rejected</c>; the applied one stays.</summary>
+[Description("Payload of the command reject-site-profile (connectors design §5.6): a proposed site-profile version becomes rejected and the applied version stays. Dedup site-profile:{siteProfileId}.")]
+public sealed record RejectSiteProfileCommand : JobPayload
+{
+    [JsonRequired]
+    [SchemaKeyword("const", "\"reject-site-profile\"")]
+    public string Kind { get; init; } = CommandKinds.RejectSiteProfile;
+
+    public required Guid SiteProfileId { get; init; }
+
+    [Description("SiteProfileVersions.Number of the proposed version. A version that is not proposed fails the command (site_profile.not_proposed).")]
+    [Range(1, int.MaxValue)]
+    public required int Version { get; init; }
+
+    [Description("The deciding platform admin's oid (the admin's audit entry names it); absent = system:worker.")]
     [MinLength(1)]
     [MaxLength(200)]
     public string? DecidedBy { get; init; }

@@ -144,6 +144,15 @@ public enum SiteProfileLearnOutcome
     /// <summary>The host had no profile: the learned version is applied.</summary>
     Applied,
 
-    /// <summary>The host has a profile; nothing was learned (re-learning is not this path).</summary>
+    /// <summary>The host has a profile; nothing was learned (a learning without <c>relearn</c>).</summary>
     Exists,
+
+    /// <summary>A re-learned version failed its check against the applied one: stored <c>proposed</c> for a platform admin.</summary>
+    Proposed,
+
+    /// <summary>A re-learning before the host's <c>NextLearnAfter</c>: nothing ran.</summary>
+    NotDue,
+
+    /// <summary>A re-learning derived the applied profile again: no version stored.</summary>
+    Unchanged,
 }

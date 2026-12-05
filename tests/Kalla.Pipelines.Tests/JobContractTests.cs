@@ -54,6 +54,8 @@ public sealed class JobContractTests
             new CancelRunCommand { RunId = Id },
             new EditSiteProfileCommand { Host = "www.umea.se", PresetId = "sitevision", Profile = Umea },
             new RollbackSiteProfileCommand { SiteProfileId = Id, ToVersion = 2 },
+            new ApproveSiteProfileCommand { SiteProfileId = Id, Version = 3, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001" },
+            new RejectSiteProfileCommand { SiteProfileId = Id, Version = 3 },
             new EditEvalQuestionCommand { Action = QuestionAction.Create, CollectionId = Id, QuestionId = Id, Question = "Hur söker jag bygglov?", ExpectedDocumentIds = [Id] },
             new EditEvalQuestionCommand { Action = QuestionAction.Retire, CollectionId = Id, QuestionId = Id },
             new ConfirmDeletionCommand { RunId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001" },
@@ -145,7 +147,7 @@ public sealed class JobContractTests
         [
             "cancel-run", "edit-site-profile", "rollback-site-profile", "edit-eval-question",
             "confirm-deletion", "reject-deletion", "release-hold", "clear-pii-flag", "reprocess-document", "edit-parse-rule", "disable-parse-rule",
-            "check-hnsw-index", "delete-source",
+            "check-hnsw-index", "delete-source", "approve-site-profile", "reject-site-profile",
         ]);
         ContractJson.Serialize(new SyncPayload { SourceId = Id, RunId = Id, Kind = SyncKind.RetryFailed, Trigger = RunTrigger.ConfigChange, Phase = SyncPhase.Fetch })
             .ShouldBe($$"""{"sourceId":"{{G}}","runId":"{{G}}","kind":"retry-failed","trigger":"config-change","phase":"fetch","force":false,"resumeFromCheckpoint":false,"incremental":false}""");
@@ -195,6 +197,8 @@ public sealed class JobContractTests
 
     [Theory]
     [InlineData(typeof(RollbackSiteProfileCommand), $$"""{"siteProfileId":"{{G}}","toVersion":1}""")]
+    [InlineData(typeof(ApproveSiteProfileCommand), $$"""{"siteProfileId":"{{G}}","version":1}""")]
+    [InlineData(typeof(RejectSiteProfileCommand), $$"""{"siteProfileId":"{{G}}","version":1}""")]
     [InlineData(typeof(EvalOnDemandPayload), $$"""{"collectionId":"{{G}}"}""")]
     [InlineData(typeof(StagePreviewPayload), $$"""{"pipelineVersionId":"{{G}}","collectionId":"{{G}}","documentIds":["{{G}}"]}""")]
     [InlineData(typeof(PreflightPayload), $$$"""{"collectionId":"{{{G}}}","sourceType":"crawl","settings":{}}""")]

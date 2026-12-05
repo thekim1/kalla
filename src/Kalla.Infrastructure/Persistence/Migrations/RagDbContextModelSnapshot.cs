@@ -3423,6 +3423,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ObservedAt");
+
+                    b.HasIndex("Classification", "Domain", "ObservedAt");
+
                     b.HasIndex("Domain", "PathPattern", "DocumentType");
 
                     b.ToTable("ParseObservations", "content", t =>

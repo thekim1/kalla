@@ -1,13 +1,13 @@
 ---
 id: A-46
-status: ready
+status: done
 order: 100
 waits-on: [A-45]
 area: connectors
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# A-46 Site-profile re-learning, the guardrail and proposals (connectors §5.6, *Applied automatically*, *Re-learning*)
+# A-46 Site-profile re-learning, the guardrail and proposals (connectors §5.6, *Applied automatically*, *Re-learning*) (#1404)
 
 - **Do:** re-learn when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
   more than a threshold), at most weekly per host (`NextLearnAfter`); the check on the sample: no page loses more than

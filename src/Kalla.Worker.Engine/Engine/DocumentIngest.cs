@@ -8,6 +8,7 @@ using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Malware;
 using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Jobs;
+using Kalla.Worker.Processing.Persistence;
 using Outcome = Kalla.Pipelines.Jobs.RunItemOutcome;
 
 namespace Kalla.Worker.Engine;
@@ -314,6 +315,12 @@ internal sealed partial class DocumentIngest(
                 {
                     case SegmentResult.Embed embed:
                         await commit.SetFactsAsync(document.Id, embed.Facts, cancellationToken);
+                        if (embed.Observed is { } observed)
+                        {
+                            Uri.TryCreate(document.Url, UriKind.Absolute, out var url);
+                            await commit.AddObservationAsync(ParseObservations.Create(document.Id, document.Classification, url, document.DisplayName,
+                                embed.Facts.MediaType ?? "unknown", observed, time.GetUtcNow()), cancellationToken);
+                        }
                         if (embed.Attachments is { } attachments)
                         {
                             // An e-mail's attachments become its child documents in this fenced commit (connectors §10 step 2).
