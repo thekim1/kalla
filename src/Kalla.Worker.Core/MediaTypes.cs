@@ -240,14 +240,16 @@ public static class MediaTypeSniffer
 /// signatures) or an Excel 4.0 macro sheet by its name, by a relationship of a code type, or by its content type, or when
 /// a main part's content type is a macro-enabled one (its <c>Override</c>, else the <c>Default</c> for <c>xml</c>). Names
 /// compare without case, as OPC part names do. Whatever cannot be read safely (two entries of one name, an index part
-/// over 1 MB or with a DTD, broken XML) counts as macro-enabled: such a file is never served (knowledge design §3.5), and
+/// over 32 MB (64 MB in all) or with a DTD, broken XML) counts as macro-enabled: such a file is never served (knowledge design §3.5), and
 /// the parser refuses it.
 /// </summary>
 public static class OoxmlMacro
 {
     private const int MaxEntries = 10_000;
-    private const long MaxIndexBytes = 1024 * 1024;
-    private const long MaxIndexBytesInAll = 16 * 1024 * 1024;
+    private const long MaxIndexBytes = 32 * 1024 * 1024;
+    private const long MaxIndexBytesInAll = 64 * 1024 * 1024;
+    private const string TypesNamespace = "http://schemas.openxmlformats.org/package/2006/content-types";
+    private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
 
     private static readonly string[] CodeRelationships =
         ["/vbaProject", "/vbaProjectSignature", "/vbaProjectSignatureAgile", "/vbaProjectSignatureV3", "/wordVbaData", "/xlMacrosheet", "/xlIntlMacrosheet"];
@@ -283,7 +285,7 @@ public static class OoxmlMacro
             var defaults = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (entries.FirstOrDefault(e => e.FullName == "[Content_Types].xml") is { } types)
             {
-                foreach (var (name, attributes) in Elements(types, ref budget))
+                foreach (var (name, attributes) in Elements(types, TypesNamespace, ref budget))
                 {
                     if (name == "Override" && attributes.GetValueOrDefault("PartName") is { } part)
                     {
@@ -308,7 +310,7 @@ public static class OoxmlMacro
             foreach (var rels in entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)
                 && (e.FullName.StartsWith("_rels/", StringComparison.Ordinal) || e.FullName.Contains("/_rels/", StringComparison.Ordinal))))
             {
-                foreach (var (name, attributes) in Elements(rels, ref budget))
+                foreach (var (name, attributes) in Elements(rels, RelationshipsNamespace, ref budget))
                 {
                     if (name == "Relationship" && attributes.GetValueOrDefault("TargetMode") != "External"
                         && attributes.GetValueOrDefault("Type") is { } type
@@ -327,8 +329,12 @@ public static class OoxmlMacro
         return false;
     }
 
-    /// <summary>The child elements of a flat index part, with their attributes (DTDs refused, at most 1 MB, within the budget).</summary>
-    private static List<(string Name, Dictionary<string, string> Attributes)> Elements(ZipArchiveEntry entry, ref long budget)
+    /// <summary>
+    /// The child elements of a flat index part in its own namespace, with their attributes that have none (DTDs refused, at
+    /// most 32 MB, within the budget). An element of another namespace or a namespaced attribute (<c>x:TargetMode</c>) is not
+    /// the one a reader takes, so it is left out, as the parser's <c>_read_flat</c> leaves it out.
+    /// </summary>
+    private static List<(string Name, Dictionary<string, string> Attributes)> Elements(ZipArchiveEntry entry, string ns, ref long budget)
     {
         if (entry.Length > MaxIndexBytes || (budget -= entry.Length) < 0)
         {
@@ -345,12 +351,15 @@ public static class OoxmlMacro
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         while (reader.Read())
         {
-            if (reader is { NodeType: XmlNodeType.Element, Depth: 1 })
+            if (reader is { NodeType: XmlNodeType.Element, Depth: 1 } && reader.NamespaceURI == ns)
             {
                 var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
                 for (var more = reader.MoveToFirstAttribute(); more; more = reader.MoveToNextAttribute())
                 {
-                    attributes[reader.LocalName] = reader.Value;
+                    if (reader.NamespaceURI.Length == 0)
+                    {
+                        attributes[reader.LocalName] = reader.Value;
+                    }
                 }
 
                 reader.MoveToElement();

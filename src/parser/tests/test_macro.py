@@ -9,6 +9,7 @@ import io
 import json
 import posixpath
 import re
+import time
 import zipfile
 
 import pytest
@@ -309,3 +310,74 @@ def test_a_damaged_entry_in_the_package_is_corrupt(tmp_path):
     with pytest.raises(ParserError) as raised:
         macro.strip(source, "docm", tmp_path / "copy")
     assert raised.value.code == "corrupt"
+
+
+_X = 'xmlns:x="http://example.org/x"'
+
+
+@pytest.mark.parametrize(
+    ("rels", "types"),
+    [
+        # A namespaced attribute or element is not the one a reader takes: it hides nothing (the worker reads the same).
+        (f'<Relationship {_X} Id="rV" Type="{VBA_REL}" Target="code.dat" x:TargetMode="External"/>', ""),
+        (f'<Relationship {_X} Id="rV" Type="{VBA_REL}" x:Type="http://x/image" Target="code.dat"/>', ""),
+        (
+            "",
+            f'<Override {_X} PartName="/word/code.dat" ContentType="application/vnd.ms-office.vbaProject" '
+            'x:ContentType="application/octet-stream"/>',
+        ),
+    ],
+)
+def test_namespaced_attributes_hide_no_code_part(tmp_path, rels, types):
+    entries = _package(fixture_bytes("text.docx"))
+    entries["word/code.dat"] = b"Attribute VB_Name"
+    entries["word/_rels/document.xml.rels"] = entries["word/_rels/document.xml.rels"].replace(
+        b"</Relationships>", rels.encode() + b"</Relationships>"
+    )
+    entries["[Content_Types].xml"] = entries["[Content_Types].xml"].replace(
+        b"</Types>", b'<Default Extension="dat" ContentType="application/octet-stream"/>' + types.encode() + b"</Types>"
+    )
+    data = _zip(entries)
+    assert classify_zip(zipfile.ZipFile(io.BytesIO(data))).format == "docm"
+    source = tmp_path / "in.docm"
+    source.write_bytes(data)
+    assert "word/code.dat" not in _package(macro.strip(source, "docm", tmp_path / "copy").read_bytes())
+
+
+def test_a_long_relationship_chain_costs_its_length(tmp_path):
+    entries = _package(fixture_bytes("macro.docm"))
+    many = "".join(
+        f'<Relationship Id="x{i}" Type="http://x/other" Target="https://example.org/{i}" TargetMode="External"/>'
+        for i in range(5000)
+    )
+    rels = '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>'
+    previous = "vbaProject.bin"
+    for i in range(1500):
+        part = f"chain{i}.bin"
+        entries[f"word/{part}"] = b"x"
+        extra = many if i % 100 == 0 else ""
+        entries[f"word/_rels/{previous}.rels"] = rels.format(
+            f'<Relationship Id="c" Type="http://x/next" Target="{part}"/>{extra}'
+        ).encode()
+        previous = part
+    archive = zipfile.ZipFile(io.BytesIO(_zip(entries)))
+    started = time.monotonic()
+    found = macro.code_parts(archive)
+    assert "word/chain1499.bin" in found
+    assert time.monotonic() - started < 5
+
+
+def test_a_plain_workbook_with_a_large_relationship_part_is_still_read():
+    entries = _package(fixture_bytes("sheets.xlsx"))
+    links = "".join(
+        f'<Relationship Id="h{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
+        f'Target="https://www.umea.se/kommun-och-politik/sida-{i}" TargetMode="External"/>'
+        for i in range(12000)
+    )
+    entries["xl/worksheets/_rels/sheet1.xml.rels"] = (
+        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + links
+        + "</Relationships>"
+    ).encode()
+    assert len(entries["xl/worksheets/_rels/sheet1.xml.rels"]) > 1024 * 1024
+    assert classify_zip(zipfile.ZipFile(io.BytesIO(_zip(entries)))).format == "xlsx"

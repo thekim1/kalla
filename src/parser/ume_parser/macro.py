@@ -66,8 +66,11 @@ _CODE_REL = re.compile(
 _REMOVED_TYPE = re.compile(r"vbaProject|vbaData|vbaProjectSignature|macrosheet", re.I)
 
 CONTENT_TYPES = "[Content_Types].xml"
-# The index parts are read whole; a real one is a few kilobytes.
-_INDEX_MAX_BYTES = 1024 * 1024
+# The index parts are read whole. A real one is a few kilobytes, but a sheet with many hyperlinks has a large `.rels`
+# part, so the caps are wide: one part, and all of a package's index parts together (the worker's OoxmlMacro has the
+# same two).
+_INDEX_MAX_BYTES = 32 * 1024 * 1024
+_INDEX_MAX_BYTES_IN_ALL = 64 * 1024 * 1024
 # The workbook names its sheets by relationship id: its sheet relationships to removed parts stay.
 _WORKBOOK_RELS = "xl/_rels/workbook.xml.rels"
 _SHEET_REL = re.compile(r"/(worksheet|chartsheet|dialogsheet|xlMacrosheet|xlIntlMacrosheet)$", re.I)
@@ -107,6 +110,9 @@ def code_parts(archive: zipfile.ZipFile) -> set[str]:
     """The entry names of the package's code parts and their relationship parts (see the module's docstring)."""
     names = [n for n in archive.namelist() if not n.endswith("/")]
     by_lower = {n.lower(): n for n in names}
+    index = [n for n in names if n == CONTENT_TYPES or _rels_source(n) is not None]
+    if sum(archive.getinfo(n).file_size for n in index) > _INDEX_MAX_BYTES_IN_ALL:
+        raise ParserError("limit_exceeded", limit="index_part_bytes")
     found = {n for n in names if VBA_PART.search(n) or _MACRO_SHEET.match(n)}
 
     overrides: dict[str, str] = {}
@@ -136,11 +142,13 @@ def code_parts(archive: zipfile.ZipFile) -> set[str]:
         ]
     for targets in rels.values():
         found.update(target for rel_type, target in targets if target and _CODE_REL.search(rel_type))
-    while True:
-        more = {t for part in found for _, t in rels.get(part.lower(), []) if t and t not in found}
-        if not more:
-            break
-        found |= more
+    # A worklist: each part's relationships are followed once, so a long chain costs its length, not its square.
+    pending = list(found)
+    while pending:
+        for _, target in rels.get(pending.pop().lower(), []):
+            if target and target not in found:
+                found.add(target)
+                pending.append(target)
     return found | {by_lower[_rels_part(p).lower()] for p in found if _rels_part(p).lower() in by_lower}
 
 
@@ -196,8 +204,14 @@ def _read_flat(archive: zipfile.ZipFile, name: str, namespace: str) -> list[tupl
         root = fromstring(_read(archive, info))
     except (ValueError, SyntaxError):  # defusedxml's refusals (a DTD, an entity) and ParseError: a broken package
         raise ParserError("corrupt") from None
+    # Only the elements and attributes of the part's own schema: an element of another namespace, or an attribute with
+    # a namespace (`x:TargetMode`), is not the one a reader takes (the worker's OoxmlMacro reads them the same way).
     prefix = f"{{{namespace}}}"
-    return [(child.tag.removeprefix(prefix), dict(child.attrib)) for child in root if isinstance(child.tag, str)]
+    return [
+        (child.tag.removeprefix(prefix), {k: v for k, v in child.attrib.items() if not k.startswith("{")})
+        for child in root
+        if isinstance(child.tag, str) and child.tag.startswith(prefix)
+    ]
 
 
 def _read(archive: zipfile.ZipFile, entry: zipfile.ZipInfo) -> bytes:

@@ -80,6 +80,10 @@ public sealed class UploadTests : IDisposable
     [InlineData("rapport.docx", "docx-default-macro", FileTypeSniffer.Docm)]
     [InlineData("rapport.docx", "docx-vba-rel", FileTypeSniffer.Docm)]
     [InlineData("rapport.docx", "docx-duplicate", FileTypeSniffer.Docm)]
+    // A namespaced attribute is not the one a reader takes: it hides no VBA project.
+    [InlineData("rapport.docx", "docx-ns-targetmode", FileTypeSniffer.Docm)]
+    [InlineData("rapport.docx", "docx-ns-type", FileTypeSniffer.Docm)]
+    [InlineData("rapport.docx", "docx-ns-contenttype", FileTypeSniffer.Docm)]
     [InlineData("rapport.docx", "docx", FileTypeSniffer.Docx)]
     public void A_macro_enabled_file_keeps_its_macro_enabled_type(string name, string kind, string mediaType)
     {
@@ -357,6 +361,9 @@ public sealed class UploadTests : IDisposable
             ("[Content_Types].xml", """<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"""),
             ("word/document.xml", "<x/>"), ("word/media/data.dat", "Attribute VB_Name"),
             ("word/_rels/document.xml.rels", """<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="media/data.dat"/></Relationships>""")),
+        "docx-ns-targetmode" => DocxWith("""<Relationship xmlns:x="http://example.org/x" Id="r1" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="code.dat" x:TargetMode="External"/>""", ""),
+        "docx-ns-type" => DocxWith("""<Relationship xmlns:x="http://example.org/x" Id="r1" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" x:Type="http://x/image" Target="code.dat"/>""", ""),
+        "docx-ns-contenttype" => DocxWith("", """<Override xmlns:x="http://example.org/x" PartName="/word/code.dat" ContentType="application/vnd.ms-office.vbaProject" x:ContentType="application/octet-stream"/>"""),
         "docx-duplicate" => Zip(
             ("[Content_Types].xml", """<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"""),
             ("word/document.xml", "<x/>"), ("word/styles.xml", "<a/>"), ("WORD/styles.xml", "<b/>")),
@@ -366,6 +373,11 @@ public sealed class UploadTests : IDisposable
         "msg" => Ole(new Guid("00020D0B-0000-0000-C000-000000000046")),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    private static byte[] DocxWith(string relationship, string contentType) => Zip(
+        ("[Content_Types].xml", $"""<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="dat" ContentType="application/octet-stream"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>{contentType}</Types>"""),
+        ("word/document.xml", "<x/>"), ("word/code.dat", "Attribute VB_Name"),
+        ("word/_rels/document.xml.rels", $"""<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{relationship}</Relationships>"""));
 
     private static byte[] Ooxml(string mainType, string part, string? codePart = null) => Zip(
         [
