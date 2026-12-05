@@ -144,10 +144,11 @@ python3 -I scripts/handbook/check.py
 
 The check fails on a page file's route that the router does not have, a marked label that is not in `labels.ts`, a
 link that does not resolve or leaves the bundle, a link whose text spans a line break (here and in the bundled `docs/`
-pages), a section above 600 words (above 350 is a warning), a second `#` heading or a skipped heading level, a section that starts with "above", "below" or "this page", front matter that is
-missing or wrong, a page file without its sections, and a stale generated file. `--release` adds a
-`TODO` in a page file. Every router route and tab must have a page file, and a page file's route must name a route
-and, where the page has tabs, one of its tabs (`EVERY_ROUTE_HAS_A_PAGE`; `--every-route` forces it when it is off).
+pages), a section above 600 words (above 350 is a warning), a second `#` heading or a skipped heading level, a
+section that starts with "above", "below" or "this page", front matter that is missing or wrong, a page file without
+its sections, and a stale generated file. `--release` adds a `TODO` in a page file. Every router route and tab must
+have a page file, and a page file's route must name a route and, where the page has tabs, one of its tabs
+(`EVERY_ROUTE_HAS_A_PAGE`; `--every-route` forces it when it is off).
 
 ## Why is this README not in the bundle?
 

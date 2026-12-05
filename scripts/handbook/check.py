@@ -350,7 +350,8 @@ def main(argv: list[str]) -> int:
         for path in files:
             check_file(path, report, ctx, release)
         for rel in sorted(s for s in ctx["bundle"] if s.startswith("docs/")):
-            check_split_links(rel, (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n").split("\n"), 1, report)
+            text = (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
+            check_split_links(rel, text.split("\n"), 1, report)
         for stale in G.stale():
             report.error(stale.split(" ")[0], 1, "stale generated file: run python3 -I scripts/handbook/generate.py")
     except S.SourceError as e:
