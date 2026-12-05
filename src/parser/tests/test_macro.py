@@ -8,6 +8,7 @@ import gzip
 import io
 import json
 import posixpath
+import re
 import zipfile
 
 import pytest
@@ -189,16 +190,25 @@ def test_an_archive_is_still_refused(tmp_path, pipelines):
     assert (raised.value.code, raised.value.reason) == ("unsupported_format", "archive")
 
 
-def _renamed(name: str, old: str, new: str) -> dict[str, bytes]:
-    """A fixture's package with one code part moved to an innocent name, every reference to it moved with it."""
+def _renamed(name: str, old: str, new: str, keep_override: bool = True) -> dict[str, bytes]:
+    """A fixture's package with one code part moved to an innocent name, every reference to it moved with it, and its
+    content-type override dropped unless `keep_override` (then only its relationship says what it is)."""
     entries = _package(fixture_bytes(name))
     entries[new] = entries.pop(old)
     folder = posixpath.dirname(old)
     for part, body in list(entries.items()):
-        if part.endswith(".rels") or part == "[Content_Types].xml":
-            entries[part] = body.replace(f"/{old}".encode(), f"/{new}".encode()).replace(
-                f'Target="{posixpath.relpath(old, folder)}"'.encode(), f'Target="/{new}"'.encode()
-            )
+        if part == "[Content_Types].xml":
+            entries[part] = body.replace(f"/{old}".encode(), f"/{new}".encode())
+        elif part.endswith(".rels"):
+            # A target relative to the relationship part's source folder (`a/_rels/b.rels` names from `a/`).
+            source_folder = posixpath.dirname(posixpath.dirname(part))
+            relative = posixpath.relpath(old, source_folder or ".")
+            entries[part] = body.replace(f'Target="{relative}"'.encode(), f'Target="/{new}"'.encode())
+    if not keep_override:
+        types = entries["[Content_Types].xml"]
+        entries["[Content_Types].xml"] = re.sub(
+            rb'<Override PartName="/' + re.escape(new.encode()) + rb'"[^>]*/>', b"", types
+        )
     old_rels = posixpath.join(folder, "_rels", posixpath.basename(old) + ".rels")
     if old_rels in entries:
         entries[posixpath.join(posixpath.dirname(new), "_rels", posixpath.basename(new) + ".rels")] = entries.pop(
@@ -208,16 +218,23 @@ def _renamed(name: str, old: str, new: str) -> dict[str, bytes]:
 
 
 @pytest.mark.parametrize(
-    ("name", "fmt", "old", "new"),
+    ("name", "fmt", "old", "new", "keep_override"),
     [
-        # Found by its relationship type, whatever its name (a macro sheet among the worksheets, a VBA project as data).
-        ("macro.xlsm", "xlsm", "xl/macrosheets/sheet1.xml", "xl/worksheets/sheet9.xml"),
-        ("macro.docm", "docm", "word/vbaProject.bin", "word/media/data.bin"),
-        ("macro.pptm", "pptm", "ppt/vbaProject.bin", "ppt/media/data.bin"),
+        # Found whatever its name: by its content type, and by its relationship type alone (a macro sheet among the
+        # worksheets, a VBA project as data with an extension no default names).
+        ("macro.xlsm", "xlsm", "xl/macrosheets/sheet1.xml", "xl/worksheets/sheet9.xml", True),
+        ("macro.xlsm", "xlsm", "xl/macrosheets/sheet1.xml", "xl/worksheets/sheet9.xml", False),
+        ("macro.docm", "docm", "word/vbaProject.bin", "word/media/data.dat", False),
+        ("macro.pptm", "pptm", "ppt/vbaProject.bin", "ppt/media/data.dat", False),
+        ("macro.pptm", "pptm", "ppt/vbaProject.bin", "ppt/media/data.bin", True),
     ],
 )
-def test_a_renamed_code_part_is_found_and_never_reaches_the_output(tmp_path, pipelines, name, fmt, old, new):
-    entries = _renamed(name, old, new)
+def test_a_renamed_code_part_is_found_and_never_reaches_the_output(
+    tmp_path, pipelines, name, fmt, old, new, keep_override
+):
+    entries = _renamed(name, old, new, keep_override)
+    if not keep_override:
+        assert new.encode() not in entries["[Content_Types].xml"]
     job = _job(tmp_path, _zip(entries), "." + fmt, outputs={"markdown": True})
     out = convert.run_job(job, pipelines)
 
