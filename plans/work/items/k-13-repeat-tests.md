@@ -15,7 +15,11 @@ wave: "Flaky tests (user, 2026-12-06)"
     (repeatable). With `--class`, only the projects named run (the caller names the ones that hold the classes), each
     with the `-class` filters, and `Kalla.AdminApi.Tests` runs as **one** process, not its shards: xUnit v3 ORs
     filters of one kind, so a `-class` beside a shard's `-class` list would run the whole shard. A process that runs 0
-    tests stays a failure (a filter that matches nothing is a mistake).
+    tests stays a failure (a filter that matches nothing is a mistake). `--class` without project names is a usage error
+    (exit 2). It also learns `--beside <project>` (repeatable): that project runs unfiltered beside the others, as one
+    process (the admin project unsharded), under log and time names of its own (`<project>.beside`, so a class of
+    `Kalla.Worker.Tests` beside the whole `Kalla.Worker.Tests` doesn't clash), counted within `--jobs`, reported apart,
+    and left out of the exit code.
   - `scripts/ci/verify-local.sh` learns:
     - `--projects <name,…>` or `--all`: the test projects to run, instead of the ones the diff reaches; with either,
       or with `--class`, an unchanged tree runs too (today it exits at "Nothing changed").
@@ -25,7 +29,7 @@ wave: "Flaky tests (user, 2026-12-06)"
       projects with the filter.
     - `--repeat N`: one build, the guard and admin UI checks once, then the selected tests N times.
     - `--beside <name,…>` or `--beside-all`: whole projects run as load beside each repeat (unfiltered, counted
-      within `--jobs`); their failures are printed apart and don't fail the run, so "a class passes 10 repeats while
+      within `--jobs`, passed to `backend-tests.sh --beside`); their failures are printed apart and don't fail the run, so "a class passes 10 repeats while
       `Kalla.Worker.Tests` runs beside it" is one command.
     - `--jobs N`, passed on.
     - `--out <dir>`: every repeat's logs go to `<dir>/repeat-<k>/`; a later call with the same `--out` adds repeats
@@ -43,7 +47,7 @@ wave: "Flaky tests (user, 2026-12-06)"
 - **Done when:**
   - `verify-local.sh --repeat 3 --class Kalla.Tools.Tests.RedisRateLimitStoreTests` on an unchanged tree runs that class
     three times in `Kalla.Tools.Tests` alone and prints the summary line (and a line per failed test, if any);
-    `--class *.RedisRateLimitStoreTests` does the same; a name no project holds is refused with exit 2.
+    `--class '*.RedisRateLimitStoreTests'` does the same; a name no project holds is refused with exit 2.
   - A class of `Kalla.AdminApi.Tests` filtered with `--class` runs only that class (the test count in the output).
   - `--beside Kalla.Worker.Tests` runs that project beside each repeat; a failure in it is printed apart and the exit
     code follows the repeated class only.

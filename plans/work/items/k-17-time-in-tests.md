@@ -22,6 +22,6 @@ wave: "Flaky tests (user, 2026-12-06)"
 - **Done when:** the cause of the second `WritePathTests` failure is named in the pull request; `WritePathTests` and
   `RedisRateLimitStoreTests` pass 20 of 20 with `--beside Kalla.Worker.Tests`; the rate-limit test passes with a
   fixed `now` one tick before a minute boundary, and fails with two readings (a negative proof); the classes it adds or
-  changes pass 10 repeats. Closes #1297, #1226.
+  changes pass 10 repeats. If a flake doesn't fail within 40 repeats (with `--beside`), the change still goes in and the pull request says the failure was not reproduced. Closes #1297, #1226.
 - **Waits on:** K-13 (its commands; not K-14's data).
 - **Read:** [`flaky-tests.md`](../../proposals/flaky-tests.md) cause 3; #1297, #1226; admin design's config write lock (`config_busy`).

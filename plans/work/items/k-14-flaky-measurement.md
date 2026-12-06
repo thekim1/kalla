@@ -19,8 +19,9 @@ wave: "Flaky tests (user, 2026-12-06)"
     and in all, the summary line); the date;
   - a comment on each of the twelve issues (#1200, #1201, #1226, #1273, #1288, #1297, #1323, #1340, #1398, #1399, #1409,
     #1417) with what the repeats showed for its test (#1409 is not measured here: the proposal says why);
-  - for #1200, #1201 and #1340, whose cause is not placed: when one fails, the evidence that places it (for #1200 the
-    robots fetch's failure reason, logged for the run), in its issue, and an issue asking a design session for the item;
+  - for #1200, #1201 and #1340, whose cause is not placed: when one fails, its failure and full output go into its
+    issue, with a request for a design session to write the item; placing the cause (e.g. logging #1200's robots
+    fetch) is that item's work, not this one's;
   - a test that fails with no issue gets one (`area:ci`), named in the pull request.
 - **Paths:** `plans/work/results/k-14-*.md`, and the item file.
 - **Done when:** the result file is there (`plan-entries.py check` passes) and names every test that failed at least

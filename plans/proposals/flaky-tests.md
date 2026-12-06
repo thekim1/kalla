@@ -59,7 +59,10 @@ every hosted service the worker registers but the maintenance service (`Worker:M
 the dispatcher, the heartbeat, the reaper and the `RunFinalizer` that the tests rely on (`EngineKit.FinalizerSeconds` =
 0.2), these run: the `SyncScheduler` (every `Worker:SchedulerSeconds` it enqueues a `sync` for each active source whose
 cron is due and that has no running run), the `EvalScheduler`, the `HnswCheckScheduler`, the `DriftSweepService`, the
-`PreviewBlobSweep` and the `KeywordStatisticsService`.
+`PreviewBlobSweep`, the `KeywordStatisticsService` and, when ClamAV is off, the `MalwareScanOffNotice`
+(`ConnectorExtensions.cs:78`). The two schedulers first fire only after `Worker:SchedulerSeconds` (a `PeriodicTimer`,
+60 s by default; `SyncScheduler.cs:48`, `EvalScheduler.cs:56`), so the host's age when the extra work came is the first
+thing to check.
 
 - **#1417** `SiteProfileLearningTests` (two tests; 1 in 10 on `main`, 20 of 20 alone). **Not placed.** The issue's guess
   doesn't hold: every `fetch` job carries its run's id (`FetchTopUp.cs:99-103`), and the finalizer finishes a running run
@@ -85,7 +88,7 @@ direct `new WebApplicationFactory<Program>()` of `KeycloakSignInTests.cs:87`, `R
 `SetupStartup`, the organisation sync, the gateway model sync, the assistant test runner, the skill gate runner, the
 answer evaluation service, retention, the publish report linker, the drift monitor and the handbook sync; and from the
 shared registrations the config version monitor, the gateway context reader and `ShutdownDrain`. Three tests take one out
-by hand (`AdminSessionTests.cs:126`, `HandbookTests.cs:66`, `AdminAssistantTests.Handbook.cs:59`).
+by hand (`AdminSessionTests.cs:124`, `HandbookTests.cs:66`, `AdminAssistantTests.Handbook.cs:59`).
 
 - **#1398** `HealthEndpointTests.Readiness_answers_ok` (503 under load). **Fairly sure:** the admin API's `/health/ready`
   holds `config`, `shutdown` and `organisation-sync` (`AdminServices.cs:33`), the last a background service's check;
@@ -96,7 +99,9 @@ by hand (`AdminSessionTests.cs:126`, `HandbookTests.cs:66`, `AdminAssistantTests
   host (the assistant test runner, the answer evaluation service) made a call under a panel step name; (b) the turn's
   own query embedding timed out: `GatewayQueryEmbedder` gives an attempt 1.5 s (`QueryEmbeddingOptions.AttemptTimeout`,
   `GatewayQueryEmbedder.cs:21`) and doesn't retry a timeout (`:232-234`), so under load the fake served and recorded the
-  call while the turn went on without counting it. K-16 first checks whether the turn degraded and the extra record's
+  call while the turn went on without counting it. The admin's embedder takes `new QueryEmbeddingOptions()`
+  (`TestRetrievalEndpoints.cs:66`), so no configuration reaches its limit; if this is the cause, K-16 binds the
+  `Retrieval` section there as `Kalla.Api` does (`Retrieval:AttemptTimeout`; a product fix). K-16 first checks whether the turn degraded and the extra record's
   run id, then fixes the cause it finds.
 
 ### 3. Time decides: K-17
@@ -158,7 +163,9 @@ K-13 comes first: every later pull request uses it. The cause items wait on K-13
 under repeats before and after. K-14 takes most of a working day of machine time and can run while they are built.
 
 Every cause item's done-when has the same two lines: the classes it adds or changes pass 10 repeats
-(`verify-local.sh --repeat 10 --class …`, named in the pull request), and the issues it closes. None of them changes a
+(`verify-local.sh --repeat 10 --class …`, named in the pull request), and the issues it closes. Where a done-when needs the
+flake reproduced first and it doesn't fail within 40 repeats with `--beside`, the change still goes in and the pull
+request says the failure was not reproduced. None of them changes a
 protected path (`.github/stream-ownership.txt`: `scripts/ci/**` is free), so each goes on its `work/<id>-<slug>` branch.
 The 10-repeat rule goes into `AGENTS.md` *Tests* and `plans/work/prompts/item.md` on a `design/…` branch once K-13 has
 merged, as K-4's command did.
