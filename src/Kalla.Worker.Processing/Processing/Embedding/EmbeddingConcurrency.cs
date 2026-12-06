@@ -64,6 +64,18 @@ public sealed class EmbeddingConcurrency : IDisposable
         }
     }
 
+    /// <summary>The requests holding a slot now (for tests and diagnostics).</summary>
+    internal int InFlight
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _inFlight;
+            }
+        }
+    }
+
     /// <summary>
     /// Runs one embedding request in a slot: waits for one, times the call on the clock and reports how it ended. A
     /// <c>gateway.rate_limited</c> or <c>gateway.unavailable</c> refusal halves the limit; any other end but the caller's
