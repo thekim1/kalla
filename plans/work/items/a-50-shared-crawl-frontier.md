@@ -1,13 +1,13 @@
 ---
 id: A-50
-status: ready
+status: done
 order: 130
 waits-on: [A-44, B-100]
 area: connectors
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# A-50 The shared crawl frontier: claims, one request for every source (connectors §6.1, §6.2)
+# A-50 The shared crawl frontier: claims, one request for every source (connectors §6.1, §6.2) (#1416)
 
 - **Do:** `CrawlFrontier` one row per (level, URL) with the last response's facts, the per-source fields in
   `CrawlClaims` (B-100 added the table). **The re-key migration** (split from B-100): `CrawlFrontier` keyed
