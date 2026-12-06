@@ -179,13 +179,16 @@ internal sealed class TestSite : IAsyncDisposable
     /// The production fetch path, wired to this site; <paramref name="policy"/> gives the hosts' politeness profiles (User-Agent,
     /// robots.txt). <paramref name="renderer"/> renders <c>browser</c> sources' pages (none: every render is
     /// <c>render.unavailable</c>) under <paramref name="render"/> (default: not configured); <paramref name="budget"/> is the
-    /// host budget the rendered pages' requests are paced by.
+    /// host budget the rendered pages' requests take; <paramref name="blockedHosts"/> is the egress policy's blocked-hosts list;
+    /// <paramref name="renderClock"/> is the clock the rendered pages' fetchers wait on (a fake one with a budget on it).
     /// </summary>
     public FetchPath Fetch(IMalwareScanner? scanner = null, FakeDnsResolver? dns = null, string? allowedPrivateRanges = "127.0.0.1/32", FixedCrawlPolicy? policy = null,
-        IRenderer? renderer = null, RenderOptions? render = null, HostBudget? budget = null)
+        IRenderer? renderer = null, RenderOptions? render = null, HostBudget? budget = null, IEnumerable<string>? blockedHosts = null, TimeProvider? renderClock = null)
     {
         policy ??= new FixedCrawlPolicy();
-        var guard = ConnectorTestKit.Guard(dns ?? Resolver(), new FixedEgressPolicy(Port, SecurePort), allowedPrivateRanges);
+        var egress = new FixedEgressPolicy(Port, SecurePort);
+        egress.Blocked.UnionWith(blockedHosts ?? []);
+        var guard = ConnectorTestKit.Guard(dns ?? Resolver(), egress, allowedPrivateRanges);
         var client = new CrawlHttpClient(guard, (_, certificate, _, _) => certificate?.GetCertHashString() == _certificate.GetCertHashString());
         var fetcher = new HttpFetcher(client, guard, policy, TimeProvider.System);
         var blobRoot = Directory.CreateTempSubdirectory("kalla-connector-blobs-");
@@ -194,7 +197,8 @@ internal sealed class TestSite : IAsyncDisposable
         budget ??= new HostBudget(new InMemoryCrawlHostStore(TimeProvider.System), policy, TimeProvider.System);
         var renderOptions = Options.Create(render ?? new RenderOptions());
         var metrics = new RenderMetrics(ConnectorTestKit.Meters);
-        var fetchers = new RenderFetchers(client, guard, policy, budget, new RenderAssetCache(renderOptions), new RenderBlocklist(renderOptions), TimeProvider.System);
+        var fetchers = new RenderFetchers(client, guard, policy, budget, new RenderAssetCache(renderOptions), new RenderBlocklist(renderOptions),
+            renderClock ?? TimeProvider.System);
         var pages = new PageFetcher(fetcher, scanner ?? new ScriptedScanner(ScanResult.Clean), renderer ?? new FakeRenderer(), fetchers, policy, metrics, renderOptions,
             TimeProvider.System, NullLogger<PageFetcher>.Instance);
         var connector = new UrlListConnector(pages, robots, blobs);

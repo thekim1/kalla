@@ -53,6 +53,11 @@ internal sealed class PostgresCrawlHostStore(JobDatabase database) : ICrawlHostS
          WHERE "Host" = $1
         """;
 
+    // Connectors design §8.3, the end of a rendered page's visit (HostBudgetPolicy.EndVisit).
+    private const string EndVisitSql = """
+        UPDATE content."CrawlHosts" SET "NextAllowedAt" = greatest("NextAllowedAt", now() + $2::interval) WHERE "Host" = $1
+        """;
+
     private const string PauseSql = """
         UPDATE content."CrawlHosts" SET "PausedUntil" = greatest(coalesce("PausedUntil", $2), $2) WHERE "Host" = $1
         """;
@@ -132,6 +137,13 @@ internal sealed class PostgresCrawlHostStore(JobDatabase database) : ICrawlHostS
 
         await transaction.CommitAsync(cancellationToken);
         return updated with { BackoffFactor = (double)Math.Round((decimal)updated.BackoffFactor, 2) };
+    }
+
+    public async Task EndVisitAsync(string host, TimeSpan interval, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(EndVisitSql, connection) { Parameters = { Db.P(host), Db.P(interval) } };
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task PauseAsync(string host, DateTimeOffset until, CancellationToken cancellationToken)

@@ -136,6 +136,17 @@ internal static class HostBudgetPolicy
     }
 
     /// <summary>
+    /// The end of a rendered page's visit (§8.3): <c>NextAllowedAt = greatest(NextAllowedAt, now + interval)</c>, so the next
+    /// visit waits the full interval from the end of this one; a later free time (a <c>Retry-After</c>) stays.
+    /// </summary>
+    public static CrawlHostState EndVisit(CrawlHostState state, TimeSpan interval, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var next = now + interval;
+        return next > state.NextAllowedAt ? state with { NextAllowedAt = next } : state;
+    }
+
+    /// <summary>
     /// The response's effect (§6.4): a rate limit sets <c>NextAllowedAt = now + Retry-After</c> (default 60 s) and doubles
     /// the back-off up to 16, or pauses the host when <c>Retry-After</c> exceeds 1 h; a success decays the back-off by 0.95
     /// down to 1; every response with a latency feeds <c>LatencyEwmaMs</c>. The host's profile (§6.6,

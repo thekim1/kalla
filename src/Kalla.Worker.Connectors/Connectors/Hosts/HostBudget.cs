@@ -22,6 +22,12 @@ public interface ICrawlHostStore
     /// <summary>Applies one response (<see cref="HostBudgetPolicy.Apply"/>) and returns the row after it.</summary>
     Task<CrawlHostState> RecordResponseAsync(string host, HostResponse response, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Ends a rendered page's visit on the host (connectors design §8.3): <c>NextAllowedAt = greatest(NextAllowedAt, now + interval)</c>
+    /// on the store's clock (<see cref="HostBudgetPolicy.EndVisit"/>), so the next visit waits the full interval from now.
+    /// </summary>
+    Task EndVisitAsync(string host, TimeSpan interval, CancellationToken cancellationToken);
+
     /// <summary>Sets <c>PausedUntil</c> (circuit breaker, §6.4) unless a later pause is already set.</summary>
     Task PauseAsync(string host, DateTimeOffset until, CancellationToken cancellationToken);
 
@@ -58,8 +64,9 @@ public sealed record HostVerdict(DateTimeOffset? PausedUntil, string? Reason)
 }
 
 /// <summary>
-/// One in-flight request's hold on its host: a connection of the in-process cap (§6.3), or none for a request made under a
-/// connection the caller already holds (<see cref="HostBudget.PaceAsync"/>).
+/// One in-flight request's hold on its host: a connection of the in-process cap (§6.3), the connection a rendered page holds
+/// on its own host (<see cref="HostBudget.SubrequestAsync"/>), or none for a request made under a connection the caller
+/// already holds (<see cref="HostBudget.PaceAsync"/>).
 /// </summary>
 public sealed class HostLease : IDisposable
 {
@@ -98,7 +105,9 @@ public sealed class HostLease : IDisposable
 /// latency and the circuit breaker (by default ≥ 50 of the last 100 responses 5xx, timeouts or 404 → paused 30 minutes). The breaker
 /// window and the connection semaphores are per instance; the row is the authority for slots and pauses. Every number
 /// comes from the host's politeness profile (§6.6, <see cref="CrawlPolicy.ProfileOf"/>): rate, connections, the interval's
-/// terms, the back-off caps and the breaker's threshold and pause, or no breaker.
+/// terms, the back-off caps and the breaker's threshold and pause, or no breaker. A rendered page is one visit (§8.3): its
+/// main document takes the slot, its own subrequests only connections (<see cref="SubrequestAsync"/>), and its end moves
+/// the slot of every host it reached (<see cref="EndVisitAsync"/>).
 /// </summary>
 public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy, TimeProvider time)
 {
@@ -138,20 +147,65 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
     /// </summary>
     public Task<HostSlot> PaceAsync(string host, CancellationToken cancellationToken) => AcquireAsync(host, connection: false, cancellationToken);
 
+    /// <summary>
+    /// The budget of one of a rendered page's own subrequests (connectors design §8.3): no slot, so they go as the browser
+    /// issues them, each holding a connection of the host's cap while it is in flight (waited for at most
+    /// <see cref="ConnectionWait"/>, then <see cref="HostSlot.Later"/> as for any request). <paramref name="held"/> is the
+    /// connection the page's fetch job holds on this host (its lease), so the page's subrequests there follow one another
+    /// over it; null for any other host. A host in back-off
+    /// (<c>BackoffFactor</c> above 1, §6.4) gets no burst: its subrequests take slots one by one, as every request did before,
+    /// on the page's own host pacing only (<see cref="PaceAsync"/>). A blocked or paused host is refused. The page's end moves
+    /// every host it sent a subrequest to (<see cref="EndVisitAsync"/>).
+    /// </summary>
+    public async Task<HostSlot> SubrequestAsync(string host, SemaphoreSlim? held, CancellationToken cancellationToken)
+    {
+        var (state, profile) = await EnsureAsync(host, cancellationToken);
+        if (Refusal(state) is { } refused)
+        {
+            return refused;
+        }
+
+        if (state.BackoffFactor > 1)
+        {
+            return await SlotAsync(host, state, profile, connection: held is null, cancellationToken);
+        }
+
+        var connections = held ?? Connections(host, state.MaxConnections);
+        return await ConnectAsync(connections, cancellationToken)
+            ? new HostSlot.Granted(new HostLease(this, host, connections))
+            : new HostSlot.Later(HostBudgetPolicy.Interval(state, profile), Politeness);
+    }
+
+    /// <summary>
+    /// Ends a rendered page's visit on <paramref name="host"/> (connectors design §8.3): the next visit waits the host's full
+    /// interval (<see cref="HostBudgetPolicy.Interval"/>, <c>Crawl-delay</c> included) from now, so a <c>Crawl-delay</c>
+    /// spaces the visits and not the subrequests of one visit.
+    /// </summary>
+    public async Task EndVisitAsync(string host, CancellationToken cancellationToken)
+    {
+        var (state, profile) = await EnsureAsync(host, cancellationToken);
+        await store.EndVisitAsync(host, HostBudgetPolicy.Interval(state, profile), cancellationToken);
+    }
+
     private async Task<HostSlot> AcquireAsync(string host, bool connection, CancellationToken cancellationToken)
     {
         var (state, profile) = await EnsureAsync(host, cancellationToken);
-        var now = time.GetUtcNow();
+        return Refusal(state) ?? await SlotAsync(host, state, profile, connection, cancellationToken);
+    }
+
+    /// <summary>No slot for a blocked host or one paused now; null otherwise.</summary>
+    private HostSlot.Refused? Refusal(CrawlHostState state)
+    {
         if (state.BlockedAt is not null)
         {
             return new HostSlot.Refused(Blocked, null);
         }
 
-        if (state.PausedUntil is { } paused && paused >= now)
-        {
-            return new HostSlot.Refused(Paused, paused);
-        }
+        return state.PausedUntil is { } paused && paused >= time.GetUtcNow() ? new HostSlot.Refused(Paused, paused) : null;
+    }
 
+    private async Task<HostSlot> SlotAsync(string host, CrawlHostState state, PolitenessProfile profile, bool connection, CancellationToken cancellationToken)
+    {
         var interval = HostBudgetPolicy.Interval(state, profile);
         if (await store.TryTakeSlotAsync(host, interval, HostBudgetPolicy.MaxInProcessWait, cancellationToken) is not { } slot)
         {
@@ -177,20 +231,30 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
 
         // A slot lost to the connection wait costs one interval; it happens only while a request has held the connection
         // longer than ConnectionWait, so it cannot repeat without a request in flight.
-        var connections = _connections.GetOrAdd((host, state.MaxConnections), key => new SemaphoreSlim(key.Cap, key.Cap));
+        var connections = Connections(host, state.MaxConnections);
+        return await ConnectAsync(connections, cancellationToken)
+            ? new HostSlot.Granted(new HostLease(this, host, connections))
+            : new HostSlot.Later(interval, Politeness);
+    }
+
+    /// <summary>Takes one of <paramref name="connections"/> within <see cref="ConnectionWait"/>; false when none came free.</summary>
+    private async Task<bool> ConnectAsync(SemaphoreSlim connections, CancellationToken cancellationToken)
+    {
         using var timeout = new CancellationTokenSource(ConnectionWait, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
             await connections.WaitAsync(linked.Token);
+            return true;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new HostSlot.Later(interval, Politeness);
+            return false;
         }
-
-        return new HostSlot.Granted(new HostLease(this, host, connections));
     }
+
+    /// <summary>The host's in-process connection cap (§6.3).</summary>
+    private SemaphoreSlim Connections(string host, int cap) => _connections.GetOrAdd((host, cap), key => new SemaphoreSlim(key.Cap, key.Cap));
 
     internal async Task<HostVerdict> CompleteAsync(string host, HostResponse response, CancellationToken cancellationToken)
     {
