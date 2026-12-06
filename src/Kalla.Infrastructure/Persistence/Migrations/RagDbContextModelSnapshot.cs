@@ -1712,6 +1712,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<short?>("LastStatus")
                         .HasColumnType("smallint");
 
+                    b.Property<Guid?>("LeaseRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("NextFetchAt")
                         .HasColumnType("timestamp with time zone");
 

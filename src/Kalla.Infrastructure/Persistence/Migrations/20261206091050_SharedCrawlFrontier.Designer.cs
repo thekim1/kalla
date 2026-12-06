@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(RagDbContext))]
-    [Migration("20261206084946_SharedCrawlFrontier")]
+    [Migration("20261206091050_SharedCrawlFrontier")]
     partial class SharedCrawlFrontier
     {
         /// <inheritdoc />
@@ -1714,6 +1714,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.Property<short?>("LastStatus")
                         .HasColumnType("smallint");
+
+                    b.Property<Guid?>("LeaseRunId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("NextFetchAt")
                         .HasColumnType("timestamp with time zone");

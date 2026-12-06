@@ -429,7 +429,7 @@ public sealed class EngineCommit : IAsyncDisposable
              WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
             RETURNING "UrlHash")
         UPDATE content."CrawlFrontier" f
-           SET "State" = 'idle', "NextFetchAt" = NULL, "LastFetchedAt" = $5, "LastStatus" = $6, "ETag" = $7, "LastModified" = $8,
+           SET "State" = 'idle', "NextFetchAt" = NULL, "LeaseRunId" = NULL, "LastFetchedAt" = $5, "LastStatus" = $6, "ETag" = $7, "LastModified" = $8,
                "ContentHash" = coalesce($9, f."ContentHash"), "RedirectTo" = $10, "LastRunId" = $4
         FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash"
         """;

@@ -75,6 +75,9 @@ public sealed record FrontierRow
     /// </summary>
     public bool RemovalCheck { get; init; }
 
+    /// <summary>The source's last complete listing held the URL with a <c>lastmod</c> (<c>CrawlClaims.Listed</c>, §6.2 <i>Removal checks</i>).</summary>
+    public bool Listed { get; init; }
+
     /// <summary>When the run claimed the URL: a response the frontier got since then serves the claim without a request (§6.2).</summary>
     public DateTimeOffset? ClaimedAt { get; init; }
 

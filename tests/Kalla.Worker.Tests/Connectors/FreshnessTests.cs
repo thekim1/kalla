@@ -66,10 +66,10 @@ public sealed class FreshnessTests : IAsyncLifetime
         _hits.ShouldContain("GET /p/keep");
         _hits.ShouldContain("HEAD /p/nohead");
         _hits.ShouldContain("GET /p/nohead");
-        // The removal checks are no seeds, and their SitemapLastMod is cleared so the next run does not check them again.
+        // The removal checks are no seeds, and their claims' Listed is cleared so the next run does not check them again.
         (await rig.Store.GetAsync(second.Run.RunId, Ct))!.Seeds.ShouldBe(2);
-        rig.Store.Row(source, Url("/p/keep"))!.SitemapLastMod.ShouldBeNull();
-        rig.Store.Row(source, Url("/p/stays"))!.SitemapLastMod.ShouldNotBeNull();
+        rig.Store.Row(source, Url("/p/keep"))!.Listed.ShouldBeFalse();
+        rig.Store.Row(source, Url("/p/stays"))!.Listed.ShouldBeTrue();
 
         var candidates = Reconcile(second, results, documents, verdict);
         candidates.ShouldBe([new DeletionCandidate(documents["gone"].Id, DeletionReasons.Http404)]);

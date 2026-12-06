@@ -56,7 +56,14 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 name: "RunId",
                 schema: "content",
                 table: "CrawlFrontier",
-                newName: "LastRunId");
+                newName: "LeaseRunId");
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "LastRunId",
+                schema: "content",
+                table: "CrawlFrontier",
+                type: "uuid",
+                nullable: true);
 
             migrationBuilder.AddColumn<string>(
                 name: "FetchUrl",
@@ -112,6 +119,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 table: "CrawlClaims");
 
             migrationBuilder.DropColumn(
+                name: "LastRunId",
+                schema: "content",
+                table: "CrawlFrontier");
+
+            migrationBuilder.DropColumn(
                 name: "FetchUrl",
                 schema: "content",
                 table: "CrawlClaims");
@@ -127,7 +139,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 table: "CrawlClaims");
 
             migrationBuilder.RenameColumn(
-                name: "LastRunId",
+                name: "LeaseRunId",
                 schema: "content",
                 table: "CrawlFrontier",
                 newName: "RunId");

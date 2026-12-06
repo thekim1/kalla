@@ -11,7 +11,7 @@ namespace Kalla.Worker.Tests.Engine;
 
 /// <summary>
 /// #228 (stream A; follow-up to #229, P1a item 20 pilot finding): on a host whose site profile has a verified Sitevision
-/// identity rule, the crawler keeps the path form a URL was found under (<c>CrawlFrontier.FetchUrl</c>) and requests it,
+/// identity rule, the crawler keeps the path form a URL was found under (<c>CrawlClaims.FetchUrl</c>) and requests it,
 /// so <c>Documents.Url</c> is the readable path while the identity and document ids keep the node id; scope re-checks
 /// (<c>scope-narrowed</c>, retry-failed admission) and the crawl report's <c>demote</c> counts read the path form, and rows
 /// and documents without one keep the identity check.
@@ -94,7 +94,7 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
             // As the pilot's documents were stored before #228: no FetchUrl, the node id as the document URL.
-            await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."CrawlFrontier" SET "FetchUrl" = NULL WHERE "SourceId" = $1""", seed.SourceId);
+            await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."CrawlClaims" SET "FetchUrl" = NULL WHERE "SourceId" = $1""", seed.SourceId);
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Documents" SET "Url" = "CanonicalIdentity" WHERE "SourceId" = $1""", seed.SourceId);
             var before = await LiveSetsAsync(seed);
             _requests.Clear();
@@ -160,7 +160,7 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
             // As written before #228: no FetchUrl, and the document URL is the node id that was fetched.
-            await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."CrawlFrontier" SET "FetchUrl" = NULL WHERE "SourceId" = $1""", seed.SourceId);
+            await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."CrawlClaims" SET "FetchUrl" = NULL WHERE "SourceId" = $1""", seed.SourceId);
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Documents" SET "Url" = "CanonicalIdentity" WHERE "SourceId" = $1""", seed.SourceId);
             await SetSettingsAsync(seed, Settings(site, include: [Glob(site, "/sektion"), Glob(site, "/sektion/**")]));
 
@@ -257,7 +257,9 @@ public sealed class FetchUrlEngineTests(RagDatabaseFixture database, FakeGateway
         await using var connection = new Npgsql.NpgsqlConnection(database.Connection(null));
         await connection.OpenAsync(Ct);
         await using var command = new Npgsql.NpgsqlCommand("""
-            SELECT "Url" || ' ' || coalesce("FetchUrl", '-') FROM content."CrawlFrontier" WHERE "SourceId" = $1 ORDER BY "Url"
+            SELECT f."Url" || ' ' || coalesce(c."FetchUrl", '-') FROM content."CrawlClaims" c
+            JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
+            WHERE c."SourceId" = $1 ORDER BY f."Url"
             """, connection) { Parameters = { new Npgsql.NpgsqlParameter { Value = seed.SourceId } } };
         await using var reader = await command.ExecuteReaderAsync(Ct);
         var rows = new List<string>();

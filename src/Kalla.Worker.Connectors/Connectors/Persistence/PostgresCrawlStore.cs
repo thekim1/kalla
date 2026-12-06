@@ -18,7 +18,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
     // A claim (c) with its frontier row (f); ReadRow reads them in this order.
     private const string RowColumns = """
         c."Classification", c."SourceId", c."UrlHash", f."Url", f."Host", c."State", c."RunId", c."Depth", c."Leaf", f."LastFetchedAt", f."LastStatus",
-        f."RedirectTo", f."ETag", f."LastModified", f."ContentHash", f."SitemapLastMod", c."RemovalCheck", c."FetchUrl", c."ClaimedAt", f."LastRunId"
+        f."RedirectTo", f."ETag", f."LastModified", f."ContentHash", f."SitemapLastMod", c."RemovalCheck", c."FetchUrl", c."ClaimedAt", f."LastRunId", c."Listed"
         """;
 
     private const string JoinFrontier = """JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash" """;
@@ -137,7 +137,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         WITH c AS (
             UPDATE content."CrawlClaims" SET "State" = 'idle' WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 RETURNING "UrlHash")
         UPDATE content."CrawlFrontier" f
-           SET "State" = 'idle', "NextFetchAt" = NULL, "LastFetchedAt" = $4, "LastStatus" = $5, "ETag" = $6, "LastModified" = $7, "ContentHash" = $8,
+           SET "State" = 'idle', "NextFetchAt" = NULL, "LeaseRunId" = NULL, "LastFetchedAt" = $4, "LastStatus" = $5, "ETag" = $6, "LastModified" = $7, "ContentHash" = $8,
                "RedirectTo" = $9, "LastRunId" = $10
         FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash"
         """;
@@ -167,10 +167,10 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
     // The request lease (§6.2: one request for every source): taken when no other fetch holds it, or its lease ended, and the
     // frontier got no response since the claim was admitted.
     private const string AcquireSql = """
-        UPDATE content."CrawlFrontier" f SET "State" = 'released', "NextFetchAt" = $5
+        UPDATE content."CrawlFrontier" f SET "State" = 'released', "NextFetchAt" = $5, "LeaseRunId" = $4
         FROM content."CrawlClaims" c
         WHERE f."Classification" = $1 AND f."UrlHash" = $2 AND c."Classification" = $1 AND c."UrlHash" = $2 AND c."SourceId" = $3 AND c."RunId" = $4 AND c."State" = 'released'
-          AND (f."State" <> 'released' OR f."NextFetchAt" IS NULL OR f."NextFetchAt" < $6)
+          AND (f."State" <> 'released' OR f."NextFetchAt" IS NULL OR f."NextFetchAt" < $6 OR f."LeaseRunId" = $4)
           AND ($7 OR f."LastFetchedAt" IS NULL OR f."LastFetchedAt" < c."ClaimedAt")
         RETURNING 1
         """;
@@ -185,7 +185,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
 
     private const string ReleaseRequestSql = """
         UPDATE content."CrawlFrontier" f
-           SET "NextFetchAt" = NULL,
+           SET "NextFetchAt" = NULL, "LeaseRunId" = NULL,
                "State" = CASE WHEN EXISTS (SELECT 1 FROM content."CrawlClaims" c WHERE c."Classification" = $1 AND c."UrlHash" = $2 AND c."State" <> 'idle')
                               THEN 'pending' ELSE 'idle' END
          WHERE f."Classification" = $1 AND f."UrlHash" = $2 AND f."State" = 'released'
@@ -628,6 +628,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         FetchUrl = Db.String(reader, 17),
         ClaimedAt = Db.Nullable<DateTimeOffset>(reader, 18),
         LastRunId = Db.Nullable<Guid>(reader, 19),
+        Listed = reader.GetBoolean(20),
     };
 
     private async Task ExecuteAsync(string sql, CancellationToken cancellationToken, params NpgsqlParameter[] parameters)

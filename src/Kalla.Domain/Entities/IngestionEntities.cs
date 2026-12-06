@@ -169,6 +169,9 @@ public sealed class CrawlFrontierEntry
     /// <summary>While <c>released</c>: when the request's lease ends and another claim's fetch may take it over.</summary>
     public DateTimeOffset? NextFetchAt { get; set; }
 
+    /// <summary>While <c>released</c>: the run whose fetch holds the request, so that fetch's reclaimed job takes it back.</summary>
+    public Guid? LeaseRunId { get; set; }
+
     public DateTimeOffset? LastFetchedAt { get; set; }
     public short? LastStatus { get; set; }
 
