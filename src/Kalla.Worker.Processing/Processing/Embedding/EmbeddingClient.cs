@@ -33,6 +33,12 @@ public sealed class EmbeddingClient(IHttpClientFactory clients, TimeProvider clo
     public const string HttpClientName = "gateway-embed";
     public const string EmbedStep = "embed";
 
+    /// <summary>The reason of a <c>429</c>: requeued without an attempt, and it halves <see cref="EmbeddingConcurrency"/>.</summary>
+    public const string RateLimited = "gateway.rate_limited";
+
+    /// <summary>The reason of a capacity refusal (<c>503</c> with <c>Retry-After</c>): as <see cref="RateLimited"/>.</summary>
+    public const string Unavailable = "gateway.unavailable";
+
     private static readonly Uri EmbeddingsPath = new("v1/embeddings", UriKind.Relative);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -131,8 +137,8 @@ public sealed class EmbeddingClient(IHttpClientFactory clients, TimeProvider clo
             ?? (response.Headers.RetryAfter?.Date is { } date ? date - clock.GetUtcNow() : null);
         return response.StatusCode switch
         {
-            HttpStatusCode.TooManyRequests => new StageTransientException("gateway.rate_limited", retryAfter ?? TimeSpan.FromSeconds(5), countsAttempt: false),
-            HttpStatusCode.ServiceUnavailable when retryAfter is not null => new StageTransientException("gateway.unavailable", retryAfter, countsAttempt: false),
+            HttpStatusCode.TooManyRequests => new StageTransientException(RateLimited, retryAfter ?? TimeSpan.FromSeconds(5), countsAttempt: false),
+            HttpStatusCode.ServiceUnavailable when retryAfter is not null => new StageTransientException(Unavailable, retryAfter, countsAttempt: false),
             HttpStatusCode.PaymentRequired => new StageTransientException(GatewayRefusals.BudgetExhausted, GatewayRefusals.UntilNextHour(clock), countsAttempt: true),
             HttpStatusCode.Forbidden => new StageFatalException(RunItemOutcome.Failed, "gateway." + (code ?? "forbidden")),
             HttpStatusCode.BadRequest => new StageFatalException(RunItemOutcome.Failed, "embed.input_rejected"),

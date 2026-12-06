@@ -1,7 +1,5 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 using Kalla.Domain.Entities;
-using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing.Persistence;
 
 namespace Kalla.Worker.Processing.Embedding;
@@ -60,8 +58,8 @@ public sealed record EmbeddedChunks(IReadOnlyList<ChunkDraft> Chunks, IReadOnlyL
 /// ≤ 64 inputs, each batch whole or not at all, cached in their own short write. A batch has no token cap: the gateway
 /// checks each input against the model's context window (gateway v0.9.0), and the chunker keeps every chunk far below the
 /// profile's <c>MaxInputTokens</c> (template <c>chunkTokens</c> ≤ 800, processing design §6.2). Gateway requests are
-/// bounded per instance by the fixed <c>Worker:Concurrency:embed</c> (AIMD is P2). A profile whose last canary check failed
-/// is refused; the job is requeued without an attempt.
+/// bounded per instance by the adaptive <see cref="EmbeddingConcurrency"/>, at most <c>Worker:Concurrency:embed</c>. A
+/// profile whose last canary check failed is refused; the job is requeued without an attempt.
 /// </summary>
 public sealed class EmbedStage(EmbeddingClient client, IEmbeddingProfileStore profiles, IEmbeddingCache cache,
     EmbeddingConcurrency concurrency, TimeProvider clock)
@@ -87,17 +85,7 @@ public sealed class EmbedStage(EmbeddingClient client, IEmbeddingProfileStore pr
         long tokens = 0;
         foreach (var batch in misses.Chunk(EmbedLimits.MaxInputs))
         {
-            IReadOnlyList<float[]> embedded;
-            await concurrency.WaitAsync(cancellationToken);
-            try
-            {
-                embedded = await client.EmbedAsync(profile, [.. batch.Select(c => c.EmbeddedText)], call, cancellationToken);
-            }
-            finally
-            {
-                concurrency.Release();
-            }
-
+            var embedded = await concurrency.RunAsync(ct => client.EmbedAsync(profile, [.. batch.Select(c => c.EmbeddedText)], call, ct), cancellationToken);
             var fresh = batch.Select((c, i) => (c.TextHash, Vector: embedded[i])).ToDictionary(x => x.TextHash, x => x.Vector, StringComparer.Ordinal);
             await cache.PutAsync(classification, profile, fresh, clock.GetUtcNow(), cancellationToken);
             foreach (var (hash, vector) in fresh)
@@ -110,16 +98,4 @@ public sealed class EmbedStage(EmbeddingClient client, IEmbeddingProfileStore pr
 
         return new EmbeddedChunks(chunks.Chunks, [.. chunks.Chunks.Select(c => vectors[c.TextHash])], profile.Id, chunks.Chunks.Count - misses.Count, tokens);
     }
-}
-
-/// <summary>The per-instance bound on concurrent embedding requests: <c>Worker:Concurrency:embed</c> (fixed in P1).</summary>
-public sealed class EmbeddingConcurrency(IOptions<WorkerOptions> options) : IDisposable
-{
-    private readonly SemaphoreSlim _slots = new(options.Value.ConcurrencyOf(JobClasses.Embed), options.Value.ConcurrencyOf(JobClasses.Embed));
-
-    public Task WaitAsync(CancellationToken cancellationToken) => _slots.WaitAsync(cancellationToken);
-
-    public void Release() => _slots.Release();
-
-    public void Dispose() => _slots.Dispose();
 }
