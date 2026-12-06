@@ -49,7 +49,8 @@ public sealed record PageResult(FetchOutcome Outcome, PageLinks? Links);
 /// as the document's raw content (<c>text/html</c>, <see cref="FetchFacts.FetchMode"/> <c>browser</c>) with the links
 /// the page discovered. The caller holds the host's slot (and, for a <c>browser</c> source, a <see cref="RenderSlots"/>
 /// lease) for the whole call; when a render is done, every host of its visit waits its full interval from then
-/// (<see cref="RenderFetchers.EndVisitAsync"/>, §8.3). Each render is logged with its facts (fetch mode, duration, requests, truncation; no URL).
+/// (<see cref="RenderFetchers.EndVisitAsync"/>, §8.3). Each render is logged with its facts (fetch mode, duration,
+/// requests, truncation; no URL).
 /// </summary>
 public sealed partial class PageFetcher(
     HttpFetcher fetcher,

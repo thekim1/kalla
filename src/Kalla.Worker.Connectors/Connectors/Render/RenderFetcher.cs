@@ -38,10 +38,10 @@ public sealed class RenderFetchers
         _time = time;
     }
 
-    /// <remarks>
-    /// The page's connection on its own host is never disposed: a route handler still answering after the page may release
-    /// it, and no wait handle is ever allocated.
-    /// </remarks>
+    /// <summary>
+    /// The fetcher of one rendered page. The semaphore that stands for the page's connection on its own host is never
+    /// disposed: a route handler still answering after the page may release it, and it never allocates a wait handle.
+    /// </summary>
     public RenderFetcher For(RenderPage page) => new(_client, _guard, _policy, _budget, _assets, _blocklist, _time, page, new SemaphoreSlim(1, 1));
 
     /// <summary>
