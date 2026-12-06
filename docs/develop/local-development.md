@@ -243,9 +243,14 @@ scripts/ci/verify-local.sh --repeat 5 --projects Kalla.Api.Tests --jobs 2 --out 
 - `--projects <name,...>` runs whole projects instead, and `--all` every project. With either, or with `--class`, the
   script runs on a tree without changes too; without them it runs the projects your change reaches.
 - `--beside <name,...>` (or `--beside-all`) runs whole projects, unfiltered, beside every run. Their failures are
-  printed apart and don't change the exit code: they are load, not what you are testing.
-- `--out <dir>` keeps every run's logs in `<dir>/repeat-<k>/`. A run stopped part-way loses only the run it was in;
-  the next call with the same `--out` carries on after the last finished one.
+  printed apart and don't change the exit code: they are load, not what you are testing. With `--jobs N` the load
+  takes at most N-1 places, one project after another, so the tests you repeat always run while it does; `--jobs 1`
+  with `--beside` is refused. Once the tests you repeat have ended, no further load project starts.
+- `--repeat`, `--beside`, `--jobs` and `--out` need tests to run: without `--class`, `--projects` or `--all`, and
+  with no test project reached by your change, the script refuses them.
+- `--out <dir>` keeps every run's logs in `<dir>/repeat-<k>/`. Ctrl-C ends the test processes too; a run stopped
+  part-way loses only the run it was in, and the next call with the same `--out` carries on after the last finished
+  one.
 
 At the end it prints one line per test that failed at least once, with its failures out of the runs
 (`Kalla.Tools.Tests.RedisRateLimitStoreTests.While_Redis_is_down_the_per_instance_limits_apply  1/3`), the failures of
