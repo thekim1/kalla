@@ -32,6 +32,8 @@ public sealed class RenderBurstTests : IAsyncLifetime
     private readonly ConcurrentQueue<string> _hits = new();
     private readonly FakeRenderer _renderer = new();
     private readonly FakeTimeProvider _time = new(Start);
+    private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _gateEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private InMemoryCrawlHostStore _hosts = null!;
     private HostBudget _budget = null!;
     private TestSite _site = null!;
@@ -170,6 +172,14 @@ public sealed class RenderBurstTests : IAsyncLifetime
             (await fetcher.FetchAsync(Get(Cdn, "/lib.js", "script"), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
             _hosts[Cdn].NextAllowedAt.ShouldBe(Start.AddSeconds(2));
 
+            // One by one: the second request to the host waits for the next slot, 2 s on (the first success decayed the
+            // factor to 1.9, so the slot after it is 1.9 s later).
+            var second = fetcher.FetchAsync(Get(Own, "/api/b"), Ct).AsTask();
+            await AdvanceUntilAsync(second);
+            (await second).Kind.ShouldBe(RenderResponseKind.Fetched);
+            _time.GetUtcNow().ShouldBeGreaterThanOrEqualTo(Start.AddSeconds(2), "the second request went no earlier than its slot");
+            _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(3.9));
+
             (await fetcher.FetchAsync(Get(paused, "/api/a"), Ct)).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
             (await fetcher.FetchAsync(Get(blocked, "/api/a"), Ct)).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
             return FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>");
@@ -209,26 +219,24 @@ public sealed class RenderBurstTests : IAsyncLifetime
     [Fact]
     public async Task In_a_crawl_the_next_page_on_the_host_starts_no_earlier_than_the_interval_after_the_previous_one_finished()
     {
-        // Real time: the crawl rig's budget runs on the system clock; robots.txt gives the host a Crawl-delay of 3 s.
-        var hosts = new InMemoryCrawlHostStore(TimeProvider.System);
-        await using var rig = CrawlRig.Create(_site, hosts: hosts, renderer: _renderer, render: RenderTestKit.Options());
+        // The crawl rig's budget on the fake clock; robots.txt gives the host a Crawl-delay of 3 s.
+        await using var rig = CrawlRig.Create(_site, hosts: _hosts, renderer: _renderer, render: RenderTestKit.Options(), clock: _time);
         // The host's row exists, so the fetch records the robots.txt Crawl-delay on it before it takes the slot.
-        await rig.Path.Budget.EnsureHostAsync(Own, Ct);
+        await HostsAsync(Own);
         var source = Guid.NewGuid();
         var context = await rig.ListAsync(new CrawlRunContext(new CrawlRunKey(source, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100, FetchMode = FetchMode.Browser }), Revalidate: false));
-        var ended = DateTimeOffset.MinValue;
         _renderer.Render = async (_, fetcher) =>
         {
-            // NextAllowedAt as the main document's slot left it.
-            var slot = hosts[Own].NextAllowedAt;
+            // The main document took the slot at the start: the next free time is 3 s on.
+            _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(3));
             foreach (var api in new[] { "/api/a", "/api/b", "/api/c" })
             {
                 (await fetcher.FetchAsync(Get(Own, api), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
-                hosts[Own].NextAllowedAt.ShouldBe(slot, "the subrequests take no slot of the Crawl-delay host");
+                _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(3), "the subrequests take no slot of the Crawl-delay host");
             }
 
-            ended = DateTimeOffset.UtcNow;
+            _time.Advance(TimeSpan.FromSeconds(2));
             return FakeRenderer.Page($"<html><body><main><p>Innehåll</p><a href=\"{Url("/c")}\">C</a></main></body></html>");
         };
 
@@ -236,17 +244,145 @@ public sealed class RenderBurstTests : IAsyncLifetime
         // The engine's commit releases the page's links.
         await rig.CommitAsync(context, first);
 
-        hosts[Own].CrawlDelaySeconds.ShouldBe(3);
-        hosts[Own].NextAllowedAt.ShouldBeGreaterThanOrEqualTo(ended.AddSeconds(3), "the next visit waits 3 s from the end of this one");
-        var next = await rig.Traversal.ProcessAsync(context, rig.Store.Row(source, Url("/c"))!.UrlHash, Ct);
-        var requeue = next.ShouldBeOfType<CrawlFetchResult.Requeue>();
-        (requeue.Reason, requeue.CountsAttempt).ShouldBe((HostBudget.Politeness, false));
-        requeue.Delay.ShouldNotBeNull().ShouldBeGreaterThan(TimeSpan.FromSeconds(1), "the next page did not start");
+        _hosts[Own].CrawlDelaySeconds.ShouldBe(3);
+        _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(5), "the next visit waits 3 s from the end of this one (at 2 s), not from its slot");
+        (await rig.Traversal.ProcessAsync(context, rig.Store.Row(source, Url("/c"))!.UrlHash, Ct))
+            .ShouldBe(new CrawlFetchResult.Requeue(TimeSpan.FromSeconds(3), HostBudget.Politeness, CountsAttempt: false));
     }
 
-    private FetchPath Fetch(IEnumerable<string>? blockedHosts = null) =>
+    [Fact]
+    public async Task After_a_navigation_to_another_host_that_hosts_subrequests_take_its_own_connection_cap()
+    {
+        await using var path = Fetch();
+        await HostsAsync(Own, Cdn);
+        _renderer.Render = async (request, fetcher) =>
+        {
+            if (request.Url.AbsolutePath == "/nav")
+            {
+                return FakeRenderer.Navigated(new Uri($"http://{Cdn}/b"));
+            }
+
+            // The page on the CDN: the job holds no connection there, so the page's request holds the CDN's one connection.
+            var pending = fetcher.FetchAsync(Get(Cdn, "/gate"), Ct).AsTask();
+            await _gateEntered.Task.WaitAsync(Bound, Ct);
+            var other = _budget.SubrequestAsync(Cdn, null, Ct);
+            other.IsCompleted.ShouldBeFalse("another job's request to the CDN waits for its one connection");
+            _gate.SetResult();
+            (await pending.WaitAsync(Bound, Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
+            (await other.WaitAsync(Bound, Ct)).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
+            return FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>");
+        };
+
+        var outcome = await path.Connector.FetchAsync(UrlListContext(), Item("/nav"), Ct);
+
+        outcome.ShouldBeOfType<FetchOutcome.Content>().Facts.CanonicalIdentity.ShouldBe($"http://{Cdn}/b");
+    }
+
+    [Fact]
+    public async Task A_request_the_browser_makes_after_the_page_is_done_is_refused_and_reaches_no_host()
+    {
+        await using var path = Fetch();
+        await HostsAsync(Own, Cdn);
+        // Another job holds the CDN's one connection, so the page's request to it waits.
+        var held = (await _budget.SubrequestAsync(Cdn, null, Ct)).ShouldBeOfType<HostSlot.Granted>();
+        IRenderFetcher? page = null;
+        Task<RenderResponse>? waiting = null;
+        _renderer.Render = (_, fetcher) =>
+        {
+            page = fetcher;
+            waiting = fetcher.FetchAsync(Get(Cdn, "/api/a"), Ct).AsTask();
+            return Task.FromResult(FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>"));
+        };
+
+        (await path.Connector.FetchAsync(UrlListContext(), Item("/"), Ct)).ShouldBeOfType<FetchOutcome.Content>();
+
+        // A request after the page, and the one still waiting for a connection when it ended (it stops waiting after the
+        // connection wait): neither is sent.
+        (await page!.FetchAsync(Get(Cdn, "/api/late"), Ct)).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
+        await AdvanceUntilAsync(waiting!);
+        (await waiting!).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
+        held.Lease.Dispose();
+        _hits.ShouldNotContain(h => h.StartsWith("cdn.test GET /api/", StringComparison.Ordinal));
+        _hosts[Cdn].NextAllowedAt.ShouldBe(Start, "the CDN was not visited");
+    }
+
+    [Theory]
+    [InlineData("unavailable")]
+    [InlineData("exception")]
+    [InlineData("refused hop")]
+    public async Task Every_host_of_the_visit_waits_from_its_end_however_the_page_ended(string ending)
+    {
+        await using var path = Fetch();
+        await HostsAsync(Own, Cdn);
+        _renderer.Render = async (_, fetcher) =>
+        {
+            (await fetcher.FetchAsync(Get(Cdn, "/lib.js", "script"), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
+            _time.Advance(TimeSpan.FromSeconds(2));
+            return ending switch
+            {
+                "unavailable" => throw new RenderUnavailableException(),
+                "exception" => throw new InvalidOperationException("The browser broke."),
+                _ => FakeRenderer.Navigated(new Uri(Url("/api/hemligt"))),
+            };
+        };
+
+        var fetch = path.Connector.FetchAsync(UrlListContext(), Item("/"), Ct).AsTask();
+
+        switch (ending)
+        {
+            case "unavailable":
+                (await fetch).ShouldBe(new FetchOutcome.Transient(RenderReasons.Unavailable, RenderReasons.RetryAfter, CountsAttempt: true));
+                break;
+            case "exception":
+                await Should.ThrowAsync<InvalidOperationException>(fetch);
+                break;
+            default:
+                (await fetch).ShouldNotBeOfType<FetchOutcome.Content>("robots.txt disallows the navigation's target");
+                _hits.ShouldNotContain($"{TestSite.Host} GET /api/hemligt");
+                break;
+        }
+
+        // The CDN only through the end of the visit: the page ended at 2 s, its interval is 1 s.
+        _hosts[Cdn].NextAllowedAt.ShouldBe(Start.AddSeconds(3));
+        _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(3));
+    }
+
+    [Fact]
+    public async Task A_failed_end_of_visit_on_one_host_neither_hides_the_pages_outcome_nor_skips_the_other_hosts()
+    {
+        var store = new EndVisitFailingStore(_hosts, () => Own);
+        var budget = new HostBudget(store, new FixedCrawlPolicy(), _time);
+        await using var path = Fetch(budget: budget);
+        await HostsAsync(Own, Cdn);
+        _renderer.Render = async (_, fetcher) =>
+        {
+            (await fetcher.FetchAsync(Get(Cdn, "/lib.js", "script"), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
+            _time.Advance(TimeSpan.FromSeconds(2));
+            return FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>");
+        };
+
+        var outcome = await path.Connector.FetchAsync(UrlListContext(), Item("/"), Ct);
+
+        outcome.ShouldBeOfType<FetchOutcome.Content>("the stored page is the outcome, not the database error");
+        store.Failures.ShouldBe(1);
+        _hosts[Cdn].NextAllowedAt.ShouldBe(Start.AddSeconds(3), "the other host still waits from the end of the visit");
+    }
+
+    private FetchPath Fetch(IEnumerable<string>? blockedHosts = null, HostBudget? budget = null) =>
         _site.Fetch(dns: _site.Resolver().Add("cdn.test", "127.0.0.1").Add("paused.test", "127.0.0.1").Add("blocked.test", "127.0.0.1").Add("listed.test", "127.0.0.1"),
-            renderer: _renderer, render: RenderTestKit.Options(), budget: _budget, blockedHosts: blockedHosts);
+            renderer: _renderer, render: RenderTestKit.Options(), budget: budget ?? _budget, blockedHosts: blockedHosts, renderClock: _time);
+
+    /// <summary>Moves the fake clock on in small steps until <paramref name="task"/> is done (bounded by <see cref="Bound"/> of real time).</summary>
+    private async Task AdvanceUntilAsync(Task task)
+    {
+        var started = TimeProvider.System.GetTimestamp();
+        while (!task.IsCompleted)
+        {
+            TimeProvider.System.GetElapsedTime(started).ShouldBeLessThan(Bound, "the request never finished");
+            _time.Advance(TimeSpan.FromMilliseconds(100));
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TimeProvider.System, Ct);
+        }
+    }
 
     /// <summary>The hosts' rows, free now.</summary>
     private async Task HostsAsync(params string[] hosts)
@@ -277,7 +413,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
             await next();
         });
         app.MapGet("/robots.txt", () => Results.Text("User-agent: *\nCrawl-delay: 3\nDisallow: /api/hemligt\n"));
-        foreach (var page in new[] { "/", "/b", "/c" })
+        foreach (var page in new[] { "/", "/b", "/c", "/nav" })
         {
             app.MapGet(page, () => Results.Content(shell, "text/html; charset=utf-8"));
         }
@@ -286,6 +422,42 @@ public sealed class RenderBurstTests : IAsyncLifetime
         app.MapGet("/lib.js", () => Results.Text("console.log('lib');", "text/javascript"));
         app.MapGet("/style.css", () => Results.Text("main{}", "text/css"));
         app.MapGet("/api/{name}", (string name) => Results.Json(new { name }));
+        app.MapGet("/gate", async () =>
+        {
+            _gateEntered.TrySetResult();
+            await _gate.Task;
+            return Results.Text("ok");
+        });
         app.MapFallback(() => Results.NotFound());
     }
+}
+
+/// <summary>The in-memory host store whose end of a visit fails on one host, as a database error would.</summary>
+internal sealed class EndVisitFailingStore(InMemoryCrawlHostStore inner, Func<string> failing) : ICrawlHostStore
+{
+    public int Failures { get; private set; }
+
+    public Task<CrawlHostState> EnsureAsync(CrawlHostState initial, CancellationToken cancellationToken) => inner.EnsureAsync(initial, cancellationToken);
+
+    public Task<SlotTake?> TryTakeSlotAsync(string host, TimeSpan interval, TimeSpan maxWait, CancellationToken cancellationToken) =>
+        inner.TryTakeSlotAsync(host, interval, maxWait, cancellationToken);
+
+    public Task<CrawlHostState> RecordResponseAsync(string host, HostResponse response, CancellationToken cancellationToken) =>
+        inner.RecordResponseAsync(host, response, cancellationToken);
+
+    public Task EndVisitAsync(string host, TimeSpan interval, CancellationToken cancellationToken)
+    {
+        if (host == failing())
+        {
+            Failures++;
+            throw new InvalidOperationException("The database is gone.");
+        }
+
+        return inner.EndVisitAsync(host, interval, cancellationToken);
+    }
+
+    public Task PauseAsync(string host, DateTimeOffset until, CancellationToken cancellationToken) => inner.PauseAsync(host, until, cancellationToken);
+
+    public Task RecordRobotsAsync(string host, Worker.Connectors.Robots.RobotsStatus status, DateTimeOffset fetchedAt, int? crawlDelaySeconds, CancellationToken cancellationToken) =>
+        inner.RecordRobotsAsync(host, status, fetchedAt, crawlDelaySeconds, cancellationToken);
 }

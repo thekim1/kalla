@@ -730,10 +730,11 @@ internal sealed class CrawlRig : IAsyncDisposable
     /// <param name="rule"><c>Crawl:CompletenessRule</c>.</param>
     /// <param name="renderer">The renderer of <c>browser</c> sources (none: every render is <c>render.unavailable</c>).</param>
     /// <param name="render"><c>Render:*</c> (default: no endpoint, <c>render.not_configured</c>).</param>
+    /// <param name="clock">The host budget's clock and the rendered pages' (default: the system clock).</param>
     public static CrawlRig Create(
         TestSite site, FixedCrawlPolicy? policy = null, int batch = 10, FakeDnsResolver? dns = null, ICrawlHostStore? hosts = null,
         (ICrawlFrontierStore Frontier, ICrawlRunStore Runs)? store = null, Worker.Connectors.Deletion.CompletenessRule rule = Worker.Connectors.Deletion.CompletenessRule.Ratio,
-        IRenderer? renderer = null, RenderOptions? render = null)
+        IRenderer? renderer = null, RenderOptions? render = null, TimeProvider? clock = null)
     {
         if (policy is null)
         {
@@ -744,8 +745,9 @@ internal sealed class CrawlRig : IAsyncDisposable
             }
         }
 
-        var budget = new HostBudget(hosts ?? new InMemoryCrawlHostStore(TimeProvider.System), policy, TimeProvider.System);
-        var path = site.Fetch(dns: dns, policy: policy, renderer: renderer, render: render, budget: budget);
+        clock ??= TimeProvider.System;
+        var budget = new HostBudget(hosts ?? new InMemoryCrawlHostStore(clock), policy, clock);
+        var path = site.Fetch(dns: dns, policy: policy, renderer: renderer, render: render, budget: budget, renderClock: clock);
 
         var profiles = new InMemorySiteProfiles();
         var profileClock = new FakeTimeProvider();
