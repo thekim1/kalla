@@ -334,10 +334,16 @@ public sealed class RenderBurstTests : IAsyncLifetime
         {
             var queued = fetcher.FetchAsync(Get(Cdn, "/api/a"), Ct).AsTask();
             queued.IsCompleted.ShouldBeFalse("the request waits for the CDN's one connection");
-            _time.Advance(HostBudget.ConnectionWait + TimeSpan.FromSeconds(5));
+            // Thirty seconds in steps, so the wait has begun before the connection wait would have run out.
+            for (var second = 0; second < 30; second++)
+            {
+                _time.Advance(TimeSpan.FromSeconds(1));
+                await Task.Delay(TimeSpan.FromMilliseconds(5), TimeProvider.System, Ct);
+            }
+
             queued.IsCompleted.ShouldBeFalse();
 
-            // The connection comes free at 15 s: the request goes then, in its turn, with the clock standing still.
+            // The connection comes free at 30 s: the request goes then, in its turn, with the clock standing still.
             held.Lease.Dispose();
             (await queued.WaitAsync(Bound, Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
             return FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>");
