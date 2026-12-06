@@ -46,13 +46,15 @@ public sealed class RenderFetchers
     }
 
     /// <summary>
-    /// The fetcher of one rendered page. The semaphore that stands for the job's connection on its leased host is never
-    /// disposed: a request still in flight after the page may release it, and it never allocates a wait handle.
+    /// The fetcher of one rendered page. The semaphore that stands for the job's connection on its leased host and the
+    /// source that ends the page's waits are never disposed: a request still answering after the page may use them, and
+    /// neither allocates a wait handle or a timer.
     /// </summary>
     public RenderFetcher For(RenderPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return new(_client, _guard, _policy, _budget, _assets, _blocklist, _time, page, page.LeasedHost is null ? null : new SemaphoreSlim(1, 1));
+        return new(_client, _guard, _policy, _budget, _assets, _blocklist, _time, page, page.LeasedHost is null ? null : new SemaphoreSlim(1, 1),
+            new CancellationTokenSource());
     }
 
     /// <summary>
@@ -109,12 +111,15 @@ public sealed class RenderFetcher : IRenderFetcher
     private readonly Lock _visit = new();
     private readonly HashSet<string> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _ended;
+
+    // Cancelled by End(): a subrequest still waiting for a connection or a slot then gives up at once.
+    private readonly CancellationTokenSource _end;
     private int _requests;
     private long _bytes;
 
     internal RenderFetcher(
         CrawlHttpClient client, IEgressGuard guard, ICrawlPolicySource policy, HostBudget budget, RenderAssetCache assets, RenderBlocklist blocklist,
-        TimeProvider time, RenderPage page, SemaphoreSlim? leased)
+        TimeProvider time, RenderPage page, SemaphoreSlim? leased, CancellationTokenSource end)
     {
         _client = client;
         _guard = guard;
@@ -125,6 +130,7 @@ public sealed class RenderFetcher : IRenderFetcher
         _time = time;
         _page = page;
         _leased = leased;
+        _end = end;
         _hosts.Add(page.Url.Authority);
     }
 
@@ -135,11 +141,15 @@ public sealed class RenderFetcher : IRenderFetcher
     /// </summary>
     public IReadOnlyCollection<string> End()
     {
+        IReadOnlyCollection<string> hosts;
         lock (_visit)
         {
             _ended = true;
-            return [.. _hosts];
+            hosts = [.. _hosts];
         }
+
+        _end.Cancel();
+        return hosts;
     }
 
     public async ValueTask<RenderResponse> FetchAsync(RenderSubrequest request, CancellationToken cancellationToken)
@@ -187,11 +197,21 @@ public sealed class RenderFetcher : IRenderFetcher
     }
 
     /// <summary>
-    /// The host budget of one subrequest (<see cref="HostBudget.SubrequestAsync"/>); null when the host is blocked or paused,
-    /// or the page has ended.
+    /// The host budget of one subrequest (<see cref="HostBudget.SubrequestAsync"/>), waited for until the page's deadline or
+    /// its end; null when the host is blocked or paused, or the page has ended (then without taking a slot).
     /// </summary>
-    private Task<HostLease?> SubrequestAsync(Uri url, CancellationToken cancellationToken) =>
-        LeaseAsync(url, (host, ct) => _budget.SubrequestAsync(host, Leased(url) ? _leased : null, ct), subrequest: true, cancellationToken);
+    private async Task<HostLease?> SubrequestAsync(Uri url, CancellationToken cancellationToken)
+    {
+        using var waits = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _end.Token);
+        try
+        {
+            return await LeaseAsync(url, (host, ct) => _budget.SubrequestAsync(host, Leased(url) ? _leased : null, ct), subrequest: true, waits.Token);
+        }
+        catch (OperationCanceledException) when (_end.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
 
     private bool Leased(Uri url) => string.Equals(url.Authority, _page.LeasedHost, StringComparison.OrdinalIgnoreCase);
 

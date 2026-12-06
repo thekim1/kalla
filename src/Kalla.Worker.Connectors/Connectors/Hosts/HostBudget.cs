@@ -149,8 +149,8 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
 
     /// <summary>
     /// The budget of one of a rendered page's own subrequests (connectors design §8.3): no slot, so they go as the browser
-    /// issues them, each holding a connection of the host's cap while it is in flight (waited for at most
-    /// <see cref="ConnectionWait"/>, then <see cref="HostSlot.Later"/> as for any request). <paramref name="held"/> is the
+    /// issues them, each holding a connection of the host's cap while it is in flight, waited for in turn until
+    /// <paramref name="cancellationToken"/> (the page's deadline or its end) gives up the wait. <paramref name="held"/> is the
     /// connection the page's fetch job holds on this host (its lease), so the page's subrequests there follow one another
     /// over it; null for any other host. A host in back-off
     /// (<c>BackoffFactor</c> above 1, §6.4) gets no burst: its subrequests take slots one by one, as every request did before,
@@ -171,9 +171,8 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
         }
 
         var connections = held ?? Connections(host, state.MaxConnections);
-        return await ConnectAsync(connections, cancellationToken)
-            ? new HostSlot.Granted(new HostLease(this, host, connections))
-            : new HostSlot.Later(HostBudgetPolicy.Interval(state, profile), Politeness);
+        await connections.WaitAsync(cancellationToken);
+        return new HostSlot.Granted(new HostLease(this, host, connections));
     }
 
     /// <summary>
@@ -207,6 +206,8 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
     private async Task<HostSlot> SlotAsync(string host, CrawlHostState state, PolitenessProfile profile, bool connection, CancellationToken cancellationToken)
     {
         var interval = HostBudgetPolicy.Interval(state, profile);
+        // A caller that gave up (a rendered page that ended) takes no slot it would not use.
+        cancellationToken.ThrowIfCancellationRequested();
         if (await store.TryTakeSlotAsync(host, interval, HostBudgetPolicy.MaxInProcessWait, cancellationToken) is not { } slot)
         {
             return new HostSlot.Refused(Paused, null);
@@ -232,25 +233,18 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
         // A slot lost to the connection wait costs one interval; it happens only while a request has held the connection
         // longer than ConnectionWait, so it cannot repeat without a request in flight.
         var connections = Connections(host, state.MaxConnections);
-        return await ConnectAsync(connections, cancellationToken)
-            ? new HostSlot.Granted(new HostLease(this, host, connections))
-            : new HostSlot.Later(interval, Politeness);
-    }
-
-    /// <summary>Takes one of <paramref name="connections"/> within <see cref="ConnectionWait"/>; false when none came free.</summary>
-    private async Task<bool> ConnectAsync(SemaphoreSlim connections, CancellationToken cancellationToken)
-    {
         using var timeout = new CancellationTokenSource(ConnectionWait, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         try
         {
             await connections.WaitAsync(linked.Token);
-            return true;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return false;
+            return new HostSlot.Later(interval, Politeness);
         }
+
+        return new HostSlot.Granted(new HostLease(this, host, connections));
     }
 
     /// <summary>The host's in-process connection cap (§6.3).</summary>
