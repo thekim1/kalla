@@ -283,14 +283,17 @@ public sealed class RenderBurstTests : IAsyncLifetime
     {
         await using var path = Fetch();
         await HostsAsync(Own, Cdn);
-        // Another job holds the CDN's one connection, so the page's request to it waits.
+        // Another job holds the CDN's one connection, so the page's request to it waits for one; robots.txt is cached, so
+        // that request is waiting for the connection when the render returns.
         var held = (await _budget.SubrequestAsync(Cdn, null, Ct)).ShouldBeOfType<HostSlot.Granted>();
+        (await path.Robots.CheckAsync(new Uri($"http://{Cdn}/api/a"), Ct)).ShouldBeNull();
         IRenderFetcher? page = null;
         Task<RenderResponse>? waiting = null;
         _renderer.Render = (_, fetcher) =>
         {
             page = fetcher;
             waiting = fetcher.FetchAsync(Get(Cdn, "/api/a"), Ct).AsTask();
+            waiting.IsCompleted.ShouldBeFalse("the request waits for the CDN's connection");
             return Task.FromResult(FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>"));
         };
 
@@ -298,7 +301,9 @@ public sealed class RenderBurstTests : IAsyncLifetime
 
         // A request after the page, and the one still waiting for a connection when it ended (it stops waiting after the
         // connection wait): neither is sent.
-        (await page!.FetchAsync(Get(Cdn, "/api/late"), Ct)).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
+        var late = page!.FetchAsync(Get(Cdn, "/api/late"), Ct).AsTask();
+        await AdvanceUntilAsync(late);
+        (await late).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
         await AdvanceUntilAsync(waiting!);
         (await waiting!).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
         held.Lease.Dispose();
