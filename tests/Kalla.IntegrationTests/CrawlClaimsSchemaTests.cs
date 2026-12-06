@@ -123,10 +123,8 @@ public sealed class CrawlClaimsMigrationTests(RagDatabaseFixture container)
         (await db.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
         // The upgrade crosses HandbookKnowledgeBase, which stops the services (data-model §10): out until the current build is admitted.
         await ServiceFences.AdmitCurrentBuildAsync(database, Worker);
-        // The frontier is untouched (A-50 re-keys it) and the worker writes claims.
-        (await Sql.ScalarAsync<bool>(database.Connection(Worker), $"""
-            SELECT "RemovalCheck" FROM content."CrawlFrontier" WHERE "SourceId" = '{sourceId}'
-            """)).ShouldBeTrue();
+        // A-50's re-key (SharedCrawlFrontier) empties the frontier on the way up; the worker writes claims.
+        (await Sql.ScalarAsync<long>(database.Connection(Worker), """SELECT count(*) FROM content."CrawlFrontier" """)).ShouldBe(0);
         await Sql.ExecuteAsync(database.Connection(Worker), $"""
             INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf")
             VALUES ('public', sha256('https://www.umea.se/'), '{sourceId}', '{Guid.CreateVersion7()}', 0, false)
@@ -136,6 +134,6 @@ public sealed class CrawlClaimsMigrationTests(RagDatabaseFixture container)
         (await Sql.ScalarAsync<string>(database.Connection(Migrator), """SELECT to_regclass('content."CrawlClaims"')::text""")).ShouldBeNull();
         (await Sql.ScalarAsync<long>(database.Connection(Migrator), $"""
             SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = '{sourceId}'
-            """)).ShouldBe(1);
+            """)).ShouldBe(0);
     }
 }

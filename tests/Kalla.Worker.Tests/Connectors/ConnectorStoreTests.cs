@@ -176,7 +176,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task Admission_never_passes_max_pages_even_from_concurrent_fetches_and_counts_each_url_once()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var run = await StartRunAsync(store, maxPages: 25);
         var host = "www.umea.se";
 
@@ -195,7 +195,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         record.LimitHit.ShouldBeTrue();
         results.Sum(r => r.Admitted.Count).ShouldBe(20);
         results.SelectMany(r => r.Admitted).Select(r => r.UrlHash).ShouldBeUnique();
-        (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "RunId" = $2""", run.SourceId, run.RunId))
+        (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "RunId" = $2""", run.SourceId, run.RunId))
             .ShouldBe(25);
         (await store.HostLoadAsync(run, Ct)).ShouldBe([new HostLoad(host, 25, 0)]);
     }
@@ -203,7 +203,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task Rows_are_released_lowest_depth_first_completed_with_their_facts_and_runs_keep_pauses_and_traps()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var run = await StartRunAsync(store, maxPages: 100);
         await store.AdmitAsync(run, [Admission("https://www.umea.se/deep", 2), Admission("https://www.umea.se/seed", 0, DateTimeOffset.Parse("2026-01-15T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture)), Admission("https://www.umea.se/mid", 1)], Ct);
 
@@ -234,7 +234,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task Removal_checks_are_released_before_seeds_of_the_same_depth_and_returned_first()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var run = await StartRunAsync(store, maxPages: 100);
         static FrontierAdmission Removal(string url) => new(url, new Uri(url).Authority, 0, false, RemovalCheck: true);
         await store.AdmitAsync(run, [Admission("https://www.umea.se/a-seed", 0), Admission("https://www.umea.se/b-mid", 1), Removal("https://www.umea.se/z-removed")], Ct);
@@ -248,7 +248,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task C7_against_the_database_a_page_limit_crawl_is_incomplete_and_deletes_nothing()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         await using var rig = CrawlRig.Create(_site, hosts: new PostgresCrawlHostStore(Worker), store: (store, store));
         var context = Context(Settings(maxPages: 3));
 
@@ -274,7 +274,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     public async Task Two_sources_on_one_host_each_get_every_page_and_share_one_budget()
     {
         var hosts = new RecordingHostStore(new PostgresCrawlHostStore(Worker));
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var policy = new FixedCrawlPolicy();
         policy.Overrides[TestSite.Host] = FixedCrawlPolicy.Budget(20);
         await using var first = CrawlRig.Create(_site, policy, batch: 2, hosts: hosts, store: (store, store));
@@ -299,7 +299,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task A_listing_resumed_from_its_stored_checkpoint_admits_no_url_twice()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var checkpoints = new PostgresConnectorCheckpointStore(Worker, TimeProvider.System);
         await using var rig = CrawlRig.Create(_site, store: (store, store));
         var context = Context(Settings());
@@ -342,7 +342,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task A_fetch_retried_after_its_blob_was_written_but_before_it_committed_is_idempotent()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         await using var rig = CrawlRig.Create(_site, store: (store, store));
         var context = Context(Settings());
         await rig.Traversal.StartAsync(context, Ct);
@@ -501,7 +501,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task Incremental_listing_marks_unchanged_seeds_and_the_urls_that_left_the_sitemap_are_found_and_cleared()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var first = await StartRunAsync(store, maxPages: 100);
         var old = new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero);
         string[] urls = ["https://www.umea.se/same", "https://www.umea.se/changed", "https://www.umea.se/left", "https://www.umea.se/linked"];
@@ -509,6 +509,12 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         foreach (var row in await store.ReleaseAsync(first, "www.umea.se", 10, Ct))
         {
             await store.CompleteAsync(first, row.UrlHash, new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, new string('b', 64), null), Ct);
+        }
+
+        // The source's documents hold the frontier's last content, but for "changed": another source's fetch is no reason to list it.
+        foreach (var url in urls)
+        {
+            await DocumentAsync(first.SourceId, url, url.EndsWith("/changed", StringComparison.Ordinal) ? new string('e', 64) : new string('b', 64));
         }
 
         var second = first with { RunId = Guid.NewGuid() };
@@ -529,10 +535,10 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         var left = await store.LeftSitemapAsync(second, Ct);
         left.Select(r => r.Url).ShouldBe([urls[2]]);
         var checks = await store.AdmitAsync(second, [.. left.Select(r => new FrontierAdmission(r.Url, r.Host, 0, false, RemovalCheck: true))], Ct);
-        await store.ClearSitemapLastModAsync(second, [.. checks.Admitted.Select(r => r.UrlHash)], Ct);
+        await store.ClearListedAsync(second, [.. checks.Admitted.Select(r => r.UrlHash)], Ct);
 
         var check = (await store.GetAsync(second.SourceId, "public", checks.Admitted.Single().UrlHash, Ct))!;
-        (check.Depth, check.State, check.SitemapLastMod, check.RemovalCheck).ShouldBe(((short)0, FrontierState.Pending, (DateTimeOffset?)null, true));
+        (check.Depth, check.State, check.Listed, check.RemovalCheck).ShouldBe(((short)0, FrontierState.Pending, false, true));
         (await store.GetAsync(second.RunId, Ct))!.ShouldSatisfyAllConditions(r => r.Seeds.ShouldBe(2), r => r.Admitted.ShouldBe(3));
         (await store.LeftSitemapAsync(second, Ct)).ShouldBeEmpty();
     }
@@ -540,7 +546,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task The_frontier_keeps_the_latest_path_form_found_and_an_admission_without_one_keeps_it()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var first = await StartRunAsync(store, 100);
         const string node = "https://www.umea.se/4.1c16b00a1742340e02e1dd1.html";
         const string plain = "https://www.umea.se/bygga";
@@ -577,6 +583,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
             await store.CompleteAsync(third, row.UrlHash, new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, new string('c', 64), null), Ct);
         }
 
+        await DocumentAsync(third.SourceId, node, new string('c', 64));
         var fourth = third with { RunId = Guid.NewGuid() };
         await store.StartAsync(new CrawlRunRecord { RunId = fourth.RunId, Classification = fourth.Classification, SourceId = fourth.SourceId, MaxPages = 100, MaxDepth = 10 }, Ct);
         (await store.MarkListedAsync(fourth, [Found(node, "https://www.umea.se/listad/sida.4.1c16b00a1742340e02e1dd1.html")], Ct)).Count.ShouldBe(1);
@@ -610,7 +617,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task Against_the_database_a_404_after_leaving_the_sitemap_is_gone_and_a_200_is_kept()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         await using var rig = CrawlRig.Create(_site, hosts: new PostgresCrawlHostStore(Worker), store: (store, store));
         var source = Guid.NewGuid();
         var settings = ContractJson.ToElement(new CrawlSettings { StartUrls = [_site.Url("/").AbsoluteUri], Sitemaps = [_site.Url("/fresh.xml").AbsoluteUri] });
@@ -632,7 +639,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         results[_site.Url("/f/keep").AbsoluteUri].ShouldBeOfType<CrawlFetchResult.Done>().ShouldSatisfyAllConditions(
             d => d.Outcome.ShouldBeOfType<FetchOutcome.Content>(), d => d.Facts.ShouldContain(CrawlTraversal.RemovalCheck));
         (await Sql.ScalarAsync<long>(database.Connection(null),
-            """SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "RemovalCheck" AND "Depth" = 0 AND "SitemapLastMod" IS NULL AND "RunId" = $2""", source, second.Run.RunId))
+            """SELECT count(*) FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "RemovalCheck" AND "Depth" = 0 AND NOT "Listed" AND "RunId" = $2""", source, second.Run.RunId))
             .ShouldBe(2);
     }
 
@@ -644,7 +651,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task Ten_thousand_urls_are_admitted_and_admitted_again_by_the_next_run()
     {
-        var store = new PostgresCrawlStore(Worker);
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var first = await StartRunAsync(store, 20_000);
         var urls = Enumerable.Range(0, 10_000).Select(i => new FrontierAdmission($"https://www.umea.se/sida/{i}.4.{i:x12}.html", "www.umea.se", 0, false)).ToList();
         async Task<TimeSpan> AdmitAllAsync(CrawlRunKey run)
@@ -669,6 +676,48 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         TestContext.Current.TestOutputHelper?.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"frontier upsert: 10,000 new rows in {inserted.TotalMilliseconds:F0} ms ({10_000 / inserted.TotalSeconds:F0}/s); 10,000 rows of the next run in {updated.TotalMilliseconds:F0} ms ({10_000 / updated.TotalSeconds:F0}/s)"));
     }
+
+    [Fact]
+    public async Task Only_the_run_that_holds_a_urls_request_lease_ends_it_and_a_late_completion_leaves_the_new_holders()
+    {
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
+        var one = await StartRunAsync(store, 10);
+        var two = await StartRunAsync(store, 10);
+        const string url = "https://www.umea.se/delad";
+        foreach (var run in new[] { one, two })
+        {
+            await store.AdmitAsync(run, [Admission(url, 0)], Ct);
+            await store.ReleaseAsync(run, "www.umea.se", 10, Ct);
+        }
+
+        var hash = Admission(url, 0).UrlHash;
+        async Task<string> FrontierAsync() => await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT "State" || ':' || coalesce("LeaseRunId"::text, '-') FROM content."CrawlFrontier" WHERE "Classification" = 'public' AND "UrlHash" = decode($1, 'hex')
+            """, hash);
+
+        (await store.AcquireRequestAsync(one, hash, TimeSpan.FromMinutes(10), false, Ct)).ShouldBe(RequestLeaseResult.Acquired);
+        (await store.AcquireRequestAsync(two, hash, TimeSpan.FromMinutes(10), false, Ct)).ShouldBe(RequestLeaseResult.Busy);
+        await store.ReleaseRequestAsync(two, hash, Ct);
+        (await FrontierAsync()).ShouldBe($"released:{one.RunId}", "another run's release leaves the holder's lease");
+
+        // One's lease expires and two takes it; one's late completion records its response but leaves two's lease.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."CrawlFrontier" SET "NextFetchAt" = now() - interval '1 minute' WHERE "Classification" = 'public' AND "UrlHash" = decode($1, 'hex')
+            """, hash);
+        (await store.AcquireRequestAsync(two, hash, TimeSpan.FromMinutes(10), false, Ct)).ShouldBe(RequestLeaseResult.Acquired);
+        await store.CompleteAsync(one, hash, new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, new string('d', 64), null), Ct);
+        (await FrontierAsync()).ShouldBe($"released:{two.RunId}");
+
+        await store.ReleaseRequestAsync(two, hash, Ct);
+        (await FrontierAsync()).ShouldBe("pending:-", "two's claim is still open");
+    }
+
+    /// <summary>The source's live document for <paramref name="url"/> with the content hash (hex) a commit stored.</summary>
+    private Task DocumentAsync(Guid sourceId, string url, string contentHash) => Sql.ExecuteAsync(database.Connection(null), """
+        INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHash",
+                                         "ContentHashVersion", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
+        VALUES ($1, $2, 'public', 'url', $3, sha256(convert_to($3, 'UTF8')), decode($4, 'hex'), 1, 0, now(), now())
+        """, Guid.CreateVersion7(), sourceId, url, contentHash);
 
     private static async Task<CrawlRunKey> StartRunAsync(PostgresCrawlStore store, int maxPages)
     {

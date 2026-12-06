@@ -66,10 +66,10 @@ public sealed class FreshnessTests : IAsyncLifetime
         _hits.ShouldContain("GET /p/keep");
         _hits.ShouldContain("HEAD /p/nohead");
         _hits.ShouldContain("GET /p/nohead");
-        // The removal checks are no seeds, and their SitemapLastMod is cleared so the next run does not check them again.
+        // The removal checks are no seeds, and their claims' Listed is cleared so the next run does not check them again.
         (await rig.Store.GetAsync(second.Run.RunId, Ct))!.Seeds.ShouldBe(2);
-        rig.Store.Row(source, Url("/p/keep"))!.SitemapLastMod.ShouldBeNull();
-        rig.Store.Row(source, Url("/p/stays"))!.SitemapLastMod.ShouldNotBeNull();
+        rig.Store.Row(source, Url("/p/keep"))!.Listed.ShouldBeFalse();
+        rig.Store.Row(source, Url("/p/stays"))!.Listed.ShouldBeTrue();
 
         var candidates = Reconcile(second, results, documents, verdict);
         candidates.ShouldBe([new DeletionCandidate(documents["gone"].Id, DeletionReasons.Http404)]);
@@ -113,6 +113,7 @@ public sealed class FreshnessTests : IAsyncLifetime
 
         Unlist("keep", "gone", "nohead");
         _status["/p/gone"] = 410;
+        var fetchedBefore = rig.Store.Row(source, Url("/p/keep"))!.LastFetchedAt;
         _hits.Clear();
         var (context, results) = await rig.RunAsync(Context(source, incremental: true));
 
@@ -125,6 +126,8 @@ public sealed class FreshnessTests : IAsyncLifetime
         _hits.ShouldNotContain("GET /p/keep");
         _hits.ShouldContain("GET /p/nohead");
         rig.Store.Row(source, Url("/p/keep"))!.LastStatus.ShouldBe((short)200);
+        // A HEAD is no response for the shared frontier: another source must not take the stored content as fetched now.
+        rig.Store.Row(source, Url("/p/keep"))!.LastFetchedAt.ShouldBe(fetchedBefore);
         // Unchanged sitemap pages are not fetched at all in an incremental run.
         _hits.ShouldNotContain("GET /p/stays");
         (await rig.Traversal.EvaluateAsync(context, false, Ct)).Reasons.ShouldBe([TraversalCompleteness.Incremental]);

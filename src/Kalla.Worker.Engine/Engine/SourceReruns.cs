@@ -53,20 +53,21 @@ internal sealed class SourceReruns(
     WorkerIdentity identity,
     TimeProvider time)
 {
-    // What a continue run takes over from the run it continues (#804): that run's rows still open, and its rows whose latest
-    // item failed (a failed fetch completes its row idle). Rows a later run admitted carry that run's id and are not taken.
+    // What a continue run takes over from the run it continues (#804): that run's claims still open, and its claims whose latest
+    // item failed (a failed fetch completes its claim idle). Claims a later run admitted carry that run's id and are not taken.
     private const string CarriedSql = """
         WITH last AS (
             SELECT DISTINCT ON (i."Identity") i."Identity", i."Outcome"
             FROM content."RunItems" i
             WHERE i."RunId" = $3 AND i."Outcome" <> 'superseded'
             ORDER BY i."Identity", i."CreatedAt" DESC, i."Id" DESC)
-        SELECT f."Url", f."FetchUrl", f."Host", f."Depth", f."Leaf", f."RemovalCheck", f."SitemapLastMod", f."State" <> 'idle'
-        FROM content."CrawlFrontier" f
+        SELECT f."Url", c."FetchUrl", f."Host", c."Depth", c."Leaf", c."RemovalCheck", CASE WHEN c."Listed" THEN f."SitemapLastMod" END, c."State" <> 'idle'
+        FROM content."CrawlClaims" c
+        JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
         LEFT JOIN last ON last."Identity" = f."Url"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."RunId" = $3
-          AND (f."State" <> 'idle' OR last."Outcome" = 'failed')
-        ORDER BY f."Depth", f."Url"
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3
+          AND (c."State" <> 'idle' OR last."Outcome" = 'failed')
+        ORDER BY c."Depth", f."Url"
         """;
 
     /// <summary>A reprocess iteration yields after this many documents (engine design §9.2).</summary>
@@ -75,7 +76,7 @@ internal sealed class SourceReruns(
     private const int Page = 100;
 
     // The latest item of each identity in the source's earlier runs; those that failed, unless their document is deleted. With
-    // the URL it was found or fetched under: its frontier row's FetchUrl (UrlHash = SHA-256 of the identity), else Documents.Url.
+    // the URL it was found or fetched under: the source's claim's FetchUrl (UrlHash = SHA-256 of the identity), else Documents.Url.
     private const string FailedSql = """
         SELECT last."Identity", last."DocumentId", last."Reason", coalesce(f."FetchUrl", d."Url") FROM (
             SELECT DISTINCT ON (i."Identity") i."Identity", i."DocumentId", i."Reason", i."Outcome"
@@ -83,7 +84,7 @@ internal sealed class SourceReruns(
             WHERE r."SourceId" = $1 AND i."RunId" <> $2 AND i."Outcome" <> 'superseded'
             ORDER BY i."Identity", i."CreatedAt" DESC, i."Id" DESC) last
         LEFT JOIN content."Documents" d ON d."Id" = last."DocumentId"
-        LEFT JOIN content."CrawlFrontier" f ON f."Classification" = $3 AND f."SourceId" = $1 AND f."UrlHash" = sha256(convert_to(last."Identity", 'UTF8'))
+        LEFT JOIN content."CrawlClaims" f ON f."Classification" = $3 AND f."SourceId" = $1 AND f."UrlHash" = sha256(convert_to(last."Identity", 'UTF8'))
         WHERE last."Outcome" = 'failed' AND d."DeletedAt" IS NULL
         ORDER BY last."Identity"
         """;

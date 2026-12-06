@@ -276,7 +276,7 @@ internal sealed partial class RunFinalizer(
 
     private const string IdleRunsSql = """
         SELECT r."Id", r."SourceId", r."Classification", r."Kind", r."Trigger", r."Phase", s."Type", c."DepartmentId",
-               EXISTS (SELECT 1 FROM content."CrawlFrontier" f
+               EXISTS (SELECT 1 FROM content."CrawlClaims" f
                         WHERE f."Classification" = r."Classification" AND f."SourceId" = r."SourceId" AND f."RunId" = r."Id" AND f."State" <> 'idle'),
                r."Report" -> 'verdict' ->> 'runFailure', r."Report" -> 'verdict' ->> 'runDegradation',
                c."Id", c."Classification", r."PipelineVersionId"

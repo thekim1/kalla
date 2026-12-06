@@ -1,6 +1,9 @@
 namespace Kalla.Worker.Connectors.Crawl;
 
-/// <summary><c>CrawlFrontier.State</c> (connectors design §6.1): <c>pending</c> admitted and waiting, <c>released</c> a <c>fetch</c> job holds it, <c>idle</c> done.</summary>
+/// <summary>
+/// <c>CrawlClaims.State</c> (connectors design §6.0, §6.2): <c>pending</c> admitted and waiting, <c>released</c> a <c>fetch</c>
+/// job of the source holds it, <c>idle</c> served for the run.
+/// </summary>
 public enum FrontierState
 {
     Idle,
@@ -8,13 +11,14 @@ public enum FrontierState
     Released,
 }
 
-/// <summary>One crawl run of one source: the key of its frontier rows (§6.0) and its <c>CrawlRuns</c> row.</summary>
+/// <summary>One crawl run of one source: the key of its claims (§6.2) and its <c>CrawlRuns</c> row.</summary>
 public sealed record CrawlRunKey(Guid SourceId, string Classification, Guid RunId);
 
 /// <summary>
-/// A <c>content."CrawlFrontier"</c> row (data-model §2.2, P1 per source: PK (<c>Classification</c>, <c>SourceId</c>,
-/// <c>UrlHash</c>) with the source's <c>RunId</c>, <c>Depth</c> and <c>Leaf</c>, connectors design §6.0). Hashes are
-/// lower-case hex here; the Npgsql store maps them to the <c>bytea</c> columns.
+/// A source's claim on a URL with the shared frontier row's facts (data-model §2.2; connectors design §6.1, §6.2): the
+/// source, run, depth, leaf, removal check, path form and state are the claim's (<c>content."CrawlClaims"</c>), the URL,
+/// host and the last response's facts the frontier's (<c>content."CrawlFrontier"</c>, one row per level and URL). Hashes
+/// are lower-case hex here; the Npgsql store maps them to the <c>bytea</c> columns.
 /// </summary>
 public sealed record FrontierRow
 {
@@ -70,6 +74,30 @@ public sealed record FrontierRow
     /// refused) and not counted as a seed. Its links, when a <c>GET</c> follows, are admitted at depth 1.
     /// </summary>
     public bool RemovalCheck { get; init; }
+
+    /// <summary>The source's last complete listing held the URL with a <c>lastmod</c> (<c>CrawlClaims.Listed</c>, §6.2 <i>Removal checks</i>).</summary>
+    public bool Listed { get; init; }
+
+    /// <summary>When the run claimed the URL: a response the frontier got since then serves the claim without a request (§6.2).</summary>
+    public DateTimeOffset? ClaimedAt { get; init; }
+
+    /// <summary>The run whose request got the frontier's last response.</summary>
+    public Guid? LastRunId { get; init; }
+
+    /// <summary>
+    /// The content hash (hex) of the source's own live document for the URL (its redirect target's when it redirected); null
+    /// when it has none. The frontier's facts are the URL's last response, which may be another source's.
+    /// </summary>
+    public string? SourceContentHash { get; init; }
+
+    /// <summary>
+    /// The frontier's last response is what the source's own document holds, so its validators, its fetch time and its
+    /// content hash speak for the source too (conditional requests, <c>lastmod</c> skips, "changed").
+    /// </summary>
+    public bool FactsAreTheSources => ContentHash is not null && string.Equals(ContentHash, SourceContentHash, StringComparison.Ordinal);
+
+    /// <summary>The frontier got a response since the run claimed the URL (another source's request, or this one's).</summary>
+    public bool AnsweredSinceClaim => LastFetchedAt is { } fetched && ClaimedAt is { } claimed && fetched >= claimed;
 }
 
 /// <summary>
@@ -118,22 +146,52 @@ public sealed record FrontierAdmission(string Url, string Host, short Depth, boo
 /// <param name="LimitHit">A new URL was refused because the run reached <c>maxPages</c>.</param>
 public sealed record AdmitResult(IReadOnlyList<FrontierRow> Admitted, bool LimitHit);
 
-/// <summary>The facts of a response, written to the frontier row with <c>State = idle</c>.</summary>
+/// <summary>The facts of a response, written to the shared frontier row (<c>State = idle</c>) with the run that requested it.</summary>
 public sealed record FrontierFacts(DateTimeOffset FetchedAt, short? LastStatus, string? ETag, string? LastModified, string? ContentHash, string? RedirectTo);
 
-/// <summary>A host's open rows of a run: waiting and held by a <c>fetch</c> job.</summary>
+/// <summary>A host's open claims of a run: waiting and held by a <c>fetch</c> job.</summary>
 public sealed record HostLoad(string Host, int Pending, int Released);
 
+/// <summary>An open claim on a URL (<c>pending</c> or <c>released</c>): which source and run, and whether it is a removal check.</summary>
+public sealed record OpenClaim(Guid SourceId, Guid RunId, bool RemovalCheck);
+
 /// <summary>
-/// The P1 frontier of one source (connectors design §6.0): admission is one upsert per URL, <c>sync</c> releases
-/// <c>pending</c> rows per host in batches as <c>fetch</c> jobs. Every method is one statement or transaction.
+/// What the document the frontier's last response produced says about it (<see cref="ICrawlFrontierStore.ResponseOfAsync"/>):
+/// enough to serve another source's claim from the stored raw content without a request.
+/// </summary>
+public sealed record StoredResponse(string MediaType, int ContentHashVersion, string? CanonicalHint, string FetchMode)
+{
+    /// <summary>The settings (<c>jsonb</c>) of the source whose request got the response: how it was fetched.</summary>
+    public string? SourceSettings { get; init; }
+}
+
+/// <summary>What <see cref="ICrawlFrontierStore.AcquireRequestAsync"/> found.</summary>
+public enum RequestLeaseResult
+{
+    /// <summary>The claim's fetch holds the URL's request (<c>CrawlFrontier.State = released</c> until the lease ends).</summary>
+    Acquired,
+
+    /// <summary>The frontier got a response since the claim was admitted: serve the claim from it, without a request.</summary>
+    Answered,
+
+    /// <summary>Another claim's fetch holds the request: wait for its response.</summary>
+    Busy,
+}
+
+/// <summary>
+/// The shared frontier with each source's claims (connectors design §6.1, §6.2), released per source as in §6.0 until the
+/// releaser : admission upserts the frontier row and the source's claim, <c>sync</c> releases a run's
+/// <c>pending</c> claims per host in batches as <c>fetch</c> jobs, and one request at a time per URL (the request lease)
+/// answers every claim on it. Every method is one statement or transaction.
 /// </summary>
 public interface ICrawlFrontierStore
 {
     /// <summary>
-    /// Upserts the URLs for the run: a row not yet of this run becomes <c>pending</c> with the run, depth, leaf and
-    /// removal-check flag (and the sitemap <c>lastmod</c> and <c>FetchUrl</c> when given: the latest path form found wins,
-    /// an admission without one keeps the stored one); a row already of this run is left as it is. Of several URLs with one
+    /// Upserts the URLs for the run: the frontier row is inserted when absent (its sitemap <c>lastmod</c> refreshed when
+    /// given) and goes <c>pending</c> from <c>idle</c>; the source's claim not yet of this run becomes <c>pending</c> with the
+    /// run, depth, leaf and removal-check flag, <c>Listed</c> when a sitemap <c>lastmod</c> is given, and the <c>FetchUrl</c>
+    /// when given (the latest path form found wins, an admission without one keeps the stored one); a claim already of this
+    /// run is left as it is (§6.2 step 1). Of several URLs with one
     /// identity in a call, the first with a path form is admitted (else the first). New rows
     /// are admitted in order while <c>CrawlRuns.Admitted</c> is below <c>MaxPages</c>, which counts them (depth 0 also
     /// counts <c>Seeds</c>, a removal check does not); the first refused one sets <c>LimitHit</c>.
@@ -143,34 +201,66 @@ public interface ICrawlFrontierStore
     Task<FrontierRow?> GetAsync(Guid sourceId, string classification, string urlHash, CancellationToken cancellationToken);
 
     /// <summary>
-    /// An incremental run's listing (§5.4): the seeds that need no fetch are marked listed for the run (<c>RunId</c> set,
-    /// <c>SitemapLastMod</c> updated when given, nothing admitted or counted) and their hashes returned. A seed needs no
-    /// fetch when its row is <c>idle</c>, was fetched, and its sitemap <c>lastmod</c> is absent or not newer than
+    /// An incremental run's listing (§5.4): the seeds that need no fetch are marked listed for the run (the claim's
+    /// <c>RunId</c> set, its removal check cleared, <c>Listed</c> and the frontier's <c>SitemapLastMod</c> set when a
+    /// <c>lastmod</c> is given, nothing admitted or counted) and their hashes returned. A seed needs no fetch when its claim
+    /// is <c>idle</c>, the URL was fetched, and its sitemap <c>lastmod</c> is absent or not newer than
     /// <c>LastFetchedAt</c>; every other seed is left for <see cref="AdmitAsync"/>. A listed seed's path form refreshes
     /// <c>FetchUrl</c> as in <see cref="AdmitAsync"/>.
     /// </summary>
     Task<IReadOnlySet<string>> MarkListedAsync(CrawlRunKey run, IReadOnlyList<FrontierAdmission> seeds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// After a complete listing: the source's <c>idle</c> rows not listed in this run whose <c>SitemapLastMod</c> is set,
-    /// i.e. the URLs that left the sitemap since they were listed (the removal check, §5.4).
+    /// After a complete listing: the source's <c>idle</c> claims not listed in this run that are <c>Listed</c>, i.e. the
+    /// URLs that left the source's sitemap since it listed them (the removal check, §5.4, §6.2 <i>Removal checks</i>).
     /// </summary>
     Task<IReadOnlyList<FrontierRow>> LeftSitemapAsync(CrawlRunKey run, CancellationToken cancellationToken);
 
-    /// <summary>Clears <c>SitemapLastMod</c> of the rows: they left the sitemap and their removal check is admitted.</summary>
-    Task ClearSitemapLastModAsync(CrawlRunKey run, IReadOnlyList<string> urlHashes, CancellationToken cancellationToken);
+    /// <summary>Clears the source's <c>Listed</c> on the claims: they left its sitemap and their removal check is admitted.</summary>
+    Task ClearListedAsync(CrawlRunKey run, IReadOnlyList<string> urlHashes, CancellationToken cancellationToken);
 
-    /// <summary>Hosts with <c>pending</c> or <c>released</c> rows of the run.</summary>
+    /// <summary>Hosts with <c>pending</c> or <c>released</c> claims of the run.</summary>
     Task<IReadOnlyList<HostLoad>> HostLoadAsync(CrawlRunKey run, CancellationToken cancellationToken);
 
-    /// <summary>Marks up to <paramref name="max"/> <c>pending</c> rows of the host <c>released</c>, removal checks first, then lowest depth (BFS), and returns them.</summary>
+    /// <summary>Marks up to <paramref name="max"/> <c>pending</c> claims of the run on the host <c>released</c>, removal checks first, then lowest depth (BFS), and returns them.</summary>
     Task<IReadOnlyList<FrontierRow>> ReleaseAsync(CrawlRunKey run, string host, int max, CancellationToken cancellationToken);
 
-    /// <summary>The row is done for the run (<c>idle</c>); <paramref name="facts"/> null keeps the last response's facts (an abandoned fetch).</summary>
+    /// <summary>
+    /// The claim is done for the run (<c>idle</c>). With <paramref name="facts"/> (a request was made) the frontier row takes the
+    /// response's facts with the run, and its request lease ends (<c>idle</c>); null keeps the last response's facts (an
+    /// abandoned fetch, or a claim served without a request), and the frontier goes <c>idle</c> from <c>pending</c> when no
+    /// other claim is open.
+    /// </summary>
     Task CompleteAsync(CrawlRunKey run, string urlHash, FrontierFacts? facts, CancellationToken cancellationToken);
 
-    /// <summary>A redirect target fetched for the run: upserted <c>idle</c> with the run, so a later link to it is not fetched again.</summary>
+    /// <summary>
+    /// A redirect target fetched for the run: the frontier row takes the response's facts (<c>idle</c>, unless a request on it
+    /// is in flight) and the source's claim is upserted <c>idle</c> with the run, so a later link to it is not fetched again.
+    /// </summary>
     Task RecordTargetAsync(CrawlRunKey run, FrontierAdmission target, FrontierFacts facts, CancellationToken cancellationToken);
+
+    /// <summary>The open claims (<c>pending</c> or <c>released</c>) of every source on the URL (§6.2 <i>Removal checks</i>).</summary>
+    Task<IReadOnlyList<OpenClaim>> OpenClaimsAsync(string classification, string urlHash, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes the URL's request for the run's claim (§6.2: one request for every source): <see cref="RequestLeaseResult.Acquired"/>
+    /// when no other fetch holds it (or its lease ended) and the frontier got no response since the claim;
+    /// <see cref="RequestLeaseResult.Answered"/> when it got one (unless <paramref name="evenIfAnswered"/>: the response
+    /// could not serve the claim); <see cref="RequestLeaseResult.Busy"/> otherwise.
+    /// </summary>
+    Task<RequestLeaseResult> AcquireRequestAsync(CrawlRunKey run, string urlHash, TimeSpan lease, bool evenIfAnswered, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The live document of the run whose request got the frontier's last response (<see cref="FrontierRow.LastRunId"/>), for
+    /// the URL's identity (its redirect target when it redirected) and that response's content hash; null when there is none.
+    /// </summary>
+    Task<StoredResponse?> ResponseOfAsync(FrontierRow row, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ends the run's request lease without a response (a transient outcome): <c>pending</c> when a claim is still open, else
+    /// <c>idle</c>. A lease another run holds (this one's expired and was taken over) is left alone.
+    /// </summary>
+    Task ReleaseRequestAsync(CrawlRunKey run, string urlHash, CancellationToken cancellationToken);
 }
 
 /// <summary>A host paused for the run (<c>CrawlRuns.PausedHosts</c> by host): how often, why last, until when.</summary>

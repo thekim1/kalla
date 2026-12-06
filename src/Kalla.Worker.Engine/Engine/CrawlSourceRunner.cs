@@ -73,7 +73,7 @@ internal sealed class CrawlSourceRunner(
     };
 
     private const string ReleasedSql = """
-        SELECT "UrlHash" FROM content."CrawlFrontier"
+        SELECT "UrlHash" FROM content."CrawlClaims"
         WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "State" = 'released'
         """;
 
@@ -82,11 +82,12 @@ internal sealed class CrawlSourceRunner(
     // not-seen candidates; their failures count toward persistent-failure (§5.4, §13.1). A URL skipped by a trap or the
     // page limit has no failed item and stays a candidate.
     private const string FailedInRunSql = """
-        SELECT d."Id" FROM content."CrawlFrontier" f
-        JOIN content."Documents" d ON d."SourceId" = f."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = f."UrlHash"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."RunId" = $3 AND NOT f."RemovalCheck"
+        SELECT d."Id" FROM content."CrawlClaims" c
+        JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND NOT c."RemovalCheck"
           AND d."DeletedAt" IS NULL AND d."LastRunId" IS DISTINCT FROM $3
-          AND (f."Depth" = 0 OR (
+          AND (c."Depth" = 0 OR (
               SELECT i."Outcome" FROM content."RunItems" i
               WHERE i."RunId" = $3 AND i."Identity" = f."Url" AND i."Outcome" <> 'superseded'
               ORDER BY i."CreatedAt" DESC, i."Id" DESC LIMIT 1) = 'failed')
@@ -98,16 +99,18 @@ internal sealed class CrawlSourceRunner(
 
     // Live documents last reached deeper than the current maxDepth (a lowered limit, connectors design §12.3).
     private const string BeyondDepthSql = """
-        SELECT d."Id" FROM content."CrawlFrontier" f
-        JOIN content."Documents" d ON d."SourceId" = f."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = f."UrlHash"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."Depth" > $3 AND d."DeletedAt" IS NULL
+        SELECT d."Id" FROM content."CrawlClaims" c
+        JOIN content."Documents" d ON d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = c."UrlHash"
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."Depth" > $3 AND d."DeletedAt" IS NULL
         """;
 
     // The run's removal checks and the latest item of each.
     private const string RemovalSql = """
         SELECT DISTINCT ON (i."Identity") i."Outcome", i."Reason"
-        FROM content."CrawlFrontier" f JOIN content."RunItems" i ON i."RunId" = f."RunId" AND i."Identity" = f."Url"
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."RunId" = $3 AND f."RemovalCheck" AND i."Outcome" <> 'superseded'
+        FROM content."CrawlClaims" c
+        JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
+        JOIN content."RunItems" i ON i."RunId" = c."RunId" AND i."Identity" = f."Url"
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."RemovalCheck" AND i."Outcome" <> 'superseded'
         ORDER BY i."Identity", i."CreatedAt" DESC, i."Id" DESC
         """;
 
@@ -348,13 +351,29 @@ internal sealed class CrawlSourceRunner(
                     outcome is FetchOutcome.NotModified ? fetched.RedirectTo ?? fetched.Url : fetched.Url, Db.Bytes(fetched.UrlHash))
                 {
                     Frontier = Completion(source, run, done.Frontier),
-                    UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip : null,
+                    UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip
+                        : done.Facts.Contains(CrawlTraversal.Shared) ? CrawlTraversal.Shared : null,
                     SitemapLastMod = fetched.SitemapLastMod,
                 };
-                var result = await ingest.HandleAsync(fetch, outcome, cancellationToken);
+                JobResult result;
+                try
+                {
+                    result = await ingest.HandleAsync(fetch, outcome, cancellationToken);
+                }
+                catch when (done.Frontier.Facts is not null)
+                {
+                    // The response was not committed: the URL's request lease goes now, not when it expires (§6.2).
+                    await frontier.ReleaseRequestAsync(context.Run, urlHash, CancellationToken.None);
+                    throw;
+                }
+
                 if (result is JobResult.Committed)
                 {
                     await traversal.CommittedAsync(context, done, cancellationToken);
+                }
+                else if (done.Frontier.Facts is not null)
+                {
+                    await frontier.ReleaseRequestAsync(context.Run, urlHash, cancellationToken);
                 }
 
                 return result;
@@ -441,6 +460,7 @@ internal sealed class CrawlSourceRunner(
         {
             RedirectTo = done.Facts?.RedirectTo,
             KeepFacts = done.Facts is null,
+            SharedRunId = done.SharedRunId,
             SeedFailed = done.SeedFailed,
         };
 

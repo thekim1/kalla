@@ -61,8 +61,8 @@ public static class RunLive
         int? waiting = null;
         if (crawl is not null)
         {
-            // The finalizer's "open frontier" (RunFinalizer.IdleRunsSql): rows of this run not yet back to idle.
-            waiting = await admin.Db.CrawlFrontier.AsNoTracking()
+            // The finalizer's "open frontier" (RunFinalizer.IdleRunsSql): claims of this run not yet back to idle.
+            waiting = await admin.Db.CrawlClaims.AsNoTracking()
                 .CountAsync(f => f.Classification == classification && f.SourceId == sourceId && f.RunId == id && f.State != CrawlFrontierStates.Idle, ct);
         }
 

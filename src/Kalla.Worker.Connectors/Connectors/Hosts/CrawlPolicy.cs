@@ -25,6 +25,15 @@ public sealed record CrawlPolicy(IReadOnlyList<string> MunicipalHosts, IReadOnly
     /// <summary><c>Settings.Crawl.IncompleteRunsAlert</c>: incomplete traversals in a row that raise the alert (§5.4).</summary>
     public int IncompleteRunsAlert { get; init; } = Deletion.TraversalCompleteness.DefaultAlertThreshold;
 
+    /// <summary>
+    /// <c>Settings.Crawl.FreshnessHours</c>: a claim on a URL fetched less than this long ago is served from the frontier's last
+    /// response without a request (connectors design §6.2 step 2); 0 turns the window off.
+    /// </summary>
+    public int FreshnessHours { get; init; } = DefaultFreshnessHours;
+
+    /// <summary>The freshness window's default (data-model §2.1).</summary>
+    public const int DefaultFreshnessHours = 12;
+
     /// <summary><c>Crawl:UserAgent</c>: sent to every host whose profile sets none (§4, §6.6).</summary>
     public string UserAgent { get; init; } = Http.CrawlerIdentity.DefaultUserAgent;
 

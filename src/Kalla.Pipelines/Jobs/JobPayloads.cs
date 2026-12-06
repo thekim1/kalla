@@ -86,7 +86,7 @@ public sealed record FetchPayload : JobPayload
 
     public required Guid RunId { get; init; }
 
-    [Description("SHA-256 (hex) of the canonical URL: the key of the source's CrawlFrontier row (connectors design §6.0).")]
+    [Description("SHA-256 (hex) of the canonical URL: the key of the shared CrawlFrontier row and of the source's claim the fetch serves (connectors design §6.2).")]
     [RegularExpression(ContractPatterns.Sha256Hex)]
     public string? UrlHash { get; init; }
 

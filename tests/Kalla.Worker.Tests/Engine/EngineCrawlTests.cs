@@ -94,6 +94,55 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     }
 
     [Fact]
+    public async Task Two_sources_on_one_host_in_one_window_send_one_request_per_page_and_the_second_sources_items_carry_fetch_shared()
+    {
+        await using var site = await SiteAsync();
+        // Scheduled runs (the freshness window applies) with the night window open.
+        var settings = new { startUrls = new[] { site.Url("/").AbsoluteUri }, crawlWindow = "00:00-00:00" };
+        var one = await EngineKit.SeedCrawlAsync(database, settings);
+        var two = await EngineKit.SeedCrawlAsync(database, settings);
+        await EngineKit.PauseOtherSourcesAsync(database, one, two);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            var firstId = await EngineKit.SyncNowAsync(database, one, trigger: RunTrigger.Schedule);
+            var secondId = await EngineKit.SyncNowAsync(database, two, trigger: RunTrigger.Schedule);
+            var first = await EngineKit.WaitForRunAsync(database, firstId);
+            var second = await EngineKit.WaitForRunAsync(database, secondId);
+
+            first.ShouldBe(new RunCounters(RunStates.Succeeded, 4, 0, 0, 0, 0, 0));
+            second.ShouldBe(new RunCounters(RunStates.Succeeded, 4, 0, 0, 0, 0, 0));
+            foreach (var page in new[] { "/", "/p/a", "/p/b", "/p/c" })
+            {
+                _hits.GetValueOrDefault(page).ShouldBe(1, page);
+            }
+
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT string_agg("Admitted"::text, ',' ORDER BY "Admitted") FROM content."CrawlRuns" WHERE "RunId" = ANY($1)
+                """, (object)new[] { firstId, secondId })).ShouldBe("4,4");
+            // Each page's one request served one run; the other run's item says it was served by it.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT string_agg(n::text, ',') FROM (
+                    SELECT count(*) FILTER (WHERE "Reason" = 'fetch.shared') AS n FROM content."RunItems"
+                    WHERE "RunId" = ANY($1) AND "Outcome" = 'added' GROUP BY "Identity") per_page
+                """, (object)new[] { firstId, secondId })).ShouldBe("1,1,1,1");
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "SharedRunId" IS NOT NULL
+                """, (object)new[] { firstId, secondId })).ShouldBe(4);
+            (await OpenRowsAsync(one)).ShouldBe(0);
+            (await OpenRowsAsync(two)).ShouldBe(0);
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."CrawlFrontier" WHERE "State" <> 'idle' OR "LeaseRunId" IS NOT NULL
+                """)).ShouldBe(0);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, one);
+            await EngineKit.PauseAsync(database, two);
+        }
+    }
+
+    [Fact]
     public async Task A_url_that_leaves_the_sitemap_gets_the_removal_check_and_its_404_deletes_the_document()
     {
         await using var site = await SiteAsync();
@@ -117,7 +166,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
             removal.GetProperty("goneByReason").GetProperty("http.404").GetInt32().ShouldBe(1);
             report.RootElement.GetProperty("completeness").GetProperty("seeds").GetInt32().ShouldBe(2, "a removal check is no seed");
             (await Sql.ScalarAsync<long>(database.Connection(null), """
-                SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "RunId" = $2 AND "RemovalCheck" AND "Depth" = 0
+                SELECT count(*) FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "RunId" = $2 AND "RemovalCheck" AND "Depth" = 0
                 """, seed.SourceId, runId)).ShouldBe(1, "the removal check is flagged at depth 0");
         }
         finally
@@ -706,7 +755,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         Sql.ScalarAsync<bool>(database.Connection(null), """SELECT "Incremental" FROM content."CrawlRuns" WHERE "RunId" = $1""", runId);
 
     private Task<long> OpenRowsAsync(SourceSeed seed) =>
-        Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlFrontier" WHERE "SourceId" = $1 AND "State" <> 'idle'""", seed.SourceId);
+        Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."CrawlClaims" WHERE "SourceId" = $1 AND "State" <> 'idle'""", seed.SourceId);
 
     private Task<long> SetsAsync(SourceSeed seed) =>
         Sql.ScalarAsync<long>(database.Connection(null),

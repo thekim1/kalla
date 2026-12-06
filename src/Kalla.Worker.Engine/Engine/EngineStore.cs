@@ -75,15 +75,24 @@ public sealed record RunItemRow(Guid RunId, string Classification, Guid? Documen
     public byte[]? ContentHash { get; init; }
 }
 
-/// <summary>The response facts the fetch writes to the source's frontier row, with <c>State = idle</c>.</summary>
+/// <summary>
+/// The fetch's completion of a source's claim (<c>State = idle</c>) and, after a request, the response facts it writes to the
+/// shared frontier row (connectors design §6.2).
+/// </summary>
 public sealed record FrontierCompletion(Guid SourceId, string Classification, byte[] UrlHash, Guid RunId, DateTimeOffset FetchedAt, short? Status,
     string? ETag, string? LastModified, byte[]? ContentHash)
 {
     /// <summary>The crawl's redirect target (<c>CrawlFrontier.RedirectTo</c>).</summary>
     public string? RedirectTo { get; init; }
 
-    /// <summary>No request was made (a crawl's <c>lastmod</c> skip): only <c>State = idle</c>, the last fetch's facts stay.</summary>
+    /// <summary>
+    /// No request was made (a crawl's <c>lastmod</c> skip, a claim served from the frontier's last response): only the claim's
+    /// <c>State = idle</c>, the last fetch's facts stay.
+    /// </summary>
     public bool KeepFacts { get; init; }
+
+    /// <summary>With <see cref="KeepFacts"/>: the other run whose request served the claim (<c>CrawlClaims.SharedRunId</c>, <c>fetch.shared</c>).</summary>
+    public Guid? SharedRunId { get; init; }
 
     /// <summary>A crawl seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit.</summary>
     public bool SeedFailed { get; init; }
@@ -173,12 +182,12 @@ public sealed class DocumentStore(JobDatabase database)
         UPDATE content."Documents" SET "ConsecutiveFailures" = least("ConsecutiveFailures" + 1, 32000) WHERE "Id" = $1
         """;
 
-    // With the FetchUrl of the identity's frontier row (crawls and URL lists; #228).
+    // With the FetchUrl of the source's claim on the identity (crawls and URL lists; #228).
     private const string SourceDocumentsSql = """
         SELECT d."Id", d."CanonicalIdentity", d."LastRunId", d."LastSeenAt", d."ConsecutiveFailures", d."HeldAt", d."HeldBy", d."DeletedAt", d."PurgeAfter",
-               d."Url", f."FetchUrl"
+               d."Url", c."FetchUrl"
         FROM content."Documents" d
-        LEFT JOIN content."CrawlFrontier" f ON f."Classification" = d."Classification" AND f."SourceId" = d."SourceId" AND f."UrlHash" = d."IdentityHash"
+        LEFT JOIN content."CrawlClaims" c ON c."Classification" = d."Classification" AND c."SourceId" = d."SourceId" AND c."UrlHash" = d."IdentityHash"
         WHERE d."SourceId" = $1 AND d."ParentDocumentId" IS NULL
         """;
 
@@ -412,16 +421,32 @@ public sealed class EngineCommit : IAsyncDisposable
          WHERE "Id" = $1 AND "Sha256" = $2 AND "DeletedAt" IS NULL AND (EXISTS (SELECT 1 FROM live) OR $4 IS NOT NULL)
         """;
 
+    // A response: the run's claim is served, and the shared frontier row takes the facts with the requesting run and ends its
+    // request lease (connectors design §6.2 step 4); a lease another run took meanwhile (this one's expired) stays that run's.
     private const string FrontierSql = """
-        UPDATE content."CrawlFrontier"
-           SET "State" = 'idle', "LastFetchedAt" = $5, "LastStatus" = $6, "ETag" = $7, "LastModified" = $8, "ContentHash" = coalesce($9, "ContentHash"),
-               "RedirectTo" = $10
-         WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+        WITH c AS (
+            UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = NULL
+             WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+            RETURNING "UrlHash")
+        UPDATE content."CrawlFrontier" f
+           SET "State" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $4 THEN 'released' ELSE 'idle' END,
+               "NextFetchAt" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $4 THEN f."NextFetchAt" END,
+               "LeaseRunId" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $4 THEN f."LeaseRunId" END, "LastFetchedAt" = $5, "LastStatus" = $6, "ETag" = $7, "LastModified" = $8,
+               "ContentHash" = coalesce($9, f."ContentHash"), "RedirectTo" = $10, "LastRunId" = $4
+        FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash"
         """;
 
+    // No request (a lastmod skip, or a claim served from another run's response, $5): the claim is served, the last response's
+    // facts stay, and the frontier stops waiting when no other claim is open.
     private const string FrontierIdleSql = """
-        UPDATE content."CrawlFrontier" SET "State" = 'idle'
-         WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+        WITH c AS (
+            UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = $5
+             WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+            RETURNING "UrlHash")
+        UPDATE content."CrawlFrontier" f SET "State" = 'idle'
+        FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash" AND f."State" = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM content."CrawlClaims" o
+                          WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."SourceId" <> $2 AND o."State" <> 'idle')
         """;
 
     private const string SeedFailedSql = """UPDATE content."CrawlRuns" SET "SeedsFailed" = "SeedsFailed" + 1 WHERE "RunId" = $1""";
@@ -555,7 +580,10 @@ public sealed class EngineCommit : IAsyncDisposable
         await using (var command = completion.KeepFacts
             ? new NpgsqlCommand(FrontierIdleSql, Connection, Transaction)
             {
-                Parameters = { Db.P(completion.Classification), Db.P(completion.SourceId), Db.P(completion.UrlHash), Db.P(completion.RunId) },
+                Parameters =
+                {
+                    Db.P(completion.Classification), Db.P(completion.SourceId), Db.P(completion.UrlHash), Db.P(completion.RunId), Db.P(completion.SharedRunId),
+                },
             }
             : new NpgsqlCommand(FrontierSql, Connection, Transaction)
             {

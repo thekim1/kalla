@@ -6,110 +6,205 @@ using Kalla.Worker.Connectors.Crawl;
 namespace Kalla.Worker.Connectors.Persistence;
 
 /// <summary>
-/// <see cref="ICrawlFrontierStore"/> and <see cref="ICrawlRunStore"/> over <c>content."CrawlFrontier"</c> (P1: one frontier
-/// per source, PK (<c>Classification</c>, <c>SourceId</c>, <c>UrlHash</c>), connectors design §6.0) and
-/// <c>content."CrawlRuns"</c>. Admission locks the run's <c>CrawlRuns</c> row, so concurrent fetch jobs of one run count
-/// <c>Admitted</c> exactly and never pass <c>MaxPages</c>; the upsert's <c>RunId IS DISTINCT FROM</c> condition makes a
-/// repeated admission (a resumed listing, a link on many pages) a no-op.
+/// <see cref="ICrawlFrontierStore"/> and <see cref="ICrawlRunStore"/> over the shared <c>content."CrawlFrontier"</c> (PK
+/// (<c>Classification</c>, <c>UrlHash</c>)), each source's <c>content."CrawlClaims"</c> (PK (<c>Classification</c>,
+/// <c>UrlHash</c>, <c>SourceId</c>)) and <c>content."CrawlRuns"</c> (connectors design §6.1, §6.2). Admission locks the
+/// run's <c>CrawlRuns</c> row, so concurrent fetch jobs of one run count <c>Admitted</c> exactly and never pass
+/// <c>MaxPages</c>; the claims upsert's <c>RunId IS DISTINCT FROM</c> condition makes a repeated admission (a resumed
+/// listing, a link on many pages) a no-op and returns only claims new to the run.
 /// </summary>
-internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierStore, ICrawlRunStore
+internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time) : ICrawlFrontierStore, ICrawlRunStore
 {
-    private const string FrontierColumns = """
-        "Classification", "SourceId", "UrlHash", "Url", "Host", "State", "RunId", "Depth", "Leaf", "LastFetchedAt", "LastStatus",
-        "RedirectTo", "ETag", "LastModified", "ContentHash", "SitemapLastMod", "RemovalCheck", "FetchUrl"
+    // The source's live document for a claim (c) on a frontier row (f): its identity is the URL's redirect target when it redirected.
+    private const string SourceDocument = """
+        d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."DeletedAt" IS NULL
+        AND d."IdentityHash" = CASE WHEN f."RedirectTo" IS NULL THEN c."UrlHash" ELSE sha256(convert_to(f."RedirectTo", 'UTF8')) END
         """;
+
+    // A claim (c) with its frontier row (f) and the content hash of the source's own document; ReadRow reads them in this order.
+    private const string RowColumns = $"""
+        c."Classification", c."SourceId", c."UrlHash", f."Url", f."Host", c."State", c."RunId", c."Depth", c."Leaf", f."LastFetchedAt", f."LastStatus",
+        f."RedirectTo", f."ETag", f."LastModified", f."ContentHash", f."SitemapLastMod", c."RemovalCheck", c."FetchUrl", c."ClaimedAt", f."LastRunId", c."Listed",
+        (SELECT d."ContentHash" FROM content."Documents" d WHERE {SourceDocument} LIMIT 1)
+        """;
+
+    private const string JoinFrontier = """JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash" """;
 
     private const string LockRunSql = """SELECT "Admitted", "MaxPages" FROM content."CrawlRuns" WHERE "RunId" = $1 FOR UPDATE""";
 
     private const string OfRunSql = """
-        SELECT "UrlHash" FROM content."CrawlFrontier"
+        SELECT "UrlHash" FROM content."CrawlClaims"
         WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "UrlHash" = ANY($4)
         """;
 
-    // FetchUrl: the latest path form found wins; an admission without one keeps the stored one (#228).
+    // The frontier row of every URL to admit: inserted pending when absent, its sitemap lastmod refreshed when given.
+    private const string FrontierUpsertSql = """
+        INSERT INTO content."CrawlFrontier" ("Classification", "UrlHash", "Url", "Host", "State", "SitemapLastMod")
+        SELECT $1, u.h, u.url, u.host, 'pending', u.lastmod
+        FROM unnest($2::bytea[], $3::text[], $4::text[], $5::timestamptz[]) AS u(h, url, host, lastmod)
+        ON CONFLICT ("Classification", "UrlHash") DO UPDATE
+           SET "SitemapLastMod" = coalesce(EXCLUDED."SitemapLastMod", content."CrawlFrontier"."SitemapLastMod")
+         WHERE EXCLUDED."SitemapLastMod" IS NOT NULL
+        """;
+
+    // The claims upsert of §6.2 step 1: only claims new to the run come back. FetchUrl: the latest path form found wins; an
+    // admission without one keeps the stored one (#228). Listed: a sitemap entry with a lastmod lists the URL for the source.
     private const string AdmitSql = $"""
-        INSERT INTO content."CrawlFrontier" ("Classification", "SourceId", "UrlHash", "Url", "Host", "State", "RunId", "Depth", "Leaf", "SitemapLastMod", "RemovalCheck",
-                                            "FetchUrl")
-        SELECT $1, $2, u.h, u.url, u.host, 'pending', $3, u.depth, u.leaf, u.lastmod, u.removal, u.fetch_url
-        FROM unnest($4::bytea[], $5::text[], $6::text[], $7::smallint[], $8::boolean[], $9::timestamptz[], $10::boolean[], $11::text[])
-             AS u(h, url, host, depth, leaf, lastmod, removal, fetch_url)
-        ON CONFLICT ("Classification", "SourceId", "UrlHash") DO UPDATE
-           SET "State" = 'pending', "RunId" = EXCLUDED."RunId", "Depth" = EXCLUDED."Depth", "Leaf" = EXCLUDED."Leaf", "RemovalCheck" = EXCLUDED."RemovalCheck",
-               "SitemapLastMod" = coalesce(EXCLUDED."SitemapLastMod", content."CrawlFrontier"."SitemapLastMod"),
-               "FetchUrl" = coalesce(EXCLUDED."FetchUrl", content."CrawlFrontier"."FetchUrl")
-         WHERE content."CrawlFrontier"."RunId" IS DISTINCT FROM EXCLUDED."RunId"
-        RETURNING {FrontierColumns}
+        WITH c AS (
+            INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf", "Listed", "RemovalCheck", "FetchUrl",
+                                              "State", "SharedRunId", "ClaimedAt")
+            SELECT $1, u.h, $2, $3, u.depth, u.leaf, u.listed, u.removal, u.fetch_url, 'pending', NULL, $9
+            FROM unnest($4::bytea[], $5::smallint[], $6::boolean[], $7::boolean[], $8::text[], $10::boolean[])
+                 AS u(h, depth, leaf, removal, fetch_url, listed)
+            ON CONFLICT ("Classification", "UrlHash", "SourceId") DO UPDATE
+               SET "RunId" = EXCLUDED."RunId", "Depth" = EXCLUDED."Depth", "Leaf" = EXCLUDED."Leaf", "RemovalCheck" = EXCLUDED."RemovalCheck",
+                   "Listed" = content."CrawlClaims"."Listed" OR EXCLUDED."Listed", "State" = 'pending', "SharedRunId" = NULL, "ClaimedAt" = EXCLUDED."ClaimedAt",
+                   "FetchUrl" = coalesce(EXCLUDED."FetchUrl", content."CrawlClaims"."FetchUrl")
+             WHERE content."CrawlClaims"."RunId" IS DISTINCT FROM EXCLUDED."RunId"
+            RETURNING *)
+        SELECT {RowColumns} FROM c {JoinFrontier}
+        """;
+
+    // A claim new to a run makes its frontier row wait for a request (§6.2 step 2); a request in flight stays in flight.
+    private const string PendingSql = """
+        UPDATE content."CrawlFrontier" SET "State" = 'pending' WHERE "Classification" = $1 AND "UrlHash" = ANY($2) AND "State" = 'idle'
         """;
 
     private const string CountSql = """
         UPDATE content."CrawlRuns" SET "Admitted" = "Admitted" + $2, "Seeds" = "Seeds" + $3, "LimitHit" = "LimitHit" OR $4 WHERE "RunId" = $1
         """;
 
-    // An incremental run's unchanged seeds: listed for the run without a fetch (connectors design §5.4).
-    private const string MarkListedSql = """
-        UPDATE content."CrawlFrontier" f
-           SET "RunId" = $3, "RemovalCheck" = false, "SitemapLastMod" = coalesce(u.lastmod, f."SitemapLastMod"), "FetchUrl" = coalesce(u.fetch_url, f."FetchUrl")
-        FROM unnest($4::bytea[], $5::timestamptz[], $6::text[]) AS u(h, lastmod, fetch_url)
-        WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."UrlHash" = u.h AND f."State" = 'idle'
-          AND f."RunId" IS DISTINCT FROM $3 AND f."LastFetchedAt" IS NOT NULL
-          AND (u.lastmod IS NULL OR u.lastmod <= f."LastFetchedAt")
-        RETURNING f."UrlHash"
+    // An incremental run's unchanged seeds: listed for the run without a fetch (connectors design §5.4), the source's claim
+    // listed again (§6.2 Removal checks) and the URL's sitemap lastmod refreshed. Only when the source's own document holds the
+    // frontier's last content: another source's fetch says nothing about this source's document.
+    private const string MarkListedSql = $"""
+        WITH m AS (
+            UPDATE content."CrawlClaims" c
+               SET "RunId" = $3, "RemovalCheck" = false, "Listed" = c."Listed" OR u.lastmod IS NOT NULL, "FetchUrl" = coalesce(u.fetch_url, c."FetchUrl")
+            FROM unnest($4::bytea[], $5::timestamptz[], $6::text[]) AS u(h, lastmod, fetch_url), content."CrawlFrontier" f
+            WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."UrlHash" = u.h AND c."State" = 'idle' AND c."RunId" IS DISTINCT FROM $3
+              AND f."Classification" = $1 AND f."UrlHash" = u.h AND f."LastFetchedAt" IS NOT NULL
+              AND (u.lastmod IS NULL OR u.lastmod <= f."LastFetchedAt")
+              AND EXISTS (SELECT 1 FROM content."Documents" d WHERE {SourceDocument} AND d."ContentHash" = f."ContentHash")
+            RETURNING c."UrlHash", u.lastmod),
+        f AS (
+            UPDATE content."CrawlFrontier" f SET "SitemapLastMod" = m.lastmod
+            FROM m WHERE f."Classification" = $1 AND f."UrlHash" = m."UrlHash" AND m.lastmod IS NOT NULL)
+        SELECT "UrlHash" FROM m
         """;
 
     private const string LeftSitemapSql = $"""
-        SELECT {FrontierColumns} FROM content."CrawlFrontier"
-        WHERE "Classification" = $1 AND "SourceId" = $2 AND "State" = 'idle' AND "RunId" IS DISTINCT FROM $3 AND "SitemapLastMod" IS NOT NULL
-        ORDER BY "Url"
+        SELECT {RowColumns} FROM content."CrawlClaims" c {JoinFrontier}
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."State" = 'idle' AND c."RunId" IS DISTINCT FROM $3 AND c."Listed"
+        ORDER BY f."Url"
         """;
 
-    private const string ClearSitemapSql = """
-        UPDATE content."CrawlFrontier" SET "SitemapLastMod" = NULL
+    private const string ClearListedSql = """
+        UPDATE content."CrawlClaims" SET "Listed" = false
         WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = ANY($3)
         """;
 
     private const string GetSql = $"""
-        SELECT {FrontierColumns} FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3
+        SELECT {RowColumns} FROM content."CrawlClaims" c {JoinFrontier}
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."UrlHash" = $3
         """;
 
-    private const string LoadSql = """
-        SELECT "Host", count(*) FILTER (WHERE "State" = 'pending'), count(*) FILTER (WHERE "State" = 'released')
-        FROM content."CrawlFrontier"
-        WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "State" <> 'idle'
-        GROUP BY "Host"
+    private const string LoadSql = $"""
+        SELECT f."Host", count(*) FILTER (WHERE c."State" = 'pending'), count(*) FILTER (WHERE c."State" = 'released')
+        FROM content."CrawlClaims" c {JoinFrontier}
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" <> 'idle'
+        GROUP BY f."Host"
         """;
 
-    // Removal checks first, then lowest depth (BFS); SKIP LOCKED keeps two top-ups of one host from releasing a row twice.
+    // Removal checks first, then lowest depth (BFS); SKIP LOCKED keeps two top-ups of one host from releasing a claim twice.
     private const string ReleaseSql = $"""
         WITH next AS (
-            SELECT "UrlHash" AS h FROM content."CrawlFrontier"
-            WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "Host" = $4 AND "State" = 'pending'
-            ORDER BY "RemovalCheck" DESC, "Depth", "Url"
+            SELECT c."UrlHash" AS h FROM content."CrawlClaims" c {JoinFrontier}
+            WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND f."Host" = $4 AND c."State" = 'pending'
+            ORDER BY c."RemovalCheck" DESC, c."Depth", f."Url"
             LIMIT $5
-            FOR UPDATE SKIP LOCKED
-        )
-        UPDATE content."CrawlFrontier" f SET "State" = 'released'
-        FROM next WHERE f."Classification" = $1 AND f."SourceId" = $2 AND f."UrlHash" = next.h
-        RETURNING {FrontierColumns}
+            FOR UPDATE OF c SKIP LOCKED),
+        c AS (
+            UPDATE content."CrawlClaims" c SET "State" = 'released'
+            FROM next WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."UrlHash" = next.h
+            RETURNING c.*)
+        SELECT {RowColumns} FROM c {JoinFrontier}
         """;
 
+    // A claim done for its run without a response: the frontier stops waiting when no claim is open any more.
     private const string IdleSql = """
-        UPDATE content."CrawlFrontier" SET "State" = 'idle' WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3
+        WITH c AS (
+            UPDATE content."CrawlClaims" SET "State" = 'idle' WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 RETURNING "UrlHash")
+        UPDATE content."CrawlFrontier" f SET "State" = 'idle'
+        FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash" AND f."State" = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM content."CrawlClaims" o
+                          WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."SourceId" <> $2 AND o."State" <> 'idle')
         """;
 
+    // A response: the claim is served, the frontier row takes the facts with the requesting run and its request lease ends.
     private const string CompleteSql = """
-        UPDATE content."CrawlFrontier"
-           SET "State" = 'idle', "LastFetchedAt" = $4, "LastStatus" = $5, "ETag" = $6, "LastModified" = $7, "ContentHash" = $8, "RedirectTo" = $9
-         WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3
+        WITH c AS (
+            UPDATE content."CrawlClaims" SET "State" = 'idle' WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 RETURNING "UrlHash")
+        UPDATE content."CrawlFrontier" f
+           SET "State" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN 'released' ELSE 'idle' END,
+               "NextFetchAt" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN f."NextFetchAt" END,
+               "LeaseRunId" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN f."LeaseRunId" END, "LastFetchedAt" = $4, "LastStatus" = $5, "ETag" = $6, "LastModified" = $7, "ContentHash" = $8,
+               "RedirectTo" = $9, "LastRunId" = $10
+        FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash"
         """;
 
-    private const string TargetSql = """
-        INSERT INTO content."CrawlFrontier" ("Classification", "SourceId", "UrlHash", "Url", "Host", "State", "RunId", "Depth", "Leaf",
-                                            "LastFetchedAt", "LastStatus", "ETag", "LastModified", "ContentHash", "RedirectTo", "RemovalCheck")
-        VALUES ($1, $2, $3, $4, $5, 'idle', $6, $7, $8, $9, $10, $11, $12, $13, NULL, $14)
-        ON CONFLICT ("Classification", "SourceId", "UrlHash") DO UPDATE
-           SET "State" = 'idle', "RunId" = EXCLUDED."RunId", "Depth" = EXCLUDED."Depth", "Leaf" = EXCLUDED."Leaf", "RemovalCheck" = EXCLUDED."RemovalCheck",
+    private const string TargetFrontierSql = """
+        INSERT INTO content."CrawlFrontier" ("Classification", "UrlHash", "Url", "Host", "State", "LastFetchedAt", "LastStatus", "ETag", "LastModified",
+                                            "ContentHash", "RedirectTo", "LastRunId")
+        VALUES ($1, $2, $3, $4, 'idle', $5, $6, $7, $8, $9, NULL, $10)
+        ON CONFLICT ("Classification", "UrlHash") DO UPDATE
+           SET "State" = CASE WHEN content."CrawlFrontier"."State" = 'released' THEN 'released' ELSE 'idle' END,
                "LastFetchedAt" = EXCLUDED."LastFetchedAt", "LastStatus" = EXCLUDED."LastStatus", "ETag" = EXCLUDED."ETag",
-               "LastModified" = EXCLUDED."LastModified", "ContentHash" = EXCLUDED."ContentHash", "RedirectTo" = NULL
+               "LastModified" = EXCLUDED."LastModified", "ContentHash" = EXCLUDED."ContentHash", "RedirectTo" = NULL, "LastRunId" = EXCLUDED."LastRunId"
+        """;
+
+    private const string TargetClaimSql = """
+        INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf", "RemovalCheck", "State", "ClaimedAt")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, 'idle', $8)
+        ON CONFLICT ("Classification", "UrlHash", "SourceId") DO UPDATE
+           SET "RunId" = EXCLUDED."RunId", "Depth" = EXCLUDED."Depth", "Leaf" = EXCLUDED."Leaf", "RemovalCheck" = EXCLUDED."RemovalCheck",
+               "State" = 'idle', "SharedRunId" = NULL, "ClaimedAt" = EXCLUDED."ClaimedAt"
+        """;
+
+    // Open claims of running runs: a claim left released by a run that ended is no one's question any more.
+    private const string OpenClaimsSql = """
+        SELECT c."SourceId", c."RunId", c."RemovalCheck" FROM content."CrawlClaims" c
+        JOIN content."Runs" r ON r."Id" = c."RunId" AND r."State" = 'running'
+        WHERE c."Classification" = $1 AND c."UrlHash" = $2 AND c."State" <> 'idle'
+        """;
+
+    // The request lease (§6.2: one request for every source): taken when no other fetch holds it, or its lease ended, and the
+    // frontier got no response since the claim was admitted.
+    private const string AcquireSql = """
+        UPDATE content."CrawlFrontier" f SET "State" = 'released', "NextFetchAt" = $5, "LeaseRunId" = $4
+        FROM content."CrawlClaims" c
+        WHERE f."Classification" = $1 AND f."UrlHash" = $2 AND c."Classification" = $1 AND c."UrlHash" = $2 AND c."SourceId" = $3 AND c."RunId" = $4 AND c."State" = 'released'
+          AND (f."State" <> 'released' OR f."NextFetchAt" IS NULL OR f."NextFetchAt" < $6 OR f."LeaseRunId" = $4)
+          AND ($7 OR f."LastFetchedAt" IS NULL OR f."LastFetchedAt" < c."ClaimedAt")
+        RETURNING 1
+        """;
+
+    // The document the last response produced: the requesting run's source's, by the unique (SourceId, IdentityKind, IdentityHash).
+    // With that source's settings: a response serves another source only when it was fetched the way that source fetches.
+    private const string ResponseSql = """
+        SELECT d."MediaType", d."ContentHashVersion", d."CanonicalHint", d."FetchMode", s."Settings"::text
+        FROM content."Runs" r
+        JOIN content."Documents" d ON d."SourceId" = r."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = $2
+        JOIN config."Sources" s ON s."Id" = r."SourceId"
+        WHERE r."Id" = $1 AND d."ContentHash" = $3 AND d."MediaType" IS NOT NULL AND d."DeletedAt" IS NULL
+        """;
+
+    private const string ReleaseRequestSql = """
+        UPDATE content."CrawlFrontier" f
+           SET "NextFetchAt" = NULL, "LeaseRunId" = NULL,
+               "State" = CASE WHEN EXISTS (SELECT 1 FROM content."CrawlClaims" c WHERE c."Classification" = $1 AND c."UrlHash" = $2 AND c."State" <> 'idle')
+                              THEN 'pending' ELSE 'idle' END
+         WHERE f."Classification" = $1 AND f."UrlHash" = $2 AND f."State" = 'released' AND f."LeaseRunId" = $3
         """;
 
     private const string StartSql = """
@@ -187,21 +282,45 @@ internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierS
         var rows = new List<FrontierRow>();
         if (take.Count > 0)
         {
-            await using var admit = new NpgsqlCommand(AdmitSql, connection, transaction)
+            var hashes = take.Select(u => Db.Bytes(u.UrlHash)).ToArray();
+            // In hash order: two sources admitting overlapping links lock the shared rows in one order, so they never deadlock.
+            var ordered = take.OrderBy(u => u.UrlHash, StringComparer.Ordinal).ToList();
+            await using (var upsert = new NpgsqlCommand(FrontierUpsertSql, connection, transaction)
             {
                 Parameters =
                 {
-                    Db.P(run.Classification), Db.P(run.SourceId), Db.P(run.RunId),
-                    Db.P(take.Select(u => Db.Bytes(u.UrlHash)).ToArray()), Db.P(take.Select(u => u.Url).ToArray()),
-                    Db.P(take.Select(u => u.Host).ToArray()), Db.P(take.Select(u => u.Depth).ToArray()), Db.P(take.Select(u => u.Leaf).ToArray()),
-                    Db.P(take.Select(u => Db.Utc(u.SitemapLastMod)).ToArray()), Db.P(take.Select(u => u.RemovalCheck).ToArray()),
-                    Db.P(take.Select(u => u.StoredFetchUrl).ToArray()),
+                    Db.P(run.Classification), Db.P(ordered.Select(u => Db.Bytes(u.UrlHash)).ToArray()), Db.P(ordered.Select(u => u.Url).ToArray()),
+                    Db.P(ordered.Select(u => u.Host).ToArray()), Db.P(ordered.Select(u => Db.Utc(u.SitemapLastMod)).ToArray()),
                 },
-            };
-            await using var reader = await admit.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
+            })
             {
-                rows.Add(ReadRow(reader));
+                await upsert.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await using (var admit = new NpgsqlCommand(AdmitSql, connection, transaction)
+            {
+                Parameters =
+                {
+                    Db.P(run.Classification), Db.P(run.SourceId), Db.P(run.RunId), Db.P(hashes), Db.P(take.Select(u => u.Depth).ToArray()),
+                    Db.P(take.Select(u => u.Leaf).ToArray()), Db.P(take.Select(u => u.RemovalCheck).ToArray()), Db.P(take.Select(u => u.StoredFetchUrl).ToArray()),
+                    Db.P(time.GetUtcNow().ToUniversalTime()), Db.P(take.Select(u => u.SitemapLastMod is not null).ToArray()),
+                },
+            })
+            await using (var reader = await admit.ExecuteReaderAsync(cancellationToken))
+            {
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    rows.Add(ReadRow(reader));
+                }
+            }
+
+            if (rows.Count > 0)
+            {
+                await using var pending = new NpgsqlCommand(PendingSql, connection, transaction)
+                {
+                    Parameters = { Db.P(run.Classification), Db.P(rows.Select(r => Db.Bytes(r.UrlHash)).ToArray()) },
+                };
+                await pending.ExecuteNonQueryAsync(cancellationToken);
             }
         }
 
@@ -262,7 +381,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierS
         return rows;
     }
 
-    public async Task ClearSitemapLastModAsync(CrawlRunKey run, IReadOnlyList<string> urlHashes, CancellationToken cancellationToken)
+    public async Task ClearListedAsync(CrawlRunKey run, IReadOnlyList<string> urlHashes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(urlHashes);
@@ -271,7 +390,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierS
             return;
         }
 
-        await ExecuteAsync(ClearSitemapSql, cancellationToken, Db.P(run.Classification), Db.P(run.SourceId), Db.P(urlHashes.Select(Db.Bytes).ToArray()));
+        await ExecuteAsync(ClearListedSql, cancellationToken, Db.P(run.Classification), Db.P(run.SourceId), Db.P(urlHashes.Select(Db.Bytes).ToArray()));
     }
 
     public async Task<FrontierRow?> GetAsync(Guid sourceId, string classification, string urlHash, CancellationToken cancellationToken)
@@ -315,6 +434,66 @@ internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierS
         return [.. rows.OrderByDescending(r => r.RemovalCheck).ThenBy(r => r.Depth).ThenBy(r => r.Url, StringComparer.Ordinal)];
     }
 
+    public async Task<IReadOnlyList<OpenClaim>> OpenClaimsAsync(string classification, string urlHash, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(OpenClaimsSql, connection) { Parameters = { Db.P(classification), Db.P(Db.Bytes(urlHash)) } };
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var claims = new List<OpenClaim>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            claims.Add(new OpenClaim(reader.GetGuid(0), reader.GetGuid(1), reader.GetBoolean(2)));
+        }
+
+        return claims;
+    }
+
+    public async Task<RequestLeaseResult> AcquireRequestAsync(CrawlRunKey run, string urlHash, TimeSpan lease, bool evenIfAnswered, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var now = time.GetUtcNow().ToUniversalTime();
+        await using (var connection = await database.OpenAsync(cancellationToken))
+        await using (var command = new NpgsqlCommand(AcquireSql, connection)
+        {
+            Parameters = { Db.P(run.Classification), Db.P(Db.Bytes(urlHash)), Db.P(run.SourceId), Db.P(run.RunId), Db.P(now + lease), Db.P(now), Db.P(evenIfAnswered) },
+        })
+        {
+            if (await command.ExecuteScalarAsync(cancellationToken) is not null)
+            {
+                return RequestLeaseResult.Acquired;
+            }
+        }
+
+        return await GetAsync(run.SourceId, run.Classification, urlHash, cancellationToken) is { AnsweredSinceClaim: true }
+            ? RequestLeaseResult.Answered
+            : RequestLeaseResult.Busy;
+    }
+
+    public async Task<StoredResponse?> ResponseOfAsync(FrontierRow row, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row is not { LastRunId: { } runId, ContentHash: { } contentHash })
+        {
+            return null;
+        }
+
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(ResponseSql, connection)
+        {
+            Parameters = { Db.P(runId), Db.P(Urls.UrlCanonicalizer.IdentityHash(row.RedirectTo ?? row.Url)), Db.P(Db.Bytes(contentHash)) },
+        };
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new StoredResponse(reader.GetString(0), reader.GetInt16(1), Db.String(reader, 2), reader.GetString(3)) { SourceSettings = reader.GetString(4) }
+            : null;
+    }
+
+    public Task ReleaseRequestAsync(CrawlRunKey run, string urlHash, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return ExecuteAsync(ReleaseRequestSql, cancellationToken, Db.P(run.Classification), Db.P(Db.Bytes(urlHash)), Db.P(run.RunId));
+    }
+
     public async Task CompleteAsync(CrawlRunKey run, string urlHash, FrontierFacts? facts, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -327,6 +506,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierS
                 {
                     Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)), Db.P(facts.FetchedAt.ToUniversalTime()), Db.P(facts.LastStatus),
                     Db.P(facts.ETag), Db.P(facts.LastModified), Db.P(facts.ContentHash is { } hash ? Db.Bytes(hash) : null), Db.P(facts.RedirectTo),
+                    Db.P(run.RunId),
                 },
             };
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -337,17 +517,34 @@ internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierS
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(facts);
+        var hash = Db.Bytes(target.UrlHash);
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(TargetSql, connection)
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var frontier = new NpgsqlCommand(TargetFrontierSql, connection, transaction)
         {
             Parameters =
             {
-                Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(target.UrlHash)), Db.P(target.Url), Db.P(target.Host), Db.P(run.RunId),
-                Db.P(target.Depth), Db.P(target.Leaf), Db.P(facts.FetchedAt.ToUniversalTime()), Db.P(facts.LastStatus), Db.P(facts.ETag),
-                Db.P(facts.LastModified), Db.P(facts.ContentHash is { } hash ? Db.Bytes(hash) : null), Db.P(target.RemovalCheck),
+                Db.P(run.Classification), Db.P(hash), Db.P(target.Url), Db.P(target.Host), Db.P(facts.FetchedAt.ToUniversalTime()), Db.P(facts.LastStatus),
+                Db.P(facts.ETag), Db.P(facts.LastModified), Db.P(facts.ContentHash is { } content ? Db.Bytes(content) : null), Db.P(run.RunId),
             },
-        };
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        })
+        {
+            await frontier.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var claim = new NpgsqlCommand(TargetClaimSql, connection, transaction)
+        {
+            Parameters =
+            {
+                Db.P(run.Classification), Db.P(hash), Db.P(run.SourceId), Db.P(run.RunId), Db.P(target.Depth), Db.P(target.Leaf), Db.P(target.RemovalCheck),
+                Db.P(time.GetUtcNow().ToUniversalTime()),
+            },
+        })
+        {
+            await claim.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task StartAsync(CrawlRunRecord run, CancellationToken cancellationToken)
@@ -450,6 +647,10 @@ internal sealed class PostgresCrawlStore(JobDatabase database) : ICrawlFrontierS
         SitemapLastMod = Db.Nullable<DateTimeOffset>(reader, 15),
         RemovalCheck = reader.GetBoolean(16),
         FetchUrl = Db.String(reader, 17),
+        ClaimedAt = Db.Nullable<DateTimeOffset>(reader, 18),
+        LastRunId = Db.Nullable<Guid>(reader, 19),
+        Listed = reader.GetBoolean(20),
+        SourceContentHash = reader.IsDBNull(21) ? null : Db.Hex(reader.GetFieldValue<byte[]>(21)),
     };
 
     private async Task ExecuteAsync(string sql, CancellationToken cancellationToken, params NpgsqlParameter[] parameters)

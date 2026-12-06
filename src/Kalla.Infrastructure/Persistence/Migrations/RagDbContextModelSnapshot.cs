@@ -1636,6 +1636,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<short>("Depth")
                         .HasColumnType("smallint");
 
+                    b.Property<string>("FetchUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
                     b.Property<bool>("Leaf")
                         .HasColumnType("boolean");
 
@@ -1652,15 +1656,29 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SharedRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending");
+
                     b.HasKey("Classification", "UrlHash", "SourceId");
 
                     b.HasIndex("RunId");
+
+                    b.HasIndex("Classification", "SourceId");
 
                     b.ToTable("CrawlClaims", "content", t =>
                         {
                             t.HasCheckConstraint("CK_CrawlClaims_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
 
                             t.HasCheckConstraint("CK_CrawlClaims_Depth", "\"Depth\" >= 0");
+
+                            t.HasCheckConstraint("CK_CrawlClaims_State", "\"State\" IN ('idle', 'pending', 'released')");
                         });
                 });
 
@@ -1670,25 +1688,15 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("uuid");
-
                     b.Property<byte[]>("UrlHash")
                         .HasColumnType("bytea");
 
                     b.Property<byte[]>("ContentHash")
                         .HasColumnType("bytea");
 
-                    b.Property<short>("Depth")
-                        .HasColumnType("smallint");
-
                     b.Property<string>("ETag")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
-
-                    b.Property<string>("FetchUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
 
                     b.Property<string>("Host")
                         .IsRequired()
@@ -1702,23 +1710,20 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("LastRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<short?>("LastStatus")
                         .HasColumnType("smallint");
 
-                    b.Property<bool>("Leaf")
-                        .HasColumnType("boolean");
+                    b.Property<Guid?>("LeaseRunId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("NextFetchAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("RedirectTo")
                         .HasColumnType("text");
-
-                    b.Property<bool>("RemovalCheck")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid?>("RunId")
-                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("SitemapLastMod")
                         .HasColumnType("timestamp with time zone");
@@ -1732,7 +1737,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.HasKey("Classification", "SourceId", "UrlHash");
+                    b.HasKey("Classification", "UrlHash");
 
                     b.HasIndex("Host", "NextFetchAt")
                         .HasFilter("\"State\" = 'pending'");
@@ -1740,8 +1745,6 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.ToTable("CrawlFrontier", "content", t =>
                         {
                             t.HasCheckConstraint("CK_CrawlFrontier_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");
-
-                            t.HasCheckConstraint("CK_CrawlFrontier_Depth", "\"Depth\" >= 0");
 
                             t.HasCheckConstraint("CK_CrawlFrontier_State", "\"State\" IN ('idle', 'pending', 'released')");
                         });
