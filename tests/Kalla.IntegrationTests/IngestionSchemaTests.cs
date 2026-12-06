@@ -260,13 +260,24 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
-    public async Task Frontier_depth_is_never_negative_now_that_removal_checks_have_their_own_flag()
+    public async Task The_frontier_is_keyed_by_level_and_url_and_a_claims_depth_is_never_negative()
     {
-        // #102: the removal check is CrawlFrontier.RemovalCheck; the Depth = -1 sentinel is gone, so a CHECK holds the rule.
-        var definition = await Sql.ScalarAsync<string>(database.Connection(null), """
-            SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'content."CrawlFrontier"'::regclass AND conname = 'CK_CrawlFrontier_Depth'
-            """);
-        definition.ShouldBe("""CHECK (("Depth" >= 0))""");
+        // A-50 (connectors design §6.1): one frontier row per (level, URL); depth, leaf and the removal check are each source's claim's.
+        var superuser = database.Connection(null);
+        (await Sql.ScalarAsync<string>(superuser, """
+            SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'content."CrawlFrontier"'::regclass AND contype = 'p'
+            """)).ShouldBe("""PRIMARY KEY ("Classification", "UrlHash")""");
+        (await Sql.ListAsync(superuser, """
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'content' AND table_name = 'CrawlFrontier' AND column_name IN ('SourceId', 'RunId', 'Depth', 'Leaf', 'RemovalCheck', 'FetchUrl')
+            """)).ShouldBeEmpty();
+        (await Sql.ScalarAsync<long>(superuser, """
+            SELECT count(*) FROM pg_constraint WHERE conrelid = 'content."CrawlFrontier"'::regclass AND conname = 'CK_CrawlFrontier_Depth'
+            """)).ShouldBe(0);
+        // #102: the removal check has its own flag, so a CHECK holds the depth rule, now on the claim.
+        (await Sql.ScalarAsync<string>(superuser, """
+            SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'content."CrawlClaims"'::regclass AND conname = 'CK_CrawlClaims_Depth'
+            """)).ShouldBe("""CHECK (("Depth" >= 0))""");
     }
 
     [Fact]

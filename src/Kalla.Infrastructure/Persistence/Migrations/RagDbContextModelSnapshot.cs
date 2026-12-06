@@ -1661,8 +1661,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("State")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending");
 
                     b.HasKey("Classification", "UrlHash", "SourceId");
 

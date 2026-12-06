@@ -87,7 +87,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 type: "character varying(20)",
                 maxLength: 20,
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "pending");
 
             migrationBuilder.AddPrimaryKey(
                 name: "PK_CrawlFrontier",

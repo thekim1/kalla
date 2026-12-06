@@ -109,7 +109,7 @@ internal static class IngestionContentModel
             });
             e.HasKey(x => new { x.Classification, x.UrlHash, x.SourceId });
             e.Property(x => x.Classification).HasMaxLength(20);
-            e.Property(x => x.State).HasMaxLength(20);
+            e.Property(x => x.State).HasMaxLength(20).HasDefaultValue(CrawlFrontierStates.Pending);
             e.Property(x => x.FetchUrl).HasMaxLength(2048);
             e.Property(x => x.Listed).HasDefaultValue(false);
             e.Property(x => x.RemovalCheck).HasDefaultValue(false);
