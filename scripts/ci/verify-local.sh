@@ -71,6 +71,9 @@ done
 { [ -n "$beside" ] && [ "$beside_all" = true ]; } && usage "--beside and --beside-all exclude each other"
 # An explicit selection runs on an unchanged tree too.
 explicit=false; { [ -n "$projects" ] || [ "$all" = true ] || [ "${#classes[@]}" -gt 0 ]; } && explicit=true
+# Options that only shape the test run: without a selection they need tests the change reaches.
+test_opts=false; { [ -n "$repeat" ] || [ -n "$out" ] || [ -n "$beside" ] || [ "$beside_all" = true ] || [ -n "$jobs" ]; } && test_opts=true
+nothing_selected() { usage "--repeat, --beside, --jobs and --out need tests to run: no test project reaches the change (name --class, --projects or --all)"; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root" || exit 2
@@ -79,6 +82,7 @@ mergebase="$(git merge-base "$base" HEAD 2>/dev/null)" || { echo "error: no merg
 # the patterns below see them as they are.
 changed="$( { git -c core.quotePath=false diff --name-only --no-renames "$mergebase"
               git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u)"
+[ -n "$changed" ] || [ "$explicit" = true ] || [ "$test_opts" = false ] || nothing_selected
 [ -n "$changed" ] || [ "$explicit" = true ] || { echo "Nothing changed since $base ($(git rev-parse --short "$mergebase"))."; exit 0; }
 logs="$(mktemp -d "${TMPDIR:-/tmp}/verify-local.XXXXXX")"
 
@@ -290,6 +294,9 @@ fi
 [ "$tests_line" = "every project" ] && tests_list=()
 # The build and the backend tests run for a change the backend job reads, or for an explicit selection.
 backend="$code"; [ "$explicit" = true ] && backend=true
+if [ "$test_opts" = true ] && { [ "$backend" != true ] || { [ "$tests_line" != "every project" ] && [ "${#tests_list[@]}" -eq 0 ]; }; }; then
+  nothing_selected
+fi
 
 # The browser tests are needed for a change to the admin UI, its API or tests/e2e (AGENTS.md, "Tests").
 browser=no
