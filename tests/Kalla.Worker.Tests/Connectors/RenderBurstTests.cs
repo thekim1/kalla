@@ -86,6 +86,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
     [Fact]
     public async Task Cache_hits_blocked_and_refused_requests_cost_nothing_and_reach_no_host()
     {
+        using var refusals = ConnectorTestKit.Collect<long>("rag.egress.blocked");
         await using var path = Fetch(blockedHosts: ["listed.test"]);
         await HostsAsync(Own, Cdn);
         var context = UrlListContext();
@@ -117,6 +118,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(11), "the page's own host was visited");
         _hits.ShouldNotContain(h => h.Contains("hemligt", StringComparison.Ordinal) || h.Contains("bild.png", StringComparison.Ordinal) || h.StartsWith("listed.test", StringComparison.Ordinal));
         _hits.Count(h => h == "cdn.test GET /lib.js").ShouldBe(1);
+        ConnectorTestKit.Refusals(refusals).ShouldContain((Worker.Connectors.Egress.EgressGuard.BlockedHost, "render"), "the guard refused the listed host's subrequest");
     }
 
     [Fact]
