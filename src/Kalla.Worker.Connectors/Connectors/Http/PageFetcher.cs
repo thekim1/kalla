@@ -100,7 +100,10 @@ public sealed partial class PageFetcher(
         {
             while (true)
             {
-                var page = renderFetchers.For(new RenderPage(current.FinalUrl, context.Classification, context.RunId, request.Http.Robots, limits));
+                var page = renderFetchers.For(new RenderPage(current.FinalUrl, context.Classification, context.RunId, request.Http.Robots, limits)
+                {
+                    LeasedHost = request.Http.Url.Authority,
+                });
                 var render = new RenderRequest(current.FinalUrl, current.Body, request.Settings.ReadySelector, limits)
                 {
                     ScrollToLoad = request.Settings.ScrollToLoad,
@@ -121,7 +124,7 @@ public sealed partial class PageFetcher(
                 }
                 finally
                 {
-                    visited.UnionWith(page.Hosts);
+                    visited.UnionWith(page.End());
                 }
 
                 metrics.Requests(rendered.Stats);
@@ -168,7 +171,10 @@ public sealed partial class PageFetcher(
             }
 
             // The page is done, however it ended: the next visit to each of its hosts waits the full interval from now.
-            await renderFetchers.EndVisitAsync(visited, CancellationToken.None);
+            foreach (var host in visited)
+            {
+                await renderFetchers.EndVisitAsync(host, CancellationToken.None);
+            }
         }
     }
 
