@@ -144,6 +144,8 @@ for i in "${!pids[@]}"; do
   # would leave the other processes running (pipefail).
   summary="$(grep -a -E 'Total: [0-9]+, Errors: ' "$logs/$name.log" | tail -1 | sed -E 's/\x1b\[[0-9;]*m//g; s/^ *//' || true)"
   count="$(sed -nE 's/.*Total: ([0-9]+),.*/\1/p' <<< "$summary")"
+  # A filter that matches nothing: the runner prints "Total: 0" alone and exits 0.
+  if [ -z "$summary" ] && grep -a -q -E 'Total: 0$' "$logs/$name.log"; then summary="ran no test (Total: 0)"; fi
   ok=true; { [ "$status" -ne 0 ] || [ -z "$summary" ] || [ "${count:-0}" -eq 0 ]; } && ok=false
   if [[ "$name" == *.beside ]]; then
     # Load, not a result: printed apart, with its failed tests rather than the whole log, and out of the exit code.

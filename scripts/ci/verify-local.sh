@@ -287,7 +287,7 @@ browser=no
 grep -qE '^(src/admin-ui/|src/Kalla\.AdminApi/|contracts/admin/|tests/e2e/)' <<< "$changed" && browser=yes
 
 branch="$(git rev-parse --abbrev-ref HEAD)"
-echo "verify-local: $branch, $(wc -l <<< "$changed") paths changed since $base ($(git rev-parse --short "$mergebase"))"
+echo "verify-local: $branch, $(grep -c . <<< "$changed") paths changed since $base ($(git rev-parse --short "$mergebase"))"
 echo "  jobs: code=$code adminui=$adminui smoke=$smoke grading=$grading; CI only: images=$images renderer=$renderer deploy=$deploy"
 [ "$backend" = true ] && echo "  backend test projects: $tests_line"
 [ "${#beside_list[@]}" -gt 0 ] && echo "  beside them, as load: ${beside_list[*]}"
