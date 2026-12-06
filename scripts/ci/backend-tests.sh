@@ -46,7 +46,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --jobs) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || usage "--jobs needs a number of 1 or more"; max_jobs="$2"; shift 2 ;;
     --class) value "$1" "${2:-}"; classes+=("$2"); shift 2 ;;
-    --beside) value "$1" "${2:-}"; beside+=("$2"); shift 2 ;;
+    --beside) value "$1" "${2:-}"; [[ " ${beside[*]} " == *" $2 "* ]] || beside+=("$2"); shift 2 ;;  # once each: one log name
     --logs) value "$1" "${2:-}"; logs="$2"; shift 2 ;;
     -*) usage "unknown option $1" ;;
     *) if [ -z "$configuration" ]; then configuration="$1"; else only+=("$1"); fi; shift ;;
@@ -89,9 +89,11 @@ end() {
 }
 tree() { local child; for child in $(pgrep -P "$1"); do tree "$child"; done; echo "$1"; }
 stop() {
-  trap - INT TERM
+  # A second INT or TERM doesn't cut the cleanup short (the KILL after 10 s still runs).
+  trap '' INT TERM
+  # Only children not yet reaped (`jobs -p`): a pid collected earlier may belong to another process by now.
   local all=() pid
-  for pid in "${pids[@]}"; do mapfile -t -O "${#all[@]}" all < <(tree "$pid"); done
+  for pid in $(jobs -p); do mapfile -t -O "${#all[@]}" all < <(tree "$pid"); done
   [ "${#all[@]}" -eq 0 ] || end "${all[@]}"
   echo "stopped: ended ${#all[@]} processes; logs in $logs" >&2
   exit 130
