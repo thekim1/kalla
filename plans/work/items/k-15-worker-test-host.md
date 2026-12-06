@@ -1,6 +1,6 @@
 ---
 id: K-15
-status: waiting
+status: ready
 order: 70
 waits-on: [K-13]
 area: worker

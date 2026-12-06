@@ -1,6 +1,6 @@
 ---
 id: K-14
-status: waiting
+status: ready
 order: 67
 waits-on: [K-13]
 area: ci

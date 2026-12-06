@@ -1,6 +1,6 @@
 ---
 id: K-17
-status: waiting
+status: ready
 order: 72
 waits-on: [K-13]
 area: admin
