@@ -19,23 +19,56 @@
 # Left to CI, and named in the line: images, renderer, deploy-checks, the dependency audits, the admin UI's build and
 # size budget. The browser tests never run here; the line says when the change needs them (AGENTS.md, "Tests").
 #
-# Usage: scripts/ci/verify-local.sh [--base <ref>] [--plan]
+# Usage: scripts/ci/verify-local.sh [--base <ref>] [--plan] [test selection and repeats, below]
 #   --base  the branch the pull request targets (default origin/main; a part: origin/<primary branch>). The change is
 #           everything since the merge base with it.
 #   --plan  print what would run and the selection, run nothing.
-# Exit code: 0 when every step that ran passed, 1 when one failed, 2 on a usage or setup error.
+# Test selection and repeats (with --projects, --all or --class an unchanged tree runs too):
+#   --projects <name,...>  these test projects instead of the ones the change reaches; --all: every test project.
+#   --class <name>         a test class, repeatable: its full name (Kalla.Worker.Tests.Preview.SiteProfileLearningTests)
+#                          or an xUnit wildcard ('*.SiteProfileLearningTests'; '*' at the start or end only). The project
+#                          is the tests/*/ source that declares the class; a name no project or two projects declare is
+#                          refused. Only those projects run, with the filter.
+#   --repeat N             build and run the other checks once, then the selected tests N times.
+#   --beside <name,...>    whole test projects run as load beside every run (unfiltered, within --jobs); their failures
+#                          are printed apart and leave the exit code alone. --beside-all: every test project.
+#   --jobs N               at most N test processes at a time (scripts/ci/backend-tests.sh --jobs).
+#   --out <dir>            every repeat's logs in <dir>/repeat-<k>/. A later call with the same --out adds its repeats
+#                          after the last finished one there, so a long run can go in batches; the summary covers every
+#                          finished repeat in the directory.
+# With --repeat or --out, a line per test that failed at least once (<full name>  <failures>/<repeats>, from the
+# runner's [FAIL] lines), the load's failures apart, then one summary line: repeats, --jobs, tests per repeat, tests
+# that failed at least once, wall time.
+# Exit code: 0 when every step that ran passed, 1 when one failed (with repeats: any repeat of the selected tests), 2 on
+# a usage or setup error.
 set -uo pipefail
 unset LC_ALL; export LC_NUMERIC=C
 
 base=origin/main; plan=false
+projects=""; all=false; classes=(); repeat=""; beside=""; beside_all=false; jobs=""; out=""
+usage() { echo "error: $1 (--help for the options)" >&2; exit 2; }
+number() { [[ "$2" =~ ^[1-9][0-9]*$ ]] || usage "$1 needs a number of 1 or more"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) [ $# -ge 2 ] || { echo "error: --base needs a ref" >&2; exit 2; }; base="$2"; shift 2 ;;
     --plan) plan=true; shift ;;
+    --projects) [ -n "${2:-}" ] || usage "--projects needs project names"; projects="${projects:+$projects,}$2"; shift 2 ;;
+    --all) all=true; shift ;;
+    --class) [ -n "${2:-}" ] || usage "--class needs a class name"; classes+=("$2"); shift 2 ;;
+    --repeat) number "$1" "${2:-}"; repeat="$2"; shift 2 ;;
+    --beside) [ -n "${2:-}" ] || usage "--beside needs project names"; beside="${beside:+$beside,}$2"; shift 2 ;;
+    --beside-all) beside_all=true; shift ;;
+    --jobs) number "$1" "${2:-}"; jobs="$2"; shift 2 ;;
+    --out) [ -n "${2:-}" ] || usage "--out needs a directory"; out="$(realpath -m "$2")"; shift 2 ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
-    *) echo "error: unknown argument $1 (--base <ref>, --plan)" >&2; exit 2 ;;
+    *) echo "error: unknown argument $1 (--base <ref>, --plan, --projects, --all, --class, --repeat, --beside, --beside-all, --jobs, --out)" >&2; exit 2 ;;
   esac
 done
+{ [ -n "$projects" ] && [ "$all" = true ]; } && usage "--projects and --all exclude each other"
+{ [ "${#classes[@]}" -gt 0 ] && { [ -n "$projects" ] || [ "$all" = true ]; }; } && usage "--class picks its projects itself: no --projects or --all with it"
+{ [ -n "$beside" ] && [ "$beside_all" = true ]; } && usage "--beside and --beside-all exclude each other"
+# An explicit selection runs on an unchanged tree too.
+explicit=false; { [ -n "$projects" ] || [ "$all" = true ] || [ "${#classes[@]}" -gt 0 ]; } && explicit=true
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root" || exit 2
@@ -44,8 +77,73 @@ mergebase="$(git merge-base "$base" HEAD 2>/dev/null)" || { echo "error: no merg
 # the patterns below see them as they are.
 changed="$( { git -c core.quotePath=false diff --name-only --no-renames "$mergebase"
               git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u)"
-[ -n "$changed" ] || { echo "Nothing changed since $base ($(git rev-parse --short "$mergebase"))."; exit 0; }
+[ -n "$changed" ] || [ "$explicit" = true ] || { echo "Nothing changed since $base ($(git rev-parse --short "$mergebase"))."; exit 0; }
 logs="$(mktemp -d "${TMPDIR:-/tmp}/verify-local.XXXXXX")"
+
+# The test projects that can run: every tests/<P>/<P>.csproj but the shared kit and the benchmarks.
+test_projects="$(for f in tests/*/*.csproj; do p="$(basename "$f" .csproj)"; [ "$f" = "tests/$p/$p.csproj" ] && echo "$p"; done | grep -vxE 'Kalla\.TestKit|Kalla\.Benchmarks')"
+# names <option> <name,...>: the names, one a line, each a test project, or a usage error.
+names() {
+  local p
+  tr ',' '\n' <<< "$2" | sed '/^$/d' | while read -r p; do
+    grep -qxF "$p" <<< "$test_projects" || { echo "error: $1: no test project $p" >&2; exit 2; }
+    echo "$p"
+  done
+}
+explicit_list=(); explicit_line=""
+if [ -n "$projects" ]; then
+  picked_names="$(names --projects "$projects")" || exit 2
+  mapfile -t explicit_list <<< "$picked_names"; explicit_line="${explicit_list[*]}"
+elif [ "$all" = true ]; then
+  explicit_line="every project"
+elif [ "${#classes[@]}" -gt 0 ]; then
+  # The project of each class: the tests/*/ source that declares it, by its namespace and class name.
+  holders="$(python3 -I - "$test_projects" "${classes[@]}" <<'EOF'
+import pathlib, re, sys
+projects, names = sys.argv[1].split(), sys.argv[2:]
+declared = {}  # full class name -> projects
+for project in projects:
+    for path in pathlib.Path('tests', project).rglob('*.cs'):
+        if {'bin', 'obj'} & set(path.parts):
+            continue
+        text = path.read_text(encoding='utf-8')
+        namespace = re.search(r'^\s*namespace\s+([\w.]+)', text, re.M)
+        for name in re.findall(r'^\s*(?:(?:public|internal|sealed|abstract|static|partial)\s+)*class\s+(\w+)', text, re.M):
+            declared.setdefault(f'{namespace.group(1)}.{name}' if namespace else name, set()).add(project)
+def matches(pattern, full):
+    # xUnit's -class: '*' at the start, the end or both; a nested class (Outer+Inner) is found by its outer class.
+    full_pattern = pattern.split('+')[0]
+    core = full_pattern.strip('*')
+    if full_pattern.startswith('*') and full_pattern.endswith('*') and len(full_pattern) > 1:
+        return core in full
+    if full_pattern.startswith('*'):
+        return full.endswith(core)
+    if full_pattern.endswith('*'):
+        return full.startswith(core)
+    return full == full_pattern
+failed = False
+for pattern in names:
+    holders = sorted({p for full, ps in declared.items() if matches(pattern, full) for p in ps})
+    if len(holders) == 1:
+        print(holders[0])
+    else:
+        failed = True
+        print(f"error: --class {pattern}: " + ('no test project declares it' if not holders
+              else f"declared in more than one project ({', '.join(holders)}); name it in full"), file=sys.stderr)
+sys.exit(2 if failed else 0)
+EOF
+)" || exit 2
+  mapfile -t explicit_list < <(sort -u <<< "$holders"); explicit_line="${explicit_list[*]} (class $(IFS=,; echo "${classes[*]}" | sed 's/,/, /g'))"
+fi
+beside_list=()
+if [ "$beside_all" = true ]; then mapfile -t beside_list <<< "$test_projects"
+elif [ -n "$beside" ]; then beside_names="$(names --beside "$beside")" || exit 2; mapfile -t beside_list <<< "$beside_names"; fi
+# backend-tests.sh's options beyond the project names; none without the options above, as before them.
+test_args=()
+[ -n "$jobs" ] && test_args+=(--jobs "$jobs")
+for c in "${classes[@]}"; do test_args+=(--class "$c"); done
+for p in "${beside_list[@]}"; do test_args+=(--beside "$p"); done
+repeats=false; { [ -n "$repeat" ] || [ -n "$out" ]; } && repeats=true
 
 # verify.yml's filter step as it is on this branch: the lines of its `run: |` block, without their indentation.
 filter_script="$logs/filter.sh"
@@ -67,7 +165,8 @@ filter() {
       bash -e "$0"' "$filter_script" > /dev/null || { echo "error: verify.yml's filter step failed" >&2; exit 2; }
   cat "$out"
 }
-outputs="$(filter "$changed")" || exit 2
+if [ -n "$changed" ]; then outputs="$(filter "$changed")" || exit 2
+else outputs="$(printf '%s=false\n' code adminui smoke grading images renderer deploy)"; fi
 flag() { sed -n "s/^$1=//p" <<< "$outputs"; }
 code="$(flag code)"; adminui="$(flag adminui)"; smoke="$(flag smoke)"; grading="$(flag grading)"
 images="$(flag images)"; renderer="$(flag renderer)"; deploy="$(flag deploy)"
@@ -156,7 +255,9 @@ EOF
 }
 
 tests_line=""; tests_list=(); unreached=""
-if [ "$code" = true ]; then
+if [ "$explicit" = true ]; then
+  tests_line="$explicit_line"; tests_list=("${explicit_list[@]}")
+elif [ "$code" = true ]; then
   selection="$(select_tests "$changed")" || exit 2
   if [ "$selection" = all ]; then
     tests_line="every project"
@@ -178,6 +279,8 @@ if [ "$code" = true ]; then
   fi
 fi
 [ "$tests_line" = "every project" ] && tests_list=()
+# The build and the backend tests run for a change the backend job reads, or for an explicit selection.
+backend="$code"; [ "$explicit" = true ] && backend=true
 
 # The browser tests are needed for a change to the admin UI, its API or tests/e2e (AGENTS.md, "Tests").
 browser=no
@@ -186,7 +289,9 @@ grep -qE '^(src/admin-ui/|src/Kalla\.AdminApi/|contracts/admin/|tests/e2e/)' <<<
 branch="$(git rev-parse --abbrev-ref HEAD)"
 echo "verify-local: $branch, $(wc -l <<< "$changed") paths changed since $base ($(git rev-parse --short "$mergebase"))"
 echo "  jobs: code=$code adminui=$adminui smoke=$smoke grading=$grading; CI only: images=$images renderer=$renderer deploy=$deploy"
-[ "$code" = true ] && echo "  backend test projects: $tests_line"
+[ "$backend" = true ] && echo "  backend test projects: $tests_line"
+[ "${#beside_list[@]}" -gt 0 ] && echo "  beside them, as load: ${beside_list[*]}"
+[ "$repeats" = true ] && echo "  repeats: ${repeat:-1}, --jobs ${jobs:-all}, logs in ${out:-a new directory}"
 echo "  browser tests needed: $browser"
 if [ "$plan" = true ]; then exit 0; fi
 
@@ -198,6 +303,74 @@ step() { # step <name> <command ...>: runs it with its output in a log, printed 
   if [ "$status" -eq 0 ]; then results+=("$name ok"); else
     failed=1; results+=("$name FAILED"); echo "---- $name failed (exit $status), log $log:"; tail -n 80 "$log"; echo "----"
   fi
+}
+
+# run_repeats: the selected tests --repeat times, each repeat into <out>/repeat-<k>/ after the last finished one there
+# (a repeat is finished when its `status` file is written), then the summary of every finished repeat in <out>.
+run_repeats() {
+  local dir k last=0 status t0 total
+  out="${out:-$logs/repeats}"; mkdir -p "$out"
+  for dir in "$out"/repeat-*/; do
+    k="$(basename "$dir")"; k="${k#repeat-}"
+    [[ "$k" =~ ^[0-9]+$ ]] && [ -f "$dir/status" ] && [ "$k" -gt "$last" ] && last="$k"
+  done
+  for ((k = last + 1; k <= last + repeat; k++)); do
+    dir="$out/repeat-$k"; rm -rf "$dir"; mkdir -p "$dir"
+    echo "== backend tests, repeat $k ($((k - last)) of $repeat in this call)"
+    t0=$SECONDS; status=0
+    scripts/ci/backend-tests.sh Release --logs "$dir" "${test_args[@]}" "${tests_list[@]}" > "$dir/backend-tests.out" 2>&1 \
+      || status=$?
+    echo "$((SECONDS - t0))" > "$dir/wall"; echo "${jobs:-all}" > "$dir/jobs"; echo "$status" > "$dir/status"
+    total="$(sed -nE 's/^total: ([0-9]+) tests.*/\1/p' "$dir/backend-tests.out")"
+    echo "  $([ "$status" -eq 0 ] && echo passed || echo "FAILED (exit $status)"), ${total:-no} tests, $((SECONDS - t0)) s"
+    grep -E '^(FAILED|beside FAILED)' "$dir/backend-tests.out" | sed 's/^/  /'
+  done
+  echo "== summary of $out"
+  status=0
+  python3 -I - "$out" <<'EOF' || status=$?
+import pathlib, re, sys
+out = pathlib.Path(sys.argv[1])
+ansi = re.compile(r'\x1b\[[0-9;]*m')
+# xUnit v3's console line for a failed test: "    [FAIL] <full test name>".
+fail = re.compile(r'^\s*\[FAIL\]\s+(.+?)\s*$')
+repeats = sorted((d for d in out.glob('repeat-*') if d.name[7:].isdigit() and (d / 'status').is_file()),
+                 key=lambda d: int(d.name[7:]))
+failures, load, totals, jobs, wall, broken = {}, {}, set(), set(), 0, []
+for d in repeats:
+    status = int((d / 'status').read_text().strip() or 1)
+    wall += int((d / 'wall').read_text().strip() or 0)
+    jobs.add((d / 'jobs').read_text().strip())
+    summary = (d / 'backend-tests.out').read_text(encoding='utf-8', errors='replace')
+    total = re.search(r'^total: (\d+) tests', summary, re.M)
+    totals.add(int(total.group(1)) if total else 0)
+    failed, beside = set(), set()
+    for log in d.glob('*.log'):
+        names = {m.group(1) for line in log.read_text(encoding='utf-8', errors='replace').splitlines()
+                 if (m := fail.match(ansi.sub('', line)))}
+        (beside if log.name.endswith('.beside.log') else failed).update(names)
+    for name in failed:
+        failures[name] = failures.get(name, 0) + 1
+    for name in beside:
+        load[name] = load.get(name, 0) + 1
+    if status != 0 and not failed:
+        broken.append(f'{d.name}: exit {status} with no failed test (a process that ran no test or ended early; '
+                      f'{d / "backend-tests.out"})')
+n = len(repeats)
+for name, count in sorted(failures.items(), key=lambda item: (-item[1], item[0])):
+    print(f'{name}  {count}/{n}')
+for line in broken:
+    print(line)
+if load:
+    print('beside, as load (not in the exit code):')
+    for name, count in sorted(load.items(), key=lambda item: (-item[1], item[0])):
+        print(f'  {name}  {count}/{n}')
+tests = '-'.join(str(t) for t in sorted({min(totals), max(totals)})) if totals else '0'
+print(f'repeats: {n}, --jobs: {",".join(sorted(jobs)) or "all"}, tests per repeat: {tests}, '
+      f'failed at least once: {len(failures)}, wall time: {wall // 60} min {wall % 60} s')
+sys.exit(1 if failures or broken else 0)
+EOF
+  if [ "$status" -eq 0 ]; then results+=("backend tests ok (repeats in $out)"); else
+    failed=1; results+=("backend tests FAILED (repeats in $out)"); fi
 }
 
 # The guard job's script checks.
@@ -220,14 +393,16 @@ step handbook-generated python3 -I scripts/handbook/generate.py --check
 step handbook-rules python3 -I scripts/handbook/check.py
 step handbook-check-tests python3 -I -m unittest discover -s scripts/handbook
 
-if [ "$code" = true ]; then
+if [ "$backend" = true ]; then
   step build dotnet build Kalla.slnx -c Release --nologo
   built=false; [ "${results[-1]}" = "build ok" ] && built=true
   if [ "$tests_line" = "every project" ] || [ "${#tests_list[@]}" -gt 0 ]; then
-    if [ "$built" = true ]; then
-      step "backend tests" scripts/ci/backend-tests.sh Release "${tests_list[@]}"
-      grep -E '^(passed|FAILED|total)' "$logs/backend_tests.log" | sed 's/^/  /'
-    else results+=("backend tests not run (the build failed)"); fi
+    if [ "$built" != true ]; then results+=("backend tests not run (the build failed)")
+    elif [ "$repeats" = true ]; then run_repeats
+    else
+      step "backend tests" scripts/ci/backend-tests.sh Release "${test_args[@]}" "${tests_list[@]}"
+      grep -E '^(passed|FAILED|total|beside)' "$logs/backend_tests.log" | sed 's/^/  /'
+    fi
   fi
   if [ "$smoke" = true ] && [ "$built" = true ]; then
     step "evaluation smoke" dotnet test --project tests/Kalla.Worker.Tests -c Release --no-build \
@@ -257,7 +432,7 @@ echo
 echo "For the pull request body:"
 dirty=""; { git diff --quiet HEAD && [ -z "$(git ls-files --others --exclude-standard)" ]; } || dirty=" (+ uncommitted changes)"
 line="verify-local.sh at $(git rev-parse --short HEAD)$dirty against $base: $(IFS=';'; echo "${results[*]}" | sed 's/;/; /g')"
-[ "$code" = true ] && line="$line; test projects: $tests_line"
+[ "$backend" = true ] && line="$line; test projects: $tests_line"
 [ "${#ci_only[@]}" -gt 0 ] && line="$line; left to CI: ${ci_only[*]}"
 line="$line; browser tests needed: $browser"
 echo "$line"
