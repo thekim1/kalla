@@ -119,6 +119,19 @@ public sealed class HostBudgetTests
     }
 
     [Fact]
+    public void The_end_of_a_rendered_visit_frees_the_host_one_interval_from_now_and_never_earlier_than_it_was()
+    {
+        var second = TimeSpan.FromSeconds(1);
+        // The page finished after its slot's interval: the next visit waits the interval from now.
+        HostBudgetPolicy.EndVisit(Host() with { NextAllowedAt = Start.AddSeconds(1) }, second, Start.AddSeconds(3)).NextAllowedAt.ShouldBe(Start.AddSeconds(4));
+        // The page finished inside it: now + interval, not one interval more than the slot left.
+        HostBudgetPolicy.EndVisit(Host() with { NextAllowedAt = Start.AddSeconds(1) }, second, Start.AddMilliseconds(500)).NextAllowedAt
+            .ShouldBe(Start.AddMilliseconds(1500));
+        // A later free time (a Retry-After) stays.
+        HostBudgetPolicy.EndVisit(Host() with { NextAllowedAt = Start.AddMinutes(1) }, second, Start).NextAllowedAt.ShouldBe(Start.AddMinutes(1));
+    }
+
+    [Fact]
     public void A_retry_after_above_one_hour_pauses_the_host()
     {
         var state = HostBudgetPolicy.Apply(Host(), new HostResponse(HostResponseKind.RateLimited, null, TimeSpan.FromHours(2)), Start);

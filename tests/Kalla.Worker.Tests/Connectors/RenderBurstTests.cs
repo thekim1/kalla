@@ -26,6 +26,9 @@ public sealed class RenderBurstTests : IAsyncLifetime
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 6, 23, 0, 0, TimeSpan.Zero);
 
+    /// <summary>How long a request released on the fake clock may take: a regression that waits for a slot fails, not hangs.</summary>
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+
     private readonly ConcurrentQueue<string> _hits = new();
     private readonly FakeRenderer _renderer = new();
     private readonly FakeTimeProvider _time = new(Start);
@@ -187,7 +190,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         var second = _budget.SubrequestAsync("cdn.example", null, Ct);
         second.IsCompleted.ShouldBeFalse("the host's one connection is held");
         first.Lease.Dispose();
-        (await second).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
+        (await second.WaitAsync(Bound, Ct)).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
         _hosts["cdn.example"].NextAllowedAt.ShouldBe(Start, "no slot was taken");
 
         // On the page's own host its subrequests go over the connection the page holds, one after another.
@@ -198,7 +201,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
         // The host's own cap is not taken by them.
         (await _budget.SubrequestAsync("cdn.example", null, Ct)).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
         a.Lease.Dispose();
-        (await b).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
+        (await b.WaitAsync(Bound, Ct)).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
     }
 
     [Fact]
