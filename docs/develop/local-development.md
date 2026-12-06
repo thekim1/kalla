@@ -217,6 +217,46 @@ dotnet test --solution Kalla.slnx -c Release --no-build --filter-not-trait "Cate
 CI runs the same tests with `scripts/ci/backend-tests.sh` (after `dotnet build Kalla.slnx -c Release`): every test
 project as a process of its own and `Kalla.AdminApi.Tests` as five, which takes about half the time of
 `dotnet test --solution`. It works locally too and prints each process's totals; a failed process's output follows.
+`--jobs N` keeps at most N test processes alive at a time (the five of `Kalla.AdminApi.Tests` count as five), which
+spares memory when every project starts its own Postgres container.
+
+**Repeat a test class** before you trust it, a new or changed one in particular: a test that fails only under load
+passes a single run. `scripts/ci/verify-local.sh` builds once, runs the guard checks once and then the class as many
+times as you ask:
+
+```bash
+# Ten runs of one class, by its full name or with '*' at the start or end of the name:
+scripts/ci/verify-local.sh --repeat 10 --class Kalla.Worker.Tests.Preview.SiteProfileLearningTests
+scripts/ci/verify-local.sh --repeat 10 --class '*.SiteProfileLearningTests'
+
+# The same with a whole project running beside each run as load, two test processes at a time:
+scripts/ci/verify-local.sh --repeat 10 --class '*.SiteProfileLearningTests' --beside Kalla.Worker.Tests --jobs 2
+
+# A long run in batches: each call adds its runs after the last finished one in the directory.
+scripts/ci/verify-local.sh --repeat 5 --projects Kalla.Api.Tests --jobs 2 --out ~/repeats/api
+scripts/ci/verify-local.sh --repeat 5 --projects Kalla.Api.Tests --jobs 2 --out ~/repeats/api
+```
+
+- `--class` finds the project that declares the class under `tests/` and runs only that project, with the filter; a
+  name that no project, or more than one, declares is refused. Repeat `--class` for more classes. A class of
+  `Kalla.AdminApi.Tests` runs in one process, not in the project's five.
+- `--projects <name,...>` runs whole projects instead, and `--all` every project. With either, or with `--class`, the
+  script runs on a tree without changes too; without them it runs the projects your change reaches.
+- `--beside <name,...>` (or `--beside-all`) runs whole projects, unfiltered, beside every run. Their failures are
+  printed apart and don't change the exit code: they are load, not what you are testing. With `--jobs N` the load
+  takes at most N-1 places, one project after another, so the tests you repeat always run while it does; `--jobs 1`
+  with `--beside` is refused. Once the tests you repeat have ended, no further load project starts.
+- `--repeat`, `--beside`, `--jobs` and `--out` need tests to run: without `--class`, `--projects` or `--all`, and
+  with no test project reached by your change, the script refuses them.
+- `--out <dir>` keeps every run's logs in `<dir>/repeat-<k>/`. Ctrl-C ends the test processes too; a run stopped
+  part-way loses only the run it was in, and the next call with the same `--out` carries on after the last finished
+  one.
+
+At the end it prints one line per test that failed at least once, with its failures out of the runs
+(`Kalla.Tools.Tests.RedisRateLimitStoreTests.While_Redis_is_down_the_per_instance_limits_apply  1/3`), the failures of
+the projects beside it under a heading of their own, and a summary line: the runs, `--jobs`, the tests per run, the
+tests that failed at least once and the wall time, across every run in the directory. The exit code is 1 when any run
+of the selected tests failed. The full option list is in `scripts/ci/verify-local.sh --help`.
 
 The integration tests start Postgres with Testcontainers, so Docker must be running. By default they use the same
 pinned `pgvector/pgvector` image as the AppHost (`TestPostgres.DefaultImage`). To run them against the production

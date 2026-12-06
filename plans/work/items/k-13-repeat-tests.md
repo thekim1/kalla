@@ -1,13 +1,13 @@
 ---
 id: K-13
-status: ready
+status: done
 order: 66
 waits-on: []
 area: ci
 wave: "Flaky tests (user, 2026-12-06)"
 ---
 
-# K-13 Repeat tests locally: `--repeat`, `--class`, `--projects`, `--beside` and `--jobs`
+# K-13 Repeat tests locally: `--repeat`, `--class`, `--projects`, `--beside` and `--jobs` (#1426)
 
 - **Do:** the commands [`flaky-tests.md`](../../proposals/flaky-tests.md) *Decided* asks for, built on K-4's scripts.
   - `scripts/ci/backend-tests.sh` learns `--jobs N` (at most N test processes alive at a time; the five
