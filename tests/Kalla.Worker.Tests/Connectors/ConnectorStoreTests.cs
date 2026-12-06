@@ -817,6 +817,8 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         public Task<CrawlHostState> RecordResponseAsync(string host, HostResponse response, CancellationToken cancellationToken) =>
             inner.RecordResponseAsync(host, response, cancellationToken);
 
+        public Task EndVisitAsync(string host, TimeSpan interval, CancellationToken cancellationToken) => inner.EndVisitAsync(host, interval, cancellationToken);
+
         public Task PauseAsync(string host, DateTimeOffset until, CancellationToken cancellationToken) => inner.PauseAsync(host, until, cancellationToken);
 
         public Task RecordRobotsAsync(string host, RobotsStatus status, DateTimeOffset fetchedAt, int? crawlDelaySeconds, CancellationToken cancellationToken) =>

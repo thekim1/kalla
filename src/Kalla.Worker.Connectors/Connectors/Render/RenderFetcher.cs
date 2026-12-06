@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
@@ -6,7 +7,7 @@ using Kalla.Worker.Connectors.Http;
 namespace Kalla.Worker.Connectors.Render;
 
 /// <summary>The page a <see cref="RenderFetcher"/> serves.</summary>
-/// <param name="Url">The page's URL: its host's requests are paced without a second connection, and only it may receive a <c>POST</c>.</param>
+/// <param name="Url">The page's URL: its host's requests go over the connection the page holds, and only it may receive a <c>POST</c>.</param>
 /// <param name="Classification">The source's level (the asset cache's partition).</param>
 /// <param name="RunId">The run (or preview job) the page belongs to (the asset cache's partition).</param>
 /// <param name="Robots">robots.txt for every request and redirect hop (<see cref="HttpFetchRequest.Robots"/>); null skips it.</param>
@@ -38,6 +39,19 @@ public sealed class RenderFetchers
     }
 
     public RenderFetcher For(RenderPage page) => new(_client, _guard, _policy, _budget, _assets, _blocklist, _time, page);
+
+    /// <summary>
+    /// Ends a rendered page's visit (connectors design §8.3): every host in <paramref name="hosts"/> (the page's own and each
+    /// host its subrequests reached, <see cref="RenderFetcher.Hosts"/>) waits its full interval from now before its next visit.
+    /// </summary>
+    public async Task EndVisitAsync(IEnumerable<string> hosts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(hosts);
+        foreach (var host in hosts)
+        {
+            await _budget.EndVisitAsync(host, cancellationToken);
+        }
+    }
 }
 
 /// <summary>
@@ -47,13 +61,17 @@ public sealed class RenderFetchers
 /// <c>HEAD</c> anywhere and <c>POST</c> only to the page's own host, every other method gets a 204 (refused); scripts and
 /// stylesheets come from the <see cref="RenderAssetCache"/> when they can; everything else is fetched with the guarded
 /// <see cref="CrawlHttpClient"/> under <see cref="EgressPurpose.Render"/>: the egress guard (event 5101 with
-/// <c>Purpose = Render</c>), robots.txt and the host budget's pacing on every hop, the host's politeness User-Agent, the
+/// <c>Purpose = Render</c>), robots.txt and the host budget on every hop, the host's politeness User-Agent, the
 /// request's method, headers (the browser's <c>Cookie</c> header included) and body, redirects followed here (a fulfilled
 /// 30x would be continued by the browser unrouted, and fail) and https → http refused. The final response is handed back
 /// with its headers (<c>Set-Cookie</c> included, so the page's own context keeps its cookies) but without
 /// <c>content-encoding</c> and <c>content-length</c>. A refused request is aborted (<c>blockedbyclient</c>), a network
-/// failure aborted as <c>failed</c>. Requests to the page's own host take a pacing slot only (<see cref="HostBudget.PaceAsync"/>):
-/// the page's fetch job holds the host's connection already.
+/// failure aborted as <c>failed</c>. A rendered page is one visit (§8.3): its subrequests take no slot of the host budget
+/// (<see cref="HostBudget.SubrequestAsync"/>), only a connection of the host's cap, and on the page's own host the connection
+/// the page's fetch job already holds, one request after another; a host in back-off gets slots one by one, a blocked or
+/// paused host is refused. Cache hits and requests answered here (blocked, truncated, refused) reach no host and cost
+/// nothing. <see cref="Hosts"/> names the hosts the page reached, which wait a full interval from the page's end
+/// (<see cref="RenderFetchers.EndVisitAsync"/>).
 /// </summary>
 public sealed class RenderFetcher : IRenderFetcher
 {
@@ -77,6 +95,11 @@ public sealed class RenderFetcher : IRenderFetcher
     private readonly RenderBlocklist _blocklist;
     private readonly TimeProvider _time;
     private readonly RenderPage _page;
+
+    // The connection the page's fetch job holds on its own host: its subrequests there go over it one after another. Never
+    // disposed: a route handler still answering after the page may release it (no wait handle is ever allocated).
+    private readonly SemaphoreSlim _own = new(1, 1);
+    private readonly ConcurrentDictionary<string, byte> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private int _requests;
     private long _bytes;
 
@@ -92,7 +115,11 @@ public sealed class RenderFetcher : IRenderFetcher
         _blocklist = blocklist;
         _time = time;
         _page = page;
+        _hosts[page.Url.Authority] = 0;
     }
+
+    /// <summary>The page's own host and every host a request of the page was sent to (cache hits and refusals reach none).</summary>
+    public IReadOnlyCollection<string> Hosts => [.. _hosts.Keys];
 
     public async ValueTask<RenderResponse> FetchAsync(RenderSubrequest request, CancellationToken cancellationToken)
     {
@@ -128,17 +155,27 @@ public sealed class RenderFetcher : IRenderFetcher
     }
 
     /// <summary>
-    /// The host budget's slot for one request to <paramref name="url"/> that leaves the worker: pacing only on the page's
-    /// own host, a slot and a connection elsewhere; a slot more than a second away is waited for (the page's deadline
-    /// cancels the wait). Null when the host is blocked or paused.
+    /// The host budget's slot for a document the page navigates to (a redirect hop of the page, not a subrequest): pacing only
+    /// on the page's own host, a slot and a connection elsewhere; a slot more than a second away is waited for (the page's
+    /// deadline cancels the wait). Null when the host is blocked or paused.
     /// </summary>
-    public async Task<HostLease?> SlotAsync(Uri url, CancellationToken cancellationToken)
+    public Task<HostLease?> SlotAsync(Uri url, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(url);
-        var own = string.Equals(url.Authority, _page.Url.Authority, StringComparison.OrdinalIgnoreCase);
+        return LeaseAsync(url, Own(url) ? _budget.PaceAsync : _budget.AcquireAsync, cancellationToken);
+    }
+
+    /// <summary>The host budget of one subrequest (<see cref="HostBudget.SubrequestAsync"/>); null when the host is blocked or paused.</summary>
+    private Task<HostLease?> SubrequestAsync(Uri url, CancellationToken cancellationToken) =>
+        LeaseAsync(url, (host, ct) => _budget.SubrequestAsync(host, Own(url) ? _own : null, ct), cancellationToken);
+
+    private bool Own(Uri url) => string.Equals(url.Authority, _page.Url.Authority, StringComparison.OrdinalIgnoreCase);
+
+    private async Task<HostLease?> LeaseAsync(Uri url, Func<string, CancellationToken, Task<HostSlot>> take, CancellationToken cancellationToken)
+    {
         while (true)
         {
-            switch (own ? await _budget.PaceAsync(url.Authority, cancellationToken) : await _budget.AcquireAsync(url.Authority, cancellationToken))
+            switch (await take(url.Authority, cancellationToken))
             {
                 case HostSlot.Granted granted:
                     return granted.Lease;
@@ -174,11 +211,13 @@ public sealed class RenderFetcher : IRenderFetcher
                 return RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient");
             }
 
-            using var lease = await SlotAsync(url, cancellationToken);
+            using var lease = await SubrequestAsync(url, cancellationToken);
             if (lease is null)
             {
                 return RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient");
             }
+
+            _hosts.TryAdd(url.Authority, 0);
 
             using var message = Message(method, url, request.Headers, body);
             var started = _time.GetTimestamp();

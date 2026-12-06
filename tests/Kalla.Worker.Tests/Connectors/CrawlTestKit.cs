@@ -78,6 +78,15 @@ internal sealed class InMemoryCrawlHostStore(TimeProvider time) : ICrawlHostStor
         }
     }
 
+    public Task EndVisitAsync(string host, TimeSpan interval, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _rows[host] = HostBudgetPolicy.EndVisit(_rows[host], interval, time.GetUtcNow());
+            return Task.CompletedTask;
+        }
+    }
+
     public Task PauseAsync(string host, DateTimeOffset until, CancellationToken cancellationToken)
     {
         lock (_lock)

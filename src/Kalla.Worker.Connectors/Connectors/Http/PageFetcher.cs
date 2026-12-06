@@ -48,7 +48,8 @@ public sealed record PageResult(FetchOutcome Outcome, PageLinks? Links);
 /// way); never a fallback to the raw shell, so the document keeps its last good content. The rendered DOM is stored
 /// as the document's raw content (<c>text/html</c>, <see cref="FetchFacts.FetchMode"/> <c>browser</c>) with the links
 /// the page discovered. The caller holds the host's slot (and, for a <c>browser</c> source, a <see cref="RenderSlots"/>
-/// lease) for the whole call. Each render is logged with its facts (fetch mode, duration, requests, truncation; no URL).
+/// lease) for the whole call; when a render is done, every host of its visit waits its full interval from then
+/// (<see cref="RenderFetchers.EndVisitAsync"/>, §8.3). Each render is logged with its facts (fetch mode, duration, requests, truncation; no URL).
 /// </summary>
 public sealed partial class PageFetcher(
     HttpFetcher fetcher,
@@ -92,6 +93,8 @@ public sealed partial class PageFetcher(
         var current = first;
         var redirects = new List<Uri>(first.Redirects);
         var hops = new List<FetchedBody>();
+        // The hosts of the visit (§8.3): each page's own and every host its subrequests reached.
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             while (true)
@@ -114,6 +117,10 @@ public sealed partial class PageFetcher(
                     metrics.Rendered("unavailable", time.GetElapsedTime(started));
                     LogRenderFailed(logger, context.SourceId, context.RunId, RenderReasons.Unavailable);
                     return Transient(RenderReasons.Unavailable);
+                }
+                finally
+                {
+                    visited.UnionWith(page.Hosts);
                 }
 
                 metrics.Requests(rendered.Stats);
@@ -158,6 +165,9 @@ public sealed partial class PageFetcher(
             {
                 await hop.DisposeAsync();
             }
+
+            // The page is done, however it ended: the next visit to each of its hosts waits the full interval from now.
+            await renderFetchers.EndVisitAsync(visited, CancellationToken.None);
         }
     }
 
