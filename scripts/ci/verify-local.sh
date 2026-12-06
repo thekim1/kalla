@@ -111,14 +111,17 @@ elif [ "${#classes[@]}" -gt 0 ]; then
 import pathlib, re, sys
 projects, names = sys.argv[1].split(), sys.argv[2:]
 declared = {}  # full class name -> projects
+code = re.compile(r'\$*"""[\s\S]*?"""|(?:\$@|@\$|@)"(?:[^"]|"")*"|\$?"(?:\\.|[^"\\\n])*"|'
+                  r"'(?:\\.|[^'\\\n])+'|//[^\n]*|/\*[\s\S]*?\*/")
 for project in projects:
     for path in pathlib.Path('tests', project).rglob('*.cs'):
         if {'bin', 'obj'} & set(path.parts):
             continue
         text = path.read_text(encoding='utf-8-sig')  # -sig: a byte order mark before line 1
+        # Strings, characters and comments blanked (same length, newlines kept), so their braces and words don't count.
+        text = code.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
         # Top-level classes only (a nested one runs under its outer class, Outer+Inner), each under the last namespace
-        # declared before it: depth 0 under a file-scoped namespace or none, 1 inside a block-scoped one (braces in
-        # strings and comments are not told apart; a test file rarely has unbalanced ones).
+        # declared before it: depth 0 under a file-scoped namespace or none, 1 inside a block-scoped one.
         for m in re.finditer(r'^\s*(?:(?:public|internal|sealed|abstract|static|partial|file)\s+)*class\s+(\w+)', text, re.M):
             before = text[:m.start()]
             namespaces = re.findall(r'^\s*namespace\s+([\w.]+)\s*(;|\{|$)', before, re.M)
