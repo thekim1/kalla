@@ -174,6 +174,28 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     }
 
     [Fact]
+    public async Task The_end_of_a_rendered_visit_moves_the_next_slot_to_the_interval_from_now_and_never_back()
+    {
+        var store = new PostgresCrawlHostStore(Worker);
+        var host = $"{Guid.NewGuid():N}.example";
+        await store.EnsureAsync(new CrawlHostState { Host = host, Kind = HostKind.External, RequestsPerSecond = 1, MaxConnections = 1 }, Ct);
+        var free = await store.TryTakeSlotAsync(host, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), Ct);
+        free!.Taken.ShouldBeTrue();
+
+        // The slot moved NextAllowedAt one second; the visit's end moves it to five seconds from the database's now.
+        await store.EndVisitAsync(host, TimeSpan.FromSeconds(5), Ct);
+        var ahead = await Sql.ScalarAsync<double>(database.Connection(null),
+            """SELECT extract(epoch FROM "NextAllowedAt" - now())::float8 FROM content."CrawlHosts" WHERE "Host" = $1""", host);
+        ahead.ShouldBeInRange(3, 5);
+
+        // A later free time (a Retry-After) stays.
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."CrawlHosts" SET "NextAllowedAt" = now() + interval '1 hour' WHERE "Host" = $1""", host);
+        await store.EndVisitAsync(host, TimeSpan.FromSeconds(5), Ct);
+        (await Sql.ScalarAsync<double>(database.Connection(null),
+            """SELECT extract(epoch FROM "NextAllowedAt" - now())::float8 FROM content."CrawlHosts" WHERE "Host" = $1""", host)).ShouldBeGreaterThan(3500);
+    }
+
+    [Fact]
     public async Task Admission_never_passes_max_pages_even_from_concurrent_fetches_and_counts_each_url_once()
     {
         var store = new PostgresCrawlStore(Worker, TimeProvider.System);

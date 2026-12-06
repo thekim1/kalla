@@ -38,7 +38,11 @@ public sealed class RenderFetchers
         _time = time;
     }
 
-    public RenderFetcher For(RenderPage page) => new(_client, _guard, _policy, _budget, _assets, _blocklist, _time, page);
+    /// <remarks>
+    /// The page's connection on its own host is never disposed: a route handler still answering after the page may release
+    /// it, and no wait handle is ever allocated.
+    /// </remarks>
+    public RenderFetcher For(RenderPage page) => new(_client, _guard, _policy, _budget, _assets, _blocklist, _time, page, new SemaphoreSlim(1, 1));
 
     /// <summary>
     /// Ends a rendered page's visit (connectors design §8.3): every host in <paramref name="hosts"/> (the page's own and each
@@ -96,16 +100,15 @@ public sealed class RenderFetcher : IRenderFetcher
     private readonly TimeProvider _time;
     private readonly RenderPage _page;
 
-    // The connection the page's fetch job holds on its own host: its subrequests there go over it one after another. Never
-    // disposed: a route handler still answering after the page may release it (no wait handle is ever allocated).
-    private readonly SemaphoreSlim _own = new(1, 1);
+    // The connection the page's fetch job holds on its own host: its subrequests there go over it one after another.
+    private readonly SemaphoreSlim _own;
     private readonly ConcurrentDictionary<string, byte> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private int _requests;
     private long _bytes;
 
     internal RenderFetcher(
         CrawlHttpClient client, IEgressGuard guard, ICrawlPolicySource policy, HostBudget budget, RenderAssetCache assets, RenderBlocklist blocklist,
-        TimeProvider time, RenderPage page)
+        TimeProvider time, RenderPage page, SemaphoreSlim own)
     {
         _client = client;
         _guard = guard;
@@ -115,6 +118,7 @@ public sealed class RenderFetcher : IRenderFetcher
         _blocklist = blocklist;
         _time = time;
         _page = page;
+        _own = own;
         _hosts[page.Url.Authority] = 0;
     }
 
