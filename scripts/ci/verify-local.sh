@@ -308,15 +308,15 @@ step() { # step <name> <command ...>: runs it with its output in a log, printed 
 # run_repeats: the selected tests --repeat times, each repeat into <out>/repeat-<k>/ after the last finished one there
 # (a repeat is finished when its `status` file is written), then the summary of every finished repeat in <out>.
 run_repeats() {
-  local dir k last=0 status t0 total
+  local dir k last=0 n="${repeat:-1}" status t0 total
   out="${out:-$logs/repeats}"; mkdir -p "$out"
   for dir in "$out"/repeat-*/; do
     k="$(basename "$dir")"; k="${k#repeat-}"
     [[ "$k" =~ ^[0-9]+$ ]] && [ -f "$dir/status" ] && [ "$k" -gt "$last" ] && last="$k"
   done
-  for ((k = last + 1; k <= last + repeat; k++)); do
+  for ((k = last + 1; k <= last + n; k++)); do
     dir="$out/repeat-$k"; rm -rf "$dir"; mkdir -p "$dir"
-    echo "== backend tests, repeat $k ($((k - last)) of $repeat in this call)"
+    echo "== backend tests, repeat $k ($((k - last)) of $n in this call)"
     t0=$SECONDS; status=0
     scripts/ci/backend-tests.sh Release --logs "$dir" "${test_args[@]}" "${tests_list[@]}" > "$dir/backend-tests.out" 2>&1 \
       || status=$?

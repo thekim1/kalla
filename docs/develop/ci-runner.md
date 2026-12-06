@@ -28,6 +28,11 @@ the browser ("The server cannot be reached") although the same commit passed alo
   script's tests. Images, the renderer, the deploy checks, the audits and the browser tests stay with CI or with you;
   its last line names them and says whether the browser tests are needed. Exit code 1 when a step failed.
   `scripts/ci/backend-tests.sh Release <project> ...` runs only the named test projects.
+- **Repeat a test before you blame the runner.** A test that fails on a pull request that doesn't touch it usually
+  fails under load. Repeat its class locally with load beside it, and in batches for a long run:
+  `scripts/ci/verify-local.sh --repeat 10 --class '*.<ClassName>' --beside <project> --jobs 2 [--out <dir>]`.
+  It prints each test that failed at least once with its failures out of the runs, and a summary line;
+  [Local development, *Build and test*](local-development.md#build-and-test) has the options.
 - **Before a release, run a release dry run of the commit you will tag**, and fix what it finds. The gate matches the
   exact commit, so the dry run runs on `main` after the release PR has merged, and the tag goes on that same commit,
   with nothing merged in between. A dry run of the release branch doesn't count: the squash merge is a new commit.
