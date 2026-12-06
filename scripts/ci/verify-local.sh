@@ -321,7 +321,7 @@ results=(); failed=0
 # Stopped (INT, TERM): the running step goes too, with every process under it (the test executables of
 # backend-tests.sh among them), so none outlives the run or writes into a repeat directory a later call reuses. Each
 # step runs in the background and is waited for, as bash runs a trap only once its foreground command has ended.
-child=""
+child=""; exec 3>&2
 # end <pid ...>: TERM, and KILL for what is still there after 10 s (a test executable may finish its running tests first).
 end() {
   local i pid alive
@@ -337,7 +337,7 @@ tree() { local c; for c in $(pgrep -P "$1"); do tree "$c"; done; echo "$1"; }
 stop() {
   trap - INT TERM
   if [ -n "$child" ]; then mapfile -t all < <(tree "$child"); end "${all[@]}"; fi
-  echo "verify-local: stopped" >&2
+  echo "verify-local: stopped" >&3   # the script's own stderr, not the running step's log
   exit 130
 }
 trap stop INT TERM
