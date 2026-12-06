@@ -118,6 +118,9 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
     /// <summary>Stored responses by (level, content hash) that <see cref="ResponseOfAsync"/> answers with.</summary>
     public Dictionary<(string, string), StoredResponse> Responses { get; } = [];
 
+    /// <summary>What <see cref="ResponseOfAsync"/> answers for a hash not in <see cref="Responses"/> (the rig writes no documents).</summary>
+    public StoredResponse? AnyResponse { get; set; }
+
     public IReadOnlyList<FrontierRow> Rows(Guid sourceId)
     {
         lock (_lock)
@@ -376,7 +379,7 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
     {
         lock (_lock)
         {
-            return Task.FromResult(row.ContentHash is { } hash ? Responses.GetValueOrDefault((row.Classification, hash)) : null);
+            return Task.FromResult(row is { ContentHash: { } hash, LastRunId: not null } ? Responses.GetValueOrDefault((row.Classification, hash)) ?? AnyResponse : null);
         }
     }
 
@@ -602,7 +605,9 @@ internal sealed class FixedCrawlPolicy(params string[] municipalHosts) : ICrawlP
 
     public PolitenessCeilings Ceilings { get; set; } = new(1000, PolitenessCeilings.DefaultMaxHostConnections, PolitenessCeilings.DefaultMaxRenderPerHost);
 
-    public CrawlPolicy Current => new(municipalHosts, Overrides) { Ceilings = Ceilings };
+    public int FreshnessHours { get; set; } = CrawlPolicy.DefaultFreshnessHours;
+
+    public CrawlPolicy Current => new(municipalHosts, Overrides) { Ceilings = Ceilings, FreshnessHours = FreshnessHours };
 
     /// <summary>A fast budget for a test host: <paramref name="rate"/> req/s and <paramref name="connections"/> connections.</summary>
     public static HostPoliteness Budget(double rate, int connections = 4) => new() { RequestsPerSecond = rate, MaxConnections = connections };
@@ -779,7 +784,15 @@ internal sealed class CrawlRig : IAsyncDisposable
         var drain = System.Diagnostics.Stopwatch.StartNew();
         while (drain.Elapsed < DrainLimit)
         {
-            var jobs = Queue.Take().Where(j => j.Class == "fetch").ToList();
+            // Only this run's fetches; another run's (two sources listed side by side) wait for its own drain.
+            var taken = Queue.Take();
+            var others = taken.Where(j => j.Class == "fetch" && j.RunId is { } runId && runId != context.Run.RunId).ToList();
+            var jobs = taken.Where(j => j.Class == "fetch" && !others.Contains(j)).ToList();
+            if (others.Count > 0)
+            {
+                await Queue.EnqueueAsync(others, null, ct);
+            }
+
             if (jobs.Count == 0)
             {
                 return results;
