@@ -177,6 +177,10 @@ The metric `rag.egress.blocked` is a counter. Requests the egress guard refused,
 
 The metric `rag.embed.canary_similarity` is a gauge. Cosine of the last embedding canary check per profile.
 
+## rag.embed.concurrency_limit
+
+The metric `rag.embed.concurrency_limit` is a gauge. The worker's current limit on concurrent embedding requests (adaptive, at most Worker:Concurrency:embed).
+
 ## rag.embed.tokens
 
 The metric `rag.embed.tokens` is a counter. Input tokens of the worker's embedding calls the gateway answered.

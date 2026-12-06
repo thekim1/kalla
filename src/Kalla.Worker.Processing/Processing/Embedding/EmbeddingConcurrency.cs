@@ -1,0 +1,234 @@
+using System.Diagnostics.Metrics;
+using Microsoft.Extensions.Options;
+using Kalla.Domain.Entities;
+using Kalla.Worker.Jobs;
+
+namespace Kalla.Worker.Processing.Embedding;
+
+/// <summary>
+/// The per-instance bound on concurrent embedding requests, adaptive (AIMD; processing design §11, engine design §18).
+/// It starts at <c>Worker:Concurrency:embed</c>, which it never exceeds. Each minute, on the clock's timer, it closes a
+/// window of the latencies of the calls that ended in it: when the window's p95 is above twice the baseline (the lowest
+/// per-minute p95 of the last 24 hours, this window's included, never below 200 ms), the limit halves; otherwise it
+/// grows by one. A window in which no call ended grows it only when no call is in flight either: calls stalled at the
+/// gateway for longer than a minute hold the limit until they end and their latency decides. A <c>429</c> or a capacity
+/// refusal (<c>503</c> with <c>Retry-After</c>) halves it at once. The limit halves at most once a minute, so a burst
+/// of refusals from the calls in flight counts as one, and never falls below 1. A lower limit admits no new call until
+/// the calls in flight have ended below it. The gauge <c>rag.embed.concurrency_limit</c> records each change. The
+/// fleet-wide cap (<c>Embedding:GlobalMaxInFlight</c>) comes with the first multi-host deployment.
+/// </summary>
+public sealed class EmbeddingConcurrency : IDisposable
+{
+    /// <summary>The length of one latency window and of each additive step.</summary>
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+
+    /// <summary>The lowest baseline: below it, small differences in fast calls would read as overload.</summary>
+    public static readonly TimeSpan BaselineFloor = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>The windows the baseline looks back over: 24 hours of minutes.</summary>
+    private const int BaselineWindows = 24 * 60;
+
+    private readonly Lock _lock = new();
+    private readonly Queue<TaskCompletionSource> _waiters = new();
+    private readonly List<double> _latencies = [];
+    private readonly Queue<double?> _windows = new();
+    private readonly Gauge<int> _gauge;
+    private readonly TimeProvider _clock;
+    private readonly ITimer _timer;
+    private readonly int _max;
+    private int _limit;
+    private int _inFlight;
+    private bool _halvedThisWindow;
+
+    public EmbeddingConcurrency(IOptions<WorkerOptions> options, TimeProvider clock, IMeterFactory meters)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(meters);
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _max = options.Value.ConcurrencyOf(JobClasses.Embed);
+        _limit = _max;
+        _gauge = meters.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName).CreateGauge<int>("rag.embed.concurrency_limit",
+            description: "The worker's current limit on concurrent embedding requests (adaptive, at most Worker:Concurrency:embed).");
+        _gauge.Record(_limit);
+        _timer = clock.CreateTimer(_ => CloseWindow(), null, Window, Window);
+    }
+
+    /// <summary>The current limit.</summary>
+    public int Limit
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _limit;
+            }
+        }
+    }
+
+    /// <summary>The requests holding a slot now (for tests and diagnostics).</summary>
+    internal int InFlight
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _inFlight;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs one embedding request in a slot: waits for one, times the call on the clock and reports how it ended. A
+    /// <c>gateway.rate_limited</c> or <c>gateway.unavailable</c> refusal halves the limit; any other end but the caller's
+    /// cancellation adds the call's latency to the open window.
+    /// </summary>
+    public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        await WaitAsync(cancellationToken);
+        var started = _clock.GetTimestamp();
+        var refused = false;
+        try
+        {
+            return await call(cancellationToken);
+        }
+        catch (StageTransientException e) when (e.Code is EmbeddingClient.RateLimited or EmbeddingClient.Unavailable)
+        {
+            refused = true;
+            throw;
+        }
+        finally
+        {
+            Ended(refused, refused || cancellationToken.IsCancellationRequested ? null : _clock.GetElapsedTime(started));
+        }
+    }
+
+    public void Dispose() => _timer.Dispose();
+
+    private Task WaitAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        TaskCompletionSource waiter;
+        lock (_lock)
+        {
+            if (_inFlight < _limit && _waiters.Count == 0)
+            {
+                _inFlight++;
+                return Task.CompletedTask;
+            }
+
+            waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waiters.Enqueue(waiter);
+        }
+
+        if (cancellationToken.CanBeCanceled)
+        {
+            // A cancelled waiter stays queued until a grant skips it.
+            var registration = cancellationToken.Register(() => waiter.TrySetCanceled(cancellationToken));
+            _ = waiter.Task.ContinueWith(_ => registration.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        return waiter.Task;
+    }
+
+    private void Ended(bool refused, TimeSpan? latency)
+    {
+        lock (_lock)
+        {
+            _inFlight--;
+            if (latency is { } elapsed)
+            {
+                _latencies.Add(elapsed.TotalMilliseconds);
+            }
+
+            if (refused && !_halvedThisWindow)
+            {
+                HalveLocked();
+            }
+
+            GrantLocked();
+        }
+    }
+
+    /// <summary>
+    /// The minute's decision: halve on a slow p95 unless a refusal already did this minute, else add one; a minute
+    /// without an ended call adds one only when none is in flight.
+    /// </summary>
+    private void CloseWindow()
+    {
+        lock (_lock)
+        {
+            double? p95 = _latencies.Count > 0 ? P95(_latencies) : null;
+            _latencies.Clear();
+            _windows.Enqueue(p95);
+            if (_windows.Count > BaselineWindows)
+            {
+                _windows.Dequeue();
+            }
+
+            if (!_halvedThisWindow)
+            {
+                if (p95 > 2 * Baseline())
+                {
+                    HalveLocked();
+                }
+                else if (_limit < _max && (p95 is not null || _inFlight == 0))
+                {
+                    SetLocked(_limit + 1);
+                }
+            }
+
+            _halvedThisWindow = false;
+            GrantLocked();
+        }
+    }
+
+    /// <summary>The lowest per-minute p95 of the windows kept, at least <see cref="BaselineFloor"/>.</summary>
+    private double Baseline()
+    {
+        var lowest = double.MaxValue;
+        foreach (var window in _windows)
+        {
+            if (window is { } p95 && p95 < lowest)
+            {
+                lowest = p95;
+            }
+        }
+
+        return Math.Max(lowest, BaselineFloor.TotalMilliseconds);
+    }
+
+    /// <summary>Nearest rank: the smallest latency at or above 95 % of the window's calls.</summary>
+    private static double P95(List<double> latencies)
+    {
+        latencies.Sort();
+        return latencies[(int)Math.Ceiling(0.95 * latencies.Count) - 1];
+    }
+
+    private void HalveLocked()
+    {
+        _halvedThisWindow = true;
+        SetLocked(Math.Max(1, _limit / 2));
+    }
+
+    private void SetLocked(int limit)
+    {
+        if (limit != _limit)
+        {
+            _limit = limit;
+            _gauge.Record(limit);
+        }
+    }
+
+    /// <summary>Hands free slots under the limit to the oldest waiters, skipping cancelled ones.</summary>
+    private void GrantLocked()
+    {
+        while (_inFlight < _limit && _waiters.TryDequeue(out var next))
+        {
+            if (next.TrySetResult())
+            {
+                _inFlight++;
+            }
+        }
+    }
+}

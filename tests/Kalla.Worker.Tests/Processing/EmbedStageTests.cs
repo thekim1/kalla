@@ -4,9 +4,11 @@ using Kalla.TestKit;
 
 using System.Net;
 using System.Text.Json;
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -22,7 +24,7 @@ namespace Kalla.Worker.Tests.Processing;
 
 /// <summary>
 /// <c>embed</c> against the FakeGateway in process (processing design §11; P1 README §1): the profile's model, dimensions
-/// (1024 until U-b) and ceiling (<c>Eu</c>, the worker's <c>Eu</c> key), the cache, the batch limits, the fixed
+/// (1024 until U-b) and ceiling (<c>Eu</c>, the worker's <c>Eu</c> key), the cache, the batch limits, the adaptive
 /// concurrency, the stored canary result; and the negative proofs: a failed canary check refuses embeddings, a call without a ceiling is
 /// refused before sending, an answer above the ceiling or with the wrong dimensions is fatal.
 /// </summary>
@@ -271,6 +273,58 @@ public sealed class EmbedStageTests(FakeGatewayFactory gateway)
         error.Outcome.ShouldBe(RunItemOutcome.Failed);
     }
 
+    /// <summary>
+    /// A-53 (processing design §11, engine design §18): with embedding latency added on the fake clock, the gauge
+    /// <c>rag.embed.concurrency_limit</c> falls by half each slow minute and climbs back by one a minute once the latency
+    /// is gone; the gateway's <c>429</c>, mapped by <see cref="EmbeddingClient"/>, halves it at once.
+    /// </summary>
+    [Fact]
+    public async Task Added_embedding_latency_lowers_the_limit_and_it_recovers_when_the_latency_goes()
+    {
+        var latency = new AddedLatency(gateway.Server.CreateHandler());
+        using var rig = Build(concurrency: 8, primary: latency);
+        var clock = (FakeTimeProvider)rig.Host.Services.GetRequiredService<TimeProvider>();
+        latency.Clock = clock;
+        var start = clock.GetUtcNow();
+        var minutes = 0;
+        using var gauge = new MetricCollector<int>(rig.Host.Services.GetRequiredService<IMeterFactory>(),
+            Microsoft.Extensions.Hosting.Extensions.TelemetryName, "rag.embed.concurrency_limit");
+        var limiter = rig.Host.Services.GetRequiredService<EmbeddingConcurrency>();
+
+        async Task MinuteAsync(TimeSpan added)
+        {
+            latency.Latency = added;
+            for (var i = 0; i < 3; i++)
+            {
+                var draft = new ChunkSetDraft { Chunks = [Swedish(0, $"Bygglov för altan {Guid.NewGuid():N}.")] };
+                (await rig.Stage.RunAsync(draft, Level, Pilot.Id, Call(), Ct)).Vectors.Count.ShouldBe(1);
+            }
+
+            minutes++;
+            clock.Advance(start + (minutes * EmbeddingConcurrency.Window) - clock.GetUtcNow());
+        }
+
+        await MinuteAsync(TimeSpan.FromMilliseconds(300));
+        await MinuteAsync(TimeSpan.FromSeconds(2));
+        await MinuteAsync(TimeSpan.FromSeconds(2));
+        limiter.Limit.ShouldBe(2);
+        for (var minute = 0; minute < 6; minute++)
+        {
+            await MinuteAsync(TimeSpan.FromMilliseconds(300));
+        }
+
+        limiter.Limit.ShouldBe(8);
+
+        latency.RateLimitNext = true;
+        var refused = await Should.ThrowAsync<StageTransientException>(() => rig.Stage.RunAsync(
+            new ChunkSetDraft { Chunks = [Swedish(0, $"Bygglov för garage {Guid.NewGuid():N}.")] }, Level, Pilot.Id, Call(), Ct));
+        refused.Code.ShouldBe(EmbeddingClient.RateLimited);
+        limiter.Limit.ShouldBe(4);
+
+        gauge.GetMeasurementSnapshot().Select(m => m.Value).ShouldBe([4, 2, 3, 4, 5, 6, 7, 8, 4]);
+        limiter.InFlight.ShouldBe(0);
+    }
+
     /// <summary>A chunk of real text with its BGE-M3 token count, as the chunker writes it.</summary>
     private static ChunkDraft Swedish(int ordinal, string text)
     {
@@ -330,6 +384,37 @@ public sealed class EmbedStageTests(FakeGatewayFactory gateway)
             {
                 Interlocked.Decrement(ref _inFlight);
             }
+        }
+    }
+
+    /// <summary>
+    /// Embedding latency on the fake clock: each request moves <see cref="Clock"/> on by <see cref="Latency"/> before the
+    /// FakeGateway answers it, so the worker measures that latency without a real wait; <see cref="RateLimitNext"/> answers
+    /// the next request with a <c>429</c> instead.
+    /// </summary>
+    private sealed class AddedLatency(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        public FakeTimeProvider? Clock { get; set; }
+
+        public TimeSpan Latency { get; set; }
+
+        public bool RateLimitNext { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Clock?.Advance(Latency);
+            if (!RateLimitNext)
+            {
+                return base.SendAsync(request, cancellationToken);
+            }
+
+            RateLimitNext = false;
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent("""{"error":{"code":"rate_limited","message":"x"}}"""),
+            };
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(3));
+            return Task.FromResult(response);
         }
     }
 

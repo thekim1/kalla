@@ -1,13 +1,13 @@
 ---
 id: A-53
-status: ready
+status: done
 order: 150
 waits-on: [A-44]
 area: worker
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# A-53 Adaptive embedding concurrency (processing §11, engine §18)
+# A-53 Adaptive embedding concurrency (processing §11, engine §18) (#1420)
 
 - **Do:** the worker tracks the p95 latency of its embedding calls per minute against a baseline (the lowest
   per-minute p95 of the last 24 hours, floor 200 ms); above 2× the baseline, or on a `429` or a capacity refusal, it
