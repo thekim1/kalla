@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Docker.DotNet.Models;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
@@ -93,7 +94,8 @@ public sealed class RendererContainer : IAsyncLifetime
 /// <summary>
 /// A fixture SPA rendered by the real <c>kalla-renderer</c> through the worker (connectors design §8.3, A-11 done-when): the
 /// page's script, its data API and its cookie come through the worker's guard, a request to a private address is refused
-/// with <c>Purpose = Render</c>, images are not fetched, and the API's text is in the stored raw HTML without scripts.
+/// with <c>Purpose = Render</c>, images are not fetched, and the API's text is in the stored raw HTML without scripts. A
+/// rendered page is one visit (A-54): on a host paced at 1 request a second its subrequests are not paced.
 /// </summary>
 public sealed class RendererContainerTests(RendererContainer renderer) : IClassFixture<RendererContainer>, IAsyncLifetime
 {
@@ -146,6 +148,41 @@ public sealed class RendererContainerTests(RendererContainer renderer) : IClassF
         ConnectorTestKit.Refusals(blocked).ShouldContain((EgressGuard.PrivateAddress, "render"), "the page's request to a private address is refused by the guard (5101, Purpose = Render)");
     }
 
+    [Fact]
+    public async Task A_fixture_spa_on_a_host_paced_at_one_request_a_second_renders_well_under_the_page_timeout()
+    {
+        renderer.RequireImage();
+        // The site is external (1 request a second, one connection). Each page loads 8 scripts and a stylesheet (cached
+        // after the first page of the run) and asks its data API 8 times: paced, the second page alone took over 7 s.
+        var options = new RenderOptions { Endpoint = renderer.Endpoint };
+        await using var playwright = new PlaywrightRenderer(Options.Create(options), TimeProvider.System, NullLogger<PlaywrightRenderer>.Instance);
+        await using var path = _site.Fetch(renderer: playwright, render: options);
+        var settings = ContractJson.ToElement(new UrlListSettings { Urls = [_site.Url("/spa/1").AbsoluteUri], FetchMode = FetchMode.Browser });
+        var context = new FetchContext(Guid.NewGuid(), "public", Guid.NewGuid(), settings, Revalidate: false);
+        var times = new List<TimeSpan>();
+
+        foreach (var page in new[] { "/spa/1", "/spa/2" })
+        {
+            var url = _site.Url(page);
+            var started = TimeProvider.System.GetTimestamp();
+            var outcome = await path.Connector.FetchAsync(context, new WorkItem(IdentityKind.Url, url.AbsoluteUri, url, 0, WorkHints.None), Ct);
+            times.Add(TimeProvider.System.GetElapsedTime(started));
+
+            var content = outcome as FetchOutcome.Content;
+            content.ShouldNotBeNull($"the outcome of {page} was {outcome}");
+            await using var stream = await path.Blobs.OpenReadAsync(content.Raw.Key, null, Ct);
+            using var reader = new StreamReader(stream!);
+            (await reader.ReadToEndAsync(Ct)).ShouldContain("Data 8");
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"page time at 1 req/s: first (cold cache, browser connect) {times[0].TotalMilliseconds:F0} ms, second {times[1].TotalMilliseconds:F0} ms"));
+        _hits.Count(h => h.StartsWith("GET /spa/api/", StringComparison.Ordinal)).ShouldBe(16);
+        _hits.Count(h => h == "GET /spa/s1.js").ShouldBe(1, "the second page takes the scripts from the run's cache");
+        times[0].ShouldBeLessThan(options.PageTimeout / 2);
+        times[1].ShouldBeLessThan(TimeSpan.FromSeconds(4), "8 data requests at 1 request a second would take 7 s");
+    }
+
     private void Map(WebApplication app)
     {
         app.Use(async (http, next) =>
@@ -165,5 +202,20 @@ public sealed class RendererContainerTests(RendererContainer renderer) : IClassF
             ? Results.Json(new { title = "Nyheter från API" })
             : Results.StatusCode(StatusCodes.Status401Unauthorized));
         app.MapGet("/bild.png", () => Results.Bytes([0x89, 0x50], "image/png"));
+
+        // The paced SPA: 8 scripts, a stylesheet, then 8 data requests at once, their text shown when all have answered.
+        var scripts = string.Concat(Enumerable.Range(1, 8).Select(i => $"<script src=\"/spa/s{i}.js\"></script>"));
+        app.MapGet("/spa/{page:int}", (int page) => Results.Content($"""
+            <!doctype html><html><head><title>Sida {page}</title><link rel="stylesheet" href="/spa/style.css">{scripts}</head>
+            <body><main><div id="app">Laddar…</div></main><script src="/spa/app.js"></script></body></html>
+            """, "text/html; charset=utf-8"));
+        app.MapGet("/spa/s{index:int}.js", (int index) => Results.Text($"window.s{index} = {index};", "text/javascript"));
+        app.MapGet("/spa/style.css", () => Results.Text("main { display: block; }", "text/css"));
+        app.MapGet("/spa/app.js", () => Results.Text("""
+            Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(n => fetch('/spa/api/' + n).then(r => r.json()))).then(rows => {
+              document.getElementById('app').innerHTML = rows.map(r => '<p>' + r.text + '</p>').join('');
+            });
+            """, "text/javascript"));
+        app.MapGet("/spa/api/{n:int}", (int n) => Results.Json(new { text = $"Data {n}" }));
     }
 }
