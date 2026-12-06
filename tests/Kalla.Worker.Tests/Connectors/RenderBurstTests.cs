@@ -55,7 +55,6 @@ public sealed class RenderBurstTests : IAsyncLifetime
     {
         await using var path = Fetch();
         await HostsAsync(Own, Cdn);
-        var during = new List<(DateTimeOffset Own, DateTimeOffset Cdn)>();
         _renderer.Render = async (_, fetcher) =>
         {
             // Six requests that leave the worker on two hosts paced at 1 request a second: none waits for a slot.
@@ -63,7 +62,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
                          Get(Cdn, "/style.css", "stylesheet") })
             {
                 (await fetcher.FetchAsync(request, Ct)).Kind.ShouldBe(RenderResponseKind.Fetched, request.Url.ToString());
-                during.Add((_hosts[Own].NextAllowedAt, _hosts[Cdn].NextAllowedAt));
+                (_hosts[Own].NextAllowedAt, _hosts[Cdn].NextAllowedAt).ShouldBe((Start, Start), "no subrequest takes a slot");
             }
 
             // The page takes three seconds to get ready.
@@ -74,7 +73,6 @@ public sealed class RenderBurstTests : IAsyncLifetime
         var outcome = await path.Connector.FetchAsync(UrlListContext(), Item("/"), Ct);
 
         outcome.ShouldBeOfType<FetchOutcome.Content>();
-        during.ShouldAllBe(d => d.Own == Start && d.Cdn == Start, "no subrequest took a slot");
         _hits.Count(h => h.StartsWith(TestSite.Host + " GET /api/", StringComparison.Ordinal)).ShouldBe(3);
         // The next visit to each host waits the full interval (1 s) from the end of this one, not from its start.
         _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(4));
@@ -215,16 +213,14 @@ public sealed class RenderBurstTests : IAsyncLifetime
         var context = await rig.ListAsync(new CrawlRunContext(new CrawlRunKey(source, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, RunTrigger.Manual,
             ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], MaxPages = 100, FetchMode = FetchMode.Browser }), Revalidate: false));
         var ended = DateTimeOffset.MinValue;
-        var slot = DateTimeOffset.MinValue;
-        var during = new List<DateTimeOffset>();
         _renderer.Render = async (_, fetcher) =>
         {
-            // The main document's slot.
-            slot = hosts[Own].NextAllowedAt;
+            // NextAllowedAt as the main document's slot left it.
+            var slot = hosts[Own].NextAllowedAt;
             foreach (var api in new[] { "/api/a", "/api/b", "/api/c" })
             {
                 (await fetcher.FetchAsync(Get(Own, api), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
-                during.Add(hosts[Own].NextAllowedAt);
+                hosts[Own].NextAllowedAt.ShouldBe(slot, "the subrequests take no slot of the Crawl-delay host");
             }
 
             ended = DateTimeOffset.UtcNow;
@@ -235,7 +231,6 @@ public sealed class RenderBurstTests : IAsyncLifetime
         // The engine's commit releases the page's links.
         await rig.CommitAsync(context, first);
 
-        during.ShouldAllBe(d => d == slot, "the subrequests took no slot of the Crawl-delay host");
         hosts[Own].CrawlDelaySeconds.ShouldBe(3);
         hosts[Own].NextAllowedAt.ShouldBeGreaterThanOrEqualTo(ended.AddSeconds(3), "the next visit waits 3 s from the end of this one");
         var next = await rig.Traversal.ProcessAsync(context, rig.Store.Row(source, Url("/c"))!.UrlHash, Ct);
