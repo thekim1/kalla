@@ -1,13 +1,13 @@
 ---
 id: K-14
-status: ready
+status: done
 order: 67
 waits-on: [K-13]
 area: ci
 wave: "Flaky tests (user, 2026-12-06)"
 ---
 
-# K-14 The flaky-test measurement: 20 repeats of every backend project at `--jobs 2` (to-verify row 195)
+# K-14 The flaky-test measurement: 20 repeats of every backend project at `--jobs 2` (to-verify row 195) (#1429)
 
 - **Do:** as [`flaky-tests.md`](../../proposals/flaky-tests.md) *Decided* says: 20 repeats of every backend test project with `verify-local.sh --all --repeat 20
   --jobs 2 --out <dir>` (K-13), in batches if need be. **Time:** #1416's body lists test counts, not times; the only
