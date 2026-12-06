@@ -115,6 +115,14 @@ items (K-3), `verify-local.sh` (K-4), `plan-entries.py queue` (K-5) and the area
 so they are taken first. K-2 (#1388), K-3 (#1395), K-4 (#1397), K-5 (#1400) and K-6 (#1401) are done; each changed protected
 paths, so their branches were `design/…`.
 
+### Flaky tests (user, 2026-12-06)
+
+Measure first, then fix by cause in shared code, one item per cause:
+[`flaky-tests.md`](../../proposals/flaky-tests.md), the strategy under *Decided*, three questions open. K-13 (the
+`--repeat` and `--jobs` modes and the 20-repeat measurement) comes first, as every later pull request uses it; K-14 to
+K-19 each fix one cause and close its issues, and don't wait on K-13's data (K-16 waits on K-14 for shared files only).
+Every item's tests pass 10 repeats before its pull request; no CI retry. None changes a protected path.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.

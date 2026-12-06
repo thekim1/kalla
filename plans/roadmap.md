@@ -82,7 +82,11 @@ table says "user".
 
 The code work is the item queue ([`work/items/`](work/items/README.md); *P2 Broaden* below): waves 1 to 6 are
 released; K-12 (the handbook search on by default, #1386), K-6 (the area labels), the docs structure (K-7 to K-11,
-#1378) and wave 3's A-46 and A-47 are done; the rest of wave 3's ingestion items and B-101 are open. Beside them, what
+#1378) and wave 3's A-46, A-47, A-49, A-50 and A-53 are done; the rest of wave 3's ingestion items (A-51 is ready since
+A-50) and B-101 are open. **Flaky tests** (user, 2026-12-06; [`proposals/flaky-tests.md`](proposals/flaky-tests.md)):
+K-13 measures them first (`verify-local.sh --repeat`, `backend-tests.sh --jobs`, 20 repeats per backend project), then
+K-14 to K-19 fix them by cause (a source-idle wait, background services off in the admin API's and the worker's test
+hosts, time in tests, per-test meters, the oversized-upload test); they sit at the front of the queue. Beside them, what
 is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
@@ -128,8 +132,8 @@ nearly done.
 the rest of the assistants, tools and MCP with ingestion breadth, the admin assistant, its writes (shipped off) and the
 handbook (its search off by default). Their item tables, status lines and the design answers given on the way are in
 [`archive/design-history/roadmap.md`](archive/design-history/roadmap.md). **Open from wave 3**, in
-[`work/items/`](work/items/README.md): the ingestion-breadth items A-46, A-47, A-49 to A-51, A-53 to A-55 and B-101,
-and the live checks of B-94 (to-verify #52, the status events in a real Open WebUI) and B-95 (to-verify #187, Claude as
+[`work/items/`](work/items/README.md): the ingestion-breadth items A-51, A-54, A-55 and B-101 (A-46, A-47, A-49,
+A-50 and A-53 are done), and the live checks of B-94 (to-verify #52, the status events in a real Open WebUI) and B-95 (to-verify #187, Claude as
 the MCP client).
 
 **Later waves: themes that need no input** (the user picks the order):

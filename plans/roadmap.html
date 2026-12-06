@@ -111,8 +111,8 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 <script>
 const DATA = {
  "meta": {
-  "asOf": "2026-12-04",
-  "commit": "2d447e50",
+  "asOf": "2026-12-06",
+  "commit": "da3e3781",
   "release": "v0.13.0 (2026-12-03, on Fors v0.14.0)"
  },
  "releases": [
@@ -444,6 +444,78 @@ const DATA = {
    "waits": []
   },
   {
+   "id": "K-13",
+   "status": "ready",
+   "order": 66,
+   "area": "ci",
+   "wave": "Flaky tests (user, 2026-12-06)",
+   "title": "Measure the flaky tests: `verify-local.sh --repeat`, `backend-tests.sh --jobs`, 20 repeats per backend project",
+   "file": "k-13-flaky-measurement.md",
+   "waits": []
+  },
+  {
+   "id": "K-14",
+   "status": "ready",
+   "order": 70,
+   "area": "worker",
+   "wave": "Flaky tests (user, 2026-12-06)",
+   "title": "One wait for a source's work: every job, claim and run of the source (#1417)",
+   "file": "k-14-source-idle-wait.md",
+   "waits": []
+  },
+  {
+   "id": "K-15",
+   "status": "ready",
+   "order": 71,
+   "area": "admin",
+   "wave": "Flaky tests (user, 2026-12-06)",
+   "title": "The admin API's test hosts start no background service unless the test asks (#1398, #1273)",
+   "file": "k-15-admin-test-host-services.md",
+   "waits": []
+  },
+  {
+   "id": "K-16",
+   "status": "waiting",
+   "order": 72,
+   "area": "worker",
+   "wave": "Flaky tests (user, 2026-12-06)",
+   "title": "The worker's test hosts start only the dispatcher unless the test asks (#1399)",
+   "file": "k-16-worker-test-host-services.md",
+   "waits": [
+    "K-14"
+   ]
+  },
+  {
+   "id": "K-17",
+   "status": "ready",
+   "order": 73,
+   "area": "admin",
+   "wave": "Flaky tests (user, 2026-12-06)",
+   "title": "Where time decides: one `now` per window, bounds measured where the code measures them (#1297, #1226)",
+   "file": "k-17-time-in-tests.md",
+   "waits": []
+  },
+  {
+   "id": "K-18",
+   "status": "ready",
+   "order": 74,
+   "area": "connectors",
+   "wave": "Flaky tests (user, 2026-12-06)",
+   "title": "A meter factory per connector test, not one static for the process (#1288)",
+   "file": "k-18-connector-test-meters.md",
+   "waits": []
+  },
+  {
+   "id": "K-19",
+   "status": "ready",
+   "order": 75,
+   "area": "admin",
+   "wave": "Flaky tests (user, 2026-12-06)",
+   "title": "The oversized upload on Kestrel asserts the server's refusal, not the client's write (#1323)",
+   "file": "k-19-upload-refusal-test.md",
+   "waits": []
+  },
+  {
    "id": "A-46",
    "status": "done",
    "order": 100,
@@ -469,7 +541,7 @@ const DATA = {
   },
   {
    "id": "A-49",
-   "status": "ready",
+   "status": "done",
    "order": 120,
    "area": "parser",
    "wave": "P2 wave 3: ingestion breadth",
@@ -481,7 +553,7 @@ const DATA = {
   },
   {
    "id": "A-50",
-   "status": "ready",
+   "status": "done",
    "order": 130,
    "area": "connectors",
    "wave": "P2 wave 3: ingestion breadth",
@@ -494,7 +566,7 @@ const DATA = {
   },
   {
    "id": "A-51",
-   "status": "waiting",
+   "status": "ready",
    "order": 140,
    "area": "connectors",
    "wave": "P2 wave 3: ingestion breadth",
@@ -506,7 +578,7 @@ const DATA = {
   },
   {
    "id": "A-53",
-   "status": "ready",
+   "status": "done",
    "order": 150,
    "area": "worker",
    "wave": "P2 wave 3: ingestion breadth",
