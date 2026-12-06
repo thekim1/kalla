@@ -47,73 +47,78 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 - **Claude Code's memory stays on the machine it was written on**; what binds is in the handbook and `AGENTS.md`.
 
-## State (2026-12-04, after the docs structure)
+## State (2026-12-06, after A-50)
 
-- **Release:** `v0.13.0` (P2 waves 3 to 6: tools and MCP, the admin assistant with *Writes* off, the handbook and Help
-  with its search off, e-mail attachments, site-profile learning, the worker split). The Portainer stack is pinned to
-  it (#1359).
-- **On `main` since the tag:** #1359, #1360 (B-104's 24 px target, the e-mail spec as project `email`), #1361 (the
-  nine 0.12.0 scan exceptions gone), #1353 and #1354 (proposals), #1363 (#1355: the `mcp` subnet's default
-  `10.217.17.0/24`), #1364 (assistant templates in English), #1367 (versions in *Your access*), **#1328** (#1324:
-  sorted registries with `check-sorted.py --fix`, the handbook manifest written only into a bundle, kalla-admin's
-  registrations in `AdminServices.cs` / `AdminEndpoints.cs`, results as files in `plans/work/results/`,
-  `scripts/inflight.py`), **#1357** (the two proposals), **#1368** (A-56's design text; data-model's CHECKs as
-  built), **#1369** (work by item), **#1370** (the health page, K-1), **#1372** (K-2 to K-6), and
-  the plans cleanup (`design/plans-cleanup`: built proposals in `plans/archive/proposals/`, the finished P2 waves in
-  `plans/archive/design-history/roadmap.md`, `plans/architecture.md` redrawn as built, a new `plans/roadmap.html` from
-  the item queue, `decisions.md`'s *Product and process*; the user's four answers in
-  `plans/decisions-log/2026-12-04-plans-cleanup.md`).
-- **The docs structure is done** (#1378; `plans/archive/proposals/docs-structure.md`, Decisions "Documentation by
-  reader"): `docs/README.md` indexes every page by reader; the runbook and production-setup are split into task pages
-  (`backup-and-restore`, `secrets-and-certificates`, `costs`, `public-records`, `optional-components`,
-  `admin-assistant`, `tools`); `keycloak.md` is the one sign-in page; the upgrade guide starts with its procedure (the
-  release sections unchanged); developer pages in `docs/develop/`; `test-host.md` in `plans/work/`, `p1a-local-run.md`
-  and the two HTML pages in `plans/archive/docs/`. K-7 #1383, K-8 #1384, K-9 #1385, K-10 #1390, K-11 #1391, the moves
-  in `design/docs-archive`. Each page touched was checked against the code and `deploy/`, and reviewed by a
-  fresh-context subagent. **The handbook evaluation's expected pages changed** (hb-007, -009, -011, -019, -113, -114,
-  -115, -118): recall@5 is re-run before the next release.
-- **K-2 is in** (#1388, the other session): the guard checks every branch against the protected-paths list, so the
-  root `*.md` change only on `design/…` or `release/…`.
-- **The handbook search on by default from the next release** (#1386, #1387; Decisions "Handbook", admin §19.1, §19.3):
-  the user's answers; item K-12 builds it, with a frame line that says why when the search is off. 0.13.0 ships it off.
-- **The queue:** K-3 to K-6 first (process), K-12, then A-46, A-47, A-49, A-50, A-53, A-54 ready; K-1 ready; A-51 and
-  B-101 waiting; A-55 held; the live block (A-L1 to A-L10, B-L2, B-L3, B-L5, M-4) waits on its inputs; A-34, A-35, B-42
-  to B-46, B-94, B-95 built, their live checks open.
-- **Issues:** 22 open after the triage of 2026-12-04 (every open issue read against `main`; 8 closed with evidence:
-  #1324, #1313, #1135, #333, #100, #1084, #995, and #1366 by #1370; the pull request #1346 closed, its finding in
-  #1373). **To become items** (status comments posted): #1314, #1271, #1260, #1190, #1189, #1147, #993. **Questions for
-  a design session:** #1373 (docling 2.153's table headers and OCR), #1374 (how metrics reach the municipal monitoring),
-  #1376 (the personal-data review's steps 2–4: decided 2026-11-21, never written into the decisions, designs or items).
-  **Small fixes for `fix/…` branches:** #1365, #1272 and the flaky tests #1200, #1201, #1226, #1273, #1288, #1297,
-  #1323, #1340. **Waiting on others:** #1371 (the other machine's switch), #1209 (`thekim1` deletes the branch), #48
-  (on-prem hardware).
-- **Switches that stay off** until the user says otherwise: the admin assistant's *Writes* (described to nobody as
-  ready). The handbook search stays off in 0.13.0 and turns on by default with K-12. No write tool runs in a loop.
-- **Issues opened 2026-12-04 by the docs work:** #1379 (no restore procedure for Portainer or Kubernetes), #1380
-  (`rolling-update.sh` leaves the profile services on the old image; the page says to run `up -d` afterwards), #1381
-  (`SecurityEventsDocTests` misses events outside `SecurityEvents`), #1389 (the admin UI's read-back help names the
-  runbook; the runbook keeps a pointer section until it is fixed), #1394 (Help shows a link split across a line as raw
-  text; the docs' links are on one line now). #1386 became K-12.
+- **Release:** `v0.13.0` is still the last one; `main` is 41 commits past it (6318f92c). The Portainer stack is pinned
+  to `v0.13.0` (#1359).
+- **Merged since the last handover:** K-3 (#1395), K-4 (#1397), K-5 (#1400), K-6 (#1401), so the work-by-item adoption
+  is complete; K-12 (#1402, the handbook search on by default, the frame says why when it is off); A-46 (#1404, site-profile
+  re-learning, the guardrail and proposals); A-47 (#1405, crawled legacy Office and RTF); A-49 (#1406, `.docm`/`.xlsm`/
+  `.pptm` read as text from a macro-free copy); #1408 (a dated audit exception, below); the fixes #1410 (#1272), #1411
+  (#1365), #1412 (#1394), #1413 (#1407), #1414 (#1392), #1415 (#1381); **A-50** (#1416, below). #1209 is closed.
+- **A-50, the shared crawl frontier** (#1416): `CrawlFrontier` is one row per (level, URL) with the URL's request
+  state and last response; each source's part is its `CrawlClaims` row. A page is fetched once per window for every
+  source that claims it (a request lease on the frontier row; the other claims wait and are served from the response,
+  their run items carry `fetch.shared`); a page fetched less than `Settings.Crawl.freshnessHours` (12) ago is served
+  without a request in scheduled runs; a removal check is the source's claim, and `HEAD` goes out only when every open
+  claim is one. The migration empties both tables: each website source's next crawl fetches every page in full once.
+  Ten design deviations are listed in the PR body (new columns `CrawlClaims.State`/`SharedRunId`,
+  `CrawlFrontier.LastRunId`/`LeaseRunId`; each claim's own job serves it until A-51's releaser; serving only when the
+  response was fetched the way the claiming source fetches; the frontier's validators speak for a source only when
+  its own document holds that content; `fetch.shared` as the run item's reason). Two fresh-context reviews; all
+  findings fixed or listed.
+- **The queue:** A-53 (worker) next, then A-54, B-101 (the admin side of A-46's proposals), K-1 (the health page, a big
+  item). **A-51 waits only on A-50, which is merged:** a design session sets it `ready` (with `roadmap.html`). A-55
+  held; the live block waits on its inputs; A-34, A-35, B-42 to B-46, B-94, B-95 built, their live checks open.
+- **Deadline:** GHSA-3924-r96c-gp9w (minimatch 11.0.9, dev-only) has a dated exception in
+  `scripts/audit/npm-audit-exceptions.txt` until **2026-12-09**. Between 2026-12-07 and 2026-12-09: a `fix/…` PR with
+  `npm update minimatch --package-lock-only` in `src/admin-ui` (11.0.10 is then 7 days old) that removes the line, or
+  the admin-ui check turns red on every PR.
+- **Flaky tests: the user agreed a strategy** (2026-12-06): measure first (a `--repeat N` mode for `verify-local.sh`,
+  about 20 repeats per backend project, failures per test recorded), then fix by cause in shared code (one wait helper
+  that waits on every job and claim of a source, background services off unless a test asks for them, fake clocks where
+  time decides), one item per cause; new or changed tests pass 10 repeats before their PR; no CI retry. To write as a
+  proposal and items on a `design/` branch. Open flaky issues: #1200, #1201, #1226, #1273, #1288, #1297, #1323, #1340,
+  #1398, #1399, #1409, #1417 (`SiteProfileLearningTests`, 1 in 10 on `main` too: its wait doesn't cover fetch jobs).
+- **Memory on this machine:** `verify-local.sh` runs every backend test project at once, each with a Postgres
+  container, which pressed WSL's memory (user, 2026-12-06). When the change reaches every project, a lighter way is a
+  Release build and then each project with `dotnet test --project tests/<P> -c Release --no-build` one at a time, plus
+  the guard checks on their own; say so in the PR. A `--jobs` knob for `backend-tests.sh` would belong in the flaky-test
+  proposal's `verify-local.sh` work.
+- **Open for a design session, not for an implementer:**
+  - A-49's deviations (PR #1406 body): Excel 4.0 macro sheets removed too; code parts found by relationship and content
+    type; `.dotm`/`.xlam`/`.potm`/`.ppsm` read as docm/xlsm/pptm; index-part caps 32 MB / 64 MB; paths beyond the item;
+    inspect reports a refused package as its plain format; design text still says refused (parser §3 table and
+    paragraph, §15.3, connectors §9.2 and the content-types row and reasons table, processing design line 91).
+  - A-46's eight deviations (PR #1404; mainly "boilerplate share must not rise" compared across roots); A-47's (PR
+    #1405: connectors still says crawled legacy Office is `http.format_deferred`); A-50's ten (PR #1416).
+  - #1403 (whether `/help` and the settings route join the assistant's `LIST_PAGES`).
+  - Issues to turn into items: #1314, #1271 with #1260, #1190, #1189 (point 3, the `/mcp` docs), #1147 (likely: retire
+    the renderer spike), #993, #1379, #1380. Questions for the user (four alternatives, one recommendation): #1373, #1374,
+    #1376.
+  - A side note from a review: `Metadata.DefaultDocumentType` (`Metadata.cs:114`) lists `Xls` but not
+    `Docm`/`Xlsm`/`Pptm`, which fall to "text"; an issue if it matters.
+- **Issues opened 2026-12-06:** #1417 (the flaky learning test), #1418 (`area:docs`: document `freshnessHours`; the
+  admin's crawl settings form keeps it in its other-settings JSON already).
+- **Switches that stay off** until the user says otherwise: the admin assistant's *Writes*. No write tool runs in a
+  loop. The handbook search is on by default from the next release (K-12).
+- **Waiting on others:** #1371 (the other machine's acknowledgement of the item process), #48 (on-prem hardware).
 
 ## Next
 
-1. **Watch #1371** for the other machine's answer, and review its pull requests' security-relevant parts as comments.
-2. **K-3 to K-6 and K-12** (any machine may claim them). K-3's pilot is the first big item (K-1 is one). K-12 needs
-   the browser tests (the settings form); fold #1389's label into the same run if it is still open.
-3. **A design session** writes items from #1314, #1271 (with #1260, a big item), #1190, #1189 (with the two stale
-   `/mcp` docs lines), #1147 and #993, and settles #1373, #1374 and #1376 with the user; it points B-95's "report a #187
-   failure on #1135" line at a new issue (#1135 is closed). Each issue is closed with its item's number.
-4. **Before the next release:** recall@5 with real embeddings (the docs pages' sections moved); look at Help's
-   operations pages on the release candidate. Small deploy-code leftovers the docs work found, for a `fix/…`
-   branch: `bootstrap.sh:100` (and the generated stack) print `docs/portainer.md, "Upgrade"` for the pre-0.9 rename,
-   now at `v0.12.0`; `rolling-update.sh:3` says the pins go in `deploy/.env`; `compose.rag.yaml:683-684` still calls
-   the `kalla-mcp-kommun` image a placeholder; `src/Kalla.AppHost/Program.cs:486` names a `deploy/compose.mcp.yaml`
-   that doesn't exist; `deploy/pgbackrest/pgbackrest.conf` calls its retention "proposed".
-5. **Open from before:** #1314 (the frame's fixes, after 0.13.0 by the user's word), #1313 (the Swedish gap in the
-   handbook search); carried over since 2026-11-30, check each before relying on it: #1084's timing, #1147, Fors #143,
-   the NVDA pass on 0.12.0 (the user's team), the chat stage metrics of chat §17 and a filter for files not scanned
-   for malware (neither queued), B-83's hand-off, #925's steps 2 to 4, the repository variables (#905), whether
-   Fors's `MenuButton` has the list fault #1244 fixed here, `<system>` not a reserved tag (tools §3.8).
+1. **Before 2026-12-09:** the minimatch `fix/…` PR (above).
+2. **A-53**, the next item by the queue rule (`python3 -I scripts/plan-entries.py queue`), unless the user picks another.
+3. **A design session:** the flaky-test proposal and its items; A-51 to `ready`; the A-46, A-47, A-49 and A-50
+   deviations into the design text; items from the issues listed above; #1373, #1374, #1376 with the user.
+4. **Before the next release:** recall@5 with real embeddings (the docs pages' sections moved in the docs structure);
+   look at Help's operations pages on the release candidate; the upgrade note that each website source re-fetches every
+   page once after A-50's migration (in `changes/work-a-50-shared-crawl-frontier.md`). The small deploy-code leftovers
+   from the docs work are still open (`bootstrap.sh:100`, `rolling-update.sh:3`, `compose.rag.yaml:683-684`,
+   `src/Kalla.AppHost/Program.cs:486`, `deploy/pgbackrest/pgbackrest.conf`'s "proposed" retention).
+5. **Carried over, check each before relying on it:** #1084's timing, Fors #143, the NVDA pass on 0.12.0 (the user's
+   team), the chat stage metrics of chat §17, a filter for files not scanned for malware, B-83's hand-off, #925's steps
+   2 to 4, the repository variables (#905), whether Fors's `MenuButton` has the list fault #1244 fixed here, `<system>`
+   not a reserved tag (tools §3.8).
 
 ## Waiting on the user
 
@@ -142,18 +147,22 @@ this order: [`AGENTS.md`](AGENTS.md) *Working on an item*, [`plans/work/items/RE
 
 ## This machine (`~/research/rag`)
 
-- The main clone on `main`. **A dev stack runs** (started 2026-12-04 for the user's own test, against the interim
-  gateway on the development data `kalla-dev-postgres`; the user's settings there: the admin assistant on with
-  `gpt-6-luna`, the handbook search and *Writes* on). Worktrees of this session (remove each with its branch once
-  merged): `../rag-docs-structure`, `../rag-k7` to `../rag-k11`, `../rag-hb`, `../rag-docs-archive`; of the session
-  before: `../rag-conflicts2`, `../rag-a56text`, `../rag-proposals`, `../rag-adopt`, `../rag-health`, `../rag-process`,
-  `../rag-handover`, `../rag-plans-cleanup`. `../rag-dryrun` (detached at `6547fcd3`) is not this session's.
+- The main clone on `main` at 6318f92c. **No dev stack runs** (it was not running on 2026-12-06; the E2E stack used for
+  A-50's browser tests is stopped and its volume `kalla-e2e-postgres` removed). Restart the dev stack with
+  `aspire start --apphost /home/crotalus/research/rag/src/Kalla.AppHost/Kalla.AppHost.csproj --non-interactive`
+  (the Aspire CLI is `~/.nuget/packages/aspire.cli.linux-x64/13.6.1/tools/net10.0/linux-x64/aspire`; it runs on
+  `kalla-dev-postgres`). pwsh isn't installed: run `scripts/Start-E2E.ps1`'s steps in bash.
+- Worktrees left from earlier sessions (remove each with its branch once its pull request is merged or closed):
+  `../rag-docs-structure`, `../rag-k7` to `../rag-k11`, `../rag-hb`, `../rag-docs-archive`, `../rag-conflicts2`,
+  `../rag-a56text`, `../rag-proposals`, `../rag-adopt`, `../rag-health`, `../rag-process`, `../rag-handover`,
+  `../rag-plans-cleanup`; this handover's `../rag-handover-1206`. `../rag-dryrun` (detached at `6547fcd3`) is not ours.
 - Docker volumes kept: `kalla-m25-copy` (a cleaned copy with the 0.13.0 handbook embedded with real vectors; reuse it
-  for the next recall@5 or `docker volume rm` it), `kalla-e2e-postgres` (the last browser run). The user secrets
-  `kalla-apphost-dev` hold the api's, the admin's and the worker's gateway keys (one interim key, ceiling `Eu`; the
-  api's set 2026-12-04 so chat reaches the gateway). `~/ume-rag-tools/admin.py` still reads the old secrets folder
-  `ume-rag-apphost-dev`.
+  for the next recall@5 or `docker volume rm` it). The user secrets `kalla-apphost-dev` hold the api's, the admin's and
+  the worker's gateway keys (one interim key, ceiling `Eu`). `~/ume-rag-tools/admin.py` still reads the old secrets
+  folder `ume-rag-apphost-dev`.
+- Parser work here: the local uv is 0.8 (`uv run --frozen`, `git checkout src/parser/uv.lock` after runs, revert the
+  four ODF fixtures `make_fixtures.py` rewrites, trust `docker build --target test src/parser`); move `src/parser/.venv`
+  aside before `verify-local.sh`.
 - About forty local branches of earlier sessions remain; their pull requests are merged and they can go.
-- The other machines: `~/git/ume-rag-platform` (the user's WSL machine; Docker 29.9.3, started by hand) and
-  `thekim1`'s (a fresh clone after the rename). Fors: `~/git/llmgateway`, a clone of `thekim1/fors` at `v0.13.0`;
-  Källa's contract copy is from Fors `v0.13.0` (`9dc9315`).
+- The other machines: `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`, a
+  clone of `thekim1/fors` at `v0.13.0`; Källa's contract copy is from Fors `v0.13.0` (`9dc9315`).
