@@ -447,19 +447,22 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
         live.GetProperty("progress").GetProperty("admitted").ValueKind.ShouldBe(JsonValueKind.Null, "a run without a crawl row has no frontier");
 
         db.CrawlRuns.Add(new CrawlRun { RunId = running.Id, Classification = "internal", SourceId = id, Admitted = 5, MaxPages = 100, MaxDepth = 3, Seeds = 2, SeedsFailed = 1 });
-        CrawlFrontierEntry Row(string url, string state, Guid? runId) => new()
+        void Row(string url, string state, Guid runId)
         {
-            Classification = "internal", SourceId = id, Url = url, Host = "a.se", State = state, RunId = runId,
-            UrlHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)),
-        };
-        db.CrawlFrontier.AddRange(
-            Row("https://a.se/p1", CrawlFrontierStates.Pending, running.Id), Row("https://a.se/p2", CrawlFrontierStates.Released, running.Id),
-            Row("https://a.se/x", CrawlFrontierStates.Idle, running.Id), Row("https://a.se/old", CrawlFrontierStates.Pending, old.Id));
+            var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url));
+            db.CrawlFrontier.Add(new CrawlFrontierEntry { Classification = "internal", UrlHash = hash, Url = url, Host = "a.se", State = state });
+            db.CrawlClaims.Add(new CrawlClaim { Classification = "internal", UrlHash = hash, SourceId = id, RunId = runId, State = state });
+        }
+
+        Row("https://a.se/p1", CrawlFrontierStates.Pending, running.Id);
+        Row("https://a.se/p2", CrawlFrontierStates.Released, running.Id);
+        Row("https://a.se/x", CrawlFrontierStates.Idle, running.Id);
+        Row("https://a.se/old", CrawlFrontierStates.Pending, old.Id);
         await db.SaveChangesAsync(Ct);
         var progress = (await admin.GetFromJsonAsync<JsonElement>($"/api/sources/{id}/runs?limit=1", Ct)).GetProperty("items")[0].GetProperty("progress");
         (progress.GetProperty("admitted").GetInt32(), progress.GetProperty("waiting").GetInt32(), progress.GetProperty("maxPages").GetInt32(),
             progress.GetProperty("seeds").GetInt32(), progress.GetProperty("seedsFailed").GetInt32(), progress.GetProperty("limitHit").GetBoolean())
-            .ShouldBe((5, 2, 100, 2, 1, false), "waiting counts this run's open rows only");
+            .ShouldBe((5, 2, 100, 2, 1, false), "waiting counts this run's open claims only");
 
         (await admin.PostAsync($"/api/runs/{running.Id}/cancel", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         using (var ended = await admin.PostAsync($"/api/runs/{old.Id}/cancel", null, Ct))
@@ -497,13 +500,16 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
         var latest = new Run { SourceId = id, Classification = "internal", Kind = "sync", Trigger = "manual", State = RunStates.Failed, StartedAt = now.AddHours(-1), FinishedAt = now.AddMinutes(-50) };
         db.Runs.AddRange(old, latest);
         await db.SaveChangesAsync(Ct);
-        CrawlFrontierEntry Row(string url, string state, Guid runId) => new()
+        void Row(string url, string state, Guid runId)
         {
-            Classification = "internal", SourceId = id, Url = url, Host = "a.se", State = state, RunId = runId,
-            UrlHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)),
-        };
-        db.CrawlFrontier.AddRange(Row("https://a.se/", CrawlFrontierStates.Idle, latest.Id), Row("https://a.se/ok", CrawlFrontierStates.Idle, latest.Id),
-            Row("https://a.se/older", CrawlFrontierStates.Pending, old.Id));
+            var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url));
+            db.CrawlFrontier.Add(new CrawlFrontierEntry { Classification = "internal", UrlHash = hash, Url = url, Host = "a.se", State = state });
+            db.CrawlClaims.Add(new CrawlClaim { Classification = "internal", UrlHash = hash, SourceId = id, RunId = runId, State = state });
+        }
+
+        Row("https://a.se/", CrawlFrontierStates.Idle, latest.Id);
+        Row("https://a.se/ok", CrawlFrontierStates.Idle, latest.Id);
+        Row("https://a.se/older", CrawlFrontierStates.Pending, old.Id);
         db.RunItems.AddRange(
             new RunItem { RunId = latest.Id, CreatedAt = now.AddMinutes(-55), Classification = "internal", Identity = "https://a.se/", Outcome = "failed", Reason = "http.403" },
             new RunItem { RunId = latest.Id, CreatedAt = now.AddMinutes(-55), Classification = "internal", Identity = "https://a.se/ok", Outcome = "added" });
