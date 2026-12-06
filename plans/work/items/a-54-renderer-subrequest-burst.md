@@ -1,13 +1,13 @@
 ---
 id: A-54
-status: ready
+status: done
 order: 160
 waits-on: [A-44]
 area: connectors
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# A-54 Renderer: a rendered page is one visit, its own subrequests a burst (connectors §8.3 *Politeness*; A-13)
+# A-54 Renderer: a rendered page is one visit, its own subrequests a burst (connectors §8.3 *Politeness*; A-13) (#1422)
 
 - **Do:** as connectors §8.3 *Politeness* (user, 2026-11-29): the main document is a `fetch` that takes the host's
   slot (§6.3); the page's own subrequests take no slot and go as the browser issues them, bounded per host by its

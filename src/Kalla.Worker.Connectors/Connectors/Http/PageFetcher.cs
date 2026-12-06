@@ -48,7 +48,9 @@ public sealed record PageResult(FetchOutcome Outcome, PageLinks? Links);
 /// way); never a fallback to the raw shell, so the document keeps its last good content. The rendered DOM is stored
 /// as the document's raw content (<c>text/html</c>, <see cref="FetchFacts.FetchMode"/> <c>browser</c>) with the links
 /// the page discovered. The caller holds the host's slot (and, for a <c>browser</c> source, a <see cref="RenderSlots"/>
-/// lease) for the whole call. Each render is logged with its facts (fetch mode, duration, requests, truncation; no URL).
+/// lease) for the whole call; when a render is done, every host of its visit waits its full interval from then
+/// (<see cref="RenderFetchers.EndVisitAsync"/>, §8.3). Each render is logged with its facts (fetch mode, duration,
+/// requests, truncation; no URL).
 /// </summary>
 public sealed partial class PageFetcher(
     HttpFetcher fetcher,
@@ -61,6 +63,9 @@ public sealed partial class PageFetcher(
     TimeProvider time,
     ILogger<PageFetcher> logger)
 {
+    /// <summary>How long the end of a rendered visit may take on all its hosts before the rest is given up (logged).</summary>
+    public static readonly TimeSpan EndVisitTimeout = TimeSpan.FromSeconds(5);
+
     private readonly RawContentWriter _writer = new(scanner, time);
 
     public async Task<PageResult> FetchAsync(PageRequest request, CancellationToken cancellationToken)
@@ -92,11 +97,16 @@ public sealed partial class PageFetcher(
         var current = first;
         var redirects = new List<Uri>(first.Redirects);
         var hops = new List<FetchedBody>();
+        // The hosts of the visit (§8.3): each page's own and every host its subrequests reached.
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             while (true)
             {
-                var page = renderFetchers.For(new RenderPage(current.FinalUrl, context.Classification, context.RunId, request.Http.Robots, limits));
+                var page = renderFetchers.For(new RenderPage(current.FinalUrl, context.Classification, context.RunId, request.Http.Robots, limits)
+                {
+                    LeasedHost = request.Http.Url.Authority,
+                });
                 var render = new RenderRequest(current.FinalUrl, current.Body, request.Settings.ReadySelector, limits)
                 {
                     ScrollToLoad = request.Settings.ScrollToLoad,
@@ -114,6 +124,10 @@ public sealed partial class PageFetcher(
                     metrics.Rendered("unavailable", time.GetElapsedTime(started));
                     LogRenderFailed(logger, context.SourceId, context.RunId, RenderReasons.Unavailable);
                     return Transient(RenderReasons.Unavailable);
+                }
+                finally
+                {
+                    visited.UnionWith(page.End());
                 }
 
                 metrics.Requests(rendered.Stats);
@@ -157,6 +171,30 @@ public sealed partial class PageFetcher(
             foreach (var hop in hops)
             {
                 await hop.DisposeAsync();
+            }
+
+            // The page is done, however it ended: the next visit to each of its hosts waits the full interval from now.
+            await EndVisitAsync(context, visited);
+        }
+    }
+
+    /// <summary>
+    /// The end of a rendered visit on each of its hosts (§8.3), best effort: a host whose update fails, or is not done within
+    /// <see cref="EndVisitTimeout"/> for all the hosts together, is logged and skipped, so neither the page's outcome nor the
+    /// other hosts depend on it, and a database that hangs holds the job no longer than that.
+    /// </summary>
+    private async Task EndVisitAsync(FetchContext context, IEnumerable<string> hosts)
+    {
+        using var deadline = new CancellationTokenSource(EndVisitTimeout, time);
+        foreach (var host in hosts)
+        {
+            try
+            {
+                await renderFetchers.EndVisitAsync(host, deadline.Token);
+            }
+            catch (Exception e)
+            {
+                LogEndVisitFailed(logger, context.SourceId, context.RunId, e);
             }
         }
     }
@@ -245,6 +283,9 @@ public sealed partial class PageFetcher(
     [LoggerMessage(LogLevel.Information,
         "Rendered a page of source {SourceId} run {RunId}: fetchMode {FetchMode}, renderMs {RenderMs}, requests {Requests}, truncated {Truncated}, ready {Ready}")]
     private static partial void LogRendered(ILogger logger, Guid sourceId, Guid runId, string fetchMode, int renderMs, int requests, bool truncated, bool ready);
+
+    [LoggerMessage(LogLevel.Warning, "The end of a rendered visit of source {SourceId} run {RunId} was not recorded on one of its hosts")]
+    private static partial void LogEndVisitFailed(ILogger logger, Guid sourceId, Guid runId, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Render of a page of source {SourceId} run {RunId} failed: {Reason}")]
     private static partial void LogRenderFailed(ILogger logger, Guid sourceId, Guid runId, string reason);
