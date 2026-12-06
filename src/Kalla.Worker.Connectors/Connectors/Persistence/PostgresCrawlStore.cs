@@ -204,7 +204,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
            SET "NextFetchAt" = NULL, "LeaseRunId" = NULL,
                "State" = CASE WHEN EXISTS (SELECT 1 FROM content."CrawlClaims" c WHERE c."Classification" = $1 AND c."UrlHash" = $2 AND c."State" <> 'idle')
                               THEN 'pending' ELSE 'idle' END
-         WHERE f."Classification" = $1 AND f."UrlHash" = $2 AND f."State" = 'released'
+         WHERE f."Classification" = $1 AND f."UrlHash" = $2 AND f."State" = 'released' AND f."LeaseRunId" = $3
         """;
 
     private const string StartSql = """
@@ -488,8 +488,11 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
             : null;
     }
 
-    public Task ReleaseRequestAsync(string classification, string urlHash, CancellationToken cancellationToken) =>
-        ExecuteAsync(ReleaseRequestSql, cancellationToken, Db.P(classification), Db.P(Db.Bytes(urlHash)));
+    public Task ReleaseRequestAsync(CrawlRunKey run, string urlHash, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return ExecuteAsync(ReleaseRequestSql, cancellationToken, Db.P(run.Classification), Db.P(Db.Bytes(urlHash)), Db.P(run.RunId));
+    }
 
     public async Task CompleteAsync(CrawlRunKey run, string urlHash, FrontierFacts? facts, CancellationToken cancellationToken)
     {

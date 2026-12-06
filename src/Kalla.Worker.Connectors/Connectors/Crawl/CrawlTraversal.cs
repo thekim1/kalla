@@ -316,14 +316,14 @@ public sealed class CrawlTraversal(
         }
         catch
         {
-            await frontier.ReleaseRequestAsync(run.Classification, urlHash, CancellationToken.None);
+            await frontier.ReleaseRequestAsync(run, urlHash, CancellationToken.None);
             throw;
         }
 
         if (result is not CrawlFetchResult.Done { Frontier.Facts: not null })
         {
             // No response to record: the next claim's fetch (or this one's retry) takes the request.
-            await frontier.ReleaseRequestAsync(run.Classification, urlHash, cancellationToken);
+            await frontier.ReleaseRequestAsync(run, urlHash, cancellationToken);
         }
 
         return result;
@@ -513,7 +513,9 @@ public sealed class CrawlTraversal(
         }
 
         // A redirect is followed only into this source's scope (§3.2): its own request would answer one out of scope as gone.
-        if (row.RedirectTo is { } target && (!source.Scope.CheckIdentity(target, source.Canonicalizer).Admitted || await robots.CheckAsync(new Uri(target), cancellationToken) is not null))
+        // The target is the other source's identity: served only when this source's rules name it the same (its document's identity).
+        if (row.RedirectTo is { } target && (!string.Equals(UrlCanonicalizer.Canonicalize(target, source.Canonicalizer).Value, target, StringComparison.Ordinal)
+            || !source.Scope.CheckIdentity(target, source.Canonicalizer).Admitted || await robots.CheckAsync(new Uri(target), cancellationToken) is not null))
         {
             return null;
         }
@@ -543,9 +545,30 @@ public sealed class CrawlTraversal(
             return false;
         }
 
-        var other = System.Text.Json.JsonSerializer.Deserialize<Pipelines.Sources.CrawlSettings>(otherSettings, Pipelines.Json.ContractJson.Options);
-        return other is not null && other.FetchMode == settings.FetchMode && other.NoiseSelectors.SequenceEqual(settings.NoiseSelectors, StringComparer.Ordinal)
-            && string.Equals(other.ReadySelector, settings.ReadySelector, StringComparison.Ordinal) && other.ScrollToLoad == settings.ScrollToLoad;
+        // Any source's settings (a URL list's too): only the four members are read, absent ones at their defaults.
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(otherSettings);
+            var root = document.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            string? Text(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
+            var mode = Text("fetchMode") ?? "http";
+            var noise = root.TryGetProperty("noiseSelectors", out var selectors) && selectors.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? selectors.EnumerateArray().Select(s => s.GetString() ?? string.Empty).ToList()
+                : [];
+            var scroll = root.TryGetProperty("scrollToLoad", out var scrolls) && scrolls.ValueKind == System.Text.Json.JsonValueKind.True;
+            var ownMode = settings.FetchMode == FetchMode.Browser ? "browser" : "http";
+            return string.Equals(mode, ownMode, StringComparison.OrdinalIgnoreCase) && noise.SequenceEqual(settings.NoiseSelectors, StringComparer.Ordinal)
+                && string.Equals(Text("readySelector"), settings.ReadySelector, StringComparison.Ordinal) && scroll == settings.ScrollToLoad;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

@@ -256,8 +256,11 @@ public interface ICrawlFrontierStore
     /// </summary>
     Task<StoredResponse?> ResponseOfAsync(FrontierRow row, CancellationToken cancellationToken);
 
-    /// <summary>Ends a request lease without a response (a transient outcome): <c>pending</c> when a claim is still open, else <c>idle</c>.</summary>
-    Task ReleaseRequestAsync(string classification, string urlHash, CancellationToken cancellationToken);
+    /// <summary>
+    /// Ends the run's request lease without a response (a transient outcome): <c>pending</c> when a claim is still open, else
+    /// <c>idle</c>. A lease another run holds (this one's expired and was taken over) is left alone.
+    /// </summary>
+    Task ReleaseRequestAsync(CrawlRunKey run, string urlHash, CancellationToken cancellationToken);
 }
 
 /// <summary>A host paused for the run (<c>CrawlRuns.PausedHosts</c> by host): how often, why last, until when.</summary>

@@ -363,7 +363,7 @@ internal sealed class CrawlSourceRunner(
                 catch when (done.Frontier.Facts is not null)
                 {
                     // The response was not committed: the URL's request lease goes now, not when it expires (§6.2).
-                    await frontier.ReleaseRequestAsync(source.Classification, urlHash, CancellationToken.None);
+                    await frontier.ReleaseRequestAsync(context.Run, urlHash, CancellationToken.None);
                     throw;
                 }
 
@@ -373,7 +373,7 @@ internal sealed class CrawlSourceRunner(
                 }
                 else if (done.Frontier.Facts is not null)
                 {
-                    await frontier.ReleaseRequestAsync(source.Classification, urlHash, cancellationToken);
+                    await frontier.ReleaseRequestAsync(context.Run, urlHash, cancellationToken);
                 }
 
                 return result;

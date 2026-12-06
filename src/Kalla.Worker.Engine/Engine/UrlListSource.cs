@@ -198,7 +198,9 @@ internal sealed class UrlListSource(
                 using (granted.Lease)
                 {
                     var item = new WorkItem(IdentityKind.Url, row.Url, new Uri(row.Url), 0,
-                        new WorkHints(row.ETag is null && row.LastModified is null ? null : new Validators(row.ETag, row.LastModified), row.ContentHash));
+                        // Validators only when the shared frontier's last response is what this source's document holds (§6.2).
+                        new WorkHints(!row.FactsAreTheSources || (row.ETag is null && row.LastModified is null) ? null : new Validators(row.ETag, row.LastModified),
+                            row.SourceContentHash));
                     var started = time.GetTimestamp();
                     // A changed fetchMode, readySelector or scrollToLoad fetches every page again in full (§12.3).
                     var revalidate = (await SettingsEffects.SinceAppliedAsync(database, source.SourceId, run.Id, cancellationToken)).Fetch;

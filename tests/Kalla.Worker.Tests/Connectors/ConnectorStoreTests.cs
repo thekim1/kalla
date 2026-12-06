@@ -677,6 +677,41 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
             $"frontier upsert: 10,000 new rows in {inserted.TotalMilliseconds:F0} ms ({10_000 / inserted.TotalSeconds:F0}/s); 10,000 rows of the next run in {updated.TotalMilliseconds:F0} ms ({10_000 / updated.TotalSeconds:F0}/s)"));
     }
 
+    [Fact]
+    public async Task Only_the_run_that_holds_a_urls_request_lease_ends_it_and_a_late_completion_leaves_the_new_holders()
+    {
+        var store = new PostgresCrawlStore(Worker, TimeProvider.System);
+        var one = await StartRunAsync(store, 10);
+        var two = await StartRunAsync(store, 10);
+        const string url = "https://www.umea.se/delad";
+        foreach (var run in new[] { one, two })
+        {
+            await store.AdmitAsync(run, [Admission(url, 0)], Ct);
+            await store.ReleaseAsync(run, "www.umea.se", 10, Ct);
+        }
+
+        var hash = Admission(url, 0).UrlHash;
+        async Task<string> FrontierAsync() => await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT "State" || ':' || coalesce("LeaseRunId"::text, '-') FROM content."CrawlFrontier" WHERE "Classification" = 'public' AND "UrlHash" = decode($1, 'hex')
+            """, hash);
+
+        (await store.AcquireRequestAsync(one, hash, TimeSpan.FromMinutes(10), false, Ct)).ShouldBe(RequestLeaseResult.Acquired);
+        (await store.AcquireRequestAsync(two, hash, TimeSpan.FromMinutes(10), false, Ct)).ShouldBe(RequestLeaseResult.Busy);
+        await store.ReleaseRequestAsync(two, hash, Ct);
+        (await FrontierAsync()).ShouldBe($"released:{one.RunId}", "another run's release leaves the holder's lease");
+
+        // One's lease expires and two takes it; one's late completion records its response but leaves two's lease.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."CrawlFrontier" SET "NextFetchAt" = now() - interval '1 minute' WHERE "Classification" = 'public' AND "UrlHash" = decode($1, 'hex')
+            """, hash);
+        (await store.AcquireRequestAsync(two, hash, TimeSpan.FromMinutes(10), false, Ct)).ShouldBe(RequestLeaseResult.Acquired);
+        await store.CompleteAsync(one, hash, new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, new string('d', 64), null), Ct);
+        (await FrontierAsync()).ShouldBe($"released:{two.RunId}");
+
+        await store.ReleaseRequestAsync(two, hash, Ct);
+        (await FrontierAsync()).ShouldBe("pending:-", "two's claim is still open");
+    }
+
     /// <summary>The source's live document for <paramref name="url"/> with the content hash (hex) a commit stored.</summary>
     private Task DocumentAsync(Guid sourceId, string url, string contentHash) => Sql.ExecuteAsync(database.Connection(null), """
         INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHash",

@@ -398,11 +398,12 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
         }
     }
 
-    public Task ReleaseRequestAsync(string classification, string urlHash, CancellationToken cancellationToken)
+    public Task ReleaseRequestAsync(CrawlRunKey run, string urlHash, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            if (_urls.TryGetValue((classification, urlHash), out var entry) && entry.State == FrontierState.Released)
+            var classification = run.Classification;
+            if (_urls.TryGetValue((classification, urlHash), out var entry) && entry.State == FrontierState.Released && entry.LeaseRunId == run.RunId)
             {
                 _urls[(classification, urlHash)] = entry with { State = AnyOpen(classification, urlHash) ? FrontierState.Pending : FrontierState.Idle, LeaseUntil = null };
             }

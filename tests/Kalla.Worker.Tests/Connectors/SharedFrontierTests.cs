@@ -85,7 +85,10 @@ public sealed class SharedFrontierTests : IAsyncLifetime
         rig.Store.UrlState("public", Url("/p/a")).ShouldBe(FrontierState.Released);
         (await rig.Traversal.ProcessAsync(two, hash, Ct)).ShouldBe(new CrawlFetchResult.Requeue(CrawlTraversal.SharedWaitDelay, CrawlTraversal.SharedWait, false));
 
-        await rig.Frontier.ReleaseRequestAsync("public", hash, Ct);
+        // Only the holder ends a lease: s2's release leaves s1's.
+        await rig.Frontier.ReleaseRequestAsync(two.Run, hash, Ct);
+        rig.Store.UrlState("public", Url("/p/a")).ShouldBe(FrontierState.Released);
+        await rig.Frontier.ReleaseRequestAsync(one.Run, hash, Ct);
         var done = (await rig.Traversal.ProcessAsync(one, hash, Ct)).ShouldBeOfType<CrawlFetchResult.Done>();
         await rig.CommitAsync(one, done);
         var answered = (await rig.Traversal.ProcessAsync(two, hash, Ct)).ShouldBeOfType<CrawlFetchResult.Done>();
@@ -245,6 +248,23 @@ public sealed class SharedFrontierTests : IAsyncLifetime
 
         _hits.Count(h => h == "GET /p/a").ShouldBe(2);
         Done(second, "/p/a").Facts.ShouldNotContain(CrawlTraversal.Shared);
+    }
+
+    [Fact]
+    public async Task A_response_a_url_list_fetched_serves_a_crawl_source_that_fetches_the_same_way()
+    {
+        await using var rig = CrawlRig.Create(_site);
+        // A URL list's settings: no startUrls, no crawl members; the fetch is a plain HTTP one without noise selectors.
+        rig.Store.AnyResponse = Html with { SourceSettings = """{"urls":["http://site.test/p/a"]}""" };
+        List("s1", "a");
+        List("s2", "a");
+        var one = await rig.ListAsync(Context(Guid.NewGuid(), "s1"));
+        var two = await rig.ListAsync(Context(Guid.NewGuid(), "s2"));
+        await rig.DrainAsync(one);
+        var second = await rig.DrainAsync(two);
+
+        _hits.Count(h => h == "GET /p/a").ShouldBe(1);
+        Done(second, "/p/a").Facts.ShouldContain(CrawlTraversal.Shared);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
