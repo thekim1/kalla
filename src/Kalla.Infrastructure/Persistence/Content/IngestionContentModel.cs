@@ -86,15 +86,12 @@ internal static class IngestionContentModel
             {
                 ClassificationCheck(t, "CrawlFrontier");
                 ValuesCheck(t, "CrawlFrontier", "State", CrawlFrontierStates.All);
-                // A removal-check row is marked by RemovalCheck, no longer by Depth = -1 (#102).
-                t.HasCheckConstraint("CK_CrawlFrontier_Depth", "\"Depth\" >= 0");
             });
-            // P1: one frontier per source (connectors design §6.0).
-            e.HasKey(x => new { x.Classification, x.SourceId, x.UrlHash });
+            // The shared frontier: one row per (level, URL); the per-source fields are claims (connectors design §6.1, A-50).
+            e.HasKey(x => new { x.Classification, x.UrlHash });
             e.Property(x => x.Classification).HasMaxLength(20);
             e.Property(x => x.Host).HasMaxLength(253);
             e.Property(x => x.State).HasMaxLength(20);
-            e.Property(x => x.FetchUrl).HasMaxLength(2048);
             e.Property(x => x.ETag).HasMaxLength(500);
             e.Property(x => x.LastModified).HasMaxLength(100);
             e.HasIndex(x => new { x.Host, x.NextFetchAt }).HasFilter("\"State\" = 'pending'");
@@ -102,15 +99,18 @@ internal static class IngestionContentModel
 
         modelBuilder.Entity<CrawlClaim>(e =>
         {
-            // The shared frontier's per-source claims (connectors design §6.1, §6.2; B-100). No foreign key to the
-            // frontier: A-50 re-keys CrawlFrontier to (Classification, UrlHash), and config rows are referenced by id.
+            // The shared frontier's per-source claims (connectors design §6.1, §6.2). No foreign key to the frontier: a claim and
+            // its frontier row are written in one statement or transaction, and config rows are referenced by id.
             e.ToTable("CrawlClaims", ContentSchema, t =>
             {
                 ClassificationCheck(t, "CrawlClaims");
+                ValuesCheck(t, "CrawlClaims", "State", CrawlFrontierStates.All);
                 t.HasCheckConstraint("CK_CrawlClaims_Depth", "\"Depth\" >= 0");
             });
             e.HasKey(x => new { x.Classification, x.UrlHash, x.SourceId });
             e.Property(x => x.Classification).HasMaxLength(20);
+            e.Property(x => x.State).HasMaxLength(20);
+            e.Property(x => x.FetchUrl).HasMaxLength(2048);
             e.Property(x => x.Listed).HasDefaultValue(false);
             e.Property(x => x.RemovalCheck).HasDefaultValue(false);
             e.Property(x => x.ClaimedAt).HasDefaultValueSql("now()");

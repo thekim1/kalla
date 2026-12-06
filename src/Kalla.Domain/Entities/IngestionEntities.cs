@@ -148,34 +148,33 @@ public static class CrawlFrontierStates
 }
 
 /// <summary>
-/// One URL of a source's crawl frontier (<c>content."CrawlFrontier"</c>). P1 keeps one frontier per source, keyed
-/// (<see cref="Classification"/>, <see cref="SourceId"/>, <see cref="UrlHash"/>) with the source's run, depth and leaf
-/// (connectors design §6.0); the shared (level, URL) key and <c>CrawlClaims</c> are P2.
+/// One URL of the shared crawl frontier (<c>content."CrawlFrontier"</c>, connectors design §6.1, §6.2; data-model §2.2),
+/// keyed (<see cref="Classification"/>, <see cref="UrlHash"/>): the URL's request state and the last response's facts,
+/// so one request serves every source that claims the URL. The per-source fields are on <see cref="CrawlClaim"/>.
 /// </summary>
 public sealed class CrawlFrontierEntry
 {
     public required string Classification { get; set; }
-    public Guid SourceId { get; set; }
 
     /// <summary>SHA-256 of the canonical URL.</summary>
     public required byte[] UrlHash { get; set; }
 
     public required string Url { get; set; }
 
-    /// <summary>
-    /// The URL as found (canonical except the site profile's identity rule, connectors design §3.1 rule 10), null when it
-    /// equals <see cref="Url"/> (#228): the worker requests it, so <c>Documents.Url</c> keeps the readable path form.
-    /// </summary>
-    public string? FetchUrl { get; set; }
-
     public required string Host { get; set; }
+
+    /// <summary><c>pending</c>: a claim waits for a request; <c>released</c>: a request is in flight until <see cref="NextFetchAt"/>; <c>idle</c>.</summary>
     public string State { get; set; } = CrawlFrontierStates.Pending;
-    public Guid? RunId { get; set; }
-    public short Depth { get; set; }
-    public bool Leaf { get; set; }
+
+    /// <summary>While <c>released</c>: when the request's lease ends and another claim's fetch may take it over.</summary>
     public DateTimeOffset? NextFetchAt { get; set; }
+
     public DateTimeOffset? LastFetchedAt { get; set; }
     public short? LastStatus { get; set; }
+
+    /// <summary>The run whose request got the last response (the <c>fetch.shared</c> fact of a claim it serves).</summary>
+    public Guid? LastRunId { get; set; }
+
     public string? RedirectTo { get; set; }
 
     /// <summary>The last response's validators, replayed as they came.</summary>
@@ -184,18 +183,15 @@ public sealed class CrawlFrontierEntry
     public string? LastModified { get; set; }
     public byte[]? ContentHash { get; set; }
 
-    /// <summary>The sitemap's <c>lastmod</c>; cleared when the URL leaves the sitemap.</summary>
+    /// <summary>The URL's latest sitemap <c>lastmod</c>. Whether a source still lists it is that source's claim's <see cref="CrawlClaim.Listed"/>.</summary>
     public DateTimeOffset? SitemapLastMod { get; set; }
-
-    /// <summary>A removal-check row (#102); replaces the <c>Depth = -1</c> sentinel.</summary>
-    public bool RemovalCheck { get; set; }
 }
 
 /// <summary>
 /// One source's claim on a URL of the shared crawl frontier (<c>content."CrawlClaims"</c>, connectors design §6.1, §6.2;
 /// data-model §2.2), keyed (<see cref="Classification"/>, <see cref="UrlHash"/>, <see cref="SourceId"/>): the per-source
 /// fields of a frontier entry, so one request can serve every source that claims the URL. The removal check is the
-/// source's, so it is here (§6.2, <i>Removal checks</i>). B-100 adds the table; the worker uses it from A-50.
+/// source's, so it is here (§6.2, <i>Removal checks</i>).
 /// </summary>
 public sealed class CrawlClaim
 {
@@ -217,6 +213,21 @@ public sealed class CrawlClaim
 
     /// <summary>This claim is a removal check: the URL left the source's listing (§6.2, <i>Removal checks</i>).</summary>
     public bool RemovalCheck { get; set; }
+
+    /// <summary>
+    /// The URL as this source found it (canonical except the site profile's identity rule, connectors design §3.1 rule 10;
+    /// §6.2 <i>The URL as found</i>), null when it equals the frontier's <c>Url</c> (#228).
+    /// </summary>
+    public string? FetchUrl { get; set; }
+
+    /// <summary>
+    /// The claim's part of its run (<see cref="CrawlFrontierStates"/>): <c>pending</c> admitted and waiting, <c>released</c> a
+    /// <c>fetch</c> job of the source holds it, <c>idle</c> served. The per-source release of §6.0 reads it until the releaser.
+    /// </summary>
+    public string State { get; set; } = CrawlFrontierStates.Pending;
+
+    /// <summary>The run whose request served this claim, when it was another run's (the run item's <c>fetch.shared</c>, §6.2 step 5).</summary>
+    public Guid? SharedRunId { get; set; }
 
     public DateTimeOffset ClaimedAt { get; set; }
 }

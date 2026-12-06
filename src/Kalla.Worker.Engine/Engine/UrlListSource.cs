@@ -58,7 +58,7 @@ internal sealed class UrlListSource(
         """;
 
     private const string ReleasedSql = """
-        SELECT "UrlHash" FROM content."CrawlFrontier"
+        SELECT "UrlHash" FROM content."CrawlClaims"
         WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "State" = 'released'
         """;
 

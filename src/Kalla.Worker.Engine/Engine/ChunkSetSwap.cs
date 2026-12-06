@@ -82,6 +82,21 @@ internal sealed partial class ChunkSetSwap(
 
     private const string SiteProfileSql = """UPDATE content."Documents" SET "SiteProfileVersionId" = $2 WHERE "Id" = $1""";
 
+    // A crawl document of this run served from another run's request (connectors design §6.2 step 5): its claim says so.
+    private const string SharedSql = """
+        SELECT EXISTS (SELECT 1 FROM content."CrawlClaims"
+                       WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4 AND "SharedRunId" IS NOT NULL)
+        """;
+
+    private static async Task<bool> SharedAsync(EngineCommit commit, DocumentRow document, Guid runId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(SharedSql, commit.Connection, commit.Transaction)
+        {
+            Parameters = { Db.P(document.Classification), Db.P(document.SourceId), Db.P(EngineText.IdentityHash(document.CanonicalIdentity)), Db.P(runId) },
+        };
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
     public async Task<SwapResult> SwapAsync(SwapRequest swap, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(swap);
@@ -137,7 +152,9 @@ internal sealed partial class ChunkSetSwap(
             swap.Live is null ? Outcome.Added : Outcome.Updated)
         {
             Reason = PiiLifecycle.ReasonFor(set, state, source.CollectionClassification, clearance, values.PiiFlagRules)
-                ?? (swap.SwappedBack ? SwappedBackReason : null),
+                ?? (swap.SwappedBack ? SwappedBackReason : null)
+                ?? (document.IdentityKind == Domain.Entities.IdentityKinds.Url && await SharedAsync(commit, document, swap.RunId, cancellationToken)
+                    ? Connectors.Crawl.CrawlTraversal.Shared : null),
             Strategy = document.ParseStrategy,
             PipelineVersionId = swap.PipelineVersionId,
             ExecutionId = swap.ExecutionId,
