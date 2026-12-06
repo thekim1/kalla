@@ -10,7 +10,7 @@ plan and track them.
 *Status*: `open`, or `open: <note>` when the item is accepted for now and checked again later. When a recorded result
 settles a row, write the result in the document's section (the evidence goes in the row and the results
 files), set the status to `resolved (<date>)`, or `dropped: <why>` when it no longer applies, and move the row to the
-archive file under its topic. Numbers are never reused: a new check takes the next free number (195 on 2026-12-02) and
+archive file under its topic. Numbers are never reused: a new check takes the next free number (196 on 2026-12-06) and
 goes in the section of when it can run. Version checks follow the 7-day package rule
 (`platform/repo-and-deployment.md` §12.12) and its review before go-live (#182); licences fed postponed decision P2
 ([`postponed-decisions.md`](postponed-decisions.md)), now done.
@@ -228,6 +228,7 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 |---|---|---|---|---|---|
 | 93 | `DOCKER-USER` rule and subnet per `mcp-<name>-egress` network of a hosted server that wraps systems (172.30.8.0/21 proposed) | `tools/design.md` §8.3, §15 | P2 | test | open |
 | 153 | `kalla-api` memory limit with the in-process tool hub and one hosted MCP server | `platform/repo-and-deployment.md` §6.2, §14 | P2 | measure | open |
+| 195 | Flaky backend tests: 20 repeats of every backend test project at `--jobs 2` on the development machine, every test that fails at least once with its count (user, 2026-12-06) | `proposals/flaky-tests.md` | P2 | measure | open |
 
 ### Models and performance estimates
 
