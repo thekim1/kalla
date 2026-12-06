@@ -24,8 +24,10 @@
 #                     so a -class beside a shard's own -class list would run the whole shard. A process that runs no
 #                     test is still a failure: a filter that matches nothing is a mistake.
 #   --beside <project> that project runs as load beside the others, repeatable: unfiltered, as one process (the admin
-#                     project unsharded), named <project>.beside, counted within --jobs and started first. Its result is
-#                     printed apart and left out of the exit code.
+#                     project unsharded), named <project>.beside. Its result is printed apart and left out of the exit
+#                     code. The load runs in lanes started first, one project at a time each: a lane per project
+#                     without --jobs, at most N-1 with --jobs N (so --jobs 1 is refused), and a lane starts no new
+#                     project once the selected processes have ended.
 #   --logs <dir>      the directory for the processes' output (default: a new one under $RUNNER_TEMP or the temporary
 #                     directory).
 # Tests with the traits Category=Flaky and Category=EvaluationSmoke are left out, as in verify.yml before this script.
@@ -52,6 +54,8 @@ while [ $# -gt 0 ]; do
 done
 configuration="${configuration:-Release}"
 [ "${#classes[@]}" -eq 0 ] || [ "${#only[@]}" -gt 0 ] || usage "--class needs the project names that hold the classes"
+# The load runs beside the selected processes, so it never takes every place.
+[ "${#beside[@]}" -eq 0 ] || [ "$max_jobs" -ne 1 ] || usage "--jobs 1 leaves no place beside the load: --jobs 2 or more with --beside"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 if [ -n "$logs" ]; then mkdir -p "$logs"; else logs="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/backend-tests.XXXXXX")"; fi
@@ -70,19 +74,46 @@ done
 filter=(); for c in "${classes[@]}"; do filter+=(-class "$c"); done
 
 names=(); pids=()
-start() { # start <name> <executable> [arguments]
+# Stopped (INT, TERM): every process started here goes too, the test executables and not only their subshells, so no
+# test process and its containers outlive the run or write into a directory a later run reuses.
+# end <pid ...>: TERM, and KILL for what is still there after 10 s (a test executable may finish its running tests first).
+end() {
+  local i pid alive
+  kill -TERM "$@" 2>/dev/null || true
+  for ((i = 0; i < 20; i++)); do
+    alive=(); for pid in "$@"; do kill -0 "$pid" 2>/dev/null && alive+=("$pid"); done
+    [ "${#alive[@]}" -gt 0 ] || return 0
+    sleep 0.5
+  done
+  kill -KILL "${alive[@]}" 2>/dev/null || true
+}
+tree() { local child; for child in $(pgrep -P "$1"); do tree "$child"; done; echo "$1"; }
+stop() {
+  trap - INT TERM
+  local all=() pid
+  for pid in "${pids[@]}"; do mapfile -t -O "${#all[@]}" all < <(tree "$pid"); done
+  [ "${#all[@]}" -eq 0 ] || end "${all[@]}"
+  echo "stopped: ended ${#all[@]} processes; logs in $logs" >&2
+  exit 130
+}
+trap stop INT TERM
+# run <name> <executable> [arguments]: the process, in the foreground.
+run() {
   local name="$1"; shift
+  # bash's own `time` (no /usr/bin/time on the runner): wall, user and system seconds of the process, into a file of its own
+  # (#1084 P3: how much of the test phase is CPU, per process). The exit status goes to a file too: with --jobs,
+  # `wait -n` may have collected the process before the loop below asks for it.
+  local TIMEFORMAT='%R %U %S' status=0
+  { time "$@" > "$logs/$name.log" 2>&1; } 2> "$logs/$name.time" || status=$?
+  echo "$status" > "$logs/$name.status"
+}
+start() { # start <name> <executable> [arguments]
   # --jobs: wait until fewer than N started processes are still running. Each ends only after its test process.
   if [ "$max_jobs" -gt 0 ]; then
     while [ "$(jobs -pr | wc -l)" -ge "$max_jobs" ]; do wait -n || true; done
   fi
-  # bash's own `time` (no /usr/bin/time on the runner): wall, user and system seconds of the process, into a file of its own
-  # (#1084 P3: how much of the test phase is CPU, per process). The exit status goes to a file too: with --jobs,
-  # `wait -n` may have collected the process before the loop below asks for it.
-  ( TIMEFORMAT='%R %U %S'; status=0
-    { time "$@" > "$logs/$name.log" 2>&1; } 2> "$logs/$name.time" || status=$?
-    echo "$status" > "$logs/$name.status" ) &
-  names+=("$name"); pids+=("$!")
+  run "$@" &
+  names+=("$1"); pids+=("$!")
 }
 
 # The host's CPU over the test phase, from /proc/stat: busy and total jiffies across all CPUs. Testcontainers' Postgres
@@ -91,8 +122,19 @@ cpu() { awk '/^cpu / { idle = $5 + $6; total = 0; for (i = 2; i <= NF; i++) tota
 read -r busy0 total0 < <(cpu)
 phase_start=$SECONDS
 
-# The load beside first, so it runs while the others do.
-for project in "${beside[@]}"; do start "$project.beside" "$(exe "$project")" "${skip[@]}"; done
+# The load: --beside projects in lanes, each lane one process at a time, one after another. Without --jobs a lane per
+# project (all at once); with --jobs N at most N-1 lanes, so the selected processes always keep a place and run while
+# the load does. A lane starts no new project once the selected processes have ended ($logs/.selected-ended).
+lanes=${#beside[@]}; [ "$max_jobs" -gt 0 ] && [ "$lanes" -gt $((max_jobs - 1)) ] && lanes=$((max_jobs - 1))
+rm -f "$logs/.selected-ended"
+for ((lane = 0; lane < lanes; lane++)); do
+  mine=(); for ((b = lane; b < ${#beside[@]}; b += lanes)); do mine+=("${beside[$b]}"); done
+  ( for project in "${mine[@]}"; do
+      [ -e "$logs/.selected-ended" ] && break
+      run "$project.beside" "$(exe "$project")" "${skip[@]}"
+    done ) &
+  for project in "${mine[@]}"; do names+=("$project.beside"); pids+=("$!"); done
+done
 
 # Every test project but the shared kit (a library) and the benchmarks (a console app run by hand).
 for dir in tests/Kalla.*/; do
@@ -137,10 +179,19 @@ done
 start "$admin.rest" "$(exe "$admin")" "${skip[@]}" "${all_grouped[@]}"
 fi
 
-failed=0; total=0; counted=0; beside_total=0; beside_failed=0
+# With a load: the selected processes first; then the lanes take no new project.
+if [ "${#beside[@]}" -gt 0 ]; then
+  for i in "${!pids[@]}"; do [[ "${names[$i]}" == *.beside ]] || wait "${pids[$i]}" 2>/dev/null || true; done
+  : > "$logs/.selected-ended"
+fi
+
+failed=0; total=0; counted=0; beside_total=0; beside_failed=0; beside_skipped=0
 for i in "${!pids[@]}"; do
   name="${names[$i]}"; status=1
   wait "${pids[$i]}" 2>/dev/null || true
+  if [[ "$name" == *.beside ]] && [ ! -e "$logs/$name.log" ]; then
+    beside_skipped=$((beside_skipped + 1)); echo "beside not run  $name (the selected processes had ended)"; continue
+  fi
   if [ -s "$logs/$name.status" ]; then read -r status < "$logs/$name.status"; fi
   # No summary line (a process killed before it ended) is reported as a failure below, not an exit of this script that
   # would leave the other processes running (pipefail).
@@ -173,6 +224,6 @@ done
 read -r busy1 total1 < <(cpu)
 awk -v b=$((busy1 - busy0)) -v t=$((total1 - total0)) -v w=$((SECONDS - phase_start)) -v c="$(nproc)" \
   'BEGIN { printf "host cpu over the test phase: %.0f %% busy on %d CPUs for %d s\n", (t > 0 ? 100 * b / t : 0), c, w }' || true
-[ "${#beside[@]}" -eq 0 ] || echo "beside: $beside_total tests in ${#beside[@]} processes, $beside_failed failed (not in the exit code)"
+[ "${#beside[@]}" -eq 0 ] || echo "beside: $beside_total tests in $((${#beside[@]} - beside_skipped)) processes, $beside_failed failed (not in the exit code)"
 echo "total: $total tests in $counted processes; logs in $logs"
 exit "$failed"

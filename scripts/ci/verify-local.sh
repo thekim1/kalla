@@ -31,7 +31,9 @@
 #                          declare is refused. Only those projects run, with the filter.
 #   --repeat N             build and run the other checks once, then the selected tests N times.
 #   --beside <name,...>    whole test projects run as load beside every run (unfiltered, within --jobs); their failures
-#                          are printed apart and leave the exit code alone. --beside-all: every test project.
+#                          are printed apart and leave the exit code alone. --beside-all: every test project. With
+#                          --jobs N the load takes at most N-1 places (--jobs 1 is refused), one project after another,
+#                          so the selected tests always run while it does; none starts once they have ended.
 #   --jobs N               at most N test processes at a time (scripts/ci/backend-tests.sh --jobs).
 #   --out <dir>            every repeat's logs in <dir>/repeat-<k>/. A later call with the same --out adds its repeats
 #                          after the last finished one there, so a long run can go in batches; the summary covers every
@@ -69,6 +71,7 @@ done
 { [ -n "$projects" ] && [ "$all" = true ]; } && usage "--projects and --all exclude each other"
 { [ "${#classes[@]}" -gt 0 ] && { [ -n "$projects" ] || [ "$all" = true ]; }; } && usage "--class picks its projects itself: no --projects or --all with it"
 { [ -n "$beside" ] && [ "$beside_all" = true ]; } && usage "--beside and --beside-all exclude each other"
+{ { [ -n "$beside" ] || [ "$beside_all" = true ]; } && [ "$jobs" = 1 ]; } && usage "--jobs 1 leaves no place beside the load: --jobs 2 or more with --beside"
 # An explicit selection runs on an unchanged tree too.
 explicit=false; { [ -n "$projects" ] || [ "$all" = true ] || [ "${#classes[@]}" -gt 0 ]; } && explicit=true
 # Options that only shape the test run: without a selection they need tests the change reaches.
@@ -312,10 +315,36 @@ echo "  browser tests needed: $browser"
 if [ "$plan" = true ]; then exit 0; fi
 
 results=(); failed=0
+# Stopped (INT, TERM): the running step goes too, with every process under it (the test executables of
+# backend-tests.sh among them), so none outlives the run or writes into a repeat directory a later call reuses. Each
+# step runs in the background and is waited for, as bash runs a trap only once its foreground command has ended.
+child=""
+# end <pid ...>: TERM, and KILL for what is still there after 10 s (a test executable may finish its running tests first).
+end() {
+  local i pid alive
+  kill -TERM "$@" 2>/dev/null || true
+  for ((i = 0; i < 20; i++)); do
+    alive=(); for pid in "$@"; do kill -0 "$pid" 2>/dev/null && alive+=("$pid"); done
+    [ "${#alive[@]}" -gt 0 ] || return 0
+    sleep 0.5
+  done
+  kill -KILL "${alive[@]}" 2>/dev/null || true
+}
+tree() { local c; for c in $(pgrep -P "$1"); do tree "$c"; done; echo "$1"; }
+stop() {
+  trap - INT TERM
+  if [ -n "$child" ]; then mapfile -t all < <(tree "$child"); end "${all[@]}"; fi
+  echo "verify-local: stopped" >&2
+  exit 130
+}
+trap stop INT TERM
+# in_child <command ...>: runs it as a child the trap can end, and returns its exit status.
+in_child() { "$@" & child=$!; local status=0; wait "$child" || status=$?; child=""; return "$status"; }
+
 step() { # step <name> <command ...>: runs it with its output in a log, printed when it fails
   local name="$1" log="$logs/${1//[^A-Za-z0-9.-]/_}.log" status=0; shift
   echo "== $name"
-  "$@" > "$log" 2>&1 || status=$?
+  in_child "$@" > "$log" 2>&1 || status=$?
   if [ "$status" -eq 0 ]; then results+=("$name ok"); else
     failed=1; results+=("$name FAILED"); echo "---- $name failed (exit $status), log $log:"; tail -n 80 "$log"; echo "----"
   fi
@@ -334,8 +363,8 @@ run_repeats() {
     dir="$out/repeat-$k"; rm -rf "$dir"; mkdir -p "$dir"
     echo "== backend tests, repeat $k ($((k - last)) of $n in this call)"
     t0=$SECONDS; status=0
-    scripts/ci/backend-tests.sh Release --logs "$dir" "${test_args[@]}" "${tests_list[@]}" > "$dir/backend-tests.out" 2>&1 \
-      || status=$?
+    in_child scripts/ci/backend-tests.sh Release --logs "$dir" "${test_args[@]}" "${tests_list[@]}" > "$dir/backend-tests.out" \
+      2>&1 || status=$?
     echo "$((SECONDS - t0))" > "$dir/wall"; echo "${jobs:-all}" > "$dir/jobs"; echo "$status" > "$dir/status"
     total="$(sed -nE 's/^total: ([0-9]+) tests.*/\1/p' "$dir/backend-tests.out")"
     echo "  $([ "$status" -eq 0 ] && echo passed || echo "FAILED (exit $status)"), ${total:-no} tests, $((SECONDS - t0)) s"
