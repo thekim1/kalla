@@ -63,7 +63,7 @@ public sealed partial class PageFetcher(
     TimeProvider time,
     ILogger<PageFetcher> logger)
 {
-    /// <summary>How long the end of a rendered visit may take on one host before it is given up (logged).</summary>
+    /// <summary>How long the end of a rendered visit may take on all its hosts before the rest is given up (logged).</summary>
     public static readonly TimeSpan EndVisitTimeout = TimeSpan.FromSeconds(5);
 
     private readonly RawContentWriter _writer = new(scanner, time);
@@ -179,17 +179,18 @@ public sealed partial class PageFetcher(
     }
 
     /// <summary>
-    /// The end of a rendered visit on each of its hosts (§8.3), best effort: a host whose update fails or takes longer than
-    /// <see cref="EndVisitTimeout"/> is logged and skipped, so neither the page's outcome nor the other hosts depend on it.
+    /// The end of a rendered visit on each of its hosts (§8.3), best effort: a host whose update fails, or is not done within
+    /// <see cref="EndVisitTimeout"/> for all the hosts together, is logged and skipped, so neither the page's outcome nor the
+    /// other hosts depend on it, and a database that hangs holds the job no longer than that.
     /// </summary>
     private async Task EndVisitAsync(FetchContext context, IEnumerable<string> hosts)
     {
+        using var deadline = new CancellationTokenSource(EndVisitTimeout, time);
         foreach (var host in hosts)
         {
-            using var timeout = new CancellationTokenSource(EndVisitTimeout, time);
             try
             {
-                await renderFetchers.EndVisitAsync(host, timeout.Token);
+                await renderFetchers.EndVisitAsync(host, deadline.Token);
             }
             catch (Exception e)
             {
