@@ -6,15 +6,16 @@ using Kalla.Worker.Jobs;
 namespace Kalla.Worker.Processing.Embedding;
 
 /// <summary>
-/// The per-instance bound on concurrent embedding requests, adaptive (AIMD; processing design §11, engine design §18). It
-/// starts at <c>Worker:Concurrency:embed</c>, which it never exceeds. Each minute, on the clock's timer, it closes a window
-/// of the latencies of the calls that ended in it: when the window's p95 is above twice the baseline (the lowest
-/// per-minute p95 of the last 24 hours, this window's included, never below 200 ms), the limit halves; otherwise it grows
-/// by one. A <c>429</c> or a capacity refusal (<c>503</c> with <c>Retry-After</c>) halves it at once. The limit halves at
-/// most once a minute, so a burst of refusals from the calls in flight counts as one, and never falls below 1. A lower
-/// limit admits no new call until the calls in flight have ended below it. The gauge
-/// <c>rag.embed.concurrency_limit</c> records each change. The fleet-wide cap (<c>Embedding:GlobalMaxInFlight</c>) comes
-/// with the first multi-host deployment.
+/// The per-instance bound on concurrent embedding requests, adaptive (AIMD; processing design §11, engine design §18).
+/// It starts at <c>Worker:Concurrency:embed</c>, which it never exceeds. Each minute, on the clock's timer, it closes a
+/// window of the latencies of the calls that ended in it: when the window's p95 is above twice the baseline (the lowest
+/// per-minute p95 of the last 24 hours, this window's included, never below 200 ms), the limit halves; otherwise it
+/// grows by one. A window in which no call ended grows it only when no call is in flight either: calls stalled at the
+/// gateway for longer than a minute hold the limit until they end and their latency decides. A <c>429</c> or a capacity
+/// refusal (<c>503</c> with <c>Retry-After</c>) halves it at once. The limit halves at most once a minute, so a burst
+/// of refusals from the calls in flight counts as one, and never falls below 1. A lower limit admits no new call until
+/// the calls in flight have ended below it. The gauge <c>rag.embed.concurrency_limit</c> records each change. The
+/// fleet-wide cap (<c>Embedding:GlobalMaxInFlight</c>) comes with the first multi-host deployment.
 /// </summary>
 public sealed class EmbeddingConcurrency : IDisposable
 {
@@ -149,7 +150,10 @@ public sealed class EmbeddingConcurrency : IDisposable
         }
     }
 
-    /// <summary>The minute's decision: halve on a slow p95 unless a refusal already did this minute, else add one.</summary>
+    /// <summary>
+    /// The minute's decision: halve on a slow p95 unless a refusal already did this minute, else add one; a minute
+    /// without an ended call adds one only when none is in flight.
+    /// </summary>
     private void CloseWindow()
     {
         lock (_lock)
@@ -168,7 +172,7 @@ public sealed class EmbeddingConcurrency : IDisposable
                 {
                     HalveLocked();
                 }
-                else if (_limit < _max)
+                else if (_limit < _max && (p95 is not null || _inFlight == 0))
                 {
                     SetLocked(_limit + 1);
                 }

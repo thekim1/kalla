@@ -219,6 +219,31 @@ public sealed class EmbeddingConcurrencyTests
     }
 
     [Fact]
+    public async Task Calls_stalled_across_minutes_hold_the_limit_until_they_end_and_then_halve_it()
+    {
+        using var rig = new Rig(max: 8);
+        await rig.MinuteAsync(Fast);
+        await rig.RefusedAsync(EmbeddingClient.RateLimited);
+        rig.EndMinute();
+        rig.Limiter.Limit.ShouldBe(4);
+
+        var gates = Enumerable.Range(0, 2).Select(_ => new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously)).ToList();
+        var stalled = gates.Select(g => rig.Limiter.RunAsync(_ => g.Task, Ct)).ToList();
+        rig.IdleMinutes(3);
+        rig.Limiter.Limit.ShouldBe(4, "no call ended, but two are in flight: a stall, not a quiet gateway");
+
+        gates.ForEach(g => g.SetResult(1));
+        foreach (var call in stalled)
+        {
+            (await call.WaitAsync(Wait, Ct)).ShouldBe(1);
+        }
+
+        rig.EndMinute();
+        rig.Limiter.Limit.ShouldBe(2, "the stalled calls' latency, over three minutes, decides when they end");
+        rig.Recorded.ShouldBe([8, 4, 2]);
+    }
+
+    [Fact]
     public async Task A_cancelled_waiter_never_takes_a_slot()
     {
         using var rig = new Rig(max: 1);
