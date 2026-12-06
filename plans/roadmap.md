@@ -84,7 +84,7 @@ The code work is the item queue ([`work/items/`](work/items/README.md); *P2 Broa
 released; K-12 (the handbook search on by default, #1386), K-6 (the area labels), the docs structure (K-7 to K-11,
 #1378) and wave 3's A-46, A-47, A-49, A-50 and A-53 are done; the rest of wave 3's ingestion items (A-51 is ready since
 A-50) and B-101 are open. **Flaky tests** (user, 2026-12-06; [`proposals/flaky-tests.md`](proposals/flaky-tests.md)):
-K-13 builds the repeat commands (`verify-local.sh --repeat`, `--class`, `--beside`; `backend-tests.sh --jobs`), K-14
+K-13 built the repeat commands (#1426: `verify-local.sh --repeat`, `--class`, `--beside`; `backend-tests.sh --jobs`), K-14
 measures (20 repeats per backend project at `--jobs 2`, to-verify row 195), and K-15 to K-19 fix them by cause (the
 worker's and the admin API's test hosts, time in tests, per-test meters, the oversized-upload test); they sit at the
 front of the queue. Beside them, what

@@ -1,6 +1,6 @@
 ---
 id: K-18
-status: waiting
+status: ready
 order: 73
 waits-on: [K-13]
 area: connectors
