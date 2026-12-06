@@ -48,18 +48,20 @@ base=origin/main; plan=false
 projects=""; all=false; classes=(); repeat=""; beside=""; beside_all=false; jobs=""; out=""
 usage() { echo "error: $1 (--help for the options)" >&2; exit 2; }
 number() { [[ "$2" =~ ^[1-9][0-9]*$ ]] || usage "$1 needs a number of 1 or more"; }
+# value <option> <value>: a value is there and isn't the next option (`--class --plan`).
+value() { [ -n "$2" ] && [[ "$2" != --* ]] || usage "$1 needs a value"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) [ $# -ge 2 ] || { echo "error: --base needs a ref" >&2; exit 2; }; base="$2"; shift 2 ;;
     --plan) plan=true; shift ;;
-    --projects) [ -n "${2:-}" ] || usage "--projects needs project names"; projects="${projects:+$projects,}$2"; shift 2 ;;
+    --projects) value "$1" "${2:-}"; projects="${projects:+$projects,}$2"; shift 2 ;;
     --all) all=true; shift ;;
-    --class) [ -n "${2:-}" ] || usage "--class needs a class name"; classes+=("$2"); shift 2 ;;
+    --class) value "$1" "${2:-}"; classes+=("$2"); shift 2 ;;
     --repeat) number "$1" "${2:-}"; repeat="$2"; shift 2 ;;
-    --beside) [ -n "${2:-}" ] || usage "--beside needs project names"; beside="${beside:+$beside,}$2"; shift 2 ;;
+    --beside) value "$1" "${2:-}"; beside="${beside:+$beside,}$2"; shift 2 ;;
     --beside-all) beside_all=true; shift ;;
     --jobs) number "$1" "${2:-}"; jobs="$2"; shift 2 ;;
-    --out) [ -n "${2:-}" ] || usage "--out needs a directory"; out="$(realpath -m "$2")"; shift 2 ;;
+    --out) value "$1" "${2:-}"; out="$(realpath -m "$2")"; shift 2 ;;
     -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "error: unknown argument $1 (--base <ref>, --plan, --projects, --all, --class, --repeat, --beside, --beside-all, --jobs, --out)" >&2; exit 2 ;;
   esac

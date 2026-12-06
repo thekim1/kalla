@@ -38,12 +38,14 @@ unset LC_ALL; export LC_NUMERIC=C   # LC_ALL would override it
 
 usage() { echo "error: $1 (--jobs N, --class <name>, --beside <project>, --logs <dir>; see the script's head)" >&2; exit 2; }
 configuration=""; only=(); classes=(); beside=(); max_jobs=0; logs=""   # only empty: every project; 0: all at once
+# value <option> <value>: a value is there and isn't the next option (`--class --plan`).
+value() { [ -n "$2" ] && [[ "$2" != --* ]] || usage "$1 needs a value"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --jobs) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || usage "--jobs needs a number of 1 or more"; max_jobs="$2"; shift 2 ;;
-    --class) [ -n "${2:-}" ] || usage "--class needs a class name"; classes+=("$2"); shift 2 ;;
-    --beside) [ -n "${2:-}" ] || usage "--beside needs a project"; beside+=("$2"); shift 2 ;;
-    --logs) [ -n "${2:-}" ] || usage "--logs needs a directory"; logs="$2"; shift 2 ;;
+    --class) value "$1" "${2:-}"; classes+=("$2"); shift 2 ;;
+    --beside) value "$1" "${2:-}"; beside+=("$2"); shift 2 ;;
+    --logs) value "$1" "${2:-}"; logs="$2"; shift 2 ;;
     -*) usage "unknown option $1" ;;
     *) if [ -z "$configuration" ]; then configuration="$1"; else only+=("$1"); fi; shift ;;
   esac
