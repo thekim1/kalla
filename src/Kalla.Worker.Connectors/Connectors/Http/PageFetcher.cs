@@ -63,6 +63,9 @@ public sealed partial class PageFetcher(
     TimeProvider time,
     ILogger<PageFetcher> logger)
 {
+    /// <summary>How long the end of a rendered visit may take on one host before it is given up (logged).</summary>
+    public static readonly TimeSpan EndVisitTimeout = TimeSpan.FromSeconds(5);
+
     private readonly RawContentWriter _writer = new(scanner, time);
 
     public async Task<PageResult> FetchAsync(PageRequest request, CancellationToken cancellationToken)
@@ -171,9 +174,26 @@ public sealed partial class PageFetcher(
             }
 
             // The page is done, however it ended: the next visit to each of its hosts waits the full interval from now.
-            foreach (var host in visited)
+            await EndVisitAsync(context, visited);
+        }
+    }
+
+    /// <summary>
+    /// The end of a rendered visit on each of its hosts (§8.3), best effort: a host whose update fails or takes longer than
+    /// <see cref="EndVisitTimeout"/> is logged and skipped, so neither the page's outcome nor the other hosts depend on it.
+    /// </summary>
+    private async Task EndVisitAsync(FetchContext context, IEnumerable<string> hosts)
+    {
+        foreach (var host in hosts)
+        {
+            using var timeout = new CancellationTokenSource(EndVisitTimeout, time);
+            try
             {
-                await renderFetchers.EndVisitAsync(host, CancellationToken.None);
+                await renderFetchers.EndVisitAsync(host, timeout.Token);
+            }
+            catch (Exception e)
+            {
+                LogEndVisitFailed(logger, context.SourceId, context.RunId, e);
             }
         }
     }
@@ -262,6 +282,9 @@ public sealed partial class PageFetcher(
     [LoggerMessage(LogLevel.Information,
         "Rendered a page of source {SourceId} run {RunId}: fetchMode {FetchMode}, renderMs {RenderMs}, requests {Requests}, truncated {Truncated}, ready {Ready}")]
     private static partial void LogRendered(ILogger logger, Guid sourceId, Guid runId, string fetchMode, int renderMs, int requests, bool truncated, bool ready);
+
+    [LoggerMessage(LogLevel.Warning, "The end of a rendered visit of source {SourceId} run {RunId} was not recorded on one of its hosts")]
+    private static partial void LogEndVisitFailed(ILogger logger, Guid sourceId, Guid runId, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Render of a page of source {SourceId} run {RunId} failed: {Reason}")]
     private static partial void LogRenderFailed(ILogger logger, Guid sourceId, Guid runId, string reason);
