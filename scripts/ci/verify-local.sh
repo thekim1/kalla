@@ -108,10 +108,17 @@ for project in projects:
     for path in pathlib.Path('tests', project).rglob('*.cs'):
         if {'bin', 'obj'} & set(path.parts):
             continue
-        text = path.read_text(encoding='utf-8')
-        namespace = re.search(r'^\s*namespace\s+([\w.]+)', text, re.M)
-        for name in re.findall(r'^\s*(?:(?:public|internal|sealed|abstract|static|partial)\s+)*class\s+(\w+)', text, re.M):
-            declared.setdefault(f'{namespace.group(1)}.{name}' if namespace else name, set()).add(project)
+        text = path.read_text(encoding='utf-8-sig')  # -sig: a byte order mark before line 1
+        # Top-level classes only (a nested one runs under its outer class, Outer+Inner), each under the last namespace
+        # declared before it: depth 0 under a file-scoped namespace or none, 1 inside a block-scoped one (braces in
+        # strings and comments are not told apart; a test file rarely has unbalanced ones).
+        for m in re.finditer(r'^\s*(?:(?:public|internal|sealed|abstract|static|partial|file)\s+)*class\s+(\w+)', text, re.M):
+            before = text[:m.start()]
+            namespaces = re.findall(r'^\s*namespace\s+([\w.]+)\s*(;|\{|$)', before, re.M)
+            namespace, kind = namespaces[-1] if namespaces else (None, ';')
+            if before.count('{') - before.count('}') != (0 if kind == ';' else 1):
+                continue
+            declared.setdefault(f'{namespace}.{m.group(1)}' if namespace else m.group(1), set()).add(project)
 def matches(pattern, full):
     # xUnit's -class: '*' at the start, the end or both; a nested class (Outer+Inner) is found by its outer class.
     full_pattern = pattern.split('+')[0]
