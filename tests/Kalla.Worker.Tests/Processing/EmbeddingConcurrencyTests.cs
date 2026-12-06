@@ -265,11 +265,12 @@ public sealed class EmbeddingConcurrencyTests
         /// <summary>Every value the gauge recorded, in order.</summary>
         public IReadOnlyList<int> Recorded => [.. _gauge.GetMeasurementSnapshot().Select(m => m.Value)];
 
+        /// <summary>One call of <paramref name="latency"/>; a call the limiter never admits fails after <see cref="Wait"/>.</summary>
         public Task<int> CallAsync(TimeSpan latency) => Limiter.RunAsync(_ =>
         {
             Clock.Advance(latency);
             return Task.FromResult(0);
-        }, Ct);
+        }, Ct).WaitAsync(Wait, Ct);
 
         public Task<StageTransientException> RefusedAsync(string code) => Should.ThrowAsync<StageTransientException>(() =>
             Limiter.RunAsync<int>(_ => throw new StageTransientException(code, TimeSpan.FromSeconds(5), countsAttempt: false), Ct));
