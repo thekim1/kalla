@@ -278,37 +278,95 @@ public sealed class RenderBurstTests : IAsyncLifetime
         outcome.ShouldBeOfType<FetchOutcome.Content>().Facts.CanonicalIdentity.ShouldBe($"http://{Cdn}/b");
     }
 
-    [Fact]
-    public async Task A_request_the_browser_makes_after_the_page_is_done_is_refused_and_reaches_no_host()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_request_the_browser_makes_after_the_page_is_done_is_refused_at_once_and_takes_no_slot(bool backoff)
     {
         await using var path = Fetch();
         await HostsAsync(Own, Cdn);
-        // Another job holds the CDN's one connection, so the page's request to it waits for one; robots.txt is cached, so
-        // that request is waiting for the connection when the render returns.
-        var held = (await _budget.SubrequestAsync(Cdn, null, Ct)).ShouldBeOfType<HostSlot.Granted>();
+        HostSlot.Granted? held = null;
+        if (backoff)
+        {
+            // In back-off the CDN's next slot is a minute away: the page's request waits for it.
+            _hosts[Cdn] = _hosts[Cdn] with { BackoffFactor = 2, NextAllowedAt = Start.AddMinutes(1) };
+        }
+        else
+        {
+            // Another job holds the CDN's one connection: the page's request waits for it.
+            held = (await _budget.SubrequestAsync(Cdn, null, Ct)).ShouldBeOfType<HostSlot.Granted>();
+        }
+
+        // robots.txt is cached, so the request is waiting (for the connection or the slot) when the render returns.
         (await path.Robots.CheckAsync(new Uri($"http://{Cdn}/api/a"), Ct)).ShouldBeNull();
+        var before = _hosts[Cdn].NextAllowedAt;
         IRenderFetcher? page = null;
         Task<RenderResponse>? waiting = null;
         _renderer.Render = (_, fetcher) =>
         {
             page = fetcher;
             waiting = fetcher.FetchAsync(Get(Cdn, "/api/a"), Ct).AsTask();
-            waiting.IsCompleted.ShouldBeFalse("the request waits for the CDN's connection");
+            waiting.IsCompleted.ShouldBeFalse("the request waits for the CDN");
             return Task.FromResult(FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>"));
         };
 
         (await path.Connector.FetchAsync(UrlListContext(), Item("/"), Ct)).ShouldBeOfType<FetchOutcome.Content>();
 
-        // A request after the page, and the one still waiting for a connection when it ended (it stops waiting after the
-        // connection wait): neither is sent.
-        var late = page!.FetchAsync(Get(Cdn, "/api/late"), Ct).AsTask();
-        await AdvanceUntilAsync(late);
-        (await late).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
-        await AdvanceUntilAsync(waiting!);
-        (await waiting!).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
-        held.Lease.Dispose();
+        // The request still waiting when the page ended gives up at once (the fake clock does not move), and one made
+        // after the page is refused: neither is sent or takes a slot.
+        (await waiting!.WaitAsync(Bound, Ct)).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
+        (await page!.FetchAsync(Get(Cdn, "/api/late"), Ct).AsTask().WaitAsync(Bound, Ct)).ShouldBe(RenderResponse.Aborted(RenderResponseKind.Refused, "blockedbyclient"));
+        held?.Lease.Dispose();
         _hits.ShouldNotContain(h => h.StartsWith("cdn.test GET /api/", StringComparison.Ordinal));
-        _hosts[Cdn].NextAllowedAt.ShouldBe(Start, "the CDN was not visited");
+        _hosts[Cdn].NextAllowedAt.ShouldBe(before, "the CDN was not visited and no slot was taken");
+    }
+
+    [Fact]
+    public async Task A_subrequest_queued_for_a_connection_longer_than_the_connection_wait_is_served_when_it_comes_free()
+    {
+        await using var path = Fetch();
+        await HostsAsync(Own, Cdn);
+        // A Crawl-delay host: an interval of 30 s, which a subrequest must not sleep away while it waits for a connection.
+        _hosts[Cdn] = _hosts[Cdn] with { CrawlDelaySeconds = 30 };
+        var held = (await _budget.SubrequestAsync(Cdn, null, Ct)).ShouldBeOfType<HostSlot.Granted>();
+        (await path.Robots.CheckAsync(new Uri($"http://{Cdn}/api/a"), Ct)).ShouldBeNull();
+        _renderer.Render = async (_, fetcher) =>
+        {
+            var queued = fetcher.FetchAsync(Get(Cdn, "/api/a"), Ct).AsTask();
+            queued.IsCompleted.ShouldBeFalse("the request waits for the CDN's one connection");
+            _time.Advance(HostBudget.ConnectionWait + TimeSpan.FromSeconds(5));
+            queued.IsCompleted.ShouldBeFalse();
+
+            // The connection comes free at 15 s: the request goes then, in its turn, with the clock standing still.
+            held.Lease.Dispose();
+            (await queued.WaitAsync(Bound, Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
+            return FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>");
+        };
+
+        (await path.Connector.FetchAsync(UrlListContext(), Item("/"), Ct)).ShouldBeOfType<FetchOutcome.Content>();
+        _hits.ShouldContain("cdn.test GET /api/a");
+    }
+
+    [Fact]
+    public async Task The_end_of_a_visit_has_one_deadline_for_all_its_hosts()
+    {
+        var store = new EndVisitHangingStore(_hosts);
+        var budget = new HostBudget(store, new FixedCrawlPolicy(), _time);
+        await using var path = Fetch(budget: budget, pageClock: _time);
+        await HostsAsync(Own, Cdn);
+        _renderer.Render = async (_, fetcher) =>
+        {
+            (await fetcher.FetchAsync(Get(Cdn, "/lib.js", "script"), Ct)).Kind.ShouldBe(RenderResponseKind.Fetched);
+            return FakeRenderer.Page("<html><body><main><p>Innehåll</p></main></body></html>");
+        };
+
+        var fetch = path.Connector.FetchAsync(UrlListContext(), Item("/"), Ct).AsTask();
+        await store.Entered.Task.WaitAsync(Bound, Ct);
+        // The database hangs on both hosts: one deadline of 5 s ends the update of both, not 5 s each.
+        _time.Advance(Worker.Connectors.Http.PageFetcher.EndVisitTimeout);
+
+        (await fetch.WaitAsync(Bound, Ct)).ShouldBeOfType<FetchOutcome.Content>();
+        store.Cancelled.ShouldBe(2);
     }
 
     [Theory]
@@ -373,9 +431,10 @@ public sealed class RenderBurstTests : IAsyncLifetime
         _hosts[Cdn].NextAllowedAt.ShouldBe(Start.AddSeconds(3), "the other host still waits from the end of the visit");
     }
 
-    private FetchPath Fetch(IEnumerable<string>? blockedHosts = null, HostBudget? budget = null) =>
+    private FetchPath Fetch(IEnumerable<string>? blockedHosts = null, HostBudget? budget = null, TimeProvider? pageClock = null) =>
         _site.Fetch(dns: _site.Resolver().Add("cdn.test", "127.0.0.1").Add("paused.test", "127.0.0.1").Add("blocked.test", "127.0.0.1").Add("listed.test", "127.0.0.1"),
-            renderer: _renderer, render: RenderTestKit.Options(), budget: budget ?? _budget, blockedHosts: blockedHosts, renderClock: _time);
+            renderer: _renderer, render: RenderTestKit.Options(), budget: budget ?? _budget, blockedHosts: blockedHosts, renderClock: _time,
+            pageClock: pageClock);
 
     /// <summary>Moves the fake clock on in small steps until <paramref name="task"/> is done (bounded by <see cref="Bound"/> of real time).</summary>
     private async Task AdvanceUntilAsync(Task task)
@@ -459,6 +518,44 @@ internal sealed class EndVisitFailingStore(InMemoryCrawlHostStore inner, Func<st
         }
 
         return inner.EndVisitAsync(host, interval, cancellationToken);
+    }
+
+    public Task PauseAsync(string host, DateTimeOffset until, CancellationToken cancellationToken) => inner.PauseAsync(host, until, cancellationToken);
+
+    public Task RecordRobotsAsync(string host, Worker.Connectors.Robots.RobotsStatus status, DateTimeOffset fetchedAt, int? crawlDelaySeconds, CancellationToken cancellationToken) =>
+        inner.RecordRobotsAsync(host, status, fetchedAt, crawlDelaySeconds, cancellationToken);
+}
+
+/// <summary>The in-memory host store whose end of a visit hangs until it is cancelled, as a database that does not answer.</summary>
+internal sealed class EndVisitHangingStore(InMemoryCrawlHostStore inner) : ICrawlHostStore
+{
+    private int _cancelled;
+
+    /// <summary>Set when the first end of a visit starts waiting.</summary>
+    public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int Cancelled => Volatile.Read(ref _cancelled);
+
+    public Task<CrawlHostState> EnsureAsync(CrawlHostState initial, CancellationToken cancellationToken) => inner.EnsureAsync(initial, cancellationToken);
+
+    public Task<SlotTake?> TryTakeSlotAsync(string host, TimeSpan interval, TimeSpan maxWait, CancellationToken cancellationToken) =>
+        inner.TryTakeSlotAsync(host, interval, maxWait, cancellationToken);
+
+    public Task<CrawlHostState> RecordResponseAsync(string host, HostResponse response, CancellationToken cancellationToken) =>
+        inner.RecordResponseAsync(host, response, cancellationToken);
+
+    public async Task EndVisitAsync(string host, TimeSpan interval, CancellationToken cancellationToken)
+    {
+        Entered.TrySetResult();
+        try
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            Interlocked.Increment(ref _cancelled);
+            throw;
+        }
     }
 
     public Task PauseAsync(string host, DateTimeOffset until, CancellationToken cancellationToken) => inner.PauseAsync(host, until, cancellationToken);
