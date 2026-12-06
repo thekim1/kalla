@@ -181,6 +181,7 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
                 {
                     RunId = run.RunId, Depth = url.Depth, Leaf = url.Leaf, RemovalCheck = url.RemovalCheck, State = FrontierState.Pending, ClaimedAt = now,
                     Listed = (claim?.Listed ?? false) || url.SitemapLastMod is not null, FetchUrl = url.StoredFetchUrl ?? claim?.FetchUrl, Order = ++_order,
+                    DocumentHash = claim?.DocumentHash,
                 };
                 _claims[key] = claim;
                 admitted.Add(Compose(key, claim));
@@ -201,7 +202,8 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
             {
                 var key = (run.SourceId, run.Classification, seed.UrlHash);
                 if (_claims.TryGetValue(key, out var claim) && claim.State == FrontierState.Idle && claim.RunId != run.RunId
-                    && _urls[(run.Classification, seed.UrlHash)] is { LastFetchedAt: { } fetched } entry && (seed.SitemapLastMod is null || seed.SitemapLastMod <= fetched))
+                    && _urls[(run.Classification, seed.UrlHash)] is { LastFetchedAt: { } fetched } entry && (seed.SitemapLastMod is null || seed.SitemapLastMod <= fetched)
+                    && entry.ContentHash is not null && claim.DocumentHash == entry.ContentHash)
                 {
                     _claims[key] = claim with
                     {
@@ -308,6 +310,19 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
             else if (entry.State == FrontierState.Pending && !AnyOpen(run.Classification, urlHash))
             {
                 _urls[(run.Classification, urlHash)] = entry with { State = FrontierState.Idle };
+            }
+        }
+    }
+
+    /// <summary>The source's document for the URL now holds <paramref name="contentHash"/> (what the engine's commit stores; the rig writes no documents).</summary>
+    public void RecordDocument(Guid sourceId, string classification, string urlHash, string? contentHash)
+    {
+        lock (_lock)
+        {
+            var key = (sourceId, classification, urlHash);
+            if (_claims.TryGetValue(key, out var claim))
+            {
+                _claims[key] = claim with { DocumentHash = contentHash };
             }
         }
     }
@@ -480,7 +495,7 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
         {
             Classification = key.Classification, SourceId = key.SourceId, UrlHash = key.UrlHash, Url = entry.Url, Host = entry.Host, State = claim.State,
             RunId = claim.RunId, Depth = claim.Depth, Leaf = claim.Leaf, RemovalCheck = claim.RemovalCheck, FetchUrl = claim.FetchUrl, Listed = claim.Listed,
-            ClaimedAt = claim.ClaimedAt, LastFetchedAt = entry.LastFetchedAt, LastStatus = entry.LastStatus, RedirectTo = entry.RedirectTo, ETag = entry.ETag,
+            ClaimedAt = claim.ClaimedAt, SourceContentHash = claim.DocumentHash, LastFetchedAt = entry.LastFetchedAt, LastStatus = entry.LastStatus, RedirectTo = entry.RedirectTo, ETag = entry.ETag,
             LastModified = entry.LastModified, ContentHash = entry.ContentHash, SitemapLastMod = entry.SitemapLastMod, LastRunId = entry.LastRunId,
         };
     }
@@ -524,6 +539,7 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
         public string? FetchUrl { get; init; }
         public FrontierState State { get; init; }
         public Guid? SharedRunId { get; init; }
+        public string? DocumentHash { get; init; }
         public DateTimeOffset ClaimedAt { get; init; }
         public long Order { get; init; }
     }
@@ -837,6 +853,14 @@ internal sealed class CrawlRig : IAsyncDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         await Frontier.CompleteAsync(context.Run, done.Frontier.Row.UrlHash, done.Frontier.Facts, ct);
+        // The document the engine's commit would store (the in-memory store keeps its hash on the claim).
+        var stored = done.Fold.Kind == CanonicalFoldKind.Folded ? null : done.Outcome switch
+        {
+            FetchOutcome.Content content => content.Raw.ContentHash,
+            FetchOutcome.NotModified => done.Frontier.Row.SourceContentHash ?? done.Frontier.Row.ContentHash,
+            _ => done.Frontier.Row.SourceContentHash,
+        };
+        _memory?.RecordDocument(context.Run.SourceId, context.Run.Classification, done.Frontier.Row.UrlHash, stored);
         if (done.Frontier.SeedFailed)
         {
             await Runs.SeedFailedAsync(context.Run.RunId, ct);

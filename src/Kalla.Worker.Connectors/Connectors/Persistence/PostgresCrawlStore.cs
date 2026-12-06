@@ -15,10 +15,17 @@ namespace Kalla.Worker.Connectors.Persistence;
 /// </summary>
 internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time) : ICrawlFrontierStore, ICrawlRunStore
 {
-    // A claim (c) with its frontier row (f); ReadRow reads them in this order.
-    private const string RowColumns = """
+    // The source's live document for a claim (c) on a frontier row (f): its identity is the URL's redirect target when it redirected.
+    private const string SourceDocument = """
+        d."SourceId" = c."SourceId" AND d."IdentityKind" = 'url' AND d."DeletedAt" IS NULL
+        AND d."IdentityHash" = CASE WHEN f."RedirectTo" IS NULL THEN c."UrlHash" ELSE sha256(convert_to(f."RedirectTo", 'UTF8')) END
+        """;
+
+    // A claim (c) with its frontier row (f) and the content hash of the source's own document; ReadRow reads them in this order.
+    private const string RowColumns = $"""
         c."Classification", c."SourceId", c."UrlHash", f."Url", f."Host", c."State", c."RunId", c."Depth", c."Leaf", f."LastFetchedAt", f."LastStatus",
-        f."RedirectTo", f."ETag", f."LastModified", f."ContentHash", f."SitemapLastMod", c."RemovalCheck", c."FetchUrl", c."ClaimedAt", f."LastRunId", c."Listed"
+        f."RedirectTo", f."ETag", f."LastModified", f."ContentHash", f."SitemapLastMod", c."RemovalCheck", c."FetchUrl", c."ClaimedAt", f."LastRunId", c."Listed",
+        (SELECT d."ContentHash" FROM content."Documents" d WHERE {SourceDocument} LIMIT 1)
         """;
 
     private const string JoinFrontier = """JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash" """;
@@ -68,8 +75,9 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         """;
 
     // An incremental run's unchanged seeds: listed for the run without a fetch (connectors design §5.4), the source's claim
-    // listed again (§6.2 Removal checks) and the URL's sitemap lastmod refreshed.
-    private const string MarkListedSql = """
+    // listed again (§6.2 Removal checks) and the URL's sitemap lastmod refreshed. Only when the source's own document holds the
+    // frontier's last content: another source's fetch says nothing about this source's document.
+    private const string MarkListedSql = $"""
         WITH m AS (
             UPDATE content."CrawlClaims" c
                SET "RunId" = $3, "RemovalCheck" = false, "Listed" = c."Listed" OR u.lastmod IS NOT NULL, "FetchUrl" = coalesce(u.fetch_url, c."FetchUrl")
@@ -77,6 +85,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
             WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."UrlHash" = u.h AND c."State" = 'idle' AND c."RunId" IS DISTINCT FROM $3
               AND f."Classification" = $1 AND f."UrlHash" = u.h AND f."LastFetchedAt" IS NOT NULL
               AND (u.lastmod IS NULL OR u.lastmod <= f."LastFetchedAt")
+              AND EXISTS (SELECT 1 FROM content."Documents" d WHERE {SourceDocument} AND d."ContentHash" = f."ContentHash")
             RETURNING c."UrlHash", u.lastmod),
         f AS (
             UPDATE content."CrawlFrontier" f SET "SitemapLastMod" = m.lastmod
@@ -137,7 +146,9 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         WITH c AS (
             UPDATE content."CrawlClaims" SET "State" = 'idle' WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 RETURNING "UrlHash")
         UPDATE content."CrawlFrontier" f
-           SET "State" = 'idle', "NextFetchAt" = NULL, "LeaseRunId" = NULL, "LastFetchedAt" = $4, "LastStatus" = $5, "ETag" = $6, "LastModified" = $7, "ContentHash" = $8,
+           SET "State" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN 'released' ELSE 'idle' END,
+               "NextFetchAt" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN f."NextFetchAt" END,
+               "LeaseRunId" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN f."LeaseRunId" END, "LastFetchedAt" = $4, "LastStatus" = $5, "ETag" = $6, "LastModified" = $7, "ContentHash" = $8,
                "RedirectTo" = $9, "LastRunId" = $10
         FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash"
         """;
@@ -160,8 +171,11 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                "State" = 'idle', "SharedRunId" = NULL, "ClaimedAt" = EXCLUDED."ClaimedAt"
         """;
 
+    // Open claims of running runs: a claim left released by a run that ended is no one's question any more.
     private const string OpenClaimsSql = """
-        SELECT "SourceId", "RunId", "RemovalCheck" FROM content."CrawlClaims" WHERE "Classification" = $1 AND "UrlHash" = $2 AND "State" <> 'idle'
+        SELECT c."SourceId", c."RunId", c."RemovalCheck" FROM content."CrawlClaims" c
+        JOIN content."Runs" r ON r."Id" = c."RunId" AND r."State" = 'running'
+        WHERE c."Classification" = $1 AND c."UrlHash" = $2 AND c."State" <> 'idle'
         """;
 
     // The request lease (§6.2: one request for every source): taken when no other fetch holds it, or its lease ended, and the
@@ -176,10 +190,12 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         """;
 
     // The document the last response produced: the requesting run's source's, by the unique (SourceId, IdentityKind, IdentityHash).
+    // With that source's settings: a response serves another source only when it was fetched the way that source fetches.
     private const string ResponseSql = """
-        SELECT d."MediaType", d."ContentHashVersion", d."CanonicalHint", d."FetchMode"
+        SELECT d."MediaType", d."ContentHashVersion", d."CanonicalHint", d."FetchMode", s."Settings"::text
         FROM content."Runs" r
         JOIN content."Documents" d ON d."SourceId" = r."SourceId" AND d."IdentityKind" = 'url' AND d."IdentityHash" = $2
+        JOIN config."Sources" s ON s."Id" = r."SourceId"
         WHERE r."Id" = $1 AND d."ContentHash" = $3 AND d."MediaType" IS NOT NULL AND d."DeletedAt" IS NULL
         """;
 
@@ -267,12 +283,14 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         if (take.Count > 0)
         {
             var hashes = take.Select(u => Db.Bytes(u.UrlHash)).ToArray();
+            // In hash order: two sources admitting overlapping links lock the shared rows in one order, so they never deadlock.
+            var ordered = take.OrderBy(u => u.UrlHash, StringComparer.Ordinal).ToList();
             await using (var upsert = new NpgsqlCommand(FrontierUpsertSql, connection, transaction)
             {
                 Parameters =
                 {
-                    Db.P(run.Classification), Db.P(hashes), Db.P(take.Select(u => u.Url).ToArray()), Db.P(take.Select(u => u.Host).ToArray()),
-                    Db.P(take.Select(u => Db.Utc(u.SitemapLastMod)).ToArray()),
+                    Db.P(run.Classification), Db.P(ordered.Select(u => Db.Bytes(u.UrlHash)).ToArray()), Db.P(ordered.Select(u => u.Url).ToArray()),
+                    Db.P(ordered.Select(u => u.Host).ToArray()), Db.P(ordered.Select(u => Db.Utc(u.SitemapLastMod)).ToArray()),
                 },
             })
             {
@@ -466,7 +484,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? new StoredResponse(reader.GetString(0), reader.GetInt16(1), Db.String(reader, 2), reader.GetString(3))
+            ? new StoredResponse(reader.GetString(0), reader.GetInt16(1), Db.String(reader, 2), reader.GetString(3)) { SourceSettings = reader.GetString(4) }
             : null;
     }
 
@@ -629,6 +647,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         ClaimedAt = Db.Nullable<DateTimeOffset>(reader, 18),
         LastRunId = Db.Nullable<Guid>(reader, 19),
         Listed = reader.GetBoolean(20),
+        SourceContentHash = reader.IsDBNull(21) ? null : Db.Hex(reader.GetFieldValue<byte[]>(21)),
     };
 
     private async Task ExecuteAsync(string sql, CancellationToken cancellationToken, params NpgsqlParameter[] parameters)

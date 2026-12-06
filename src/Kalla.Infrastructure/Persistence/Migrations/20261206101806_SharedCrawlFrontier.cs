@@ -95,6 +95,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 table: "CrawlFrontier",
                 columns: new[] { "Classification", "UrlHash" });
 
+            migrationBuilder.CreateIndex(
+                name: "IX_CrawlClaims_Classification_SourceId",
+                schema: "content",
+                table: "CrawlClaims",
+                columns: new[] { "Classification", "SourceId" });
+
             migrationBuilder.AddCheckConstraint(
                 name: "CK_CrawlClaims_State",
                 schema: "content",
@@ -112,6 +118,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 name: "PK_CrawlFrontier",
                 schema: "content",
                 table: "CrawlFrontier");
+
+            migrationBuilder.DropIndex(
+                name: "IX_CrawlClaims_Classification_SourceId",
+                schema: "content",
+                table: "CrawlClaims");
 
             migrationBuilder.DropCheckConstraint(
                 name: "CK_CrawlClaims_State",

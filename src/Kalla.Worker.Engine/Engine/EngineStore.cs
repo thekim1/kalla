@@ -422,14 +422,16 @@ public sealed class EngineCommit : IAsyncDisposable
         """;
 
     // A response: the run's claim is served, and the shared frontier row takes the facts with the requesting run and ends its
-    // request lease (connectors design §6.2 step 4).
+    // request lease (connectors design §6.2 step 4); a lease another run took meanwhile (this one's expired) stays that run's.
     private const string FrontierSql = """
         WITH c AS (
             UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = NULL
              WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
             RETURNING "UrlHash")
         UPDATE content."CrawlFrontier" f
-           SET "State" = 'idle', "NextFetchAt" = NULL, "LeaseRunId" = NULL, "LastFetchedAt" = $5, "LastStatus" = $6, "ETag" = $7, "LastModified" = $8,
+           SET "State" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $4 THEN 'released' ELSE 'idle' END,
+               "NextFetchAt" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $4 THEN f."NextFetchAt" END,
+               "LeaseRunId" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $4 THEN f."LeaseRunId" END, "LastFetchedAt" = $5, "LastStatus" = $6, "ETag" = $7, "LastModified" = $8,
                "ContentHash" = coalesce($9, f."ContentHash"), "RedirectTo" = $10, "LastRunId" = $4
         FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash"
         """;

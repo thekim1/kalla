@@ -126,6 +126,9 @@ public sealed class CrawlTraversal(
     /// <summary>The nav-link claim cache's size per run and instance (performance pass §3.6).</summary>
     public const int ClaimCacheSize = 100_000;
 
+    /// <summary>A run's claim cache unused this long is dropped (its run ended, or went on on other instances).</summary>
+    public static readonly TimeSpan ClaimCacheIdle = TimeSpan.FromMinutes(30);
+
     /// <summary>Challenge pages from one host in a run before its part of the run ends (§5.3): the first only backs off.</summary>
     public const int ChallengesBeforePause = 2;
 
@@ -504,7 +507,13 @@ public sealed class CrawlTraversal(
 
         var source = await connector.SourceAsync(context.Run.SourceId, context.Run.Classification, context.Settings, cancellationToken);
         var mode = source.Settings.FetchMode == FetchMode.Browser ? Domain.Entities.FetchModes.Browser : Domain.Entities.FetchModes.Http;
-        if (!string.Equals(stored.FetchMode, mode, StringComparison.Ordinal))
+        if (!string.Equals(stored.FetchMode, mode, StringComparison.Ordinal) || !SameFetch(source.Settings, stored.SourceSettings))
+        {
+            return null;
+        }
+
+        // A redirect is followed only into this source's scope (§3.2): its own request would answer one out of scope as gone.
+        if (row.RedirectTo is { } target && (!source.Scope.CheckIdentity(target, source.Canonicalizer).Admitted || await robots.CheckAsync(new Uri(target), cancellationToken) is not null))
         {
             return null;
         }
@@ -524,13 +533,29 @@ public sealed class CrawlTraversal(
     }
 
     /// <summary>
+    /// Whether a response fetched for the source with <paramref name="otherSettings"/> is what this source's own request would
+    /// have stored: the same fetch mode, noise selectors (they feed the content hash, §12.2), ready selector and scrolling (§8.3).
+    /// </summary>
+    private static bool SameFetch(Pipelines.Sources.CrawlSettings settings, string? otherSettings)
+    {
+        if (otherSettings is null)
+        {
+            return false;
+        }
+
+        var other = System.Text.Json.JsonSerializer.Deserialize<Pipelines.Sources.CrawlSettings>(otherSettings, Pipelines.Json.ContractJson.Options);
+        return other is not null && other.FetchMode == settings.FetchMode && other.NoiseSelectors.SequenceEqual(settings.NoiseSelectors, StringComparer.Ordinal)
+            && string.Equals(other.ReadySelector, settings.ReadySelector, StringComparison.Ordinal) && other.ScrollToLoad == settings.ScrollToLoad;
+    }
+
+    /// <summary>
     /// The <c>lastmod</c> skip (§5.4): no request when the run does not revalidate, the host's site profile marks
     /// <c>lastmod</c> reliable, the URL's sitemap <c>lastmod</c> is not newer than its last fetch, robots.txt still allows
     /// it and the outlinks of its stored content exist (they are expanded as for a 304). Null: fetch it.
     /// </summary>
     private async Task<CrawlPage?> LastmodSkipAsync(CrawlRunContext context, FrontierRow row, Uri url, CancellationToken cancellationToken)
     {
-        if (context.Revalidate || row.RemovalCheck || row.SitemapLastMod is not { } sitemapLastMod || row.LastFetchedAt is not { } fetchedAt
+        if (context.Revalidate || row.RemovalCheck || !row.FactsAreTheSources || row.SitemapLastMod is not { } sitemapLastMod || row.LastFetchedAt is not { } fetchedAt
             || sitemapLastMod > fetchedAt || row.ContentHash is not { } hash
             || !await lastmod.IsReliableAsync(context.Run.Classification, row.Host, cancellationToken)
             || await robots.CheckAsync(url, cancellationToken) is not null)
@@ -573,7 +598,9 @@ public sealed class CrawlTraversal(
     {
         var run = context.Run;
         var softNotFound = browser ? null : await _softNotFound.GetAsync(run.RunId, row.Host, cancellationToken);
-        var hasValidators = row.ETag is not null || row.LastModified is not null;
+        // Validators only when the frontier's last response is what this source's document holds: another source's 304 would
+        // leave this source without the content (a new source) or with an older one.
+        var hasValidators = row.FactsAreTheSources && (row.ETag is not null || row.LastModified is not null);
         // A 304 expands the stored outlinks; without them the page is fetched in full so its links are not lost.
         var conditional = hasValidators && row.ContentHash is { } stored && await blobs.ExistsAsync(PageLinks.KeyOf(run.Classification, stored), cancellationToken);
         // The request goes to the path form as found (#228); the identity, and so the document, stays the row's.
@@ -583,6 +610,7 @@ public sealed class CrawlTraversal(
         var started = time.GetTimestamp();
         var runFacts = new List<string>();
         short? status = null;
+        var requested = true;
         CrawlPage page;
         if (row.RemovalCheck)
         {
@@ -600,6 +628,8 @@ public sealed class CrawlTraversal(
             {
                 page = new CrawlPage(new FetchOutcome.NotModified(new Validators(row.ETag, row.LastModified), KnownPathForm(row)), null);
                 status = 200;
+                // A HEAD is no response to the shared frontier: other sources must not take the stored content as fetched now.
+                requested = false;
             }
             else
             {
@@ -625,7 +655,7 @@ public sealed class CrawlTraversal(
             return await NotReachedAsync(context, row, FetchOutcomes.Challenge, cancellationToken);
         }
 
-        return await FinishAsync(context, row, page, runFacts, requested: true, status, cancellationToken);
+        return await FinishAsync(context, row, page, runFacts, requested, status, cancellationToken);
     }
 
     /// <summary>
@@ -672,7 +702,8 @@ public sealed class CrawlTraversal(
 
         var seedFailed = row.Depth == 0 && !row.RemovalCheck && page.Outcome is FetchOutcome.Failed or FetchOutcome.Refused { Outcome: RunItemOutcome.Blocked };
         var outcome = page.Outcome;
-        var changed = outcome is FetchOutcome.Content changedContent && !string.Equals(changedContent.Raw.ContentHash, row.ContentHash, StringComparison.Ordinal);
+        // Changed for this source: against its own document, not the URL's last response (another source's, maybe).
+        var changed = outcome is FetchOutcome.Content changedContent && !string.Equals(changedContent.Raw.ContentHash, row.SourceContentHash, StringComparison.Ordinal);
         var admitted = 0;
         if (RenderReasons.Of(outcome) is not null && page.Links is { } kept && row.ContentHash is { } keptHash && !context.Incremental)
         {
@@ -779,7 +810,7 @@ public sealed class CrawlTraversal(
 
         // The nav-link claim cache (performance pass §3.6): a URL this instance already saw admitted in the run skips the upsert;
         // the upsert stays the authority for each instance's first sighting, so the page counter stays exact.
-        var claimed = _claimed.GetOrAdd(context.Run.RunId, _ => new ClaimCache(ClaimCacheSize));
+        var claimed = ClaimCacheOf(context.Run.RunId);
         admissions = [.. admissions.Where(a => !claimed.Contains(a.UrlHash))];
         if (admissions.Count == 0)
         {
@@ -827,6 +858,29 @@ public sealed class CrawlTraversal(
         }
 
         return new CanonicalFold(CanonicalFoldKind.Unverified, hint);
+    }
+
+    /// <summary>
+    /// The run's claim cache on this instance. A run evaluated on another instance never drops this one's, so caches not used
+    /// for <see cref="ClaimCacheIdle"/> go when another run's is created.
+    /// </summary>
+    private ClaimCache ClaimCacheOf(Guid runId)
+    {
+        if (_claimed.TryGetValue(runId, out var cache))
+        {
+            cache.Touch(time.GetUtcNow());
+            return cache;
+        }
+
+        var now = time.GetUtcNow();
+        foreach (var (id, _) in _claimed.Where(c => now - c.Value.LastUsed > ClaimCacheIdle).ToList())
+        {
+            _claimed.TryRemove(id, out _);
+        }
+
+        cache = _claimed.GetOrAdd(runId, _ => new ClaimCache(ClaimCacheSize));
+        cache.Touch(now);
+        return cache;
     }
 
     private async Task<CrawlFetchResult> NotReachedAsync(CrawlRunContext context, FrontierRow row, string reason, CancellationToken cancellationToken)

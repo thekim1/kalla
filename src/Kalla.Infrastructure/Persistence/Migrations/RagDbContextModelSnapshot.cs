@@ -1670,6 +1670,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RunId");
 
+                    b.HasIndex("Classification", "SourceId");
+
                     b.ToTable("CrawlClaims", "content", t =>
                         {
                             t.HasCheckConstraint("CK_CrawlClaims_Classification", "\"Classification\" IN ('public', 'internal', 'sensitive')");

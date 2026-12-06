@@ -115,6 +115,8 @@ internal static class IngestionContentModel
             e.Property(x => x.RemovalCheck).HasDefaultValue(false);
             e.Property(x => x.ClaimedAt).HasDefaultValueSql("now()");
             e.HasIndex(x => x.RunId);
+            // A source's claims (removal checks, depth, the source's documents' path forms).
+            e.HasIndex(x => new { x.Classification, x.SourceId });
         });
 
         modelBuilder.Entity<CrawlRun>(e =>

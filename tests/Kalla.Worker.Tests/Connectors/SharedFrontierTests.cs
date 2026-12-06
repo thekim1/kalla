@@ -19,11 +19,15 @@ namespace Kalla.Worker.Tests.Connectors;
 /// </summary>
 public sealed class SharedFrontierTests : IAsyncLifetime
 {
-    private static readonly StoredResponse Html = new("text/html", 1, null, Domain.Entities.FetchModes.Http);
+    private static readonly StoredResponse Html = new("text/html", 1, null, Domain.Entities.FetchModes.Http)
+    {
+        SourceSettings = ContractJson.Serialize(new CrawlSettings { StartUrls = ["http://site.test/"] }),
+    };
 
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, bool>> _sitemaps = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _status = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _hits = new();
+    private readonly ConcurrentQueue<string> _conditional = new();
     private TestSite _site = null!;
 
     public async ValueTask InitializeAsync() => _site = await TestSite.StartAsync(Map);
@@ -179,7 +183,7 @@ public sealed class SharedFrontierTests : IAsyncLifetime
             d => d.Outcome.ShouldBe(new FetchOutcome.Gone("http.404")), d => d.Facts.ShouldContain(CrawlTraversal.Shared));
         _hits.ShouldNotContain("HEAD /p/kept");
         _hits.Count(h => h == "GET /p/kept").ShouldBe(1);
-        Done(first, "/p/kept").Outcome.ShouldBeOfType<FetchOutcome.Content>();
+        Done(first, "/p/kept").Outcome.ShouldBeOfType<FetchOutcome.NotModified>("s1's own document: a conditional GET");
         Done(second, "/p/kept").ShouldSatisfyAllConditions(d => d.Outcome.ShouldBeOfType<FetchOutcome.Content>(), d => d.Frontier.Facts.ShouldBeNull());
 
         // Left both: every open claim is a removal check, so HEAD (a full traversal then fetches the live page once).
@@ -190,6 +194,57 @@ public sealed class SharedFrontierTests : IAsyncLifetime
         // The seed counts leave out each run's own removal checks: the start page and what is still listed.
         (await rig.Store.GetAsync(one.Run.RunId, Ct))!.Seeds.ShouldBe(1);
         (await rig.Store.GetAsync(two.Run.RunId, Ct))!.Seeds.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task A_source_that_joins_later_sends_no_validators_of_another_sources_response_and_gets_the_page()
+    {
+        await using var rig = CrawlRig.Create(_site);
+        List("s1", "a");
+        List("s2", "a");
+        var (one, two) = (Guid.NewGuid(), Guid.NewGuid());
+        await rig.CrawlAsync(Context(one, "s1", trigger: RunTrigger.Manual));
+
+        var joined = await rig.CrawlAsync(Context(two, "s2", trigger: RunTrigger.Manual));
+        var again = await rig.CrawlAsync(Context(one, "s1", trigger: RunTrigger.Manual));
+
+        // The site answers a conditional request with 304: s2 would have no document for /p/a.
+        _conditional.Order(StringComparer.Ordinal).ToList().ShouldBe(["GET /p/a", "GET /p/c"], customMessage: "only s1's own second run sends s1's validators");
+        Done(joined, "/p/a").Outcome.ShouldBeOfType<FetchOutcome.Content>();
+        Done(again, "/p/a").Outcome.ShouldBeOfType<FetchOutcome.NotModified>();
+    }
+
+    [Fact]
+    public async Task A_redirect_out_of_the_second_sources_scope_is_not_served_to_it_and_it_finds_out_with_its_own_request()
+    {
+        await using var rig = CrawlRig.Create(_site);
+        rig.Store.AnyResponse = Html;
+        List("s1", "r");
+        List("s2", "r");
+        var one = await rig.ListAsync(Context(Guid.NewGuid(), "s1"));
+        var two = await rig.ListAsync(Context(Guid.NewGuid(), "s2", exclude: ["**/q/**"]));
+        await rig.DrainAsync(one);
+        var second = await rig.DrainAsync(two);
+
+        _hits.Count(h => h == "GET /p/r").ShouldBe(2);
+        Done(second, "/p/r").ShouldSatisfyAllConditions(
+            d => d.Outcome.ShouldBe(new FetchOutcome.Gone("http.moved_out_of_scope")), d => d.Facts.ShouldNotContain(CrawlTraversal.Shared));
+    }
+
+    [Fact]
+    public async Task A_response_fetched_with_other_noise_selectors_is_not_served_and_the_source_fetches_the_page_itself()
+    {
+        await using var rig = CrawlRig.Create(_site);
+        rig.Store.AnyResponse = Html with { SourceSettings = ContractJson.Serialize(new CrawlSettings { StartUrls = ["http://site.test/"], NoiseSelectors = [".nyhet"] }) };
+        List("s1", "a");
+        List("s2", "a");
+        var one = await rig.ListAsync(Context(Guid.NewGuid(), "s1"));
+        var two = await rig.ListAsync(Context(Guid.NewGuid(), "s2"));
+        await rig.DrainAsync(one);
+        var second = await rig.DrainAsync(two);
+
+        _hits.Count(h => h == "GET /p/a").ShouldBe(2);
+        Done(second, "/p/a").Facts.ShouldNotContain(CrawlTraversal.Shared);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -217,9 +272,13 @@ public sealed class SharedFrontierTests : IAsyncLifetime
     }
 
     // A scheduled run by default, with the night window always open: the freshness window applies.
-    private CrawlRunContext Context(Guid sourceId, string sitemap, RunTrigger trigger = RunTrigger.Schedule) =>
+    private CrawlRunContext Context(Guid sourceId, string sitemap, RunTrigger trigger = RunTrigger.Schedule, string[]? exclude = null) =>
         new(new CrawlRunKey(sourceId, "public", Guid.NewGuid()), Guid.NewGuid(), SyncKind.Sync, trigger,
-            ContractJson.ToElement(new CrawlSettings { StartUrls = [Url("/")], Sitemaps = [Url($"/{sitemap}.xml")], MaxPages = 1000, CrawlWindow = "00:00-00:00" }),
+            ContractJson.ToElement(new CrawlSettings
+            {
+                StartUrls = [Url("/")], Sitemaps = [Url($"/{sitemap}.xml")], MaxPages = 1000, CrawlWindow = "00:00-00:00",
+                Exclude = [.. CrawlSettings.DefaultExcludes, .. exclude ?? []],
+            }),
             Revalidate: false);
 
     private string Url(string path) => _site.Url(path).AbsoluteUri;
@@ -239,12 +298,28 @@ public sealed class SharedFrontierTests : IAsyncLifetime
             return Results.Content($"<?xml version=\"1.0\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{entries}</urlset>", "application/xml");
         });
         app.MapGet("/", () => Results.Content("""<html><body><main><p>Start</p><a href="/p/c">C</a></main></body></html>""", "text/html"));
-        app.MapMethods("/p/{name}", ["GET", "HEAD"], (string name) =>
+        app.MapMethods("/p/{name}", ["GET", "HEAD"], (HttpContext http, string name) =>
         {
             var path = $"/p/{name}";
-            return _status.TryGetValue(path, out var status)
-                ? Results.StatusCode(status)
-                : Results.Content($"<html><body><main><h1>{name}</h1><p>Sidan {name} om bygglov.</p></main></body></html>", "text/html");
+            if (name == "r")
+            {
+                return Results.Redirect("/q/r", permanent: true);
+            }
+
+            if (_status.TryGetValue(path, out var status))
+            {
+                return Results.StatusCode(status);
+            }
+
+            http.Response.Headers.ETag = "\"v1\"";
+            if (http.Request.Headers.IfNoneMatch.Count > 0)
+            {
+                _conditional.Enqueue($"{http.Request.Method} {path}");
+                return Results.StatusCode(StatusCodes.Status304NotModified);
+            }
+
+            return Results.Content($"<html><body><main><h1>{name}</h1><p>Sidan {name} om bygglov.</p></main></body></html>", "text/html");
         });
+        app.MapGet("/q/{name}", (string name) => Results.Content($"<html><body><main><h1>{name}</h1><p>Flyttad sida {name}.</p></main></body></html>", "text/html"));
     }
 }

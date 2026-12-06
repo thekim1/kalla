@@ -355,10 +355,25 @@ internal sealed class CrawlSourceRunner(
                         : done.Facts.Contains(CrawlTraversal.Shared) ? CrawlTraversal.Shared : null,
                     SitemapLastMod = fetched.SitemapLastMod,
                 };
-                var result = await ingest.HandleAsync(fetch, outcome, cancellationToken);
+                JobResult result;
+                try
+                {
+                    result = await ingest.HandleAsync(fetch, outcome, cancellationToken);
+                }
+                catch when (done.Frontier.Facts is not null)
+                {
+                    // The response was not committed: the URL's request lease goes now, not when it expires (§6.2).
+                    await frontier.ReleaseRequestAsync(source.Classification, urlHash, CancellationToken.None);
+                    throw;
+                }
+
                 if (result is JobResult.Committed)
                 {
                     await traversal.CommittedAsync(context, done, cancellationToken);
+                }
+                else if (done.Frontier.Facts is not null)
+                {
+                    await frontier.ReleaseRequestAsync(source.Classification, urlHash, cancellationToken);
                 }
 
                 return result;

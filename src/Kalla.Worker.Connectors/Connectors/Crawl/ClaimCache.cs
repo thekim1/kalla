@@ -11,6 +11,12 @@ internal sealed class ClaimCache(int capacity)
     private readonly Lock _lock = new();
     private readonly Dictionary<string, LinkedListNode<string>> _index = new(StringComparer.Ordinal);
     private readonly LinkedList<string> _order = new();
+    private long _lastUsed;
+
+    /// <summary>When the run last used the cache on this instance.</summary>
+    public DateTimeOffset LastUsed => new(Interlocked.Read(ref _lastUsed), TimeSpan.Zero);
+
+    public void Touch(DateTimeOffset now) => Interlocked.Exchange(ref _lastUsed, now.UtcTicks);
 
     public int Count
     {

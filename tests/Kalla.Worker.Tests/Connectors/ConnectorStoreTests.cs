@@ -511,6 +511,12 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
             await store.CompleteAsync(first, row.UrlHash, new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, new string('b', 64), null), Ct);
         }
 
+        // The source's documents hold the frontier's last content, but for "changed": another source's fetch is no reason to list it.
+        foreach (var url in urls)
+        {
+            await DocumentAsync(first.SourceId, url, url.EndsWith("/changed", StringComparison.Ordinal) ? new string('e', 64) : new string('b', 64));
+        }
+
         var second = first with { RunId = Guid.NewGuid() };
         await store.StartAsync(new CrawlRunRecord { RunId = second.RunId, Classification = "public", SourceId = second.SourceId, MaxPages = 100, MaxDepth = 10 }, Ct);
         var listing = new[]
@@ -577,6 +583,7 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
             await store.CompleteAsync(third, row.UrlHash, new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, new string('c', 64), null), Ct);
         }
 
+        await DocumentAsync(third.SourceId, node, new string('c', 64));
         var fourth = third with { RunId = Guid.NewGuid() };
         await store.StartAsync(new CrawlRunRecord { RunId = fourth.RunId, Classification = fourth.Classification, SourceId = fourth.SourceId, MaxPages = 100, MaxDepth = 10 }, Ct);
         (await store.MarkListedAsync(fourth, [Found(node, "https://www.umea.se/listad/sida.4.1c16b00a1742340e02e1dd1.html")], Ct)).Count.ShouldBe(1);
@@ -669,6 +676,13 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         TestContext.Current.TestOutputHelper?.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"frontier upsert: 10,000 new rows in {inserted.TotalMilliseconds:F0} ms ({10_000 / inserted.TotalSeconds:F0}/s); 10,000 rows of the next run in {updated.TotalMilliseconds:F0} ms ({10_000 / updated.TotalSeconds:F0}/s)"));
     }
+
+    /// <summary>The source's live document for <paramref name="url"/> with the content hash (hex) a commit stored.</summary>
+    private Task DocumentAsync(Guid sourceId, string url, string contentHash) => Sql.ExecuteAsync(database.Connection(null), """
+        INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHash",
+                                         "ContentHashVersion", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
+        VALUES ($1, $2, 'public', 'url', $3, sha256(convert_to($3, 'UTF8')), decode($4, 'hex'), 1, 0, now(), now())
+        """, Guid.CreateVersion7(), sourceId, url, contentHash);
 
     private static async Task<CrawlRunKey> StartRunAsync(PostgresCrawlStore store, int maxPages)
     {

@@ -113,6 +113,7 @@ public sealed class FreshnessTests : IAsyncLifetime
 
         Unlist("keep", "gone", "nohead");
         _status["/p/gone"] = 410;
+        var fetchedBefore = rig.Store.Row(source, Url("/p/keep"))!.LastFetchedAt;
         _hits.Clear();
         var (context, results) = await rig.RunAsync(Context(source, incremental: true));
 
@@ -125,6 +126,8 @@ public sealed class FreshnessTests : IAsyncLifetime
         _hits.ShouldNotContain("GET /p/keep");
         _hits.ShouldContain("GET /p/nohead");
         rig.Store.Row(source, Url("/p/keep"))!.LastStatus.ShouldBe((short)200);
+        // A HEAD is no response for the shared frontier: another source must not take the stored content as fetched now.
+        rig.Store.Row(source, Url("/p/keep"))!.LastFetchedAt.ShouldBe(fetchedBefore);
         // Unchanged sitemap pages are not fetched at all in an incremental run.
         _hits.ShouldNotContain("GET /p/stays");
         (await rig.Traversal.EvaluateAsync(context, false, Ct)).Reasons.ShouldBe([TraversalCompleteness.Incremental]);

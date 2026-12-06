@@ -84,6 +84,18 @@ public sealed record FrontierRow
     /// <summary>The run whose request got the frontier's last response.</summary>
     public Guid? LastRunId { get; init; }
 
+    /// <summary>
+    /// The content hash (hex) of the source's own live document for the URL (its redirect target's when it redirected); null
+    /// when it has none. The frontier's facts are the URL's last response, which may be another source's.
+    /// </summary>
+    public string? SourceContentHash { get; init; }
+
+    /// <summary>
+    /// The frontier's last response is what the source's own document holds, so its validators, its fetch time and its
+    /// content hash speak for the source too (conditional requests, <c>lastmod</c> skips, "changed").
+    /// </summary>
+    public bool FactsAreTheSources => ContentHash is not null && string.Equals(ContentHash, SourceContentHash, StringComparison.Ordinal);
+
     /// <summary>The frontier got a response since the run claimed the URL (another source's request, or this one's).</summary>
     public bool AnsweredSinceClaim => LastFetchedAt is { } fetched && ClaimedAt is { } claimed && fetched >= claimed;
 }
@@ -147,7 +159,11 @@ public sealed record OpenClaim(Guid SourceId, Guid RunId, bool RemovalCheck);
 /// What the document the frontier's last response produced says about it (<see cref="ICrawlFrontierStore.ResponseOfAsync"/>):
 /// enough to serve another source's claim from the stored raw content without a request.
 /// </summary>
-public sealed record StoredResponse(string MediaType, int ContentHashVersion, string? CanonicalHint, string FetchMode);
+public sealed record StoredResponse(string MediaType, int ContentHashVersion, string? CanonicalHint, string FetchMode)
+{
+    /// <summary>The settings (<c>jsonb</c>) of the source whose request got the response: how it was fetched.</summary>
+    public string? SourceSettings { get; init; }
+}
 
 /// <summary>What <see cref="ICrawlFrontierStore.AcquireRequestAsync"/> found.</summary>
 public enum RequestLeaseResult

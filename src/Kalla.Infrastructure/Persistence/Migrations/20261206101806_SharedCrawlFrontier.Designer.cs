@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kalla.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(RagDbContext))]
-    [Migration("20261206092032_SharedCrawlFrontier")]
+    [Migration("20261206101806_SharedCrawlFrontier")]
     partial class SharedCrawlFrontier
     {
         /// <inheritdoc />
@@ -1672,6 +1672,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.HasKey("Classification", "UrlHash", "SourceId");
 
                     b.HasIndex("RunId");
+
+                    b.HasIndex("Classification", "SourceId");
 
                     b.ToTable("CrawlClaims", "content", t =>
                         {
