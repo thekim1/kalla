@@ -244,6 +244,38 @@ public sealed class EmbeddingConcurrencyTests
     }
 
     [Fact]
+    public async Task A_call_cancelled_while_running_frees_its_slot_and_records_no_latency()
+    {
+        using var rig = new Rig(max: 2);
+        await rig.MinuteAsync(Fast);
+        await rig.RefusedAsync(EmbeddingClient.RateLimited);
+        rig.EndMinute();
+        rig.Limiter.Limit.ShouldBe(1);
+
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var running = rig.Limiter.RunAsync(async ct =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return 0;
+        }, cancel.Token);
+        var waiting = rig.Limiter.RunAsync(_ =>
+        {
+            rig.Clock.Advance(Fast);
+            return Task.FromResult(-1);
+        }, Ct);
+        rig.Limiter.InFlight.ShouldBe(1);
+        rig.Clock.Advance(TimeSpan.FromSeconds(10));
+
+        await cancel.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => running.WaitAsync(Wait, Ct));
+        (await waiting.WaitAsync(Wait, Ct)).ShouldBe(-1, "the freed slot goes to the waiter");
+        rig.Limiter.InFlight.ShouldBe(0);
+
+        rig.EndMinute();
+        rig.Limiter.Limit.ShouldBe(2, "the cancelled call's 10 s is no latency: the minute's p95 is the waiter's 300 ms");
+    }
+
+    [Fact]
     public async Task A_cancelled_waiter_never_takes_a_slot()
     {
         using var rig = new Rig(max: 1);
