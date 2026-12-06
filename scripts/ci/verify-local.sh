@@ -26,9 +26,9 @@
 # Test selection and repeats (with --projects, --all or --class an unchanged tree runs too):
 #   --projects <name,...>  these test projects instead of the ones the change reaches; --all: every test project.
 #   --class <name>         a test class, repeatable: its full name (Kalla.Worker.Tests.Preview.SiteProfileLearningTests)
-#                          or an xUnit wildcard ('*.SiteProfileLearningTests'; '*' at the start or end only). The project
-#                          is the tests/*/ source that declares the class; a name no project or two projects declare is
-#                          refused. Only those projects run, with the filter.
+#                          or an xUnit wildcard ('*.SiteProfileLearningTests'; '*' at the start or end only). Its
+#                          project is the tests/*/ source that declares the class; a name no project or two projects
+#                          declare is refused. Only those projects run, with the filter.
 #   --repeat N             build and run the other checks once, then the selected tests N times.
 #   --beside <name,...>    whole test projects run as load beside every run (unfiltered, within --jobs); their failures
 #                          are printed apart and leave the exit code alone. --beside-all: every test project.
@@ -37,8 +37,8 @@
 #                          after the last finished one there, so a long run can go in batches; the summary covers every
 #                          finished repeat in the directory.
 # With --repeat or --out, a line per test that failed at least once (<full name>  <failures>/<repeats>, from the
-# runner's [FAIL] lines), the load's failures apart, then one summary line: repeats, --jobs, tests per repeat, tests
-# that failed at least once, wall time.
+# runner's "<name> [FAIL]" lines), the load's failures apart, then one summary line: repeats, --jobs, tests per repeat,
+# tests that failed at least once, wall time.
 # Exit code: 0 when every step that ran passed, 1 when one failed (with repeats: any repeat of the selected tests), 2 on
 # a usage or setup error.
 set -uo pipefail
@@ -331,8 +331,8 @@ run_repeats() {
 import pathlib, re, sys
 out = pathlib.Path(sys.argv[1])
 ansi = re.compile(r'\x1b\[[0-9;]*m')
-# xUnit v3's console line for a failed test: "    [FAIL] <full test name>".
-fail = re.compile(r'^\s*\[FAIL\]\s+(.+?)\s*$')
+# xUnit v3's console line for a failed test: "    <full test name> [FAIL]" (a theory's name ends in its arguments).
+fail = re.compile(r'^\s*(.+?)\s+\[FAIL\]\s*$')
 repeats = sorted((d for d in out.glob('repeat-*') if d.name[7:].isdigit() and (d / 'status').is_file()),
                  key=lambda d: int(d.name[7:]))
 failures, load, totals, jobs, wall, broken = {}, {}, set(), set(), 0, []
