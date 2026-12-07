@@ -60,7 +60,7 @@ public static class GapEndpoints
     internal static async Task<(Assistant Assistant, ContentGapReport Report)> ReportAsync(AdminContext admin, Guid id, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         var period = CostPeriod.Of(from, to, null, CostEndpoints.Today(admin));
-        var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+        var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
         var departments = await admin.Departments().Select(d => d.Id).ToArrayAsync(ct);
         var turns = await admin.Db.AssistantDailyTotals.AsNoTracking()
             .Where(t => t.AssistantId == id && t.Day >= period.From && t.Day <= period.To && departments.Contains(t.DepartmentId))

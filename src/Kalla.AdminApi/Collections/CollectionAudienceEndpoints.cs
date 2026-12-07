@@ -39,7 +39,7 @@ public static class CollectionAudienceEndpoints
                     var below = clients.Where(c => Levels.Rank(c.ClassificationCeiling) < Levels.Rank(collection.Classification)).OrderBy(c => c.Name).Select(c => c.Name).ToList();
                     if (below.Count > 0)
                     {
-                        AssistantEndpoints.Refuse([new RuleProblem(AdminErrorCodes.AudienceAboveCeiling,
+                        RuleProblems.Refuse([new RuleProblem(AdminErrorCodes.AudienceAboveCeiling,
                             new Dictionary<string, string> { ["level"] = collection.Classification }, below)]);
                     }
 

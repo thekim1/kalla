@@ -200,10 +200,10 @@ public sealed partial class AdminToolRegistry
     private static async Task<AdminToolPreview> PreviewSaveAssistantDraftAsync(AdminToolCall call, CancellationToken ct)
     {
         var admin = call.Admin;
-        var proposal = await AssistantEndpoints.ProposeDraftAsync(admin, call.Id("id"), from => DraftRequestOf(call, from), ct);
+        var proposal = await AssistantDrafts.ProposeDraftAsync(admin, call.Id("id"), from => DraftRequestOf(call, from), ct);
         var (from, to) = (proposal.From, proposal.Proposed);
         List<Guid> linked = [.. from.CollectionLinks.Concat(to.CollectionLinks).Select(l => l.CollectionId).Distinct()];
-        var names = await AssistantEndpoints.CollectionNamesAsync(admin, linked, ct);
+        var names = await AssistantQueries.CollectionNamesAsync(admin, linked, ct);
         List<AdminToolChange> changes = [];
         void Change(string field, string? before, string? after)
         {
@@ -241,12 +241,12 @@ public sealed partial class AdminToolRegistry
     private static async Task<AdminToolApplied> SaveAssistantDraftAsync(AdminToolCall call, string expectedVersion, CancellationToken ct)
     {
         var id = call.Id("id");
-        var proposal = await AssistantEndpoints.ProposeDraftAsync(call.Admin, id, from => DraftRequestOf(call, from), ct);
+        var proposal = await AssistantDrafts.ProposeDraftAsync(call.Admin, id, from => DraftRequestOf(call, from), ct);
         var request = proposal.Request with
         {
             Version = expectedVersion.StartsWith(DraftProposal.DraftPrefix, StringComparison.Ordinal) ? expectedVersion[DraftProposal.DraftPrefix.Length..] : null,
         };
-        var (assistant, _) = await AssistantEndpoints.SaveDraftAsync(call.Admin, id, request, ct, expectedVersion);
+        var (assistant, _) = await AssistantDrafts.SaveDraftAsync(call.Admin, id, request, ct, expectedVersion);
         var route = AdminRoutes.Assistant(assistant.Id);
         return new AdminToolApplied(new AdminToolRef(assistant.Id, assistant.Name, route), route);
     }

@@ -79,6 +79,7 @@ public static class AdminServices
         builder.AddAccessExplanation();
         builder.AddAdminAssistant();
         builder.AddApiKeys();
+        builder.AddAssistants();
         builder.AddCore();
         builder.AddGateway();
         builder.AddHandbook();
@@ -210,6 +211,9 @@ public static class AdminServices
         builder.Services.AddScoped<OpenWebUiSignInReader>();
         builder.Services.AddScoped<OpenWebUiSignInSettings>();
     }
+
+    // The assistant routes' service (one per request, as the gateway's feature services).
+    private static void AddAssistants(this WebApplicationBuilder builder) => builder.Services.AddScoped<AssistantService>();
 
     // The skill routes' service (one per request, as the gateway's feature services).
     private static void AddSkills(this WebApplicationBuilder builder) => builder.Services.AddScoped<SkillService>();

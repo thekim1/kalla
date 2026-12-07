@@ -23,7 +23,7 @@ public static class AnswerEvaluationEndpoints
         ArgumentNullException.ThrowIfNull(api);
         api.MapGet("/assistants/{id:guid}/answer-evaluation", async (Guid id, AdminContext admin, TimeProvider time, CancellationToken ct) =>
             {
-                _ = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+                _ = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
                 var perNight = await admin.Db.Settings.AsNoTracking().Select(s => (int?)s.EvaluationAnswerQuestions).FirstOrDefaultAsync(ct)
                     ?? new PlatformSettings().EvaluationAnswerQuestions;
                 var latest = await admin.Db.EvaluationRuns.AsNoTracking()
