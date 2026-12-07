@@ -149,7 +149,8 @@ internal sealed class WorkerHost : IAsyncDisposable
         var logged = Logs.GetSnapshot().Where(e => e.Timestamp >= StartedAt && e.Category?.StartsWith("Kalla.", StringComparison.Ordinal) == true
                 && (e.Level >= LogLevel.Warning || e.Message.Contains("enqueue", StringComparison.OrdinalIgnoreCase) || e.Category.EndsWith(".JobDispatcher", StringComparison.Ordinal)))
             .Select(e => $"+{(e.Timestamp - StartedAt).TotalSeconds:F3} {e.Level} {e.Category}: {e.Message}");
-        return $"worker {InstanceId}, {(DateTimeOffset.UtcNow - StartedAt).TotalSeconds:F1} s old\n{rows}\nwarnings, enqueues and the dispatcher's log:\n  {string.Join("\n  ", logged.DefaultIfEmpty("-"))}";
+        var (wall, monotonic) = (DateTimeOffset.UtcNow - StartedAt, Stopwatch.GetElapsedTime(_started));
+        return $"worker {InstanceId}, {monotonic.TotalSeconds:F1} s old (the wall clock moved {(wall - monotonic).TotalSeconds:F1} s more)\n{rows}\nwarnings, enqueues and the dispatcher's log:\n  {string.Join("\n  ", logged.DefaultIfEmpty("-"))}";
     }
 
     private const string WorkSql = """
