@@ -1,4 +1,5 @@
 using Kalla.Domain.Entities;
+using Kalla.AdminApi.Assistants;
 
 namespace Kalla.AdminApi.Tests;
 

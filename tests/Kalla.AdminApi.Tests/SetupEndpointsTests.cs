@@ -14,6 +14,9 @@ using Kalla.Infrastructure.Persistence;
 using Kalla.Infrastructure.Security;
 using Kalla.Pipelines.Jobs;
 using Kalla.TestKit;
+using Kalla.AdminApi.Home;
+using Kalla.AdminApi.Organisation;
+using Kalla.AdminApi.Security;
 
 namespace Kalla.AdminApi.Tests;
 

@@ -18,6 +18,8 @@ using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Persistence;
 using Kalla.Tools.Results;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Common;
 
 namespace Kalla.AdminApi.Tests;
 

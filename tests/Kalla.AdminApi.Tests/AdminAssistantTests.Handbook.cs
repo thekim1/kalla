@@ -19,6 +19,8 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
 using FakeContent = fakegateway::Kalla.FakeGateway.FakeContent;
 using FakeGatewayProgram = fakegateway::Program;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Handbook;
 
 namespace Kalla.AdminApi.Tests;
 

@@ -17,6 +17,8 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Security;
 using Kalla.TestKit;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Home;
 
 namespace Kalla.AdminApi.Tests;
 

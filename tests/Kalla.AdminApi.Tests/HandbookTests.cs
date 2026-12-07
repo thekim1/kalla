@@ -15,6 +15,9 @@ using Kalla.Domain.Ports;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.TestKit;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Handbook;
+using Kalla.AdminApi.Sources;
 
 namespace Kalla.AdminApi.Tests;
 

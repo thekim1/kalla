@@ -1,3 +1,5 @@
+using Kalla.AdminApi.Handbook;
+
 namespace Kalla.AdminApi.Tests;
 
 /// <summary>

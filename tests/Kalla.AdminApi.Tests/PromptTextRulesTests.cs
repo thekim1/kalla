@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kalla.Answering.Chat;
 using Kalla.Domain.Admin;
+using Kalla.AdminApi.Settings;
 
 namespace Kalla.AdminApi.Tests;
 

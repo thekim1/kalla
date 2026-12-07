@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Kalla.AdminApi.Common;
 
 namespace Kalla.AdminApi.Tests;
 

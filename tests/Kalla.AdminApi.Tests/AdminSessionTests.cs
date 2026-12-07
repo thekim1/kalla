@@ -17,6 +17,7 @@ using Npgsql;
 using Kalla.Infrastructure.Persistence;
 using Kalla.Infrastructure.Stores;
 using Kalla.TestKit;
+using Kalla.AdminApi.Security;
 
 namespace Kalla.AdminApi.Tests;
 

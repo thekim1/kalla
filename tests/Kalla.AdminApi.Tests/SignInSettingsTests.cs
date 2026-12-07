@@ -12,6 +12,9 @@ using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Admin;
 using Kalla.Infrastructure.Security;
 using Kalla.TestKit;
+using Kalla.AdminApi.Auditing;
+using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Security;
 
 namespace Kalla.AdminApi.Tests;
 

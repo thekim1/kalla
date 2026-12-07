@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
+using Kalla.AdminApi.Auditing;
 
 namespace Kalla.AdminApi.Tests;
 

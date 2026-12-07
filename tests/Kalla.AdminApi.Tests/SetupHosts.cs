@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
+using Kalla.AdminApi.Setup;
 
 namespace Kalla.AdminApi.Tests;
 

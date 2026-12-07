@@ -6,6 +6,20 @@ using Kalla.Infrastructure.Config;
 using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Security;
 using Kalla.Infrastructure.Stores;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Assistants;
+using Kalla.AdminApi.Collections;
+using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Gateway;
+using Kalla.AdminApi.Handbook;
+using Kalla.AdminApi.Keys;
+using Kalla.AdminApi.Organisation;
+using Kalla.AdminApi.Pipelines;
+using Kalla.AdminApi.Security;
+using Kalla.AdminApi.Settings;
+using Kalla.AdminApi.Setup;
+using Kalla.AdminApi.Skills;
+using Kalla.AdminApi.ToolServers;
 
 namespace Kalla.AdminApi;
 

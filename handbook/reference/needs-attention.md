@@ -6,7 +6,7 @@ topics: [home, monitoring]
 also: [attention, alert, warning, kräver uppmärksamhet, varning, varningar, larm, avvikelse, startsidan]
 since: 0.13.0
 generated: true
-sources: [src/Kalla.AdminApi/AttentionList.cs, src/admin-ui/src/utils/labels.ts]
+sources: [src/Kalla.AdminApi/Home/AttentionList.cs, src/admin-ui/src/utils/labels.ts]
 ---
 
 # Needs attention kinds

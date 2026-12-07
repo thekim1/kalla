@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
 using Kalla.Domain.Admin;
+using Kalla.AdminApi.Common;
 
 namespace Kalla.AdminApi.Tests;
 

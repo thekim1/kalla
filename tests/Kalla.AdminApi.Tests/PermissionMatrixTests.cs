@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Kalla.Domain.Admin;
 using Kalla.TestKit;
+using Kalla.AdminApi.Auditing;
 
 namespace Kalla.AdminApi.Tests;
 

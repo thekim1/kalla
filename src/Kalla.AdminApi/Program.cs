@@ -9,6 +9,13 @@ using Kalla.Infrastructure;
 using Kalla.Infrastructure.Blobs;
 using Kalla.Infrastructure.Config;
 using Kalla.Infrastructure.Jobs;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Assistants;
+using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Gateway;
+using Kalla.AdminApi.Handbook;
+using Kalla.AdminApi.Security;
+using Kalla.AdminApi.Setup;
 
 if (await WebDefaults.ExitIfHealthProbeAsync(args))
 {

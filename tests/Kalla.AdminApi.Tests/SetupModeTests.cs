@@ -11,6 +11,8 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain.Admin;
 using Kalla.TestKit;
+using Kalla.AdminApi.Security;
+using Kalla.AdminApi.Setup;
 using static Kalla.AdminApi.Tests.SetupHosts;
 
 namespace Kalla.AdminApi.Tests;

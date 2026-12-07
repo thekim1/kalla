@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
+using Kalla.AdminApi.Home;
 
 namespace Kalla.AdminApi.Tests;
 

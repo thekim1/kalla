@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Kalla.Domain.Admin;
 using Kalla.TestKit;
+using Kalla.AdminApi.Handbook;
 
 namespace Kalla.AdminApi.Tests;
 

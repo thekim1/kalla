@@ -16,6 +16,7 @@ using Kalla.Infrastructure.Access;
 using Kalla.TestKit;
 using Kalla.Tools;
 using Kalla.Tools.Auth;
+using Kalla.AdminApi.ToolServers;
 
 namespace Kalla.AdminApi.Tests;
 
