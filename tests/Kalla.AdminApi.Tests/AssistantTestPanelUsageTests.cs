@@ -31,8 +31,16 @@ public sealed class AssistantTestPanelUsageTests(AdminDatabaseFixture database)
     private static readonly string[] PanelSteps = ["condense", "condense-long", "query-embed", "rerank", "chat-answer"];
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().AdminWith(gateway,
-        [GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName, Kalla.Retrieval.ChatModelReranker.HttpClientName]);
+    /// <summary>
+    /// The admin API on <paramref name="gateway"/>, whose query embedding waits as long as the turn may take: the first one's
+    /// attempt also starts the in-process FakeGateway, and at the 1.5 s default a slow start could time it out after the fake
+    /// had served it, so the turn went keyword-only without that call's cost (#1273).
+    /// </summary>
+    private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) => database.HeaderFactory().WithWebHostBuilder(web =>
+    {
+        web.UseSetting("Retrieval:AttemptTimeout", "00:00:30");
+        web.UseSetting("Retrieval:TotalTimeout", "00:00:30");
+    }).AdminWith(gateway, [GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName, Kalla.Retrieval.ChatModelReranker.HttpClientName]);
 
     [Fact]
     public async Task A_test_turn_writes_its_steps_under_admin_console_and_no_totals()
@@ -53,9 +61,12 @@ public sealed class AssistantTestPanelUsageTests(AdminDatabaseFixture database)
             response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
             var result = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
             var call = result.GetProperty("gateway");
-            var served = gateway.Services.GetRequiredService<FakeUsage>().Records.Where(r => PanelSteps.Contains(r.Step)).ToList();
+            result.GetProperty("retrieval").GetProperty("degraded").GetString().ShouldBeNull(Served(result, gateway));
+            // The turn's own calls: those under its run id (its message's), which its answer's call carries.
+            var records = gateway.Services.GetRequiredService<FakeUsage>().Records;
+            var run = records.Single(r => r.Step == "chat-answer").RunId;
+            var served = records.Where(r => r.RunId == run && PanelSteps.Contains(r.Step)).ToList();
             served.Select(r => r.Step).ShouldContain("query-embed");
-            served.Select(r => r.Step).ShouldContain("chat-answer");
             call.GetProperty("costUsd").GetDecimal().ShouldBe(served.Sum(r => r.CostUsd), Served(result, gateway));
             call.GetProperty("costEstimated").GetBoolean().ShouldBeFalse();
 

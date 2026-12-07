@@ -62,8 +62,10 @@ public sealed class AdminRetrieval(NpgsqlDataSource dataSource, IHttpClientFacto
 
     public GatewayQueryEmbedder Embedder => _embedder;
 
-    // §4.9: query embeddings use the in-process cache only, keyed with a per-process random key.
-    private readonly GatewayQueryEmbedder _embedder = new(clients, new QueryEmbeddingOptions(), RandomNumberGenerator.GetBytes(32), time, logger);
+    // §4.9: query embeddings use the in-process cache only, keyed with a per-process random key. Their limits are the Retrieval
+    // section's, as in kalla-api (Retrieval:AttemptTimeout, Retrieval:TotalTimeout).
+    private readonly GatewayQueryEmbedder _embedder = new(clients, configuration.GetSection("Retrieval").Get<QueryEmbeddingOptions>() ?? new QueryEmbeddingOptions(),
+        RandomNumberGenerator.GetBytes(32), time, logger);
 
     private static RetrievalEngine CreateEngine(NpgsqlDataSource dataSource, PostgresHydrator texts, IReranker reranker, RetrievalEngineOptions options)
     {
