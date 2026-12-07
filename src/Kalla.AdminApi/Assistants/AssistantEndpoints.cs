@@ -1017,7 +1017,7 @@ public static class AssistantEndpoints
             draft is null ? null : new DraftInfo(draft.Number, draft.UpdatedAt, published is not null && draft.Number < published.Number, draft.Version.ToString(CultureInfo.InvariantCulture)),
             audiences, a.UpdatedAt, a.UpdatedBy, a.Version.ToString(CultureInfo.InvariantCulture), published is null ? null : GeneralKnowledgeOf(published.QuerySteps),
             await RerankersAsync(admin, ct), await AnswerCeilingAsync(admin, ct), a.GatewayKeyId,
-            published is not null && await SkillRules.UsesToolsAsync(admin, published.Skills, published.Tools, ct)); // derived, never written (admin design §4.5)
+            published is not null && await AssistantLinkRules.UsesToolsAsync(admin, published.Skills, published.Tools, ct)); // derived, never written (admin design §4.5)
     }
 
     /// <summary>The platform answer ceiling <c>Settings.Chat.MaxAnswerTokens</c> (chat §6.3), null when unset: the Draft tab shows it when lower.</summary>
@@ -1164,7 +1164,7 @@ public static class AssistantRules
         }
 
         // V4, V12 and V34's skill part, with the tool rules each served version brings (tools design §3.5, §3.9; B-87's SkillRules).
-        problems.AddRange(await SkillRules.LinkProblemsAsync(admin, assistant, version, publishing, ct));
+        problems.AddRange(await AssistantLinkRules.LinkProblemsAsync(admin, assistant, version, publishing, ct));
 
         problems.AddRange(await AudienceRulesAsync(admin, assistant, audience, ct));
         var model = await admin.Db.GatewayModels.AsNoTracking().SingleOrDefaultAsync(m => m.Name == version.GatewayModel, ct);

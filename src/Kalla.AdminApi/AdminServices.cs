@@ -85,6 +85,7 @@ public static class AdminServices
         builder.AddRetrievalTest();
         builder.AddSetupMode();
         builder.AddSignIn();
+        builder.AddSkills();
         builder.AddTestPanel();
         builder.AddToolServers();
     }
@@ -209,6 +210,9 @@ public static class AdminServices
         builder.Services.AddScoped<OpenWebUiSignInReader>();
         builder.Services.AddScoped<OpenWebUiSignInSettings>();
     }
+
+    // The skill routes' service (one per request, as the gateway's feature services).
+    private static void AddSkills(this WebApplicationBuilder builder) => builder.Services.AddScoped<SkillService>();
 
     // The test panel (admin design §4.9): chat's gateway client and options, the panel over Kalla.Answering's chat pipeline; the test
     // questions' runner is in AddAdminHostedServices.
