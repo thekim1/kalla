@@ -146,18 +146,18 @@ internal sealed class WorkerHost : IAsyncDisposable
     public async Task<string> WorkSinceStartAsync(RagDatabaseFixture database)
     {
         var rows = await Sql.ScalarAsync<string>(database.Connection(null), WorkSql, StartedAt);
-        var enqueued = Logs.GetSnapshot().Where(e => e.Timestamp >= StartedAt && e.Category?.StartsWith("Kalla.", StringComparison.Ordinal) == true
-                && e.Message.Contains("enqueue", StringComparison.OrdinalIgnoreCase))
-            .Select(e => $"+{(e.Timestamp - StartedAt).TotalSeconds:F1} {e.Category}: {e.Message}");
-        return $"worker {InstanceId}, {(DateTimeOffset.UtcNow - StartedAt).TotalSeconds:F1} s old\n{rows}\nenqueue logs:\n  {string.Join("\n  ", enqueued.DefaultIfEmpty("-"))}";
+        var logged = Logs.GetSnapshot().Where(e => e.Timestamp >= StartedAt && e.Category?.StartsWith("Kalla.", StringComparison.Ordinal) == true
+                && (e.Level >= LogLevel.Warning || e.Message.Contains("enqueue", StringComparison.OrdinalIgnoreCase) || e.Category.EndsWith(".JobDispatcher", StringComparison.Ordinal)))
+            .Select(e => $"+{(e.Timestamp - StartedAt).TotalSeconds:F3} {e.Level} {e.Category}: {e.Message}");
+        return $"worker {InstanceId}, {(DateTimeOffset.UtcNow - StartedAt).TotalSeconds:F1} s old\n{rows}\nwarnings, enqueues and the dispatcher's log:\n  {string.Join("\n  ", logged.DefaultIfEmpty("-"))}";
     }
 
     private const string WorkSql = """
         SELECT 'jobs:' || coalesce((
-                   SELECT string_agg(format(E'\n  +%s %s %s job %s, run %s, source %s, collection %s, %s (attempts %s, dedup %s)%s',
+                   SELECT string_agg(format(E'\n  +%s %s %s job %s, run %s, source %s, collection %s, %s (attempts %s, reclaims %s, dedup %s)%s',
                               round(extract(epoch FROM j."EnqueuedAt" - $1)::numeric, 1), j."Class",
                               coalesce(j."Payload" ->> 'kind', '-') || '/' || coalesce(j."Payload" ->> 'trigger', '-'), j."Id", coalesce(j."RunId"::text, '-'),
-                              coalesce(j."Payload" ->> 'sourceId', '-'), coalesce(j."Payload" ->> 'collectionId', '-'), j."State", j."Attempts",
+                              coalesce(j."Payload" ->> 'sourceId', '-'), coalesce(j."Payload" ->> 'collectionId', '-'), j."State", j."Attempts", j."Reclaims",
                               coalesce(j."DedupKey", '-'), coalesce(', ended +' || round(extract(epoch FROM j."CompletedAt" - $1)::numeric, 1), '')),
                               '' ORDER BY j."EnqueuedAt")
                    FROM content."Jobs" j), ' -')

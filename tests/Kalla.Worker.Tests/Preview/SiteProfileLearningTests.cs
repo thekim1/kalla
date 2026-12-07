@@ -380,7 +380,7 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
         {
             string Line(SiteRequest r) => $"+{worker.Age(r.At).TotalSeconds:F3} s {r.Path} ({r.Client})";
             because = $"{because}; counted at +{worker.Age(fetched.At).TotalSeconds:F3} s; the requests before:\n  "
-                + string.Join("\n  ", requests.Take(fetched.Count).TakeLast(6).Select(Line)) + "\nafter:\n  " + string.Join("\n  ", extra.Select(Line))
+                + string.Join("\n  ", requests.Take(fetched.Count).Select(Line)) + "\nafter:\n  " + string.Join("\n  ", extra.Select(Line))
                 + "\nthe learning's log:\n  " + string.Join("\n  ", worker.Logs.GetSnapshot().Where(e => e.Timestamp >= worker.StartedAt
                     && e.Category?.EndsWith("SiteProfileLearning", StringComparison.Ordinal) == true).Select(e => $"+{(e.Timestamp - worker.StartedAt).TotalSeconds:F3} {e.Message}"))
                 + "\n" + await worker.WorkSinceStartAsync(database);
