@@ -121,7 +121,7 @@ public static class AdminAssistantEndpoints
         {
             found = page.EntityType switch
             {
-                "assistant" => await AssistantEndpoints.Scoped(admin).AsNoTracking().Where(a => a.Id == id)
+                "assistant" => await AssistantQueries.Scoped(admin).AsNoTracking().Where(a => a.Id == id)
                     .Select(a => new { a.Name, a.Classification }).SingleOrDefaultAsync(ct) is { } a ? ("assistant", a.Name, a.Classification) : null,
                 "collection" => await CollectionSharing.Visible(admin).AsNoTracking().Where(c => c.Id == id)
                     .Select(c => new { c.Name, c.Classification }).SingleOrDefaultAsync(ct) is { } c ? ("knowledge base", c.Name, c.Classification) : null,

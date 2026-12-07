@@ -408,7 +408,7 @@ public static class CollectionEndpoints
     /// <summary>The department must be one of the caller's; the owner team, when given, one of that department's.</summary>
     /// <summary>V39 (admin design §4.6): the collection's gateway key against its models at its level's ceiling.</summary>
     internal static async Task CheckGatewayKeyAsync(AdminContext admin, Collection collection, GatewayModelCheck models, CancellationToken ct) =>
-        AssistantEndpoints.Refuse(await GatewayKeyRules.CheckAsync(admin, collection.GatewayKeyId, DepartmentOf(collection),
+        RuleProblems.Refuse(await GatewayKeyRules.CheckAsync(admin, collection.GatewayKeyId, DepartmentOf(collection),
             ResidencyCeiling.ForLevel(collection.Classification), await GatewayKeyRules.CollectionModelsAsync(admin, collection, ct), ct, models));
 
     private static async Task CheckDepartmentAsync(AdminContext admin, Guid departmentId, Guid? ownerTeamId, CancellationToken ct)

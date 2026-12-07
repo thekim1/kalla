@@ -152,7 +152,7 @@ public static class AssistantLinkRules
         var usesTools = tools.Count > 0 || version.Tools.Count > 0;
 
         // V5 and V6 (tools design §5.3): each reachable server may receive the run's level and returns no more than it.
-        var history = await AssistantEndpoints.AudienceClientsAsync(admin, assistant.Id, ct);
+        var history = await AssistantQueries.AudienceClientsAsync(admin, assistant.Id, ct);
         var ceilings = history.Where(c => c.StoresHistory).Select(c => c.ClassificationCeiling).ToList();
         var uncleared = servers.Values.Where(s => !ToolLevels.ClearanceCovers(s.Clearance, assistant.Classification, ceilings)).Select(s => s.Name).ToList();
         if (uncleared.Count > 0)

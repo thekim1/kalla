@@ -195,7 +195,7 @@ public static class ClientEndpoints
     /// <summary>
     /// Makes <paramref name="assistantIds"/> the assistants with a <c>client</c> audience row for <paramref name="client"/>
     /// (<paramref name="current"/> are those that have one now; none for a new client). Each assistant that gains or loses the client
-    /// gets its audience written by <see cref="AssistantEndpoints.ApplyAudienceAsync"/> and an <c>audiences</c> audit entry; a rule
+    /// gets its audience written by <see cref="AssistantAudiences.ApplyAudienceAsync"/> and an <c>audiences</c> audit entry; a rule
     /// refusal is a field error on <c>assistantIds</c> that names the assistant.
     /// </summary>
     private static async Task<List<AuditAlso>> SetAssistantsAsync(AdminContext admin, GatewayModelCheck models, Client client, IReadOnlyList<Guid> assistantIds,
@@ -226,7 +226,7 @@ public static class ClientEndpoints
 
             try
             {
-                var before = await AssistantEndpoints.ApplyAudienceAsync(admin, models, assistant, audience, ct);
+                var before = await AssistantAudiences.ApplyAudienceAsync(admin, models, assistant, audience, ct);
                 also.Add(new AuditAlso("audiences", AuditEntityTypes.Assistant, assistantId, new { clientIds = before }, new { clientIds = audience.Select(c => c.Id).ToList() })
                 {
                     DepartmentId = assistant.DepartmentId,
@@ -261,7 +261,7 @@ public static class ClientEndpoints
             audience.Add(client);
             try
             {
-                await AssistantEndpoints.CheckAudienceAsync(admin, models, assistant, audience, ct);
+                await AssistantAudiences.CheckAudienceAsync(admin, models, assistant, audience, ct);
             }
             catch (ApiFaultException refusal) when (refusal.Status == StatusCodes.Status409Conflict)
             {

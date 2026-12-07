@@ -82,7 +82,7 @@ public static class DepartmentMoves
 
         api.MapPost("/assistants/{id:guid}/move/impact", async (Guid id, MoveRequest request, AdminContext admin, CancellationToken ct) =>
             {
-                var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+                var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
                 var team = await CheckTargetAsync(admin, assistant.DepartmentId, request, ct);
                 var plan = await PlanAssistantAsync(admin, assistant, request.DepartmentId, ct);
                 return Impact(plan, assistant.Id, assistant.Version, request, team);
@@ -92,13 +92,13 @@ public static class DepartmentMoves
 
         api.MapPost("/assistants/{id:guid}/move", async (Guid id, MoveRequest request, AdminContext admin, GatewayModelCheck models, CancellationToken ct) =>
             {
-                var current = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
-                var ceiling = AssistantRules.Ceiling(current, await AssistantEndpoints.AudienceClientsAsync(admin, id, ct));
+                var current = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
+                var ceiling = AssistantRules.Ceiling(current, await AssistantQueries.AudienceClientsAsync(admin, id, ct));
                 await models.WarmKeyAsync(ceiling, request.GatewayKeyId, request.DepartmentId, ct);
 
                 var saved = await admin.WriteAsync(async attempt =>
                 {
-                    var assistant = await AssistantEndpoints.LoadAsync(admin, id, attempt);
+                    var assistant = await AssistantQueries.LoadAsync(admin, id, attempt);
                     admin.ExpectVersion(assistant, request.Version);
                     var from = assistant.DepartmentId;
                     var team = await CheckTargetAsync(admin, from, request, attempt);
@@ -116,14 +116,14 @@ public static class DepartmentMoves
                     // of the version that runs (else the draft) at its ceiling, as on a key save.
                     if (assistant.GatewayKeyId is null && assistant.PublishedVersionId is not null && models.ActsAsKeys)
                     {
-                        AssistantEndpoints.Refuse([new(AdminErrorCodes.GatewayKeyRequired, null, [])]);
+                        RuleProblems.Refuse([new(AdminErrorCodes.GatewayKeyRequired, null, [])]);
                     }
 
                     if (assistant.GatewayKeyId is not null && (assistant.PublishedVersionId ?? assistant.DraftVersionId) is { } runs)
                     {
                         var version = await admin.Db.AssistantVersions.AsNoTracking().SingleAsync(v => v.Id == runs, attempt);
-                        var audience = await AssistantEndpoints.AudienceClientsAsync(admin, assistant.Id, attempt);
-                        AssistantEndpoints.Refuse(await GatewayKeyRules.CheckAsync(admin, assistant.GatewayKeyId, assistant.DepartmentId,
+                        var audience = await AssistantQueries.AudienceClientsAsync(admin, assistant.Id, attempt);
+                        RuleProblems.Refuse(await GatewayKeyRules.CheckAsync(admin, assistant.GatewayKeyId, assistant.DepartmentId,
                             AssistantRules.Ceiling(assistant, audience), await GatewayKeyRules.AssistantModelsAsync(admin, version, attempt), attempt, models));
                     }
 
@@ -134,7 +134,7 @@ public static class DepartmentMoves
                         DepartmentId = assistant.DepartmentId, Classification = assistant.Classification, Also = also,
                     };
                 }, ct);
-                return await AssistantEndpoints.DetailAsync(admin, saved, ct);
+                return await AssistantQueries.DetailAsync(admin, saved, ct);
             })
             .RequireAuthorization(AdminPolicies.Admin).WithTags("Assistants").WithName("MoveAssistant")
             .WithSummary("Move an assistant to another department (the impact's token; its linked collections shared with the new department)");

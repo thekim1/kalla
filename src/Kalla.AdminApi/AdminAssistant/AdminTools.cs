@@ -259,7 +259,7 @@ public sealed partial class AdminToolRegistry
     {
         var limit = call.Limit;
         var page = call.Number("page") ?? 1;
-        var result = await AssistantEndpoints.ListAsync(call.Admin, new PageQuery { Page = page, PageSize = limit, Q = call.Text("q") }, ct);
+        var result = await AssistantQueries.ListAsync(call.Admin, new PageQuery { Page = page, PageSize = limit, Q = call.Text("q") }, ct);
         List<AssistantRow> rows = [.. result.Items.Select(AssistantRow.Of)];
         var level = await LevelAsync(call.Admin, rows.Select(r => r.Classification), [], [.. rows.SelectMany(r => r.Collections).Where(c => c.Route is not null).Select(c => c.Id!.Value).Distinct()], [], ct);
         return new AdminToolResult(call.Content(new AssistantListContent(result.Total, page, rows)), level,
@@ -271,11 +271,11 @@ public sealed partial class AdminToolRegistry
     private static async Task<AdminToolResult> GetAssistantAsync(AdminToolCall call, CancellationToken ct)
     {
         var admin = call.Admin;
-        var assistant = await AssistantEndpoints.LoadAsync(admin, call.Id("id"), ct, tracked: false);
-        var detail = await AssistantEndpoints.DetailAsync(admin, assistant, ct);
+        var assistant = await AssistantQueries.LoadAsync(admin, call.Id("id"), ct, tracked: false);
+        var detail = await AssistantQueries.DetailAsync(admin, assistant, ct);
         var versions = await admin.Db.AssistantVersions.AsNoTracking()
             .Where(v => v.Id == assistant.PublishedVersionId || v.Id == assistant.DraftVersionId).OrderByDescending(v => v.Number).ToListAsync(ct);
-        var names = await AssistantEndpoints.CollectionNamesAsync(admin, [.. versions.SelectMany(v => v.CollectionLinks).Select(l => l.CollectionId).Distinct()], ct);
+        var names = await AssistantQueries.CollectionNamesAsync(admin, [.. versions.SelectMany(v => v.CollectionLinks).Select(l => l.CollectionId).Distinct()], ct);
         List<Guid> audience = [.. detail.AudienceClientIds];
         var clients = await admin.Db.Clients.AsNoTracking().Where(c => audience.Contains(c.Id)).OrderBy(c => c.Name).ThenBy(c => c.Id)
             .Select(c => new { c.Id, c.Name }).ToListAsync(ct);
@@ -424,7 +424,7 @@ public sealed record AssistantRow(Guid Id, string Name, string Route, string Slu
             [.. a.Collections.Select(c => new AdminToolRef(c.Id, c.Name, CollectionRoute(c.Id, c.Name)))], a.Model, a.PublishedVersion, a.PublishedAt, a.Questions7d);
     }
 
-    /// <summary>A knowledge base the caller may not see is named by its id (<see cref="AssistantEndpoints.CollectionNamesAsync"/>) and gets no route.</summary>
+    /// <summary>A knowledge base the caller may not see is named by its id (<see cref="AssistantQueries.CollectionNamesAsync"/>) and gets no route.</summary>
     internal static string? CollectionRoute(Guid id, string name) => string.Equals(name, id.ToString(), StringComparison.Ordinal) ? null : AdminRoutes.Collection(id);
 }
 

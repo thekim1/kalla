@@ -29,7 +29,7 @@ public static class AssistantTestQuestionEndpoints
 
         group.MapGet("/test-questions", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+                var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
                 var questions = await admin.Db.AssistantTestQuestions.AsNoTracking().Where(q => q.AssistantId == id).OrderBy(q => q.Ordinal).ThenBy(q => q.Id).ToListAsync(ct);
                 var linked = await LinkedCollectionsAsync(admin, assistant, ct);
                 var documents = await DocumentsAsync(admin, questions.Select(q => q.ExpectedDocumentId).OfType<Guid>(), ct);
@@ -41,7 +41,7 @@ public static class AssistantTestQuestionEndpoints
             {
                 var saved = await admin.WriteAsync(async attempt =>
                 {
-                    var assistant = await AssistantEndpoints.LoadAsync(admin, id, attempt, tracked: false);
+                    var assistant = await AssistantQueries.LoadAsync(admin, id, attempt, tracked: false);
                     var existing = await admin.Db.AssistantTestQuestions.AsNoTracking().Where(q => q.AssistantId == id).Select(q => q.Ordinal).ToListAsync(attempt);
                     if (existing.Count >= AssistantTestQuestion.MaxPerAssistant)
                     {
@@ -69,7 +69,7 @@ public static class AssistantTestQuestionEndpoints
             {
                 var saved = await admin.WriteAsync(async attempt =>
                 {
-                    var assistant = await AssistantEndpoints.LoadAsync(admin, id, attempt, tracked: false);
+                    var assistant = await AssistantQueries.LoadAsync(admin, id, attempt, tracked: false);
                     var question = await admin.Db.AssistantTestQuestions.SingleOrDefaultAsync(q => q.Id == qid && q.AssistantId == id, attempt)
                         ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                     admin.ExpectVersion(question, request.Version);
@@ -95,7 +95,7 @@ public static class AssistantTestQuestionEndpoints
             {
                 await admin.WriteAsync(async attempt =>
                 {
-                    var assistant = await AssistantEndpoints.LoadAsync(admin, id, attempt, tracked: false);
+                    var assistant = await AssistantQueries.LoadAsync(admin, id, attempt, tracked: false);
                     var question = await admin.Db.AssistantTestQuestions.SingleOrDefaultAsync(q => q.Id == qid && q.AssistantId == id, attempt)
                         ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                     admin.ExpectVersion(question, version);
@@ -112,7 +112,7 @@ public static class AssistantTestQuestionEndpoints
 
         group.MapPost("/test-runs", async (Guid id, TestRunRequest request, AdminContext admin, AssistantTestRunner runner, CancellationToken ct) =>
             {
-                var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+                var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
                 var versionId = request.Target == AssistantTestTarget.Published ? assistant.PublishedVersionId : assistant.DraftVersionId ?? assistant.PublishedVersionId;
                 var version = versionId is { } v ? await admin.Db.AssistantVersions.AsNoTracking().SingleAsync(x => x.Id == v, ct) : throw AdminFaults.Of(AdminErrorCodes.NoDraft);
                 if (string.IsNullOrWhiteSpace(version.GatewayModel))
@@ -135,7 +135,7 @@ public static class AssistantTestQuestionEndpoints
 
         group.MapGet("/test-runs", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
-                _ = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+                _ = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
                 var runs = await admin.Db.EvaluationRuns.AsNoTracking().Where(r => r.Kind == EvaluationRunKinds.AssistantTests && r.SubjectId == id)
                     .OrderByDescending(r => r.StartedAt).Take(RunsListed).ToListAsync(ct);
                 var compared = await ComparedAsync(admin, runs.Select(r => r.ComparedRunId).OfType<Guid>(), ct);
@@ -145,7 +145,7 @@ public static class AssistantTestQuestionEndpoints
 
         group.MapGet("/test-runs/{runId:guid}", async (Guid id, Guid runId, AdminContext admin, CancellationToken ct) =>
             {
-                var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+                var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
                 var run = await admin.Db.EvaluationRuns.AsNoTracking()
                     .SingleOrDefaultAsync(r => r.Id == runId && r.Kind == EvaluationRunKinds.AssistantTests && r.SubjectId == id, ct)
                     ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
@@ -224,7 +224,7 @@ public static class AssistantTestQuestionEndpoints
 
     private static async Task<TestQuestionDto> OneAsync(AdminContext admin, Guid id, AssistantTestQuestion question, CancellationToken ct)
     {
-        var assistant = await AssistantEndpoints.LoadAsync(admin, id, ct, tracked: false);
+        var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
         var documents = await DocumentsAsync(admin, question.ExpectedDocumentId is { } d ? [d] : [], ct);
         return TestQuestionDto.Of(question, documents, await LinkedCollectionsAsync(admin, assistant, ct));
     }

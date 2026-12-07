@@ -65,7 +65,7 @@ public sealed class SkillService(AdminContext admin, SkillGateRunner gates)
             {
                 department = await admin.Departments().AsNoTracking().SingleOrDefaultAsync(d => d.Id == departmentId, attempt)
                     ?? throw AdminFaults.Field("departmentId", AdminErrorCodes.NotInScope);
-                await AssistantEndpoints.CheckTeamAsync(admin, departmentId, request.OwnerTeamId, attempt);
+                await AssistantQueries.CheckTeamAsync(admin, departmentId, request.OwnerTeamId, attempt);
             }
             else if (!admin.IsPlatformAdmin)
             {
@@ -120,7 +120,7 @@ public sealed class SkillService(AdminContext admin, SkillGateRunner gates)
             admin.ExpectVersion(skill, request.Version);
             if (skill.DepartmentId is { } department)
             {
-                await AssistantEndpoints.CheckTeamAsync(admin, department, request.OwnerTeamId, attempt);
+                await AssistantQueries.CheckTeamAsync(admin, department, request.OwnerTeamId, attempt);
             }
             else if (request.OwnerTeamId is not null)
             {
@@ -249,7 +249,7 @@ public sealed class SkillService(AdminContext admin, SkillGateRunner gates)
                 throw AdminFaults.Of(AdminErrorCodes.VersionNotIncreasing, new Dictionary<string, string> { ["latest"] = latest.ToString() });
             }
 
-            AssistantEndpoints.Refuse(await SkillRules.CheckAsync(admin, skill, draft, publishing: true, attempt));
+            RuleProblems.Refuse(await SkillRules.CheckAsync(admin, skill, draft, publishing: true, attempt));
             var manifest = JsonNode.Parse(draft.Manifest)!.AsObject();
             manifest["version"] = label.ToString();
             draft.Manifest = SkillManifest.Ordered(manifest).ToJsonString();
