@@ -36,7 +36,7 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
     [Fact]
     public async Task The_umea_fixture_host_learns_the_sitevision_profile_and_applies_it_once()
     {
-        var requests = new ConcurrentQueue<(string Path, long At)>();
+        var requests = new ConcurrentQueue<SiteRequest>();
         await using var site = await UmeaSiteAsync(requests);
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
         await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
@@ -123,7 +123,7 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
     [Fact]
     public async Task A_crawls_first_sync_on_a_host_without_a_profile_sets_learning_off()
     {
-        await using var site = await UmeaSiteAsync(new ConcurrentQueue<(string, long)>());
+        await using var site = await UmeaSiteAsync(new ConcurrentQueue<SiteRequest>());
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri }, maxPages = 3, maxDepth = 0, crawlWindow = "00:00-00:00" });
         await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."SiteProfiles" WHERE "Host" = 'site.test'""");
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot,
@@ -172,7 +172,7 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
     /// The saved umea.se pages under their own paths, a sitemap with their <c>lastmod</c> (HTML and the PDF), and the node-id
     /// paths: the three saved node-id pages, every other page's id-only path serving the page itself.
     /// </summary>
-    private static async Task<TestSite> UmeaSiteAsync(ConcurrentQueue<(string Path, long At)> requests, Func<byte[], byte[]>? redesign = null)
+    private static async Task<TestSite> UmeaSiteAsync(ConcurrentQueue<SiteRequest> requests, Func<byte[], byte[]>? redesign = null)
     {
         TestSite? self = null;
         var byPath = UmeaCorpusTests.Manifest.ToDictionary(p => new Uri(p.Url).AbsolutePath, StringComparer.Ordinal);
@@ -180,7 +180,8 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
         {
             app.Use(async (context, next) =>
             {
-                requests.Enqueue((context.Request.Path.Value ?? "", Stopwatch.GetTimestamp()));
+                requests.Enqueue(new SiteRequest(context.Request.Path.Value ?? "", Stopwatch.GetTimestamp(),
+                    $"{context.Request.Method} on connection {context.Connection.Id} from port {context.Connection.RemotePort}, {context.Request.Headers.UserAgent}"));
                 await next(context);
             });
             app.MapGet("/robots.txt", () => Results.Text($"User-agent: *\nAllow: /\nSitemap: {self!.Url("/sitemap.xml")}\n"));
@@ -217,7 +218,7 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
     [Fact]
     public async Task A_redesigned_host_re_learns_applies_itself_and_a_second_trigger_inside_the_week_does_nothing()
     {
-        var requests = new ConcurrentQueue<(string Path, long At)>();
+        var requests = new ConcurrentQueue<SiteRequest>();
         await using var site = await UmeaSiteAsync(requests, SiteProfileRelearnCheckTests.Redesign);
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
         var profileId = await AppliedUmeaAsync(seed);
@@ -261,7 +262,7 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
     [Fact]
     public async Task A_re_learning_whose_check_fails_is_stored_proposed_with_its_check_and_the_applied_version_stays()
     {
-        var requests = new ConcurrentQueue<(string Path, long At)>();
+        var requests = new ConcurrentQueue<SiteRequest>();
         await using var site = await UmeaSiteAsync(requests, SiteProfileRelearnCheckTests.DivRedesign);
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
         var profileId = await AppliedUmeaAsync(seed);
@@ -295,7 +296,7 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
     [Fact]
     public async Task A_re_learning_that_derives_the_applied_profile_again_stores_nothing_and_waits_a_week()
     {
-        await using var site = await UmeaSiteAsync(new ConcurrentQueue<(string, long)>());
+        await using var site = await UmeaSiteAsync(new ConcurrentQueue<SiteRequest>());
         var seed = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url(StartPath).AbsoluteUri } });
         // What learning derives from the unchanged pages (A-45: the umea.se profile without its robots.txt parameters).
         var profileId = await AppliedUmeaAsync(seed, UmeaCorpusTests.UmeaProfile with { IgnoreQueryParams = [] });
@@ -372,13 +373,17 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
     /// No request reached the site after the count taken at <paramref name="fetched"/>; else the failure names each extra
     /// request with the worker's age when it came, and the work the worker did since it started (#1417).
     /// </summary>
-    private async Task NothingFetchedSinceAsync(WorkerHost worker, ConcurrentQueue<(string Path, long At)> requests, (int Count, long At) fetched, string because)
+    private async Task NothingFetchedSinceAsync(WorkerHost worker, ConcurrentQueue<SiteRequest> requests, (int Count, long At) fetched, string because)
     {
         var extra = requests.Skip(fetched.Count).ToList();
         if (extra.Count > 0)
         {
-            because = $"{because}; counted at +{worker.Age(fetched.At).TotalSeconds:F1} s, then "
-                + string.Join(", ", extra.Select(r => $"{r.Path} at +{worker.Age(r.At).TotalSeconds:F1} s")) + "\n" + await worker.WorkSinceStartAsync(database);
+            string Line(SiteRequest r) => $"+{worker.Age(r.At).TotalSeconds:F3} s {r.Path} ({r.Client})";
+            because = $"{because}; counted at +{worker.Age(fetched.At).TotalSeconds:F3} s; the requests before:\n  "
+                + string.Join("\n  ", requests.Take(fetched.Count).TakeLast(6).Select(Line)) + "\nafter:\n  " + string.Join("\n  ", extra.Select(Line))
+                + "\nthe learning's log:\n  " + string.Join("\n  ", worker.Logs.GetSnapshot().Where(e => e.Timestamp >= worker.StartedAt
+                    && e.Category?.EndsWith("SiteProfileLearning", StringComparison.Ordinal) == true).Select(e => $"+{(e.Timestamp - worker.StartedAt).TotalSeconds:F3} {e.Message}"))
+                + "\n" + await worker.WorkSinceStartAsync(database);
         }
 
         extra.ShouldBeEmpty(because);
@@ -412,3 +417,6 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
         }
     }
 }
+
+/// <summary>A request the fixture site received: its path, when it came (<see cref="Stopwatch.GetTimestamp"/>) and who sent it.</summary>
+internal sealed record SiteRequest(string Path, long At, string Client);
