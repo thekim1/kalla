@@ -30,7 +30,7 @@ namespace Kalla.Worker.Tests;
 
 /// <summary>
 /// A worker as Program.cs builds it, on the test server, as <c>kalla_worker</c>, with short timings: heartbeat 1 s,
-/// instance timeout 3 s, reaper 1 s, stop grace 5 s, no maintenance loop; the dispatcher's idle wait is the production
+/// instance timeout 10 s, reaper 1 s, stop grace 5 s, no maintenance loop; the dispatcher's idle wait is the production
 /// one (30 s), so a job that only an idle lane's timeout would find shows as a slow test; and the test run's blob master
 /// keys (<see cref="TestBlobKeys"/>); with <c>engine</c> also the pipeline
 /// engine as Program.cs adds it (<c>AddRagEngine</c>). Of the hosted services it runs what the tests rely on: the job
@@ -42,7 +42,13 @@ namespace Kalla.Worker.Tests;
 internal sealed class WorkerHost : IAsyncDisposable
 {
     public const int HeartbeatSeconds = 1;
-    public const int InstanceTimeoutSeconds = 3;
+    /// <summary>
+    /// How long the reaper waits after an instance's last heartbeat before it takes the instance's jobs back. Ten
+    /// heartbeats: at 3 s a live worker under load (a heartbeat late, or the wall clock that <c>now()</c> reads stepping
+    /// 2 s ahead) had its running job reclaimed and dequeued again, so the same job ran twice at once and the test saw
+    /// the second run's work after the first one had succeeded (#1417, #1399).
+    /// </summary>
+    public const int InstanceTimeoutSeconds = 10;
     public const int ReaperSeconds = 1;
 
     /// <summary>

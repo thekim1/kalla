@@ -84,7 +84,7 @@ public sealed class DispatcherTests(RagDatabaseFixture database) : DatabaseTest(
     [Fact]
     public async Task A_killed_workers_job_is_reclaimed_by_another_instance_without_using_an_attempt()
     {
-        // Done-when of P0 #20. Scaled timings (heartbeat 1 s, instance timeout 3 s, reaper 1 s); the production rule
+        // Done-when of P0 #20. Scaled timings (heartbeat 1 s, instance timeout 10 s, reaper 1 s); the production rule
         // (30 s of silence) is ReaperTests.A_job_of_an_instance_silent_for_30_seconds_is_reclaimed_without_using_an_attempt.
         var stuck = new BlockingCommand();
         await using var a = await WorkerHost.StartAsync(database, s => s.AddSingleton<ICommandHandler>(stuck));
