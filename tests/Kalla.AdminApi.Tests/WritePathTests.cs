@@ -258,8 +258,10 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
             await UntilAWriteWaitsForTheLockAsync();
             var held = Stopwatch.StartNew();
             await Task.Delay(TimeSpan.FromSeconds(1), Ct);
-            await transaction.RollbackAsync(Ct);
+            // The bound ends when the rollback is sent (#1226): the write stops waiting once the lock is released, before
+            // the rollback's reply is back here.
             held.Stop();
+            await transaction.RollbackAsync(Ct);
             using var contended = await write;
             contended.StatusCode.ShouldBe(HttpStatusCode.Created, await contended.Content.ReadAsStringAsync(Ct));
 
@@ -286,13 +288,21 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
         using var lockWaits = LockWaits(factory);
 
         var name = "Busy " + Guid.NewGuid();
+        var (sent, sentAt) = (Stopwatch.GetTimestamp(), DateTimeOffset.UtcNow);
         using var busy = await admin.PostAsJsonAsync("/api/clients", NewClient(name), Ct);
+        var (took, tookByWallClock) = (Stopwatch.GetElapsedTime(sent), DateTimeOffset.UtcNow - sentAt);
 
         // The outcome, not the wall clock (#297): the write waited for the lock, gave up with config_busy and left nothing.
         busy.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable, await busy.Content.ReadAsStringAsync(Ct));
         (await busy.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe(AdminErrorCodes.ConfigBusy.Code);
-        // The busy wait is measured too: lock_timeout runs on the server, so the client-side wait covers it.
-        Waits(lockWaits).ShouldHaveSingleItem().ShouldBeGreaterThanOrEqualTo(ConfigWrites.LockTimeout.TotalSeconds);
+        // The busy wait is measured too, and it is this write's: the only config write in this host, inside its request.
+        // lock_timeout runs on the server's wall clock while the wait is measured on the monotonic one, so a step of the wall
+        // clock during the wait (WSL 2 steps it forward every 30 s, by 0.1 s to 0.6 s as seen) ends the 5 s that much sooner (#1226).
+        var clocks = $"the request took {took.TotalSeconds:F3} s, {tookByWallClock.TotalSeconds:F3} s by the wall clock";
+        var wait = Waits(lockWaits).ShouldHaveSingleItem(clocks);
+        wait.ShouldBeLessThanOrEqualTo(took.TotalSeconds, clocks);
+        var wallClockAhead = Math.Max(0, (tookByWallClock - took).TotalSeconds);
+        wait.ShouldBeGreaterThanOrEqualTo(ConfigWrites.LockTimeout.TotalSeconds - wallClockAhead, clocks);
         await transaction.RollbackAsync(Ct);
         await using var db = TestPostgres.Context(database.Connection(RagDatabase.Admin));
         (await db.Clients.AnyAsync(c => c.Name == name, Ct)).ShouldBeFalse();

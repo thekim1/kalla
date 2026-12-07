@@ -1,13 +1,13 @@
 ---
 id: K-17
-status: ready
+status: done
 order: 72
 waits-on: [K-13]
 area: admin
 wave: "Flaky tests (user, 2026-12-06)"
 ---
 
-# K-17 Where time decides: one `now` per window, bounds measured where the code measures them (#1297, #1226)
+# K-17 Where time decides: one `now` per window, bounds measured where the code measures them (#1297, #1226) (#1437)
 
 - **Do:** [`flaky-tests.md`](../../proposals/flaky-tests.md) cause 3. `RedisRateLimitStoreTests.While_Redis_is_down_the_per_instance_limits_apply`
   (`tests/Kalla.Tools.Tests/ExecutionUnitTests.cs`) takes `now` once and passes it to both calls, as the class's other
