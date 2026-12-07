@@ -42,10 +42,11 @@ namespace Kalla.Worker.Tests;
 internal sealed class WorkerHost : IAsyncDisposable
 {
     public const int HeartbeatSeconds = 1;
+
     /// <summary>
     /// How long the reaper waits after an instance's last heartbeat before it takes the instance's jobs back. Ten
-    /// heartbeats: at 3 s a live worker under load (a heartbeat late, or the wall clock that <c>now()</c> reads stepping
-    /// 2 s ahead) had its running job reclaimed and dequeued again, so the same job ran twice at once and the test saw
+    /// heartbeats: at 3 s a live worker under load (a heartbeat late, or the wall clock that <c>now()</c> reads moving
+    /// 2 s further than the process's monotonic clock) had its running job reclaimed and dequeued again, so the same job ran twice at once and the test saw
     /// the second run's work after the first one had succeeded (#1417, #1399).
     /// </summary>
     public const int InstanceTimeoutSeconds = 10;
@@ -54,8 +55,8 @@ internal sealed class WorkerHost : IAsyncDisposable
     /// <summary>
     /// The worker's schedulers and sweepers, off in a test host unless the test names them (<c>background</c>): each
     /// enqueues or changes work of its own once its timer fires (the schedulers after <c>Worker:SchedulerSeconds</c>,
-    /// 60 s), for every source and collection the shared test database holds, in the middle of whatever test then runs
-    /// (#1417, #1399). Their tests build them or name them.
+    /// 60 s), for every source and collection the shared test database holds, in the middle of whatever test then runs.
+    /// Their tests build them or name them.
     /// </summary>
     public static IReadOnlyList<Type> Background { get; } =
     [

@@ -11,7 +11,7 @@ using Kalla.Worker.Jobs;
 namespace Kalla.Worker.Tests;
 
 /// <summary>
-/// K-15 (#1417, #1399): the test worker runs the hosted services the tests rely on and none of the schedulers and
+/// K-15: the test worker runs the hosted services the tests rely on and none of the schedulers and
 /// sweepers, which enqueue work of their own once their timer fires; a test that names one gets it.
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
