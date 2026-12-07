@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
 using FakeCatalog = fakegateway::Kalla.FakeGateway.FakeCatalog;
+using Kalla.AdminApi.Security;
 
 namespace Kalla.AdminApi.Tests;
 

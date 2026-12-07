@@ -1,5 +1,7 @@
 // Copied from the gateway (tests/Fors.AdminApi.Tests/OidcClaimMappingTests.cs); roles renamed to rag-*.
 using System.Security.Claims;
+using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Security;
 
 namespace Kalla.AdminApi.Tests;
 

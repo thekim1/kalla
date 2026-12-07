@@ -8,6 +8,9 @@ using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Persistence;
 using Kalla.Pipelines.Definitions;
 using Kalla.TestKit;
+using Kalla.AdminApi.Gateway;
+using Kalla.AdminApi.Home;
+using Kalla.AdminApi.Organisation;
 
 namespace Kalla.AdminApi.Tests;
 

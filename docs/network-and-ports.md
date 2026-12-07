@@ -213,10 +213,10 @@ and `deploy/compose.backup.yaml` (members, `gw_priority`), `deploy/compose.harde
 **The organisation and model syncs.** kalla-admin reads the organisation, its assigned gateway keys and the model list
 from the gateway itself, `GET /v1/fors/context` and `GET /v1/models` at `Gateway:BaseUrl`, with its credential key,
 which holds the scope `organisation.read` ([production-setup.md](production-setup.md), *Gateway credential keys*;
-`src/Kalla.AdminApi/OrganisationSync.cs`, `GatewayModelSync.cs`). They take the gateway's row of `llm` above. The only
+`src/Kalla.AdminApi/Organisation/OrganisationSync.cs`, `GatewayModelSync.cs`). They take the gateway's row of `llm` above. The only
 other gateway service RAG calls is the gateway's Admin API, for kalla-admin's cost and budget read-back
 (`/integration/v1`, with the same credential key and its scope `usage.read`;
-`src/Kalla.AdminApi/IntegrationApiClient.cs`), and only while the gateway's context names its address
+`src/Kalla.AdminApi/Gateway/IntegrationApiClient.cs`), and only while the gateway's context names its address
 (`integration_api_url`).
 
 ### 3.2 From the host itself

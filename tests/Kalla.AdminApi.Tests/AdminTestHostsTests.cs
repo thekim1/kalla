@@ -5,6 +5,8 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Persistence;
 using Kalla.ServiceDefaults;
 using Kalla.Tools.Audit;
+using Kalla.AdminApi.Organisation;
+using Kalla.AdminApi.Setup;
 
 namespace Kalla.AdminApi.Tests;
 

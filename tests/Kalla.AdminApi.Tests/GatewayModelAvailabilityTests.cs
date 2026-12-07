@@ -12,6 +12,7 @@ using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
 using FakeGatewayProgram = fakegateway::Program;
+using Kalla.AdminApi.Gateway;
 
 namespace Kalla.AdminApi.Tests;
 

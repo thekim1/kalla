@@ -2,6 +2,14 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Kalla.AdminApi.Assistants;
+using Kalla.AdminApi.Gateway;
+using Kalla.AdminApi.Handbook;
+using Kalla.AdminApi.Organisation;
+using Kalla.AdminApi.Pipelines;
+using Kalla.AdminApi.Settings;
+using Kalla.AdminApi.Skills;
+using Kalla.AdminApi.ToolServers;
 
 namespace Kalla.AdminApi.Tests;
 

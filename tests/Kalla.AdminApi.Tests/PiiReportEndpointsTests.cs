@@ -8,6 +8,7 @@ using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
+using Kalla.AdminApi.Documents;
 
 namespace Kalla.AdminApi.Tests;
 

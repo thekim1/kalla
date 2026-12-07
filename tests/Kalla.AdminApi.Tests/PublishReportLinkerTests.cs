@@ -7,6 +7,8 @@ using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Pipelines.Definitions;
 using Kalla.TestKit;
+using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Pipelines;
 
 namespace Kalla.AdminApi.Tests;
 

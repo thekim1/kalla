@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Kalla.TestKit;
+using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Settings;
 
 namespace Kalla.AdminApi.Tests;
 

@@ -1,4 +1,5 @@
 using Kalla.TestKit;
+using Kalla.AdminApi.Organisation;
 
 namespace Kalla.AdminApi.Tests;
 

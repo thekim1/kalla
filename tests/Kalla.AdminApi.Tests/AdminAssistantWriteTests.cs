@@ -24,6 +24,9 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
 using FakeChatScripts = fakegateway::Kalla.FakeGateway.FakeChatScripts;
 using FakeGatewayProgram = fakegateway::Program;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Auditing;
+using Kalla.AdminApi.Common;
 
 namespace Kalla.AdminApi.Tests;
 

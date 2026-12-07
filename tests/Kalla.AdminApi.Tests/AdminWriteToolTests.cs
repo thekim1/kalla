@@ -22,6 +22,9 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.Pipelines.Jobs;
 using Kalla.TestKit;
 using FakeGatewayProgram = fakegateway::Program;
+using Kalla.AdminApi.AdminAssistant;
+using Kalla.AdminApi.Assistants;
+using Kalla.AdminApi.Auditing;
 
 namespace Kalla.AdminApi.Tests;
 
