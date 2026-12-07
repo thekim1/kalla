@@ -44,9 +44,12 @@ public sealed class OrgSyncFixture : RagDatabase, IAsyncLifetime
             }
         });
 
-    /// <summary>The admin API (header sign-in) syncing from <paramref name="gateway"/> with <paramref name="key"/>.</summary>
+    /// <summary>
+    /// The admin API (header sign-in) syncing from <paramref name="gateway"/> with <paramref name="key"/>: the organisation sync runs
+    /// from the host's start, as the tests wait for its first run; the other background services stay off.
+    /// </summary>
     public WebApplicationFactory<Program> AdminApi(WebApplicationFactory<FakeGatewayProgram> gateway, string key = AdminGateway.AdminKey) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+        AdminTestHosts.New([typeof(OrganisationSync)]).WithWebHostBuilder(web =>
         {
             web.UseEnvironment("Development");
             web.UseSetting("ConnectionStrings:ragdb", Connection(Admin));
@@ -170,8 +173,8 @@ public sealed class OrganisationSyncTests(OrgSyncFixture database) : IClassFixtu
             await db.SaveChangesAsync(Ct);
         }
 
-        // A new instance holds no ETag yet: it reads the whole context and writes what differs. Its model sync may write
-        // after it (another config version), so the run's audit entry is found by time, not by the latest version.
+        // A new instance holds no ETag yet: it reads the whole context and writes what differs. The run's audit entry is found
+        // by time, not by the latest version.
         var started = DateTimeOffset.UtcNow;
         await using var admin = database.AdminApi(gateway);
         var sync = admin.Services.GetRequiredService<OrganisationSync>();

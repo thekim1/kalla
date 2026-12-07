@@ -10,7 +10,6 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Kalla.Answering;
 using Kalla.Domain;
@@ -51,15 +50,11 @@ public sealed partial class AdminAssistantTests
             return root;
         }
 
-        /// <summary>The query embedder on FakeGateway (its cost replaced while <see cref="EmbedCost"/> is set), and no handbook sync at start.</summary>
+        /// <summary>The query embedder on FakeGateway (its cost replaced while <see cref="EmbedCost"/> is set); like every background service, the handbook sync stays off (<see cref="AdminTestHosts"/>).</summary>
         private void AddHandbookSeams(IServiceCollection services, WebApplicationFactory<FakeGatewayProgram> gateway)
         {
             services.AddHttpClient(GatewayQueryEmbedder.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new EmbedCostHandler(() => EmbedCost, gateway.Server.CreateHandler()));
-            foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationFactory?.Method.ReturnType == typeof(HandbookSync)).ToList())
-            {
-                services.Remove(descriptor);
-            }
         }
 
         private sealed class EmbedCostHandler(Func<decimal?> cost, HttpMessageHandler inner) : DelegatingHandler(inner)

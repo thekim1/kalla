@@ -263,7 +263,7 @@ public sealed class RealmAdditionsFixture : IAsyncLifetime
     }
 
     /// <summary>The admin API against the realm on the admin UI's local origin (a redirect URI of the local file).</summary>
-    public WebApplicationFactory<Program> Factory() => new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+    public WebApplicationFactory<Program> Factory() => AdminTestHosts.New().WithWebHostBuilder(web =>
     {
         web.UseEnvironment("Development");
         web.UseSetting("ConnectionStrings:ragdb", Database.Connection(RagDatabase.Admin));

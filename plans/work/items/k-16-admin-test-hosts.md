@@ -1,13 +1,13 @@
 ---
 id: K-16
-status: ready
+status: done
 order: 71
 waits-on: [K-13]
 area: admin
 wave: "Flaky tests (user, 2026-12-06)"
 ---
 
-# K-16 The admin API's test hosts start no background service unless the test asks (#1398, #1273)
+# K-16 The admin API's test hosts start no background service unless the test asks (#1398, #1273) (#1435)
 
 - **Do:** [`flaky-tests.md`](../../proposals/flaky-tests.md) cause 2.
   1. **Find out first** for #1273: when `AssistantTestPanelUsageTests` fails, log whether the turn degraded (its query

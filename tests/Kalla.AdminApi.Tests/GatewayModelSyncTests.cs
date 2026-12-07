@@ -40,10 +40,12 @@ public sealed class GatewayModelSyncFixture : RagDatabase, IAsyncLifetime
 
     /// <summary>
     /// The admin API with its credential key (none when <paramref name="key"/> is false), whose residencies reach up to
-    /// <paramref name="maxResidency"/> (all by default; M-17 C9), syncing from <paramref name="gateway"/>.
+    /// <paramref name="maxResidency"/> (all by default; M-17 C9), syncing from <paramref name="gateway"/> when a test runs a sync, or
+    /// from the host's start for the background services in <paramref name="background"/>.
     /// </summary>
-    public WebApplicationFactory<Program> AdminApi(WebApplicationFactory<FakeGatewayProgram> gateway, Residency? maxResidency = null, bool key = true) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+    public WebApplicationFactory<Program> AdminApi(WebApplicationFactory<FakeGatewayProgram> gateway, Residency? maxResidency = null, bool key = true,
+        IReadOnlyCollection<Type>? background = null) =>
+        AdminTestHosts.New(background).WithWebHostBuilder(web =>
         {
             web.UseEnvironment("Development");
             web.UseSetting("ConnectionStrings:ragdb", Connection(Admin));
@@ -322,7 +324,7 @@ public sealed class GatewayModelSyncTests(GatewayModelSyncFixture database) : IC
             (await unchanged.Content.ReadFromJsonAsync<GatewayModelSyncResult>(Ct)).ShouldBe(new GatewayModelSyncResult(0, 0, 0));
         }
 
-        await using var fresh = database.AdminApi(gateway, Residency.Eu);
+        await using var fresh = database.AdminApi(gateway, Residency.Eu, background: [typeof(GatewayModelSync)]);
         var sync = fresh.Services.GetRequiredService<GatewayModelSync>();
         for (var i = 0; i < 100 && sync.Status.LastResult is null; i++)
         {

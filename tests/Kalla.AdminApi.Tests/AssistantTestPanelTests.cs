@@ -439,6 +439,9 @@ public sealed class AssistantTestPanelTests(AdminDatabaseFixture database)
         }
         finally
         {
+            // The server goes too: an active one (client credentials, the default) fails the tool-credentials readiness check of
+            // every later host on the collection's database whose tool identity has no credential (#1398).
+            server.State = ToolServerStates.Disabled;
             console.ToolPolicy = policyBefore;
             if (before is { } was)
             {

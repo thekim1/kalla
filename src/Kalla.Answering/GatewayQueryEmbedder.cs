@@ -17,7 +17,7 @@ namespace Kalla.Answering;
 /// <summary>Query embedding settings (knowledge design §5.3, §5.4); deployment knobs <c>Retrieval:*</c>.</summary>
 public sealed class QueryEmbeddingOptions
 {
-    /// <summary>One attempt's limit (<c>Retrieval:EmbeddingTimeout</c>, 1,500 ms).</summary>
+    /// <summary>One attempt's limit (<c>Retrieval:AttemptTimeout</c>, 1,500 ms).</summary>
     public TimeSpan AttemptTimeout { get; set; } = TimeSpan.FromMilliseconds(1500);
 
     /// <summary>Both attempts together (2,000 ms).</summary>
