@@ -5,10 +5,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
@@ -61,14 +59,6 @@ public sealed class HandbookTests(AdminDatabaseFixture database, HandbookTests.H
                 web.UseSetting(HandbookSyncBundle.PathKey, Bundle);
                 web.UseSetting("BlobStore:Root", Blobs);
                 web.UseSetting("KeyProvider:Directory", Keys);
-                web.ConfigureTestServices(services =>
-                {
-                    foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) &&
-                                 d.ImplementationFactory?.Method.ReturnType == typeof(HandbookSync)).ToList())
-                    {
-                        services.Remove(descriptor);
-                    }
-                });
             });
         }
 

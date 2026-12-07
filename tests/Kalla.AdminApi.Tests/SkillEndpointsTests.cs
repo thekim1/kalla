@@ -17,8 +17,14 @@ namespace Kalla.AdminApi.Tests;
 /// assistants it would break, the share list's removal refused while linked, and the <c>evals.json</c> round trip.
 /// </summary>
 [Collection(AdminDatabaseGroup6.Name)]
-public sealed partial class SkillEndpointsTests(AdminDatabaseFixture database, AdminHost host) : IClassFixture<AdminHost>
+public sealed partial class SkillEndpointsTests(AdminDatabaseFixture database, SkillEndpointsTests.Host host) : IClassFixture<SkillEndpointsTests.Host>
 {
+    /// <summary>The class's admin host, with the skill gate's runner: a published version's gate run finishes on the host's loop.</summary>
+    public sealed class Host(AdminDatabaseFixture database) : AdminHost(database)
+    {
+        protected override IReadOnlyCollection<Type> Background => [typeof(SkillGateRunner)];
+    }
+
     private const string ToolModel = "fors/skills-tools";
     private const string PlainModel = "fors/skills-plain";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

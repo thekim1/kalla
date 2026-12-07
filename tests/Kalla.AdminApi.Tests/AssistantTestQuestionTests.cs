@@ -40,8 +40,9 @@ public sealed class AssistantTestQuestionTests(AdminDatabaseFixture database)
         """{"verdict": "pass", "note": "Nämner kontaktcenter."}""",
     ];
 
+    /// <summary>The admin API on <paramref name="gateway"/>, with the test runner: a run finishes on the host's loop.</summary>
     private WebApplicationFactory<Program> Admin(WebApplicationFactory<FakeGatewayProgram> gateway) =>
-        database.HeaderFactory().AdminWith(gateway, [GatewayApi.HttpClientName, GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName]);
+        database.HeaderFactory([typeof(AssistantTestRunner)]).AdminWith(gateway, [GatewayApi.HttpClientName, GatewayChatClient.HttpClientName, GatewayQueryEmbedder.HttpClientName]);
 
     private static async Task<JsonElement> Json(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
 

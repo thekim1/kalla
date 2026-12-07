@@ -30,8 +30,11 @@ public sealed class AdminDatabaseFixture : RagDatabase, IAsyncLifetime
     /// </summary>
     public const string ListModelsTimeout = "00:00:30";
 
-    /// <summary>The admin API on this database as <c>kalla_admin</c>, with a placeholder identity provider.</summary>
-    public WebApplicationFactory<Program> Factory() => new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+    /// <summary>
+    /// The admin API on this database as <c>kalla_admin</c>, with a placeholder identity provider and no background service but
+    /// those in <paramref name="background"/> (<see cref="AdminTestHosts"/>).
+    /// </summary>
+    public WebApplicationFactory<Program> Factory(IReadOnlyCollection<Type>? background = null) => AdminTestHosts.New(background).WithWebHostBuilder(web =>
     {
         web.UseEnvironment("Development");
         web.UseSetting("ConnectionStrings:ragdb", Connection(Admin));
@@ -40,9 +43,6 @@ public sealed class AdminDatabaseFixture : RagDatabase, IAsyncLifetime
         web.UseSetting("Gateway:ListModelsTimeout", ListModelsTimeout);
         // No handbook bundle (admin design §19.1): the sync finds none and makes no knowledge base; HandbookTests gives its host one.
         web.UseSetting("Handbook:Path", Path.Combine(Path.GetTempPath(), "kalla-tests-no-handbook"));
-        // The shared database's mirror is seeded by the tests: the gateway syncs, which start with any host that has a
-        // gateway key, stay off here (OrganisationSyncTests and GatewayModelSyncTests run them on databases of their own).
-        web.ConfigureTestServices(services => services.RemoveGatewaySyncs());
         // As the gateway's AdminFixture: a static OIDC configuration, so nothing is fetched from the placeholder authority. It
         // follows the effective authority the options were built with (identity design §19), and none is set without one.
         web.ConfigureTestServices(services => services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o =>
@@ -65,7 +65,7 @@ public sealed class AdminDatabaseFixture : RagDatabase, IAsyncLifetime
         factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = allowAutoRedirect });
 
     /// <summary>The admin API with every request signed in as the user its <see cref="HeaderAuthenticationHandler"/> headers describe.</summary>
-    public WebApplicationFactory<Program> HeaderFactory() => Factory().WithWebHostBuilder(web =>
+    public WebApplicationFactory<Program> HeaderFactory(IReadOnlyCollection<Type>? background = null) => Factory(background).WithWebHostBuilder(web =>
         web.ConfigureTestServices(services => services.AddHeaderAuthentication()));
 
     /// <summary>
@@ -93,8 +93,11 @@ public class AdminHost(AdminDatabaseFixture database) : IAsyncDisposable
     private WebApplicationFactory<Program>? factory;
 
     /// <summary>The shared host's factory; tests don't dispose it.</summary>
-    public WebApplicationFactory<Program> Factory => factory ??= Configure(database.HeaderFactory().WithWebHostBuilder(web =>
+    public WebApplicationFactory<Program> Factory => factory ??= Configure(database.HeaderFactory(Background).WithWebHostBuilder(web =>
         web.UseSetting("Admin:RequestsPerMinute", "10000")));
+
+    /// <summary>The background services a class's tests rely on (<see cref="AdminTestHosts.Background"/>); none by default.</summary>
+    protected virtual IReadOnlyCollection<Type> Background => [];
 
     /// <summary>A class's own settings for its shared host.</summary>
     protected virtual WebApplicationFactory<Program> Configure(WebApplicationFactory<Program> host) => host;
@@ -111,25 +114,6 @@ public class AdminHost(AdminDatabaseFixture database) : IAsyncDisposable
 
         await CleanupAsync();
         GC.SuppressFinalize(this);
-    }
-}
-
-/// <summary>Test host helpers.</summary>
-public static class GatewaySyncTestExtensions
-{
-    /// <summary>
-    /// Removes the hosted runs of <see cref="OrganisationSync"/> and <see cref="GatewayModelSync"/> (registered as
-    /// <c>AddHostedService(sp => sp.GetRequiredService&lt;T&gt;())</c>); the services themselves stay for the endpoints.
-    /// </summary>
-    public static IServiceCollection RemoveGatewaySyncs(this IServiceCollection services)
-    {
-        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) &&
-                     d.ImplementationFactory?.Method.ReturnType is { } type && (type == typeof(OrganisationSync) || type == typeof(GatewayModelSync))).ToList())
-        {
-            services.Remove(descriptor);
-        }
-
-        return services;
     }
 }
 

@@ -84,7 +84,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
     }
 
     /// <summary>The admin API against the realm, on the admin UI's origin (a redirect URI of <c>kalla-admin</c>).</summary>
-    public WebApplicationFactory<Program> Factory() => new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+    public WebApplicationFactory<Program> Factory() => AdminTestHosts.New().WithWebHostBuilder(web =>
     {
         web.UseEnvironment("Development"); // plain-HTTP metadata from the container
         web.UseSetting("ConnectionStrings:ragdb", Database.Connection(RagDatabase.Admin));
