@@ -29,6 +29,9 @@ on its new image ([upgrade guide](docs/upgrade-guide.md#0131)).
   `FORS_OTEL_TRACES_SAMPLER*` variables that already set Källa's services' sampling). The stack's proxy lets requests to
   the gateway be up to 100 MB (was 52 MB), for GDM's document conversion. The gateway's integration contract is
   unchanged.
+- **Admin UI dependencies:** the admin UI's lock takes minimatch 11.0.10 (npm `overrides`, was 11.0.9) for
+  GHSA-3924-r96c-gp9w, and the dated audit exceptions for minimatch and cross-spawn are removed. Development
+  tooling only; the built bundle is unchanged.
 
 ## 0.13.0 (2026-12-03)
 

@@ -34,12 +34,12 @@
     {
       "path": "operations/portainer.md",
       "source": "docs/portainer.md",
-      "sha256": "71d06cf3186bfe583fd07baddbf5f50cb869896a83c14dff8b7e3d7be2abfedf"
+      "sha256": "fa5c86259bf7c77755be44104d838f42abf71ef4871bb469caf8c920c36fd1cb"
     },
     {
       "path": "operations/production-setup.md",
       "source": "docs/production-setup.md",
-      "sha256": "8ca4009efb28730cfe62f4aa456b9981b15c075e81469e1cf8214e1af80f2dae"
+      "sha256": "46e22756ddeed643019507ae5408edec11b7127f0f86b27e1450889229ab2dd9"
     },
     {
       "path": "operations/runbook.md",
@@ -54,7 +54,7 @@
     {
       "path": "operations/upgrade-guide.md",
       "source": "docs/upgrade-guide.md",
-      "sha256": "fd2f984081eb8980780e91112994ecd360a1a168e7078661d6ea373b752e0c5b"
+      "sha256": "223975a5c7362f286a8d0b01fc28c3f9bcd675c03f20ba8f8c54719d6f74eb65"
     },
     {
       "path": "operations/zero-downtime-updates.md",
