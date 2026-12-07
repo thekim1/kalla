@@ -297,7 +297,7 @@ public sealed class WritePathTests(AdminDatabaseFixture database, AdminHost host
         (await busy.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe(AdminErrorCodes.ConfigBusy.Code);
         // The busy wait is measured too, and it is this write's: the only config write in this host, inside its request.
         // lock_timeout runs on the server's wall clock while the wait is measured on the monotonic one, so a step of the wall
-        // clock during the wait (WSL 2 steps it by about 0.1 s every 30 s) ends the 5 s that much sooner (#1226).
+        // clock during the wait (WSL 2 steps it forward every 30 s, by 0.1 s to 0.6 s as seen) ends the 5 s that much sooner (#1226).
         var clocks = $"the request took {took.TotalSeconds:F3} s, {tookByWallClock.TotalSeconds:F3} s by the wall clock";
         var wait = Waits(lockWaits).ShouldHaveSingleItem(clocks);
         wait.ShouldBeLessThanOrEqualTo(took.TotalSeconds, clocks);
