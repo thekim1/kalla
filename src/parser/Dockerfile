@@ -5,11 +5,11 @@
 # Nothing is downloaded at run time: the venv, the models and the Debian packages are all in the image.
 
 # uv 0.13.9 (released 2026-11-17).
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
 # Python 3.12.16 on Debian 13 (trixie), built 2026-11-05. The same base for both stages, so the venv's interpreter
 # links resolve in the runtime stage.
-FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS build
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -32,7 +32,7 @@ COPY ume_parser/model_manifest.json ume_parser/
 COPY scripts/download_models.py scripts/
 RUN python scripts/download_models.py --out /opt/models
 
-FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS runtime
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 # Debian packages from a dated snapshot at least 7 days old, the only apt source (the base's debian.sources is
 # removed). The base's own packages are upgraded from the same snapshot before the installs, so moving the date is the
 # security update for them too. The snapshot's Release files are past their Valid-Until, which is expected for an
