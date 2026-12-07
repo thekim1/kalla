@@ -396,8 +396,11 @@ public sealed class RedisRateLimitStoreTests
         await using var redis = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(options);
         var store = new RedisRateLimitStore(redis, NullLogger<RedisRateLimitStore>.Instance);
         RateLimitCounter[] counters = [new("kalla:rl:tool:t", 1)];
+        // One now for both hits, one tick before a minute boundary (#1297): each call waits out Redis's timeout, so two
+        // readings of the clock could fall in two windows.
+        var now = new DateTimeOffset(2026, 12, 7, 12, 1, 0, TimeSpan.Zero).AddTicks(-1);
 
-        (await store.TryHitAsync(counters, DateTimeOffset.UtcNow, TestContext.Current.CancellationToken)).ShouldBeNull();
-        (await store.TryHitAsync(counters, DateTimeOffset.UtcNow, TestContext.Current.CancellationToken)).ShouldBe(0);
+        (await store.TryHitAsync(counters, now, TestContext.Current.CancellationToken)).ShouldBeNull();
+        (await store.TryHitAsync(counters, now, TestContext.Current.CancellationToken)).ShouldBe(0);
     }
 }
