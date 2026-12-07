@@ -264,7 +264,7 @@ public sealed partial class DefinitionDriftMonitor(
         var names = registry.Catalog.Tools;
         return new DriftCheckResult(serverId, true, null, verification.Listed.Count, [.. verification.AwaitingRepin.Select(id => names[id].Name)],
             [.. verification.Drifted.Select(id => names[id].Name)],
-            [.. verification.Added.Take(50).Select(n => ToolServerEndpoints.Cut(n, Tool.MaxName)!)], verification.InstructionsChanged, time.GetUtcNow());
+            [.. verification.Added.Take(50).Select(n => Texts.Cut(n, Tool.MaxName)!)], verification.InstructionsChanged, time.GetUtcNow());
     }
 
     /// <summary>
@@ -381,7 +381,7 @@ public sealed partial class DefinitionDriftMonitor(
                                           db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.ApproverKind == ToolApproverKinds.PlatformAdmin) &&
                                           !db.ToolApprovals.Any(a => a.ToolDefinitionId == d.Id && a.Approver == d.PreRegisteredBy)
                                     select d).SingleOrDefaultAsync(ct);
-                if (target is null || ToolServerEndpoints.IsSuperseded(target, current))
+                if (target is null || ToolDefinitionRules.IsSuperseded(target, current))
                 {
                     continue;
                 }
@@ -413,7 +413,7 @@ public sealed partial class DefinitionDriftMonitor(
                     continue;
                 }
 
-                await ToolServerEndpoints.ClearSupersededAsync(db, target, ct);
+                await ToolDefinitionRules.ClearSupersededAsync(db, target, ct);
                 changes.Add((tool, "repin", new { pinnedDefinitionId = pinnedFrom }, new { pinnedDefinitionId = target.Id, riskLevel = tool.RiskLevel }));
             }
 
