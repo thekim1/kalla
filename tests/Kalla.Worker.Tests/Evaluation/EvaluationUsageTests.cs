@@ -212,7 +212,11 @@ public sealed class EvaluationUsageTests(RagDatabaseFixture database) : EngineTe
             var embeddings = calls.Where(c => c.Step == EvaluationQueryEmbedder.Step).ToList();
             var reranks = calls.Where(c => c.Step == ChatModelReranker.Step).ToList();
             embeddings.Count.ShouldBeInRange(1, 7, "at most one per question, by the first run (the reranked run reuses the vectors); the new one misses the cache");
-            embeddings.ShouldAllBe(c => c.RunId == hybrid && c.CostUsd > 0);
+            // #1399: a call under another run's id came from work this test didn't start; the failure names that work.
+            var because = embeddings.All(c => c.RunId == hybrid)
+                ? null
+                : $"hybrid run {hybrid}, reranked run {reranked}\n{await worker.WorkSinceStartAsync(database)}";
+            embeddings.ShouldAllBe(c => c.RunId == hybrid && c.CostUsd > 0, because);
             reranks.ShouldNotBeEmpty();
             reranks.Count.ShouldBeLessThanOrEqualTo(7, "at most one per question of the reranked run");
             reranks.ShouldAllBe(c => c.RunId == reranked && c.CostUsd > 0 && c.OutputTokens > 0);

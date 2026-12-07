@@ -200,17 +200,19 @@ internal static class EngineKit
 
     /// <summary>
     /// A worker with the engine, wired to the site, the FakeGateway and a blob root of its own; <paramref name="settings"/> and
-    /// <paramref name="services"/> add to (and override) the defaults.
+    /// <paramref name="services"/> add to (and override) the defaults; <paramref name="background"/> names the schedulers and
+    /// sweepers it runs (<see cref="WorkerHost.Background"/>, none by default).
     /// </summary>
     public static Task<WorkerHost> StartWorkerAsync(RagDatabaseFixture database, TestSite site, FakeGatewayFactory gateway, DirectoryInfo blobs,
         EmbeddingGate? gate = null, FakeLogCollector? logs = null, IReadOnlyDictionary<string, string?>? settings = null,
-        Action<IServiceCollection>? services = null) =>
-        StartCoreAsync(database, site, gateway, blobs, gate, logs ?? Logs, settings, services);
+        Action<IServiceCollection>? services = null, IReadOnlyCollection<Type>? background = null) =>
+        StartCoreAsync(database, site, gateway, blobs, gate, logs ?? Logs, settings, services, background);
 
     public static FakeLogCollector Logs { get; } = new();
 
     private static Task<WorkerHost> StartCoreAsync(RagDatabaseFixture database, TestSite site, FakeGatewayFactory gateway, DirectoryInfo blobs,
-        EmbeddingGate? gate, FakeLogCollector? logs, IReadOnlyDictionary<string, string?>? settings, Action<IServiceCollection>? extra) =>
+        EmbeddingGate? gate, FakeLogCollector? logs, IReadOnlyDictionary<string, string?>? settings, Action<IServiceCollection>? extra,
+        IReadOnlyCollection<Type>? background) =>
         WorkerHost.StartAsync(database, services =>
         {
             services.AddSingleton<IDnsResolver>(site.Resolver());
@@ -233,7 +235,7 @@ internal static class EngineKit
             // Learning on a first sync (A-45) is switched on by the tests that check it; the rest keep site.test without a profile.
             ["Crawl:LearnSiteProfiles"] = "false",
             ["Worker:FinalizerSeconds"] = FinalizerSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        }, settings), logs, engine: true);
+        }, settings), logs, engine: true, background: background);
 
     private static Dictionary<string, string?> Merge(Dictionary<string, string?> defaults, IReadOnlyDictionary<string, string?>? settings)
     {
