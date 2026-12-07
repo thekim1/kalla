@@ -642,7 +642,7 @@ public static class AttentionList
             .ToListAsync(ct);
         // A platform admin approves only a read definition (§5.5, ApproveAsync's write_tool_refused): a write one is no approval
         // they can give, so it raises nothing for them.
-        rows = [.. rows.Where(r => r.byOwner || ToolServerEndpoints.RiskOf(r.Definition) == ToolRiskLevels.Read)];
+        rows = [.. rows.Where(r => r.byOwner || ToolDefinitionRules.RiskOf(r.Definition) == ToolRiskLevels.Read)];
         return
         [
             .. rows.GroupBy(r => r.ServerId).OrderBy(g => g.First().Server, StringComparer.Ordinal).Select(g => new AttentionItem(AttentionKinds.ToolApprovals,

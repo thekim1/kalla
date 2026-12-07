@@ -240,5 +240,7 @@ public static class AdminServices
         builder.Services.AddSingleton<Kalla.Tools.IToolRegistrySource, Kalla.Tools.DatabaseToolRegistrySource>();
         builder.Services.AddSingleton<Kalla.Tools.Connections.ToolServerProbe>();
         builder.Services.AddOptions<ToolDriftOptions>().BindConfiguration(Kalla.Tools.ToolsOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
+        // The tool server routes' service (one per request, as the gateway's feature services).
+        builder.Services.AddScoped<ToolServerService>();
     }
 }
