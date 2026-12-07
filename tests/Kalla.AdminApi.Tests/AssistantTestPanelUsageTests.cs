@@ -56,7 +56,7 @@ public sealed class AssistantTestPanelUsageTests(AdminDatabaseFixture database)
             var served = gateway.Services.GetRequiredService<FakeUsage>().Records.Where(r => PanelSteps.Contains(r.Step)).ToList();
             served.Select(r => r.Step).ShouldContain("query-embed");
             served.Select(r => r.Step).ShouldContain("chat-answer");
-            call.GetProperty("costUsd").GetDecimal().ShouldBe(served.Sum(r => r.CostUsd));
+            call.GetProperty("costUsd").GetDecimal().ShouldBe(served.Sum(r => r.CostUsd), Served(result, gateway));
             call.GetProperty("costEstimated").GetBoolean().ShouldBeFalse();
 
             var rows = await db.AssistantDailyUsage.AsNoTracking().Where(u => u.AssistantId == assistant.Id).ToListAsync(Ct);
@@ -182,6 +182,11 @@ public sealed class AssistantTestPanelUsageTests(AdminDatabaseFixture database)
         // A failed test turn counts only once it has paid for a model call (Decisions "Cost per outcome"): none here.
         (await db.AssistantDailyOutcomes.AsNoTracking().CountAsync(o => o.AssistantId == assistant.Id, Ct)).ShouldBe(0);
     }
+
+    /// <summary>For a failure message: the turn's degradation and every call the fake served, with its run id and step.</summary>
+    private static string Served(JsonElement result, WebApplicationFactory<FakeGatewayProgram> gateway) =>
+        $"degraded: {result.GetProperty("retrieval").GetProperty("degraded")}, served:\n  " + string.Join("\n  ", gateway.Services.GetRequiredService<FakeUsage>().Records
+            .Select(r => $"{r.At:HH:mm:ss.fff} run {r.RunId ?? "-"} step {r.Step ?? "-"} {r.Endpoint} {r.Model} {r.InputTokens}/{r.OutputTokens} {r.CostUsd}"));
 
     /// <summary>The <c>admin-console</c> row of identity §4.1 (as kalla-migrate adds it, managed by the deployment), inserted once for the group.</summary>
     private static async Task<Guid> AdminConsoleAsync(Infrastructure.Persistence.RagDbContext db)
