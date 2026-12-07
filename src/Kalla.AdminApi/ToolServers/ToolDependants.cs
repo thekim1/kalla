@@ -49,7 +49,7 @@ public static class ToolDependants
             .OrderBy(r => r.Assistant.Name, StringComparer.Ordinal)];
     }
 
-    /// <summary>Each assistant's problems as published (<see cref="SkillRules.LinkProblemsAsync"/> as on publish).</summary>
+    /// <summary>Each assistant's problems as published (<see cref="AssistantLinkRules.LinkProblemsAsync"/> as on publish).</summary>
     public static async Task<Dictionary<Guid, IReadOnlyList<RuleProblem>>> ProblemsAsync(AdminContext admin, IReadOnlyList<Reaching> reaching, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(admin);
@@ -57,7 +57,7 @@ public static class ToolDependants
         var problems = new Dictionary<Guid, IReadOnlyList<RuleProblem>>();
         foreach (var r in reaching)
         {
-            problems[r.Assistant.Id] = await SkillRules.LinkProblemsAsync(admin, r.Assistant, r.Version, publishing: true, ct);
+            problems[r.Assistant.Id] = await AssistantLinkRules.LinkProblemsAsync(admin, r.Assistant, r.Version, publishing: true, ct);
         }
 
         return problems;

@@ -3,7 +3,6 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.AdminApi.Assistants;
 using Kalla.AdminApi.Common;
-using Kalla.AdminApi.Skills;
 
 namespace Kalla.AdminApi.ToolServers;
 
@@ -11,7 +10,7 @@ namespace Kalla.AdminApi.ToolServers;
 /// The tools an assistant version links directly, without a skill (<c>AssistantVersions.Tools</c>; tools design §5.1 layer 2,
 /// user 2026-11-30; admin design V12's tool part): at most 20, each active, allowed and granted to the assistant's department
 /// (<c>ToolDepartmentGrants</c>, or <c>AllDepartments</c>). The rules a direct tool shares with a skill's tools (V5, V6, V13,
-/// V14) are <see cref="SkillRules.AssistantProblemsAsync"/>'s, over both.
+/// V14) are <see cref="AssistantLinkRules.AssistantProblemsAsync"/>'s, over both.
 /// </summary>
 public static class ToolLinkRules
 {
