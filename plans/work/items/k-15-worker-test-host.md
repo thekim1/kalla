@@ -1,13 +1,13 @@
 ---
 id: K-15
-status: ready
+status: done
 order: 70
 waits-on: [K-13]
 area: worker
 wave: "Flaky tests (user, 2026-12-06)"
 ---
 
-# K-15 The worker's test host: what ran after the wait, and only the services a test needs (#1417, #1399)
+# K-15 The worker's test host: what ran after the wait, and only the services a test needs (#1417, #1399) (#1433)
 
 - **Do:** [`flaky-tests.md`](../../proposals/flaky-tests.md) cause 1.
   1. **Find out first.** The `SyncScheduler` and the `EvalScheduler` first fire only after `Worker:SchedulerSeconds`
