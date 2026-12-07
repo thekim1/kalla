@@ -88,7 +88,7 @@ public sealed class RenderBurstTests : IAsyncLifetime
     [Fact]
     public async Task Cache_hits_blocked_and_refused_requests_cost_nothing_and_reach_no_host()
     {
-        using var refusals = ConnectorTestKit.Collect<long>("rag.egress.blocked");
+        using var refusals = _site.Meters.Collect<long>("rag.egress.blocked");
         await using var path = Fetch(blockedHosts: ["listed.test"]);
         await HostsAsync(Own, Cdn);
         var context = UrlListContext();

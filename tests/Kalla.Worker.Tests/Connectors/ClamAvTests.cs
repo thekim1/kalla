@@ -110,7 +110,8 @@ public sealed class ClamAvTests
     public async Task Fails_closed_when_clamd_is_down()
     {
         var port = FakeClamd.FreePort();
-        var scanner = new ClamAvScanner(Options.Create(new ClamAvOptions { Host = "127.0.0.1", Port = port }), TimeProvider.System, ConnectorTestKit.Metrics());
+        using var meters = new TestMeters();
+        var scanner = new ClamAvScanner(Options.Create(new ClamAvOptions { Host = "127.0.0.1", Port = port }), TimeProvider.System, meters.Connector);
 
         var result = await scanner.ScanAsync(new MemoryStream("x"u8.ToArray()), "crawl", TestContext.Current.CancellationToken);
 
@@ -135,7 +136,8 @@ public sealed class ClamAvTests
     [Fact]
     public async Task Fails_closed_without_a_configured_host()
     {
-        var scanner = new ClamAvScanner(Options.Create(new ClamAvOptions()), TimeProvider.System, ConnectorTestKit.Metrics());
+        using var meters = new TestMeters();
+        var scanner = new ClamAvScanner(Options.Create(new ClamAvOptions()), TimeProvider.System, meters.Connector);
 
         (await scanner.ScanAsync(new MemoryStream("x"u8.ToArray()), "crawl", TestContext.Current.CancellationToken))
             .ShouldBeOfType<ScanResult.Unavailable>();
@@ -245,6 +247,7 @@ public sealed class ClamAvTests
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
         private readonly MemoryStream _received = new();
+        private readonly TestMeters _meters = new();
 
         private FakeClamd(string version, string scanReply, long? closeAfterBytes)
         {
@@ -278,7 +281,7 @@ public sealed class ClamAvTests
 
         public ClamAvScanner Scanner(TimeProvider? time = null) =>
             new(Options.Create(new ClamAvOptions { Host = "127.0.0.1", Port = Port }),
-                time ?? new FakeTimeProvider(new DateTimeOffset(2026, 10, 30, 12, 0, 0, TimeSpan.Zero)), ConnectorTestKit.Metrics());
+                time ?? new FakeTimeProvider(new DateTimeOffset(2026, 10, 30, 12, 0, 0, TimeSpan.Zero)), _meters.Connector);
 
         public async ValueTask DisposeAsync()
         {
@@ -294,6 +297,7 @@ public sealed class ClamAvTests
             }
 
             _stop.Dispose();
+            _meters.Dispose();
         }
 
         private async Task AcceptAsync()

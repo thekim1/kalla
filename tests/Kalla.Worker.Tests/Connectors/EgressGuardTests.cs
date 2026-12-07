@@ -5,8 +5,12 @@ using Kalla.Worker.Connectors.Urls;
 namespace Kalla.Worker.Tests.Connectors;
 
 /// <summary>SSRF fixtures of connectors design §18 against a fake resolver: every blocked range, embedded IPv4, mixed answers.</summary>
-public sealed class EgressGuardTests
+public sealed class EgressGuardTests : IDisposable
 {
+    private readonly TestMeters _meters = new();
+
+    public void Dispose() => _meters.Dispose();
+
     [Theory]
     [InlineData("0.0.0.1", "reserved")]
     [InlineData("10.1.2.3", "rfc1918")]
@@ -43,7 +47,7 @@ public sealed class EgressGuardTests
     [InlineData("4000::1", "reserved")]
     public void Blocks_every_private_and_reserved_range(string address, string addressClass)
     {
-        var decision = ConnectorTestKit.Guard(new FakeDnsResolver()).CheckAddress(IPAddress.Parse(address));
+        var decision = ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector).CheckAddress(IPAddress.Parse(address));
 
         decision.Reason.ShouldBe(EgressGuard.PrivateAddress);
         decision.AddressClass.ShouldBe(addressClass);
@@ -64,7 +68,7 @@ public sealed class EgressGuardTests
     [InlineData("2001:0:5db8:d3b::80ff:fffe", EgressGuard.EmbeddedAddress, "loopback")]
     public void Judges_addresses_that_embed_ipv4_by_the_embedded_address(string address, string reason, string addressClass)
     {
-        var decision = ConnectorTestKit.Guard(new FakeDnsResolver()).CheckAddress(IPAddress.Parse(address));
+        var decision = ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector).CheckAddress(IPAddress.Parse(address));
 
         decision.Reason.ShouldBe(reason);
         decision.AddressClass.ShouldBe(addressClass);
@@ -78,12 +82,12 @@ public sealed class EgressGuardTests
     [InlineData("64:ff9b::808:808")]
     [InlineData("2002:808:808::1")]
     public void Allows_global_addresses(string address) =>
-        ConnectorTestKit.Guard(new FakeDnsResolver()).CheckAddress(IPAddress.Parse(address)).IsAllowed.ShouldBeTrue();
+        ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector).CheckAddress(IPAddress.Parse(address)).IsAllowed.ShouldBeTrue();
 
     [Fact]
     public void Allowed_private_ranges_lift_the_block_for_their_addresses_only()
     {
-        var guard = ConnectorTestKit.Guard(new FakeDnsResolver(), allowedPrivateRanges: "10.20.0.0/16, 192.168.5.7/32");
+        var guard = ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, allowedPrivateRanges: "10.20.0.0/16, 192.168.5.7/32");
 
         guard.CheckAddress(IPAddress.Parse("10.20.3.4")).IsAllowed.ShouldBeTrue();
         guard.CheckAddress(IPAddress.Parse("::ffff:10.20.3.4")).IsAllowed.ShouldBeTrue();
@@ -121,7 +125,7 @@ public sealed class EgressGuardTests
     public async Task Refuses_a_host_when_any_resolved_address_is_blocked()
     {
         var dns = new FakeDnsResolver().Add("mixed.example", "93.184.215.14", "10.0.0.5").Add("public.example", "93.184.215.14", "2a00:1450:4001::1");
-        var guard = ConnectorTestKit.Guard(dns);
+        var guard = ConnectorTestKit.Guard(dns, _meters.Connector);
 
         var refused = await Should.ThrowAsync<EgressBlockedException>(
             async () => await guard.ResolveAsync("mixed.example", EgressPurpose.Fetch, TestContext.Current.CancellationToken));
@@ -136,7 +140,7 @@ public sealed class EgressGuardTests
     {
         var dns = new FakeDnsResolver().Add("dual.example", "2a00:1450:4001::1", "93.184.215.14");
 
-        var addresses = await ConnectorTestKit.Guard(dns).ResolveAsync("dual.example", EgressPurpose.Fetch, TestContext.Current.CancellationToken);
+        var addresses = await ConnectorTestKit.Guard(dns, _meters.Connector).ResolveAsync("dual.example", EgressPurpose.Fetch, TestContext.Current.CancellationToken);
 
         addresses[0].ToString().ShouldBe("93.184.215.14");
     }
@@ -145,7 +149,7 @@ public sealed class EgressGuardTests
     public async Task Literal_addresses_are_checked_without_a_lookup()
     {
         var dns = new FakeDnsResolver();
-        var guard = ConnectorTestKit.Guard(dns);
+        var guard = ConnectorTestKit.Guard(dns, _meters.Connector);
 
         await Should.ThrowAsync<EgressBlockedException>(async () => await guard.ResolveAsync("127.0.0.1", EgressPurpose.Fetch, TestContext.Current.CancellationToken));
         await Should.ThrowAsync<EgressBlockedException>(async () => await guard.ResolveAsync("[::1]", EgressPurpose.Fetch, TestContext.Current.CancellationToken));
@@ -168,7 +172,7 @@ public sealed class EgressGuardTests
         var policy = new FixedEgressPolicy();
         policy.Blocked.Add("blocked.example");
 
-        ConnectorTestKit.Guard(new FakeDnsResolver(), policy).CheckUrl(new Uri(url), EgressPurpose.Fetch).Reason.ShouldBe(reason);
+        ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, policy).CheckUrl(new Uri(url), EgressPurpose.Fetch).Reason.ShouldBe(reason);
     }
 
     [Theory]
@@ -183,12 +187,12 @@ public sealed class EgressGuardTests
     {
         var canonical = UrlCanonicalizer.Canonicalize(url).ToUri();
 
-        ConnectorTestKit.Guard(new FakeDnsResolver()).CheckUrl(canonical, EgressPurpose.Fetch).Reason.ShouldBe(EgressGuard.PrivateAddress);
+        ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector).CheckUrl(canonical, EgressPurpose.Fetch).Reason.ShouldBe(EgressGuard.PrivateAddress);
     }
 
     [Fact]
     public void An_extra_port_from_the_policy_is_allowed() =>
-        ConnectorTestKit.Guard(new FakeDnsResolver(), new FixedEgressPolicy(8443))
+        ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, new FixedEgressPolicy(8443))
             .CheckUrl(new Uri("https://example.org:8443/"), EgressPurpose.Fetch).IsAllowed.ShouldBeTrue();
 
     [Fact]
@@ -197,7 +201,7 @@ public sealed class EgressGuardTests
         // "umeа.se" with a Cyrillic а is another host; a block on umea.se does not cover it, nor does the homograph unblock it.
         var policy = new FixedEgressPolicy();
         policy.Blocked.Add("xn--ume-8cd.se");
-        var guard = ConnectorTestKit.Guard(new FakeDnsResolver(), policy);
+        var guard = ConnectorTestKit.Guard(new FakeDnsResolver(), _meters.Connector, policy);
         var homograph = UrlCanonicalizer.Canonicalize("https://umeа.se/").ToUri();
 
         homograph.Host.ShouldBe("xn--ume-8cd.se");

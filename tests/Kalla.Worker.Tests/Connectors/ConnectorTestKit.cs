@@ -77,23 +77,45 @@ internal sealed class ScriptedScanner(ScanResult result) : IMalwareScanner
         Task.FromResult(new SignatureState(SignatureStatus.Fresh, null, TimeSpan.Zero));
 }
 
+/// <summary>
+/// A test's own meters: one <see cref="IMeterFactory"/>, so its <c>Kalla</c> meter and instruments are this test's alone, with the
+/// connector and render metrics on it and collectors that listen to it only. Owned by a test, a class fixture or a
+/// <see cref="TestSite"/>, and disposed with it. One factory for the process let parallel tests create the instruments at once: the
+/// meter then publishes a second instrument of the same name that nobody records on, and a collector that finds that one
+/// first never sees a measurement (#1288, #1446).
+/// </summary>
+internal sealed class TestMeters : IDisposable
+{
+    private readonly ServiceProvider _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
+    private readonly IMeterFactory _factory;
+
+    public TestMeters()
+    {
+        _factory = _services.GetRequiredService<IMeterFactory>();
+        Connector = new ConnectorMetrics(_factory);
+        Render = new RenderMetrics(_factory);
+    }
+
+    public ConnectorMetrics Connector { get; }
+
+    public RenderMetrics Render { get; }
+
+    /// <summary>The measurements of <paramref name="instrument"/> on this factory's meter only (another test's, or a worker host's, are ignored).</summary>
+    public MetricCollector<T> Collect<T>(string instrument)
+        where T : struct =>
+        new(_factory, Microsoft.Extensions.Hosting.Extensions.TelemetryName, instrument);
+
+    public void Dispose() => _services.Dispose();
+}
+
 internal static class ConnectorTestKit
 {
-    public static IMeterFactory Meters { get; } = new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<IMeterFactory>();
-
-    public static ConnectorMetrics Metrics() => new(Meters);
-
-    /// <summary>The measurements of <paramref name="instrument"/> on <see cref="Meters"/>' meter only (a worker host's are ignored).</summary>
-    public static MetricCollector<T> Collect<T>(string instrument)
-        where T : struct =>
-        new(Meters, Microsoft.Extensions.Hosting.Extensions.TelemetryName, instrument);
-
     /// <summary>The refusals a <c>rag.egress.blocked</c> collector measured so far, as (reason, purpose).</summary>
     public static (string Reason, string Purpose)[] Refusals(MetricCollector<long> blocked) =>
         [.. blocked.GetMeasurementSnapshot().Select(m => ((string)m.Tags["reason"]!, (string)m.Tags["purpose"]!))];
 
-    public static EgressGuard Guard(FakeDnsResolver dns, IEgressPolicySource? policy = null, string? allowedPrivateRanges = null) =>
-        new(Options.Create(new CrawlOptions { AllowedPrivateRanges = allowedPrivateRanges }), dns, policy ?? new FixedEgressPolicy(), Metrics());
+    public static EgressGuard Guard(FakeDnsResolver dns, ConnectorMetrics metrics, IEgressPolicySource? policy = null, string? allowedPrivateRanges = null) =>
+        new(Options.Create(new CrawlOptions { AllowedPrivateRanges = allowedPrivateRanges }), dns, policy ?? new FixedEgressPolicy(), metrics);
 }
 
 /// <summary>
@@ -123,6 +145,9 @@ internal sealed class TestSite : IAsyncDisposable
     public int Port { get; }
 
     public int SecurePort { get; }
+
+    /// <summary>The meters every <see cref="Fetch"/> of this site records on, disposed with the site.</summary>
+    public TestMeters Meters { get; } = new();
 
     /// <summary>Request headers seen by the site, per path (last request wins).</summary>
     public ConcurrentDictionary<string, IHeaderDictionary> Requests { get; } = new(StringComparer.Ordinal);
@@ -190,7 +215,7 @@ internal sealed class TestSite : IAsyncDisposable
         policy ??= new FixedCrawlPolicy();
         var egress = new FixedEgressPolicy(Port, SecurePort);
         egress.Blocked.UnionWith(blockedHosts ?? []);
-        var guard = ConnectorTestKit.Guard(dns ?? Resolver(), egress, allowedPrivateRanges);
+        var guard = ConnectorTestKit.Guard(dns ?? Resolver(), Meters.Connector, egress, allowedPrivateRanges);
         var client = new CrawlHttpClient(guard, (_, certificate, _, _) => certificate?.GetCertHashString() == _certificate.GetCertHashString());
         var fetcher = new HttpFetcher(client, guard, policy, TimeProvider.System);
         var blobRoot = Directory.CreateTempSubdirectory("kalla-connector-blobs-");
@@ -198,19 +223,19 @@ internal sealed class TestSite : IAsyncDisposable
         var robots = new RobotsCache(fetcher, policy, TimeProvider.System);
         budget ??= new HostBudget(new InMemoryCrawlHostStore(TimeProvider.System), policy, TimeProvider.System);
         var renderOptions = Options.Create(render ?? new RenderOptions());
-        var metrics = new RenderMetrics(ConnectorTestKit.Meters);
         var fetchers = new RenderFetchers(client, guard, policy, budget, new RenderAssetCache(renderOptions), new RenderBlocklist(renderOptions),
             renderClock ?? TimeProvider.System);
-        var pages = new PageFetcher(fetcher, scanner ?? new ScriptedScanner(ScanResult.Clean), renderer ?? new FakeRenderer(), fetchers, policy, metrics, renderOptions,
+        var pages = new PageFetcher(fetcher, scanner ?? new ScriptedScanner(ScanResult.Clean), renderer ?? new FakeRenderer(), fetchers, policy, Meters.Render, renderOptions,
             pageClock ?? TimeProvider.System, NullLogger<PageFetcher>.Instance);
         var connector = new UrlListConnector(pages, robots, blobs);
-        return new FetchPath(client, fetcher, robots, pages, connector, blobs, blobRoot, budget, new RenderSlots(renderOptions, policy, metrics), fetchers);
+        return new FetchPath(client, fetcher, robots, pages, connector, blobs, blobRoot, budget, new RenderSlots(renderOptions, policy, Meters.Render), fetchers);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
         _certificate.Dispose();
+        Meters.Dispose();
     }
 
     private static X509Certificate2 CreateCertificate()

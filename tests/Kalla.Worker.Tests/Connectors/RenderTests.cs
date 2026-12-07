@@ -275,7 +275,7 @@ public sealed class RenderTests : IAsyncLifetime
     {
         var policy = new FixedCrawlPolicy();
         policy.Overrides["b.test"] = new HostPoliteness { RenderPerHost = 2, MaxConnections = 2 };
-        var slots = new RenderSlots(Microsoft.Extensions.Options.Options.Create(RenderTestKit.Options(maxConcurrent: 2)), policy, new RenderMetrics(ConnectorTestKit.Meters));
+        var slots = new RenderSlots(Microsoft.Extensions.Options.Options.Create(RenderTestKit.Options(maxConcurrent: 2)), policy, _site.Meters.Render);
 
         var a = slots.TryAcquire("a.test").ShouldBeOfType<RenderSlot.Granted>();
         slots.TryAcquire("a.test").ShouldBe(new RenderSlot.Refused(RenderReasons.Busy, RenderReasons.BusyDelay), "renderPerHost defaults to 1");
@@ -347,7 +347,7 @@ public sealed class RenderTests : IAsyncLifetime
     [Fact]
     public async Task The_render_fetcher_refuses_a_private_address_with_purpose_render()
     {
-        using var blocked = ConnectorTestKit.Collect<long>("rag.egress.blocked");
+        using var blocked = _site.Meters.Collect<long>("rag.egress.blocked");
         await using var path = _site.Fetch(dns: _site.Resolver().Add("intern.test", "10.215.0.9"), render: RenderTestKit.Options());
         var page = Page(path);
 

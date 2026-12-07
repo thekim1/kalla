@@ -20,6 +20,7 @@ public sealed class ClamAvContainer : IAsyncLifetime
     public const string ImageVariable = "KALLA_TEST_CLAMAV_IMAGE";
     private const int Port = 3310;
 
+    private readonly TestMeters _meters = new();
     private IContainer? _container;
 
     public static string? Image => Environment.GetEnvironmentVariable(ImageVariable) is { Length: > 0 } image ? image : null;
@@ -28,7 +29,7 @@ public sealed class ClamAvContainer : IAsyncLifetime
 
     internal ClamAvScanner Scanner(TimeProvider? time = null) =>
         new(Options.Create(new ClamAvOptions { Host = _container!.Hostname, Port = _container.GetMappedPublicPort(Port) }),
-            time ?? TimeProvider.System, ConnectorTestKit.Metrics());
+            time ?? TimeProvider.System, _meters.Connector);
 
     public async ValueTask InitializeAsync()
     {
@@ -61,6 +62,8 @@ public sealed class ClamAvContainer : IAsyncLifetime
         {
             await _container.DisposeAsync();
         }
+
+        _meters.Dispose();
     }
 
     private sealed class AnswersPing : IWaitUntil

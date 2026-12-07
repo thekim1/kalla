@@ -124,7 +124,7 @@ public sealed class RendererContainerTests(RendererContainer renderer) : IClassF
     public async Task A_fixture_spa_is_rendered_through_the_workers_guard_and_its_api_text_is_stored()
     {
         renderer.RequireImage();
-        using var blocked = ConnectorTestKit.Collect<long>("rag.egress.blocked");
+        using var blocked = _site.Meters.Collect<long>("rag.egress.blocked");
         var options = new RenderOptions { Endpoint = renderer.Endpoint };
         await using var playwright = new PlaywrightRenderer(Options.Create(options), TimeProvider.System, NullLogger<PlaywrightRenderer>.Instance);
         await using var path = _site.Fetch(renderer: playwright, render: options);
