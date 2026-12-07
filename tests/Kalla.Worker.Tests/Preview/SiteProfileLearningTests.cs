@@ -91,11 +91,11 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
             // A host that has a profile is not learned again by this path. A sync of the source (its own, or the learning's
             // follow-up for pages it stored meanwhile) fetches too, so it ends before the count.
             await WaitForNoSyncAsync(seed);
-            var fetched = requests.Count;
+            var fetched = (requests.Count, Stopwatch.GetTimestamp());
             var again = await ResultAsync<SiteProfileLearnResult>(await LearnAsync(seed, site.Url(StartPath)));
             again.Outcome.ShouldBe(SiteProfileLearnOutcome.Exists);
             again.VersionId.ShouldBe(result.VersionId);
-            requests.Count.ShouldBe(fetched, "nothing is fetched for a host with a profile: " + string.Join(", ", requests.Skip(fetched).Select(r => r.Path)));
+            await NothingFetchedSinceAsync(worker, requests, fetched, "nothing is fetched for a host with a profile");
             (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1""",
                 result.SiteProfileId)).ShouldBe(1);
 
@@ -243,11 +243,11 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
 
             // A second trigger inside the week: nothing fetched, nothing stored (after the source's syncs, which fetch too).
             await WaitForNoSyncAsync(seed);
-            var fetched = requests.Count;
+            var fetched = (requests.Count, Stopwatch.GetTimestamp());
             var again = await ResultAsync<SiteProfileLearnResult>(await RelearnAsync(seed, site.Url(StartPath)));
             again.Outcome.ShouldBe(SiteProfileLearnOutcome.NotDue);
             again.Version.ShouldBe(2);
-            requests.Count.ShouldBe(fetched, "a re-learning that is not due fetches nothing");
+            await NothingFetchedSinceAsync(worker, requests, fetched, "a re-learning that is not due fetches nothing");
             (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."SiteProfileVersions" WHERE "SiteProfileId" = $1""", profileId))
                 .ShouldBe(2);
         }
@@ -366,6 +366,22 @@ public sealed class SiteProfileLearningTests(RagDatabaseFixture database, FakeGa
 
             await Task.Delay(200, Ct);
         }
+    }
+
+    /// <summary>
+    /// No request reached the site after the count taken at <paramref name="fetched"/>; else the failure names each extra
+    /// request with the worker's age when it came, and the work the worker did since it started (#1417).
+    /// </summary>
+    private async Task NothingFetchedSinceAsync(WorkerHost worker, ConcurrentQueue<(string Path, long At)> requests, (int Count, long At) fetched, string because)
+    {
+        var extra = requests.Skip(fetched.Count).ToList();
+        if (extra.Count > 0)
+        {
+            because = $"{because}; counted at +{worker.Age(fetched.At).TotalSeconds:F1} s, then "
+                + string.Join(", ", extra.Select(r => $"{r.Path} at +{worker.Age(r.At).TotalSeconds:F1} s")) + "\n" + await worker.WorkSinceStartAsync(database);
+        }
+
+        extra.ShouldBeEmpty(because);
     }
 
     private Task<Guid> LearnAsync(SourceSeed seed, Uri url) => EnqueueAsync(seed, new SiteProfileLearnPayload { Url = url.AbsoluteUri, SourceId = seed.SourceId });

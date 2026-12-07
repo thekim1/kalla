@@ -40,16 +40,29 @@ internal sealed class WorkerHost : IAsyncDisposable
     public const int ReaperSeconds = 1;
 
     private readonly WebApplication _app;
+    private readonly long _started;
     private bool _gone;
 
-    private WorkerHost(WebApplication app)
+    private WorkerHost(WebApplication app, FakeLogCollector logs, DateTimeOffset startedAt, long started)
     {
         _app = app;
+        _started = started;
+        Logs = logs;
+        StartedAt = startedAt;
         InstanceId = app.Services.GetRequiredService<WorkerIdentity>().InstanceId;
     }
 
     public Guid InstanceId { get; }
     public IServiceProvider Services => _app.Services;
+
+    /// <summary>What the host logged (the collector the test passed, else one of its own).</summary>
+    public FakeLogCollector Logs { get; }
+
+    /// <summary>When the host started; its background services' first timers count from here.</summary>
+    public DateTimeOffset StartedAt { get; }
+
+    /// <summary>The host's age at <paramref name="timestamp"/> (a <see cref="Stopwatch.GetTimestamp"/> value).</summary>
+    public TimeSpan Age(long timestamp) => Stopwatch.GetElapsedTime(_started, timestamp);
 
     public static async Task<WorkerHost> StartAsync(RagDatabaseFixture database, Action<IServiceCollection>? services = null,
         IReadOnlyDictionary<string, string?>? settings = null, FakeLogCollector? logs = null, bool engine = false)
@@ -72,6 +85,7 @@ internal sealed class WorkerHost : IAsyncDisposable
         }
 
         builder.Configuration.AddInMemoryCollection(configuration);
+        logs ??= new FakeLogCollector();
         builder.Logging.ClearProviders().AddProvider(new FakeLoggerProvider(logs));
         builder.DefaultWorkerPoolSize();
         builder.AddServiceDefaults();
@@ -87,10 +101,46 @@ internal sealed class WorkerHost : IAsyncDisposable
         services?.Invoke(builder.Services);
         var app = builder.Build();
         app.MapDefaultEndpoints();
+        var (startedAt, started) = (DateTimeOffset.UtcNow, Stopwatch.GetTimestamp());
         await app.StartAsync(TestContext.Current.CancellationToken);
         await app.Services.GetRequiredService<WorkerIdentity>().Registered.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        return new WorkerHost(app);
+        return new WorkerHost(app, logs, startedAt, started);
     }
+
+    /// <summary>
+    /// For a failure message: the work since the host started, each with the host's age (s) when it came. The jobs (the
+    /// fixture's reset clears the table before each test) with their class, payload kind or trigger, run and state; the
+    /// source runs and evaluation runs started since; and what the worker's own services logged about enqueuing.
+    /// </summary>
+    public async Task<string> WorkSinceStartAsync(RagDatabaseFixture database)
+    {
+        var rows = await Sql.ScalarAsync<string>(database.Connection(null), WorkSql, StartedAt);
+        var enqueued = Logs.GetSnapshot().Where(e => e.Timestamp >= StartedAt && e.Category?.StartsWith("Kalla.", StringComparison.Ordinal) == true
+                && e.Message.Contains("enqueue", StringComparison.OrdinalIgnoreCase))
+            .Select(e => $"+{(e.Timestamp - StartedAt).TotalSeconds:F1} {e.Category}: {e.Message}");
+        return $"worker {InstanceId}, {(DateTimeOffset.UtcNow - StartedAt).TotalSeconds:F1} s old\n{rows}\nenqueue logs:\n  {string.Join("\n  ", enqueued.DefaultIfEmpty("-"))}";
+    }
+
+    private const string WorkSql = """
+        SELECT 'jobs:' || coalesce((
+                   SELECT string_agg(format(E'\n  +%s %s %s job %s, run %s, source %s, collection %s, %s (attempts %s, dedup %s)%s',
+                              round(extract(epoch FROM j."EnqueuedAt" - $1)::numeric, 1), j."Class",
+                              coalesce(j."Payload" ->> 'kind', '-') || '/' || coalesce(j."Payload" ->> 'trigger', '-'), j."Id", coalesce(j."RunId"::text, '-'),
+                              coalesce(j."Payload" ->> 'sourceId', '-'), coalesce(j."Payload" ->> 'collectionId', '-'), j."State", j."Attempts",
+                              coalesce(j."DedupKey", '-'), coalesce(', ended +' || round(extract(epoch FROM j."CompletedAt" - $1)::numeric, 1), '')),
+                              '' ORDER BY j."EnqueuedAt")
+                   FROM content."Jobs" j), ' -')
+            || E'\nruns:' || coalesce((
+                   SELECT string_agg(format(E'\n  +%s run %s of source %s, %s/%s, %s%s', round(extract(epoch FROM r."StartedAt" - $1)::numeric, 1), r."Id",
+                              r."SourceId", r."Kind", r."Trigger", r."State", coalesce(', ended +' || round(extract(epoch FROM r."FinishedAt" - $1)::numeric, 1), '')),
+                              '' ORDER BY r."StartedAt")
+                   FROM content."Runs" r WHERE r."StartedAt" >= $1), ' -')
+            || E'\nevaluation runs:' || coalesce((
+                   SELECT string_agg(format(E'\n  +%s evaluation run %s of collection %s, %s/%s%s', round(extract(epoch FROM e."StartedAt" - $1)::numeric, 1), e."Id",
+                              coalesce(s."CollectionId"::text, '-'), e."Kind", e."Variant", coalesce(', ended +' || round(extract(epoch FROM e."FinishedAt" - $1)::numeric, 1), '')),
+                              '' ORDER BY e."StartedAt")
+                   FROM content."EvaluationRuns" e LEFT JOIN content."EvaluationSets" s ON s."Id" = e."SetId" WHERE e."StartedAt" >= $1), ' -')
+        """;
 
     /// <summary>A clean stop: drain, release, unregister.</summary>
     public async Task StopAsync()
