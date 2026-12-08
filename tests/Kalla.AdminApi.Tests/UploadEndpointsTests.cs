@@ -281,7 +281,8 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
     public async Task On_Kestrel_the_file_request_takes_60_mb_and_every_other_request_1_mb()
     {
         // to-verify #32 on real Kestrel (the TestServer above enforces no limit). An oversized body is sent with
-        // Expect: 100-continue, so Kestrel refuses it from the Content-Length before the client sends it.
+        // Expect: 100-continue, so the server refuses it from the Content-Length before the client sends it (KestrelHost's
+        // client waits for that answer).
         var (sourceId, code) = await UploadSourceAsync();
         async Task MaxFileSizeAsync(int mb)
         {
