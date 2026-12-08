@@ -1,13 +1,13 @@
 ---
 id: K-18
-status: ready
+status: done
 order: 73
 waits-on: [K-13]
 area: connectors
 wave: "Flaky tests (user, 2026-12-06)"
 ---
 
-# K-18 A meter factory per connector test, not one static for the process (#1288)
+# K-18 A meter factory per connector test, not one static for the process (#1288) (#1448)
 
 - **Do:** [`flaky-tests.md`](../../proposals/flaky-tests.md) cause 4. `ConnectorTestKit.Meters` (`tests/Kalla.Worker.Tests/Connectors/ConnectorTestKit.cs:82`) stops
   being one static `IMeterFactory`: `Metrics()`, `Collect<T>()` and `TestSite.Fetch()` take a factory the test owns

@@ -217,9 +217,10 @@ public sealed class FreshnessRulesTests
     [Fact]
     public void The_incomplete_runs_gauge_records_the_worst_source()
     {
-        using var gauge = ConnectorTestKit.Collect<int>("rag.crawl.incomplete_runs");
+        using var meters = new TestMeters();
+        using var gauge = meters.Collect<int>("rag.crawl.incomplete_runs");
 
-        ConnectorTestKit.Metrics().IncompleteRuns(TraversalCompleteness.ConsecutiveIncomplete([new(false, false), new(false, false), new(false, false)]));
+        meters.Connector.IncompleteRuns(TraversalCompleteness.ConsecutiveIncomplete([new(false, false), new(false, false), new(false, false)]));
 
         gauge.GetMeasurementSnapshot().ShouldHaveSingleItem().Value.ShouldBe(3);
     }

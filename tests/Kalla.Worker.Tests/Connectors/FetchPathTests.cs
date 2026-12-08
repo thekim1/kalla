@@ -333,7 +333,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     [Fact]
     public async Task An_untrusted_certificate_fails_without_an_ignore_option()
     {
-        var guard = ConnectorTestKit.Guard(_site.Resolver(), new FixedEgressPolicy(_site.Port, _site.SecurePort), "127.0.0.1/32");
+        var guard = ConnectorTestKit.Guard(_site.Resolver(), _site.Meters.Connector, new FixedEgressPolicy(_site.Port, _site.SecurePort), "127.0.0.1/32");
         using var client = new CrawlHttpClient(guard);
         var fetcher = new HttpFetcher(client, guard, new FixedCrawlPolicy(), TimeProvider.System);
 
@@ -355,7 +355,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     [Fact]
     public async Task A_port_outside_the_policy_is_blocked_before_connecting()
     {
-        var guard = ConnectorTestKit.Guard(_site.Resolver(), new FixedEgressPolicy(), "127.0.0.1/32");
+        var guard = ConnectorTestKit.Guard(_site.Resolver(), _site.Meters.Connector, new FixedEgressPolicy(), "127.0.0.1/32");
         using var client = new CrawlHttpClient(guard);
         var fetcher = new HttpFetcher(client, guard, new FixedCrawlPolicy(), TimeProvider.System);
 
@@ -368,7 +368,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     {
         // rebind.test exists only in the fake resolver: a connect by name (a second lookup) could not reach the site.
         var dns = _site.Resolver().Add("rebind.test", call => call == 0 ? ["127.0.0.1"] : ["169.254.169.254"]);
-        var guard = ConnectorTestKit.Guard(dns, new FixedEgressPolicy(_site.Port), "127.0.0.1/32");
+        var guard = ConnectorTestKit.Guard(dns, _site.Meters.Connector, new FixedEgressPolicy(_site.Port), "127.0.0.1/32");
         var url = new Uri($"http://rebind.test:{_site.Port}/plain");
 
         using (var client = new CrawlHttpClient(guard))
