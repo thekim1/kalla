@@ -1,13 +1,13 @@
 ---
 id: K-19
-status: ready
+status: done
 order: 74
 waits-on: [K-13]
 area: admin
 wave: "Flaky tests (user, 2026-12-06)"
 ---
 
-# K-19 The oversized upload on Kestrel reads the server's 413, not a broken pipe (#1323)
+# K-19 The oversized upload on Kestrel reads the server's 413, not a broken pipe (#1323) (#1452)
 
 - **Do:** [`flaky-tests.md`](../../proposals/flaky-tests.md) cause 5. The test already sends with `Expect: 100-continue`; its client (`KestrelHost.CreateClient()`,
   `tests/Kalla.TestKit/KestrelHost.cs`) keeps `SocketsHttpHandler.Expect100ContinueTimeout` at its default of 1 s, after
