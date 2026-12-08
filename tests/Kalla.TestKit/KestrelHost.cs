@@ -19,6 +19,8 @@ namespace Kalla.TestKit;
 public sealed class KestrelHost<TEntryPoint> : IAsyncDisposable
     where TEntryPoint : class
 {
+    private static readonly TimeSpan ClientTimeout = TimeSpan.FromMinutes(2);
+
     private readonly X509Certificate2 _certificate = CreateCertificate();
 
     public KestrelHost(WebApplicationFactory<TEntryPoint> factory)
@@ -39,15 +41,22 @@ public sealed class KestrelHost<TEntryPoint> : IAsyncDisposable
     /// <summary>The bound address, <c>https://127.0.0.1:{port}</c>.</summary>
     public Uri Address { get; }
 
-    /// <summary>A client of the host that trusts its certificate only, keeps cookies and follows no redirects.</summary>
+    /// <summary>
+    /// A client of the host that trusts its certificate only, keeps cookies and follows no redirects. A request with
+    /// <c>Expect: 100-continue</c> waits for the server's answer as long as the client's timeout, not the handler's default of
+    /// 1 s after which it sends the body anyway: a refusal that comes later (a host under load) would find the body being
+    /// sent, and Kestrel closing the connection after its 413 would fail that write (broken pipe, #1323) before the client
+    /// reads the status.
+    /// </summary>
     public HttpClient CreateClient() => new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+        Expect100ContinueTimeout = ClientTimeout,
         SslOptions = { RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate?.GetCertHashString() == _certificate.GetCertHashString() },
     })
     {
         BaseAddress = Address,
-        Timeout = TimeSpan.FromMinutes(2),
+        Timeout = ClientTimeout,
     };
 
     public async ValueTask DisposeAsync()
