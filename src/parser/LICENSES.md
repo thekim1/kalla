@@ -72,7 +72,7 @@ depends on are Apache-2.0. Leptonica is BSD-2-Clause style. The Debian copyright
 
 ## LibreOffice
 
-LibreOffice 25.2.3 (`libreoffice-writer-nogui`, `-calc-nogui`, `-impress-nogui` and what they depend on: the other
+LibreOffice 26.8.3 (`libreoffice-writer-nogui`, `-calc-nogui`, `-impress-nogui` and what they depend on: the other
 `libreoffice-*` packages, `libuno-*`, `uno-libs-private`, `ure` and `fonts-opensymbol`) is MPL-2.0, "Copyright 2000,
 2010 Oracle and/or its affiliates. Copyright (c) 2000, 2010 LibreOffice contributors and/or their affiliates." Some
 files include Apache-2.0 material (Apache Software Foundation), and smaller parts (icon themes, help pages, bundled
@@ -227,7 +227,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 
 ## Debian packages
 
-From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16-slim-trixie` base. Each package's licences are in `/usr/share/doc/<package>/copyright`; they include GPL-2.0/GPL-3.0 tools (bash, coreutils, ...), LGPL libraries (glibc, glib, pango, cairo, gnutls, ...), `libjbig0` (GPL-2.0-or-later, through libtiff6, Leptonica and Tesseract) and LibreOffice with its libraries (MPL-2.0, EPL, CPL-1.0, GPL and LGPL; see LibreOffice).
+From Debian main (trixie) at snapshot `20261209T000000Z` and the `python:3.12.16-slim-trixie` base. Each package's licences are in `/usr/share/doc/<package>/copyright`; they include GPL-2.0/GPL-3.0 tools (bash, coreutils, ...), LGPL libraries (glibc, glib, pango, cairo, gnutls, ...), `libjbig0` (GPL-2.0-or-later, through libtiff6, Leptonica and Tesseract) and LibreOffice with its libraries (MPL-2.0, EPL, CPL-1.0, GPL and LGPL; see LibreOffice).
 
 | Package | Version |
 |---|---|
@@ -257,7 +257,7 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | fontconfig-config | 2.15.0-2.3 |
 | fonts-dejavu-core | 2.37-8 |
 | fonts-dejavu-mono | 2.37-8 |
-| fonts-opensymbol | 4:102.12+LibO25.2.3-2+deb13u12 |
+| fonts-opensymbol | 4:102.12+LibO26.8.3.1-0+deb13u1 |
 | gcc-14-base | 14.2.0-19 |
 | gnupg | 2.4.7-21+deb13u1 |
 | gnupg-l10n | 2.4.7-21+deb13u1 |
@@ -292,8 +292,8 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | libbrotli1 | 1.1.0-2+deb13u1 |
 | libbsd0 | 0.12.2-2 |
 | libbz2-1.0 | 1.0.8-6 |
-| libc-bin | 2.41-12+deb13u5 |
-| libc6 | 2.41-12+deb13u5 |
+| libc-bin | 2.41-12+deb13u6 |
+| libc6 | 2.41-12+deb13u6 |
 | libcairo2 | 1.18.4-1+b1 |
 | libcap-ng0 | 0.8.5-4+b1 |
 | libcap2 | 1:2.75-10+deb13u1+b3 |
@@ -308,7 +308,7 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | libcurl4t64 | 8.14.1-2+deb13u7 |
 | libdatrie1 | 0.2.13-3+b1 |
 | libdb5.3t64 | 5.3.28+dfsg2-9 |
-| libdbus-1-3 | 1.16.2-2 |
+| libdbus-1-3 | 1.16.6-0+deb13u1 |
 | libdconf1 | 0.40.0-5 |
 | libdebconfclient0 | 0.280 |
 | libdeflate0 | 1.23-2 |
@@ -339,6 +339,7 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | libgraphite2-3 | 1.3.14-2+deb13u1 |
 | libgssapi-krb5-2 | 1.21.3-5+deb13u2 |
 | libharfbuzz-icu0 | 10.2.0-1+deb13u1 |
+| libharfbuzz-subset0 | 10.2.0-1+deb13u1 |
 | libharfbuzz0b | 10.2.0-1+deb13u1 |
 | libhogweed6t64 | 3.10.1-1 |
 | libhunspell-1.7-0 | 1.7.2+really1.7.2-10+b4 |
@@ -364,6 +365,8 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | liblz4-1 | 1.10.0-4 |
 | liblzma5 | 5.8.1-1+deb13u2 |
 | libmd0 | 1.1.0-2+b1 |
+| libmd4c-html0 | 0.5.2-2+b1 |
+| libmd4c0 | 0.5.2-2+b1 |
 | libmhash2 | 0.9.9.9-10 |
 | libmount1 | 2.41.5-0+deb13u1 |
 | libmspub-0.1-1 | 0.1.4-3+b5 |
@@ -382,8 +385,6 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | libnumbertext-data | 1.0.11-4 |
 | libodfgen-0.1-1 | 0.1.8-2+b2 |
 | libopenjp2-7 | 2.5.3-2.1~deb13u2 |
-| liborcus-0.18-0 | 0.19.2-6+b1 |
-| liborcus-parser-0.18-0 | 0.19.2-6+b1 |
 | libp11-kit0 | 0.25.5-3 |
 | libpagemaker-0.0-0 | 0.0.4-1+b2 |
 | libpam-modules | 1.7.0-5 |
@@ -404,18 +405,18 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | librasqal3t64 | 0.9.33-2.1+b2 |
 | librdf0t64 | 1.0.17-4+b1 |
 | libreadline8t64 | 8.2-6 |
-| libreoffice-base-core | 4:25.2.3-2+deb13u12 |
-| libreoffice-calc-nogui | 4:25.2.3-2+deb13u12 |
-| libreoffice-common | 4:25.2.3-2+deb13u12 |
-| libreoffice-core-nogui | 4:25.2.3-2+deb13u12 |
-| libreoffice-draw-nogui | 4:25.2.3-2+deb13u12 |
-| libreoffice-impress-nogui | 4:25.2.3-2+deb13u12 |
-| libreoffice-style-colibre | 4:25.2.3-2+deb13u12 |
-| libreoffice-uiconfig-calc | 4:25.2.3-2+deb13u12 |
-| libreoffice-uiconfig-common | 4:25.2.3-2+deb13u12 |
-| libreoffice-uiconfig-draw | 4:25.2.3-2+deb13u12 |
-| libreoffice-uiconfig-impress | 4:25.2.3-2+deb13u12 |
-| libreoffice-writer-nogui | 4:25.2.3-2+deb13u12 |
+| libreoffice-base-core | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-calc-nogui | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-common | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-core-nogui | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-draw-nogui | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-impress-nogui | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-style-colibre | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-uiconfig-calc | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-uiconfig-common | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-uiconfig-draw | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-uiconfig-impress | 4:26.8.3.1-0+deb13u1 |
+| libreoffice-writer-nogui | 4:26.8.3.1-0+deb13u1 |
 | librevenge-0.0-0 | 0.0.5-3+b2 |
 | librtmp1 | 2.4+20151223.gitfa8646d.1-2+b5 |
 | libsasl2-2 | 2.1.28+dfsg1-9 |
@@ -429,7 +430,7 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | libsmartcols1 | 2.41.5-0+deb13u1 |
 | libsqlite3-0 | 3.46.1-7+deb13u2 |
 | libssh2-1t64 | 1.11.1-1+deb13u2 |
-| libssl3t64 | 3.5.9-1~deb13u1 |
+| libssl3t64 | 3.5.10-1~deb13u1 |
 | libstaroffice-0.0-0 | 0.0.7-1+b2 |
 | libstdc++6 | 14.2.0-19 |
 | libsuitesparseconfig7 | 1:7.10.1+dfsg-1 |
@@ -444,11 +445,11 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | libtinfo6 | 6.5+20250216-2 |
 | libudev1 | 257.13-1~deb13u1 |
 | libunistring5 | 1.3-2 |
-| libuno-cppu3t64 | 4:25.2.3-2+deb13u12 |
-| libuno-cppuhelpergcc3-3t64 | 4:25.2.3-2+deb13u12 |
-| libuno-purpenvhelpergcc3-3t64 | 4:25.2.3-2+deb13u12 |
-| libuno-sal3t64 | 4:25.2.3-2+deb13u12 |
-| libuno-salhelpergcc3-3t64 | 4:25.2.3-2+deb13u12 |
+| libuno-cppu3t64 | 4:26.8.3.1-0+deb13u1 |
+| libuno-cppuhelpergcc3-3t64 | 4:26.8.3.1-0+deb13u1 |
+| libuno-purpenvhelpergcc3-3t64 | 4:26.8.3.1-0+deb13u1 |
+| libuno-sal3t64 | 4:26.8.3.1-0+deb13u1 |
+| libuno-salhelpergcc3-3t64 | 4:26.8.3.1-0+deb13u1 |
 | libuuid1 | 2.41.5-0+deb13u1 |
 | libvisio-0.1-1 | 0.1.7-1+deb13u1 |
 | libwebp7 | 1.5.0-0.1 |
@@ -472,18 +473,18 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | libxxhash0 | 0.8.3-2 |
 | libyajl2 | 2.1.0-5+b2 |
 | libzmf-0.0-0 | 0.0.2-1+b9 |
-| libzstd1 | 1.5.7+dfsg-1 |
+| libzstd1 | 1.5.7+dfsg-1+deb13u1 |
 | libzxcvbn0 | 2.5+dfsg-2+b2 |
 | login | 1:4.16.0-2+really2.41.5-0+deb13u1 |
-| login.defs | 1:4.17.4-2 |
+| login.defs | 1:4.17.4-2+deb13u1 |
 | mawk | 1.3.4.20250131-1 |
 | mount | 2.41.5-0+deb13u1 |
 | ncurses-base | 6.5+20250216-2 |
 | ncurses-bin | 6.5+20250216-2 |
 | netbase | 6.5 |
-| openssl | 3.5.9-1~deb13u1 |
-| openssl-provider-legacy | 3.5.9-1~deb13u1 |
-| passwd | 1:4.17.4-2 |
+| openssl | 3.5.10-1~deb13u1 |
+| openssl-provider-legacy | 3.5.10-1~deb13u1 |
+| passwd | 1:4.17.4-2+deb13u1 |
 | perl-base | 5.40.1-6+deb13u1 |
 | pinentry-curses | 1.3.1-2 |
 | procps | 2:4.0.4-9 |
@@ -500,8 +501,8 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 | tini | 0.19.0-3+b8 |
 | tzdata | 2026f-0+deb13u1 |
 | ucf | 3.0052 |
-| uno-libs-private | 4:25.2.3-2+deb13u12 |
-| ure | 4:25.2.3-2+deb13u12 |
+| uno-libs-private | 4:26.8.3.1-0+deb13u1 |
+| ure | 4:26.8.3.1-0+deb13u1 |
 | util-linux | 2.41.5-0+deb13u1 |
 | zlib1g | 1:1.3.dfsg+really1.3.1-1+deb13u1 |
 
@@ -510,7 +511,7 @@ From Debian main (trixie) at snapshot `20261123T000000Z` and the `python:3.12.16
 The GPL, LGPL, MPL, EPL and CPL components of this image (the Debian packages above, among them LibreOffice and its
 libraries; the libraries bundled in the Python wheels; `certifi` and `tqdm`) are distributed unmodified. Their
 complete corresponding source is available from the upstream projects named above and, for the Debian packages,
-from `https://snapshot.debian.org/archive/debian/20261123T000000Z` and
-`https://snapshot.debian.org/archive/debian-security/20261123T000000Z`. For three years after we distribute an image,
+from `https://snapshot.debian.org/archive/debian/20261209T000000Z` and
+`https://snapshot.debian.org/archive/debian-security/20261209T000000Z`. For three years after we distribute an image,
 Umeå kommun provides that source on request, on a medium customarily used for software interchange, for no more than
 the cost of making the copy.

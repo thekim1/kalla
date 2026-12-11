@@ -103,7 +103,7 @@ depends on are Apache-2.0. Leptonica is BSD-2-Clause style. The Debian copyright
 
 ## LibreOffice
 
-LibreOffice 25.2.3 (`libreoffice-writer-nogui`, `-calc-nogui`, `-impress-nogui` and what they depend on: the other
+LibreOffice 26.8.3 (`libreoffice-writer-nogui`, `-calc-nogui`, `-impress-nogui` and what they depend on: the other
 `libreoffice-*` packages, `libuno-*`, `uno-libs-private`, `ure` and `fonts-opensymbol`) is MPL-2.0, "Copyright 2000,
 2010 Oracle and/or its affiliates. Copyright (c) 2000, 2010 LibreOffice contributors and/or their affiliates." Some
 files include Apache-2.0 material (Apache Software Foundation), and smaller parts (icon themes, help pages, bundled
