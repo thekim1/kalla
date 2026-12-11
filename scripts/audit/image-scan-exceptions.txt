@@ -1,6 +1,7 @@
 # Dated exceptions for the image scan in audit.yml (images job, Grype). A listed finding no longer fails the job until
 # its last day; it is still counted in the summary, under "excepted". Only for a finding that has a fix nobody can take
-# yet and whose vulnerable code the image cannot reach. Never for a base image or a package we can bump.
+# yet and whose vulnerable code the image cannot reach. Never for a base image or a package we can bump (one
+# departure, CVE-2026-136270 at the end, by the user's decision).
 # One line per exception: <vulnerability id> <image> <package> <last day, YYYY-MM-DD> <reason>.
 # After its last day it no longer applies, and the scan says so. Renew only after checking again for a fixed release.
 
