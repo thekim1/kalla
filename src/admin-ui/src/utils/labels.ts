@@ -1345,30 +1345,6 @@ export const FILES = {
 
 /** The generic forms for platform objects (admin design §5.8). Field labels come from the API's schemas. */
 export const PLATFORM = {
-  /** A site profile's origin and its re-learned proposal (connectors design §5.6; B-101). */
-  siteProfiles: {
-    origins: { learned: 'Learned', manual: 'Edited by hand', preset: 'Preset' } as Record<string, string>,
-    proposalCell: (n: number) => `Version ${n} waits`,
-    proposalTitle: (n: number) => `Proposal: version ${n}`,
-    learned: 'Learned',
-    check: 'Check',
-    passed: 'Passed',
-    failed: 'Failed',
-    largestLoss: 'Most text a page loses',
-    emptyPages: 'Pages that end empty',
-    boilerplate: 'Boilerplate share',
-    proposalNote:
-      'The profile was learned again and failed its check, so it is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty and the boilerplate share does not rise.',
-    changes: 'What changes',
-    change: (field: string, before: string, after: string) => `${field}: ${before} → ${after}`,
-    notSet: '(not set)',
-    pages: 'Sample pages',
-    page: (url: string, before: string, after: string, lost: string) => `${url}: ${before} → ${after} words (${lost} lost)`,
-    approve: 'Approve proposal',
-    approveConfirm: (host: string, n: number) => `Use version ${n} for ${host}? The host’s pages are processed again with it.`,
-    reject: 'Reject proposal',
-    rejectConfirm: (n: number) => `Reject version ${n}? The version in use stays.`,
-  },
   actions: {
     rotate: 'Rotate',
     reveal: 'Show key',
@@ -1710,6 +1686,30 @@ export const PLATFORM = {
     worker: 'Processing',
     identity: 'Role groups',
     'admin-assistant': 'Admin assistant',
+  },
+  /** A site profile's origin and its re-learned proposal (connectors design §5.6; B-101). */
+  siteProfiles: {
+    origins: { learned: 'Learned', manual: 'Edited by hand', preset: 'Preset' } as Record<string, string>,
+    proposalCell: (n: number) => `Version ${n} waits`,
+    proposalTitle: (n: number) => `Proposal: version ${n}`,
+    learned: 'Learned',
+    check: 'Check',
+    passed: 'Passed',
+    failed: 'Failed',
+    largestLoss: 'Most text a page loses',
+    emptyPages: 'Pages that end empty',
+    boilerplate: 'Boilerplate share',
+    proposalNote:
+      'The profile was learned again and failed its check, so it is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty and the boilerplate share does not rise.',
+    changes: 'What changes',
+    change: (field: string, before: string, after: string) => `${field}: ${before} → ${after}`,
+    notSet: '(not set)',
+    pages: 'Sample pages',
+    page: (url: string, before: string, after: string, lost: string) => `${url}: ${before} → ${after} words (${lost} lost)`,
+    approve: 'Approve proposal',
+    approveConfirm: (host: string, n: number) => `Use version ${n} for ${host}? The host’s pages are processed again with it.`,
+    reject: 'Reject proposal',
+    rejectConfirm: (n: number) => `Reject version ${n}? The version in use stays.`,
   },
 } as const
 
