@@ -13,10 +13,25 @@ WORKDIR /srv/renderer
 # `npx playwright` would fetch it from npm, and the render network has no route out.
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund && rm -rf /root/.npm /tmp/*
-# The base's packages lag behind Ubuntu's security fixes (issue #818: apt, libc and others): upgraded at build time,
-# so each build takes the fixes released since. npm and yarn go afterwards: only node runs, and npm's bundled packages
-# (undici, brace-expansion) carry their own advisories.
-RUN apt-get update \
+# The base's packages lag behind Ubuntu's security fixes (issue #818: apt, libc and others): upgraded from a dated
+# snapshot of Ubuntu's archive, the only apt source here (the base's ubuntu.sources and NodeSource list are removed).
+# The live archive would make the step's result depend on the build date while its cache key does not: a release built
+# from a cached layer ships whatever the archive held when the layer was first built (#1463). With a date the layer
+# is the same content whether cached or not, and moving the date is the security update. Node stays as the base ships
+# it. 20261209T000000Z: the first daily snapshot with libc6 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2
+# (noble-security, 2026-12-08), the High fixes from the image scan of 0.14.0; newer than 7 days, which the 7-day rule
+# allows during development (Decisions table "7-day rule in development"). npm and yarn go afterwards: only node
+# runs, and npm's bundled packages (undici, brace-expansion) carry their own advisories.
+ARG UBUNTU_SNAPSHOT=20261209T000000Z
+RUN rm -f /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list.d/nodesource.list \
+    && printf '%s\n' \
+        "Types: deb" \
+        "URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}" \
+        "Suites: noble noble-updates noble-security" \
+        "Components: main universe restricted multiverse" \
+        "Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg" \
+        > /etc/apt/sources.list.d/snapshot.sources \
+    && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && apt-get clean && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /tmp/* \
     && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/yarn /usr/bin/npm /usr/bin/npx /usr/bin/yarn /usr/bin/yarnpkg
