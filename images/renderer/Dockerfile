@@ -14,16 +14,21 @@ WORKDIR /srv/renderer
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund && rm -rf /root/.npm /tmp/*
 # The base's packages lag behind Ubuntu's security fixes (issue #818: apt, libc and others): upgraded from a dated
-# snapshot of Ubuntu's archive, the only apt source here (the base's ubuntu.sources and NodeSource list are removed).
-# The live archive would make the step's result depend on the build date while its cache key does not: a release built
-# from a cached layer ships whatever the archive held when the layer was first built (#1463). With a date the layer
-# is the same content whether cached or not, and moving the date is the security update. Node stays as the base ships
-# it. 20261209T000000Z: the first daily snapshot with libc6 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2
-# (noble-security, 2026-12-08), the High fixes from the image scan of 0.14.0; newer than 7 days, which the 7-day rule
-# allows during development (Decisions table "7-day rule in development"). npm and yarn go afterwards: only node
-# runs, and npm's bundled packages (undici, brace-expansion) carry their own advisories.
+# snapshot of Ubuntu's archive in place of the base's ubuntu.sources. The live archive would make the step's result
+# depend on the build date while its cache key does not: a release built from a cached layer ships whatever the archive
+# held when the layer was first built (#1463). With a date the layer is the same content whether cached or not, and
+# moving the date is the security update. Node, the renderer's only runtime, comes from the base's NodeSource source,
+# which has no snapshot: it is pinned to an exact version instead (NODEJS_VERSION, an apt preference), so the layer is
+# just as fixed, and moving the pin is Node's update (26.15.0: Node's security release of 2026-12-07). 20261209T000000Z:
+# the first daily snapshot with libc6 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2 (noble-security, 2026-12-08), the
+# High fixes from the image scan of 0.14.0; newer than 7 days, which the 7-day rule allows during development (Decisions
+# table "7-day rule in development"). npm and yarn go afterwards: only node runs, and npm's bundled packages (undici,
+# brace-expansion) carry their own advisories.
 ARG UBUNTU_SNAPSHOT=20261209T000000Z
-RUN rm -f /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list.d/nodesource.list \
+ARG NODEJS_VERSION=26.15.0-1nodesource1
+RUN rm -f /etc/apt/sources.list.d/ubuntu.sources \
+    && printf '%s\n' "Package: nodejs" "Pin: version ${NODEJS_VERSION}" "Pin-Priority: 1001" \
+        > /etc/apt/preferences.d/nodejs \
     && printf '%s\n' \
         "Types: deb" \
         "URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}" \
