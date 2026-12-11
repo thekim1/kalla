@@ -563,7 +563,7 @@ services:
 
   kalla-postgres:
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.13.0@sha256:236132d523c841993a69e40c94f9a8c594a43319afdfa6d4e50f41f077e20ce6}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558}
     user: "999:999"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -601,7 +601,7 @@ services:
     # new names. The Postgres superuser by peer over kalla-postgres's socket, as Postgres's own user: no password and
     # no network.
     <<: *hardened
-    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.13.0@sha256:236132d523c841993a69e40c94f9a8c594a43319afdfa6d4e50f41f077e20ce6}
+    image: ${KALLA_POSTGRES_IMAGE:-ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558}
     user: "999:999"
     restart: "no"
     entrypoint: [psql, -X, -q, -v, ON_ERROR_STOP=1, -h, /var/run/postgresql, -U, postgres, -d, postgres, -f, /run/config/0.9-rename-roles.sql]
@@ -617,7 +617,7 @@ services:
 
   kalla-migrate:
     <<: *hardened
-    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.13.0@sha256:a5484bfa4f65051ebe0259b18a0de52979753c147fa1f79ca2c4094520b04d90}
+    image: ${KALLA_MIGRATIONS_IMAGE:-ghcr.io/thekim1/kalla/migrations:0.14.0@sha256:74123df968649231f504d7a9d8b04f3cbec5578a6a4d4413ffeefb4078ed1b44}
     user: "1654:1654"
     restart: "no"
     cpus: 1.0
@@ -642,7 +642,7 @@ services:
 
   kalla-api:
     <<: *hardened
-    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.13.0@sha256:d2d3d9d92c85e194a6ce27666b114364aa69897eef0d1e7b38e796b6561e192e}
+    image: ${KALLA_API_IMAGE:-ghcr.io/thekim1/kalla/api:0.14.0@sha256:1516727030267a81deb9d66d386c35b9fb1764b8a2d92387cfbad6d4bad69482}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -719,7 +719,7 @@ services:
 
   kalla-admin:
     <<: *hardened
-    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.13.0@sha256:14d134963865eb07c41a4e26f5c9002c4cf8624b28f2bbe0db45f24ba12955ad}
+    image: ${KALLA_ADMIN_IMAGE:-ghcr.io/thekim1/kalla/admin:0.14.0@sha256:8773beef499923444982331abe334127357c469837b793136f3aacf29714fc87}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -808,7 +808,7 @@ services:
 
   kalla-worker:
     <<: *hardened
-    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.13.0@sha256:c105f4d94c9f7521317f7fb6ec98a8bb92f662ee2757dfcddadeac368ab1e6f6}
+    image: ${KALLA_WORKER_IMAGE:-ghcr.io/thekim1/kalla/worker:0.14.0@sha256:fc702fafe97d1be6db6b4199a113f5b0e0a3185da61ba7d4076737cb52250c04}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 120s
@@ -870,7 +870,7 @@ services:
 
   kalla-parser:
     <<: *hardened
-    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.13.0@sha256:6230b28e2d021eac5e3dad1043a2666370d82fe9d2472a370ec3d51f81f2e839}
+    image: ${KALLA_PARSER_IMAGE:-ghcr.io/thekim1/kalla/parser:0.14.0@sha256:4032aaf7201cabd4b7eaed2748049540b07f337ecbe96f5a67b14037cd41f235}
     user: "10001:10001"
     restart: unless-stopped
     tmpfs: ["/tmp:size=1g"]
@@ -895,7 +895,7 @@ services:
   kalla-clamav:
     <<: *hardened
     profiles: [clamav]
-    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.13.0@sha256:d1fc33aadd4f187f8a3ff504b7a5f28f283c2a9c461b0cd85a7f2d60afb7638d}
+    image: ${KALLA_CLAMAV_IMAGE:-ghcr.io/thekim1/kalla/clamav:0.14.0@sha256:6a3dc5dc7053512d3cc9f5f03dea430521ed6d61e54112c8d4ac5470201a402a}
     user: "1000:1000"
     restart: unless-stopped
     cpus: 1.0
@@ -914,7 +914,7 @@ services:
   kalla-renderer:
     <<: *hardened
     profiles: [render]
-    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.13.0@sha256:0f3ebb39d853d39025aa31e149190ccd1d1d318513ab93696c213bfcbe301e25}
+    image: ${KALLA_RENDERER_IMAGE:-ghcr.io/thekim1/kalla/renderer:0.14.0@sha256:541cadf9702df603b86ea570a0d4e1f9995c62ea8054fd8635826a87141525c6}
     user: "10002:10002"
     restart: unless-stopped
     security_opt: [no-new-privileges:true, seccomp=unconfined]
@@ -1091,7 +1091,7 @@ services:
     profiles: [mcp]
     # Released from 0.13.0 on: until a release pins it here (release.yml's pull request), the default is a placeholder
     # that pulls nothing, so set KALLA_MCP_KOMMUN_IMAGE to an image you built (docs/production-setup.md).
-    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.13.0@sha256:58d729a5166b26d491195611f107860c5af5ba79cea06e6d75032c6e34fb677b}
+    image: ${KALLA_MCP_KOMMUN_IMAGE:-ghcr.io/thekim1/kalla/mcp-kommun:0.14.0@sha256:a7d48213e46292843b8cb115b8dec02f273a8315d7d3d3d877ac8455f3f25277}
     user: "1654:1654"
     restart: unless-stopped
     # Zone tools-hosted (repo-and-deployment §6.2).
