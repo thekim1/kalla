@@ -16,11 +16,11 @@ as [optional components](optional-components.md) says; sign-in for every provide
 ## Which file
 
 Use the **`compose.portainer.yaml` asset of the `v0.13.0` release** (or later), or the same file in the repository at
-`deploy/portainer/compose.portainer.yaml` at the release's tag. It pins the gateway's images (`v0.15.0` in the assets
-after `v0.13.0`; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and `v0.10.0` assets;
-`v0.12.2` in the `v0.9.2` and `v0.9.1` assets; `v0.12.1` in the `v0.9.0` asset; `v0.11.0` in the `v0.8.0` and `v0.7.0`
-assets; `v0.10.3` in the `v0.6.0` asset; `v0.10.1` in the `v0.5.1` asset) and Källa's by digest, so no image variable is
-needed, and has Open WebUI as the profile `openwebui`. The `v0.5.0` asset predates both: it has no Open WebUI and leaves
+`deploy/portainer/compose.portainer.yaml` at the release's tag. It pins the gateway's images (`v0.15.0` in the `v0.13.1`
+asset; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and `v0.10.0` assets; `v0.12.2` in
+the `v0.9.2` and `v0.9.1` assets; `v0.12.1` in the `v0.9.0` asset; `v0.11.0` in the `v0.8.0` and `v0.7.0` assets;
+`v0.10.3` in the `v0.6.0` asset; `v0.10.1` in the `v0.5.1` asset) and Källa's by digest, so no image variable is needed,
+and has Open WebUI as the profile `openwebui`. The `v0.5.0` asset predates both: it has no Open WebUI and leaves
 `GATEWAY_IMAGE`, `ADMINAPI_IMAGE` and `MIGRATIONS_IMAGE` to be set by hand. The one typed value, the two setup wizards
 and the default integration manifest of *First deploy* need a file built from the gateway's `v0.11.0` or later: the
 `v0.6.0` asset has none of them.
