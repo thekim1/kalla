@@ -1,3 +1,0 @@
-| Row | Result | Evidence (command, output, PR) | Date |
-|---|---|---|---|
-| 20 | **Partly.** The writer (#262) runs each batch as one transaction: the conversation upsert, `SELECT … FOR UPDATE` on the conversation, `max(Seq)`, the message and source inserts, then the totals upserts. Each statement is its own round trip, not one `NpgsqlBatch`, because the lock and `Seq` read feed the inserts' values. Correctness is tested (`ConversationWriterTests`, `ChatApiTests`). The one-round-trip variant (locking and numbering inside the batch's SQL) and its cost are not measured yet. | `src/Ume.Rag.Api/ConversationWriter.cs` `WriteAsync`; #262, #264 | 2026-11-01 |

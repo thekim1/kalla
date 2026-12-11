@@ -1,3 +1,0 @@
-| Row | Result | Evidence (command, output, PR) | Date |
-|---|---|---|---|
-| 69 | **Done, with a finding.** The image sets none of the four keys; LibreOffice 25.2.3.2's defaults are in effect (`MacroSecurityLevel` 2 with no trusted location, Writer and Calc link update on request, no update checker in Debian's build). **Finding:** Writer's schema text for `Content/Update/Link` is inverted against the code (parser design §4 now says so) | `src/parser/tests/test_legacy.py::test_libreoffice_runs_with_the_shipped_link_and_macro_defaults`; the image's test target: 230 passed, 9 skipped; #791 | 2026-11-16 |

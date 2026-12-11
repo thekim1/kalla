@@ -198,6 +198,51 @@ yes*). Never run a destructive down-migration: restore the backup of step 4 of t
 
 ## Unreleased
 
+## 0.14.0
+
+- **Rolling update: no** from 0.13.0: `kalla-postgres` gets a new image (glibc and openssl fixes), so the database
+  restarts once, a short outage of every service (announce it). Three migrations (`AssistantTemplateClassification`,
+  `ParseObservationsByTime`, `SharedCrawlFrontier`); no variable is required. Update the stack once with the release's
+  `compose.portainer.yaml` asset (or set Källa's image variables to `0.14.0` and the gateway's to `0.15.0`). A Compose
+  host follows *Upgrade procedure (Compose host)*; on a two-slot host run `deploy/rolling-update.sh --with-postgres`,
+  then `docker compose up -d` for the profile services it leaves on the old image (kalla-mcp-kommun, kalla-openwebui,
+  kalla-proxy).
+- **Each website source fetches every page once in full** after the upgrade: `SharedCrawlFrontier` empties
+  `CrawlFrontier` and `CrawlClaims`, so the next crawl sends no conditional requests and skips nothing by `lastmod`.
+  Plan the first crawls of large sites for a quiet time.
+- **The `mcp` network moves to 10.217.17.0/24** (#1355), outside Docker's default address pools. Nothing to do: the
+  update recreates the network on the new subnet with kalla-api, kalla-admin and kalla-mcp-kommun. If you set
+  `KALLA_MCP_SUBNET` for 0.13.0, it stays in force. If 10.217.17.0/24 is routed on your network, set
+  `KALLA_MCP_SUBNET` to a free /24 outside 172.17-31.x and 192.168.x (or to 172.30.17.0/24 to keep 0.13.0's range).
+  With `--hardened`, re-run `sudo deploy/host/install.sh` from the new `deploy/` so the firewall follows.
+- **The seeded assistant templates are renamed to English** with their information class: Allmän rådgivning becomes
+  Citizen service, Intern policy Staff policy questions, and Handläggningsstöd Case handling support. Nothing to do: the
+  migration renames only a template no one has changed since it was seeded, and only where the English name is free. An
+  edited template keeps its name; give it a class under *Settings → Assistant templates* if you want one preselected.
+- **Install pages moved**: the optional components (malware scan, ClamAV signatures, renderer, rerank,
+  telemetry, Open WebUI) are in `docs/optional-components.md`, and the sign-in steps for every provider in
+  `docs/keycloak.md` (*Sign-in* on the website), no longer in `docs/production-setup.md`. Nothing to do.
+- **Runbook pages moved**: the steps for backup and restore (with key escrow and the upload copy), secrets and
+  certificates (renewal and rotation), costs (with gateway keys and budgets) and public-records requests moved out of
+  `docs/runbook.md` into `docs/backup-and-restore.md`, `docs/secrets-and-certificates.md`, `docs/costs.md` and
+  `docs/public-records.md`; *Certificate and secret rotation* is no longer in this guide. Nothing to do.
+- **Admin assistant and tools pages**: switching on the admin assistant moved from `docs/production-setup.md`
+  and its operation from `docs/runbook.md` into `docs/admin-assistant.md`; the hosted MCP server's setup and operation
+  moved from the production setup, the runbook, `portainer.md` and `kubernetes.md` into `docs/tools.md`. Nothing to do.
+- **This guide starts with the procedure**: *Upgrade procedure (Compose host)*, *Image pins*, *Superuser steps*,
+  *Change types* and *Rolling back* come first, the release sections follow, newest first. `docs/README.md` lists
+  every page by reader. Nothing to do.
+- **The handbook search turns on** in a deployment that never saved *Search the handbook* (*Settings → Admin
+  assistant*): after the upgrade the admin assistant searches the handbook, and Help has a search box, once the
+  handbook is indexed. A deployment that saved it off keeps it off. Each search makes one embedding call through the
+  gateway on the handbook's embedding profile. To keep it off, switch it off there and save.
+- **The gateway moves to Fors 0.15.0** (from 0.14.0: a rolling update; its two migrations only add columns; Fors's
+  upgrade guide, *0.15.0*). The Portainer stack pins its images; a separate gateway follows Fors's guide. Add a GDM
+  provider in the gateway only after every gateway instance runs 0.15.0. With `FORS_OTEL_ENDPOINT` set, the gateway
+  now keeps a tenth of its own traces, through the same `FORS_OTEL_TRACES_SAMPLER*` variables that already set
+  Källa's services' sampling: `FORS_OTEL_TRACES_SAMPLER_ARG=1.0` keeps every trace of both. A proxy of your own in
+  front of the gateway: allow 100 MB request bodies if GDM's document conversion is used.
+
 ## 0.13.0
 
 - **Rolling update: no** for the Portainer stack, from 0.12.0: the migration `HandbookKnowledgeBase` makes

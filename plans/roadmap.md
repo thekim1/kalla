@@ -29,6 +29,7 @@ truth.
 | `v0.11.0` (2026-11-24) | **The admin UI reworked** (UX pass B-74 to B-82): one primary action and ⋯ menus, the save bar, the assistant's five tabs with the test beside the draft, the knowledge base's six tabs and tiles, filters as chips in the address, the side menu and Home, the Publish dialog; topics picked from the sections found (B-64); cost per outcome (B-61), the content-gap report (B-62), downvotes per document (B-66), progress and nearest subject in the chat extension (B-72, B-73), replace an upload by name (B-83); on Fors `v0.13.0` |
 | `v0.12.0` (2026-11-28) | **P2 wave 2 and the Compose host layout**: the drawn Map (B-67), unused assistants with *Archive* and *Keep* (B-68), accuracy over time (B-69), the topic form and preview (B-65), the next run from the shared schedule rule (B-71); the state directory `/etc/kalla`, `deploy/doctor.sh`, data on a host disk and the host units by project (#1101 D1 to D8); an answer with no text retried, else unavailable (#1106); releases that reuse the dry run (#1084); on Fors `v0.14.0` |
 | `v0.13.0` (2026-12-03) | **P2 waves 3 to 6**: skills, hosted MCP tool servers with approvals, grants and drift, and the agent loop (B-84 to B-107, A-56); `/mcp` with *Access over MCP* on the Sharing tab (B-95, #1190); the admin assistant with thirteen read tools and its *Writes* switch shipped off (B-108 to B-115, A-57 to A-59); the handbook and Help, its search off by default, recall@5 86.5% (A-60 to A-62, B-116 to B-118); e-mail with attachments as child documents (A-48, B-104), site-profile learning (A-45), publish plans as a table (A-52, B-102), the worker split (#511); on Fors `v0.14.0` |
+| `v0.14.0` (2026-12-11) | **Ingestion breadth and the security updates**: one crawl frontier and one request per page for every source (A-50), a rendered page as one visit (A-54), embedding concurrency that adapts to the gateway (A-53), legacy and macro-enabled Office files (A-47, A-49), site profiles learned again after a redesign with proposals to approve or reject (A-46, B-101); the handbook search on by default, recall@5 83.3% (K-12); the docs by reader (K-7 to K-11); the flaky-test fixes (K-13 to K-19); .NET 10.0.16 and the images' Debian, ClamAV and glibc fixes; on Fors `v0.15.0` |
 
 What is left before go-live is live work, and every step of it waits on an input from people. **P2 code is built
 beside it since `v0.9.0`** (user, 2026-11-20; Decisions "P2 starts before go-live"): *P2 Broaden* below.
@@ -81,14 +82,10 @@ table says "user".
 ## Meanwhile: work that needs no input
 
 The code work is the item queue ([`work/items/`](work/items/README.md); *P2 Broaden* below): waves 1 to 6 are
-released; K-12 (the handbook search on by default, #1386), K-6 (the area labels), the docs structure (K-7 to K-11,
-#1378) and wave 3's A-46, A-47, A-49, A-50 and A-53 are done; the rest of wave 3's ingestion items (A-51 is ready since
-A-50) and B-101 are open. **Flaky tests** (user, 2026-12-06; [`proposals/flaky-tests.md`](proposals/flaky-tests.md)):
-K-13 built the repeat commands (#1426: `verify-local.sh --repeat`, `--class`, `--beside`; `backend-tests.sh --jobs`), K-14
-measures (20 repeats per backend project at `--jobs 2`, to-verify row 195), and K-15 to K-19 fix them by cause (the
-worker's and the admin API's test hosts, time in tests, per-test meters, the oversized-upload test); they sit at the
-front of the queue. Beside them, what
-is open without an input:
+released, and `v0.14.0` shipped K-2 to K-19 and wave 3's A-46, A-47, A-49, A-50, A-53, A-54 and B-101; the rest of
+wave 3's ingestion items (A-51, A-55) are open. **Flaky tests** (user, 2026-12-06;
+[`proposals/flaky-tests.md`](proposals/flaky-tests.md)): K-13 to K-19 are done (the repeat commands, the measurement and
+the fixes by cause). Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
@@ -129,12 +126,12 @@ live block since `v0.9.0`** (Decisions "P2 starts before go-live"); go-live keep
 set of items in `work/items/`; the next wave is picked by the user when one is
 nearly done.
 
-**Waves 1 to 6 are built and released** (`v0.10.0` to `v0.13.0`, in *Done* above): assistants and answer quality,
+**Waves 1 to 6 are built and released** (`v0.10.0` to `v0.14.0`, in *Done* above): assistants and answer quality,
 the rest of the assistants, tools and MCP with ingestion breadth, the admin assistant, its writes (shipped off) and the
 handbook (its search off by default). Their item tables, status lines and the design answers given on the way are in
 [`archive/design-history/roadmap.md`](archive/design-history/roadmap.md). **Open from wave 3**, in
-[`work/items/`](work/items/README.md): the ingestion-breadth items A-51, A-54, A-55 and B-101 (A-46, A-47, A-49,
-A-50 and A-53 are done), and the live checks of B-94 (to-verify #52, the status events in a real Open WebUI) and B-95 (to-verify #187, Claude as
+[`work/items/`](work/items/README.md): the ingestion-breadth items A-51 and A-55 (A-46, A-47, A-49, A-50, A-53, A-54 and
+B-101 shipped in `v0.14.0`), and the live checks of B-94 (to-verify #52, the status events in a real Open WebUI) and B-95 (to-verify #187, Claude as
 the MCP client).
 
 **Later waves: themes that need no input** (the user picks the order):
