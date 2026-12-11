@@ -25,8 +25,8 @@ on its new image ([upgrade guide](docs/upgrade-guide.md#0131)).
   1.4.7 (CVE-2026-76411, -76414, -76415, -76422) and `kalla/postgres` installs the fixed glibc and openssl over its
   base.
 - **On Fors 0.15.0**: the Portainer stack pins the gateway's 0.15.0 images (.NET 10.0.16 for four high runtime and
-  ASP.NET Core advisories, the GDM AI provider, trace sampling at a tenth by default, through the `FORS_OTEL_TRACES_SAMPLER*` variables that already set Källa's
-  services' sampling). The stack's proxy lets requests to
+  ASP.NET Core advisories, the GDM AI provider, trace sampling at a tenth by default, through the
+  `FORS_OTEL_TRACES_SAMPLER*` variables that already set Källa's services' sampling). The stack's proxy lets requests to
   the gateway be up to 100 MB (was 52 MB), for GDM's document conversion. The gateway's integration contract is
   unchanged.
 
