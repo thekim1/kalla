@@ -165,6 +165,9 @@ function edit(row: Row): void {
   void show(rowTitle(row), PLATFORM.form.save, r.update!, row, () => (r.load ? r.load(row) : row))
 }
 
+// The selected row's actions: those without a `when`, and those whose `when` holds for it.
+const rowActions = computed(() => (selected.value ? (resource.value?.actions ?? []).filter((a) => !a.when || a.when(selected.value!)) : []))
+
 async function runAction(action: RowAction): Promise<void> {
   const r = resource.value!
   const row = selected.value!
@@ -172,6 +175,7 @@ async function runAction(action: RowAction): Promise<void> {
   if (fieldsOf(doc, schemaOf(doc, action, urlOf(action.path, row, r.key))).length > 0) {
     await show(action.label, action.label, action, row, () => ({}))
   } else {
+    if (action.confirm && !window.confirm(action.confirm(row))) return
     try {
       saved(await request(action.method.toUpperCase() as 'POST' | 'PUT', urlOf(action.path, row, r.key)))
     } catch (e) {
@@ -297,8 +301,8 @@ watch(() => props.resource, () => {
             <p v-if="section.note" class="mt-2 text-small text-fg-3">{{ section.note }}</p>
           </section>
         </template>
-        <div v-if="selected && resource.actions?.length && openForm?.operation === resource.update" class="mb-6 flex flex-wrap gap-2">
-          <UiButton v-for="action in resource.actions" :key="action.id" :data-test="`action-${action.id}`" @click="runAction(action)">{{ action.label }}</UiButton>
+        <div v-if="rowActions.length && openForm?.operation === resource.update" class="mb-6 flex flex-wrap gap-2">
+          <UiButton v-for="action in rowActions" :key="action.id" :data-test="`action-${action.id}`" @click="runAction(action)">{{ action.label }}</UiButton>
         </div>
         <div v-if="selected && resource.remove && openForm?.operation === resource.update" class="mb-6 flex justify-end">
           <UiButton variant="danger" icon="delete" :loading="removing" data-test="delete" @click="remove">{{ PLATFORM.actions.delete }}</UiButton>

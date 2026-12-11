@@ -1,6 +1,6 @@
 import { http } from '@/api/client'
 import type { GatewayContextInfo, OrgSyncStatus } from '@/api/types'
-import { formatNumber } from '@/utils/format'
+import { formatDateTime, formatNumber, formatRatio } from '@/utils/format'
 import { PLATFORM } from '@/utils/labels'
 import type { ModelField } from './modelFields'
 
@@ -17,10 +17,17 @@ export interface Operation {
   path: string
 }
 
-/** A row's non-CRUD action: one whose request has fields opens the form, any other is sent at once. */
+/**
+ * A row's non-CRUD action: one whose request has fields opens the form, any other is sent at once (after `confirm`'s
+ * question, when it has one). `path`'s first placeholder is the row's key; a later one names a row member (`{a.b}`).
+ */
 export interface RowAction extends Operation {
   id: string
   label: string
+  /** Whether the row has the action; every row when absent. */
+  when?: (row: Row) => boolean
+  /** The question asked before an action without fields is sent. */
+  confirm?: (row: Row) => string
 }
 
 export interface ResourceColumn {
@@ -91,7 +98,63 @@ export interface PlatformResource {
 }
 
 export function urlOf(path: string, row: Row | null, key: string): string {
-  return row ? path.replace(/\{[^}]+\}/, encodeURIComponent(String(row[key]))) : path
+  if (!row) return path
+  let first = true
+  return path.replace(/\{([^}]+)\}/g, (_, name: string) => {
+    const value = first ? row[key] : name.split('.').reduce<unknown>((v, part) => (v && typeof v === 'object' ? (v as Row)[part] : undefined), row)
+    first = false
+    return encodeURIComponent(String(value))
+  })
+}
+
+/** A site profile's open proposal as `GET /api/site-profiles` lists it (admin design §4.5; B-101). */
+interface SiteProfileProposal {
+  number: number
+  createdAt: string
+  check: {
+    passed: boolean
+    largestLoss: number
+    emptyPages: number
+    boilerplateBefore: number
+    boilerplateAfter: number
+    pages: { url: string; wordsBefore: number; wordsAfter: number; lost: number }[]
+  } | null
+  changes: { field: string; before: string | null; after: string | null }[]
+}
+
+/** A proposal's check, the fields it changes and its sample pages (most text lost first), above the profile's form. */
+export function siteProfileProposalDetails(row: Row): Details[] {
+  const p = row.proposal as SiteProfileProposal | null | undefined
+  if (!p) return []
+  const S = PLATFORM.siteProfiles
+  const check = p.check
+  const sections: Details[] = [
+    {
+      title: S.proposalTitle(p.number),
+      items: [
+        { label: S.learned, value: formatDateTime(p.createdAt) },
+        ...(check
+          ? [
+              { label: S.check, value: check.passed ? S.passed : S.failed },
+              { label: S.largestLoss, value: formatRatio(check.largestLoss) },
+              { label: S.emptyPages, value: formatNumber(check.emptyPages) },
+              { label: S.boilerplate, value: `${formatRatio(check.boilerplateBefore)} → ${formatRatio(check.boilerplateAfter)}` },
+            ]
+          : []),
+      ],
+      note: S.proposalNote,
+    },
+  ]
+  if (p.changes.length > 0) {
+    sections.push({ title: S.changes, lines: p.changes.map((c) => S.change(c.field, c.before ?? S.notSet, c.after ?? S.notSet)) })
+  }
+  if (check && check.pages.length > 0) {
+    sections.push({
+      title: S.pages,
+      lines: [...check.pages].sort((a, b) => b.lost - a.lost).map((page) => S.page(page.url, formatNumber(page.wordsBefore), formatNumber(page.wordsAfter), formatRatio(page.lost))),
+    })
+  }
+  return sections
 }
 
 /** The organisation sync's status (`GET /api/organisation/sync`); null when it cannot be read. */
@@ -153,8 +216,17 @@ export const platformResources: PlatformResource[] = [
       { key: 'host', label: PLATFORM.columns.host },
       { key: 'presetId', label: PLATFORM.columns.preset },
       { key: 'appliedVersion', label: PLATFORM.columns.version },
+      // Learned, edited by hand or a preset (connectors design §5.6; B-101).
+      { key: 'origin', label: PLATFORM.columns.origin, value: (row) => PLATFORM.siteProfiles.origins[String(row.origin)] ?? row.origin },
       { key: 'appliedAt', label: PLATFORM.columns.appliedAt },
+      {
+        key: 'proposal',
+        label: PLATFORM.columns.proposal,
+        value: (row) => ((row.proposal as SiteProfileProposal | null) ? PLATFORM.siteProfiles.proposalCell((row.proposal as SiteProfileProposal).number) : ''),
+      },
     ],
+    // A re-learned version that failed its check waits for a platform admin (connectors design §5.6; B-101).
+    details: siteProfileProposalDetails,
     create: { method: 'post', path: '/api/site-profiles' },
     update: { method: 'put', path: '/api/site-profiles/{id}' },
     // An edit is a new version on top of the applied one (admin design §4.5): the version's profile, the number as base.
@@ -162,7 +234,25 @@ export const platformResources: PlatformResource[] = [
       const applied = await http.get<Row>(`/api/site-profiles/${String(row.id)}/versions/${String(row.appliedVersion)}`)
       return { presetId: row.presetId, profile: applied.profile, version: row.appliedVersion }
     },
-    actions: [{ id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback' }],
+    actions: [
+      {
+        id: 'approve',
+        label: PLATFORM.siteProfiles.approve,
+        method: 'post',
+        path: '/api/site-profiles/{id}/versions/{proposal.number}/approve',
+        when: (row) => !!row.proposal,
+        confirm: (row) => PLATFORM.siteProfiles.approveConfirm(String(row.host), (row.proposal as SiteProfileProposal).number),
+      },
+      {
+        id: 'reject',
+        label: PLATFORM.siteProfiles.reject,
+        method: 'post',
+        path: '/api/site-profiles/{id}/versions/{proposal.number}/reject',
+        when: (row) => !!row.proposal,
+        confirm: (row) => PLATFORM.siteProfiles.rejectConfirm((row.proposal as SiteProfileProposal).number),
+      },
+      { id: 'rollback', label: PLATFORM.actions.rollback, method: 'post', path: '/api/site-profiles/{id}/rollback' },
+    ],
   },
   {
     // Assistant templates (admin design §4.5, B-54): a section of the Settings page, under Chat and answers.

@@ -142,4 +142,86 @@ public sealed class SiteProfileEndpointsTests(AdminDatabaseFixture database, Adm
                 .ShouldBe(("rollback-site-profile", 1, "test-user"));
         }
     }
+
+    /// <summary>A re-learned version whose check failed, as A-46's worker stores it (connectors design §5.6).</summary>
+    private static string ProposalSample() => """
+        {"listed":40,"count":2,"sections":["kommun"],"fellToBody":0,"cms":"sitevision",
+         "pages":[{"url":"https://h/a","section":"kommun","root":"profile","words":80,"boilerplateShare":0.2},
+                  {"url":"https://h/b","section":"kommun","root":"profile","words":0,"boilerplateShare":0.3}],
+         "check":{"passed":false,"againstVersion":1,"largestLoss":1.0,"emptyPages":1,"boilerplateBefore":0.2,"boilerplateAfter":0.25,
+                  "pages":[{"url":"https://h/a","wordsBefore":100,"wordsAfter":80,"lost":0.2,"rootBefore":"profile"},
+                           {"url":"https://h/b","wordsBefore":50,"wordsAfter":0,"lost":1.0,"rootBefore":"profile"}]}}
+        """;
+
+    [Fact]
+    public async Task A_proposal_is_listed_with_its_check_and_approved_or_rejected_by_a_platform_admin_only()
+    {
+        await EnsureDepartmentAsync();
+        var host = $"www.r{Random.Shared.Next(100_000, 999_999)}.se";
+        var profileId = Guid.CreateVersion7();
+        var applied = UmeaProfile();
+        var proposed = UmeaProfile();
+        proposed["mainRoot"] = "main";
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            var v1 = new SiteProfileVersion { SiteProfileId = profileId, Number = 1, Profile = applied.ToJsonString(), Origin = SiteProfileOrigins.Learned, CreatedBy = "system:worker", CreatedAt = DateTimeOffset.UtcNow, AppliedAt = DateTimeOffset.UtcNow, AppliedBy = "system:worker" };
+            var v2 = new SiteProfileVersion { SiteProfileId = profileId, Number = 2, Profile = proposed.ToJsonString(), Origin = SiteProfileOrigins.Learned, State = SiteProfileVersionStates.Proposed, Sample = ProposalSample(), CreatedBy = "system:worker", CreatedAt = DateTimeOffset.UtcNow };
+            var v3 = new SiteProfileVersion { SiteProfileId = profileId, Number = 3, Profile = proposed.ToJsonString(), Origin = SiteProfileOrigins.Learned, State = SiteProfileVersionStates.Rejected, Sample = ProposalSample(), CreatedBy = "system:worker", CreatedAt = DateTimeOffset.UtcNow };
+            db.SiteProfiles.Add(new SiteProfile { Id = profileId, Classification = Classification.Public, Host = host, PresetId = "sitevision", UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync(Ct);
+            db.SiteProfileVersions.AddRange(v1, v2, v3);
+            await db.SaveChangesAsync(Ct);
+            (await db.SiteProfiles.SingleAsync(p => p.Id == profileId, Ct)).AppliedVersionId = v1.Id;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var factory = shared.Factory;
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+        var listed = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/site-profiles?host={host}", Ct))!.ShouldHaveSingleItem();
+        listed.GetProperty("origin").GetString().ShouldBe("learned");
+        var proposal = listed.GetProperty("proposal");
+        proposal.GetProperty("number").GetInt32().ShouldBe(2); // the rejected version 3 is no proposal
+        var check = proposal.GetProperty("check");
+        (check.GetProperty("passed").GetBoolean(), check.GetProperty("emptyPages").GetInt32(), check.GetProperty("pages").GetArrayLength()).ShouldBe((false, 1, 2));
+        var change = proposal.GetProperty("changes").EnumerateArray().ShouldHaveSingleItem();
+        (change.GetProperty("field").GetString(), change.GetProperty("after").GetString()).ShouldBe(("mainRoot", "\"main\""));
+        change.GetProperty("before").GetString().ShouldBe(applied["mainRoot"]!.ToJsonString());
+        (await admin.GetFromJsonAsync<JsonElement>($"/api/site-profiles/{profileId}/versions/2", Ct)).GetProperty("sample").GetProperty("check").GetProperty("largestLoss").GetDouble().ShouldBe(1.0);
+
+        // Platform admins only: an Admin of a department is refused, as for every site-profile write.
+        using (var department = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin))
+        {
+            (await department.PostAsync($"/api/site-profiles/{profileId}/versions/2/approve", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await department.PostAsync($"/api/site-profiles/{profileId}/versions/2/reject", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        // Only a proposed version: the applied one, a rejected one and one that doesn't exist are refused.
+        foreach (var (version, status) in new[] { (1, HttpStatusCode.Conflict), (3, HttpStatusCode.Conflict), (9, HttpStatusCode.NotFound) })
+        {
+            using var refused = await admin.PostAsync($"/api/site-profiles/{profileId}/versions/{version}/approve", null, Ct);
+            refused.StatusCode.ShouldBe(status, $"version {version}");
+            if (status == HttpStatusCode.Conflict)
+            {
+                (await Json(refused)).GetProperty("code").GetString().ShouldBe("site_profile_not_proposed");
+            }
+        }
+
+        await using var jobs = TestPostgres.Context(database.Connection(null));
+        foreach (var (verb, kind) in new[] { ("approve", "approve-site-profile"), ("reject", "reject-site-profile") })
+        {
+            using var decided = await admin.PostAsync($"/api/site-profiles/{profileId}/versions/2/{verb}", null, Ct);
+            decided.StatusCode.ShouldBe(HttpStatusCode.Accepted, await decided.Content.ReadAsStringAsync(Ct));
+            var jobId = (await Json(decided)).GetProperty("jobId").GetGuid();
+            var job = await jobs.Jobs.AsNoTracking().SingleAsync(j => j.Id == jobId, Ct);
+            (job.Class, job.Classification, job.DedupKey).ShouldBe((JobClasses.Command, "public", $"site-profile:{profileId}"));
+            using var payload = JsonDocument.Parse(job.Payload);
+            (payload.RootElement.GetProperty("kind").GetString(), payload.RootElement.GetProperty("siteProfileId").GetGuid(), payload.RootElement.GetProperty("version").GetInt32(),
+                payload.RootElement.GetProperty("decidedBy").GetString()).ShouldBe((kind, profileId, 2, "test-user"));
+            var type = kind == "approve-site-profile" ? typeof(Kalla.Pipelines.Jobs.ApproveSiteProfileCommand) : typeof(Kalla.Pipelines.Jobs.RejectSiteProfileCommand);
+            Kalla.Pipelines.Schemas.ContractSchemas.Validator(type).Validate(payload.RootElement).ShouldBeEmpty();
+            (await jobs.AuditLog.AsNoTracking().CountAsync(a => a.EntityType == "siteprofile" && a.EntityId == profileId.ToString() && a.Action == $"site-profile.{verb}", Ct)).ShouldBe(1);
+            // The job holds site-profile:{id} until the worker runs it; mark it done before the next decision.
+            await jobs.Database.ExecuteSqlRawAsync("""UPDATE content."Jobs" SET "State" = 'succeeded' WHERE "Id" = {0}""", [jobId], Ct);
+        }
+    }
 }

@@ -80,6 +80,9 @@ public static class AttentionKinds
     /// <summary>No full backup, or no backup in the last 26 hours (#1134).</summary>
     public const string BackupOld = "backup_old";
 
+    /// <summary>A re-learned site profile stored <c>proposed</c> because its check failed (connectors design §5.6; B-101); platform admins.</summary>
+    public const string SiteProfileProposal = "site_profile_proposal";
+
     /// <summary>A tool disabled after its server listed it at another definition, or not at all (tools design §4.4; B-98).</summary>
     public const string ToolDrift = "tool_drift";
 
@@ -98,6 +101,7 @@ public static class AttentionObjects
     public const string Setting = "setting";
     public const string Sync = "sync";
     public const string Backup = "backup";
+    public const string SiteProfile = "site_profile";
     public const string ToolServer = "tool_server";
 }
 
@@ -172,6 +176,7 @@ public static class AttentionList
             items.AddRange(await FeedbackImportAsync(admin, ct));
             items.AddRange(Syncs(organisation, models));
             items.AddRange(await PlatformModelsAsync(admin, ct));
+            items.AddRange(await SiteProfileProposalsAsync(admin, ct));
             items.AddRange(await BackupStatus.ItemsAsync(configuration, admin.Now, ct));
         }
 
@@ -662,6 +667,24 @@ public static class AttentionList
         [
             .. rows.Select(r => new AttentionItem(AttentionKinds.FeedbackImportFailing, AttentionObjects.Client, r.Id, r.Name, null, r.LastRunAt,
                 Details(("failed", r.FailedRuns), ("outcome", r.LastOutcome)))),
+        ];
+    }
+
+    /// <summary>
+    /// Each site profile with a <c>proposed</c> version (connectors design §5.6), for platform admins: the newest proposal, named by
+    /// its host, since it was learned; <c>level</c> and <c>version</c> in its details.
+    /// </summary>
+    private static async Task<List<AttentionItem>> SiteProfileProposalsAsync(AdminContext admin, CancellationToken ct)
+    {
+        var rows = await (from v in admin.Db.SiteProfileVersions.AsNoTracking()
+                          join p in admin.Db.SiteProfiles.AsNoTracking() on v.SiteProfileId equals p.Id
+                          where v.State == SiteProfileVersionStates.Proposed
+                          select new { p.Id, p.Host, p.Classification, v.Number, v.CreatedAt }).ToListAsync(ct);
+        return
+        [
+            .. rows.GroupBy(r => r.Id).Select(g => g.MaxBy(r => r.Number)!).OrderBy(r => r.Host, StringComparer.Ordinal)
+                .Select(r => new AttentionItem(AttentionKinds.SiteProfileProposal, AttentionObjects.SiteProfile, r.Id, r.Host, null, r.CreatedAt,
+                    Details(("level", r.Classification), ("version", r.Number)))),
         ];
     }
 

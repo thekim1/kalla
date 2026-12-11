@@ -357,6 +357,9 @@ public static class AdminErrorCodes
     /// <summary>The site profile breaks <c>contracts/site-profiles/v1</c> at <c>{field}</c>: <c>{problem}</c>.</summary>
     public static AdminErrorCode SiteProfileInvalid { get; } = new("site_profile_invalid", 400, "The site profile field {field} is invalid: {problem}");
 
+    /// <summary>An approve or reject of a site-profile version that is not <c>proposed</c> (connectors design §5.6; B-101).</summary>
+    public static AdminErrorCode SiteProfileNotProposed { get; } = new("site_profile_not_proposed", 409, "Only a proposed version can be approved or rejected.");
+
     /// <summary>A rollback to the version that is already applied.</summary>
     public static AdminErrorCode SiteProfileVersionApplied { get; } = new("site_profile_version_applied", 400, "That version is already applied.");
 
@@ -625,6 +628,7 @@ public static class AdminErrorCodes
         SetupTestRequired,
         SignInNotConfigured,
         SiteProfileInvalid,
+        SiteProfileNotProposed,
         SiteProfileVersionApplied,
         SkillBelowLink,
         SkillBodiesTooLong,

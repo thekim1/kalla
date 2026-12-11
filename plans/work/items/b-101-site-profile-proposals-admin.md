@@ -1,13 +1,13 @@
 ---
 id: B-101
-status: ready
+status: done
 order: 320
 waits-on: [A-46]
 area: admin
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# B-101 Site-profile proposals in the admin (for A-46)
+# B-101 Site-profile proposals in the admin (for A-46) (#1457)
 
 - **Do:** admin §4.5's `POST /api/site-profiles/{id}/versions/{v}/approve` and `/reject` (`Admin`, the commands
   `approve-site-profile` and `reject-site-profile` with `decidedBy`, audited); the site-profile list and detail showing a

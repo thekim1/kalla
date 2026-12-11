@@ -45,3 +45,17 @@ describe('the tool items (admin design §5.5.1 "Tool drift and pending approvals
     for (const i of [drift, approvals]) expect(attentionLink(i)).toEqual({ name: 'tool-server', params: { id: 's1' } })
   })
 })
+
+describe('the site-profile proposal item (admin design §5.5.1; B-101)', () => {
+  const item: AttentionItem = {
+    kind: 'site_profile_proposal', objectType: 'site_profile', objectId: 'sp1', objectName: 'www.umea.se', departmentId: null, since: null,
+    details: { level: 'public', version: '3' },
+  }
+
+  it('names the host and the version, and opens the site profiles under Settings', () => {
+    expect(ATTENTION.kinds.site_profile_proposal!(item.details, item.objectName)).toBe(
+      'A newly learned site profile for www.umea.se failed its check and waits for your decision (version 3)',
+    )
+    expect(attentionLink(item)).toEqual({ name: 'platform-settings', params: { section: 'site-profiles' } })
+  })
+})

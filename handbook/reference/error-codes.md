@@ -479,6 +479,10 @@ The error code `sign_in_not_configured` comes with HTTP status 409. The admin UI
 
 The error code `site_profile_invalid` comes with HTTP status 400. The admin UI shows “The site profile field {field} is not valid: {problem}” The admin API's own text is “The site profile field {field} is invalid: {problem}”
 
+## site_profile_not_proposed
+
+The error code `site_profile_not_proposed` comes with HTTP status 409. The admin UI shows “This version is no longer a proposal. Reload to see what it is now.” The admin API's own text is “Only a proposed version can be approved or rejected.”
+
 ## site_profile_version_applied
 
 The error code `site_profile_version_applied` comes with HTTP status 400. The admin UI shows “That version is already in use.” The admin API's own text is “That version is already applied.”

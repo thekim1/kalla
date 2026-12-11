@@ -97,6 +97,10 @@ The *Needs attention* item `backup_wal_behind` reads “Backups: the WAL archive
 
 The *Needs attention* item `backup_old` reads “Backups: there is no full backup of the database” or “Backups: no backup in the last {hours} hours, the newest is from {newestAt}”. It is raised for: no full backup, or no backup in the last 26 hours.
 
+## site_profile_proposal
+
+The *Needs attention* item `site_profile_proposal` reads “A newly learned site profile for {name} failed its check and waits for your decision (version {version})”. It is raised for: a re-learned site profile stored `proposed` because its check failed; platform admins.
+
 ## tool_drift
 
 The *Needs attention* item `tool_drift` reads “The tool {tool} is no longer listed by {name}, so it is turned off” or “The tool {tool} of {name} changed its definition unexpectedly and is turned off until two people approve it again”. It is raised for: a tool disabled after its server listed it at another definition, or not at all.
