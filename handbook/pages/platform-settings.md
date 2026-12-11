@@ -194,10 +194,24 @@ robots.txt needs a reason. Values above the deployment's limits are refused with
 ### Site profiles
 
 *Site profiles*, under *Content*, lists how the pages of particular websites are read: which part of a page is content,
-what is noise and what identifies a page, with *Host*, *Preset*, *Version* and *Applies since*. A new profile's panel
+what is noise and what identifies a page, with *Host*, *Preset*, *Version*, *Made by* (*Learned*, *Edited by hand* or
+*Preset*), *Applies since* and *Proposal*. A new profile's panel
 asks for *Host*, "Level" (the information class), "Preset ID" and the profile as JSON. Saving a changed profile makes a new version, and *Restore
 to version* puts an earlier one back. A change affects the next fetch of every source on that website. A profile the
 admin API cannot read is refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
+
+Källa learns a website's profile from a sample of its pages, and learns it again when a fetch shows that the pages
+read worse than before, for example after the website is redesigned. A profile learned again is used at once only
+when no sample page loses more than 10 % of its text, no page ends up empty and the share of noise does not rise.
+Otherwise it waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'s *Needs attention* shows
+[site_profile_proposal](../reference/needs-attention.md#site_profile_proposal) to platform admins. The row's panel
+then shows the proposal, headed with its version number, with *Learned*, *Check*, *Most text a page loses*, *Pages that end empty* and
+*Boilerplate share* (before → after), *What changes* (each profile field as it is and as the proposal has it), and
+*Sample pages* (each page's words before → after, the page that loses the most first). *Approve proposal* asks "Use
+version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to use; *Reject
+proposal* asks "Reject version 3? The version in use stays." Both take effect when the worker has run them. A version
+that is no longer a proposal is refused with
+[site_profile_not_proposed](../reference/error-codes.md#site_profile_not_proposed).
 
 ### Processing
 

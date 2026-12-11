@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain;
@@ -10,6 +11,8 @@ using Kalla.Domain.Ports;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Schemas;
+using SiteProfileCheck = Kalla.Pipelines.SiteProfiles.SiteProfileCheck;
+using SiteProfileSample = Kalla.Pipelines.SiteProfiles.SiteProfileSample;
 using ProfileContract = Kalla.Pipelines.SiteProfiles.SiteProfile;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Common;
@@ -21,7 +24,8 @@ namespace Kalla.AdminApi.Sources;
 /// versions, create a host's first profile, edit (a new <c>manual</c> version), roll back. <c>content."SiteProfiles"</c> is
 /// the worker's, so changes are <c>command</c> jobs (<c>edit-site-profile</c>, <c>rollback-site-profile</c>, J3) carrying
 /// <c>decidedBy</c> = the admin's actor (#116); the worker writes the version and re-processes the host's sources. Platform
-/// admins only in P1a (the platform team sets the pilot up, admin design §12).
+/// admins only in P1a (the platform team sets the pilot up, admin design §12). From P2 (B-101) the list carries each host's
+/// open proposal, and a platform admin approves or rejects it (<c>approve-site-profile</c>, <c>reject-site-profile</c>).
 /// </summary>
 public static class SiteProfileEndpoints
 {
@@ -44,13 +48,24 @@ public static class SiteProfileEndpoints
                     query = query.Where(p => p.Classification == level);
                 }
 
-                return await (from p in query
-                              join v in admin.Db.SiteProfileVersions.AsNoTracking() on p.AppliedVersionId equals v.Id into applied
-                              from v in applied.DefaultIfEmpty()
-                              orderby p.Host, p.Classification
-                              select new SiteProfileSummary(p.Id, p.Classification, p.Host, p.PresetId, v == null ? null : v.Number, v == null ? null : v.Origin,
-                                  v == null ? null : v.AppliedAt, p.UpdatedAt))
+                var rows = await (from p in query
+                                  join v in admin.Db.SiteProfileVersions.AsNoTracking() on p.AppliedVersionId equals v.Id into applied
+                                  from v in applied.DefaultIfEmpty()
+                                  orderby p.Host, p.Classification
+                                  select new { p.Id, p.Classification, p.Host, p.PresetId, Number = v == null ? (int?)null : v.Number, Origin = v == null ? null : v.Origin,
+                                      AppliedAt = v == null ? (DateTimeOffset?)null : v.AppliedAt, AppliedProfile = v == null ? null : v.Profile, p.UpdatedAt })
                     .ToListAsync(ct);
+                var ids = rows.Select(r => r.Id).ToList();
+                // The open proposal of each profile (connectors design §5.6): its newest proposed version, if any.
+                var proposals = (await admin.Db.SiteProfileVersions.AsNoTracking()
+                        .Where(v => ids.Contains(v.SiteProfileId) && v.State == SiteProfileVersionStates.Proposed)
+                        .Select(v => new { v.SiteProfileId, v.Number, v.CreatedAt, v.Profile, v.Sample }).ToListAsync(ct))
+                    .GroupBy(v => v.SiteProfileId).ToDictionary(g => g.Key, g => g.MaxBy(v => v.Number)!);
+                return rows.Select(r => new SiteProfileSummary(r.Id, r.Classification, r.Host, r.PresetId, r.Number, r.Origin, r.AppliedAt, r.UpdatedAt,
+                        proposals.TryGetValue(r.Id, out var p)
+                            ? new SiteProfileProposal(p.Number, p.CreatedAt, CheckOf(p.Sample), FieldChanges(r.AppliedProfile, p.Profile))
+                            : null))
+                    .ToList();
             })
             .RequireAuthorization(AdminPolicies.Admin).WithName("ListSiteProfiles").WithSummary("The hosts' site profiles with their applied version");
 
@@ -68,10 +83,11 @@ public static class SiteProfileEndpoints
                 var version = await admin.Db.SiteProfileVersions.AsNoTracking().SingleOrDefaultAsync(v => v.SiteProfileId == id && v.Number == n, ct)
                     ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
                 using var profile = JsonDocument.Parse(version.Profile);
+                using var sample = version.Sample is null ? null : JsonDocument.Parse(version.Sample);
                 return new SiteProfileVersionDto(version.Number, version.Origin, version.State, profile.RootElement.Clone(), version.CreatedBy, version.CreatedAt,
-                    version.AppliedAt, version.AppliedBy);
+                    version.AppliedAt, version.AppliedBy, sample?.RootElement.Clone());
             })
-            .RequireAuthorization(AdminPolicies.Admin).WithName("GetSiteProfileVersion").WithSummary("One version with its profile JSON");
+            .RequireAuthorization(AdminPolicies.Admin).WithName("GetSiteProfileVersion").WithSummary("One version with its profile JSON and, for a learned one, its sample and check");
 
         profiles.MapPost("", async (SiteProfileCreateRequest request, AdminContext admin, CancellationToken ct) =>
             {
@@ -153,7 +169,70 @@ public static class SiteProfileEndpoints
                 }, ct)))
             .RequireAuthorization(AdminPolicies.Admin).WithName("RollbackSiteProfile").WithSummary("Apply an earlier version again (command rollback-site-profile)");
 
+        profiles.MapPost("/{id:guid}/versions/{number}/approve", (Guid id, string number, AdminContext admin, CancellationToken ct) =>
+                DecideAsync(admin, id, number, approve: true, ct))
+            .RequireAuthorization(AdminPolicies.Admin).WithName("ApproveSiteProfileVersion")
+            .WithSummary("Apply a proposed (re-learned) version (command approve-site-profile)");
+
+        profiles.MapPost("/{id:guid}/versions/{number}/reject", (Guid id, string number, AdminContext admin, CancellationToken ct) =>
+                DecideAsync(admin, id, number, approve: false, ct))
+            .RequireAuthorization(AdminPolicies.Admin).WithName("RejectSiteProfileVersion")
+            .WithSummary("Reject a proposed (re-learned) version; the applied one stays (command reject-site-profile)");
+
         return api;
+    }
+
+    /// <summary>
+    /// A platform admin's decision on a <c>proposed</c> version (connectors design §5.6 <i>Applied automatically</i>; admin
+    /// design §4.5): 409 <c>site_profile_not_proposed</c> for any other version, else the command is queued with the admin as
+    /// <c>decidedBy</c> and audited. The worker checks the state again when it runs (<c>site_profile.not_proposed</c>).
+    /// </summary>
+    private static async Task<IResult> DecideAsync(AdminContext admin, Guid id, string number, bool approve, CancellationToken ct)
+    {
+        var n = int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed : throw AdminFaults.Of(AdminErrorCodes.NotFound);
+        return Results.Accepted(value: await admin.WriteAsync(async attempt =>
+        {
+            var (current, applied) = await LoadAsync(admin, id, attempt);
+            var version = await admin.Db.SiteProfileVersions.AsNoTracking().SingleOrDefaultAsync(v => v.SiteProfileId == id && v.Number == n, attempt)
+                ?? throw AdminFaults.Of(AdminErrorCodes.NotFound);
+            if (version.State != SiteProfileVersionStates.Proposed)
+            {
+                throw AdminFaults.Of(AdminErrorCodes.SiteProfileNotProposed, extensions: new Dictionary<string, object?> { ["state"] = version.State });
+            }
+
+            string payload = approve
+                ? ContractJson.Serialize(new ApproveSiteProfileCommand { SiteProfileId = id, Version = n, DecidedBy = admin.Actor })
+                : ContractJson.Serialize(new RejectSiteProfileCommand { SiteProfileId = id, Version = n, DecidedBy = admin.Actor });
+            var job = new JobRequest(JobClasses.Command, await DepartmentForAsync(admin, current.Host, attempt), current.Classification, payload)
+            {
+                DedupKey = JobDedupKeys.SiteProfile(id),
+            };
+            return new AdminChange<SiteProfileJob>(new SiteProfileJob(job.Id, id), approve ? "site-profile.approve" : "site-profile.reject", AuditEntityTypes.SiteProfile, id,
+                new { version = applied?.Number }, new { proposedVersion = n }) { Classification = current.Classification, Jobs = [job] };
+        }, ct));
+    }
+
+    /// <summary>A learned version's check against the version applied when it was learned; null without one (a host's first version).</summary>
+    private static SiteProfileCheck? CheckOf(string? sample)
+    {
+        if (sample is null)
+        {
+            return null;
+        }
+
+        using var document = JsonDocument.Parse(sample);
+        return ContractJson.Deserialize<SiteProfileSample>(document.RootElement).Check;
+    }
+
+    /// <summary>The profile's top-level fields that differ between the applied version and the proposal, each as compact JSON (null when absent).</summary>
+    internal static IReadOnlyList<SiteProfileFieldChange> FieldChanges(string? applied, string proposed)
+    {
+        var before = applied is null ? new JsonObject() : JsonNode.Parse(applied) as JsonObject ?? [];
+        var after = JsonNode.Parse(proposed) as JsonObject ?? [];
+        return before.Select(p => p.Key).Union(after.Select(p => p.Key), StringComparer.Ordinal)
+            .Where(field => !JsonNode.DeepEquals(before[field], after[field]))
+            .Select(field => new SiteProfileFieldChange(field, before[field]?.ToJsonString(), after[field]?.ToJsonString()))
+            .ToList();
     }
 
     private static async Task<(SiteProfile Profile, SiteProfileVersion? Applied)> LoadAsync(AdminContext admin, Guid id, CancellationToken ct)
@@ -219,14 +298,25 @@ public static class SiteProfileEndpoints
     }
 }
 
+/// <summary>A host's profile with its applied version and its open <see cref="Proposal"/> (admin design §4.5: "open proposal").</summary>
 public sealed record SiteProfileSummary(Guid Id, string Level, string Host, string? PresetId, int? AppliedVersion, string? Origin, DateTimeOffset? AppliedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt, SiteProfileProposal? Proposal);
+
+/// <summary>
+/// A re-learned version stored <c>proposed</c> because its check failed (connectors design §5.6): its number, when it was
+/// learned, the check (words lost per sample page, empty pages, boilerplate share) and the fields it changes.
+/// </summary>
+public sealed record SiteProfileProposal(int Number, DateTimeOffset CreatedAt, SiteProfileCheck? Check, IReadOnlyList<SiteProfileFieldChange> Changes);
+
+/// <summary>A top-level profile field as compact JSON under the applied version and the proposal (null where the field is absent).</summary>
+public sealed record SiteProfileFieldChange(string Field, string? Before, string? After);
 
 public sealed record SiteProfileVersionSummary(int Number, string Origin, string State, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset? AppliedAt,
     string? AppliedBy);
 
+/// <summary>One version; <see cref="Sample"/> is a learned version's sample with its check (<c>contracts/site-profiles/v1</c>), null for a manual one.</summary>
 public sealed record SiteProfileVersionDto(int Number, string Origin, string State, JsonElement Profile, string CreatedBy, DateTimeOffset CreatedAt,
-    DateTimeOffset? AppliedAt, string? AppliedBy);
+    DateTimeOffset? AppliedAt, string? AppliedBy, JsonElement? Sample);
 
 /// <summary>The command enqueued; the worker writes the version (poll <c>GET /api/jobs/{jobId}</c> or the versions).</summary>
 public sealed record SiteProfileJob(Guid JobId, Guid? SiteProfileId);

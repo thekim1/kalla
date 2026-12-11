@@ -454,6 +454,9 @@ export const ATTENTION = {
         ? 'Backups: there is no full backup of the database'
         : `Backups: no backup in the last ${d.hours ?? '26'} hours, the newest is from ${d.newestAt ?? '?'}`,
     /** The tool items (§5.5.1, B-98), for platform admins and the server's system owners. */
+    /** A re-learned site profile that failed its check (connectors design §5.6; B-101), platform admins only. */
+    site_profile_proposal: (d: Record<string, string>, name: string) =>
+      `A newly learned site profile for ${name} failed its check and waits for your decision (version ${d.version ?? '?'})`,
     tool_drift: (d: Record<string, string>, name: string) =>
       d.state === 'removed'
         ? `The tool ${d.tool ?? ''} is no longer listed by ${name}, so it is turned off`
@@ -1394,6 +1397,8 @@ export const PLATFORM = {
     preset: 'Preset',
     version: 'Version',
     appliedAt: 'Applies since',
+    origin: 'Made by',
+    proposal: 'Proposal',
     residencies: 'Where it runs',
     source: 'Source',
     costCenter: 'Cost centre',
@@ -1681,6 +1686,30 @@ export const PLATFORM = {
     worker: 'Processing',
     identity: 'Role groups',
     'admin-assistant': 'Admin assistant',
+  },
+  /** A site profile's origin and its re-learned proposal (connectors design §5.6; B-101). */
+  siteProfiles: {
+    origins: { learned: 'Learned', manual: 'Edited by hand', preset: 'Preset' } as Record<string, string>,
+    proposalCell: (n: number) => `Version ${n} waits`,
+    proposalTitle: (n: number) => `Proposal: version ${n}`,
+    learned: 'Learned',
+    check: 'Check',
+    passed: 'Passed',
+    failed: 'Failed',
+    largestLoss: 'Most text a page loses',
+    emptyPages: 'Pages that end empty',
+    boilerplate: 'Boilerplate share',
+    proposalNote:
+      'The profile was learned again and failed its check, so it is not used yet. A learned profile is used without asking only when no sample page loses more than 10 % of its text, no page ends empty and the boilerplate share does not rise.',
+    changes: 'What changes',
+    change: (field: string, before: string, after: string) => `${field}: ${before} → ${after}`,
+    notSet: '(not set)',
+    pages: 'Sample pages',
+    page: (url: string, before: string, after: string, lost: string) => `${url}: ${before} → ${after} words (${lost} lost)`,
+    approve: 'Approve proposal',
+    approveConfirm: (host: string, n: number) => `Use version ${n} for ${host}? The host’s pages are processed again with it.`,
+    reject: 'Reject proposal',
+    rejectConfirm: (n: number) => `Reject version ${n}? The version in use stays.`,
   },
 } as const
 
@@ -2644,8 +2673,10 @@ export const AUDIT_EVENTS = {
   'run.continue': 'Run continued',
   'run.reject-deletion': 'Deletions rejected',
   'settings.update': 'Settings changed',
+  'siteprofile.site-profile.approve': 'Site profile proposal approved',
   'siteprofile.site-profile.create': 'Site profile created',
   'siteprofile.site-profile.edit': 'Site profile changed',
+  'siteprofile.site-profile.reject': 'Site profile proposal rejected',
   'siteprofile.site-profile.rollback': 'Site profile rolled back',
   'source.create': 'Source added',
   'source.delete': 'Source deleted',

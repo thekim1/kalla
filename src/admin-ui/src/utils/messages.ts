@@ -108,6 +108,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   setup_test_required: 'Saving needs a passed test sign-in by a platform admin with exactly these values ({reason}).',
   sign_in_not_configured: 'Sign-in is not set up yet. Contact the platform team.',
   site_profile_invalid: 'The site profile field {field} is not valid: {problem}',
+  site_profile_not_proposed: 'This version is no longer a proposal. Reload to see what it is now.',
   site_profile_version_applied: 'That version is already in use.',
   skill_below_link: 'The skill’s level is below what a linked tool returns ({level}). Raise the skill’s level or remove the tool.',
   skill_bodies_too_long:

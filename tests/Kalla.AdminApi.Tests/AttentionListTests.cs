@@ -592,6 +592,35 @@ public sealed class AttentionListTests(AdminDatabaseFixture database)
     }
 
     [Fact]
+    public async Task A_site_profile_proposal_is_a_platform_admin_item_with_its_newest_version_and_gone_once_decided()
+    {
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var seed = await SeedAsync(db);
+        var profile = new SiteProfile { Classification = Classification.Public, Host = $"www.att{seed.Code.ToLowerInvariant()}.se", UpdatedAt = DateTimeOffset.UtcNow };
+        db.SiteProfiles.Add(profile);
+        await db.SaveChangesAsync(Ct);
+        SiteProfileVersion Version(int number, string state) => new()
+        {
+            SiteProfileId = profile.Id, Number = number, Profile = "{}", Origin = SiteProfileOrigins.Learned, State = state, CreatedBy = "system:worker",
+            CreatedAt = DateTimeOffset.UtcNow.AddDays(number - 4),
+        };
+        db.SiteProfileVersions.AddRange(Version(1, SiteProfileVersionStates.Applied), Version(2, SiteProfileVersionStates.Proposed), Version(3, SiteProfileVersionStates.Proposed));
+        await db.SaveChangesAsync(Ct);
+
+        await using var factory = Factory();
+        using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+        using var department = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        var item = (await ItemsAsync(platform, AttentionKinds.SiteProfileProposal, profile.Id)).ShouldHaveSingleItem();
+        (item.GetProperty("objectType").GetString(), item.GetProperty("objectName").GetString()).ShouldBe(("site_profile", profile.Host));
+        (item.GetProperty("details").GetProperty("version").GetString(), item.GetProperty("details").GetProperty("level").GetString()).ShouldBe(("3", "public"));
+        (await ItemsAsync(department, AttentionKinds.SiteProfileProposal)).ShouldBeEmpty();
+
+        await db.SiteProfileVersions.Where(v => v.SiteProfileId == profile.Id && v.State == SiteProfileVersionStates.Proposed)
+            .ExecuteUpdateAsync(u => u.SetProperty(v => v.State, SiteProfileVersionStates.Rejected), Ct);
+        (await ItemsAsync(platform, AttentionKinds.SiteProfileProposal, profile.Id)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task The_backup_items_are_read_from_the_status_file_for_platform_admins_only()
     {
         var file = Path.GetTempFileName();

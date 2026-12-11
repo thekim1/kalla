@@ -472,6 +472,11 @@
       "message": "The site profile field {field} is invalid: {problem}"
     },
     {
+      "code": "site_profile_not_proposed",
+      "status": 409,
+      "message": "Only a proposed version can be approved or rejected."
+    },
+    {
       "code": "site_profile_version_applied",
       "status": 400,
       "message": "That version is already applied."
