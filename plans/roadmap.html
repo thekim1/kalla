@@ -111,9 +111,9 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 <script>
 const DATA = {
  "meta": {
-  "asOf": "2026-12-06",
-  "commit": "c030ff66",
-  "release": "v0.13.0 (2026-12-03, on Fors v0.14.0)"
+  "asOf": "2026-12-11",
+  "commit": "a3996401",
+  "release": "v0.14.0 (2026-12-11, on Fors v0.15.0)"
  },
  "releases": [
   [
@@ -195,6 +195,11 @@ const DATA = {
    "v0.13.0",
    "2026-12-03",
    "P2 waves 3–6: tools and MCP, admin assistant, handbook"
+  ],
+  [
+   "v0.14.0",
+   "2026-12-11",
+   "Ingestion breadth, site-profile proposals, .NET 10.0.16 and Fors 0.15.0"
   ]
  ],
  "testChatbot": [
@@ -328,253 +333,6 @@ const DATA = {
  ],
  "items": [
   {
-   "id": "K-2",
-   "status": "done",
-   "order": 10,
-   "area": "ci",
-   "wave": "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)",
-   "title": "The ownership check becomes the protected-paths list (items-instead-of-streams Adoption step 2)",
-   "file": "k-2-protected-paths-check.md",
-   "waits": []
-  },
-  {
-   "id": "K-3",
-   "status": "done",
-   "order": 20,
-   "area": "ci",
-   "wave": "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)",
-   "title": "CI for big items: heavy jobs only on a non-draft PR to main, the guard on drafts (big-item-prs C1, C2, C4, C5, C8)",
-   "file": "k-3-ci-for-big-items.md",
-   "waits": []
-  },
-  {
-   "id": "K-4",
-   "status": "done",
-   "order": 30,
-   "area": "ci",
-   "wave": "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)",
-   "title": "`scripts/ci/verify-local.sh`: the checks a change needs, run locally, one line for the PR (big-item-prs C6)",
-   "file": "k-4-verify-local.md",
-   "waits": []
-  },
-  {
-   "id": "K-5",
-   "status": "done",
-   "order": 40,
-   "area": "ci",
-   "wave": "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)",
-   "title": "`scripts/plan-entries.py queue`: the next items, and who has claimed what",
-   "file": "k-5-plan-entries-queue.md",
-   "waits": []
-  },
-  {
-   "id": "K-6",
-   "status": "done",
-   "order": 50,
-   "area": "ci",
-   "wave": "Work by item: the rest of the adoption (user, 2026-12-04; #1357, #1371)",
-   "title": "Area labels instead of `stream-a` and `stream-b` (items-instead-of-streams Adoption step 3)",
-   "file": "k-6-area-labels.md",
-   "waits": []
-  },
-  {
-   "id": "K-7",
-   "status": "done",
-   "order": 60,
-   "area": "docs",
-   "wave": "Docs structure (user, 2026-12-04; #1378)",
-   "title": "Developer pages in `docs/develop/`, current and without project vocabulary",
-   "file": "k-7-docs-develop.md",
-   "waits": []
-  },
-  {
-   "id": "K-8",
-   "status": "done",
-   "order": 61,
-   "area": "docs",
-   "wave": "Docs structure (user, 2026-12-04; #1378)",
-   "title": "The install pages: one path per target, shared steps once",
-   "file": "k-8-docs-install.md",
-   "waits": [
-    "K-7"
-   ]
-  },
-  {
-   "id": "K-9",
-   "status": "done",
-   "order": 62,
-   "area": "docs",
-   "wave": "Docs structure (user, 2026-12-04; #1378)",
-   "title": "Running it: the runbook split by task",
-   "file": "k-9-docs-run-it.md",
-   "waits": [
-    "K-8"
-   ]
-  },
-  {
-   "id": "K-10",
-   "status": "done",
-   "order": 63,
-   "area": "docs",
-   "wave": "Docs structure (user, 2026-12-04; #1378)",
-   "title": "Admin and compliance: the admin assistant, tools, how it works, security events",
-   "file": "k-10-docs-admin-compliance.md",
-   "waits": [
-    "K-9"
-   ]
-  },
-  {
-   "id": "K-11",
-   "status": "done",
-   "order": 64,
-   "area": "docs",
-   "wave": "Docs structure (user, 2026-12-04; #1378)",
-   "title": "The index, the introduction and the upgrade pages",
-   "file": "k-11-docs-index-upgrades.md",
-   "waits": ["K-10"]
-  },
-  {
-   "id": "K-12",
-   "status": "done",
-   "order": 65,
-   "area": "admin",
-   "wave": "Handbook search on (user, 2026-12-04; #1386)",
-   "title": "The handbook search on by default, and the frame says why when it is not listed",
-   "file": "k-12-handbook-search-default.md",
-   "waits": []
-  },
-  {
-   "id": "K-13",
-   "status": "done",
-   "order": 66,
-   "area": "ci",
-   "wave": "Flaky tests (user, 2026-12-06)",
-   "title": "Repeat tests locally: `--repeat`, `--class`, `--projects`, `--beside` and `--jobs`",
-   "file": "k-13-repeat-tests.md",
-   "waits": []
-  },
-  {
-   "id": "K-14",
-   "status": "ready",
-   "order": 67,
-   "area": "ci",
-   "wave": "Flaky tests (user, 2026-12-06)",
-   "title": "The flaky-test measurement: 20 repeats of every backend project at `--jobs 2` (to-verify row 195)",
-   "file": "k-14-flaky-measurement.md",
-   "waits": [
-    "K-13"
-   ]
-  },
-  {
-   "id": "K-15",
-   "status": "ready",
-   "order": 70,
-   "area": "worker",
-   "wave": "Flaky tests (user, 2026-12-06)",
-   "title": "The worker's test host: what ran after the wait, and only the services a test needs (#1417, #1399)",
-   "file": "k-15-worker-test-host.md",
-   "waits": [
-    "K-13"
-   ]
-  },
-  {
-   "id": "K-16",
-   "status": "ready",
-   "order": 71,
-   "area": "admin",
-   "wave": "Flaky tests (user, 2026-12-06)",
-   "title": "The admin API's test hosts start no background service unless the test asks (#1398, #1273)",
-   "file": "k-16-admin-test-hosts.md",
-   "waits": [
-    "K-13"
-   ]
-  },
-  {
-   "id": "K-17",
-   "status": "ready",
-   "order": 72,
-   "area": "admin",
-   "wave": "Flaky tests (user, 2026-12-06)",
-   "title": "Where time decides: one `now` per window, bounds measured where the code measures them (#1297, #1226)",
-   "file": "k-17-time-in-tests.md",
-   "waits": [
-    "K-13"
-   ]
-  },
-  {
-   "id": "K-18",
-   "status": "ready",
-   "order": 73,
-   "area": "connectors",
-   "wave": "Flaky tests (user, 2026-12-06)",
-   "title": "A meter factory per connector test, not one static for the process (#1288)",
-   "file": "k-18-connector-test-meters.md",
-   "waits": [
-    "K-13"
-   ]
-  },
-  {
-   "id": "K-19",
-   "status": "ready",
-   "order": 74,
-   "area": "admin",
-   "wave": "Flaky tests (user, 2026-12-06)",
-   "title": "The oversized upload on Kestrel reads the server's 413, not a broken pipe (#1323)",
-   "file": "k-19-upload-refusal-test.md",
-   "waits": [
-    "K-13"
-   ]
-  },
-  {
-   "id": "A-46",
-   "status": "done",
-   "order": 100,
-   "area": "connectors",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "Site-profile re-learning, the guardrail and proposals (connectors §5.6, *Applied automatically*, *Re-learning*)",
-   "file": "a-46-site-profile-relearning.md",
-   "waits": [
-    "A-45"
-   ]
-  },
-  {
-   "id": "A-47",
-   "status": "done",
-   "order": 110,
-   "area": "parser",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "Crawled legacy Office and RTF (Decisions \"Parser\"; postponed Z1)",
-   "file": "a-47-crawled-legacy-office.md",
-   "waits": [
-    "A-44"
-   ]
-  },
-  {
-   "id": "A-49",
-   "status": "done",
-   "order": 120,
-   "area": "parser",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "Macro-enabled Office files read as text (parser §3.1; Z1 decided 2026-11-29)",
-   "file": "a-49-macro-enabled-office.md",
-   "waits": [
-    "A-44"
-   ]
-  },
-  {
-   "id": "A-50",
-   "status": "done",
-   "order": 130,
-   "area": "connectors",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "The shared crawl frontier: claims, one request for every source (connectors §6.1, §6.2)",
-   "file": "a-50-shared-crawl-frontier.md",
-   "waits": [
-    "A-44",
-    "B-100"
-   ]
-  },
-  {
    "id": "A-51",
    "status": "ready",
    "order": 140,
@@ -584,30 +342,6 @@ const DATA = {
    "file": "a-51-frontier-releaser.md",
    "waits": [
     "A-50"
-   ]
-  },
-  {
-   "id": "A-53",
-   "status": "done",
-   "order": 150,
-   "area": "worker",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "Adaptive embedding concurrency (processing §11, engine §18)",
-   "file": "a-53-adaptive-embedding-concurrency.md",
-   "waits": [
-    "A-44"
-   ]
-  },
-  {
-   "id": "A-54",
-   "status": "ready",
-   "order": 160,
-   "area": "connectors",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "Renderer: a rendered page is one visit, its own subrequests a burst (connectors §8.3 *Politeness*; A-13)",
-   "file": "a-54-renderer-subrequest-burst.md",
-   "waits": [
-    "A-44"
    ]
   },
   {
@@ -802,18 +536,6 @@ const DATA = {
    "file": "b-95-platform-mcp-server.md",
    "waits": [
     "B-84"
-   ]
-  },
-  {
-   "id": "B-101",
-   "status": "ready",
-   "order": 320,
-   "area": "admin",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "Site-profile proposals in the admin (for A-46)",
-   "file": "b-101-site-profile-proposals-admin.md",
-   "waits": [
-    "A-46"
    ]
   },
   {

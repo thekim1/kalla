@@ -249,3 +249,37 @@ it here.
   Swedish gap's work (#1313: `also` reaching the keyword search, symptom words, the developer notes out of the bundle,
   the headings, the threshold's direction) goes into 0.13.0 at Swedish 81.0%, short of the 85% aim; the rest stays on
   #1313 for after the release.
+- 2026-12-04, user (design session, the question tool, four questions from #1378): `docs/` stays flat with an index
+  by reader (`docs/README.md`), kept pages keep their names; the developer pages move to `docs/develop/`, out of Help;
+  `p1a-local-run.md`, `phase1-guide.html` and `stakeholder-report.html` are archived and `introduction.md` becomes the
+  stakeholder entry; the operator pages are split by task (the runbook and production-setup into task pages, the
+  upgrade guide's procedure first, `test-host.md` to `plans/work/`). Proposal `plans/proposals/docs-structure.md`,
+  items K-7 to K-11.
+- 2026-12-04, user (main session, the question tool, two questions from #1386): the admin assistant's handbook
+  search is on by default from the next release (Decisions "Handbook": every page file and the generated reference
+  exist); while `search_handbook` is not listed the frame says why (switched off, or unavailable), so the model does
+  not guess. Item K-12.
+- 2026-12-04, user (main session, the question tool, four questions from #1366): a health page *Platform → Health* for
+  platform admins only; every .NET service reports into a new `ServiceInstances` table (each role its own rows),
+  `WorkerInstances` stays the worker's lease table; gone instances are kept 24 hours; Open WebUI and the proxy are left
+  off the page. Proposal `plans/proposals/health-page.md`, item K-1.
+- 2026-12-04, user (design session, the question tool, four questions on the cleanup of `plans/`; the recommended option
+  each time): built proposals move to `plans/archive/proposals/`; `plans/roadmap.html` is replaced by a new picture of
+  the item queue, and the roadmap's finished P2 waves 1 to 6 move to `plans/archive/design-history/roadmap.md`;
+  `plans/architecture.md` is redrawn as built at `v0.13.0`; `decisions.md`'s *Phases and planning* becomes *Product and
+  process*, its phase-history entries (M2 and test hosting, P1a plan answers, Pilot set-up inputs, P1b briefs, M-3
+  settlements, P0 as built) re-homed under their areas, unchanged. The support-assistant case is backend work here; its
+  UI is the other team's, in its own repository.
+- 2026-12-04, user (design session, after the cleanup): the roadmap, its picture `plans/roadmap.html` and the
+  diagrams in `plans/architecture.md` are kept current: design sessions update them with the items, roadmap steps and
+  topology they change, implementers open an issue for a diagram change, and the release preparation brings both to
+  the release (`AGENTS.md`, *Roadmap and diagrams stay current*).
+- 2026-12-04, user (main session, the question tool): **Work is divided by item** replaces "Two streams" (#1357,
+  `proposals/items-instead-of-streams.md`, `proposals/big-item-prs.md`). (1) Items instead of streams: one queue of
+  vertical items, one file each in `work/items/`, the draft pull request as the claim, branch prefixes by kind
+  (`work/`, `design/`, `fix/`, `release/`), protected paths in place of the stream map. (2) IDs: `A-`, `B-` and `M-`
+  stay for existing items; new items start at `K-1`, created only on `design/…` branches. (3) Review: code review by
+  any fresh-context session that did not write the change, or by a subagent the author starts with a fresh context and
+  a brief of its own; the approval on `main` stays with the other account or the user. (4) Results are named by item,
+  `<item-id>-<row>-<slug>.md`, or `row-<row>-<slug>.md` for a check tied to no item. (5) A big item is reviewed once,
+  on the primary to `main`, per part commit (parts touching security, a schema or a contract also while open).

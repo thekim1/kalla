@@ -2,7 +2,7 @@
 
 > **Status:** **decided, queued** (user, 2026-12-06: the strategy and the three answers under *Decided*). Filed by a
 > design session from the twelve open flaky-test issues and `HANDOVER.md`'s note of 2026-12-06. The work is items
-> [`K-13`](../work/items/k-13-repeat-tests.md) to [`K-19`](../work/items/k-19-upload-refusal-test.md). The code under
+> [`K-13`](../archive/work/to-v0.14.0.md) to [`K-19`](../archive/work/to-v0.14.0.md). The code under
 > *Causes* was read on `main` da3e3781; a fresh-context review's findings were checked in the code and folded in.
 
 ## The problem
@@ -150,13 +150,13 @@ A design session writes the item for any of the first three once K-14's repeats 
 
 | Item | What | Order | Area | Waits on | Closes |
 |---|---|---|---|---|---|
-| [K-13](../work/items/k-13-repeat-tests.md) | Repeat tests locally: `--repeat`, `--class`, `--projects`, `--beside`, `--jobs` | 66 | ci | nothing | none |
-| [K-14](../work/items/k-14-flaky-measurement.md) | The measurement: 20 repeats of every backend project at `--jobs 2`; to-verify row 195 | 67 | ci | K-13 | none; reports on #1200, #1201, #1340 |
-| [K-15](../work/items/k-15-worker-test-host.md) | The worker's test host: what ran after the wait; only the services a test needs | 70 | worker | K-13 | #1417, #1399 |
-| [K-16](../work/items/k-16-admin-test-hosts.md) | The admin API's test hosts without background services | 71 | admin | K-13 | #1398, #1273 |
-| [K-17](../work/items/k-17-time-in-tests.md) | Time decides: one `now`, bounds measured where the code measures | 72 | admin | K-13 | #1297, #1226 |
-| [K-18](../work/items/k-18-connector-test-meters.md) | A meter factory per connector test | 73 | connectors | K-13 | #1288 |
-| [K-19](../work/items/k-19-upload-refusal-test.md) | The oversized upload reads the server's 413 | 74 | admin | K-13 | #1323 |
+| [K-13](../archive/work/to-v0.14.0.md) | Repeat tests locally: `--repeat`, `--class`, `--projects`, `--beside`, `--jobs` | 66 | ci | nothing | none |
+| [K-14](../archive/work/to-v0.14.0.md) | The measurement: 20 repeats of every backend project at `--jobs 2`; to-verify row 195 | 67 | ci | K-13 | none; reports on #1200, #1201, #1340 |
+| [K-15](../archive/work/to-v0.14.0.md) | The worker's test host: what ran after the wait; only the services a test needs | 70 | worker | K-13 | #1417, #1399 |
+| [K-16](../archive/work/to-v0.14.0.md) | The admin API's test hosts without background services | 71 | admin | K-13 | #1398, #1273 |
+| [K-17](../archive/work/to-v0.14.0.md) | Time decides: one `now`, bounds measured where the code measures | 72 | admin | K-13 | #1297, #1226 |
+| [K-18](../archive/work/to-v0.14.0.md) | A meter factory per connector test | 73 | connectors | K-13 | #1288 |
+| [K-19](../archive/work/to-v0.14.0.md) | The oversized upload reads the server's 413 | 74 | admin | K-13 | #1323 |
 
 K-13 comes first: every later pull request uses it. The cause items wait on K-13's commands (their done-whens use
 `--repeat`, `--class` and `--beside`), **not** on K-14's data: each has its issue's evidence and shows its own failure

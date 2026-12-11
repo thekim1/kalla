@@ -6,6 +6,211 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## Unreleased
 
+## 0.14.0 (2026-12-11)
+
+**Everything since 0.13.0 in one release: the .NET 10.0.16 security update, Fors 0.15.0, and ingestion breadth.**
+The services build on .NET 10.0.16 (GHSA-jhxf-6qff-p2jg and the runtime advisories) with the images' Debian fixes,
+ClamAV 1.4.7 and `kalla/postgres`'s glibc and openssl, and the Portainer stack runs the gateway on **Fors 0.15.0**.
+Website crawling: sources that crawl the same pages share one frontier and one request per page (A-50), a rendered
+page is one visit to its hosts (A-54), the embedding concurrency adapts to the gateway (A-53), legacy and
+macro-enabled Office files are read when crawled (A-47, A-49), and a site profile is learned again after a redesign,
+with proposals a platform admin approves or rejects (A-46, B-101). **The handbook search is on by default** (switch it
+off under *Settings → Admin assistant*). The documentation is reorganised by reader (`docs/README.md`). Three
+migrations; the crawl frontier is emptied once, so each website source's next crawl fetches every page in full.
+**Rolling update: no**: `kalla-postgres` gets a new image and restarts once. No variable is required ([upgrade
+guide](docs/upgrade-guide.md#0140)).
+
+### Added
+
+- **Site-profile proposals in the admin** (B-101): a website profile learned again that failed its check (a sample page
+  loses more than 10 % of its text, ends empty, or the boilerplate share rises) is no longer left unseen. *Settings →
+  Site profiles* shows *Made by* (learned, edited by hand or preset) and *Proposal* for each host; a row with a proposal
+  shows its check, the profile fields it changes and its sample pages, with *Approve proposal* and *Reject proposal*
+  (`POST /api/site-profiles/{id}/versions/{v}/approve` and `/reject`, platform admins, audited; the worker's
+  `approve-site-profile` and `reject-site-profile` commands). Platform admins see the proposal in *Home*'s *Needs
+  attention* (`site_profile_proposal`). `GET /api/site-profiles` returns each host's open `proposal`, and
+  `GET /api/site-profiles/{id}/versions/{v}` a learned version's `sample`. New error code `site_profile_not_proposed`
+  (409).
+- **Site profiles re-learn after a redesign** (A-46): when a crawl's run shows a quality drop on a host (more pages
+  whose profile root matched nothing, a higher boilerplate share, or a large change in text per page, against the
+  host's parses before the run), the run report says so and the host's profile is learned again, at most weekly. A
+  re-learned version that keeps every page's main text, leaves no page empty and doesn't raise the boilerplate share
+  is applied at once; any other is stored as a proposal with its check, for a platform admin to approve or reject
+  (the worker commands `approve-site-profile` and `reject-site-profile`; the admin screens follow).
+- Every parse now writes its quality observation (`content."ParseObservations"`, kept 180 days), which the trigger
+  reads.
+- **One request for every source** (A-50): website sources that crawl the same pages share one crawl frontier, so
+  two sources on one host in one window send one request per page; the second source's documents are served from that
+  response, and their run items carry `fetch.shared`. A page fetched less than 12 hours ago
+  (`Settings.Crawl.freshnessHours`, 0 turns it off) is served without a request in a scheduled run; a manual or
+  revalidating run fetches it. A page that left one source's sitemap but not another's is checked with the normal `GET`
+  both need; `HEAD` only when every source's claim is a removal check.
+- **Embedding concurrency adapts to the gateway** (A-53): the worker's limit on concurrent embedding requests is no
+  longer fixed. It starts at `Worker:Concurrency:embed` and never goes above it; it halves when a minute's p95 latency
+  of the embedding calls is more than twice the baseline (the lowest per-minute p95 of the last 24 hours, at least
+  200 ms), and at once on a `429` or a capacity refusal, never below 1; otherwise it grows by one a minute. The new
+  gauge `rag.embed.concurrency_limit` shows the current limit.
+- **Websites and URL lists take legacy Office and RTF files** (A-47): `.doc`, `.xls`, `.ppt` and `.rtf` found by a crawl
+  or listed in a URL list are fetched and converted by the parser as uploads of those types are, with the same limits
+  and failure reasons, instead of ending as "This file format is not supported yet." (`http.format_deferred`).
+- **Macro-enabled Office files are read as text**: `.docm`, `.xlsm` and `.pptm`, uploaded and crawled, are indexed
+  like `.docx`, `.xlsx` and `.pptx`. The parser converts a copy without the macros (the VBA project, its signatures
+  and Excel 4.0 macro sheets, found by name, relationship and content type) and never opens them. The result carries
+  the warning `macros_removed`, and the original file is never offered for download. A plain `.docx`, `.xlsx` or `.pptx`
+  that carries macro code is handled the same way. The upload dialog and the admin API take the three types; archives
+  are still refused. The failure reason `upload.macro_enabled` is gone.
+- An assistant template can carry an information class, which *Create assistant* preselects with the template (Citizen
+  service public, the other two internal); the admin can change it, and *No template* leaves the choice as it was.
+- *Your access* (the user menu, and Home's) names the running Källa release and the AI gateway's (Fors) version from
+  its context; `/bff/user` returns them only after sign-in, so the sign-in page does not reveal them.
+- **`scripts/ci/verify-local.sh`** (K-4): one command for the checks a change needs before a push. It runs
+  `verify.yml`'s own path filter on the change, the guard job's checks, the build and only the backend test projects
+  the change reaches in the project graph (every project for a package, build-file, contract or fixture change), the
+  admin UI's lint, typecheck and Vitest, and prints one line for the pull request, saying when the browser tests are
+  needed. `scripts/ci/backend-tests.sh` takes an optional list of test projects.
+- **Repeat tests locally** (#1426): `scripts/ci/verify-local.sh --repeat N --class <name>` builds once, runs the guard
+  checks once and then the class N times, and prints each test that failed at least once with its failures out of the
+  runs, then a summary line. `--class` takes a full class name or `'*.<Class>'` and finds its project; `--projects` and
+  `--all` pick whole projects; `--beside` runs projects as load beside every run, out of the exit code; `--jobs N` (also
+  in `scripts/ci/backend-tests.sh`) keeps at most N test processes alive; `--out <dir>` keeps the runs and lets a long
+  run go in batches. With none of them, both scripts behave as before.
+- **`scripts/plan-entries.py queue`** (K-5): the ready work items by order, each with the open pull request that claims
+  it, and the next free one (`--all`: every item). `plan-entries.py check`, run by the guard job, also checks each
+  item's header: the fields, a known status and area, a unique id and order, and `waits-on` IDs that exist.
+- **`scripts/inflight.py`** lists the open pull requests that change the same files as a branch or a list of paths
+  (read-only; `--warn` prints notices for CI and always exits 0). Run it when starting an item.
+
+### Changed
+
+- **The handbook search is on by default** (#1386): `Settings.AdminAssistant.Handbook` is on where it was never saved,
+  so the admin assistant searches the handbook and Help has its search box without a platform admin switching it on; a
+  saved *off* stays off. While the assistant can't search the handbook, it says why when asked how the platform works:
+  the search is switched off (and where to switch it on), or the handbook can't be searched on this deployment yet, and
+  the pages are in Help.
+- **On Fors 0.15.0**: the Portainer stack pins the gateway's 0.15.0 images (the GDM AI provider, .NET 10.0.16 for four
+  high runtime and ASP.NET Core advisories, trace sampling at a tenth by default). The stack's proxy lets requests to
+  the gateway be up to 100 MB (was 52 MB), for GDM's document conversion. The gateway's integration contract is
+  unchanged.
+- **Security updates: .NET 10.0.16 and the image scan's Debian fixes** (from the nightly audit): the services build on
+  `aspnet:10.0.16` with the Microsoft packages at 10.0.16, the gateway's pins, and `Microsoft.Bcl.Cryptography` is
+  pinned at 10.0.16 above the 10.0.2 that `Microsoft.IdentityModel.Tokens` brings in (GHSA-jhxf-6qff-p2jg, a .NET
+  denial of service); the MCP server template follows. The aspnet base's libc6 (CVE-2026-136270) waits for
+  Microsoft's rebuild of the image, excepted in the scan until 2026-12-28. The parser takes filelock 4.3.2 and uv
+  0.13.13; its image's glibc and openssl fixes come with a newer LibreOffice (#1454). `kalla/clamav` builds on ClamAV
+  1.4.7 (CVE-2026-76411, -76414, -76415, -76422) and `kalla/postgres` installs the fixed glibc and openssl over its
+  base. **Rolling update: yes**; Postgres and ClamAV restart once.
+- **The crawl frontier is re-keyed** (A-50): the migration empties `CrawlFrontier` and `CrawlClaims`, so each website
+  source's next crawl fetches every page in full once (no conditional requests, no `lastmod` skips).
+- **A rendered page is one visit** (A-54): the page's main document takes the host's slot as before, and its own
+  subrequests (data, uncached scripts and stylesheets) take none: they go as the browser issues them, each holding a
+  connection of the host's cap (on the page's own host the page's own connection, one after another), bounded per page
+  by `Render:MaxRequests` and `Render:MaxBytes`. When the page is done, its own host and every host its subrequests
+  reached wait the full interval (`Crawl-delay` included) from then, so a `Crawl-delay` spaces pages, not the requests
+  of one page. A host in back-off still gets its subrequests' slots one by one, a paused or blocked host is refused, and
+  the guard, robots.txt, the method policy and the blocked-hosts list still apply to every subrequest. On a fixture
+  single-page app at 1 request a second a page with 8 data requests renders in about 0.6 s instead of 7.8 s.
+- **The admin's query embedding takes the `Retrieval` limits** (#1273): the test panel and the retrieval test now read
+  `Retrieval:AttemptTimeout` and `Retrieval:TotalTimeout` as kalla-api does, instead of the built-in 1.5 s and 2 s that
+  no configuration reached. The defaults are unchanged.
+- The `mcp` network's default subnet moves from 172.30.17.0/24 to 10.217.17.0/24, outside Docker's default address
+  pools, so an update no longer fails ("Pool overlaps", HTTP 500 in Portainer) on a host whose networks took that
+  range (#1355). `KALLA_MCP_SUBNET` still sets it; the firewall and `Tools:HostedNetworks` follow.
+- The seeded assistant templates have English names and descriptions (Citizen service, Staff policy questions, Case
+  handling support), as the rest of the admin UI; their instructions stay Swedish, the language of the answers.
+- **Admin UI dependencies:** the admin UI's lock takes minimatch 11.0.10 (npm `overrides`, was 11.0.9) for
+  GHSA-3924-r96c-gp9w, and the dated audit exceptions for minimatch and cross-spawn are removed. Development
+  tooling only; the built bundle is unchanged.
+- **The image scan's nine exceptions for 0.12.0's parser are gone** (#1258, #818): the released 0.13.0 parser image
+  carries opencv-python-headless 5.1.0.95 (FFmpeg 9.0.2), which has none of them, and audit.yml now scans that image.
+  The thirteen findings fixed only in FFmpeg 9.1 stay excepted until 2027-01-31.
+- **Fewer merge conflicts: sorted registries.** The admin error codes (`AdminErrorCodes.cs`, `error-codes.json`), their
+  texts and the worker's failure texts in `messages.ts`, the groups of `labels.ts` (but those that list an enumeration
+  in its order) and kalla-admin's lists of route groups and services are kept sorted by key, so two pull requests that
+  each add an entry no longer both write at the end. `scripts/check-sorted.py` checks it in `verify.yml`'s guard job,
+  and `--fix` sorts. The handbook's error-code and failure-reason references follow the new order.
+- **The handbook's manifest is no longer committed:** `scripts/handbook/generate.py` writes `manifest.json` only into a
+  bundle (`--bundle`: the release, the AppHost) and builds it in memory for `--check` and `check.py`. A change to a page
+  file or a `docs/` page needs no regeneration any more.
+- **kalla-admin's registrations moved out of `Program.cs`:** the `/api` route groups are mapped in `AdminEndpoints.cs`
+  and the services registered in `AdminServices.cs` (one method per feature; the hosted services in the order they
+  start). Program.cs keeps the host, the database, authentication and the pipeline. No behaviour changes.
+- **Results and decision lines are one file each:** to-verify results go in `plans/work/results/`
+  (`<stream>-<row>-<slug>.md`) and new dated decision lines in `plans/decisions-log/`; `scripts/plan-entries.py`
+  prints them together, checks them in the guard job and folds them into `plans/archive/` at a release.
+- **The developer pages are in `docs/develop/`** (K-7): `local-development.md` and `ci-runner.md`, out of Help and
+  the release bundle, on the website under *Develop*. `local-development.md` adds the hosted MCP server
+  (`mcp-kommun`, port 7405), the realm's tool clients and the generated tool secrets, and takes in the dev seed of a
+  URL-list source and the retrieval check; `ci-runner.md` adds the release's `portainer_upgrade_from` input.
+- **The install pages, one path per target** (K-8): `docs/optional-components.md` is new (the malware scan, ClamAV
+  signatures through a proxy, the renderer, rerank, telemetry and Open WebUI, each with its Compose, Portainer and
+  Kubernetes switch), and `docs/keycloak.md` is now the sign-in page for every provider, with the setup wizard, the
+  `/mcp` clients' `Mcp.Use` scope and the tool identity. `production-setup.md` stays the Compose reference;
+  `portainer.md` points to its `v0.12.0` version for an upgrade from before the rename and says that a stack has no
+  restore procedure yet. Stale statements are fixed against `deploy/` and `src/` (the gateway CA's path, the `mcp`
+  profile, `--data-root` and `host-paths`, the `kalla-mcp-kommun` image, kalla-api's `/mcp` token checks, the
+  development ports), and the install pages end with `deploy/doctor.sh`.
+- **Running it: the runbook split by task** (K-9): `docs/backup-and-restore.md` (backups, the point-in-time restore and
+  its drill, key escrow, the upload copy), `docs/secrets-and-certificates.md` (renewals and rotations, one procedure for
+  the internal certificates and the CA), `docs/costs.md` (the platform's cost beside the gateway's, gateway keys and
+  budgets) and `docs/public-records.md` are new; the runbook keeps ownership, the everyday commands, the daily checks
+  (now with `deploy/doctor.sh`), updates and restarts, crawl politeness, new departments and incidents, with a contents
+  line. The Portainer specifics went to `portainer.md`, the host firewall's commands to `network-and-ports.md`. Stale
+  statements are fixed against `deploy/` and `src/` (the admin UI's *Tool servers* page, the firewall override's env
+  file, the restart timer only with `--hardened`, the configured 35-day retention, the escrow set's files). The
+  website's *Security and compliance* group is now *Admin and compliance*, with the costs and public-records pages.
+- **The guard checks protected paths on every branch** (K-2, #1388): `.github/stream-ownership.txt` is now the
+  protected-paths list, and `scripts/check-ownership.py` checks each pull request by its branch's kind (`work/`,
+  `design/`, `fix/`, `release/`, `dependabot/`; any other prefix fails, `a/`, `b/` and `main-session/` until the
+  branches open at the switch are merged). Design documents and the root files change only on `design/…`, a
+  `work/<id>-…` branch may tick its own item and results, and `release/…` may write what a release folds. The guard
+  runs the base's copies of the script and the map. The release's pinning pull request opens on
+  `release/<version>-pin-portainer`.
+- **Admin and compliance pages** (K-10): `docs/admin-assistant.md` (what the admin assistant can look up and propose,
+  what it sends to the model and what is kept, switching it on, its cost, limits, metrics and failures) and
+  `docs/tools.md` (the hosted MCP server on Compose, Portainer and Kubernetes, the tool identity's sign-in, registering
+  a server, approvals, grants, drift, the Entra certificate's renewal, and `/mcp` for MCP clients) are new, gathered
+  from the production setup, the runbook, `how-it-works.md`, `portainer.md` and `kubernetes.md`. `how-it-works.md`
+  describes `/mcp` as built (`search_knowledge` and `list_collections`), and adds skills and tools; `admin-assistant.md`
+  says the handbook search is off by default. `security-events.md` lists only the 5014 `SourceKind` emitted
+  (`tool_result`), drops the reason `skill_audience`, names 6005's *Stay signed in* and points each alert to its page.
+  `accessibility-statement.md` gives the tested pages, themes and widths as of 2026-12-03. `keycloak.md` says that an
+  MCP client is registered through the admin API, since the admin UI still shows the type as *Later*.
+- **The documentation index, the introduction and the upgrade pages** (K-11): `docs/README.md` (new) lists every page
+  by reader (overview, install, run it, admin and compliance, develop) with the reading paths and the page template
+  for writers; Help leaves it out. `docs/introduction.md` describes the platform as of 0.13.0 (skills and tools,
+  `/mcp`, the admin assistant, Help, e-mail ingestion, site-profile learning, the renderer), every service of
+  `deploy/compose.rag.yaml` with its profile, and where the project stands. `docs/upgrade-guide.md` starts with the
+  procedure every upgrade uses (*Upgrade procedure (Compose host)*, *Image pins* with `KALLA_MCP_KOMMUN_IMAGE`,
+  *Superuser steps*, *Change types*, *Rolling back*), then the release sections, unchanged; the doctor's
+  `--env-file` sentence says what `deploy/doctor.sh` reads. `docs/zero-downtime-updates.md` follows the upgrade
+  procedure, runs `docker compose up -d` after `rolling-update.sh` for the profile services, and points to the upgrade
+  guide for the releases that can't roll. The website lists the
+  quick start under *Deploy* and the CI runner under *Develop*, and no longer the test host.
+- **Docs: the team's notes and history out of `docs/`** (#1378): `test-host.md` is in `plans/work/`, the phase-named
+  `p1a-local-run.md` and the stakeholder pages `phase1-guide.html` and `stakeholder-report.html` in
+  `plans/archive/docs/`; the root README's documentation list follows `docs/README.md`; the release bundle carries
+  the introduction instead of the test host.
+- **CI for big items** (K-3): `verify.yml`'s heavy jobs run only on a pull request to `main` that is not a draft; a
+  draft, and a pull request to another branch (a big item's part), run only the guard job (`changes, ownership,
+  doc-refs`), which now runs on drafts too. `pages.yml`, `entra.yml` and `parser.yml` take only pull requests to
+  `main`. A dispatch of `verify.yml` takes an optional input `base`: `main` runs only the jobs the branch's changes
+  since `main` need. A big item no longer falls back to one draft with one commit per part.
+- **Issues carry area labels** (K-6): `area:worker`, `area:admin`, `area:deploy`, `area:ci` and `area:docs` replace
+  `stream-a` and `stream-b`, which are gone; the open issues were relabelled by what they are about.
+
+### Fixed
+
+- **The Files list's e-mail link is a full-size target** (B-104 follow-up): the e-mail's name after "Attachment
+  of" in an attachment's row is 24 px high, as WCAG 2.5.8 asks of a target next to another. The browser tests' e-mail
+  spec runs as its own project after the accessibility checks (it adds a parser document to the shared files pipeline)
+  and scans its own pages.
+- **The gateway key read-back's help text names Help's Costs page** (#1389), where the reasons moved; the runbook's
+  pointer section is gone.
+- **Legacy Excel sheet names** (#1407): the chunks of an uploaded or crawled `.xls` workbook now carry the sheet name in
+  their heading path, as those of an `.xlsx` do.
+- **Settings on a phone** (#1392): after choosing to stay with unsaved changes, the *Section* picker shows the open
+  section again instead of the one that was not opened.
+
 ## 0.13.0 (2026-12-03)
 
 **P2 waves 3 to 6: tools and MCP, the admin assistant, and the handbook.** New: skills and hosted MCP tool servers with
