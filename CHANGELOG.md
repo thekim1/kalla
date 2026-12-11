@@ -15,7 +15,8 @@ Website crawling: sources that crawl the same pages share one frontier and one r
 page is one visit to its hosts (A-54), the embedding concurrency adapts to the gateway (A-53), legacy and
 macro-enabled Office files are read when crawled (A-47, A-49), and a site profile is learned again after a redesign,
 with proposals a platform admin approves or rejects (A-46, B-101). **The handbook search is on by default** (switch it
-off under *Settings → Admin assistant*). The documentation is reorganised by reader (`docs/README.md`). Three
+off under *Settings → Admin assistant*); its recall@5 on this release's handbook is **83.3%** (Swedish 81.0%,
+English 85.7%; real BGE-M3 embeddings). The documentation is reorganised by reader (`docs/README.md`). Three
 migrations; the crawl frontier is emptied once, so each website source's next crawl fetches every page in full.
 **Rolling update: no**: `kalla-postgres` gets a new image and restarts once. No variable is required ([upgrade
 guide](docs/upgrade-guide.md#0140)).
