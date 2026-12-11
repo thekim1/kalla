@@ -132,7 +132,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | docling-slim | 2.151.1 | MIT | `LICENSE` | runtime |
 | et-xmlfile | 2.0.0 | MIT License | `LICENCE.python`, `LICENCE.rst`, `AUTHORS.txt` | runtime |
 | fastapi | 0.165.0 | MIT | `LICENSE` | runtime |
-| filelock | 4.2.4 | MIT | `LICENSE` | runtime |
+| filelock | 4.3.2 | MIT | `LICENSE` | runtime |
 | filetype | 1.2.0 | MIT License | - | runtime |
 | fsspec | 2026.9.0 | BSD-3-Clause | `LICENSE` | runtime |
 | h11 | 0.16.0 | MIT License | `LICENSE.txt` | runtime |
