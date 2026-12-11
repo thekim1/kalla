@@ -65,7 +65,7 @@ http {
 #gateway        listen 8443 ssl;
 #gateway        http2 on;
 #gateway        server_name @GATEWAY_HOST@;
-#gateway        client_max_body_size 52m;          # image edits (gateway default 50 MB), audio uploads (26 MB), documents
+#gateway        client_max_body_size 100m;         # image edits (50 MB), audio (26 MB), document conversion (100 MB, Fors 0.15.0)
 #gateway        location / {
 #gateway            proxy_pass https://ume_gateway;
 #gateway            proxy_http_version 1.1;
