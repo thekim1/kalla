@@ -23,6 +23,12 @@ and the release preparation folds the notes in here and writes the release's *Ro
 
 ## Unreleased
 
+## 0.13.1
+
+- **Rolling update: yes** for the Portainer stack, from 0.13.0: new images, no migration and no new or retired
+  variable. `kalla-postgres` and `kalla-clamav` restart once on their new images. Take the release's
+  `compose.portainer.yaml` asset (or set the image variables to `0.13.1`) and update the stack.
+
 ## 0.13.0
 
 - **Rolling update: no** for the Portainer stack, from 0.12.0: the migration `HandbookKnowledgeBase` makes
