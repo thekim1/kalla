@@ -128,7 +128,7 @@ Its copyleft and weak-copyleft libraries and tools, as their Debian copyright fi
 | `libhyphen0` | GPL-2.0-or-later or LGPL-2.1-or-later or MPL-1.1-or-later |
 | `libwpd-0.10-10`, `libwpg-0.3-3`, `libwps-0.4-4` | MPL-2.0 or LGPL-2.1-or-later |
 | `libmwaw-0.3-3` | MPL-2.0 or LGPL-2.0-or-later |
-| `libabw-0.1-1`, `libcdr-0.1-1`, `libvisio-0.1-1`, `libe-book-0.1-1`, `librevenge-0.0-0`, `liborcus-0.18-0`, `liborcus-parser-0.18-0`, `libeot0` | MPL-2.0 |
+| `libabw-0.1-1`, `libcdr-0.1-1`, `libvisio-0.1-1`, `libe-book-0.1-1`, `librevenge-0.0-0`, `libeot0` | MPL-2.0 |
 | `libclucene-core1t64`, `libclucene-contribs1t64` | LGPL-2.1 or Apache-2.0 |
 | `libraptor2-0` | LGPL-2.1-or-later (some files GPL-3.0-or-later; librdfa LGPL-2.1-or-later or GPL-2.0-or-later or Apache-2.0) |
 | `librasqal3t64` | LGPL-2.1-or-later or GPL-2.0-or-later or Apache-2.0-or-later |

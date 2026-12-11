@@ -110,22 +110,22 @@ documents; an OCR-forced route (DOCX → PDF → OCR) needs LibreOffice and is P
 Uploaded legacy `.doc`/`.xls`/`.ppt` and RTF are converted in the slot by `ume_parser/legacy.py` (Decisions "Legacy
 Office and RTF uploads"): `sniff_ole` names the format by the OLE root CLSID, else the main stream's name; RTF by its
 signature. LibreOffice from the image (`libreoffice-{writer,calc,impress}-nogui`) runs headless with the import filter
-forced, a fresh profile in the job directory, stdout and stderr discarded, in its own process group, killed at
-min(120 s, 60 % of the deadline) (`timeout`), under `prlimit` with an address space of 3 GiB and a file-size limit equal
-to the zip pre-check's uncompressed total (512 MiB; #702: Calc reserves about 1.8 GB before it reads a cell, a 64 MB XLS
-peaks at 2.9 GB; LibreOffice 26.8 the same, to-verify 71 re-measured). No output, a breach of either limit included,
-gives `conversion_failed`. The DOCX, XLSX or PPTX it writes passes the same zip pre-check as an upload
-(`limit_exceeded` with the `zip_*` name), then goes through the declarative backend, and the result keeps the sniffed
-format. `/v1/inspect` does not open these files. With its defaults, LibreOffice reads no linked local file (linked
-Writer sections, RTF `INCLUDETEXT`, Calc external references; tested on 25.2 in #526, and by `tests/test_legacy.py` on
-26.8.3 from trixie-security). The image sets no registry key of its own: the defaults are what protects, and
+forced, a fresh profile in the job directory, stdout and stderr discarded, in its own process group, killed at min(120
+s, 60 % of the deadline) (`timeout`), under `prlimit` with an address space of 3 GiB and a file-size limit equal to the
+zip pre-check's uncompressed total (512 MiB; #702: Calc reserves about 1.8 GB before it reads a cell, a 64 MB XLS peaks
+at 2.9 GB; LibreOffice 26.8 slightly more, to-verify 71 re-measured). No output, a breach of either limit included,
+gives `conversion_failed`. The DOCX, XLSX or PPTX it writes passes the same zip pre-check as an upload (`limit_exceeded`
+with the `zip_*` name), then goes through the declarative backend, and the result keeps the sniffed format.
+`/v1/inspect` does not open these files. With its defaults, LibreOffice reads no linked local file (linked Writer
+sections, RTF `INCLUDETEXT`, Calc external references; tested on 25.2 in #526, and by `tests/test_legacy.py` on 26.8.3
+from trixie-security). The image sets no registry key of its own: the defaults are what protects, and
 `tests/test_legacy.py` pins them in the built image (macro security 2, High, with no trusted location; link update on
 request for Writer and Calc; no update checker in Debian's build) and that a planted file and `/etc/passwd` reach no
 output through RTF, DOC or XLS links, with a control where updates are switched on (to-verify 69, 70). **If these keys
 are ever set, go by the code and not the schema text:** for Writer's `Office.Writer/Content/Update/Link` the schema
-labels 0 "Always" and 2 "Never", while LibreOffice treats 0 as never and 2 as always (`sw/inc/linkenum.hxx`; seen in
-the image: 2 updated a linked section); for Calc never is 1. **Before go-live:** keep LibreOffice in the parser or move it to a separate converter
-container, decided together with the parser's sandbox question.
+labels 0 "Always" and 2 "Never", while LibreOffice treats 0 as never and 2 as always (`sw/inc/linkenum.hxx`; seen in the
+image: 2 updated a linked section); for Calc never is 1. **Before go-live:** keep LibreOffice in the parser or move it
+to a separate converter container, decided together with the parser's sandbox question.
 
 ## 5. Email
 
