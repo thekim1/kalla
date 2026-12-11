@@ -27,12 +27,14 @@ CVE-2026-135740 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreac
 CVE-2026-135742 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 CVE-2026-135743 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 
-# CVE-2026-136270: libc6 in Microsoft's aspnet:10.0.16-noble-chiseled-extra (2.39-0ubuntu8.12; Ubuntu's fix is
-# 2.39-0ubuntu8.13, published 2026-12-08). A chiseled image has no apt, so the fix arrives only with Microsoft's next
-# build of the tag; re-pin its digest in Directory.Build.targets then and drop these lines. Taken with a short last day
-# (user, 2026-12-11), as the gateway did for the same finding. Before renewing: check the tag's current digest.
-CVE-2026-136270 admin libc6 2026-12-28 aspnet 10.0.16 chiseled base, libc6 8.12; fix 8.13 awaits Microsoft's rebuild
-CVE-2026-136270 api libc6 2026-12-28 aspnet 10.0.16 chiseled base, libc6 8.12; fix 8.13 awaits Microsoft's rebuild
-CVE-2026-136270 mcp-kommun libc6 2026-12-28 aspnet 10.0.16 chiseled base, libc6 8.12; fix 8.13 awaits Microsoft's rebuild
-CVE-2026-136270 migrations libc6 2026-12-28 aspnet 10.0.16 chiseled base, libc6 8.12; fix 8.13 awaits Microsoft's rebuild
-CVE-2026-136270 worker libc6 2026-12-28 aspnet 10.0.16 chiseled base, libc6 8.12; fix 8.13 awaits Microsoft's rebuild
+# CVE-2026-136270: libc6 in Microsoft's aspnet noble-chiseled-extra base of the five .NET images (the released 0.13.0
+# images have 2.39-0ubuntu8.9, aspnet 10.0.16 has 8.12; Ubuntu's fix is 8.13, published 2026-12-08). A DELIBERATE
+# DEPARTURE from this file's rule above: glibc is a base-image package the services reach. It is taken because a
+# chiseled image has no apt, so no build of ours can take the fix before Microsoft rebuilds the tag; the user decided
+# it with a short last day (2026-12-11, #1453), as the gateway did for the same finding. When the tag is rebuilt:
+# re-pin its digest in Directory.Build.targets and drop these lines. Never renew without checking the tag first.
+CVE-2026-136270 admin libc6 2026-12-28 aspnet chiseled base, libc6 fix 8.13 awaits Microsoft's rebuild of the tag (#1453)
+CVE-2026-136270 api libc6 2026-12-28 aspnet chiseled base, libc6 fix 8.13 awaits Microsoft's rebuild of the tag (#1453)
+CVE-2026-136270 mcp-kommun libc6 2026-12-28 aspnet chiseled base, libc6 fix 8.13 awaits Microsoft's rebuild of the tag (#1453)
+CVE-2026-136270 migrations libc6 2026-12-28 aspnet chiseled base, libc6 fix 8.13 awaits Microsoft's rebuild of the tag (#1453)
+CVE-2026-136270 worker libc6 2026-12-28 aspnet chiseled base, libc6 fix 8.13 awaits Microsoft's rebuild of the tag (#1453)
