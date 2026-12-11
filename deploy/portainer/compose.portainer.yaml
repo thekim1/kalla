@@ -44,6 +44,7 @@
 #                             groups and no extra scope; openid, profile and email are always requested)
 #   FORS_OIDC_GROUPS_GATEWAY_ADMIN / _DEPARTMENT_ADMIN / _VIEWER / _TEAM_ADMIN  (see docs/runbook.md, "Identity provider")
 #   FORS_OTEL_ENDPOINT         OTLP collector for logs, traces and security events (off when empty)
+#   FORS_OTEL_TRACES_SAMPLER, FORS_OTEL_TRACES_SAMPLER_ARG  the gateway's trace sampling (parentbased_traceidratio, 0.1)
 #   FORS_SOURCE_ADDRESS        client address kept for refused keys: Truncated (default), Full or None
 #   (behind a reverse proxy, list it under Settings > Trusted proxies in the admin UI; FORS_FORWARDED_HEADERS is gone)
 #   COMPOSE_PROFILES=data     also start the read-only Data API (DATAAPI_IMAGE, FORS_DATA_PORT 10443, FORS_DATA_HOST,
@@ -323,7 +324,7 @@ services:
 
   migrations:
     <<: *hardened
-    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.14.0@sha256:6bf16228bfc0d5f33d008e893947476933afa1a6b1f8036f3c6b6b555d894112}
+    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.15.0@sha256:07eb6abe62b4b13421600ff73470e1abeaa796cf24a0a6c20c58c5a3315c90fb}
     user: "1654:1654"
     restart: "no"
     environment:
@@ -347,7 +348,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.14.0@sha256:85e5b5d11a6dbf240e6e0523e310b47d6a08230d32901dd010fae6b503fd8430}
+    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.15.0@sha256:f9553842c1631cdebd67ba86bcb5e0cb411e68482bd940b392bd06f7614382c1}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -369,6 +370,9 @@ services:
       # hands out the authority saved in the setup wizard.
       Gateway__OidcAuthority: ${FORS_OIDC_AUTHORITY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
+      # Traces: a share of the requests that start here; a caller's (parent's) decision wins (docs/runbook.md, "Alerting").
+      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
       OTEL_SERVICE_NAME: gateway
       SSL_CERT_FILE: /run/certs/ca.pem
       DOTNET_SHUTDOWNTIMEOUTSECONDS: "50"
@@ -389,7 +393,7 @@ services:
 
   adminapi:
     <<: *hardened
-    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.14.0@sha256:5e231900cbf707670873118e4f66eb479707ce05bf62ff127c40b5fa7431b462}
+    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.15.0@sha256:6808e42e103d5da7e6538ee63380595ef13e2b042e07f3a62ddfcbc7dc5ccf8b}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_ADMIN_BIND:-0.0.0.0}:${FORS_ADMIN_PORT:-9443}:8443"]
@@ -444,7 +448,7 @@ services:
   dataapi:
     <<: *hardened
     profiles: [data]
-    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.14.0@sha256:278f4852166bf82c6ba517ddae257c5b5626d45f9de3726e861fea7e93da176c}
+    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.15.0@sha256:ec0aa05d0bdb89e0c785d3f162f93cd789fc71d7fec80a1e31749abacba953b0}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_DATA_BIND:-0.0.0.0}:${FORS_DATA_PORT:-10443}:8443"]
@@ -2785,7 +2789,7 @@ configs:
       #gateway        listen 8443 ssl;
       #gateway        http2 on;
       #gateway        server_name @GATEWAY_HOST@;
-      #gateway        client_max_body_size 52m;          # image edits (gateway default 50 MB), audio uploads (26 MB), documents
+      #gateway        client_max_body_size 100m;         # image edits (50 MB), audio (26 MB), document conversion (100 MB, Fors 0.15.0)
       #gateway        location / {
       #gateway            proxy_pass https://ume_gateway;
       #gateway            proxy_http_version 1.1;

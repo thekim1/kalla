@@ -8,8 +8,12 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## 0.13.1 (2026-12-11)
 
-**A security patch on 0.13.0**, built from the `v0.13.0` tag with only the security update; the work merged since
-0.13.0 ships with 0.14.0.
+**A security patch on 0.13.0, on Fors `v0.15.0`**: .NET 10.0.16 in every service and the gateway, and the image
+scan's Debian fixes. Built from the `v0.13.0` tag with only these changes; the work merged since 0.13.0 ships with
+0.14.0. No migration, no variable changes. **Rolling update: no**: `kalla-postgres` gets a new image, so the database
+restarts once (a short outage); every other container is recreated on its new image.
+
+### Security
 
 - **Security updates: .NET 10.0.16 and the image scan's Debian fixes** (from the nightly audit): the services build on
   `aspnet:10.0.16` with the Microsoft packages at 10.0.16, the gateway's pins, and `Microsoft.Bcl.Cryptography` is
@@ -18,7 +22,11 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
   Microsoft's rebuild of the image, excepted in the scan until 2026-12-28. The parser takes filelock 4.3.2 and uv
   0.13.13; its image's glibc and openssl fixes come with a newer LibreOffice (#1454). `kalla/clamav` builds on ClamAV
   1.4.7 (CVE-2026-76411, -76414, -76415, -76422) and `kalla/postgres` installs the fixed glibc and openssl over its
-  base. **Rolling update: yes**; Postgres and ClamAV restart once.
+  base.
+- **On Fors 0.15.0**: the Portainer stack pins the gateway's 0.15.0 images (.NET 10.0.16 for four high runtime and
+  ASP.NET Core advisories, the GDM AI provider, trace sampling at a tenth by default). The stack's proxy lets requests to
+  the gateway be up to 100 MB (was 52 MB), for GDM's document conversion. The gateway's integration contract is
+  unchanged.
 
 ## 0.13.0 (2026-12-03)
 

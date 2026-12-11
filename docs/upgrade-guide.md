@@ -25,9 +25,15 @@ and the release preparation folds the notes in here and writes the release's *Ro
 
 ## 0.13.1
 
-- **Rolling update: yes** for the Portainer stack, from 0.13.0: new images, no migration and no new or retired
-  variable. `kalla-postgres` and `kalla-clamav` restart once on their new images. Take the release's
-  `compose.portainer.yaml` asset (or set the image variables to `0.13.1`) and update the stack.
+- **Rolling update: no** from 0.13.0, though there is no migration and no variable changes: `kalla-postgres` gets a
+  new image, so the database restarts once, a short outage of every service (announce it). Every other container is
+  recreated on its new image. Update the stack once; on a two-slot Compose host run `deploy/rolling-update.sh
+  --with-postgres`. Take the release's `compose.portainer.yaml` asset (or set the image variables to `0.13.1`).
+- **The gateway moves to Fors 0.15.0** (from 0.14.0: a rolling update; its two migrations only add columns; Fors's
+  upgrade guide, *0.15.0*). The Portainer stack pins its images; a separate gateway follows Fors's guide. Add a GDM
+  provider in the gateway only after every gateway instance runs 0.15.0. With `FORS_OTEL_ENDPOINT` set, the gateway
+  now keeps a tenth of its own traces; set `FORS_OTEL_TRACES_SAMPLER_ARG=1.0` to keep them all. A proxy of your own in
+  front of the gateway: allow 100 MB request bodies if GDM's document conversion is used.
 
 ## 0.13.0
 
