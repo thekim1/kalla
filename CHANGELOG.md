@@ -99,7 +99,7 @@ guide](docs/upgrade-guide.md#0140)).
   Microsoft's rebuild of the image, excepted in the scan until 2026-12-28. The parser takes filelock 4.3.2 and uv
   0.13.13; its image's glibc and openssl fixes come with a newer LibreOffice (#1454). `kalla/clamav` builds on ClamAV
   1.4.7 (CVE-2026-76411, -76414, -76415, -76422) and `kalla/postgres` installs the fixed glibc and openssl over its
-  base. **Rolling update: yes**; Postgres and ClamAV restart once.
+  base. **Rolling update: no**: the new `kalla/postgres` image restarts the database once (ClamAV restarts too).
 - **The crawl frontier is re-keyed** (A-50): the migration empties `CrawlFrontier` and `CrawlClaims`, so each website
   source's next crawl fetches every page in full once (no conditional requests, no `lastmod` skips).
 - **A rendered page is one visit** (A-54): the page's main document takes the host's slot as before, and its own
