@@ -10,8 +10,9 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 **A security patch on 0.13.0, on Fors `v0.15.0`**: .NET 10.0.16 in every service and the gateway, and the image
 scan's Debian fixes. Built from the `v0.13.0` tag with only these changes; the work merged since 0.13.0 ships with
-0.14.0. No migration, no variable changes. **Rolling update: no**: `kalla-postgres` gets a new image, so the database
-restarts once (a short outage); every other container is recreated on its new image.
+0.14.0. No Källa migration (the gateway's two only add columns), no variable changes. **Rolling update: no**:
+`kalla-postgres` gets a new image, so the database restarts once (a short outage); every other container is recreated
+on its new image ([upgrade guide](docs/upgrade-guide.md#0131)).
 
 ### Security
 
@@ -24,7 +25,8 @@ restarts once (a short outage); every other container is recreated on its new im
   1.4.7 (CVE-2026-76411, -76414, -76415, -76422) and `kalla/postgres` installs the fixed glibc and openssl over its
   base.
 - **On Fors 0.15.0**: the Portainer stack pins the gateway's 0.15.0 images (.NET 10.0.16 for four high runtime and
-  ASP.NET Core advisories, the GDM AI provider, trace sampling at a tenth by default). The stack's proxy lets requests to
+  ASP.NET Core advisories, the GDM AI provider, trace sampling at a tenth by default, through the `FORS_OTEL_TRACES_SAMPLER*` variables that already set Källa's
+  services' sampling). The stack's proxy lets requests to
   the gateway be up to 100 MB (was 52 MB), for GDM's document conversion. The gateway's integration contract is
   unchanged.
 
