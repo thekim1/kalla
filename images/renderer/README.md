@@ -29,12 +29,12 @@ for all of them.
 
 The Dockerfile installs `playwright-core`, upgrades the base's Ubuntu packages from a dated snapshot of Ubuntu's archive
 (`UBUNTU_SNAPSHOT`, `snapshot.ubuntu.com`: the image takes the security fixes up to that date, the same whether the
-build cache is used or not, and moving the date is the update; Node from the base's NodeSource source at an exact version, `NODEJS_VERSION`), removes npm and yarn
-(only `node` runs), removes Firefox, WebKit and full Chromium (only the headless shell is launched), makes
-`/ms-playwright` read-only for everyone but root (the base leaves it world-writable), and copies the result into one
-layer `FROM scratch`: deleting in a `RUN` step alone would keep the browsers in the base's layers. About 1.46 GB against
-the base's 2.54 GB. The base's environment (`PATH`, `LANG`, `LC_ALL`, `PLAYWRIGHT_BROWSERS_PATH`) is set again in the
-final stage.
+build cache is used or not, and moving the date is the update; Node from the base's NodeSource source at an exact
+version, `NODEJS_VERSION`), removes npm and yarn (only `node` runs), removes Firefox, WebKit and full Chromium (only the
+headless shell is launched), makes `/ms-playwright` read-only for everyone but root (the base leaves it world-writable),
+and copies the result into one layer `FROM scratch`: deleting in a `RUN` step alone would keep the browsers in the
+base's layers. About 1.46 GB against the base's 2.54 GB. The base's environment (`PATH`, `LANG`, `LC_ALL`,
+`PLAYWRIGHT_BROWSERS_PATH`) is set again in the final stage.
 
 ```bash
 docker build -t kalla/renderer:dev images/renderer
@@ -55,9 +55,10 @@ addresses, `169.254.169.254` and that container (which answers on its own networ
 ## Updating Playwright
 
 Move the base image (by digest), `package.json` and `package-lock.json` (`npm install --package-lock-only
-playwright-core@X.Y.Z`, then check the `integrity`) and the worker's `Microsoft.Playwright` NuGet together, to the
-same exact version, then run `test.sh`. **Security updates** between Playwright releases: move `UBUNTU_SNAPSHOT` to a
-newer snapshot of Ubuntu's archive (one that has the fixes the image scan names) and `NODEJS_VERSION` to NodeSource's
-newest `26.x` build after a Node security release (`nodejs.org/dist/index.json`, `"security": true`); the image scan
-doesn't flag an old NodeSource Node. A new Chromium may need the seccomp profile refreshed from Moby's default
-(`github.com/moby/profiles`, `seccomp/default.json`) with the same added rule.
+playwright-core@X.Y.Z`, then check the `integrity`) and the worker's `Microsoft.Playwright` NuGet together, to the same
+exact version, then run `test.sh`. **Security updates** between Playwright releases: move `UBUNTU_SNAPSHOT` to a newer
+snapshot of Ubuntu's archive (one that has the fixes the image scan names) and `NODEJS_VERSION` to NodeSource's newest
+`26.x` build after a Node security release (`nodejs.org/dist/index.json`, `"security": true`); the image scan doesn't
+flag an old NodeSource Node. A new Playwright base whose Node is newer than `NODEJS_VERSION` fails the build (the pin
+would be a downgrade): move `NODEJS_VERSION` with it. A new Chromium may need the seccomp profile refreshed from Moby's
+default (`github.com/moby/profiles`, `seccomp/default.json`) with the same added rule.

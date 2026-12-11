@@ -18,12 +18,12 @@ RUN npm ci --ignore-scripts --no-audit --no-fund && rm -rf /root/.npm /tmp/*
 # depend on the build date while its cache key does not: a release built from a cached layer ships whatever the archive
 # held when the layer was first built (#1463). With a date the layer is the same content whether cached or not, and
 # moving the date is the security update. Node, the renderer's only runtime, comes from the base's NodeSource source,
-# which has no snapshot: it is pinned to an exact version instead (NODEJS_VERSION, an apt preference), so the layer is
-# just as fixed, and moving the pin is Node's update (26.15.0: Node's security release of 2026-12-07). 20261209T000000Z:
-# the first daily snapshot with libc6 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2 (noble-security, 2026-12-08), the
-# High fixes from the image scan of 0.14.0; newer than 7 days, which the 7-day rule allows during development (Decisions
-# table "7-day rule in development"). npm and yarn go afterwards: only node runs, and npm's bundled packages (undici,
-# brace-expansion) carry their own advisories.
+# which has no snapshot: it is pinned to an exact version instead (NODEJS_VERSION, an apt preference, checked after the
+# upgrade), so the layer is just as fixed, and moving the pin is Node's update (26.15.0: Node's security release of
+# 2026-12-07). 20261209T000000Z: the first daily snapshot with libc6 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2
+# (noble-security, 2026-12-08), the High fixes from the image scan of 0.14.0; newer than 7 days, which the 7-day rule
+# allows during development (Decisions table "7-day rule in development"). npm and yarn go afterwards: only node runs,
+# and npm's bundled packages (undici, brace-expansion) carry their own advisories.
 ARG UBUNTU_SNAPSHOT=20261209T000000Z
 ARG NODEJS_VERSION=26.15.0-1nodesource1
 RUN rm -f /etc/apt/sources.list.d/ubuntu.sources \
@@ -38,6 +38,7 @@ RUN rm -f /etc/apt/sources.list.d/ubuntu.sources \
         > /etc/apt/sources.list.d/snapshot.sources \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && test "$(dpkg-query -W -f='${Version}' nodejs)" = "${NODEJS_VERSION}" \
     && apt-get clean && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /tmp/* \
     && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/yarn /usr/bin/npm /usr/bin/npx /usr/bin/yarn /usr/bin/yarnpkg
 # Only Chromium's headless shell is launched (headless: true): Firefox, WebKit and full Chromium go (about 1 GB). The
