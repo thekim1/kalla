@@ -107,6 +107,7 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
 
         JobResult.TransientError? retry = null;
         JobResult.FatalError? fatal = null;
+        JobResult.FatalError? leadFatal = null;
         // The lead is the first claim served: a claim whose source is paused or whose run ended is passed over, so the next one
         // leads, with the job's attempts, and its transient answer counts one.
         var lead = true;
@@ -135,13 +136,18 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
                 case JobResult.TransientError transient:
                     retry = LaterRetry(retry, transient);
                     break;
+                case JobResult.FatalError error when wasLead:
+                    // The lead's claim stays released: a later claim's retry would bring it back to lead and fail again, with
+                    // no attempt ever counted. The job fails instead, and the releaser ends every claim of the URL (GiveUp).
+                    leadFatal = error;
+                    break;
                 case JobResult.FatalError error:
                     fatal ??= error;
                     break;
             }
         }
 
-        return (JobResult?)retry ?? (JobResult?)fatal ?? new JobResult.Success();
+        return (JobResult?)leadFatal ?? (JobResult?)retry ?? (JobResult?)fatal ?? new JobResult.Success();
     }
 
     /// <summary>One claim of the URL, committed holding the job's lease; null (passed over) when its source is paused or its run ended.</summary>
@@ -152,6 +158,18 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         if (source is not { Active: true } || run is not { State: RunStates.Running, PipelineVersionId: { } versionId })
         {
             return null;
+        }
+
+        if (payload.GiveUp is { } reason)
+        {
+            // The URL's fetch failed for good (FrontierReleaser): the claim ends with a failed item, nothing is fetched, and no
+            // pipeline is read (a refused version would fail this job too).
+            return source.Type switch
+            {
+                SourceTypes.UrlList => await urlLists.GiveUpAsync(source, run, payload, job, reason, cancellationToken),
+                SourceTypes.Crawl => await crawls.GiveUpAsync(source, run, payload, job, reason, cancellationToken),
+                _ => new JobResult.FatalError(SyncJobHandler.Unsupported),
+            };
         }
 
         try

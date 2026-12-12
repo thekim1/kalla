@@ -262,38 +262,66 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
     }
 
     [Fact]
-    public async Task A_url_whose_job_failed_for_good_ends_its_claims_and_an_older_failure_ends_none()
+    public async Task A_url_whose_job_failed_for_good_gets_one_job_that_gives_its_claims_up_and_no_cancelled_runs_failure_does()
     {
         _policy.Overrides[_host] = FixedCrawlPolicy.Budget(10);
         var (store, releaser) = Create();
         var run = await StartAsync(store, manual: true);
         var other = await StartAsync(store, manual: true);
+        var cancelled = await StartAsync(store, manual: true);
+        var a = Admission("/a", 0).UrlHash;
 
-        // A job of the URL that died in an earlier run says nothing about this one's claims: they are fetched.
+        // A job of the URL that died in an earlier run says nothing about this one's claims: they are fetched. Nor does one that
+        // died under a run cancelled with its claim of the URL still released (a cancel leaves its claims as they are).
         await Sql.ExecuteAsync(database.Connection(null), """
             INSERT INTO content."Jobs" ("Id", "Class", "DepartmentId", "Classification", "Payload", "MaxAttempts", "DedupKey", "State", "RunId", "EnqueuedAt", "CompletedAt")
             VALUES (gen_random_uuid(), 'fetch', NULL, 'public', '{}', 5, $1, 'dead', gen_random_uuid(), now() - interval '1 day', now() - interval '1 day')
-            """, $"fetch:public:{Admission("/a", 0).UrlHash}");
+            """, $"fetch:public:{a}");
+        await store.AdmitAsync(cancelled, [Admission("/a", 0)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        _queue.Take().ShouldHaveSingleItem();
+        _running.Remove(cancelled.RunId);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."Runs" ("Id", "Classification", "SourceId", "Kind", "Trigger", "State", "StartedAt", "FinishedAt")
+            VALUES ($1, 'public', $2, 'sync', 'manual', 'cancelled', now(), now())
+            """, cancelled.RunId, cancelled.SourceId);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'dead', "CompletedAt" = now() WHERE "RunId" = $1 AND "State" = 'queued'
+            """, cancelled.RunId);
+
         await store.AdmitAsync(run, [Admission("/a", 0)], Ct);
         await store.AdmitAsync(other, [Admission("/a", 1)], Ct);
         (await releaser.TickAsync(Ct)).ShouldBe(1);
         var hash = Hash(_queue.Take().ShouldHaveSingleItem());
 
-        // Its job is lost: with only the old failure on record, the URL is enqueued again, not ended.
+        // Its job is lost: with only those failures on record, the URL is enqueued again to be fetched.
         await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "DedupKey" = $1 AND "State" = 'queued'""", $"fetch:public:{hash}");
-        (await releaser.TickAsync(Ct)).ShouldBe(1, "the old failure does not end the new claims");
-        _queue.Take().ShouldHaveSingleItem();
+        (await releaser.TickAsync(Ct)).ShouldBe(1, "the old failures do not end the new claims");
+        GiveUpOf(_queue.Take().ShouldHaveSingleItem()).ShouldBeNull();
 
-        // This job dies (its attempts spent): both runs' claims of the URL end, no new job, and the host's budget is free.
+        // This job dies (its attempts spent): one job, at once, that fetches nothing and ends both running runs' claims as
+        // failed (the engine's part: EngineCrawlTests); until it has, they stay released and nothing more is enqueued.
         await Sql.ExecuteAsync(database.Connection(null), """
             UPDATE content."Jobs" SET "State" = 'dead', "CompletedAt" = now() WHERE "DedupKey" = $1 AND "State" = 'queued'
             """, $"fetch:public:{hash}");
-        (await releaser.TickAsync(Ct)).ShouldBe(0, "a failed fetch is not tried again");
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        var giveUp = _queue.Take().ShouldHaveSingleItem();
+        (giveUp.RunId, GiveUpOf(giveUp), giveUp.Delay).ShouldBe((run.RunId, FrontierReleaser.GiveUpReason, TimeSpan.Zero));
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "its job is queued");
+
+        // Should the job that gives up fail for good too, the claims end here and nothing more is enqueued for the URL.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'failed', "CompletedAt" = now() WHERE "DedupKey" = $1 AND "State" = 'queued'
+            """, $"fetch:public:{hash}");
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "no give-up after a failed give-up");
         _queue.Take().ShouldBeEmpty();
         (await Sql.ScalarAsync<long>(database.Connection(null), """
-            SELECT count(*) FROM content."CrawlClaims" WHERE "UrlHash" = decode($1, 'hex') AND "State" <> 'idle'
-            """, hash)).ShouldBe(0);
+            SELECT count(*) FROM content."CrawlClaims" WHERE "UrlHash" = decode($1, 'hex') AND "RunId" = ANY($2) AND "State" <> 'idle'
+            """, hash, new[] { run.RunId, other.RunId })).ShouldBe(0);
     }
+
+    private static string? GiveUpOf(Domain.Ports.JobRequest job) =>
+        JsonDocument.Parse(job.Payload).RootElement.TryGetProperty("giveUp", out var reason) && reason.ValueKind == JsonValueKind.String ? reason.GetString() : null;
 
     [Fact]
     public async Task A_run_whose_window_cannot_be_read_sends_nothing_and_holds_no_other_source_back()
