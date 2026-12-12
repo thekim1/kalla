@@ -174,6 +174,23 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     }
 
     [Fact]
+    public async Task A_new_hosts_first_robots_txt_keeps_its_crawl_delay_for_the_first_slot()
+    {
+        // #1423: robots.txt is read before the host's first slot, when its CrawlHosts row does not exist yet.
+        var budget = new HostBudget(new PostgresCrawlHostStore(Worker), new FixedCrawlPolicy(), TimeProvider.System);
+        var host = $"{Guid.NewGuid():N}.example";
+        var rules = RobotsTxt.Parse("User-agent: *\nCrawl-delay: 3\n"u8, "KallaBot");
+        await budget.RecordRobotsAsync(host, new RobotsEntry(rules, RobotsStatus.Ok, DateTimeOffset.UtcNow), Ct);
+
+        var state = await budget.EnsureHostAsync(host, Ct);
+        (state.RobotsStatus, state.CrawlDelaySeconds).ShouldBe((RobotsStatus.Ok, (int?)3));
+        (await budget.AcquireAsync(host, Ct)).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
+
+        var next = await budget.EnsureHostAsync(host, Ct);
+        (next.NextAllowedAt - DateTimeOffset.UtcNow).ShouldBeGreaterThan(TimeSpan.FromSeconds(2), "the first slot is spaced by the Crawl-delay");
+    }
+
+    [Fact]
     public async Task The_end_of_a_rendered_visit_moves_the_next_slot_to_the_interval_from_now_and_never_back()
     {
         var store = new PostgresCrawlHostStore(Worker);

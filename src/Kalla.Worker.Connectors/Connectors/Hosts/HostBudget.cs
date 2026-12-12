@@ -130,12 +130,16 @@ public sealed class HostBudget(ICrawlHostStore store, ICrawlPolicySource policy,
     public async Task<CrawlHostState> EnsureHostAsync(string host, CancellationToken cancellationToken) =>
         (await EnsureAsync(host, cancellationToken)).State;
 
-    /// <summary>Keeps the host's robots.txt facts on its row: <c>Crawl-delay</c> feeds the interval (§5.1).</summary>
-    public Task RecordRobotsAsync(string host, RobotsEntry entry, CancellationToken cancellationToken)
+    /// <summary>
+    /// Keeps the host's robots.txt facts on its row: <c>Crawl-delay</c> feeds the interval (§5.1). The row is created first:
+    /// robots.txt is read before a host's first slot, so on a new host it does not exist yet.
+    /// </summary>
+    public async Task RecordRobotsAsync(string host, RobotsEntry entry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entry);
         var delay = entry.Rules.CrawlDelaySeconds is { } seconds ? (int?)Math.Ceiling(seconds) : null;
-        return store.RecordRobotsAsync(host, entry.Status, entry.FetchedAt, delay, cancellationToken);
+        await EnsureAsync(host, cancellationToken);
+        await store.RecordRobotsAsync(host, entry.Status, entry.FetchedAt, delay, cancellationToken);
     }
 
     public Task<HostSlot> AcquireAsync(string host, CancellationToken cancellationToken) => AcquireAsync(host, connection: true, cancellationToken);
