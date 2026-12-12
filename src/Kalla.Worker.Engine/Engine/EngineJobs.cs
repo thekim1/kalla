@@ -67,7 +67,7 @@ public static class SyncJobs
         new(JobClasses.Fetch, source.DepartmentId, source.Classification,
             ContractJson.Serialize(new FetchPayload { SourceId = source.SourceId, RunId = runId, UrlHash = urlHash, ExecutionId = executionId }))
         {
-            DedupKey = JobDedupKeys.FetchUrl(source.SourceId, urlHash),
+            DedupKey = JobDedupKeys.FetchUrl(source.Classification, urlHash),
             RunId = runId,
         };
 

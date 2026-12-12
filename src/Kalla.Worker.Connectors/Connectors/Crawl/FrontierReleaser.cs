@@ -52,8 +52,9 @@ public sealed record ReleaseOutlook(bool Releasable, DateTimeOffset? WindowOpens
 /// <summary>
 /// The frontier releaser (connectors design §6.3): each tick, for each host with <c>pending</c> claims of running runs whose
 /// <c>NextAllowedAt</c> is within <see cref="Horizon"/> and that is not paused, it releases
-/// <c>max(0, ⌈rate × 2 s⌉ − released-but-unfinished)</c> claims as <c>fetch</c> jobs spaced by the host's interval, in the
-/// order removal checks, manual runs, depth, <c>ClaimedAt</c>. A run releases only inside its night window (§6.5) unless
+/// <c>max(0, ⌈rate × 2 s⌉ − released-but-unfinished)</c> URLs as <c>fetch</c> jobs spaced by the host's interval, in the
+/// order removal checks, manual runs, depth, <c>ClaimedAt</c>; one job per URL serves every source's open claim of it
+/// (§6.2 step 4), the claims of a run outside its window included. A run releases only inside its night window (§6.5) unless
 /// the host's profile says <c>crawlWindow: any</c> (§6.6); a host the run paused three times (§6.4) gets no more of its
 /// claims. Every member of the host budget is shared by all sources and levels, so the queue holds about 2 s of work per
 /// host. It keeps no state between ticks: claims, hosts and runs are all in the stores. The slot each fetch takes still paces
@@ -85,7 +86,8 @@ public sealed class FrontierReleaser(
 
     private async Task<int> ReleaseAsync(CancellationToken cancellationToken)
     {
-        var loads = await frontier.OpenLoadAsync(cancellationToken);
+        var load = await frontier.OpenLoadAsync(cancellationToken);
+        var loads = load.Runs;
         if (loads.Count == 0)
         {
             return 0;
@@ -104,8 +106,10 @@ public sealed class FrontierReleaser(
         foreach (var host in loads.Where(l => known.ContainsKey(l.RunId)).GroupBy(l => l.Host, StringComparer.Ordinal))
         {
             var profile = current.ProfileOf(host.Key);
-            var eligible = host.Where(l => l.Pending > 0 && !ended[l.RunId].Contains(host.Key) && IsOpen(known[l.RunId], profile, now))
-                .Select(l => l.RunId).ToList();
+            // The runs whose claims are served with a URL's request (§6.2 step 4), and among them those that may have one sent now:
+            // a run outside its night window is served by a request another run's claim sends, but sends none itself (§6.5).
+            var serve = host.Where(l => l.Pending > 0 && !ended[l.RunId].Contains(host.Key)).Select(l => l.RunId).ToList();
+            var eligible = serve.Where(r => IsOpen(known[r], profile, now)).ToList();
             if (eligible.Count == 0)
             {
                 continue;
@@ -119,7 +123,7 @@ public sealed class FrontierReleaser(
             }
 
             var interval = HostBudgetPolicy.Interval(state, profile);
-            var want = (int)Math.Ceiling(Horizon / interval) - host.Sum(l => l.Released);
+            var want = (int)Math.Ceiling(Horizon / interval) - load.ReleasedUrls.GetValueOrDefault(host.Key);
             if (want <= 0)
             {
                 continue;
@@ -128,12 +132,12 @@ public sealed class FrontierReleaser(
             var manual = eligible.Where(r => known[r].Manual).ToHashSet();
             var first = state.NextAllowedAt > now ? state.NextAllowedAt - now : TimeSpan.Zero;
             var position = 0;
-            foreach (var claim in await frontier.ReleaseHostAsync(host.Key, eligible, manual, want, cancellationToken))
+            foreach (var claim in await frontier.ReleaseHostAsync(host.Key, eligible, serve, manual, want, cancellationToken))
             {
                 var payload = new FetchPayload { SourceId = claim.SourceId, RunId = claim.RunId, UrlHash = claim.UrlHash };
                 jobs.Add(new JobRequest(JobClasses.Fetch, known[claim.RunId].DepartmentId, claim.Classification, ContractJson.Serialize(payload))
                 {
-                    DedupKey = JobDedupKeys.FetchUrl(claim.SourceId, claim.UrlHash),
+                    DedupKey = JobDedupKeys.FetchUrl(claim.Classification, claim.UrlHash),
                     RunId = claim.RunId,
                     Delay = first + (interval * position++),
                 });

@@ -127,18 +127,34 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         GROUP BY c."RunId", f."Host"
         """;
 
-    // The releaser's order (§6.3): removal checks, then manual runs, then lowest depth (BFS), then ClaimedAt; SKIP LOCKED keeps a
-    // claim a fetch is completing out of the release.
+    // Each host's URLs released and not finished: one fetch job each, whichever runs' claims it serves.
+    private const string ReleasedUrlsSql = $"""
+        SELECT f."Host", count(DISTINCT (c."Classification", c."UrlHash"))
+        FROM content."CrawlRuns" cr
+        JOIN content."CrawlClaims" c ON c."RunId" = cr."RunId" {JoinFrontier}
+        WHERE c."State" = 'released'
+          AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = cr."RunId" AND r."State" <> 'running')
+        GROUP BY f."Host"
+        """;
+
+    // The releaser's order (§6.3) by URL: removal checks, then manual runs, then lowest depth, then ClaimedAt, over the claims of the
+    // eligible runs ($2); every pending claim of a chosen URL of a run to serve ($4) is released with it. The claim's own state is
+    // checked again under the UPDATE's row lock, so a claim a fetch completed meanwhile stays idle.
     private const string ReleaseHostSql = $"""
-        WITH next AS (
-            SELECT c."Classification" AS cl, c."UrlHash" AS h, c."SourceId" AS s FROM content."CrawlClaims" c {JoinFrontier}
+        WITH urls AS (
+            SELECT c."Classification" AS cl, c."UrlHash" AS h, bool_or(c."RemovalCheck") AS removal, bool_or(c."RunId" = ANY($3)) AS manual,
+                   min(c."Depth") AS depth, min(c."ClaimedAt") AS claimed
+            FROM content."CrawlClaims" c {JoinFrontier}
             WHERE f."Host" = $1 AND c."State" = 'pending' AND c."RunId" = ANY($2)
-            ORDER BY c."RemovalCheck" DESC, (c."RunId" = ANY($3)) DESC, c."Depth", c."ClaimedAt"
-            LIMIT $4
-            FOR UPDATE OF c SKIP LOCKED)
+              -- One job per URL in flight: a claim that comes while one is released waits for it to end (the freshness window serves it).
+              AND NOT EXISTS (SELECT 1 FROM content."CrawlClaims" r
+                              WHERE r."Classification" = c."Classification" AND r."UrlHash" = c."UrlHash" AND r."State" = 'released')
+            GROUP BY c."Classification", c."UrlHash"
+            ORDER BY removal DESC, manual DESC, depth, claimed
+            LIMIT $5)
         UPDATE content."CrawlClaims" c SET "State" = 'released'
-        FROM next WHERE c."Classification" = next.cl AND c."UrlHash" = next.h AND c."SourceId" = next.s
-        RETURNING c."Classification", c."SourceId", c."RunId", c."UrlHash", c."RemovalCheck", c."Depth", c."ClaimedAt"
+        FROM urls WHERE c."Classification" = urls.cl AND c."UrlHash" = urls.h AND c."State" = 'pending' AND c."RunId" = ANY($4)
+        RETURNING c."Classification", c."UrlHash", c."SourceId", c."RunId", c."Depth", c."ClaimedAt", urls.removal, urls.manual, urls.depth, urls.claimed
         """;
 
     // A claim done for its run without a response: the frontier stops waiting when no claim is open any more.
@@ -426,26 +442,39 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         return loads;
     }
 
-    public async Task<IReadOnlyList<RunHostLoad>> OpenLoadAsync(CancellationToken cancellationToken)
+    public async Task<ReleaserLoad> OpenLoadAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(OpenLoadSql, connection);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var loads = new List<RunHostLoad>();
-        while (await reader.ReadAsync(cancellationToken))
+        await using (var command = new NpgsqlCommand(OpenLoadSql, connection))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            loads.Add(new RunHostLoad(reader.GetGuid(0), reader.GetString(1), (int)reader.GetInt64(2), (int)reader.GetInt64(3)));
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                loads.Add(new RunHostLoad(reader.GetGuid(0), reader.GetString(1), (int)reader.GetInt64(2), (int)reader.GetInt64(3)));
+            }
         }
 
-        return loads;
+        var released = new Dictionary<string, int>(StringComparer.Ordinal);
+        await using (var command = new NpgsqlCommand(ReleasedUrlsSql, connection))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                released[reader.GetString(0)] = (int)reader.GetInt64(1);
+            }
+        }
+
+        return new ReleaserLoad(loads, released);
     }
 
-    public async Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> runs, IReadOnlySet<Guid> manual, int max,
-        CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> eligible, IReadOnlyList<Guid> serve,
+        IReadOnlySet<Guid> manual, int max, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(runs);
+        ArgumentNullException.ThrowIfNull(eligible);
+        ArgumentNullException.ThrowIfNull(serve);
         ArgumentNullException.ThrowIfNull(manual);
-        if (runs.Count == 0 || max <= 0)
+        if (eligible.Count == 0 || max <= 0)
         {
             return [];
         }
@@ -453,19 +482,17 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(ReleaseHostSql, connection)
         {
-            Parameters = { Db.P(host), Db.P(runs.ToArray()), Db.P(manual.ToArray()), Db.P((long)max) },
+            Parameters = { Db.P(host), Db.P(eligible.ToArray()), Db.P(manual.ToArray()), Db.P(serve.Union(eligible).ToArray()), Db.P((long)max) },
         };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        var rows = new List<(ReleasedClaim Claim, bool RemovalCheck, short Depth, DateTimeOffset ClaimedAt)>();
+        var rows = new List<ReleasedRow>();
         while (await reader.ReadAsync(cancellationToken))
         {
-            rows.Add((new ReleasedClaim(reader.GetString(0), reader.GetGuid(1), reader.GetGuid(2), Db.Hex(reader.GetFieldValue<byte[]>(3))),
-                reader.GetBoolean(4), reader.GetInt16(5), reader.GetFieldValue<DateTimeOffset>(6)));
+            rows.Add(new ReleasedRow(reader.GetString(0), Db.Hex(reader.GetFieldValue<byte[]>(1)), reader.GetGuid(2), reader.GetGuid(3), reader.GetInt16(4),
+                reader.GetFieldValue<DateTimeOffset>(5), reader.GetBoolean(6), reader.GetBoolean(7), reader.GetInt16(8), reader.GetFieldValue<DateTimeOffset>(9)));
         }
 
-        // UPDATE … RETURNING keeps no order: the releaser's order again, so the jobs' spacing follows it.
-        return [.. rows.OrderByDescending(r => r.RemovalCheck).ThenByDescending(r => manual.Contains(r.Claim.RunId)).ThenBy(r => r.Depth)
-            .ThenBy(r => r.ClaimedAt).Select(r => r.Claim)];
+        return ReleasedRow.Leads(rows, eligible.ToHashSet(), manual);
     }
 
     public async Task<IReadOnlyList<OpenClaim>> OpenClaimsAsync(string classification, string urlHash, CancellationToken cancellationToken)
@@ -693,5 +720,21 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddRange(parameters);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>A claim released with its URL, and the URL's place in the releaser's order.</summary>
+    private sealed record ReleasedRow(string Classification, string UrlHash, Guid SourceId, Guid RunId, short Depth, DateTimeOffset ClaimedAt, bool UrlRemoval,
+        bool UrlManual, short UrlDepth, DateTimeOffset UrlClaimed)
+    {
+        /// <summary>
+        /// One per URL in the releaser's order, each with the claim it serves first: its request goes out, so a claim of a run that may
+        /// fetch now (a run outside its window is only served), a manual run's first, then the lowest depth and the earliest <c>ClaimedAt</c>.
+        /// </summary>
+        public static IReadOnlyList<ReleasedClaim> Leads(IEnumerable<ReleasedRow> rows, HashSet<Guid> eligible, IReadOnlySet<Guid> manual) =>
+            [.. rows.GroupBy(r => (r.Classification, r.UrlHash))
+                .Select(g => g.OrderByDescending(r => eligible.Contains(r.RunId)).ThenByDescending(r => manual.Contains(r.RunId))
+                    .ThenBy(r => r.Depth).ThenBy(r => r.ClaimedAt).First())
+                .OrderByDescending(r => r.UrlRemoval).ThenByDescending(r => r.UrlManual).ThenBy(r => r.UrlDepth).ThenBy(r => r.UrlClaimed)
+                .Select(r => new ReleasedClaim(r.Classification, r.SourceId, r.RunId, r.UrlHash))];
     }
 }
