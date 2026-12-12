@@ -709,9 +709,10 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         foreach (var run in new[] { one, two })
         {
             await store.AdmitAsync(run, [Admission(url, 0)], Ct);
-            await store.ReleaseAsync(run, "www.umea.se", 10, Ct);
         }
 
+        // One release serves both runs' claims of the URL (§6.2 step 4).
+        (await store.ReleaseHostAsync("www.umea.se", [one.RunId, two.RunId], [one.RunId, two.RunId], new HashSet<Guid>(), 10, Ct)).Count.ShouldBe(1);
         var hash = Admission(url, 0).UrlHash;
         async Task<string> FrontierAsync() => await Sql.ScalarAsync<string>(database.Connection(null), """
             SELECT "State" || ':' || coalesce("LeaseRunId"::text, '-') FROM content."CrawlFrontier" WHERE "Classification" = 'public' AND "UrlHash" = decode($1, 'hex')

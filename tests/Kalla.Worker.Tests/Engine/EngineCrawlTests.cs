@@ -143,6 +143,53 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     }
 
     [Fact]
+    public async Task Two_sources_open_claims_of_one_url_are_served_by_one_fetch_job_and_a_run_outside_its_window_is_served_by_the_other()
+    {
+        await using var site = await SiteAsync();
+        // A scheduled run whose window opens hours from now, and a manual run of another source on the same site (connectors §6.2, §6.5).
+        var opens = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Domain.StockholmTime.Zone).DateTime).AddHours(6);
+        var closed = new { startUrls = new[] { site.Url("/").AbsoluteUri }, crawlWindow = $"{opens:HH:mm}-{opens.AddHours(1):HH:mm}" };
+        var one = await EngineKit.SeedCrawlAsync(database, closed);
+        var two = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/").AbsoluteUri } });
+        await EngineKit.PauseOtherSourcesAsync(database, one, two);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            var waitingId = await EngineKit.SyncNowAsync(database, one, trigger: RunTrigger.Schedule);
+            // Its listing done (the sitemap's pages and the start page, as the site serves them), its claims wait.
+            await Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<bool>(database.Connection(null), """
+                SELECT EXISTS (SELECT 1 FROM content."Runs" WHERE "Id" = $1 AND "Phase" = 'fetch')
+                   AND EXISTS (SELECT 1 FROM content."CrawlClaims" WHERE "RunId" = $1 AND "State" = 'pending')
+                """, waitingId));
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."Jobs" WHERE "Class" = 'fetch' AND "RunId" = $1
+                """, waitingId)).ShouldBe(0, "outside its window the run releases nothing");
+
+            var manualId = await EngineKit.SyncNowAsync(database, two, trigger: RunTrigger.Manual);
+            (await EngineKit.WaitForRunAsync(database, manualId)).ShouldBe(new RunCounters(RunStates.Succeeded, 4, 0, 0, 0, 0, 0));
+            await Commands.WaitUntilAsync(async () => await OpenRowsAsync(one) == 0);
+
+            foreach (var page in new[] { "/", "/p/a", "/p/b", "/p/c" })
+            {
+                _hits.GetValueOrDefault(page).ShouldBe(1, page);
+            }
+
+            // One job per page, each serving both runs' claims: the waiting run's items are its own, served by the manual run's requests.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT count(*) || ',' || count(DISTINCT "DedupKey") FROM content."Jobs" WHERE "Class" = 'fetch' AND "RunId" = ANY($1)
+                """, (object)new[] { waitingId, manualId })).ShouldBe("4,4");
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'added' AND "Reason" = 'fetch.shared'
+                """, waitingId)).ShouldBe(4);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, one);
+            await EngineKit.PauseAsync(database, two);
+        }
+    }
+
+    [Fact]
     public async Task A_url_that_leaves_the_sitemap_gets_the_removal_check_and_its_404_deletes_the_document()
     {
         await using var site = await SiteAsync();

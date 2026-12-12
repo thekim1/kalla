@@ -380,6 +380,10 @@ public sealed class DocumentStore(JobDatabase database)
 /// </summary>
 public sealed class EngineCommit : IAsyncDisposable
 {
+    private const string HoldJobSql = """
+        SELECT 1 FROM content."Jobs" WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 FOR UPDATE
+        """;
+
     private const string FenceSql = """
         SELECT 1 FROM content."Documents"
          WHERE "Id" = $1 AND "Classification" = $2 AND "CurrentExecutionId" = $3 AND "ContentHash" = $4
@@ -609,6 +613,16 @@ public sealed class EngineCommit : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(queue);
         return jobs.Count == 0 ? Task.CompletedTask : queue.EnqueueAsync(jobs, Transaction, cancellationToken);
+    }
+
+    /// <summary>
+    /// The job's lease, held to the end of the transaction without completing the job: false when it was lost (the caller rolls
+    /// back). A <c>fetch</c> job that serves several claims of one URL commits each claim so; the dispatcher completes the job.
+    /// </summary>
+    public async Task<bool> HoldJobAsync(Guid jobId, Guid owner, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(HoldJobSql, Connection, Transaction) { Parameters = { Db.P(jobId), Db.P(owner) } };
+        return await command.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
     /// <summary>The job's completion, fenced by its lease: false when the lease was lost (the caller rolls back).</summary>

@@ -10,7 +10,8 @@ namespace Kalla.Worker.Tests.Connectors;
 /// The frontier releaser against the real schema (connectors design §6.3, §6.5): per host at most ⌈rate × 2 s⌉ released
 /// claims across every source, spaced by the host's interval; removal checks, then manual runs, then depth; a run outside its
 /// night window releases nothing unless the host's profile says <c>crawlWindow: any</c>; a host the run paused three times, and
-/// a run that is not running, get nothing.
+/// a run that is not running, get nothing; one job per URL releases every open run's claim of it, and a claim that comes while
+/// that job is in flight waits for it.
 /// </summary>
 [Collection(RagDatabaseGroup3.Name)]
 public sealed class FrontierReleaserTests(RagDatabaseFixture database) : DatabaseTest(database.ResetAsync)
@@ -45,8 +46,7 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
         var first = Hash(jobs[0]);
         await store.CompleteAsync(jobs[0].RunId == one.RunId ? one : two, first, null, Ct);
         (await releaser.TickAsync(Ct)).ShouldBe(1, "one finished, one more released");
-        var load = await store.OpenLoadAsync(Ct);
-        load.Where(l => l.Host == _host).Sum(l => l.Released).ShouldBe(4);
+        (await store.OpenLoadAsync(Ct)).ReleasedUrls[_host].ShouldBe(4);
     }
 
     [Fact]
@@ -114,6 +114,34 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
 
         (await releaser.TickAsync(Ct)).ShouldBe(1);
         _queue.Take().Single().RunId.ShouldBe(again.RunId);
+    }
+
+    [Fact]
+    public async Task One_job_releases_a_urls_claims_of_every_open_run_led_by_one_that_may_fetch_and_a_later_claim_waits_for_it()
+    {
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(10);
+        var (store, releaser) = Create();
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Stockholm"));
+        var waiting = await StartAsync(store, manual: false, window: $"{local.AddHours(1):HH:mm}-{local.AddHours(1).AddMinutes(1):HH:mm}");
+        var manual = await StartAsync(store, manual: true);
+        await store.AdmitAsync(waiting, [Admission("/shared", 0)], Ct);
+        await store.AdmitAsync(manual, [Admission("/shared", 1)], Ct);
+
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        var job = _queue.Take().ShouldHaveSingleItem();
+        // The run outside its window is served; the request is the manual run's, though the other claim came first and lies shallower.
+        (job.RunId, job.DedupKey).ShouldBe(((Guid?)manual.RunId, $"fetch:public:{Admission("/shared", 0).UrlHash}"));
+        (await store.GetAsync(waiting.SourceId, "public", Hash(job), Ct))!.State.ShouldBe(FrontierState.Released);
+        (await store.OpenLoadAsync(Ct)).ReleasedUrls[_host].ShouldBe(1, "one URL, whatever its claims");
+
+        // A third source's claim of the URL while its job is in flight waits for it (the queue keeps one job per key).
+        var late = await StartAsync(store, manual: true);
+        await store.AdmitAsync(late, [Admission("/shared", 0)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(0);
+        await store.CompleteAsync(manual, Hash(job), null, Ct);
+        await store.CompleteAsync(waiting, Hash(job), null, Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        _queue.Take().ShouldHaveSingleItem().RunId.ShouldBe(late.RunId);
     }
 
     private (PostgresCrawlStore Store, FrontierReleaser Releaser) Create()
