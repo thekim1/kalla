@@ -6,6 +6,28 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## Unreleased
 
+## 0.14.1 (2026-12-12)
+
+A patch release: **the parser and renderer images with the operating-system fixes the image scan of 0.14.0 asked
+for.** The parser has Debian's glibc, OpenSSL and D-Bus fixes and, with them, LibreOffice 26.8.3; the renderer has
+Ubuntu's fixes up to 2026-12-08 and Node 26.15.0. No code change in the services, no migration, no variable changes,
+on **Fors 0.15.0** as 0.14.0. **Rolling update: yes** from 0.14.0, with one database restart unless the stack keeps
+0.14.0's `kalla/postgres` image ([upgrade guide](docs/upgrade-guide.md#0141)).
+
+### Changed
+
+- **Renderer: Ubuntu's security fixes from a dated snapshot, Node pinned** (#1463): the renderer image upgrades its
+  Ubuntu packages from a dated snapshot of Ubuntu's archive instead of the live one, which a cached release build never
+  reached, and takes Node from NodeSource at an exact version. This release's renderer has Ubuntu's fixes up to
+  2026-12-08, among them glibc 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2, and Node 26.15.0 (its security release of
+  2026-12-07); `kalla-renderer` restarts with the new image when the stack is updated.
+- **Parser: Debian's glibc, OpenSSL and D-Bus fixes, and LibreOffice 26.8.3** (#1454): the parser image installs its
+  Debian packages from the snapshot of 2026-12-09, which brings glibc 2.41-12+deb13u6, OpenSSL 3.5.10 and D-Bus
+  1.16.6, the fixes the image scan asked for. From that snapshot on Debian's security archive carries LibreOffice
+  26.8.3 in place of 25.2.3, so legacy `.doc`, `.xls` and `.ppt` files and RTF are now converted by LibreOffice 26.8.3,
+  under the same memory and file-size limits as before. `kalla-parser` restarts with the new image when the stack is
+  updated.
+
 ## 0.14.0 (2026-12-11)
 
 **Everything since 0.13.0 in one release: the .NET 10.0.16 security update, Fors 0.15.0, and ingestion breadth.**
