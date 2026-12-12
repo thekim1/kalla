@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
+using Kalla.Pipelines.Crawl;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
 using Kalla.Worker.Connectors.Hosts;
