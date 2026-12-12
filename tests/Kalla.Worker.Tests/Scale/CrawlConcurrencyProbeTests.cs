@@ -301,7 +301,7 @@ public sealed class CrawlConcurrencyProbeTests(RagDatabaseFixture database, Fake
                 File.WriteAllText(path, string.Create(CultureInfo.InvariantCulture,
                     $"# Crawl concurrency probe (A-18)\n\n{DateTimeOffset.Now:yyyy-MM-dd HH:mm zzz}; {result.Knobs.Pages} pages per host, {result.Knobs.Latency.TotalMilliseconds:F0} ms " +
                     $"latency, {result.Knobs.RenderTime.TotalMilliseconds:F0} ms render, Worker:Concurrency:fetch {result.Knobs.FetchLanes}, Render:MaxConcurrent " +
-                    $"{result.Knobs.RenderSlots}, Crawl:FetchBatchPerHost default. Pages/s over the crawl (first page request to last answer); lanes, " +
+                    $"{result.Knobs.RenderSlots}, the frontier releaser's rate × 2 s per host. Pages/s over the crawl (first page request to last answer); lanes, " +
                     $"requests in flight and renders are means of 20 ms samples over it.\n\n{ProbeResult.Header}\n"));
                 _reportStarted = true;
             }

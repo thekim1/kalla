@@ -40,8 +40,7 @@ public abstract record CrawlFetchResult
 
     /// <summary>
     /// The URL is done for the run: the runner writes the document and run item from <paramref name="Outcome"/> (skipped
-    /// when <paramref name="Fold"/> folded it) and, in the same commit, <paramref name="Frontier"/>; then it calls
-    /// <see cref="CrawlTraversal.CommittedAsync"/>. <paramref name="Facts"/> are run item facts such as <c>robots.noindex_ignored</c>.
+    /// when <paramref name="Fold"/> folded it) and, in the same commit, <paramref name="Frontier"/>. <paramref name="Facts"/> are run item facts such as <c>robots.noindex_ignored</c>.
     /// </summary>
     public sealed record Done(FetchOutcome Outcome, CanonicalFold Fold, int Admitted, IReadOnlyList<string> Facts, FrontierDone Frontier) : CrawlFetchResult;
 
@@ -63,15 +62,14 @@ public abstract record CrawlFetchResult
 /// <param name="Row">The row as the fetch found it.</param>
 /// <param name="Facts">The response's facts; null when no request was made (a <c>lastmod</c> skip keeps the last fetch's).</param>
 /// <param name="SeedFailed">A seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit.</param>
-/// <param name="AllHosts">The page admitted links: every host is topped up after the commit, not only the row's.</param>
 /// <param name="SharedRunId">The other run whose request answered the claim (<c>fetch.shared</c>, connectors design §6.2 step 5).</param>
-public sealed record FrontierDone(FrontierRow Row, FrontierFacts? Facts, bool SeedFailed, bool AllHosts, Guid? SharedRunId = null);
+public sealed record FrontierDone(FrontierRow Row, FrontierFacts? Facts, bool SeedFailed, Guid? SharedRunId = null);
 
 /// <summary>
 /// The crawl's part of the <c>sync</c> and <c>fetch</c> jobs (connectors design §5, §6.0): seeds admitted to the source's
 /// frontier, each released URL fetched within its host's budget, the outcome written to the frontier row, links
 /// admitted by scope, depth, traps and <c>maxPages</c> (BFS by depth), canonical aliases folded only when verified,
-/// <c>noindex</c>/<c>nofollow</c> honoured on external hosts and recorded on municipal ones, and the host topped up.
+/// <c>noindex</c>/<c>nofollow</c> honoured on external hosts and recorded on municipal ones; the claims it admits wait for the frontier releaser (§6.3).
 /// Per host and run (§5.3): the first fetch sends the soft-404 probe in its slot (<see cref="SoftNotFound"/>), and a
 /// repeated challenge page ends the host's part of the run (<c>http.challenge</c>, the host paused for the run).
 /// A <c>browser</c> source's row takes a render slot before its host slot (§8.3; none free: <c>render.busy</c>, requeued
@@ -82,7 +80,7 @@ public sealed record FrontierDone(FrontierRow Row, FrontierFacts? Facts, bool Se
 /// stored outlinks expanded; incremental runs fetch only changed and new seeds; after a complete listing the URLs that
 /// left the sitemap get the removal check. Documents, run items and the completion of a fetched row are the engine's: it
 /// calls <see cref="ListingDoneAsync"/> when the listing ends, commits a <see cref="CrawlFetchResult.Done"/>'s row with its
-/// document and then calls <see cref="CommittedAsync"/>, calls <see cref="AbandonAsync"/> when a fetch's attempts run out
+/// document, calls <see cref="AbandonAsync"/> when a fetch's attempts run out
 /// and <see cref="EvaluateAsync"/> before the reconcile phase.
 /// </summary>
 public sealed class CrawlTraversal(
@@ -93,9 +91,7 @@ public sealed class CrawlTraversal(
     ICrawlPolicySource policy,
     ICrawlFrontierStore frontier,
     ICrawlRunStore runs,
-    FetchTopUp topUp,
     IBlobStore blobs,
-    IJobQueue queue,
     LastmodReliability lastmod,
     IOptions<CrawlOptions> options,
     TimeProvider time)
@@ -281,7 +277,7 @@ public sealed class CrawlTraversal(
 
         if (_challenges.GetValueOrDefault((run.RunId, row.Host)) >= ChallengesBeforePause)
         {
-            // As a blocked host: every row recorded as a pause, so the top-up stops releasing the host's rows.
+            // As a blocked host: every row recorded as a pause, so the releaser stops releasing the host's claims for the run.
             await runs.PauseHostAsync(run.RunId, row.Host, FetchOutcomes.Challenge, null, cancellationToken);
             return await NotReachedAsync(context, row, FetchOutcomes.Challenge, cancellationToken);
         }
@@ -373,7 +369,7 @@ public sealed class CrawlTraversal(
                 case HostSlot.Refused refused:
                     var record = await runs.GetAsync(run.RunId, cancellationToken);
                     var pauses = record?.PausedHosts.GetValueOrDefault(row.Host)?.Count ?? 0;
-                    if (pauses >= FetchTopUp.MaxPausesPerRun || refused.Until is not { } until)
+                    if (pauses >= FrontierReleaser.MaxPausesPerRun || refused.Until is not { } until)
                     {
                         return await NotReachedAsync(context, row, HostBudget.Paused, cancellationToken);
                     }
@@ -397,15 +393,6 @@ public sealed class CrawlTraversal(
                     throw new InvalidOperationException("Unexpected host slot.");
             }
         }
-    }
-
-    /// <summary>After the engine committed a <see cref="CrawlFetchResult.Done"/>'s row with its document: the hosts are topped up.</summary>
-    public Task CommittedAsync(CrawlRunContext context, CrawlFetchResult.Done done, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(done);
-        // Every host, not only this one: the page may have admitted links to other hosts (extra hosts, off-site leaves).
-        return TopUpAsync(context, done.Frontier.AllHosts ? null : done.Frontier.Row.Host, cancellationToken);
     }
 
     /// <summary>The fetch's attempts ran out (5xx, timeouts): the row is done for the run, a seed counts as failed.</summary>
@@ -758,7 +745,7 @@ public sealed class CrawlTraversal(
         }
 
         // A lastmod skip made no request: LastFetchedAt stays the last real fetch, which later lastmod values are compared with.
-        return new CrawlFetchResult.Done(outcome, fold, admitted, runFacts, new FrontierDone(row, requested ? facts : null, seedFailed, admitted > 0, sharedRunId));
+        return new CrawlFetchResult.Done(outcome, fold, admitted, runFacts, new FrontierDone(row, requested ? facts : null, seedFailed, sharedRunId));
     }
 
     /// <summary>
@@ -914,25 +901,9 @@ public sealed class CrawlTraversal(
             await runs.SeedFailedAsync(context.Run.RunId, cancellationToken);
         }
 
-        await TopUpAsync(context, row.Host, cancellationToken);
         return new CrawlFetchResult.NotReached(reason);
     }
 
-    private async Task TopUpAsync(CrawlRunContext context, string? host, CancellationToken cancellationToken)
-    {
-        var result = await topUp.TopUpAsync(context, host, null, cancellationToken);
-        if (result.WindowOpensAt is { } opens)
-        {
-            // Keeps the run running through the day: the sync continuation releases the rest when the window opens.
-            await queue.EnqueueAsync([topUp.Continuation(context, opens)], null, cancellationToken);
-        }
-    }
-
-    /// <summary>
-    /// The row's kept path form for a document touched without a full response (a <c>lastmod</c> skip, a removal check's
-    /// <c>HEAD</c>): it becomes <c>Documents.Url</c> (#228); null keeps the stored one. A row that redirected has none: its
-    /// document is the target's.
-    /// </summary>
     private static Uri? KnownPathForm(FrontierRow row) => row is { FetchUrl: { } path, RedirectTo: null } ? new Uri(path) : null;
 
     private static HostResponse Response(FetchOutcome outcome, TimeSpan? latency) => outcome switch

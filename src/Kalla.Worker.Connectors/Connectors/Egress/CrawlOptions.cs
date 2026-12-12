@@ -21,12 +21,6 @@ public sealed class CrawlOptions
     public string? AllowedPrivateRanges { get; set; }
 
     /// <summary>
-    /// <c>fetch</c> jobs a crawl keeps queued or running per host (<c>Crawl:FetchBatchPerHost</c>, connectors design §6.0):
-    /// the source's traversal tops each host up to this many from its <c>pending</c> frontier rows as they finish.
-    /// </summary>
-    public int FetchBatchPerHost { get; set; } = 10;
-
-    /// <summary>
     /// Whether a crawl's first sync on a (level, host) without a site profile enqueues its learning
     /// (<c>Crawl:LearnSiteProfiles</c>, connectors design §5.6 <i>Learning</i>); the admin's preview path is not affected.
     /// </summary>
@@ -69,11 +63,9 @@ public sealed class CrawlOptions
             .Select(c => IPNetwork.Parse(c))];
 }
 
-/// <summary>Every entry of <see cref="CrawlOptions.AllowedPrivateRanges"/> must be a CIDR, a typo fails at start, not open; the batch is bounded.</summary>
+/// <summary>Every entry of <see cref="CrawlOptions.AllowedPrivateRanges"/> must be a CIDR, a typo fails at start, not open.</summary>
 internal sealed class CrawlOptionsValidator : IValidateOptions<CrawlOptions>
 {
-    public const int MaxFetchBatchPerHost = 100;
-
     /// <summary><c>CrawlHosts.RequestsPerSecond</c> is <c>numeric(5,2)</c>.</summary>
     public const double MaxHostRateLimit = 999;
 
@@ -87,11 +79,6 @@ internal sealed class CrawlOptionsValidator : IValidateOptions<CrawlOptions>
             .Where(c => !IPNetwork.TryParse(c, out _))
             .Select(c => $"Crawl:AllowedPrivateRanges contains '{c}', which is not a CIDR such as 10.20.0.0/16.")
             .ToList();
-        if (options.FetchBatchPerHost is < 1 or > MaxFetchBatchPerHost)
-        {
-            failures.Add($"Crawl:FetchBatchPerHost must be between 1 and {MaxFetchBatchPerHost}.");
-        }
-
         if (!(options.MaxHostRate >= HostPolitenessRules.MinRequestsPerSecond && options.MaxHostRate <= MaxHostRateLimit))
         {
             failures.Add(string.Create(CultureInfo.InvariantCulture, $"Crawl:MaxHostRate must be between {HostPolitenessRules.MinRequestsPerSecond} and {MaxHostRateLimit}."));

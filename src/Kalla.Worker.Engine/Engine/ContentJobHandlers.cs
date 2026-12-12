@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Config;
@@ -22,13 +23,32 @@ public static class StageResults
 }
 
 /// <summary>
-/// <c>fetch</c> jobs (engine design §7.4, §9.1): one frontier row of a URL list or a crawl, or one upload slot, fetched within the run's
-/// pinned pipeline version; the document path runs <c>detect</c> to <c>personal-data</c> inline and commits the
-/// continuation. A job of a run that is no longer running, or of a paused source, ends without effect.
+/// <c>fetch</c> jobs (engine design §7.4, §9.1): one URL of the shared crawl frontier, or one upload slot or e-mail attachment,
+/// fetched within the run's pinned pipeline version; the document path runs <c>detect</c> to <c>personal-data</c> inline and
+/// commits the continuation. A URL's job serves every source's released claim of it (connectors design §6.2 step 4): the claim
+/// the releaser named first (its request goes out), then the others of running runs, by depth and <c>ClaimedAt</c>, each
+/// answered by that response or, when it cannot be, by a request of its own; each claim commits holding the job's lease, and
+/// the dispatcher completes the job after the last. When the first claim has to wait (no host slot yet, a transient answer) the
+/// job is requeued at once; when a later one has to, the job is requeued after the others, without counting an attempt, and
+/// serves what is still open. The job's attempts are its first claim's. A job of
+/// a run that is no longer running, or of a paused source, ends without effect.
 /// </summary>
 internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
-    AttachmentSource attachments, ConfigVersionState config) : IJobHandler
+    AttachmentSource attachments, JobDatabase database, ConfigVersionState config, WorkerIdentity identity) : IJobHandler
 {
+    // The job's lease, read before each claim after the first: one lost partway sends no more requests for the others.
+    private const string LeaseHeldSql = """
+        SELECT 1 FROM content."Jobs" WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2
+        """;
+
+    // The URL's released claims of running runs, by depth and ClaimedAt (connectors design §6.2: the request's FetchUrl is the first's).
+    private const string ReleasedClaimsSql = """
+        SELECT c."SourceId", c."RunId" FROM content."CrawlClaims" c
+        JOIN content."Runs" r ON r."Id" = c."RunId" AND r."State" = 'running'
+        WHERE c."Classification" = $1 AND c."UrlHash" = $2 AND c."State" = 'released'
+        ORDER BY c."Depth", c."ClaimedAt"
+        """;
+
     public string JobClass => JobClasses.Fetch;
 
     public async Task<JobResult> ExecuteAsync(JobContext context, CancellationToken cancellationToken)
@@ -38,6 +58,11 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         if (SyncJobs.Read<FetchPayload>(context.Job) is not { } payload)
         {
             return new JobResult.FatalError("fetch.invalid_payload");
+        }
+
+        if (payload.UrlHash is { } urlHash && payload.Attachment is null)
+        {
+            return await UrlAsync(context.Job, payload, urlHash, cancellationToken);
         }
 
         var source = await sources.GetAsync(payload.SourceId, cancellationToken);
@@ -54,8 +79,6 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             {
                 // An e-mail's attachment, whatever the source type (connectors §10).
                 _ when payload.Attachment is not null => await attachments.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),
-                SourceTypes.UrlList when payload.UrlHash is not null => await urlLists.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),
-                SourceTypes.Crawl when payload.UrlHash is not null => await crawls.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),
                 SourceTypes.Upload when payload.UploadId is not null => await uploads.FetchAsync(source, run, pipeline, payload, context.Job, cancellationToken),
                 _ => new JobResult.FatalError(SyncJobHandler.Unsupported),
             };
@@ -68,6 +91,102 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         {
             return StageResults.From(transient);
         }
+    }
+
+    /// <summary>One URL's job: every released claim of it, the payload's first (see the class remarks).</summary>
+    private async Task<JobResult> UrlAsync(LeasedJob job, FetchPayload payload, string urlHash, CancellationToken cancellationToken)
+    {
+        var claims = await ReleasedClaimsAsync(job.Classification, urlHash, cancellationToken);
+        var first = claims.FindIndex(c => c.SourceId == payload.SourceId && c.RunId == payload.RunId);
+        if (first > 0)
+        {
+            var named = claims[first];
+            claims.RemoveAt(first);
+            claims.Insert(0, named);
+        }
+
+        JobResult.TransientError? retry = null;
+        JobResult.FatalError? fatal = null;
+        for (var i = 0; i < claims.Count; i++)
+        {
+            if (i > 0 && !await LeaseHeldAsync(job, cancellationToken))
+            {
+                // The lease is gone (another worker has the job): the rest is that worker's; the dispatcher records the loss.
+                return new JobResult.Success();
+            }
+
+            // The job's attempts are the first claim's: a later claim is never abandoned on them, and its own transient answer
+            // does not count one. The next attempt serves what is still released, with the first of those in front.
+            var claimJob = i == 0 ? job : job with { Attempts = 1 };
+            var result = await ClaimAsync(claimJob, payload with { SourceId = claims[i].SourceId, RunId = claims[i].RunId }, cancellationToken);
+            switch (result)
+            {
+                case JobResult.TransientError transient when i == 0:
+                    // The request has not gone out: nothing to serve the others with yet.
+                    return transient;
+                case JobResult.TransientError transient:
+                    retry = retry is null || (transient.RetryAfter ?? TimeSpan.Zero) < (retry.RetryAfter ?? TimeSpan.Zero)
+                        ? transient with { CountsAttempt = false }
+                        : retry;
+                    break;
+                case JobResult.FatalError error:
+                    fatal ??= error;
+                    break;
+            }
+        }
+
+        return (JobResult?)retry ?? (JobResult?)fatal ?? new JobResult.Success();
+    }
+
+    /// <summary>One claim of the URL, committed holding the job's lease; nothing when its source is paused or its run ended.</summary>
+    private async Task<JobResult> ClaimAsync(LeasedJob job, FetchPayload payload, CancellationToken cancellationToken)
+    {
+        var source = await sources.GetAsync(payload.SourceId, cancellationToken);
+        var run = await runs.GetAsync(payload.RunId, cancellationToken);
+        if (source is not { Active: true } || run is not { State: RunStates.Running, PipelineVersionId: { } versionId })
+        {
+            return new JobResult.Success();
+        }
+
+        try
+        {
+            var pipeline = await sources.VersionAsync(versionId, source.Type, cancellationToken);
+            return source.Type switch
+            {
+                SourceTypes.UrlList => await urlLists.FetchAsync(source, run, pipeline, payload, job, completeJob: false, cancellationToken),
+                SourceTypes.Crawl => await crawls.FetchAsync(source, run, pipeline, payload, job, completeJob: false, cancellationToken),
+                _ => new JobResult.FatalError(SyncJobHandler.Unsupported),
+            };
+        }
+        catch (PipelineRefusedException refused)
+        {
+            return new JobResult.FatalError(refused.Reason);
+        }
+        catch (StageTransientException transient)
+        {
+            return StageResults.From(transient);
+        }
+    }
+
+    private async Task<bool> LeaseHeldAsync(LeasedJob job, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(LeaseHeldSql, connection) { Parameters = { Db.P(job.Id), Db.P(identity.InstanceId) } };
+        return await command.ExecuteScalarAsync(cancellationToken) is not null;
+    }
+
+    private async Task<List<(Guid SourceId, Guid RunId)>> ReleasedClaimsAsync(string classification, string urlHash, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(ReleasedClaimsSql, connection) { Parameters = { Db.P(classification), Db.P(Db.Bytes(urlHash)) } };
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var claims = new List<(Guid, Guid)>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            claims.Add((reader.GetGuid(0), reader.GetGuid(1)));
+        }
+
+        return claims;
     }
 }
 
@@ -123,7 +242,7 @@ internal sealed partial class ParseJobHandler(
         if (document.CurrentExecutionId != payload.ExecutionId)
         {
             return await ingest.TerminalAsync(source, runId, job, document, document.CanonicalIdentity, Outcome.Superseded, "execution.superseded",
-                payload.PipelineVersionId, null, null, cancellationToken);
+                payload.PipelineVersionId, null, null, completeJob: true, cancellationToken);
         }
 
         try
@@ -143,7 +262,7 @@ internal sealed partial class ParseJobHandler(
             var result = await segment.RunAsync(input, JobClasses.Parse, inputKey, cancellationToken);
             return result is SegmentResult.Yielded yielded
                 ? await YieldAsync(source, runId, payload, job, document, inputKey, yielded, cancellationToken)
-                : await ingest.CommitSegmentAsync(source, runId, payload.PipelineVersionId, job, document, payload.ExecutionId, result, null, cancellationToken);
+                : await ingest.CommitSegmentAsync(source, runId, payload.PipelineVersionId, job, document, payload.ExecutionId, result, null, completeJob: true, cancellationToken);
         }
         catch (PipelineRefusedException refused)
         {
@@ -185,7 +304,7 @@ internal sealed partial class ParseJobHandler(
         }
 
         return await ingest.TerminalAsync(source, runId, job, document, document.CanonicalIdentity, Outcome.Superseded, "execution.superseded",
-            payload.PipelineVersionId, null, null, cancellationToken);
+            payload.PipelineVersionId, null, null, completeJob: true, cancellationToken);
     }
 
     [LoggerMessage(LogLevel.Information, "Document {DocumentId}: the parse slice is used up; slice {Slice} continues at the next range")]
@@ -394,7 +513,7 @@ internal sealed partial class EmbedJobHandler(
     private Task<JobResult> Terminal(SourceContext source, EmbedPayload payload, LeasedJob job, DocumentRow document, Outcome outcome, string? reason,
         JobUsage usage, CancellationToken cancellationToken) =>
         ingest.TerminalAsync(source, payload.RunId, job, document, document.CanonicalIdentity, outcome, reason, payload.PipelineVersionId, null, usage,
-            cancellationToken);
+            completeJob: true, cancellationToken);
 
     /// <summary>A re-key's reason: another version (<c>version.unaffected</c>), only another rule part (<c>rule.unaffected</c>), else new content (<c>change.noise</c>).</summary>
     private static string ReKeyReason(ChunkSetKey live, ChunkSetKey key) =>

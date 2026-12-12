@@ -463,6 +463,35 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
         (progress.GetProperty("admitted").GetInt32(), progress.GetProperty("waiting").GetInt32(), progress.GetProperty("maxPages").GetInt32(),
             progress.GetProperty("seeds").GetInt32(), progress.GetProperty("seedsFailed").GetInt32(), progress.GetProperty("limitHit").GetBoolean())
             .ShouldBe((5, 2, 100, 2, 1, false), "waiting counts this run's open claims only");
+        progress.GetProperty("windowOpensAt").ValueKind.ShouldBe(JsonValueKind.Null, "a manual run keeps to no window");
+
+        // Connectors §6.5: a scheduled crawl in its fetch phase whose window is closed, with pages waiting and none being
+        // fetched, is waiting for the window, and says when it opens. A URL list keeps to no window.
+        // TimeOnly arithmetic wraps at midnight and keeps no UTC offset, so a daylight-saving night changes nothing.
+        var opens = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Domain.StockholmTime.Zone).DateTime).AddHours(2);
+        running.Trigger = RunTriggers.Schedule;
+        running.Phase = RunPhases.Fetch;
+        await db.SaveChangesAsync(Ct);
+        await db.CrawlClaims.Where(c => c.RunId == running.Id && c.State == CrawlFrontierStates.Released)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.State, CrawlFrontierStates.Pending), Ct);
+        JsonElement Window(JsonElement page) => page.GetProperty("items")[0].GetProperty("progress").GetProperty("windowOpensAt");
+        Window(await admin.GetFromJsonAsync<JsonElement>($"/api/sources/{id}/runs?limit=1", Ct)).ValueKind
+            .ShouldBe(JsonValueKind.Null, "a URL list keeps to no window");
+
+        var source = await db.Sources.SingleAsync(s => s.Id == id, Ct);
+        source.Type = SourceTypes.Crawl;
+        source.Settings = $$"""{"startUrls":["https://a.se/"],"crawlWindow":"{{opens:HH:mm}}-{{opens.AddHours(1):HH:mm}}"}""";
+        await db.SaveChangesAsync(Ct);
+        var at = Window(await admin.GetFromJsonAsync<JsonElement>($"/api/sources/{id}/runs?limit=1", Ct)).GetDateTimeOffset();
+        TimeZoneInfo.ConvertTime(at, Domain.StockholmTime.Zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            .ShouldBe(opens.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        at.ShouldBeGreaterThan(now);
+        at.ShouldBeLessThan(now.AddHours(4));
+
+        await db.CrawlClaims.Where(c => c.RunId == running.Id && c.State == CrawlFrontierStates.Pending)
+            .Take(1).ExecuteUpdateAsync(u => u.SetProperty(c => c.State, CrawlFrontierStates.Released), Ct);
+        Window(await admin.GetFromJsonAsync<JsonElement>($"/api/sources/{id}/runs?limit=1", Ct)).ValueKind
+            .ShouldBe(JsonValueKind.Null, "a released page is being fetched: the run is not waiting");
 
         (await admin.PostAsync($"/api/runs/{running.Id}/cancel", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         using (var ended = await admin.PostAsync($"/api/runs/{old.Id}/cancel", null, Ct))

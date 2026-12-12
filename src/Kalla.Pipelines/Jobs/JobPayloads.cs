@@ -75,7 +75,8 @@ public sealed record SyncPayload : JobPayload
 }
 
 /// <summary>
-/// <c>fetch</c> (engine design §9.1, connectors design §2.2): one frontier entry of a URL-list or crawl source, or one
+/// <c>fetch</c> (engine design §9.1, connectors design §2.2): one frontier entry of a URL-list or crawl source (one job
+/// per URL serves every source's open claim of it; <c>sourceId</c> and <c>runId</c> are the claim it serves first), or one
 /// upload slot. Dedup <see cref="JobDedupKeys.FetchUrl"/> / <see cref="JobDedupKeys.FetchUpload"/>.
 /// </summary>
 [Description("Payload of a fetch job: one frontier entry (urlHash), one upload slot (uploadId) or one e-mail attachment (attachment) of a source (engine design §9.1; connectors design §10).")]
@@ -213,14 +214,15 @@ public static class JobDedupKeys
     public static string Sync(Guid sourceId) => $"sync:{sourceId}";
 
     /// <summary>
-    /// A run's own <c>sync</c> continuation (a listing yield, a fetch top-up, the reconcile phase): keyed by the run, so a
+    /// A run's own <c>sync</c> continuation (a listing yield, the fetch phase, the reconcile phase): keyed by the run, so a
     /// "sync now" waiting under <see cref="Sync"/> never drops it.
     /// </summary>
     public static string SyncContinuation(Guid sourceId, Guid runId) => $"sync:{sourceId}:{runId}";
 
     public static string SyncUpload(Guid batchId) => $"sync-upload:{batchId}";
 
-    public static string FetchUrl(Guid sourceId, string urlHash) => $"fetch:{sourceId}:{urlHash}";
+    /// <summary>One <c>fetch</c> job per URL of a level, which serves every source's open claim of it (connectors design §6.2 step 3–4).</summary>
+    public static string FetchUrl(string classification, string urlHash) => $"fetch:{classification}:{urlHash}";
 
     public static string FetchUpload(Guid sourceId, Guid uploadId) => $"fetch:{sourceId}:upload:{uploadId}";
 

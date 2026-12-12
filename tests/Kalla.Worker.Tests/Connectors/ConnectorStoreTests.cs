@@ -174,6 +174,23 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     }
 
     [Fact]
+    public async Task A_new_hosts_first_robots_txt_keeps_its_crawl_delay_for_the_first_slot()
+    {
+        // #1423: robots.txt is read before the host's first slot, when its CrawlHosts row does not exist yet.
+        var budget = new HostBudget(new PostgresCrawlHostStore(Worker), new FixedCrawlPolicy(), TimeProvider.System);
+        var host = $"{Guid.NewGuid():N}.example";
+        var rules = RobotsTxt.Parse("User-agent: *\nCrawl-delay: 3\n"u8, "KallaBot");
+        await budget.RecordRobotsAsync(host, new RobotsEntry(rules, RobotsStatus.Ok, DateTimeOffset.UtcNow), Ct);
+
+        var state = await budget.EnsureHostAsync(host, Ct);
+        (state.RobotsStatus, state.CrawlDelaySeconds).ShouldBe((RobotsStatus.Ok, (int?)3));
+        (await budget.AcquireAsync(host, Ct)).ShouldBeOfType<HostSlot.Granted>().Lease.Dispose();
+
+        var next = await budget.EnsureHostAsync(host, Ct);
+        (next.NextAllowedAt - DateTimeOffset.UtcNow).ShouldBeGreaterThan(TimeSpan.FromSeconds(2), "the first slot is spaced by the Crawl-delay");
+    }
+
+    [Fact]
     public async Task The_end_of_a_rendered_visit_moves_the_next_slot_to_the_interval_from_now_and_never_back()
     {
         var store = new PostgresCrawlHostStore(Worker);
@@ -299,8 +316,8 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var policy = new FixedCrawlPolicy();
         policy.Overrides[TestSite.Host] = FixedCrawlPolicy.Budget(20);
-        await using var first = CrawlRig.Create(_site, policy, batch: 2, hosts: hosts, store: (store, store));
-        await using var second = CrawlRig.Create(_site, policy, batch: 2, hosts: hosts, store: (store, store));
+        await using var first = CrawlRig.Create(_site, policy, hosts: hosts, store: (store, store));
+        await using var second = CrawlRig.Create(_site, policy, hosts: hosts, store: (store, store));
         var a = Context(Settings());
         var b = Context(Settings());
 
@@ -709,9 +726,10 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         foreach (var run in new[] { one, two })
         {
             await store.AdmitAsync(run, [Admission(url, 0)], Ct);
-            await store.ReleaseAsync(run, "www.umea.se", 10, Ct);
         }
 
+        // One release serves both runs' claims of the URL (§6.2 step 4).
+        (await store.ReleaseHostAsync("www.umea.se", [one.RunId, two.RunId], [one.RunId, two.RunId], new HashSet<Guid>(), 10, Ct)).Count.ShouldBe(1);
         var hash = Admission(url, 0).UrlHash;
         async Task<string> FrontierAsync() => await Sql.ScalarAsync<string>(database.Connection(null), """
             SELECT "State" || ':' || coalesce("LeaseRunId"::text, '-') FROM content."CrawlFrontier" WHERE "Classification" = 'public' AND "UrlHash" = decode($1, 'hex')

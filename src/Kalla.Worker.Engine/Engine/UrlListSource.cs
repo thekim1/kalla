@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
@@ -7,7 +6,6 @@ using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors;
 using Kalla.Worker.Connectors.Crawl;
-using Kalla.Worker.Connectors.Egress;
 using Kalla.Worker.Connectors.Hosts;
 using Kalla.Worker.Connectors.Http;
 using Kalla.Worker.Connectors.Persistence;
@@ -26,9 +24,8 @@ namespace Kalla.Worker.Engine;
 /// claims only the added URLs: a listed URL with a live document is marked listed for the run without a fetch, and the
 /// reconcile removes the URLs no longer listed (<c>removed-from-list</c>, exempt); when <c>fetchMode</c>,
 /// <c>readySelector</c> or <c>scrollToLoad</c> changed since the settings last applied, the run claims and fetches every
-/// URL again without validators (§12.3). Release: each host keeps at most
-/// <c>Crawl:FetchBatchPerHost</c> fetches queued or running, topped up after the listing and whenever one of its fetches ends; a released row whose job is gone is
-/// enqueued again (dedup <c>fetch:{sourceId}:{urlHash}</c>). Fetch: a <c>browser</c> source's render slot first (none free:
+/// URL again without validators (§12.3). Release: the frontier releaser (§6.3) releases the claims as
+/// <c>fetch</c> jobs (dedup <c>fetch:{sourceId}:{urlHash}</c>); the fetch phase enqueues a released claim whose job is gone again. Fetch: a <c>browser</c> source's render slot first (none free:
 /// <c>render.busy</c>, released without an attempt, §8.3), the row's host slot (§6.3), the connector's conditional GET (or
 /// render), then <see cref="DocumentIngest"/>, which completes the frontier row in the document's commit.
 /// </summary>
@@ -44,7 +41,6 @@ internal sealed class UrlListSource(
     IJobQueue queue,
     JobDatabase database,
     WorkerIdentity identity,
-    IOptions<CrawlOptions> options,
     TimeProvider time)
 {
     /// <summary>A listing yields after this long (engine design §9.2).</summary>
@@ -115,7 +111,6 @@ internal sealed class UrlListSource(
                     break;
                 case ListingEvent<UrlListCheckpoint>.Done:
                     await runs.SetPhaseAsync(run.Id, RunPhases.Fetch, null, cancellationToken);
-                    await TopUpAsync(source, run.Id, null, cancellationToken);
                     return new JobResult.Success();
             }
         }
@@ -123,19 +118,9 @@ internal sealed class UrlListSource(
         return new JobResult.Success();
     }
 
-    /// <summary>Tops up one host (after its fetch ended) or every host of the run; re-enqueues released rows without a job.</summary>
-    public async Task TopUpAsync(SourceContext source, Guid runId, string? host, CancellationToken cancellationToken)
+    /// <summary>The fetch phase (connectors design §6.3): the run's released claims whose job is gone are enqueued again; the releaser releases the rest.</summary>
+    public async Task RequeueReleasedAsync(SourceContext source, Guid runId, CancellationToken cancellationToken)
     {
-        var key = new CrawlRunKey(source.SourceId, source.Classification, runId);
-        foreach (var load in await frontier.HostLoadAsync(key, cancellationToken))
-        {
-            var want = options.Value.FetchBatchPerHost - load.Released;
-            if ((host is null || string.Equals(load.Host, host, StringComparison.Ordinal)) && load.Pending > 0 && want > 0)
-            {
-                await frontier.ReleaseAsync(key, load.Host, want, cancellationToken);
-            }
-        }
-
         var released = new List<string>();
         await using (var connection = await database.OpenAsync(cancellationToken))
         await using (var command = new NpgsqlCommand(ReleasedSql, connection) { Parameters = { Db.P(source.Classification), Db.P(source.SourceId), Db.P(runId) } })
@@ -153,7 +138,12 @@ internal sealed class UrlListSource(
         }
     }
 
-    public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, CancellationToken cancellationToken)
+    /// <summary>
+    /// A <c>fetch</c> job's part for one URL-list claim; with <paramref name="completeJob"/> false the commit holds the job's
+    /// lease and leaves the job to the caller (<see cref="FetchCase.CompletesJob"/>).
+    /// </summary>
+    public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, bool completeJob,
+        CancellationToken cancellationToken)
     {
         var row = await frontier.GetAsync(source.SourceId, source.Classification, payload.UrlHash!, cancellationToken);
         if (row is null || row.RunId != run.Id || row.State != FrontierState.Released)
@@ -161,7 +151,7 @@ internal sealed class UrlListSource(
             return new JobResult.Success();
         }
 
-        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url, row.Url, Db.Bytes(row.UrlHash));
+        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url, row.Url, Db.Bytes(row.UrlHash)) { CompletesJob = completeJob };
         RenderLease? render = null;
         if (UrlListConnector.Settings(source.Settings).FetchMode == FetchMode.Browser)
         {
@@ -181,7 +171,7 @@ internal sealed class UrlListSource(
         }
     }
 
-    /// <summary>The row's host slot, the fetch and its commit; the host is topped up after a commit.</summary>
+    /// <summary>The row's host slot, the fetch and its commit.</summary>
     private async Task<JobResult> FetchInSlotAsync(SourceContext source, RunRow run, FetchCase fetch, FrontierRow row, CancellationToken cancellationToken)
     {
         JobResult result;
@@ -213,11 +203,6 @@ internal sealed class UrlListSource(
                 break;
             default:
                 throw new InvalidOperationException("Unexpected host slot.");
-        }
-
-        if (result is JobResult.Committed)
-        {
-            await TopUpAsync(source, run.Id, row.Host, cancellationToken);
         }
 
         return result;

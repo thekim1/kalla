@@ -38,17 +38,17 @@ internal sealed record RenderSection(int Rendered, int Empty, int Failures, int 
 /// The engine's part of a <c>crawl</c> source (connectors design §5, §6.0; engine design §9.2). Listing: the run's mode
 /// (incremental only on hosts whose profile marks <c>lastmod</c> reliable, <c>revalidateEvery</c>) is fixed in
 /// <c>Runs.Report</c>; seeds from start URLs and sitemaps are admitted per checkpoint and the listing yields after 1,000
-/// items or 2 minutes; at its end the removal checks are admitted and every host topped up. Fetch: the traversal fetches
-/// one released row and admits its links; the document, its run item and the row's completion commit together
-/// (<see cref="DocumentIngest"/>), then the hosts are topped up, so a worker that dies between the fetch and the commit
-/// leaves the row released for the reclaimed job. A <c>fetch</c>-phase continuation (the finalizer's, or the night
-/// window's) releases again what lost its job; when nothing can move any more (the rows of hosts the run ended, §6.4) the
-/// run goes on to its reconcile. Reconcile: completeness, deletion candidates and the crawl report's sections.
+/// items or 2 minutes; at its end the removal checks are admitted, and the frontier releaser (connectors design §6.3)
+/// releases the claims as <c>fetch</c> jobs. Fetch: the traversal fetches one released claim and admits its links; the
+/// document, its run item and the claim's completion commit together (<see cref="DocumentIngest"/>), so a worker that dies
+/// between the fetch and the commit leaves the claim released for the reclaimed job. A <c>fetch</c>-phase continuation (the
+/// finalizer's, or the night window's) enqueues again what lost its job and waits for the window; when nothing can move any
+/// more (the claims of hosts the run ended, §6.4) the run goes on to its reconcile. Reconcile: completeness, deletion candidates and the crawl report's sections.
 /// </summary>
 internal sealed class CrawlSourceRunner(
     CrawlConnector connector,
     CrawlTraversal traversal,
-    FetchTopUp topUp,
+    FrontierReleaser releaser,
     ICrawlFrontierStore frontier,
     ICrawlRunStore crawlRuns,
     IConnectorCheckpointStore checkpoints,
@@ -224,7 +224,7 @@ internal sealed class CrawlSourceRunner(
                     await traversal.AdmitSeedsAsync(context, batch, cancellationToken);
                     await traversal.ListingDoneAsync(context, done.Completeness, cancellationToken);
                     await runs.SetPhaseAsync(run.Id, RunPhases.Fetch, null, cancellationToken);
-                    await TopUpAsync(context, cancellationToken);
+                    await AwaitWindowAsync(context, cancellationToken);
                     return new JobResult.Success();
                 case ListingEvent<CrawlCheckpoint>.Item:
                     items++;
@@ -287,23 +287,24 @@ internal sealed class CrawlSourceRunner(
     }
 
     /// <summary>
-    /// Phase <c>fetch</c> (the night window opened, or the finalizer found open rows with no job): releases and enqueues
-    /// again; when nothing can move, a <c>sync</c> or <c>continue</c> run goes on to its reconcile and a <c>retry-failed</c> run ends. A
-    /// released row is still moving even when its enqueue was dropped: its dedup key is held by a fetch already queued or
-    /// running (the top-up that released it enqueued it after the finalizer looked).
+    /// Phase <c>fetch</c> (the night window opened, or the finalizer found open claims with no job): while the closed window
+    /// holds claims back, the continuation waits for its opening; while the releaser has claims to release, nothing more is
+    /// needed (it releases them within a tick, or when a host's pause ends); released claims whose job was lost are enqueued
+    /// again. When nothing can move, a <c>sync</c> or <c>continue</c> run goes on to its reconcile and a <c>retry-failed</c>
+    /// run ends.
     /// </summary>
     public async Task<JobResult> FetchPhaseAsync(SourceContext source, RunRow run, LeasedJob job, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(run);
         var context = await ContextAsync(source, run, cancellationToken);
-        var result = await topUp.TopUpAsync(context, null, null, cancellationToken);
-        if (result.WindowOpensAt is { } opens)
+        var outlook = await releaser.OutlookAsync(context, cancellationToken);
+        if (outlook.WindowOpensAt is { } opens)
         {
-            return await runs.ContinueAsync(queue, job, identity.InstanceId, topUp.Continuation(context, opens), run.Id, null, cancellationToken);
+            return await runs.ContinueAsync(queue, job, identity.InstanceId, releaser.Continuation(context, opens), run.Id, null, cancellationToken);
         }
 
-        if (result.Enqueued + await RequeueReleasedAsync(source, run.Id, cancellationToken) > 0)
+        if (await RequeueReleasedAsync(source, run.Id, cancellationToken) > 0 || outlook.Releasable)
         {
             return new JobResult.Success();
         }
@@ -322,9 +323,11 @@ internal sealed class CrawlSourceRunner(
     /// A <c>fetch</c> job of a crawl row. Transient outcomes requeue (the last attempt, or 24 h without a ClamAV verdict
     /// (<see cref="ScanWait"/>), abandons the row with a <c>failed</c> item); a host that cannot be reached for the run
     /// leaves a <c>skipped</c> item; a fetched URL goes through <see cref="DocumentIngest"/> with the row's completion in the
-    /// document's commit (a verified alias as <c>skipped</c> <c>identity.folded</c>), and the hosts are topped up after it.
+    /// document's commit (a verified alias as <c>skipped</c> <c>identity.folded</c>). With <paramref name="completeJob"/> false the
+    /// commit holds the job's lease and leaves the job to the caller (<see cref="FetchCase.CompletesJob"/>).
     /// </summary>
-    public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, CancellationToken cancellationToken)
+    public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, bool completeJob,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(run);
@@ -338,12 +341,12 @@ internal sealed class CrawlSourceRunner(
             case CrawlFetchResult.Requeue requeue when (requeue.CountsAttempt && job.Attempts >= job.MaxAttempts) || scanWait.Expired(requeue.Reason, job):
                 await traversal.AbandonAsync(context, urlHash, cancellationToken);
                 return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, Outcome.Failed,
-                    requeue.Reason, run.PipelineVersionId, null, null, cancellationToken);
+                    requeue.Reason, run.PipelineVersionId, null, null, completeJob, cancellationToken);
             case CrawlFetchResult.Requeue requeue:
                 return new JobResult.TransientError(requeue.Reason, requeue.Delay, requeue.CountsAttempt);
             case CrawlFetchResult.NotReached notReached:
                 return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, Outcome.Skipped,
-                    notReached.Reason, run.PipelineVersionId, null, null, cancellationToken);
+                    notReached.Reason, run.PipelineVersionId, null, null, completeJob, cancellationToken);
             case CrawlFetchResult.Done done:
                 var outcome = done.Fold.Kind == CanonicalFoldKind.Folded ? new FetchOutcome.Skipped(CrawlTraversal.Folded) : done.Outcome;
                 var fetched = done.Frontier.Row;
@@ -354,6 +357,7 @@ internal sealed class CrawlSourceRunner(
                     UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip
                         : done.Facts.Contains(CrawlTraversal.Shared) ? CrawlTraversal.Shared : null,
                     SitemapLastMod = fetched.SitemapLastMod,
+                    CompletesJob = completeJob,
                 };
                 JobResult result;
                 try
@@ -367,11 +371,7 @@ internal sealed class CrawlSourceRunner(
                     throw;
                 }
 
-                if (result is JobResult.Committed)
-                {
-                    await traversal.CommittedAsync(context, done, cancellationToken);
-                }
-                else if (done.Frontier.Facts is not null)
+                if (result is not JobResult.Committed && done.Frontier.Facts is not null)
                 {
                     await frontier.ReleaseRequestAsync(context.Run, urlHash, cancellationToken);
                 }
@@ -440,13 +440,12 @@ internal sealed class CrawlSourceRunner(
         metrics.IncompleteRuns(await command.ExecuteScalarAsync(cancellationToken) is int count ? count : 0);
     }
 
-    /// <summary>Tops every host of the run up; a closed night window enqueues the run's continuation for its opening.</summary>
-    public async Task TopUpAsync(CrawlRunContext context, CancellationToken cancellationToken)
+    /// <summary>A closed night window that holds the run's claims back enqueues the run's continuation for its opening (§6.5).</summary>
+    public async Task AwaitWindowAsync(CrawlRunContext context, CancellationToken cancellationToken)
     {
-        var result = await topUp.TopUpAsync(context, null, null, cancellationToken);
-        if (result.WindowOpensAt is { } opens)
+        if ((await releaser.OutlookAsync(context, cancellationToken)).WindowOpensAt is { } opens)
         {
-            await queue.EnqueueAsync([topUp.Continuation(context, opens)], null, cancellationToken);
+            await queue.EnqueueAsync([releaser.Continuation(context, opens)], null, cancellationToken);
         }
     }
 
