@@ -198,13 +198,19 @@ public sealed partial class FrontierReleaser(
     /// A URL whose fetch failed for good (its job ended <c>failed</c> or <c>dead</c>) is not fetched again: the attempts bound
     /// the work. It gets one job that fetches nothing (<see cref="FetchPayload.GiveUp"/>) and ends each running run's claim the
     /// way a fetch whose attempts ran out does: a <c>failed</c> item, a failed seed. The run can then finish, the URL's
-    /// document is never a not-seen candidate (§13.1), and the host's budget is not held by it.
+    /// document is never a not-seen candidate (§13.1), and the host's budget is not held by it. Should that job fail for good
+    /// too, the claims are ended here without an item, so nothing is enqueued for the URL again.
     /// </remarks>
     private async Task<int> OrphansAsync(Dictionary<Guid, ReleaseRun> known, CancellationToken cancellationToken)
     {
         var orphaned = await frontier.OrphanedAsync(cancellationToken);
+        foreach (var claim in orphaned.Where(o => o.GaveUp).Select(o => o.Claim))
+        {
+            await frontier.CompleteAsync(new CrawlRunKey(claim.SourceId, claim.Classification, claim.RunId), claim.UrlHash, null, cancellationToken);
+        }
+
         var jobs = orphaned
-            .Where(o => known.ContainsKey(o.Claim.RunId))
+            .Where(o => !o.GaveUp && known.ContainsKey(o.Claim.RunId))
             .GroupBy(o => (o.Claim.Classification, o.Claim.UrlHash))
             .Select(url => url.First())
             .Select(o => new JobRequest(JobClasses.Fetch, known[o.Claim.RunId].DepartmentId, o.Claim.Classification,

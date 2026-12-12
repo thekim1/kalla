@@ -162,7 +162,10 @@ public sealed record RunHostLoad(Guid RunId, string Host, int Pending, int Relea
 public sealed record ReleasedClaim(string Classification, Guid SourceId, Guid RunId, string UrlHash);
 
 /// <summary>A released claim with no live <c>fetch</c> job (<see cref="ICrawlFrontierStore.OrphanedAsync"/>).</summary>
-public sealed record OrphanedClaim(ReleasedClaim Claim, bool Failed);
+/// <param name="Claim">The released claim.</param>
+/// <param name="Failed">The URL's fetch failed for good (its job ended <c>failed</c> or <c>dead</c>).</param>
+/// <param name="GaveUp">The job that failed was itself one that gave the claims up (<c>FetchPayload.GiveUp</c>).</param>
+public sealed record OrphanedClaim(ReleasedClaim Claim, bool Failed, bool GaveUp);
 
 /// <summary>
 /// The releaser's view: each run's open claims by host, each host's URLs released and not yet finished, and among those the

@@ -146,16 +146,20 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
     // failed for good. (A job is the release's: its RunId is the run whose claim it was released on; an earlier run's job of
     // the URL never is. No clock is compared: ClaimedAt is the worker's, EnqueuedAt the database's.)
     private const string OrphanedSql = $"""
-        SELECT c."Classification", c."UrlHash", c."SourceId", c."RunId",
-               EXISTS (SELECT 1 FROM content."Jobs" d
-                       WHERE d."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
-                         AND d."State" IN ('failed', 'dead')
-                         AND d."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
-                                           WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
-                                             -- A cancelled run's claim stays released: its old job says nothing about the running runs'.
-                                             AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running')))
+        SELECT c."Classification", c."UrlHash", c."SourceId", c."RunId", d.failed, d.gave_up
         FROM content."CrawlRuns" cr
         JOIN content."CrawlClaims" c ON c."RunId" = cr."RunId"
+        -- The URL's fetch failed for good (a job of it ended failed or dead under a running run that still holds a released claim
+        -- of it; a cancelled run's claim stays released, and its old job says nothing about the running runs'), and whether that
+        -- job was itself one that gave the claims up (FetchPayload.GiveUp).
+        CROSS JOIN LATERAL (
+            SELECT count(*) > 0 AS failed, coalesce(bool_or(j."Payload" ->> 'giveUp' IS NOT NULL), false) AS gave_up
+            FROM content."Jobs" j
+            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
+              AND j."State" IN ('failed', 'dead')
+              AND j."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
+                                WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
+                                  AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running'))) d
         WHERE c."State" = 'released'
           AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = cr."RunId" AND r."State" <> 'running')
           AND NOT EXISTS (SELECT 1 FROM content."Jobs" j
@@ -484,7 +488,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         while (await reader.ReadAsync(cancellationToken))
         {
             claims.Add(new OrphanedClaim(new ReleasedClaim(reader.GetString(0), reader.GetGuid(2), reader.GetGuid(3), Db.Hex(reader.GetFieldValue<byte[]>(1))),
-                reader.GetBoolean(4)));
+                reader.GetBoolean(4), reader.GetBoolean(5)));
         }
 
         return claims;

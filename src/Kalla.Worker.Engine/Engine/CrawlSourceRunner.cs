@@ -321,7 +321,8 @@ internal sealed class CrawlSourceRunner(
 
     /// <summary>
     /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>), ended as a fetch whose attempts ran
-    /// out: the row abandoned (a failed seed), a <c>failed</c> item of the reason committed holding the job's lease, nothing fetched.
+    /// out (a failed seed, a <c>failed</c> item of the reason) in one commit holding the job's lease; nothing fetched, and no
+    /// pipeline read, so a refused version cannot fail it.
     /// </summary>
     public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, FetchPayload payload, LeasedJob job, string reason,
         CancellationToken cancellationToken)
@@ -336,9 +337,14 @@ internal sealed class CrawlSourceRunner(
             return new JobResult.Success();
         }
 
-        await traversal.AbandonAsync(await ContextAsync(source, run, cancellationToken), urlHash, cancellationToken);
+        // The claim's end (its facts kept: no request was made), a failed seed and the failed item commit together, holding the lease.
+        var completion = new FrontierCompletion(source.SourceId, source.Classification, Db.Bytes(row.UrlHash), run.Id, time.GetUtcNow(), null, null, null, null)
+        {
+            KeepFacts = true,
+            SeedFailed = row.Depth == 0 && !row.RemovalCheck,
+        };
         return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row.Url, cancellationToken), row.Url, Outcome.Failed,
-            reason, run.PipelineVersionId, null, null, completeJob: false, cancellationToken);
+            reason, run.PipelineVersionId, completion, null, completeJob: false, cancellationToken);
     }
 
     /// <summary>

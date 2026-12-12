@@ -160,14 +160,23 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             return null;
         }
 
+        if (payload.GiveUp is { } reason)
+        {
+            // The URL's fetch failed for good (FrontierReleaser): the claim ends with a failed item, nothing is fetched, and no
+            // pipeline is read (a refused version would fail this job too).
+            return source.Type switch
+            {
+                SourceTypes.UrlList => await urlLists.GiveUpAsync(source, run, payload, job, reason, cancellationToken),
+                SourceTypes.Crawl => await crawls.GiveUpAsync(source, run, payload, job, reason, cancellationToken),
+                _ => new JobResult.FatalError(SyncJobHandler.Unsupported),
+            };
+        }
+
         try
         {
             var pipeline = await sources.VersionAsync(versionId, source.Type, cancellationToken);
             return source.Type switch
             {
-                // The URL's fetch failed for good (FrontierReleaser): the claim ends with a failed item, nothing is fetched.
-                SourceTypes.UrlList when payload.GiveUp is { } reason => await urlLists.GiveUpAsync(source, run, pipeline, payload, job, reason, cancellationToken),
-                SourceTypes.Crawl when payload.GiveUp is { } reason => await crawls.GiveUpAsync(source, run, payload, job, reason, cancellationToken),
                 SourceTypes.UrlList => await urlLists.FetchAsync(source, run, pipeline, payload, job, completeJob: false, cancellationToken),
                 SourceTypes.Crawl => await crawls.FetchAsync(source, run, pipeline, payload, job, completeJob: false, cancellationToken),
                 _ => new JobResult.FatalError(SyncJobHandler.Unsupported),

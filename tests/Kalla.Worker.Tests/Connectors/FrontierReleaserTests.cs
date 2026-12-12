@@ -308,6 +308,16 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
         var giveUp = _queue.Take().ShouldHaveSingleItem();
         (giveUp.RunId, GiveUpOf(giveUp), giveUp.Delay).ShouldBe((run.RunId, FrontierReleaser.GiveUpReason, TimeSpan.Zero));
         (await releaser.TickAsync(Ct)).ShouldBe(0, "its job is queued");
+
+        // Should the job that gives up fail for good too, the claims end here and nothing more is enqueued for the URL.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'failed', "CompletedAt" = now() WHERE "DedupKey" = $1 AND "State" = 'queued'
+            """, $"fetch:public:{hash}");
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "no give-up after a failed give-up");
+        _queue.Take().ShouldBeEmpty();
+        (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM content."CrawlClaims" WHERE "UrlHash" = decode($1, 'hex') AND "RunId" = ANY($2) AND "State" <> 'idle'
+            """, hash, new[] { run.RunId, other.RunId })).ShouldBe(0);
     }
 
     private static string? GiveUpOf(Domain.Ports.JobRequest job) =>

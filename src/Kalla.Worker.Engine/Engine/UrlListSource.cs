@@ -173,9 +173,10 @@ internal sealed class UrlListSource(
 
     /// <summary>
     /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>): a <c>failed</c> item of the reason,
-    /// committed holding the job's lease, and nothing fetched.
+    /// committed holding the job's lease with the claim's end (the shared frontier's facts kept: no request was made), nothing
+    /// fetched and no pipeline read.
     /// </summary>
-    public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, string reason,
+    public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, FetchPayload payload, LeasedJob job, string reason,
         CancellationToken cancellationToken)
     {
         var row = await frontier.GetAsync(source.SourceId, source.Classification, payload.UrlHash!, cancellationToken);
@@ -184,8 +185,12 @@ internal sealed class UrlListSource(
             return new JobResult.Success();
         }
 
-        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url, row.Url, Db.Bytes(row.UrlHash)) { CompletesJob = false };
-        return await ingest.HandleAsync(fetch, new FetchOutcome.Failed(reason), cancellationToken);
+        var completion = new FrontierCompletion(source.SourceId, source.Classification, Db.Bytes(row.UrlHash), run.Id, time.GetUtcNow(), null, null, null, null)
+        {
+            KeepFacts = true,
+        };
+        return await ingest.TerminalAsync(source, run.Id, job, null, row.Url, Outcome.Failed, reason, run.PipelineVersionId, completion, null,
+            completeJob: false, cancellationToken);
     }
 
     /// <summary>The row's host slot, the fetch and its commit.</summary>
