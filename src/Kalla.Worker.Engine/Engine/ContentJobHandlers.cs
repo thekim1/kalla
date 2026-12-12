@@ -155,7 +155,7 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
     {
         var source = await sources.GetAsync(payload.SourceId, cancellationToken);
         var run = await runs.GetAsync(payload.RunId, cancellationToken);
-        if (source is not { Active: true } || run is not { State: RunStates.Running, PipelineVersionId: { } versionId })
+        if (source is not { Active: true } || run is not { State: RunStates.Running })
         {
             return null;
         }
@@ -163,13 +163,18 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         if (payload.GiveUp is { } reason)
         {
             // The URL's fetch failed for good (FrontierReleaser): the claim ends with a failed item, nothing is fetched, and no
-            // pipeline is read (a refused version would fail this job too).
+            // pipeline is read (a refused version would fail this job too), so a run without one is not passed over.
             return source.Type switch
             {
                 SourceTypes.UrlList => await urlLists.GiveUpAsync(source, run, payload, job, reason, cancellationToken),
                 SourceTypes.Crawl => await crawls.GiveUpAsync(source, run, payload, job, reason, cancellationToken),
                 _ => new JobResult.FatalError(SyncJobHandler.Unsupported),
             };
+        }
+
+        if (run.PipelineVersionId is not { } versionId)
+        {
+            return null;
         }
 
         try
