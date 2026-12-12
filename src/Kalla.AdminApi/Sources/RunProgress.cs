@@ -1,6 +1,9 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain.Entities;
 using Kalla.AdminApi.Common;
+using Kalla.Pipelines.Crawl;
+using Kalla.Pipelines.Sources;
 
 namespace Kalla.AdminApi.Sources;
 
@@ -10,9 +13,11 @@ namespace Kalla.AdminApi.Sources;
 /// that failed. A crawl run also has the pages admitted to its frontier (<see cref="Admitted"/>, at most
 /// <see cref="MaxPages"/>), the admitted pages not yet handled (<see cref="Waiting"/>), its start addresses and those
 /// that did not answer, and whether the page limit was hit. Those crawl members are null for a run of another source type.
+/// <see cref="WindowOpensAt"/> is set while a scheduled crawl waits for its night window: in its fetch phase, its window
+/// closed, pages waiting and none being fetched (connectors design §6.5, "waiting for crawl window").
 /// </summary>
 public sealed record RunProgress(
-    int Processed, int? Admitted, int? MaxPages, int? Waiting, int? Seeds, int? SeedsFailed, bool? LimitHit);
+    int Processed, int? Admitted, int? MaxPages, int? Waiting, int? Seeds, int? SeedsFailed, bool? LimitHit, DateTimeOffset? WindowOpensAt = null);
 
 /// <summary>
 /// The counters of a running run. A run's <c>Runs</c> counters are written only when it finishes, from its items (engine
@@ -60,19 +65,40 @@ public static class RunLive
         var crawl = await admin.Db.CrawlRuns.AsNoTracking().Where(c => c.RunId == id)
             .Select(c => new { c.Admitted, c.MaxPages, c.Seeds, c.SeedsFailed, c.LimitHit }).SingleOrDefaultAsync(ct);
         int? waiting = null;
+        DateTimeOffset? windowOpensAt = null;
         if (crawl is not null)
         {
             // The finalizer's "open frontier" (RunFinalizer.IdleRunsSql): claims of this run not yet back to idle.
-            waiting = await admin.Db.CrawlClaims.AsNoTracking()
-                .CountAsync(f => f.Classification == classification && f.SourceId == sourceId && f.RunId == id && f.State != CrawlFrontierStates.Idle, ct);
+            var open = await admin.Db.CrawlClaims.AsNoTracking()
+                .Where(f => f.Classification == classification && f.SourceId == sourceId && f.RunId == id && f.State != CrawlFrontierStates.Idle)
+                .GroupBy(f => f.State == CrawlFrontierStates.Released).Select(g => new { Released = g.Key, Count = g.Count() }).ToListAsync(ct);
+            waiting = open.Sum(g => g.Count);
+            if (summary.Phase == RunPhases.Fetch && summary.Trigger != RunTriggers.Manual && waiting > 0 && !open.Any(g => g.Released))
+            {
+                windowOpensAt = await WindowOpensAtAsync(admin, sourceId, ct);
+            }
         }
 
         return summary with
         {
             Added = counts.Added, Updated = counts.Updated, Unchanged = counts.Unchanged, Deleted = counts.Deleted, Failed = counts.Failed,
             CostUsd = counts.CostUsd,
-            Progress = new RunProgress(counts.Processed, crawl?.Admitted, crawl?.MaxPages, waiting, crawl?.Seeds, crawl?.SeedsFailed, crawl?.LimitHit),
+            Progress = new RunProgress(counts.Processed, crawl?.Admitted, crawl?.MaxPages, waiting, crawl?.Seeds, crawl?.SeedsFailed, crawl?.LimitHit,
+                windowOpensAt),
         };
+    }
+
+    /// <summary>The next opening of the source's night window when it is closed now; null while it is open.</summary>
+    private static async Task<DateTimeOffset?> WindowOpensAtAsync(AdminContext admin, Guid sourceId, CancellationToken ct)
+    {
+        var settings = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == sourceId).Select(s => s.Settings).SingleOrDefaultAsync(ct);
+        using var json = JsonDocument.Parse(settings ?? "{}");
+        var text = json.RootElement.TryGetProperty("crawlWindow", out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()!
+            : new CrawlSettings { StartUrls = [] }.CrawlWindow;
+        var window = CrawlWindow.Parse(text);
+        var now = DateTimeOffset.UtcNow;
+        return window.IsOpen(now) ? null : window.NextOpening(now);
     }
 
     internal sealed record LiveCounts(int Added, int Updated, int Unchanged, int Deleted, int Failed, int Processed, decimal CostUsd);

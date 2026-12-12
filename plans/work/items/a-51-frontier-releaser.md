@@ -1,13 +1,13 @@
 ---
 id: A-51
-status: ready
+status: done
 order: 140
 waits-on: [A-50]
 area: connectors
 wave: "P2 wave 3: ingestion breadth"
 ---
 
-# A-51 The frontier releaser (connectors §6.3)
+# A-51 The frontier releaser (connectors §6.3) (#1470)
 
 - **Do:** `FrontierReleaser` (`PeriodicTimer` 1 s, one leader by `pg_try_advisory_xact_lock`, no in-memory state the
   next tick needs): per host with `pending` entries whose `NextAllowedAt` is within 2 s, not paused or blocked, release

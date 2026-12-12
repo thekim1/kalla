@@ -1,14 +1,14 @@
 using System.Globalization;
 using Kalla.Domain;
 
-namespace Kalla.Worker.Connectors.Crawl;
+namespace Kalla.Pipelines.Crawl;
 
 /// <summary>
 /// The source's <c>crawlWindow</c> (connectors design §6.5): <c>HH:MM-HH:MM</c> in Europe/Stockholm, every day; a start
 /// after the end spans midnight (the default <c>22:00-06:00</c>), equal times mean always open. Traversals release fetches
-/// only inside it; manual runs ignore it.
+/// only inside it; manual runs ignore it. The admin API reads it too, for a run that waits for it.
 /// </summary>
-internal sealed class CrawlWindow
+public sealed class CrawlWindow
 {
 
     private CrawlWindow(TimeOnly start, TimeOnly end)

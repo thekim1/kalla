@@ -1155,6 +1155,8 @@ export interface RunProgress {
   seeds: number | null
   seedsFailed: number | null
   limitHit: boolean | null
+  /** Set while a scheduled crawl waits for its night window: when the window opens (connectors design §6.5). */
+  windowOpensAt?: string | null
 }
 
 /**
