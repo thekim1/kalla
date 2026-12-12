@@ -76,6 +76,9 @@ public sealed partial class FrontierReleaser(
     /// <summary>How long a URL whose job was lost waits for its new one: a few ticks, so a slow enqueue is not met by a second.</summary>
     public static readonly TimeSpan OrphanDelay = TimeSpan.FromSeconds(30);
 
+    /// <summary>The failed item's reason for a claim whose URL's fetch failed for good (as a fetch whose attempts ran out).</summary>
+    public const string GiveUpReason = "fetch.abandoned";
+
     /// <summary>Pauses after which a host's part of the run ends (§6.4).</summary>
     public const int MaxPausesPerRun = 3;
 
@@ -192,28 +195,27 @@ public sealed partial class FrontierReleaser(
 
     /// <summary>Enqueues again the URLs whose claims are released with no job (<see cref="ICrawlFrontierStore.OrphanedAsync"/>).</summary>
     /// <remarks>
-    /// A claim whose fetch failed for good (its job ended <c>failed</c> or <c>dead</c>, the failure counted on the run) is ended
-    /// rather than fetched again: the attempts bound the work, the run can finish, and the host's budget is not held by it.
+    /// A URL whose fetch failed for good (its job ended <c>failed</c> or <c>dead</c>) is not fetched again: the attempts bound
+    /// the work. It gets one job that fetches nothing (<see cref="FetchPayload.GiveUp"/>) and ends each running run's claim the
+    /// way a fetch whose attempts ran out does: a <c>failed</c> item, a failed seed. The run can then finish, the URL's
+    /// document is never a not-seen candidate (§13.1), and the host's budget is not held by it.
     /// </remarks>
     private async Task<int> OrphansAsync(Dictionary<Guid, ReleaseRun> known, CancellationToken cancellationToken)
     {
         var orphaned = await frontier.OrphanedAsync(cancellationToken);
-        foreach (var failed in orphaned.Where(o => o.Failed).Select(o => o.Claim))
-        {
-            await frontier.CompleteAsync(new CrawlRunKey(failed.SourceId, failed.Classification, failed.RunId), failed.UrlHash, null, cancellationToken);
-        }
-
         var jobs = orphaned
-            .Where(o => !o.Failed && known.ContainsKey(o.Claim.RunId))
-            .Select(o => o.Claim)
-            .GroupBy(c => (c.Classification, c.UrlHash))
+            .Where(o => known.ContainsKey(o.Claim.RunId))
+            .GroupBy(o => (o.Claim.Classification, o.Claim.UrlHash))
             .Select(url => url.First())
-            .Select(c => new JobRequest(JobClasses.Fetch, known[c.RunId].DepartmentId, c.Classification,
-                ContractJson.Serialize(new FetchPayload { SourceId = c.SourceId, RunId = c.RunId, UrlHash = c.UrlHash }))
+            .Select(o => new JobRequest(JobClasses.Fetch, known[o.Claim.RunId].DepartmentId, o.Claim.Classification,
+                ContractJson.Serialize(new FetchPayload
+                {
+                    SourceId = o.Claim.SourceId, RunId = o.Claim.RunId, UrlHash = o.Claim.UrlHash, GiveUp = o.Failed ? GiveUpReason : null,
+                }))
             {
-                DedupKey = JobDedupKeys.FetchUrl(c.Classification, c.UrlHash),
-                RunId = c.RunId,
-                Delay = OrphanDelay,
+                DedupKey = JobDedupKeys.FetchUrl(o.Claim.Classification, o.Claim.UrlHash),
+                RunId = o.Claim.RunId,
+                Delay = o.Failed ? TimeSpan.Zero : OrphanDelay,
             })
             .ToList();
         if (jobs.Count > 0)
@@ -294,7 +296,7 @@ public sealed partial class FrontierReleaser(
         {
             return CrawlWindow.Parse(window).IsOpen(now);
         }
-        catch (FormatException)
+        catch (Exception exception) when (exception is FormatException or ArgumentException)
         {
             // A window that cannot be read (Unreadable, or a setting saved before its check): the run sends no request, and the
             // host goes on for the other sources.

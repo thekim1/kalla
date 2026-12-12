@@ -99,6 +99,10 @@ public sealed record FetchPayload : JobPayload
 
     [Description("An e-mail attachment's child document and the stored part it is fetched from (connectors design §10 step 3).")]
     public AttachmentFetch? Attachment { get; init; }
+
+    [Description("Set by the frontier releaser when the URL's fetch failed for good: nothing is fetched, and every released claim of the URL ends with a failed item of this reason (connectors design §6.3).")]
+    [RegularExpression(@"^[a-z][a-z0-9_.-]{0,63}$")]
+    public string? GiveUp { get; init; }
 }
 
 /// <summary>

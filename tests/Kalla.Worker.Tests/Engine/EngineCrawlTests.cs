@@ -190,6 +190,49 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     }
 
     [Fact]
+    public async Task A_linked_page_whose_fetch_job_dies_ends_as_failed_and_keeps_its_document()
+    {
+        _linksDE = true;
+        await using var site = await SiteAsync();
+        var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            // Seeds /, /p/a, /p/b; linked only from the start page (depth 1): /p/c, /p/d, /p/e.
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
+            _status["/p/c"] = StatusCodes.Status503ServiceUnavailable;
+
+            // /p/c's job dies while queued (the reaper's reclaim cap, a worker that crashes on it).
+            var runId = await EngineKit.SyncNowAsync(database, seed);
+            await Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<long>(database.Connection(null), """
+                WITH dead AS (
+                    UPDATE content."Jobs" j SET "State" = 'dead', "CompletedAt" = now()
+                    FROM content."CrawlFrontier" f
+                    WHERE j."Class" = 'fetch' AND j."State" = 'queued' AND f."Url" = $1
+                      AND j."DedupKey" = 'fetch:' || f."Classification" || ':' || encode(f."UrlHash", 'hex')
+                    RETURNING 1)
+                SELECT count(*) FROM dead
+                """, site.Url("/p/c").AbsoluteUri) == 1);
+            var run = await EngineKit.WaitForRunAsync(database, runId);
+
+            // The releaser gives its claim up the way a fetch whose attempts ran out ends: a failed item, so the page's document
+            // is protected (§13.1), not a not-seen candidate of a traversal that looks complete.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT string_agg("Identity" || ' ' || "Reason", E'\n') FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'failed'
+                """, runId)).ShouldBe($"{site.Url("/p/c").AbsoluteUri} fetch.abandoned");
+            run.ProposedDeletions.ShouldBe(0);
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."DeletionProposals" WHERE "RunId" = $1
+                """, runId)).ShouldBe(0);
+            (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(6);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
     public async Task A_url_that_leaves_the_sitemap_gets_the_removal_check_and_its_404_deletes_the_document()
     {
         await using var site = await SiteAsync();

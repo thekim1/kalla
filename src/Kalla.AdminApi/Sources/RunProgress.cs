@@ -111,7 +111,7 @@ public static class RunLive
                 : new CrawlSettings { StartUrls = [] }.CrawlWindow;
             window = CrawlWindow.Parse(text);
         }
-        catch (Exception exception) when (exception is JsonException or FormatException)
+        catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException)
         {
             // Settings that cannot be read (validated on save): the page shows the phase, not an opening it cannot know.
             return null;

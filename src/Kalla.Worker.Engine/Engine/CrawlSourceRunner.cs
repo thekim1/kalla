@@ -320,6 +320,28 @@ internal sealed class CrawlSourceRunner(
     }
 
     /// <summary>
+    /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>), ended as a fetch whose attempts ran
+    /// out: the row abandoned (a failed seed), a <c>failed</c> item of the reason committed holding the job's lease, nothing fetched.
+    /// </summary>
+    public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, FetchPayload payload, LeasedJob job, string reason,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(payload);
+        var urlHash = payload.UrlHash ?? throw new ArgumentException("A crawl fetch has a frontier row.", nameof(payload));
+        var row = await frontier.GetAsync(source.SourceId, source.Classification, urlHash, cancellationToken);
+        if (row is null || row.RunId != run.Id || row.State != FrontierState.Released)
+        {
+            return new JobResult.Success();
+        }
+
+        await traversal.AbandonAsync(await ContextAsync(source, run, cancellationToken), urlHash, cancellationToken);
+        return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row.Url, cancellationToken), row.Url, Outcome.Failed,
+            reason, run.PipelineVersionId, null, null, completeJob: false, cancellationToken);
+    }
+
+    /// <summary>
     /// A <c>fetch</c> job of a crawl row. Transient outcomes requeue (the last attempt, or 24 h without a ClamAV verdict
     /// (<see cref="ScanWait"/>), abandons the row with a <c>failed</c> item); a host that cannot be reached for the run
     /// leaves a <c>skipped</c> item; a fetched URL goes through <see cref="DocumentIngest"/> with the row's completion in the

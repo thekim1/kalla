@@ -151,7 +151,9 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                        WHERE d."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
                          AND d."State" IN ('failed', 'dead')
                          AND d."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
-                                           WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'))
+                                           WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
+                                             -- A cancelled run's claim stays released: its old job says nothing about the running runs'.
+                                             AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running')))
         FROM content."CrawlRuns" cr
         JOIN content."CrawlClaims" c ON c."RunId" = cr."RunId"
         WHERE c."State" = 'released'

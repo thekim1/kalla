@@ -171,6 +171,23 @@ internal sealed class UrlListSource(
         }
     }
 
+    /// <summary>
+    /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>): a <c>failed</c> item of the reason,
+    /// committed holding the job's lease, and nothing fetched.
+    /// </summary>
+    public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, string reason,
+        CancellationToken cancellationToken)
+    {
+        var row = await frontier.GetAsync(source.SourceId, source.Classification, payload.UrlHash!, cancellationToken);
+        if (row is null || row.RunId != run.Id || row.State != FrontierState.Released)
+        {
+            return new JobResult.Success();
+        }
+
+        var fetch = new FetchCase(source, run, pipeline, job, IdentityKinds.Url, row.Url, Db.Bytes(row.UrlHash)) { CompletesJob = false };
+        return await ingest.HandleAsync(fetch, new FetchOutcome.Failed(reason), cancellationToken);
+    }
+
     /// <summary>The row's host slot, the fetch and its commit.</summary>
     private async Task<JobResult> FetchInSlotAsync(SourceContext source, RunRow run, FetchCase fetch, FrontierRow row, CancellationToken cancellationToken)
     {
