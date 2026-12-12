@@ -299,8 +299,8 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var policy = new FixedCrawlPolicy();
         policy.Overrides[TestSite.Host] = FixedCrawlPolicy.Budget(20);
-        await using var first = CrawlRig.Create(_site, policy, batch: 2, hosts: hosts, store: (store, store));
-        await using var second = CrawlRig.Create(_site, policy, batch: 2, hosts: hosts, store: (store, store));
+        await using var first = CrawlRig.Create(_site, policy, hosts: hosts, store: (store, store));
+        await using var second = CrawlRig.Create(_site, policy, hosts: hosts, store: (store, store));
         var a = Context(Settings());
         var b = Context(Settings());
 

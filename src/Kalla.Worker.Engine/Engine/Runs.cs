@@ -248,8 +248,8 @@ public sealed class RunStore(JobDatabase database)
 /// The run finalizer (engine design §10.3–§10.4): every <c>Worker:FinalizerSeconds</c> (30 s) the instance holding the
 /// advisory lock looks at <c>running</c> runs that no queued or running job serves. A <c>sync</c> run whose fetches are done
 /// first gets its <c>reconcile</c> job (deletions and the guard), and so does a crawl's <c>continue</c> run; a URL-list or crawl run (<c>sync</c>,
-/// <c>continue</c> or <c>retry-failed</c>) with frontier rows still open gets a fetch top-up first, so a job lost between a release and its
-/// enqueue, or a worker that died before its top-up, is not lost work. <c>retry-failed</c> and <c>reprocess</c> runs have
+/// <c>continue</c> or <c>retry-failed</c>) with claims still open gets its fetch phase first (the frontier releaser releases them; one
+/// lost between its release and its enqueue is enqueued again), so no claim is lost work. <c>retry-failed</c> and <c>reprocess</c> runs have
 /// no reconcile. Then the counters are derived from the run items (the latest item per document or identity;
 /// <c>superseded</c> items are not counted), jobs that died without an item count as failed, and the state is set:
 /// <c>failed</c> when the sync job failed, every processed item failed or the crawl reached no seed; <c>awaiting-deletion-confirmation</c>

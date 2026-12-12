@@ -274,18 +274,36 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
         }
     }
 
-    public Task<IReadOnlyList<FrontierRow>> ReleaseAsync(CrawlRunKey run, string host, int max, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<RunHostLoad>> OpenLoadAsync(CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            IReadOnlyList<RunHostLoad> loads = [.. _claims.Where(kv => kv.Value.State != FrontierState.Idle)
+                .GroupBy(kv => (kv.Value.RunId, _urls[(kv.Key.Item2, kv.Key.Item3)].Host))
+                .Select(g => new RunHostLoad(g.Key.RunId, g.Key.Host, g.Count(kv => kv.Value.State == FrontierState.Pending),
+                    g.Count(kv => kv.Value.State == FrontierState.Released)))];
+            return Task.FromResult(loads);
+        }
+    }
+
+    public Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> runs, IReadOnlySet<Guid> manual, int max,
+        CancellationToken cancellationToken)
     {
         lock (_lock)
         {
             var keys = _claims
-                .Where(kv => kv.Key.Item1 == run.SourceId && kv.Key.Item2 == run.Classification && kv.Value.RunId == run.RunId
-                    && kv.Value.State == FrontierState.Pending && _urls[(kv.Key.Item2, kv.Key.Item3)].Host == host)
-                .OrderByDescending(kv => kv.Value.RemovalCheck).ThenBy(kv => kv.Value.Depth).ThenBy(kv => kv.Value.Order)
+                .Where(kv => runs.Contains(kv.Value.RunId) && kv.Value.State == FrontierState.Pending && _urls[(kv.Key.Item2, kv.Key.Item3)].Host == host)
+                .OrderByDescending(kv => kv.Value.RemovalCheck).ThenByDescending(kv => manual.Contains(kv.Value.RunId)).ThenBy(kv => kv.Value.Depth)
+                .ThenBy(kv => kv.Value.Order)
                 .Take(max)
                 .Select(kv => kv.Key)
                 .ToList();
-            IReadOnlyList<FrontierRow> released = [.. keys.Select(k => Compose(k, _claims[k] = _claims[k] with { State = FrontierState.Released }))];
+            foreach (var key in keys)
+            {
+                _claims[key] = _claims[key] with { State = FrontierState.Released };
+            }
+
+            IReadOnlyList<ReleasedClaim> released = [.. keys.Select(k => new ReleasedClaim(k.Item2, k.Item1, _claims[k].RunId, k.Item3))];
             return Task.FromResult(released);
         }
     }
@@ -679,9 +697,10 @@ internal sealed class CrawlRig : IAsyncDisposable
     private static readonly TimeSpan MinRequeueWait = TimeSpan.FromMilliseconds(10);
 
     private readonly InMemoryCrawlStore? _memory;
+    private readonly RigRuns _released;
 
     private CrawlRig(FetchPath path, CrawlConnector connector, CrawlTraversal traversal, ICrawlFrontierStore frontier, ICrawlRunStore runs,
-        InMemoryCrawlStore? memory, RecordingJobQueue queue, FetchTopUp topUp, InMemorySiteProfiles profiles, FakeTimeProvider profileClock)
+        InMemoryCrawlStore? memory, RecordingJobQueue queue, FrontierReleaser releaser, RigRuns released, InMemorySiteProfiles profiles, FakeTimeProvider profileClock)
     {
         Profiles = profiles;
         ProfileClock = profileClock;
@@ -692,7 +711,8 @@ internal sealed class CrawlRig : IAsyncDisposable
         Runs = runs;
         _memory = memory;
         Queue = queue;
-        TopUp = topUp;
+        Releaser = releaser;
+        _released = released;
     }
 
     public FetchPath Path { get; }
@@ -710,7 +730,8 @@ internal sealed class CrawlRig : IAsyncDisposable
 
     public RecordingJobQueue Queue { get; }
 
-    public FetchTopUp TopUp { get; }
+    /// <summary>The frontier releaser over this rig's stores; it releases the claims of the runs this rig listed (<see cref="Track"/>).</summary>
+    public FrontierReleaser Releaser { get; }
 
     /// <summary>The fetch jobs <see cref="DrainAsync"/> sent back (no host slot yet, a transient answer).</summary>
     public int Requeues { get; private set; }
@@ -723,7 +744,6 @@ internal sealed class CrawlRig : IAsyncDisposable
 
     /// <param name="site">The test site.</param>
     /// <param name="policy">Municipal hosts and politeness profiles; the default makes the test hosts fast (500 req/s, within numeric(5,2); 4 connections).</param>
-    /// <param name="batch"><c>Crawl:FetchBatchPerHost</c>.</param>
     /// <param name="dns">Extra host names.</param>
     /// <param name="hosts">The <c>CrawlHosts</c> store; in memory when null.</param>
     /// <param name="store">The frontier and run store; in memory when null.</param>
@@ -732,7 +752,7 @@ internal sealed class CrawlRig : IAsyncDisposable
     /// <param name="render"><c>Render:*</c> (default: no endpoint, <c>render.not_configured</c>).</param>
     /// <param name="clock">The host budget's clock and the rendered pages' (default: the system clock).</param>
     public static CrawlRig Create(
-        TestSite site, FixedCrawlPolicy? policy = null, int batch = 10, FakeDnsResolver? dns = null, ICrawlHostStore? hosts = null,
+        TestSite site, FixedCrawlPolicy? policy = null, FakeDnsResolver? dns = null, ICrawlHostStore? hosts = null,
         (ICrawlFrontierStore Frontier, ICrawlRunStore Runs)? store = null, Worker.Connectors.Deletion.CompletenessRule rule = Worker.Connectors.Deletion.CompletenessRule.Ratio,
         IRenderer? renderer = null, RenderOptions? render = null, TimeProvider? clock = null)
     {
@@ -755,11 +775,12 @@ internal sealed class CrawlRig : IAsyncDisposable
         var memory = store is null ? new InMemoryCrawlStore() : null;
         var (frontier, runs) = store ?? (memory!, memory!);
         var queue = new RecordingJobQueue();
-        var options = Options.Create(new CrawlOptions { FetchBatchPerHost = batch, CompletenessRule = rule });
-        var topUp = new FetchTopUp(frontier, runs, queue, policy, options, TimeProvider.System);
-        var traversal = new CrawlTraversal(connector, path.Robots, budget, path.Renders, policy, frontier, runs, topUp, path.Blobs, queue,
+        var options = Options.Create(new CrawlOptions { CompletenessRule = rule });
+        var released = new RigRuns();
+        var releaser = new FrontierReleaser(frontier, runs, released, budget, policy, queue, clock);
+        var traversal = new CrawlTraversal(connector, path.Robots, budget, path.Renders, policy, frontier, runs, path.Blobs,
             new LastmodReliability(profiles, profileClock), options, TimeProvider.System);
-        return new CrawlRig(path, connector, traversal, frontier, runs, memory, queue, topUp, profiles, profileClock);
+        return new CrawlRig(path, connector, traversal, frontier, runs, memory, queue, releaser, released, profiles, profileClock);
     }
 
     /// <summary>
@@ -793,9 +814,13 @@ internal sealed class CrawlRig : IAsyncDisposable
             }
         }
 
-        await TopUp.TopUpAsync(context, null, null, ct);
+        Track(context);
+        await Releaser.TickAsync(ct);
         return context;
     }
+
+    /// <summary>The releaser of this rig releases the run's claims from now on (as a running run of the engine).</summary>
+    public void Track(CrawlRunContext context) => _released.Add(context);
 
     /// <summary><see cref="RunAsync"/> for a run that stays as given (no incremental downgrade expected).</summary>
     public async Task<Dictionary<string, CrawlFetchResult>> CrawlAsync(CrawlRunContext context) => (await RunAsync(context)).Results;
@@ -808,6 +833,7 @@ internal sealed class CrawlRig : IAsyncDisposable
     public async Task<Dictionary<string, CrawlFetchResult>> DrainAsync(CrawlRunContext context)
     {
         var ct = TestContext.Current.CancellationToken;
+        Track(context);
         var results = new Dictionary<string, CrawlFetchResult>(StringComparer.Ordinal);
         var drain = System.Diagnostics.Stopwatch.StartNew();
         while (drain.Elapsed < DrainLimit)
@@ -823,7 +849,19 @@ internal sealed class CrawlRig : IAsyncDisposable
 
             if (jobs.Count == 0)
             {
-                return results;
+                // The releaser's next tick, as the engine's would come: done when it has nothing of this run left to release.
+                if (await Releaser.TickAsync(ct) > 0)
+                {
+                    continue;
+                }
+
+                if (!(await Releaser.OutlookAsync(context, ct)).Releasable)
+                {
+                    return results;
+                }
+
+                await Task.Delay(MaxRequeueWait, ct);
+                continue;
             }
 
             TimeSpan? wait = MaxRequeueWait;
@@ -860,7 +898,7 @@ internal sealed class CrawlRig : IAsyncDisposable
         throw new InvalidOperationException("The crawl did not finish.");
     }
 
-    /// <summary>What the engine's document commit does with a fetched row (without a document): idle with its facts, a failed seed counted, then the top-up.</summary>
+    /// <summary>What the engine's document commit does with a fetched row (without a document): idle with its facts, a failed seed counted.</summary>
     public async Task CommitAsync(CrawlRunContext context, CrawlFetchResult.Done done)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -877,9 +915,39 @@ internal sealed class CrawlRig : IAsyncDisposable
         {
             await Runs.SeedFailedAsync(context.Run.RunId, ct);
         }
-
-        await Traversal.CommittedAsync(context, done, ct);
     }
 
     public ValueTask DisposeAsync() => Path.DisposeAsync();
+}
+
+/// <summary>The runs a rig's releaser treats as running: the ones it listed, with their trigger and night window.</summary>
+internal sealed class RigRuns : IReleaseRuns
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, ReleaseRun> _runs = new();
+
+    public void Add(CrawlRunContext context)
+    {
+        var manual = context.Trigger == Pipelines.Jobs.RunTrigger.Manual;
+        var window = manual ? null : Pipelines.Json.ContractJson.Deserialize<Pipelines.Sources.CrawlSettings>(context.Settings).CrawlWindow;
+        _runs[context.Run.RunId] = new ReleaseRun(context.Run.RunId, context.Run.SourceId, context.DepartmentId, manual, window);
+    }
+
+    public Task<IReadOnlyList<ReleaseRun>> RunningAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ReleaseRun>>([.. runIds.Where(_runs.ContainsKey).Select(id => _runs[id])]);
+}
+
+internal static class FrontierReleaseTestExtensions
+{
+    /// <summary>The releaser's statement for one run on one host (removal checks, depth, <c>ClaimedAt</c>), read back as rows.</summary>
+    public static async Task<IReadOnlyList<FrontierRow>> ReleaseAsync(this ICrawlFrontierStore store, CrawlRunKey run, string host, int max,
+        CancellationToken cancellationToken)
+    {
+        var rows = new List<FrontierRow>();
+        foreach (var claim in await store.ReleaseHostAsync(host, [run.RunId], new HashSet<Guid>(), max, cancellationToken))
+        {
+            rows.Add((await store.GetAsync(claim.SourceId, claim.Classification, claim.UrlHash, cancellationToken))!);
+        }
+
+        return rows;
+    }
 }

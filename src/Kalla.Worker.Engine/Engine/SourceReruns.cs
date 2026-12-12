@@ -40,7 +40,6 @@ internal sealed class SourceReruns(
     DocumentStore documents,
     DocumentIngest ingest,
     UrlListConnector urlListConnector,
-    UrlListSource urlLists,
     UploadConnector uploadConnector,
     CrawlConnector crawlConnector,
     CrawlSourceRunner crawls,
@@ -136,7 +135,7 @@ internal sealed class SourceReruns(
             await commit.CommitAsync(cancellationToken);
         }
 
-        await crawls.TopUpAsync(context, cancellationToken);
+        await crawls.AwaitWindowAsync(context, cancellationToken);
         return new JobResult.Success();
     }
 
@@ -257,7 +256,6 @@ internal sealed class SourceReruns(
         await frontier.AdmitAsync(key, [.. work.Where(w => listed.Contains(w.CanonicalIdentity)).Select(w => new FrontierAdmission(w.CanonicalIdentity, w.Url!.Authority, 0, false))],
             cancellationToken);
         await runs.SetPhaseAsync(run.Id, RunPhases.Fetch, null, cancellationToken);
-        await urlLists.TopUpAsync(source, run.Id, null, cancellationToken);
     }
 
     /// <summary>
@@ -280,7 +278,7 @@ internal sealed class SourceReruns(
 
         await frontier.AdmitAsync(context.Run, admissions, cancellationToken);
         await runs.SetPhaseAsync(run.Id, RunPhases.Fetch, null, cancellationToken);
-        await crawls.TopUpAsync(context, cancellationToken);
+        await crawls.AwaitWindowAsync(context, cancellationToken);
     }
 
     private async Task<IReadOnlyList<CarriedRow>> CarriedAsync(SourceContext source, Guid continuesRunId, CancellationToken cancellationToken)

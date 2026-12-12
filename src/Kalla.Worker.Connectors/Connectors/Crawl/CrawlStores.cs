@@ -152,6 +152,12 @@ public sealed record FrontierFacts(DateTimeOffset FetchedAt, short? LastStatus, 
 /// <summary>A host's open claims of a run: waiting and held by a <c>fetch</c> job.</summary>
 public sealed record HostLoad(string Host, int Pending, int Released);
 
+/// <summary>A run's open claims on one host (the releaser's view, connectors design §6.3): waiting and held by a <c>fetch</c> job.</summary>
+public sealed record RunHostLoad(Guid RunId, string Host, int Pending, int Released);
+
+/// <summary>A claim the releaser released: its <c>fetch</c> job's identity.</summary>
+public sealed record ReleasedClaim(string Classification, Guid SourceId, Guid RunId, string UrlHash);
+
 /// <summary>An open claim on a URL (<c>pending</c> or <c>released</c>): which source and run, and whether it is a removal check.</summary>
 public sealed record OpenClaim(Guid SourceId, Guid RunId, bool RemovalCheck);
 
@@ -222,8 +228,15 @@ public interface ICrawlFrontierStore
     /// <summary>Hosts with <c>pending</c> or <c>released</c> claims of the run.</summary>
     Task<IReadOnlyList<HostLoad>> HostLoadAsync(CrawlRunKey run, CancellationToken cancellationToken);
 
-    /// <summary>Marks up to <paramref name="max"/> <c>pending</c> claims of the run on the host <c>released</c>, removal checks first, then lowest depth (BFS), and returns them.</summary>
-    Task<IReadOnlyList<FrontierRow>> ReleaseAsync(CrawlRunKey run, string host, int max, CancellationToken cancellationToken);
+    /// <summary>Every run's open claims (<c>pending</c> or <c>released</c>) by host, of every level; a run whose <c>Runs</c> row has ended is left out (connectors design §6.3).</summary>
+    Task<IReadOnlyList<RunHostLoad>> OpenLoadAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks up to <paramref name="max"/> <c>pending</c> claims on the host of the runs in <paramref name="runs"/>
+    /// <c>released</c> and returns them in the releaser's order (§6.3): removal checks first, then the runs in
+    /// <paramref name="manual"/>, then lowest depth (BFS), then the earliest <c>ClaimedAt</c>.
+    /// </summary>
+    Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> runs, IReadOnlySet<Guid> manual, int max, CancellationToken cancellationToken);
 
     /// <summary>
     /// The claim is done for the run (<c>idle</c>). With <paramref name="facts"/> (a request was made) the frontier row takes the

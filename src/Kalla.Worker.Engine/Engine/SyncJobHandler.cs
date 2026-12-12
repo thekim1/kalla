@@ -22,7 +22,7 @@ namespace Kalla.Worker.Engine;
 /// the run under its own job id with the payload's kind and trigger; continuations carry the run. Phase <c>list</c> runs
 /// the connector's listing (<c>sync</c>), the failed identities (<c>retry-failed</c>), the live documents
 /// (<c>reprocess</c>) or the rows a crawl run left (<c>continue</c>, crawl only; <see cref="SourceReruns"/>); <c>fetch</c> tops the run's fetches up again; <c>reconcile</c> (enqueued
-/// by the <see cref="RunFinalizer"/> or a crawl's last top-up) applies deletions through the guard, for a crawl after its
+/// by the <see cref="RunFinalizer"/> or a crawl's fetch phase) applies deletions through the guard, for a crawl after its
 /// completeness and with its report. A paused or deleted source cancels the run. A <c>reprocess</c> with <c>force</c>
 /// bypasses the output cache from <c>fromStage</c> on (default <c>parse</c>; engine design §8, <see cref="StageBypass"/>);
 /// <c>fromStage</c> <c>fetch</c> is refused, since a reprocess never fetches.
@@ -158,7 +158,7 @@ internal sealed partial class SyncJobHandler(
                 (_, SyncPhase.List) when source.Type == SourceTypes.UrlList => await urlLists.ListAsync(source, run, payload, job, cancellationToken),
                 (_, SyncPhase.List) when source.Type == SourceTypes.Crawl => await crawls.ListAsync(source, run, payload, job, cancellationToken),
                 (_, SyncPhase.List) => await uploads.ListAsync(source, run, payload, cancellationToken),
-                (_, SyncPhase.Fetch) when source.Type == SourceTypes.UrlList => await TopUpAsync(source, run, cancellationToken),
+                (_, SyncPhase.Fetch) when source.Type == SourceTypes.UrlList => await RequeueReleasedAsync(source, run, cancellationToken),
                 (_, SyncPhase.Fetch) when source.Type == SourceTypes.Crawl => await crawls.FetchPhaseAsync(source, run, job, cancellationToken),
                 (_, SyncPhase.Fetch) => new JobResult.Success(),
                 _ => await ReconcileAsync(source, run, job, cancellationToken),
@@ -175,9 +175,9 @@ internal sealed partial class SyncJobHandler(
         }
     }
 
-    private async Task<JobResult> TopUpAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
+    private async Task<JobResult> RequeueReleasedAsync(SourceContext source, RunRow run, CancellationToken cancellationToken)
     {
-        await urlLists.TopUpAsync(source, run.Id, null, cancellationToken);
+        await urlLists.RequeueReleasedAsync(source, run.Id, cancellationToken);
         return new JobResult.Success();
     }
 

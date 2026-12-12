@@ -165,6 +165,10 @@ The metric `rag.clamav.signature_age_hours` is a gauge, in hours. Age of the dai
 
 The metric `rag.crawl.incomplete_runs` is a gauge. Most consecutive incomplete traversals of any source; alert at Settings.Crawl.IncompleteRunsAlert (3).
 
+## rag.crawl.releaser.duration
+
+The metric `rag.crawl.releaser.duration` is a histogram, in seconds. Frontier releaser ticks; shard the releaser by host when p95 exceeds 0.5 s.
+
 ## rag.documents.downloads
 
 The metric `rag.documents.downloads` is a counter. Document content downloads by outcome and credential kind.
