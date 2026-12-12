@@ -82,7 +82,8 @@ first and last: it is read-only, and exits 1 on what blocks an upgrade.
    Re-run `sudo deploy/host/install.sh` from the new `deploy/`: the units then act on it, through
    `/etc/kalla/host.env`. `sudo deploy/host/install.sh --check` says whether they do.
 6. **Superuser steps**, only if the release lists them (below), all before step 7. Role caps and per-role settings
-   run against the running database. With a new `KALLA_POSTGRES_IMAGE`, first replace kalla-postgres alone with
+   run against the running database. With a new `KALLA_POSTGRES_IMAGE` (the release notes say *Database image: new*;
+   *unchanged from* means the release names the image you run), first replace kalla-postgres alone with
    `dc up -d --wait kalla-postgres` (a short outage of every service), then update the extension.
 7. **Migrate and replace.** Nothing is stopped first, also for a release marked *Rolling update: no*: `up` runs the
    migration while the old containers are still running, `kalla-migrate` keeps the ones that can't run beside it out of

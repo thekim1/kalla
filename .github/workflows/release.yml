@@ -45,6 +45,10 @@ on:
         description: With portainer_boot, boot this earlier release's stack first (X.Y.Z) and upgrade it, instead of a first boot
         type: string
         default: ''
+      rebuild_postgres:
+        description: Build kalla/postgres even when nothing it is built from changed since the newest release tag
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -181,6 +185,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      # The release whose kalla/postgres this one names (vX.Y.Z), empty when it built a new one: the release notes say which.
+      postgres_from: ${{ steps.postgres.outputs.from }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -282,14 +289,29 @@ jobs:
         # cleanup of GitHub-hosted toolchains (the runner user has no sudo).
         run: df -h / | tail -1
 
+      - name: Reuse or build kalla/postgres
+        # A new kalla/postgres digest restarts the database when the stack is updated, and every build gives one (its
+        # labels carry the version and commit). When nothing it is built from changed since the previous release's tag,
+        # the release names that release's image instead (Decisions "Postgres hosting", #1469;
+        # scripts/ci/release-postgres.sh, tested offline first). The dry run compares with the newest tag; its
+        # rebuild_postgres input forces a build.
+        id: postgres
+        env:
+          CURRENT_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          FORCE_REBUILD: ${{ inputs.rebuild_postgres && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/ci/tests/release-postgres.sh
+          bash scripts/ci/release-postgres.sh
       - name: Start the Dockerfile images' builds
         # kalla/postgres, clamav, renderer and parser, all four at once in the background (scripts/ci/release-images.sh,
         # #1084): one after another they took 10.6 to 12.2 minutes of a tag run. "The Dockerfile images" below waits for
-        # them. The build cache is the step's above.
+        # them. The build cache is the step's above. A reused kalla/postgres (the step before) is not built.
         env:
           VERSION: ${{ steps.version.outputs.version }}
           PREFIX: ${{ steps.version.outputs.registry_host }}/${{ steps.version.outputs.repository }}
           REVISION: ${{ github.sha }}
+          POSTGRES_IMAGE: ${{ steps.postgres.outputs.image }}
         run: bash scripts/ci/release-images.sh start
       - name: Build the admin UI
         # Built from the lock only (src/admin-ui/.npmrc), as in verify.yml. The admin publish below adds dist/ as
@@ -363,7 +385,8 @@ jobs:
         # Syft takes about two minutes for the four images (the parser's is 3 GB): it runs beside the smoke test and the
         # Portainer boot, and "The other images' SBOMs" below waits for it. Each image is pulled once (#1084 R7): into
         # the Docker daemon, which shares the download with the boot tests' pull of the same image, and Syft reads it
-        # from there (docker:) instead of pulling it from the registry a second time.
+        # from there (docker:) instead of pulling it from the registry a second time. A reused kalla/postgres keeps the
+        # previous release's reference, and its SBOM is taken again from that image.
         env:
           VERSION: ${{ steps.version.outputs.version }}
           PREFIX: ${{ steps.version.outputs.registry_host }}/${{ steps.version.outputs.repository }}
@@ -371,6 +394,7 @@ jobs:
           CLAMAV_DIGEST: ${{ steps.images.outputs.clamav }}
           RENDERER_DIGEST: ${{ steps.images.outputs.renderer }}
           PARSER_DIGEST: ${{ steps.images.outputs.parser }}
+          POSTGRES_REUSED: ${{ steps.postgres.outputs.image }}
         run: |
           # A scan a cancelled attempt left behind still holds its unpacked image (#1069): stop it first. The match is on
           # this runner's workspace, which is in every scan's output path, so the other runner's scans are left alone.
@@ -379,9 +403,13 @@ jobs:
           # half the RAM, so it goes to RUNNER_TEMP on disk, which the runner also empties after the job (#1069).
           syft_dir="$RUNNER_TEMP/syft"; mkdir -p "$syft_dir/tmp"; : > "$syft_dir/refs"
           for name in postgres clamav renderer parser; do
-            digest_var="${name^^}_DIGEST"; ref="$PREFIX/$name:$VERSION@${!digest_var}"
+            if [ "$name" = postgres ] && [ -n "$POSTGRES_REUSED" ]; then
+              ref="$POSTGRES_REUSED"; repo="${ref%@*}"; by_digest="${repo%:*}@${ref#*@}"
+            else
+              digest_var="${name^^}_DIGEST"; ref="$PREFIX/$name:$VERSION@${!digest_var}"; by_digest="$PREFIX/$name@${!digest_var}"
+            fi
             echo "KALLA_${name^^}_IMAGE=$ref" | tee -a images.env
-            echo "$name $ref $PREFIX/$name@${!digest_var}" >> "$syft_dir/refs"
+            echo "$name $ref $by_digest" >> "$syft_dir/refs"
           done
           # The exit code goes to a file: a later step can't `wait` for a process this step started. Every stream of the
           # background part is redirected, or the runner would wait for it before ending the step.
@@ -587,6 +615,7 @@ jobs:
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          POSTGRES_FROM: ${{ needs.build.outputs.postgres_from }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           cp release/sbom/*.spdx.json release/dist/
@@ -602,6 +631,15 @@ jobs:
             echo '```'
             echo
             echo "The bundle's Compose files default to these digests. SBOMs: \`kalla-<image>-$version.spdx.json\`."
+            echo
+            # The database image: unchanged keeps kalla-postgres running through the update (#1469).
+            if [ -n "$POSTGRES_FROM" ]; then
+              echo "**Database image: unchanged from $POSTGRES_FROM.** Updating the stack leaves \`kalla-postgres\` running;" \
+                "\`rolling-update.sh\` needs no \`--with-postgres\`."
+            else
+              echo "**Database image: new.** Updating the stack restarts \`kalla-postgres\`, a short outage of every service:" \
+                "announce it (docs/zero-downtime-updates.md; \`rolling-update.sh --with-postgres\`)."
+            fi
             echo
             echo "## Deploy with Docker Compose"
             echo
