@@ -44,7 +44,7 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
         (await releaser.TickAsync(Ct)).ShouldBe(0);
 
         var first = Hash(jobs[0]);
-        await store.CompleteAsync(jobs[0].RunId == one.RunId ? one : two, first, null, Ct);
+        await FinishAsync(store, jobs[0].RunId == one.RunId ? one : two, first);
         (await releaser.TickAsync(Ct)).ShouldBe(1, "one finished, one more released");
         (await store.OpenLoadAsync(Ct)).ReleasedUrls[_host].ShouldBe(4);
     }
@@ -139,16 +139,137 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
         await store.AdmitAsync(late, [Admission("/shared", 0)], Ct);
         (await releaser.TickAsync(Ct)).ShouldBe(0);
         await store.CompleteAsync(manual, Hash(job), null, Ct);
-        await store.CompleteAsync(waiting, Hash(job), null, Ct);
+        await FinishAsync(store, waiting, Hash(job));
         (await releaser.TickAsync(Ct)).ShouldBe(1);
         _queue.Take().ShouldHaveSingleItem().RunId.ShouldBe(late.RunId);
+    }
+
+    [Fact]
+    public async Task A_cancelled_runs_released_claim_does_not_hold_a_url_back_and_a_live_fetch_job_does_until_it_ends()
+    {
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(10);
+        var (store, releaser) = Create();
+        var cancelled = await StartAsync(store, manual: true);
+        await store.AdmitAsync(cancelled, [Admission("/a", 0)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        var hash = Hash(_queue.Take().ShouldHaveSingleItem());
+
+        // The run is cancelled with its claim released (a cancel cancels the run's jobs and leaves its claims as they are):
+        // another source's claim of the URL is released all the same.
+        _running.Remove(cancelled.RunId);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."Runs" ("Id", "Classification", "SourceId", "Kind", "Trigger", "State", "StartedAt", "FinishedAt")
+            VALUES ($1, 'public', $2, 'sync', 'manual', 'cancelled', now(), now())
+            """, cancelled.RunId, cancelled.SourceId);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'cancelled', "CompletedAt" = now() WHERE "RunId" = $1
+            """, cancelled.RunId);
+        var other = await StartAsync(store, manual: true);
+        await store.AdmitAsync(other, [Admission("/a", 0)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(1, "a cancelled run's claim holds nothing back");
+        _queue.Take().ShouldHaveSingleItem().RunId.ShouldBe(other.RunId);
+
+        // The URL's job still queued or running (its last claim committed, the dispatcher not yet done) holds a new claim back,
+        // as the queue would drop a second job of its key.
+        await store.CompleteAsync(other, hash, null, Ct);
+        var third = await StartAsync(store, manual: true);
+        await store.AdmitAsync(third, [Admission("/a", 0)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "the URL's job is still queued");
+        await FinishAsync(store, other, hash);
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        _queue.Take().ShouldHaveSingleItem().RunId.ShouldBe(third.RunId);
+    }
+
+    [Fact]
+    public async Task When_the_budget_cuts_the_release_the_removal_check_and_the_manual_runs_claim_are_the_ones_released()
+    {
+        // 1 request a second: ⌈1 × 2 s⌉ = 2 of the four pending, chosen by the SQL's order (not only sorted after it).
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(1);
+        var (store, releaser) = Create();
+        var scheduled = await StartAsync(store, manual: false);
+        var manual = await StartAsync(store, manual: true);
+        await store.AdmitAsync(scheduled, [Admission("/shallow", 0), Admission("/deeper", 2)], Ct);
+        await store.AdmitAsync(manual, [Admission("/manual", 3)], Ct);
+        await store.AdmitAsync(scheduled, [Admission("/gone", 0) with { RemovalCheck = true }], Ct);
+
+        (await releaser.TickAsync(Ct)).ShouldBe(2);
+        var jobs = _queue.Take();
+        jobs.Select(j => (j.RunId, Hash(j))).ShouldBe([
+            (scheduled.RunId, Admission("/gone", 0).UrlHash),
+            (manual.RunId, Admission("/manual", 3).UrlHash),
+        ]);
+
+        await FinishAsync(store, scheduled, Hash(jobs[0]));
+        await FinishAsync(store, manual, Hash(jobs[1]));
+        (await releaser.TickAsync(Ct)).ShouldBe(2);
+        _queue.Take().Select(Hash).ShouldBe([Admission("/shallow", 0).UrlHash, Admission("/deeper", 2).UrlHash]);
+    }
+
+    [Fact]
+    public async Task New_jobs_are_spaced_after_the_ones_still_out_and_a_paused_host_gets_none_while_a_blocked_one_is_released()
+    {
+        // 2 requests a second (0.5 s apart): four out, two of them done, the next two come after the two still out.
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(2);
+        var (store, releaser) = Create();
+        var run = await StartAsync(store, manual: true);
+        await store.AdmitAsync(run, [.. Enumerable.Range(0, 8).Select(n => Admission($"/p{n}", 1))], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(4);
+        var out1 = _queue.Take();
+        await FinishAsync(store, run, Hash(out1[0]));
+        await FinishAsync(store, run, Hash(out1[1]));
+
+        (await releaser.TickAsync(Ct)).ShouldBe(2);
+        var next = _queue.Take();
+        next[0].Delay.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(0.9), "after the two still out (0.5 s apart)");
+        (next[1].Delay - next[0].Delay).ShouldBe(TimeSpan.FromSeconds(0.5));
+
+        // Paused (a 429's back-off, §6.4): nothing more for the host. Blocked: its claims are released, and their fetches end
+        // them as not reached.
+        foreach (var job in out1.Skip(2).Concat(next))
+        {
+            await FinishAsync(store, run, Hash(job));
+        }
+
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."CrawlHosts" SET "PausedUntil" = now() + interval '5 minutes' WHERE "Host" = $1""", _host);
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "paused");
+        await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."CrawlHosts" SET "BlockedAt" = now() WHERE "Host" = $1""", _host);
+        (await releaser.TickAsync(Ct)).ShouldBe(2, "blocked: released to be ended");
+    }
+
+    [Fact]
+    public async Task A_released_url_whose_job_was_lost_is_enqueued_again_once()
+    {
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(10);
+        var (store, releaser) = Create();
+        var run = await StartAsync(store, manual: true);
+        await store.AdmitAsync(run, [Admission("/a", 0)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        var hash = Hash(_queue.Take().ShouldHaveSingleItem());
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "its job is queued");
+
+        // The job is gone with its claim still released (an enqueue lost to a tick cut short, or a job cancelled by hand).
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "DedupKey" = $1""", $"fetch:public:{hash}");
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        var again = _queue.Take().ShouldHaveSingleItem();
+        (again.RunId, Hash(again), again.Delay).ShouldBe((run.RunId, hash, FrontierReleaser.OrphanDelay));
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "enqueued again once");
     }
 
     private (PostgresCrawlStore Store, FrontierReleaser Releaser) Create()
     {
         var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var budget = new HostBudget(new PostgresCrawlHostStore(Worker), _policy, TimeProvider.System);
-        return (store, new FrontierReleaser(store, store, _running, budget, _policy, _queue, TimeProvider.System));
+        var jobs = new RecordingDatabaseQueue(_queue, new Infrastructure.Jobs.PostgresJobQueue(Worker, new Infrastructure.Jobs.JobWakeUps(TimeProvider.System)));
+        return (store, new FrontierReleaser(store, store, _running, budget, _policy, jobs, TimeProvider.System));
+    }
+
+    /// <summary>The URL's fetch is done: its claim of <paramref name="run"/> and the URL's job (the dispatcher's completion).</summary>
+    private async Task FinishAsync(PostgresCrawlStore store, CrawlRunKey run, string hash)
+    {
+        await store.CompleteAsync(run, hash, null, Ct);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now() WHERE "DedupKey" = $1 AND "State" IN ('queued', 'running')
+            """, $"fetch:{run.Classification}:{hash}");
     }
 
     private async Task<CrawlRunKey> StartAsync(PostgresCrawlStore store, bool manual, string? window = null)

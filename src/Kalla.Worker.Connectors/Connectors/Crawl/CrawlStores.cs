@@ -241,6 +241,13 @@ public interface ICrawlFrontierStore
     Task<ReleaserLoad> OpenLoadAsync(CancellationToken cancellationToken);
 
     /// <summary>
+    /// The URLs with a released claim of a running run and no <c>fetch</c> job queued or running, each with its lead claim
+    /// (lowest depth, then earliest <c>ClaimedAt</c>): their enqueue was lost (a tick cut short, a failed enqueue), and the
+    /// releaser enqueues them again (connectors design §6.3).
+    /// </summary>
+    Task<IReadOnlyList<ReleasedClaim>> OrphanedAsync(CancellationToken cancellationToken);
+
+    /// <summary>
     /// Releases up to <paramref name="max"/> URLs on the host with a <c>pending</c> claim of a run in <paramref name="eligible"/>, in
     /// the releaser's order (§6.3): a URL with a removal-check claim first, then one with a claim of a run in
     /// <paramref name="manual"/>, then by its claims' lowest depth, then their earliest <c>ClaimedAt</c>. Every pending claim of
