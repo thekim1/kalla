@@ -19,14 +19,14 @@ public sealed class WorkerHostTests(RagDatabaseFixture database) : EngineTest(da
 {
     /// <summary>
     /// What the tests rely on: the job loop (dispatcher, heartbeat and its registration), the reaper (the lease tests), the
-    /// run finalizer (every engine test that waits for a run), the config version monitor, the gateway context reader, the
+    /// run finalizer (every engine test that waits for a run), the frontier releaser (every crawl and URL list), the config version monitor, the gateway context reader, the
     /// platform crawl settings source and the shutdown drain; and the maintenance service, which <c>Worker:Maintenance =
     /// false</c> keeps idle.
     /// </summary>
     private static readonly Type[] Kept =
     [
-        typeof(JobDispatcher), typeof(WorkerHeartbeat), typeof(JobReaperService), typeof(RunFinalizer), typeof(ConfigVersionMonitor),
-        typeof(GatewayContextReader), typeof(PlatformCrawlSettingsSource), typeof(ShutdownDrain), typeof(MaintenanceService),
+        typeof(JobDispatcher), typeof(WorkerHeartbeat), typeof(JobReaperService), typeof(RunFinalizer), typeof(FrontierReleaserService),
+        typeof(ConfigVersionMonitor), typeof(GatewayContextReader), typeof(PlatformCrawlSettingsSource), typeof(ShutdownDrain), typeof(MaintenanceService),
     ];
 
     [Fact]

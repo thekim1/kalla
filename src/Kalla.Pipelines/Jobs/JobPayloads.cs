@@ -213,7 +213,7 @@ public static class JobDedupKeys
     public static string Sync(Guid sourceId) => $"sync:{sourceId}";
 
     /// <summary>
-    /// A run's own <c>sync</c> continuation (a listing yield, a fetch top-up, the reconcile phase): keyed by the run, so a
+    /// A run's own <c>sync</c> continuation (a listing yield, the fetch phase, the reconcile phase): keyed by the run, so a
     /// "sync now" waiting under <see cref="Sync"/> never drops it.
     /// </summary>
     public static string SyncContinuation(Guid sourceId, Guid runId) => $"sync:{sourceId}:{runId}";
