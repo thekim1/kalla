@@ -473,7 +473,10 @@ anchor). The renderer image (`images/renderer/`, Playwright server + Chromium, �
 
 - **Image**: `kalla/postgres`, derived from the stock `pgvector/pgvector` image for pgvector 0.8.7 on Postgres 17
   (`FROM` by digest) with only the PGDG `pgbackrest` package and `pgbackrest.conf` added (simplification pass §14);
-  pinned by digest in the release bundle (`KALLA_POSTGRES_IMAGE`). No compile, no dictionary, no extension build. Supersedes
+  pinned by digest in the release bundle (`KALLA_POSTGRES_IMAGE`). **Reused across releases** (#1469): `release.yml`
+  writes the previous release's `KALLA_POSTGRES_IMAGE` (its tag and digest) into the new bundle when nothing the image
+  is built from (`images/postgres/**`, `deploy/pgbackrest/pgbackrest.conf`) changed since that release's tag, and
+  builds and publishes a new image only when something did; the release notes say which. No compile, no dictionary, no extension build. Supersedes
   the "own container everywhere" decision (simplification pass §3). Managed Postgres is allowed where pgvector ≥ 0.8 and the settings of
   §6.2 are available.
 - **Init scripts are mounted, not baked**, as in the gateway: kalla-bootstrap copies `deploy/postgres/init.sql` into the
@@ -953,7 +956,9 @@ the second slots (`rolling-update.sh`) and on Kubernetes (`deploy.sh`) the old i
 or scaled to 0 first, as before. **An upgrade may skip releases:** migrations are cumulative, a retired variable is
 ignored and named, and `release.yml` boots the oldest supported release's Portainer stack (`UPGRADE_FROM`) and applies
 the new stack file over it with nothing added, changed or stopped (`deploy/tests/portainer-upgrade-boot.sh`).
-Postgres image changes that restart Postgres itself are never rolling (a short data-plane outage, announced).
+Postgres image changes that restart Postgres itself are never rolling (a short data-plane outage, announced); a
+release whose `KALLA_POSTGRES_IMAGE` is the previous release's (§5.2) leaves `kalla-postgres` running, and
+`rolling-update.sh` needs no `--with-postgres` for it.
 
 **A Compose host** keeps its state (`.env`, `secrets/`, `certs/`, the host units' configuration) in `KALLA_STATE_DIR`
 (default `/etc/kalla`), outside every bundle: an upgrade unpacks the new bundle beside the old one, runs

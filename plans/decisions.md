@@ -180,9 +180,14 @@ pages beside it. Developer pages are in `docs/develop/`, out of Help and the rel
 Källa has its own Postgres, never the gateway's: the digest-pinned stock pgvector image plus pgBackRest (WAL archiving,
 point-in-time restore), or managed Postgres with pgvector ≥ 0.8, which is not planned for now. CI's `backend` job builds the image and runs
 integration tests on it. Blobs are write-once and long-lived keys escrowed. A standby (D1) is required before
-production beyond the pilot. Detail: `platform/repo-and-deployment.md` §5.2, §7.4, §8.2.
+production beyond the pilot. **A release reuses the previous release's `kalla/postgres` image** when nothing it is built
+from changed since that release's tag (`images/postgres/**`, the pgBackRest configuration it copies): the stack file
+keeps the earlier reference, so updating the stack leaves `kalla-postgres` running, and only a release that changes the
+image restarts the database, announced in its notes (#1469). Detail: `platform/repo-and-deployment.md` §5.2, §7.3, §7.4,
+§8.2.
 
-*From:* log rows 7, 13, 55, 58, 68; decided by user, 2026-10-30; managed Postgres not planned, 2026-11-08.
+*From:* log rows 7, 13, 55, 58, 68; decided by user, 2026-10-30; managed Postgres not planned, 2026-11-08; the image
+reused across releases, 2026-12-12 (#1469).
 
 ### Data model
 

@@ -125,6 +125,13 @@ on K-13's commands, not on K-14's data. Every item's changed classes pass 10 rep
 test's cause item lands, its failure is re-run by hand and added to its issue; no CI retry. None changes a protected
 path.
 
+### Postgres image reused (user, 2026-12-12; #1469)
+
+Every release built `kalla/postgres` again with its version and commit in the image labels, so the digest changed and
+every stack update restarted the database. The user took the issue's first option: a release reuses the previous
+release's image when nothing it is built from changed (Decisions "Postgres hosting"). One item, K-20; it changes no
+protected path.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.
