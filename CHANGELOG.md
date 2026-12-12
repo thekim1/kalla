@@ -11,8 +11,8 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 A patch release: **the parser and renderer images with the operating-system fixes the image scan of 0.14.0 asked
 for.** The parser has Debian's glibc, OpenSSL and D-Bus fixes and, with them, LibreOffice 26.8.3; the renderer has
 Ubuntu's fixes up to 2026-12-08 and Node 26.15.0. No code change in the services, no migration, no variable changes,
-on **Fors 0.15.0** as 0.14.0. **Rolling update: yes** from 0.14.0, with one database restart where the stack takes this
-release's `kalla/postgres` build ([upgrade guide](docs/upgrade-guide.md#0141)).
+on **Fors 0.15.0** as 0.14.0. **Rolling update: yes** from 0.14.0, with one database restart unless the stack keeps
+0.14.0's `kalla/postgres` image ([upgrade guide](docs/upgrade-guide.md#0141)).
 
 ### Changed
 
