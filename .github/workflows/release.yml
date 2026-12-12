@@ -369,8 +369,11 @@ jobs:
             rm -rf "$publish/_manifest"
           done
       - name: The Dockerfile images
-        # Started above, beside the admin UI and the .NET publishes; prints each build's log and gives each digest.
+        # Started above, beside the admin UI and the .NET publishes; prints each build's log and gives each digest. A reused
+        # kalla/postgres was not started, so it is not waited for.
         id: images
+        env:
+          POSTGRES_IMAGE: ${{ steps.postgres.outputs.image }}
         run: bash scripts/ci/release-images.sh wait
       - name: Rotate the build cache
         # A local cache only grows when written over itself: keep each image's new cache and drop the old one. A tag
