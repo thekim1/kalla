@@ -70,6 +70,9 @@ internal sealed class EngineReleaseRuns(JobDatabase database) : IReleaseRuns
         JOIN config."Sources" s ON s."Id" = r."SourceId"
         JOIN config."Collections" c ON c."Id" = s."CollectionId"
         WHERE r."Id" = ANY($1) AND r."State" = 'running'
+          -- A paused or deleted source's run gets nothing released or enqueued again: its claims wait, its jobs drain, and the
+          -- finalizer then finds it idle and its sync job cancels it (source.paused).
+          AND s."State" = 'active' AND s."DeletedAt" IS NULL
         """;
 
     public async Task<IReadOnlyList<ReleaseRun>> RunningAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken)

@@ -107,6 +107,9 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
 
         JobResult.TransientError? retry = null;
         JobResult.FatalError? fatal = null;
+        // The lead is the first claim served: a claim whose source is paused or whose run ended is passed over, so the next one
+        // leads, with the job's attempts, and its transient answer counts one.
+        var lead = true;
         for (var i = 0; i < claims.Count; i++)
         {
             if (i > 0 && !await LeaseHeldAsync(job, cancellationToken))
@@ -115,11 +118,18 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
                 return new JobResult.Success();
             }
 
-            var claimJob = i == 0 ? job : LaterClaim(job);
+            var claimJob = lead ? job : LaterClaim(job);
             var result = await ClaimAsync(claimJob, payload with { SourceId = claims[i].SourceId, RunId = claims[i].RunId }, cancellationToken);
+            if (result is null)
+            {
+                continue;
+            }
+
+            var wasLead = lead;
+            lead = false;
             switch (result)
             {
-                case JobResult.TransientError transient when i == 0:
+                case JobResult.TransientError transient when wasLead:
                     // The request has not gone out: nothing to serve the others with yet.
                     return transient;
                 case JobResult.TransientError transient:
@@ -134,14 +144,14 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         return (JobResult?)retry ?? (JobResult?)fatal ?? new JobResult.Success();
     }
 
-    /// <summary>One claim of the URL, committed holding the job's lease; nothing when its source is paused or its run ended.</summary>
-    private async Task<JobResult> ClaimAsync(LeasedJob job, FetchPayload payload, CancellationToken cancellationToken)
+    /// <summary>One claim of the URL, committed holding the job's lease; null (passed over) when its source is paused or its run ended.</summary>
+    private async Task<JobResult?> ClaimAsync(LeasedJob job, FetchPayload payload, CancellationToken cancellationToken)
     {
         var source = await sources.GetAsync(payload.SourceId, cancellationToken);
         var run = await runs.GetAsync(payload.RunId, cancellationToken);
         if (source is not { Active: true } || run is not { State: RunStates.Running, PipelineVersionId: { } versionId })
         {
-            return new JobResult.Success();
+            return null;
         }
 
         try
