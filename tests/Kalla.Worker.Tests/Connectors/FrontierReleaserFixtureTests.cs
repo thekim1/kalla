@@ -52,7 +52,7 @@ public sealed class FrontierReleaserFixtureTests(RagDatabaseFixture database) : 
 
             foreach (var done in open.OrderBy(_ => random.Next()).Take(random.Next(0, open.Count + 1)).ToList())
             {
-                await store.CompleteAsync(done.Run, done.Hash, null, Ct);
+                await FinishAsync(store, done.Run, done.Hash);
                 open.Remove(done);
             }
         }
@@ -103,7 +103,17 @@ public sealed class FrontierReleaserFixtureTests(RagDatabaseFixture database) : 
     {
         var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var budget = new HostBudget(new PostgresCrawlHostStore(Worker), _policy, TimeProvider.System);
-        return (store, new FrontierReleaser(store, store, _running, budget, _policy, _queue, TimeProvider.System));
+        var jobs = new RecordingDatabaseQueue(_queue, new Infrastructure.Jobs.PostgresJobQueue(Worker, new Infrastructure.Jobs.JobWakeUps(TimeProvider.System)));
+        return (store, new FrontierReleaser(store, store, _running, budget, _policy, jobs, TimeProvider.System));
+    }
+
+    /// <summary>The URL's fetch is done: its claim of <paramref name="run"/> and the URL's job (the dispatcher's completion).</summary>
+    private async Task FinishAsync(PostgresCrawlStore store, CrawlRunKey run, string hash)
+    {
+        await store.CompleteAsync(run, hash, null, Ct);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now() WHERE "DedupKey" = $1 AND "State" IN ('queued', 'running')
+            """, $"fetch:{run.Classification}:{hash}");
     }
 
     private async Task<CrawlRunKey> StartAsync(PostgresCrawlStore store, bool manual)

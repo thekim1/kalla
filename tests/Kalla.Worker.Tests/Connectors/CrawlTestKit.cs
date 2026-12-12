@@ -274,6 +274,9 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
         }
     }
 
+    /// <summary>The in-memory store keeps no jobs: the rig enqueues every release, so nothing is orphaned.</summary>
+    public Task<IReadOnlyList<ReleasedClaim>> OrphanedAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ReleasedClaim>>([]);
+
     public Task<ReleaserLoad> OpenLoadAsync(CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -601,6 +604,36 @@ internal static class Sitevision
 }
 
 /// <summary>A queue that records what was enqueued (dedup by key among the recorded, open jobs).</summary>
+/// <summary>
+/// A <see cref="RecordingJobQueue"/> whose enqueues also go into <c>content."Jobs"</c> (the frontier releaser reads which
+/// URLs have a live <c>fetch</c> job), for the releaser's tests against the real schema.
+/// </summary>
+internal sealed class RecordingDatabaseQueue(RecordingJobQueue recording, IJobQueue database) : IJobQueue
+{
+    public RecordingJobQueue Recording => recording;
+
+    public async Task<IReadOnlySet<Guid>> EnqueueAsync(IReadOnlyList<JobRequest> jobs, DbTransaction? transaction, CancellationToken cancellationToken)
+    {
+        var inserted = await database.EnqueueAsync(jobs, transaction, cancellationToken);
+        await recording.EnqueueAsync([.. jobs.Where(j => inserted.Contains(j.Id))], transaction, cancellationToken);
+        return inserted;
+    }
+
+    public Task<ReadyDepartments> ReadyDepartmentsAsync(string jobClass, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<LeasedJob?> DequeueAsync(DequeueRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<IReadOnlySet<Guid>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<bool> CompleteAsync(Guid jobId, Guid owner, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<string?> FailAsync(Guid jobId, Guid owner, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<bool> ReleaseAsync(Guid jobId, Guid owner, string reason, TimeSpan delay, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<int> CancelRunAsync(Guid runId, string reason, Guid? exceptJobId, CancellationToken cancellationToken) => throw new NotSupportedException();
+}
+
 internal sealed class RecordingJobQueue : IJobQueue
 {
     private readonly Lock _lock = new();

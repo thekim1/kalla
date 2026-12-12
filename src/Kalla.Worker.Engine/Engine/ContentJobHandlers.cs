@@ -29,12 +29,18 @@ public static class StageResults
 /// the releaser named first (its request goes out), then the others of running runs, by depth and <c>ClaimedAt</c>, each
 /// answered by that response or, when it cannot be, by a request of its own; each claim commits holding the job's lease, and
 /// the dispatcher completes the job after the last. When the first claim has to wait (no host slot yet, a transient answer) the
-/// job is requeued at once; when a later one has to, the job is requeued after the others and serves what is still open. A job of
+/// job is requeued at once; when a later one has to, the job is requeued after the others, without counting an attempt, and
+/// serves what is still open. The job's attempts are its first claim's. A job of
 /// a run that is no longer running, or of a paused source, ends without effect.
 /// </summary>
 internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
-    AttachmentSource attachments, JobDatabase database, ConfigVersionState config) : IJobHandler
+    AttachmentSource attachments, JobDatabase database, ConfigVersionState config, WorkerIdentity identity) : IJobHandler
 {
+    // The job's lease, read before each claim after the first: one lost partway sends no more requests for the others.
+    private const string LeaseHeldSql = """
+        SELECT 1 FROM content."Jobs" WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2
+        """;
+
     // The URL's released claims of running runs, by depth and ClaimedAt (connectors design §6.2: the request's FetchUrl is the first's).
     private const string ReleasedClaimsSql = """
         SELECT c."SourceId", c."RunId" FROM content."CrawlClaims" c
@@ -103,7 +109,16 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         JobResult.FatalError? fatal = null;
         for (var i = 0; i < claims.Count; i++)
         {
-            var result = await ClaimAsync(job, payload with { SourceId = claims[i].SourceId, RunId = claims[i].RunId }, cancellationToken);
+            if (i > 0 && !await LeaseHeldAsync(job, cancellationToken))
+            {
+                // The lease is gone (another worker has the job): the rest is that worker's; the dispatcher records the loss.
+                return new JobResult.Success();
+            }
+
+            // The job's attempts are the first claim's: a later claim is never abandoned on them, and its own transient answer
+            // does not count one. The next attempt serves what is still released, with the first of those in front.
+            var claimJob = i == 0 ? job : job with { Attempts = 1 };
+            var result = await ClaimAsync(claimJob, payload with { SourceId = claims[i].SourceId, RunId = claims[i].RunId }, cancellationToken);
             switch (result)
             {
                 case JobResult.TransientError transient when i == 0:
@@ -111,8 +126,8 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
                     return transient;
                 case JobResult.TransientError transient:
                     retry = retry is null || (transient.RetryAfter ?? TimeSpan.Zero) < (retry.RetryAfter ?? TimeSpan.Zero)
-                        ? transient with { CountsAttempt = transient.CountsAttempt || retry?.CountsAttempt == true }
-                        : retry with { CountsAttempt = retry.CountsAttempt || transient.CountsAttempt };
+                        ? transient with { CountsAttempt = false }
+                        : retry;
                     break;
                 case JobResult.FatalError error:
                     fatal ??= error;
@@ -151,6 +166,13 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         {
             return StageResults.From(transient);
         }
+    }
+
+    private async Task<bool> LeaseHeldAsync(LeasedJob job, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(LeaseHeldSql, connection) { Parameters = { Db.P(job.Id), Db.P(identity.InstanceId) } };
+        return await command.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
     private async Task<List<(Guid SourceId, Guid RunId)>> ReleasedClaimsAsync(string classification, string urlHash, CancellationToken cancellationToken)

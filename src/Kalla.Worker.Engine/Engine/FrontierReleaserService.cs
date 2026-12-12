@@ -85,8 +85,17 @@ internal sealed class EngineReleaseRuns(JobDatabase database) : IReleaseRuns
             string? window = null;
             if (!manual && reader.GetString(4) == SourceTypes.Crawl)
             {
-                using var settings = JsonDocument.Parse(reader.GetString(5));
-                window = ContractJson.Deserialize<CrawlSettings>(settings.RootElement).CrawlWindow;
+                try
+                {
+                    using var settings = JsonDocument.Parse(reader.GetString(5));
+                    window = ContractJson.Deserialize<CrawlSettings>(settings.RootElement).CrawlWindow;
+                }
+                catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException or InvalidOperationException)
+                {
+                    // Settings that cannot be read (validated on save, so not expected): the run is left out, its claims wait,
+                    // and every other run is released as before.
+                    continue;
+                }
             }
 
             running.Add(new ReleaseRun(reader.GetGuid(0), reader.GetGuid(1), Db.Nullable<Guid>(reader, 2), manual, window));

@@ -61,10 +61,13 @@ public sealed record ReleaseOutlook(bool Releasable, DateTimeOffset? WindowOpens
 /// host. It keeps no state between ticks: claims, hosts and runs are all in the stores. The slot each fetch takes still paces
 /// the requests (§6.3).
 /// </summary>
-public sealed class FrontierReleaser(
+public sealed partial class FrontierReleaser(
     ICrawlFrontierStore frontier, ICrawlRunStore runs, IReleaseRuns open, HostBudget budget, ICrawlPolicySource policy, IJobQueue queue,
-    TimeProvider time, ConnectorMetrics? metrics = null)
+    TimeProvider time, ConnectorMetrics? metrics = null, ILogger<FrontierReleaser>? logger = null)
 {
+    /// <summary>How long an orphaned URL's job waits: a claim whose fetch keeps failing for good is offered again at this pace, not every tick.</summary>
+    public static readonly TimeSpan OrphanDelay = TimeSpan.FromSeconds(30);
+
     /// <summary>Pauses after which a host's part of the run ends (§6.4).</summary>
     public const int MaxPausesPerRun = 3;
 
@@ -103,56 +106,104 @@ public sealed class FrontierReleaser(
 
         var now = time.GetUtcNow();
         var current = policy.Current;
-        var jobs = new List<JobRequest>();
+        var enqueued = await OrphansAsync(known, cancellationToken);
         foreach (var host in loads.Where(l => known.ContainsKey(l.RunId)).GroupBy(l => l.Host, StringComparer.Ordinal))
         {
-            var profile = current.ProfileOf(host.Key);
-            // The runs whose claims are served with a URL's request (§6.2 step 4), and among them those that may have one sent now:
-            // a run outside its night window is served by a request another run's claim sends, but sends none itself (§6.5).
-            var serve = host.Where(l => l.Pending > 0 && !ended[l.RunId].Contains(host.Key)).Select(l => l.RunId).ToList();
-            var eligible = serve.Where(r => IsOpen(known[r], profile, now)).ToList();
-            if (eligible.Count == 0)
+            // One host's failure (a store error, a run it cannot read) leaves the other hosts' releases alone; its claims
+            // released before the failure are enqueued again by a later tick (OrphansAsync).
+            try
             {
-                continue;
+                enqueued += await ReleaseHostAsync(host, load, known, ended, current, now, cancellationToken);
             }
-
-            var state = await budget.EnsureHostAsync(host.Key, cancellationToken);
-            // A blocked host's claims are released all the same: their fetches make no request and end them as not reached.
-            if (state.BlockedAt is null && ((state.PausedUntil is { } paused && paused >= now) || state.NextAllowedAt >= now + Horizon))
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                continue;
-            }
-
-            var interval = HostBudgetPolicy.Interval(state, profile);
-            var want = (int)Math.Ceiling(Horizon / interval) - load.ReleasedUrls.GetValueOrDefault(host.Key);
-            if (want <= 0)
-            {
-                continue;
-            }
-
-            var manual = eligible.Where(r => known[r].Manual).ToHashSet();
-            var first = state.NextAllowedAt > now ? state.NextAllowedAt - now : TimeSpan.Zero;
-            var position = 0;
-            foreach (var claim in await frontier.ReleaseHostAsync(host.Key, eligible, serve, manual, want, cancellationToken))
-            {
-                var payload = new FetchPayload { SourceId = claim.SourceId, RunId = claim.RunId, UrlHash = claim.UrlHash };
-                jobs.Add(new JobRequest(JobClasses.Fetch, known[claim.RunId].DepartmentId, claim.Classification, ContractJson.Serialize(payload))
+                if (logger is not null)
                 {
-                    DedupKey = JobDedupKeys.FetchUrl(claim.Classification, claim.UrlHash),
-                    RunId = claim.RunId,
-                    Delay = first + (interval * position++),
-                });
+                    LogHostFailed(logger, host.Key, exception);
+                }
             }
+        }
+
+        return enqueued;
+    }
+
+    private async Task<int> ReleaseHostAsync(IGrouping<string, RunHostLoad> host, ReleaserLoad load, Dictionary<Guid, ReleaseRun> known,
+        Dictionary<Guid, IReadOnlySet<string>> ended, CrawlPolicy current, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var profile = current.ProfileOf(host.Key);
+        // The runs whose claims are served with a URL's request (§6.2 step 4), and among them those that may have one sent now:
+        // a run outside its night window is served by a request another run's claim sends, but sends none itself (§6.5).
+        var serve = host.Where(l => l.Pending > 0 && !ended[l.RunId].Contains(host.Key)).Select(l => l.RunId).ToList();
+        var eligible = serve.Where(r => IsOpen(known[r], profile, now)).ToList();
+        if (eligible.Count == 0)
+        {
+            return 0;
+        }
+
+        var state = await budget.EnsureHostAsync(host.Key, cancellationToken);
+        // A blocked host's claims are released all the same: their fetches make no request and end them as not reached.
+        if (state.BlockedAt is null && ((state.PausedUntil is { } paused && paused >= now) || state.NextAllowedAt >= now + Horizon))
+        {
+            return 0;
+        }
+
+        var interval = HostBudgetPolicy.Interval(state, profile);
+        var released = load.ReleasedUrls.GetValueOrDefault(host.Key);
+        var want = (int)Math.Ceiling(Horizon / interval) - released;
+        if (want <= 0)
+        {
+            return 0;
+        }
+
+        var manual = eligible.Where(r => known[r].Manual).ToHashSet();
+        // Spaced after the host's next free time and the fetches already released (their slots come first): a new job
+        // that started beside one of them would only find no slot and be requeued.
+        var first = state.NextAllowedAt > now ? state.NextAllowedAt - now : TimeSpan.Zero;
+        var position = released;
+        var jobs = new List<JobRequest>();
+        foreach (var claim in await frontier.ReleaseHostAsync(host.Key, eligible, serve, manual, want, cancellationToken))
+        {
+            var payload = new FetchPayload { SourceId = claim.SourceId, RunId = claim.RunId, UrlHash = claim.UrlHash };
+            jobs.Add(new JobRequest(JobClasses.Fetch, known[claim.RunId].DepartmentId, claim.Classification, ContractJson.Serialize(payload))
+            {
+                DedupKey = JobDedupKeys.FetchUrl(claim.Classification, claim.UrlHash),
+                RunId = claim.RunId,
+                Delay = first + (interval * position++),
+            });
         }
 
         if (jobs.Count > 0)
         {
-            // A job whose enqueue is lost leaves its claim released: the run's fetch phase enqueues it again (RequeueReleased).
+            // Enqueued per host, right after its release; a lost enqueue leaves the claims released, and a later tick finds them.
             await queue.EnqueueAsync(jobs, null, cancellationToken);
         }
 
         return jobs.Count;
     }
+
+    /// <summary>Enqueues again the URLs whose claims are released with no job (<see cref="ICrawlFrontierStore.OrphanedAsync"/>).</summary>
+    private async Task<int> OrphansAsync(Dictionary<Guid, ReleaseRun> known, CancellationToken cancellationToken)
+    {
+        var jobs = (await frontier.OrphanedAsync(cancellationToken))
+            .Where(c => known.ContainsKey(c.RunId))
+            .Select(c => new JobRequest(JobClasses.Fetch, known[c.RunId].DepartmentId, c.Classification,
+                ContractJson.Serialize(new FetchPayload { SourceId = c.SourceId, RunId = c.RunId, UrlHash = c.UrlHash }))
+            {
+                DedupKey = JobDedupKeys.FetchUrl(c.Classification, c.UrlHash),
+                RunId = c.RunId,
+                Delay = OrphanDelay,
+            })
+            .ToList();
+        if (jobs.Count > 0)
+        {
+            await queue.EnqueueAsync(jobs, null, cancellationToken);
+        }
+
+        return jobs.Count;
+    }
+
+    [LoggerMessage(EventId = 0x5241_0701, Level = LogLevel.Warning, Message = "The frontier releaser skipped host {Host} this tick")]
+    private static partial void LogHostFailed(ILogger logger, string host, Exception exception);
 
     /// <summary>
     /// Whether the releaser has pending claims of the run to release, and when the night window holds some back, when it

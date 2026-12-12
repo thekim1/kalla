@@ -88,11 +88,21 @@ public static class RunLive
         };
     }
 
-    /// <summary>The next opening of the source's night window when it is closed now; null while it is open.</summary>
+    /// <summary>
+    /// The next opening of a crawl source's night window when it is closed now; null while it is open, and for a URL list,
+    /// which keeps to no window (connectors §4, §6.5). Read from the run as stored, it approximates the worker's own outlook
+    /// (<c>FrontierReleaser.OutlookAsync</c>): a host whose profile says <c>crawlWindow: any</c> and is waiting for a slot,
+    /// or one the run paused three times, is not told apart from one that waits for the window.
+    /// </summary>
     private static async Task<DateTimeOffset?> WindowOpensAtAsync(AdminContext admin, Guid sourceId, CancellationToken ct)
     {
-        var settings = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == sourceId).Select(s => s.Settings).SingleOrDefaultAsync(ct);
-        using var json = JsonDocument.Parse(settings ?? "{}");
+        var source = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == sourceId).Select(s => new { s.Type, s.Settings }).SingleOrDefaultAsync(ct);
+        if (source?.Type != Domain.Entities.SourceTypes.Crawl)
+        {
+            return null;
+        }
+
+        using var json = JsonDocument.Parse(source.Settings);
         var text = json.RootElement.TryGetProperty("crawlWindow", out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()!
             : new CrawlSettings { StartUrls = [] }.CrawlWindow;
