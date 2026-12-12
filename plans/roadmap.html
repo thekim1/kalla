@@ -660,6 +660,16 @@ const DATA = {
    "title": "Platform → Health: every deployed part, its state and its version (#1366)",
    "file": "k-1-health-page.md",
    "waits": []
+  },
+  {
+   "id": "K-20",
+   "status": "ready",
+   "order": 610,
+   "area": "ci",
+   "wave": "Postgres image reused (user, 2026-12-12; #1469)",
+   "title": "A release reuses the previous kalla/postgres image when nothing it is built from changed (#1469)",
+   "file": "k-20-postgres-image-reused.md",
+   "waits": []
   }
  ]
 };
@@ -683,7 +693,7 @@ document.getElementById("stages").innerHTML = [
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
      (to ${esc(last[0])}). Open: ${open.length} items: wave 3's ingestion breadth, B-101 (re-learned site-profile
-     proposals in the admin) and K-1, the health page.</p></div>`,
+     proposals in the admin), K-1, the health page, and K-20, the database image kept across releases.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 
