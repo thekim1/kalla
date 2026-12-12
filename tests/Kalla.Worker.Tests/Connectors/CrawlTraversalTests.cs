@@ -145,7 +145,7 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         // Negative proof: a second tick while both are open releases nothing.
         (await rig.Releaser.TickAsync(Ct)).ShouldBe(0);
         var jobs = rig.Queue.Jobs;
-        jobs.ShouldAllBe(j => j.Class == "fetch" && j.RunId == context.Run.RunId && j.DedupKey!.StartsWith($"fetch:{context.Run.SourceId}:", StringComparison.Ordinal));
+        jobs.ShouldAllBe(j => j.Class == "fetch" && j.RunId == context.Run.RunId && j.DedupKey!.StartsWith($"fetch:{context.Run.Classification}:", StringComparison.Ordinal));
         (await rig.Store.HostLoadAsync(context.Run, Ct)).Single().ShouldBe(new HostLoad($"{TestSite.Host}:{_site.Port}", 1, 2));
 
         // Draining releases more as fetches finish, never more than two at once.

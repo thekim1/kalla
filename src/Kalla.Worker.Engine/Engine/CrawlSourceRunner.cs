@@ -323,9 +323,11 @@ internal sealed class CrawlSourceRunner(
     /// A <c>fetch</c> job of a crawl row. Transient outcomes requeue (the last attempt, or 24 h without a ClamAV verdict
     /// (<see cref="ScanWait"/>), abandons the row with a <c>failed</c> item); a host that cannot be reached for the run
     /// leaves a <c>skipped</c> item; a fetched URL goes through <see cref="DocumentIngest"/> with the row's completion in the
-    /// document's commit (a verified alias as <c>skipped</c> <c>identity.folded</c>).
+    /// document's commit (a verified alias as <c>skipped</c> <c>identity.folded</c>). With <paramref name="completeJob"/> false the
+    /// commit holds the job's lease and leaves the job to the caller (<see cref="FetchCase.CompletesJob"/>).
     /// </summary>
-    public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, CancellationToken cancellationToken)
+    public async Task<JobResult> FetchAsync(SourceContext source, RunRow run, PipelineRun pipeline, FetchPayload payload, LeasedJob job, bool completeJob,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(run);
@@ -339,12 +341,12 @@ internal sealed class CrawlSourceRunner(
             case CrawlFetchResult.Requeue requeue when (requeue.CountsAttempt && job.Attempts >= job.MaxAttempts) || scanWait.Expired(requeue.Reason, job):
                 await traversal.AbandonAsync(context, urlHash, cancellationToken);
                 return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, Outcome.Failed,
-                    requeue.Reason, run.PipelineVersionId, null, null, cancellationToken);
+                    requeue.Reason, run.PipelineVersionId, null, null, completeJob, cancellationToken);
             case CrawlFetchResult.Requeue requeue:
                 return new JobResult.TransientError(requeue.Reason, requeue.Delay, requeue.CountsAttempt);
             case CrawlFetchResult.NotReached notReached:
                 return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, Outcome.Skipped,
-                    notReached.Reason, run.PipelineVersionId, null, null, cancellationToken);
+                    notReached.Reason, run.PipelineVersionId, null, null, completeJob, cancellationToken);
             case CrawlFetchResult.Done done:
                 var outcome = done.Fold.Kind == CanonicalFoldKind.Folded ? new FetchOutcome.Skipped(CrawlTraversal.Folded) : done.Outcome;
                 var fetched = done.Frontier.Row;
@@ -355,6 +357,7 @@ internal sealed class CrawlSourceRunner(
                     UnchangedReason = done.Facts.Contains(CrawlTraversal.LastmodSkip) ? CrawlTraversal.LastmodSkip
                         : done.Facts.Contains(CrawlTraversal.Shared) ? CrawlTraversal.Shared : null,
                     SitemapLastMod = fetched.SitemapLastMod,
+                    CompletesJob = completeJob,
                 };
                 JobResult result;
                 try

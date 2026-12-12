@@ -155,8 +155,14 @@ public sealed record HostLoad(string Host, int Pending, int Released);
 /// <summary>A run's open claims on one host (the releaser's view, connectors design §6.3): waiting and held by a <c>fetch</c> job.</summary>
 public sealed record RunHostLoad(Guid RunId, string Host, int Pending, int Released);
 
-/// <summary>A claim the releaser released: its <c>fetch</c> job's identity.</summary>
+/// <summary>
+/// A URL the releaser released, every open claim of it with it: its <c>fetch</c> job's identity, the source and run of the claim
+/// it serves first (lowest depth, then earliest <c>ClaimedAt</c>, §6.2 <i>The URL as found</i>).
+/// </summary>
 public sealed record ReleasedClaim(string Classification, Guid SourceId, Guid RunId, string UrlHash);
+
+/// <summary>The releaser's view: each run's open claims by host, and each host's URLs released and not yet finished.</summary>
+public sealed record ReleaserLoad(IReadOnlyList<RunHostLoad> Runs, IReadOnlyDictionary<string, int> ReleasedUrls);
 
 /// <summary>An open claim on a URL (<c>pending</c> or <c>released</c>): which source and run, and whether it is a removal check.</summary>
 public sealed record OpenClaim(Guid SourceId, Guid RunId, bool RemovalCheck);
@@ -228,15 +234,20 @@ public interface ICrawlFrontierStore
     /// <summary>Hosts with <c>pending</c> or <c>released</c> claims of the run.</summary>
     Task<IReadOnlyList<HostLoad>> HostLoadAsync(CrawlRunKey run, CancellationToken cancellationToken);
 
-    /// <summary>Every run's open claims (<c>pending</c> or <c>released</c>) by host, of every level; a run whose <c>Runs</c> row has ended is left out (connectors design §6.3).</summary>
-    Task<IReadOnlyList<RunHostLoad>> OpenLoadAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Every run's open claims (<c>pending</c> or <c>released</c>) by host, of every level, and each host's released URLs; a run
+    /// whose <c>Runs</c> row has ended is left out (connectors design §6.3).
+    /// </summary>
+    Task<ReleaserLoad> OpenLoadAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Marks up to <paramref name="max"/> <c>pending</c> claims on the host of the runs in <paramref name="runs"/>
-    /// <c>released</c> and returns them in the releaser's order (§6.3): removal checks first, then the runs in
-    /// <paramref name="manual"/>, then lowest depth (BFS), then the earliest <c>ClaimedAt</c>.
+    /// Releases up to <paramref name="max"/> URLs on the host with a <c>pending</c> claim of a run in <paramref name="eligible"/>, in
+    /// the releaser's order (§6.3): a URL with a removal-check claim first, then one with a claim of a run in
+    /// <paramref name="manual"/>, then by its claims' lowest depth, then their earliest <c>ClaimedAt</c>. Every pending claim of
+    /// such a URL of a run in <paramref name="serve"/> is released with it: one request serves them all (§6.2 step 4).
     /// </summary>
-    Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> runs, IReadOnlySet<Guid> manual, int max, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> eligible, IReadOnlyList<Guid> serve, IReadOnlySet<Guid> manual,
+        int max, CancellationToken cancellationToken);
 
     /// <summary>
     /// The claim is done for the run (<c>idle</c>). With <paramref name="facts"/> (a request was made) the frontier row takes the
