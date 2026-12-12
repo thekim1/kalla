@@ -146,9 +146,19 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
     // failed for good. (A job is the release's: its RunId is the run whose claim it was released on; an earlier run's job of
     // the URL never is. No clock is compared: ClaimedAt is the worker's, EnqueuedAt the database's.)
     private const string OrphanedSql = $"""
+        WITH orphans AS MATERIALIZED (
+            -- First the orphans alone (a released claim of a running run with no live job), so the lookup of failed jobs below
+            -- runs for them only, not for every released claim on every tick.
+            SELECT c."Classification", c."UrlHash", c."SourceId", c."RunId", c."Depth", c."ClaimedAt"
+            FROM content."CrawlRuns" cr
+            JOIN content."CrawlClaims" c ON c."RunId" = cr."RunId"
+            WHERE c."State" = 'released'
+              AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = cr."RunId" AND r."State" <> 'running')
+              AND NOT EXISTS (SELECT 1 FROM content."Jobs" j
+                              WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
+                                AND j."State" IN ('queued', 'running')))
         SELECT c."Classification", c."UrlHash", c."SourceId", c."RunId", d.failed, d.gave_up
-        FROM content."CrawlRuns" cr
-        JOIN content."CrawlClaims" c ON c."RunId" = cr."RunId"
+        FROM orphans c
         -- The URL's fetch failed for good (a job of it ended failed or dead under a running run that still holds a released claim
         -- of it; a cancelled run's claim stays released, and its old job says nothing about the running runs'), and whether that
         -- job was itself one that gave the claims up (FetchPayload.GiveUp).
@@ -160,11 +170,6 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
               AND j."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
                                 WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
                                   AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running'))) d
-        WHERE c."State" = 'released'
-          AND NOT EXISTS (SELECT 1 FROM content."Runs" r WHERE r."Id" = cr."RunId" AND r."State" <> 'running')
-          AND NOT EXISTS (SELECT 1 FROM content."Jobs" j
-                          WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
-                            AND j."State" IN ('queued', 'running'))
         ORDER BY c."Classification", c."UrlHash", c."Depth", c."ClaimedAt"
         """;
 
