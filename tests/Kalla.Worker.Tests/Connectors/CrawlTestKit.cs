@@ -275,7 +275,7 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
     }
 
     /// <summary>The in-memory store keeps no jobs: the rig enqueues every release, so nothing is orphaned.</summary>
-    public Task<IReadOnlyList<ReleasedClaim>> OrphanedAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ReleasedClaim>>([]);
+    public Task<IReadOnlyList<OrphanedClaim>> OrphanedAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<OrphanedClaim>>([]);
 
     public Task<ReleaserLoad> OpenLoadAsync(CancellationToken cancellationToken)
     {
@@ -603,7 +603,6 @@ internal static class Sitevision
     }
 }
 
-/// <summary>A queue that records what was enqueued (dedup by key among the recorded, open jobs).</summary>
 /// <summary>
 /// A <see cref="RecordingJobQueue"/> whose enqueues also go into <c>content."Jobs"</c> (the frontier releaser reads which
 /// URLs have a live <c>fetch</c> job), for the releaser's tests against the real schema.
@@ -634,6 +633,7 @@ internal sealed class RecordingDatabaseQueue(RecordingJobQueue recording, IJobQu
     public Task<int> CancelRunAsync(Guid runId, string reason, Guid? exceptJobId, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
+/// <summary>A queue that records what was enqueued (dedup by key among the recorded, open jobs).</summary>
 internal sealed class RecordingJobQueue : IJobQueue
 {
     private readonly Lock _lock = new();

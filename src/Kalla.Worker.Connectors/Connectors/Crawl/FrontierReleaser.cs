@@ -33,8 +33,16 @@ public sealed record CrawlRunContext(CrawlRunKey Run, Guid? DepartmentId, SyncKi
 /// <param name="SourceId">Its source.</param>
 /// <param name="DepartmentId">The source's department (the jobs' fairness key).</param>
 /// <param name="Manual">A manual run: released before the others (§6.3).</param>
-/// <param name="Window">The night window the run keeps to (a <c>crawlWindow</c> setting, §6.5); null for any time (a manual run, a URL list).</param>
-public sealed record ReleaseRun(Guid RunId, Guid SourceId, Guid? DepartmentId, bool Manual, string? Window);
+/// <param name="Window">
+/// The night window the run keeps to (a <c>crawlWindow</c> setting, §6.5); null for any time (a manual run, a URL list);
+/// <see cref="Unreadable"/> when its settings cannot be read: the run sends no request of its own (outside every window) and
+/// its claims are served with the other sources' requests.
+/// </param>
+public sealed record ReleaseRun(Guid RunId, Guid SourceId, Guid? DepartmentId, bool Manual, string? Window)
+{
+    /// <summary>The window of a run whose settings cannot be read: never open.</summary>
+    public const string Unreadable = "unreadable";
+}
 
 /// <summary>The running runs among the ones asked for; a run that is not running is left out.</summary>
 public interface IReleaseRuns
@@ -65,7 +73,7 @@ public sealed partial class FrontierReleaser(
     ICrawlFrontierStore frontier, ICrawlRunStore runs, IReleaseRuns open, HostBudget budget, ICrawlPolicySource policy, IJobQueue queue,
     TimeProvider time, ConnectorMetrics? metrics = null, ILogger<FrontierReleaser>? logger = null)
 {
-    /// <summary>How long an orphaned URL's job waits: a claim whose fetch keeps failing for good is offered again at this pace, not every tick.</summary>
+    /// <summary>How long a URL whose job was lost waits for its new one: a few ticks, so a slow enqueue is not met by a second.</summary>
     public static readonly TimeSpan OrphanDelay = TimeSpan.FromSeconds(30);
 
     /// <summary>Pauses after which a host's part of the run ends (§6.4).</summary>
@@ -156,10 +164,11 @@ public sealed partial class FrontierReleaser(
         }
 
         var manual = eligible.Where(r => known[r].Manual).ToHashSet();
-        // Spaced after the host's next free time and the fetches already released (their slots come first): a new job
-        // that started beside one of them would only find no slot and be requeued.
+        // Spaced after the host's next free time and the released fetches still queued (their slots come first): a new job
+        // that started beside one of them would only find no slot and be requeued. A running fetch has taken its slot,
+        // which NextAllowedAt already holds.
         var first = state.NextAllowedAt > now ? state.NextAllowedAt - now : TimeSpan.Zero;
-        var position = released;
+        var position = (load.QueuedUrls ?? load.ReleasedUrls).GetValueOrDefault(host.Key);
         var jobs = new List<JobRequest>();
         foreach (var claim in await frontier.ReleaseHostAsync(host.Key, eligible, serve, manual, want, cancellationToken))
         {
@@ -182,10 +191,23 @@ public sealed partial class FrontierReleaser(
     }
 
     /// <summary>Enqueues again the URLs whose claims are released with no job (<see cref="ICrawlFrontierStore.OrphanedAsync"/>).</summary>
+    /// <remarks>
+    /// A claim whose fetch failed for good (its job ended <c>failed</c> or <c>dead</c>, the failure counted on the run) is ended
+    /// rather than fetched again: the attempts bound the work, the run can finish, and the host's budget is not held by it.
+    /// </remarks>
     private async Task<int> OrphansAsync(Dictionary<Guid, ReleaseRun> known, CancellationToken cancellationToken)
     {
-        var jobs = (await frontier.OrphanedAsync(cancellationToken))
-            .Where(c => known.ContainsKey(c.RunId))
+        var orphaned = await frontier.OrphanedAsync(cancellationToken);
+        foreach (var failed in orphaned.Where(o => o.Failed).Select(o => o.Claim))
+        {
+            await frontier.CompleteAsync(new CrawlRunKey(failed.SourceId, failed.Classification, failed.RunId), failed.UrlHash, null, cancellationToken);
+        }
+
+        var jobs = orphaned
+            .Where(o => !o.Failed && known.ContainsKey(o.Claim.RunId))
+            .Select(o => o.Claim)
+            .GroupBy(c => (c.Classification, c.UrlHash))
+            .Select(url => url.First())
             .Select(c => new JobRequest(JobClasses.Fetch, known[c.RunId].DepartmentId, c.Classification,
                 ContractJson.Serialize(new FetchPayload { SourceId = c.SourceId, RunId = c.RunId, UrlHash = c.UrlHash }))
             {
@@ -261,8 +283,24 @@ public sealed partial class FrontierReleaser(
         };
     }
 
-    private static bool IsOpen(ReleaseRun run, PolitenessProfile profile, DateTimeOffset now) =>
-        run.Window is not { } window || profile.AnyTime || CrawlWindow.Parse(window).IsOpen(now);
+    private static bool IsOpen(ReleaseRun run, PolitenessProfile profile, DateTimeOffset now)
+    {
+        if (run.Window is not { } window || profile.AnyTime)
+        {
+            return true;
+        }
+
+        try
+        {
+            return CrawlWindow.Parse(window).IsOpen(now);
+        }
+        catch (FormatException)
+        {
+            // A window that cannot be read (Unreadable, or a setting saved before its check): the run sends no request, and the
+            // host goes on for the other sources.
+            return false;
+        }
+    }
 
     private async Task<IReadOnlySet<string>> EndedHostsAsync(Guid runId, CancellationToken cancellationToken)
     {

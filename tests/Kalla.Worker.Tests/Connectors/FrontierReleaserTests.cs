@@ -218,9 +218,15 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
         await FinishAsync(store, run, Hash(out1[0]));
         await FinishAsync(store, run, Hash(out1[1]));
 
+        // Of the two still out one is running (its slot taken, which NextAllowedAt holds), one queued: the next two come after
+        // the queued one only.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'running', "LeaseOwner" = gen_random_uuid(), "LeaseUntil" = now() + interval '5 minutes' WHERE "DedupKey" = $1
+            """, $"fetch:public:{Hash(out1[2])}");
         (await releaser.TickAsync(Ct)).ShouldBe(2);
         var next = _queue.Take();
-        next[0].Delay.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(0.9), "after the two still out (0.5 s apart)");
+        next[0].Delay.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(0.45), "after the queued one");
+        next[0].Delay.ShouldBeLessThan(TimeSpan.FromSeconds(0.95), "not after the running one too");
         (next[1].Delay - next[0].Delay).ShouldBe(TimeSpan.FromSeconds(0.5));
 
         // Paused (a 429's back-off, §6.4): nothing more for the host. Blocked: its claims are released, and their fetches end
@@ -253,6 +259,59 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
         var again = _queue.Take().ShouldHaveSingleItem();
         (again.RunId, Hash(again), again.Delay).ShouldBe((run.RunId, hash, FrontierReleaser.OrphanDelay));
         (await releaser.TickAsync(Ct)).ShouldBe(0, "enqueued again once");
+    }
+
+    [Fact]
+    public async Task A_url_whose_job_failed_for_good_ends_its_claims_and_an_older_failure_ends_none()
+    {
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(10);
+        var (store, releaser) = Create();
+        var run = await StartAsync(store, manual: true);
+        var other = await StartAsync(store, manual: true);
+
+        // A job of the URL that died in an earlier run says nothing about this one's claims: they are fetched.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."Jobs" ("Id", "Class", "DepartmentId", "Classification", "Payload", "MaxAttempts", "DedupKey", "State", "RunId", "EnqueuedAt", "CompletedAt")
+            VALUES (gen_random_uuid(), 'fetch', NULL, 'public', '{}', 5, $1, 'dead', gen_random_uuid(), now() - interval '1 day', now() - interval '1 day')
+            """, $"fetch:public:{Admission("/a", 0).UrlHash}");
+        await store.AdmitAsync(run, [Admission("/a", 0)], Ct);
+        await store.AdmitAsync(other, [Admission("/a", 1)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        var hash = Hash(_queue.Take().ShouldHaveSingleItem());
+
+        // Its job is lost: with only the old failure on record, the URL is enqueued again, not ended.
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "DedupKey" = $1 AND "State" = 'queued'""", $"fetch:public:{hash}");
+        (await releaser.TickAsync(Ct)).ShouldBe(1, "the old failure does not end the new claims");
+        _queue.Take().ShouldHaveSingleItem();
+
+        // This job dies (its attempts spent): both runs' claims of the URL end, no new job, and the host's budget is free.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "State" = 'dead', "CompletedAt" = now() WHERE "DedupKey" = $1 AND "State" = 'queued'
+            """, $"fetch:public:{hash}");
+        (await releaser.TickAsync(Ct)).ShouldBe(0, "a failed fetch is not tried again");
+        _queue.Take().ShouldBeEmpty();
+        (await Sql.ScalarAsync<long>(database.Connection(null), """
+            SELECT count(*) FROM content."CrawlClaims" WHERE "UrlHash" = decode($1, 'hex') AND "State" <> 'idle'
+            """, hash)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_run_whose_window_cannot_be_read_sends_nothing_and_holds_no_other_source_back()
+    {
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(10);
+        var (store, releaser) = Create();
+        var unreadable = await StartAsync(store, manual: false, window: "22-06");
+        var manual = await StartAsync(store, manual: true);
+        await store.AdmitAsync(unreadable, [Admission("/a", 0), Admission("/only", 0)], Ct);
+        await store.AdmitAsync(manual, [Admission("/a", 0)], Ct);
+
+        // The host goes on: /a goes out on the manual run's claim and serves the other's with it; /only waits.
+        (await releaser.TickAsync(Ct)).ShouldBe(1);
+        var job = _queue.Take().ShouldHaveSingleItem();
+        (job.RunId, Hash(job)).ShouldBe((manual.RunId, Admission("/a", 0).UrlHash));
+        (await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT "State" FROM content."CrawlClaims" WHERE "RunId" = $1 AND "UrlHash" = decode($2, 'hex')
+            """, unreadable.RunId, Admission("/a", 0).UrlHash)).ShouldBe("released");
     }
 
     private (PostgresCrawlStore Store, FrontierReleaser Releaser) Create()

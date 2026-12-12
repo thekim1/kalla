@@ -127,9 +127,13 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         GROUP BY c."RunId", f."Host"
         """;
 
-    // Each host's URLs released and not finished: one fetch job each, whichever runs' claims it serves.
+    // Each host's URLs released and not finished: one fetch job each, whichever runs' claims it serves; and those whose job is
+    // still queued (not yet running, so not yet holding a slot).
     private const string ReleasedUrlsSql = $"""
-        SELECT f."Host", count(DISTINCT (c."Classification", c."UrlHash"))
+        SELECT f."Host", count(DISTINCT (c."Classification", c."UrlHash")),
+               count(DISTINCT (c."Classification", c."UrlHash")) FILTER (WHERE EXISTS (
+                   SELECT 1 FROM content."Jobs" j
+                   WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex') AND j."State" = 'queued'))
         FROM content."CrawlRuns" cr
         JOIN content."CrawlClaims" c ON c."RunId" = cr."RunId" {JoinFrontier}
         WHERE c."State" = 'released'
@@ -137,12 +141,17 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         GROUP BY f."Host"
         """;
 
-    // The releaser's order (§6.3) by URL: removal checks, then manual runs, then lowest depth, then ClaimedAt, over the claims of the
-    // eligible runs ($2); every pending claim of a chosen URL of a run to serve ($4) is released with it. The claim's own state is
-    // checked again under the UPDATE's row lock, so a claim a fetch completed meanwhile stays idle.
-    // Released claims of running runs whose URL has no fetch job queued or running (the key is JobDedupKeys.FetchUrl's).
+    // Released claims of running runs whose URL has no fetch job queued or running (the key is JobDedupKeys.FetchUrl's), each
+    // with whether a fetch job of the URL ended failed or dead for a run that holds a released claim of it now: that fetch
+    // failed for good. (A job is the release's: its RunId is the run whose claim it was released on; an earlier run's job of
+    // the URL never is. No clock is compared: ClaimedAt is the worker's, EnqueuedAt the database's.)
     private const string OrphanedSql = $"""
-        SELECT DISTINCT ON (c."Classification", c."UrlHash") c."Classification", c."UrlHash", c."SourceId", c."RunId"
+        SELECT c."Classification", c."UrlHash", c."SourceId", c."RunId",
+               EXISTS (SELECT 1 FROM content."Jobs" d
+                       WHERE d."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
+                         AND d."State" IN ('failed', 'dead')
+                         AND d."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
+                                           WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'))
         FROM content."CrawlRuns" cr
         JOIN content."CrawlClaims" c ON c."RunId" = cr."RunId"
         WHERE c."State" = 'released'
@@ -153,6 +162,9 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         ORDER BY c."Classification", c."UrlHash", c."Depth", c."ClaimedAt"
         """;
 
+    // The releaser's order (§6.3) by URL: removal checks, then manual runs, then lowest depth, then ClaimedAt, over the claims of the
+    // eligible runs ($2); every pending claim of a chosen URL of a run to serve ($4) is released with it. The claim's own state is
+    // checked again under the UPDATE's row lock, so a claim a fetch completed meanwhile stays idle.
     private const string ReleaseHostSql = $"""
         WITH urls AS (
             SELECT c."Classification" AS cl, c."UrlHash" AS h, bool_or(c."RemovalCheck") AS removal, bool_or(c."RunId" = ANY($3)) AS manual,
@@ -461,15 +473,16 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         return loads;
     }
 
-    public async Task<IReadOnlyList<ReleasedClaim>> OrphanedAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OrphanedClaim>> OrphanedAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand(OrphanedSql, connection);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        var claims = new List<ReleasedClaim>();
+        var claims = new List<OrphanedClaim>();
         while (await reader.ReadAsync(cancellationToken))
         {
-            claims.Add(new ReleasedClaim(reader.GetString(0), reader.GetGuid(2), reader.GetGuid(3), Db.Hex(reader.GetFieldValue<byte[]>(1))));
+            claims.Add(new OrphanedClaim(new ReleasedClaim(reader.GetString(0), reader.GetGuid(2), reader.GetGuid(3), Db.Hex(reader.GetFieldValue<byte[]>(1))),
+                reader.GetBoolean(4)));
         }
 
         return claims;
@@ -489,16 +502,18 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         }
 
         var released = new Dictionary<string, int>(StringComparer.Ordinal);
+        var queued = new Dictionary<string, int>(StringComparer.Ordinal);
         await using (var command = new NpgsqlCommand(ReleasedUrlsSql, connection))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
                 released[reader.GetString(0)] = (int)reader.GetInt64(1);
+                queued[reader.GetString(0)] = (int)reader.GetInt64(2);
             }
         }
 
-        return new ReleaserLoad(loads, released);
+        return new ReleaserLoad(loads, released, queued);
     }
 
     public async Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> eligible, IReadOnlyList<Guid> serve,

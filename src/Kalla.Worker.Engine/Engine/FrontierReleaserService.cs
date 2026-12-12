@@ -70,6 +70,9 @@ internal sealed class EngineReleaseRuns(JobDatabase database) : IReleaseRuns
         JOIN config."Sources" s ON s."Id" = r."SourceId"
         JOIN config."Collections" c ON c."Id" = s."CollectionId"
         WHERE r."Id" = ANY($1) AND r."State" = 'running'
+          -- A paused or deleted source's run gets nothing released or enqueued again: its claims wait, its jobs drain, and the
+          -- finalizer then finds it idle and its sync job cancels it (source.paused).
+          AND s."State" = 'active' AND s."DeletedAt" IS NULL
         """;
 
     public async Task<IReadOnlyList<ReleaseRun>> RunningAsync(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken)
@@ -92,9 +95,9 @@ internal sealed class EngineReleaseRuns(JobDatabase database) : IReleaseRuns
                 }
                 catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException or InvalidOperationException)
                 {
-                    // Settings that cannot be read (validated on save, so not expected): the run is left out, its claims wait,
-                    // and every other run is released as before.
-                    continue;
+                    // Settings that cannot be read (validated on save, so not expected): the run sends no request of its own,
+                    // its claims are served with the other sources' requests, and every other run is released as before.
+                    window = ReleaseRun.Unreadable;
                 }
             }
 

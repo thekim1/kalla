@@ -161,8 +161,16 @@ public sealed record RunHostLoad(Guid RunId, string Host, int Pending, int Relea
 /// </summary>
 public sealed record ReleasedClaim(string Classification, Guid SourceId, Guid RunId, string UrlHash);
 
-/// <summary>The releaser's view: each run's open claims by host, and each host's URLs released and not yet finished.</summary>
-public sealed record ReleaserLoad(IReadOnlyList<RunHostLoad> Runs, IReadOnlyDictionary<string, int> ReleasedUrls);
+/// <summary>A released claim with no live <c>fetch</c> job (<see cref="ICrawlFrontierStore.OrphanedAsync"/>).</summary>
+public sealed record OrphanedClaim(ReleasedClaim Claim, bool Failed);
+
+/// <summary>
+/// The releaser's view: each run's open claims by host, each host's URLs released and not yet finished, and among those the
+/// ones whose job is still queued (null: all of them). A running job has taken its slot already, so only the queued ones
+/// come before a new job's.
+/// </summary>
+public sealed record ReleaserLoad(IReadOnlyList<RunHostLoad> Runs, IReadOnlyDictionary<string, int> ReleasedUrls,
+    IReadOnlyDictionary<string, int>? QueuedUrls = null);
 
 /// <summary>An open claim on a URL (<c>pending</c> or <c>released</c>): which source and run, and whether it is a removal check.</summary>
 public sealed record OpenClaim(Guid SourceId, Guid RunId, bool RemovalCheck);
@@ -241,11 +249,12 @@ public interface ICrawlFrontierStore
     Task<ReleaserLoad> OpenLoadAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// The URLs with a released claim of a running run and no <c>fetch</c> job queued or running, each with its lead claim
-    /// (lowest depth, then earliest <c>ClaimedAt</c>): their enqueue was lost (a tick cut short, a failed enqueue), and the
-    /// releaser enqueues them again (connectors design §6.3).
+    /// The released claims of running runs whose URL has no <c>fetch</c> job queued or running, by URL, lowest depth then
+    /// earliest <c>ClaimedAt</c> first (connectors design §6.3). <see cref="OrphanedClaim.Failed"/>: a fetch job of the URL
+    /// ended <c>failed</c> or <c>dead</c> for a run that holds a released claim of it now, so the claim's fetch failed for good; otherwise its job was
+    /// lost (a tick cut short, a failed enqueue, a job cancelled by hand).
     /// </summary>
-    Task<IReadOnlyList<ReleasedClaim>> OrphanedAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<OrphanedClaim>> OrphanedAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Releases up to <paramref name="max"/> URLs on the host with a <c>pending</c> claim of a run in <paramref name="eligible"/>, in

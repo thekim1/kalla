@@ -102,11 +102,21 @@ public static class RunLive
             return null;
         }
 
-        using var json = JsonDocument.Parse(source.Settings);
-        var text = json.RootElement.TryGetProperty("crawlWindow", out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()!
-            : new CrawlSettings { StartUrls = [] }.CrawlWindow;
-        var window = CrawlWindow.Parse(text);
+        CrawlWindow window;
+        try
+        {
+            using var json = JsonDocument.Parse(source.Settings);
+            var text = json.RootElement.TryGetProperty("crawlWindow", out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()!
+                : new CrawlSettings { StartUrls = [] }.CrawlWindow;
+            window = CrawlWindow.Parse(text);
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException)
+        {
+            // Settings that cannot be read (validated on save): the page shows the phase, not an opening it cannot know.
+            return null;
+        }
+
         var now = DateTimeOffset.UtcNow;
         return window.IsOpen(now) ? null : window.NextOpening(now);
     }
