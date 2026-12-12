@@ -198,6 +198,21 @@ yes*). Never run a destructive down-migration: restore the backup of step 4 of t
 
 ## Unreleased
 
+## 0.14.1
+
+- **Rolling update: yes** from 0.14.0: no migration, no variable changes, the same gateway (Fors 0.15.0). Update the
+  stack once with the release's `compose.portainer.yaml` asset (or set Källa's image variables to `0.14.1`). From
+  0.13.0 or earlier, straight to 0.14.1 by the 0.14.0 section below.
+- **`kalla-parser` and `kalla-renderer` restart on new images** (Debian's and Ubuntu's security fixes; LibreOffice
+  26.8.3 in the parser). A conversion or a rendered page under way at that moment is tried again by the worker.
+  Nothing is parsed again because of the update: documents already processed stay as they are.
+- **The database restarts once when the stack takes this release's `kalla/postgres` image.** The image is built again
+  for every release and differs from 0.14.0's only in its version label, but a new image still recreates
+  `kalla-postgres`: a short outage of every service (announce it). On a two-slot host `deploy/rolling-update.sh`
+  stops and asks for `--with-postgres`; run it so, then `docker compose up -d` for the profile services it leaves on
+  the old image (kalla-mcp-kommun, kalla-openwebui, kalla-proxy). To update without the restart, set
+  `KALLA_POSTGRES_IMAGE` to 0.14.0's image reference (the one your stack runs now) before the update.
+
 ## 0.14.0
 
 - **Rolling update: no** from 0.13.0: `kalla-postgres` gets a new image (glibc and openssl fixes), so the database
