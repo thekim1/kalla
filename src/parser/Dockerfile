@@ -33,15 +33,17 @@ COPY scripts/download_models.py scripts/
 RUN python scripts/download_models.py --out /opt/models
 
 FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
-# Debian packages from a dated snapshot at least 7 days old, the only apt source (the base's debian.sources is
-# removed). The base's own packages are upgraded from the same snapshot before the installs, so moving the date is the
-# security update for them too. The snapshot's Release files are past their Valid-Until, which is expected for an
-# archive. tesseract-ocr depends on tesseract-ocr-eng and -osd; they are installed but the parser only asks for `swe`.
+# Debian packages from a dated snapshot at least 7 days old, the only apt source (the base's debian.sources is removed).
+# The base's own packages are upgraded from the same snapshot before the installs, so moving the date is the security
+# update for them too. The snapshot's Release files are past their Valid-Until, which is expected for an archive.
+# tesseract-ocr depends on tesseract-ocr-eng and -osd; they are installed but the parser only asks for `swe`.
 # LibreOffice (no GUI: Writer, Calc, Impress) converts legacy Word, Excel, PowerPoint and RTF to OOXML before Docling
-# reads them (ume_parser/legacy.py). 20261123T000000Z: the first snapshot with krb5 1.21.3-5+deb13u2 (trixie-security,
-# 2026-11-22) and glibc 2.41-12+deb13u5 (trixie), the High fixes from the image scan of 0.9.2; newer than 7 days, which
-# the 7-day rule allows during development (Decisions table "7-day rule in development").
-ARG DEBIAN_SNAPSHOT=20261123T000000Z
+# reads them (ume_parser/legacy.py). 20261209T000000Z: the first midnight snapshot with glibc 2.41-12+deb13u6
+# (trixie-security, 2026-12-08), and with openssl 3.5.10-1~deb13u1 (2026-12-04) and dbus 1.16.6-0+deb13u1, the High
+# fixes the image scan asked for; newer than 7 days, which the 7-day rule allows during development (Decisions table
+# "7-day rule in development"). trixie-security carries LibreOffice 26.8.3 in place of 25.2.3 since 2026-11-30, so its
+# pins follow.
+ARG DEBIAN_SNAPSHOT=20261209T000000Z
 RUN rm -f /etc/apt/sources.list.d/debian.sources \
     && printf '%s\n' \
         "Types: deb" \
@@ -62,9 +64,9 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources \
         tini=0.19.0-3+b8 \
         tesseract-ocr=5.5.0-1+b1 \
         tesseract-ocr-swe=1:4.1.0-2 \
-        libreoffice-writer-nogui=4:25.2.3-2+deb13u12 \
-        libreoffice-calc-nogui=4:25.2.3-2+deb13u12 \
-        libreoffice-impress-nogui=4:25.2.3-2+deb13u12 \
+        libreoffice-writer-nogui=4:26.8.3.1-0+deb13u1 \
+        libreoffice-calc-nogui=4:26.8.3.1-0+deb13u1 \
+        libreoffice-impress-nogui=4:26.8.3.1-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /opt/venv /opt/venv
