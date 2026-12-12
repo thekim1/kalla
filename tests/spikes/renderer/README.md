@@ -1,7 +1,19 @@
 # Renderer spike (A-9, to-verify #29)
 
 Throwaway code that proves the risky parts of the renderer design (connectors design §8, repo-and-deployment §5.4)
-before it is built, and measures them. Not in `Kalla.slnx`, not shipped. Results: `plans/work/results-a.md` row 29.
+before it is built, and measures them. Not in `Kalla.slnx`, not shipped. Results:
+`plans/archive/work/results-to-v0.14.0.md` row 29.
+
+**Retired, kept as the record of the spike (2026-12-12, #1147).** It no longer restores or compiles on `main`, and it is
+not kept up with the worker:
+
+- It pins Playwright 1.64.1 throughout (the NuGet package, `renderer/package-lock.json`, the run-server image), and the
+  worker it references has 1.65.1 since #907 (`898e89f6`), so the restore fails with `NU1605`.
+- It constructs `EgressGuard`, `SystemDnsResolver` and `CrawlHttpClient` directly, and those are internal to
+  `Kalla.Worker.Connectors` since #1148 (`7bbc75e5`).
+
+To run it as it was measured, check out the commit before #907 (`git checkout 898e89f6^`, where the rest of this page
+holds). To measure the renderer today, use the built one (`images/renderer`, `src/Kalla.Worker.Connectors`) instead.
 
 ## What runs where
 
