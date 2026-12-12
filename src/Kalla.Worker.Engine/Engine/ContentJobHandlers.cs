@@ -115,9 +115,7 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
                 return new JobResult.Success();
             }
 
-            // The job's attempts are the first claim's: a later claim is never abandoned on them, and its own transient answer
-            // does not count one. The next attempt serves what is still released, with the first of those in front.
-            var claimJob = i == 0 ? job : job with { Attempts = 1 };
+            var claimJob = i == 0 ? job : LaterClaim(job);
             var result = await ClaimAsync(claimJob, payload with { SourceId = claims[i].SourceId, RunId = claims[i].RunId }, cancellationToken);
             switch (result)
             {
@@ -125,9 +123,7 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
                     // The request has not gone out: nothing to serve the others with yet.
                     return transient;
                 case JobResult.TransientError transient:
-                    retry = retry is null || (transient.RetryAfter ?? TimeSpan.Zero) < (retry.RetryAfter ?? TimeSpan.Zero)
-                        ? transient with { CountsAttempt = false }
-                        : retry;
+                    retry = LaterRetry(retry, transient);
                     break;
                 case JobResult.FatalError error:
                     fatal ??= error;
@@ -167,6 +163,18 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             return StageResults.From(transient);
         }
     }
+
+    /// <summary>
+    /// The job as a later claim sees it: the job's attempts are the first claim's, so a later claim is never abandoned on them
+    /// (<c>Attempts ≥ MaxAttempts</c>). The next attempt serves what is still released, with the first of those in front.
+    /// </summary>
+    internal static LeasedJob LaterClaim(LeasedJob job) => job with { Attempts = 1 };
+
+    /// <summary>A later claim's transient answer: the job is requeued at the earliest of them, without counting an attempt.</summary>
+    internal static JobResult.TransientError LaterRetry(JobResult.TransientError? retry, JobResult.TransientError transient) =>
+        retry is null || (transient.RetryAfter ?? TimeSpan.Zero) < (retry.RetryAfter ?? TimeSpan.Zero)
+            ? transient with { CountsAttempt = false }
+            : retry;
 
     private async Task<bool> LeaseHeldAsync(LeasedJob job, CancellationToken cancellationToken)
     {

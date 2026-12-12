@@ -92,9 +92,9 @@ internal sealed class EngineReleaseRuns(JobDatabase database) : IReleaseRuns
                 }
                 catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException or InvalidOperationException)
                 {
-                    // Settings that cannot be read (validated on save, so not expected): the run is left out, its claims wait,
-                    // and every other run is released as before.
-                    continue;
+                    // Settings that cannot be read (validated on save, so not expected): the run sends no request of its own,
+                    // its claims are served with the other sources' requests, and every other run is released as before.
+                    window = ReleaseRun.Unreadable;
                 }
             }
 
