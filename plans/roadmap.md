@@ -85,7 +85,9 @@ The code work is the item queue ([`work/items/`](work/items/README.md); *P2 Broa
 released, and `v0.14.0` shipped K-2 to K-19 and wave 3's A-46, A-47, A-49, A-50, A-53, A-54 and B-101; the rest of
 wave 3's ingestion items (A-51, A-55) are open. **Flaky tests** (user, 2026-12-06;
 [`proposals/flaky-tests.md`](proposals/flaky-tests.md)): K-13 to K-19 are done (the repeat commands, the measurement and
-the fixes by cause). Beside them, what is open without an input:
+the fixes by cause). **Postgres image reused** (user, 2026-12-12; #1469): K-20, a release keeps the previous
+`kalla/postgres` image when nothing it is built from changed, so a stack update no longer restarts the database for a
+release that does not change it. Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
