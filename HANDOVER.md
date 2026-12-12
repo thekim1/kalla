@@ -1,7 +1,7 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`).
-**Last release `v0.13.0`** (2026-12-03, tag at `21162067`, on Fors `v0.14.0`). Branch `main`, remote `origin` =
+**Last release `v0.14.0`** (2026-12-11, tag at `1155a330`, on Fors `v0.15.0`). Branch `main`, remote `origin` =
 https://github.com/thekim1/kalla. Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos and
 the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -37,61 +37,77 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 - **One of the session's pull requests runs the heavy CI at a time** (a draft runs only the guard job).
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 
-## State (2026-12-07, evening)
 
-- **Release:** `v0.13.0` is still the last one; `main` is at `b1240240`. The Portainer stack is pinned to `v0.13.0`.
-- **Merged since the last handover (2026-12-06):**
-  - **A-53** (#1420): adaptive embedding concurrency (AIMD on the per-minute p95 against a 24-hour baseline; gauge
-    `rag.embed.concurrency_limit`). A minute with calls in flight and none ended holds the limit.
-  - **A-54** (#1422): a rendered page is one visit; its subrequests take no slot, every host it reached waits its interval
-    from the page's end; fixture page time ≈ 0.6 s (was 7.8 s). Three design deviations in the PR body.
-  - **Flaky tests** (proposal `plans/proposals/flaky-tests.md`, #1425): K-13 (#1426, the repeat commands), K-14 (#1429,
-    the measurement: 20 repeats of all 4,633 backend tests at `--jobs 2` in 2 h 7 min; three failed: #1297 2/20, #1226
-    1/20, #1288 1/20; to-verify row 195), K-15 (#1433: the worker test host's 3-s instance timeout let the reaper reclaim
-    a running job from a live worker → 10 s; schedulers off unless a test names them), K-16 (#1435: a test left an
-    active tool server that failed readiness for later hosts; admin test hosts start no background service unless asked;
-    the admin binds `Retrieval:*` to its query embedder), K-17 (#1437: one `now` per rate-limit window; WSL steps the
-    wall clock forward, which Postgres's `lock_timeout` uses). #1428 set K-14 to K-19 ready.
-- **Flaky issues:** closed #1297, #1398, #1417. Open: #1288 (K-18), #1323 (K-19), #1226 (larger shortfalls unexplained),
-  #1273 and #1399 (likely causes fixed, not reproduced), #1200, #1201, #1340 (not reproduced, cause not placed: add the
-  next failure's output), #1409 (parser image, re-run by hand; a design session if it recurs).
-- **The queue:** K-18 next (connectors; its test failed 17 of 40 under load in K-16's runs, so it reproduces), then K-19
-  (**held until #1440 merges**, it touches `tests/Kalla.AdminApi.Tests`), A-51 (ready since #1425), B-101, K-1.
-- **#1439 / #1440 (thekim1):** the admin API into feature folders like Fors's, then the big endpoint files split, one
-  feature per pull request; step 1 is #1440 (a draft, claim commit only on 2026-12-07). Reviewed on #1439 and #1440: step 1
-  must update `scripts/handbook/generate.py:61-63` and regenerate two handbook pages, fix `docs/network-and-ports.md`,
-  leave `contracts/admin` unchanged, keep the test count, run the browser tests, and hand the 13 `plans/` files that name
-  admin file paths to a design session. **Review #1440's diff when it lands.** B-101 and K-1 start after it.
-- **Dependabot:** #1430 (base images), #1431 (npm minor), #1432 (parser minor) open, not looked at.
-- **Issues opened this session:** #1421 (the embed limit ignores batch size; design), #1423 (a host's first robots.txt is
-  recorded before its `CrawlHosts` row exists, so the first `Crawl-delay` is lost), #1424 (`area:docs`: a rendered page is
-  one visit), #1427 (the 10-repeat rule into `AGENTS.md` and the item prompt; a design branch), #1434 (a job reclaimed
-  from a live instance can run twice: no fencing token on the lease), #1436 (design docs name `Retrieval:EmbeddingTimeout`,
-  which nothing binds), #1438 (tests that straddle a day boundary).
-- **Open for a design session:** the A-46 (#1404), A-47 (#1405), A-49 (#1406), A-50 (#1416) and A-54 (#1422) deviations
-  into the design text; #1427; #1436; `roadmap.html` doesn't show A-54 and K-14 to K-17 done yet; #1403; items from #1314,
-  #1271 with #1260, #1190, #1189, #1147, #993, #1379, #1380, #1418, #1421, #1424; questions for the user (four
-  alternatives, one recommendation): #1373, #1374, #1376.
-- **Switches that stay off** until the user says otherwise: the admin assistant's *Writes*.
-- **Waiting on others:** #1371 (the other machine's acknowledgement), #48 (on-prem hardware).
+## State (2026-12-11, evening)
+
+- **Release `v0.14.0`** (thekim1, 2026-12-11): everything since 0.13.0, the security update (#1453, #1443) and Fors
+  0.15.0 (#1458); the pin PR #1462 merged. The user chose one release over a 0.13.1 patch: `release/0.13.1` stays on
+  the remote as an untagged branch (it can go once nobody needs it).
+- **Merged today:**
+  - **#1453:** .NET 10.0.16 (GHSA-jhxf-6qff-p2jg), with `Microsoft.Bcl.Cryptography` pinned as Fors does, plus
+    filelock 4.3.2, ClamAV 1.4.7, Postgres's glibc and openssl. It also carries a **dated exception** for the aspnet
+    base's libc6 (CVE-2026-136270, five .NET images) **until 2026-12-28**: re-pin the aspnet digest in
+    `Directory.Build.targets` and drop the lines when Microsoft rebuilds the tag.
+  - **#1464** (#1463): the renderer's apt upgrade comes from a dated Ubuntu snapshot (`UBUNTU_SNAPSHOT`), Node from
+    NodeSource at an exact version (`NODEJS_VERSION` 26.15.0, checked after the upgrade). A release's build cache had
+    kept 0.14.0's renderer on the old packages.
+  - thekim1's B-101 (#1457) and #1439 steps 3–4.
+- **#1465** (#1454, merged 2026-12-12): the parser's Debian snapshot is 20261209T000000Z (glibc deb13u6, openssl
+  3.5.10, dbus 1.16.6), which brought **LibreOffice 26.8.3** (trixie-security replaced 25.2.3 on 2026-11-30). To-verify
+  row 71 was re-measured on 26.8 (`plans/work/results/row-71-libreoffice-26-8.md`): every test file converts under
+  the 3 GiB limit, as on 25.2. Not covered: large image-heavy DOC/PPT and real municipal files (live block).
+- **Release 0.14.1** (user, 2026-12-11): #1454 and #1463's renderer fix, **both merged: ready to prepare.** thekim1 or
+  the user tags it; `main` quiet during the dry run (the handbook, *CI and releases*: a `Verify` beside a dry run
+  starved it to 370 MiB free on 2026-12-11).
+- **Audit on `main`:** dotnet, parser, admin-ui green. The images job is red on the 0.14.0 images: parser and renderer,
+  both fixed on `main`; they clear with 0.14.1.
+- **Decided today, recorded on the issues:**
+  - **#1373 (docling 2.153):** evaluate first. A design session queues a parser item; Dependabot's #1432 is held until
+    then.
+  - **#1374 (monitoring):** OTLP push. thekim1 agreed with three conditions: `KALLA_OTEL_ENDPOINT` /
+    `KALLA_OTEL_TRACES_SAMPLER*` of Källa's own (the `FORS_OTEL_*` fallback only in the joined stack); sampling stays
+    with the caller; Källa ships its own example collector pipeline. The gateway metrics to alert on are in their
+    comment, and Fors #158 has the runbook's *Alerting*. DoIT's collector, Prometheus or agent is still unconfirmed:
+    the item can be written now. Note: today the stack's `FORS_OTEL_TRACES_SAMPLER*` set Källa's sampling as well as
+    the gateway's.
+- **New flaky issues:** #1455 (B-97 axe in the add-skill drawer; fails on `main` too, 1 in 3), #1456
+  (GatewayModelSyncFixture's connect timeout under load, 29 tests at once), #1459 (thekim1: ToolRealmAdditionsTests).
+- **Housekeeping done:** the old worktrees and 63 local branches are gone; 67 of our merged remote branches are
+  deleted. 88 stopped test containers and 46 old `parser:<hash>` images are removed. Volumes are untouched.
 
 ## Next
 
-1. **Today, from 19:39 UTC (2026-12-07), before 2026-12-09:** the minimatch `fix/` PR. 11.0.10 (published 2026-11-30
-   19:39 UTC) is then 7 days old for `src/admin-ui/.npmrc`'s `min-release-age=7`. `package.json` pins it with an
-   **override** (`"minimatch": "11.0.9"`, #1220): set the override to `11.0.10`, `npm install --package-lock-only` in
-   `src/admin-ui`, and remove the minimatch line from `scripts/audit/npm-audit-exceptions.txt`; the cross-spawn line there
-   is stale too (the lock has 7.1.2) and can go. Otherwise the admin-ui check turns red on every PR on 2026-12-10.
-2. **K-18** (#1288), then **K-19** after #1440, then **A-51**.
-3. **Review #1440** when its diff lands; hold admin items until it merges.
-4. **A design session:** the list above.
-5. **Before the next release:** recall@5 with real embeddings; Help's operations pages on the release candidate; the
-   upgrade note that each website source re-fetches every page once after A-50's migration; the deploy-code leftovers
-   (`bootstrap.sh:100`, `rolling-update.sh:3`, `compose.rag.yaml:683-684`, `src/Kalla.AppHost/Program.cs:486`,
-   `deploy/pgbackrest/pgbackrest.conf`'s "proposed" retention).
-6. **Carried over, check each before relying on it:** #1084's timing, Fors #143, the NVDA pass on 0.12.0, the chat stage
-   metrics of chat §17, a filter for files not scanned for malware, B-83's hand-off, #925's steps 2 to 4, the repository
-   variables (#905), Fors's `MenuButton` and #1244, `<system>` not a reserved tag (tools §3.8).
+1. **GitHub issue triage** (the user's focus for the next session): 38 open on 2026-12-11. For each: still true on
+   `main`? Close with an evidence comment (allowed, memory *close-issues-approved*), sharpen it, or route it (design
+   session / item / waiting). Candidates to look at first:
+   - **Possibly done or overtaken:** #1371 (the process notice to the other machine: acknowledged?), #1442 (thekim1
+     closed #1449 as a duplicate; are the plans paths fixed by #1439's later steps?), #1427 (the 10-repeat rule: in
+     AGENTS.md yet?), #1147 (renderer spike vs Playwright 1.65.1), #993 (docs contradictions after K-7…K-11), #1189 and
+     #1190 (B-95 hand-offs), #1260, #1271 and #1314 (UI faults: which are fixed?), #1380 (rolling-update.sh images).
+   - **Flaky, not reproduced:** #1200, #1201, #1226, #1273, #1340, #1399, #1409, #1444, #1451, #1455, #1456, #1459.
+     The rule: re-run by hand and add the run; an item only when one keeps failing (#1451 is at 2 in 60 under load).
+   - **Design session work:** #1376 (PII review steps 2–4: decided 2026-11-21, needs a Decisions entry, design text and
+     items), #1374 (write the monitoring item), #1373 (the docling evaluation item), #1421, #1423, #1424, #1434 (a job
+     run twice: fencing token), #1436, #1418, #1438, #1379 (restore for Portainer and Kubernetes).
+   - **Waiting on others:** #48 (hardware), #1439 (thekim1's steps 5–7).
+2. **0.14.1** (above): ask the user whether thekim1 or this session prepares it (the handbook's release steps; one
+   dry run with the runners idle).
+3. **A-51 (the frontier releaser),** next in the queue. Read: the item, connectors §6.0–§6.6, A-50's ten design
+   deviations (#1416's body). Proposed settlements (put to the reviewer, list as deviations):
+   - **Run accounting:** keep `CrawlClaims.State` as each claim's open part of its run. The releaser marks every open
+     claim of a URL `released` with its one job, and the job sets each claim it serves to `idle`, so `IdleRunsSql` and
+     `RunProgress.cs` stay right.
+   - **Identity:** `DedupKey` per URL `fetch:{classification}:{urlHash}`; the payload's `SourceId`/`RunId` are the
+     *lead* claim's, the one whose `FetchUrl` the request uses (lowest depth, then `ClaimedAt`, §6.2).
+   - **Mixed night windows:** release when any open claim may fetch now (window, manual trigger, host `crawlWindow:
+     any`) and serve every open claim from that one request (no extra load on the host; a deviation).
+   - **Retire** `FetchTopUp`, `fetch.shared_wait` and `Crawl:FetchBatchPerHost` (bootstrap's retired list,
+     `KALLA_RETIRED_SET`, upgrade guide).
+4. **A design session:** the A-46/47/49/50/54 deviations into the design text; `roadmap.html` (it still lacks the 0.13.0
+   and 0.14.0 releases and the ticks since); `plans/platform/repo-and-deployment.md:465` (the renderer row: snapshot
+   and Node pin, #1464's hand-off); #1442.
+5. **Before 2026-12-28:** check whether Microsoft has rebuilt `aspnet:10.0.16-noble-chiseled-extra` with libc6 8.13
+   (re-pin; drop the five exception lines), or decide to renew the exception.
 
 ## Waiting on the user
 
@@ -110,35 +126,29 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 
 ## This machine (`~/research/rag`)
 
-- **Memory:** run one heavy thing at a time: one Testcontainers suite run, or the E2E stack, never both. Every backend
-  project at once (`verify-local.sh` on a change that reaches all of them) presses WSL's memory; prefer a Release build
-  and the projects one at a time, or `--jobs 2`. After long sessions, `dotnet build-server shutdown` (about 110 MSBuild
-  nodes held ~18 GB on 2026-12-06).
-- **WSL's wall clock steps forward** about every 30 s (93–638 ms, measured in K-17): tests must not compare the wall
-  clock with a monotonic one, and a timeout Postgres measures can end early by a step.
-- **No dev stack runs.** Restart it with `aspire start --apphost
-  /home/crotalus/research/rag/src/Kalla.AppHost/Kalla.AppHost.csproj --non-interactive` (the Aspire CLI is
-  `~/.nuget/packages/aspire.cli.linux-x64/13.6.1/tools/net10.0/linux-x64/aspire`; it runs on `kalla-dev-postgres`).
+- **Memory:** run one heavy thing at a time: one Testcontainers suite, one image build, or the E2E stack. After long
+  sessions, `dotnet build-server shutdown`.
+- **Docker Desktop** must be running for image builds and Testcontainers (`docker.exe desktop start` from WSL). Its
+  start also brings up the user's three **immich** containers: stop them (`docker stop $(docker ps -q --filter
+  name=immich)`), never remove them.
+- **The Aspire CLI** is at `~/.nuget/packages/aspire.cli.linux-x64/13.6.1/tools/net10.0/linux-x64/aspire`. The NuGet
+  cache was emptied once; restored on 2026-12-11 from nuget.org's `aspire.cli.linux-x64` 13.6.1 package (unzip into
+  that folder, `chmod +x`).
 - **Browser tests** without pwsh: remove the `kalla-e2e-postgres` volume; export
   `DevelopmentVolumes__Postgres=kalla-e2e-postgres Seed__Enabled=true FakeGateway__Enabled=true E2E__Enabled=true`;
-  `aspire start --apphost <the worktree's AppHost> --non-interactive`, `aspire wait admin-ui --apphost … --timeout 600`;
-  in `tests/e2e`: `npx playwright test --project=pilot --project=accessibility`, then `--project=upload`; stop the stack
-  and remove the volume afterwards.
-- **Subagents and background runs:** a subagent can't deliver its report while a background command of its own runs;
-  if one waits on work that has died, stop it (TaskStop) and resume it with a message. Tell subagents to leave nothing
-  running in the background when they report.
-- **Worktrees** from earlier sessions, each with a merged or closed pull request, can go with their branches:
-  `../rag-a56text`, `../rag-adopt`, `../rag-conflicts2`, `../rag-docs-archive`, `../rag-docs-structure`,
-  `../rag-handover`, `../rag-hb`, `../rag-health`, `../rag-k7` to `../rag-k11`, `../rag-plans-cleanup`,
-  `../rag-process`, `../rag-proposals`; this handover's `../rag-handover-1207`. `../rag-dryrun` (detached) is not ours.
-- **Docker volumes kept:** `kalla-dev-postgres`, `kalla-clamav-db`, `kalla-openwebui-data`, `kalla-m25-copy` (a cleaned
-  copy with the 0.13.0 handbook embedded with real vectors; reuse it for the next recall@5 or `docker volume rm` it). The
-  user secrets `kalla-apphost-dev` hold the api's, the admin's and the worker's gateway keys (one interim key, ceiling
-  `Eu`).
-- **Parser work:** the local uv is 0.8 (`uv run --frozen`, `git checkout src/parser/uv.lock` after runs, revert the four
-  ODF fixtures `make_fixtures.py` rewrites, trust `docker build --target test src/parser`); move `src/parser/.venv`
-  aside before `verify-local.sh`.
-- **Scratch:** the K-14 measurement's logs are in `/tmp/claude-1000/s/166711827943/scratchpad/k14/`; K-15 and K-16 kept
-  theirs in `~/repeats/`. Both can go.
-- **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`, a
-  clone of `thekim1/fors` at `v0.13.0`; Källa's contract copy is from Fors `v0.13.0` (`9dc9315`).
+  `aspire start --apphost <worktree>/src/Kalla.AppHost --non-interactive`, `aspire wait admin-ui --apphost …
+  --timeout 600`; in `tests/e2e`: `npx playwright test --project=pilot --project=accessibility`, then
+  `--project=upload`; `aspire stop`, remove the volume.
+- **Image checks locally:** Grype 0.121.3 is in the session scratchpad only; install it as `audit.yml` does (sha256
+  checked). `python3 -I scripts/audit/audit.py grype <image>=<json>` gives the audit's verdict for one image.
+- **WSL's wall clock steps forward** about every 30 s: tests must not compare wall and monotonic clocks.
+- **No dev stack runs.** Volumes kept: `kalla-dev-postgres`, `kalla-clamav-db`, `kalla-openwebui-data`,
+  `kalla-m25-copy`. `docker system df` counts them as reclaimable because no stopped container references them: **never
+  `docker volume prune`**.
+- **Parser work:** the local uv is 0.8 (`uv run --frozen`, revert `uv.lock` and the ODF fixtures after runs); trust
+  `docker build --target test src/parser`; move `src/parser/.venv` aside before `verify-local.sh`.
+- **Subagents:** they can't run git writes here (the coordinator commits); a report waits while their own background
+  command runs; tell them to leave nothing running.
+- **Worktrees now:** this handover's `../rag-handover-1211` (can go once merged); `../rag-dryrun` is not ours.
+- **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
+  (clone of `thekim1/fors`; v0.15.0 released 2026-12-11).
