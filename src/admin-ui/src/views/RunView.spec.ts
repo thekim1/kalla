@@ -132,6 +132,27 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
     }
   })
 
+  it('says a scheduled crawl is waiting for its night window, and when it opens, in place of the phase (connectors §6.5)', async () => {
+    const waiting: Run = {
+      ...run,
+      report: null,
+      run: {
+        ...run.run, state: 'running', phase: 'fetch', finishedAt: null,
+        progress: { processed: 0, admitted: 40, maxPages: 5000, waiting: 40, seeds: 1, seedsFailed: 0, limitHit: false, windowOpensAt: '2026-12-12T21:00:00Z' },
+      },
+    }
+    vi.spyOn(api.runs, 'get').mockResolvedValue(waiting)
+    vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
+
+    const wrapper = mount(RunView, { props: { id: 'r1' }, global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    const progress = wrapper.get('[data-test=progress]').text()
+    expect(progress).toMatch(/Waiting for crawl window \(opens .*22:00\) · 0 handled · 40 waiting/)
+    expect(progress).not.toContain('Fetching and processing pages')
+    wrapper.unmount()
+  })
+
   it('says a run’s files were not scanned for malware when its report says malwareScan off, and nothing otherwise (#535)', async () => {
     vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
     vi.spyOn(api.runs, 'get').mockResolvedValueOnce({ ...run, report: { ...run.report, malwareScan: 'off' } }).mockResolvedValueOnce(run)

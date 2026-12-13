@@ -241,11 +241,14 @@ public sealed class RenderBurstTests : IAsyncLifetime
         };
 
         var first = (await rig.Traversal.ProcessAsync(context, rig.Store.Row(source, Url("/"))!.UrlHash, Ct)).ShouldBeOfType<CrawlFetchResult.Done>();
-        // The engine's commit releases the page's links.
         await rig.CommitAsync(context, first);
 
         _hosts[Own].CrawlDelaySeconds.ShouldBe(3);
         _hosts[Own].NextAllowedAt.ShouldBe(Start.AddSeconds(5), "the next visit waits 3 s from the end of this one (at 2 s), not from its slot");
+        // The releaser holds the page's link back while the host's next slot is more than 2 s away (connectors design §6.3).
+        (await rig.Releaser.TickAsync(Ct)).ShouldBe(0);
+        // Released all the same (a tick early): the fetch's slot statement still refuses it until the interval is over.
+        await rig.Store.ReleaseAsync(context.Run, Own, 1, Ct);
         (await rig.Traversal.ProcessAsync(context, rig.Store.Row(source, Url("/c"))!.UrlHash, Ct))
             .ShouldBe(new CrawlFetchResult.Requeue(TimeSpan.FromSeconds(3), HostBudget.Politeness, CountsAttempt: false));
     }

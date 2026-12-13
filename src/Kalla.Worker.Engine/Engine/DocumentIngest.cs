@@ -17,7 +17,7 @@ namespace Kalla.Worker.Engine;
 /// <param name="Source">The source.</param>
 /// <param name="Run">The run the job serves.</param>
 /// <param name="Pipeline">The run's pipeline version (engine design §15: carried, not re-resolved).</param>
-/// <param name="Job">The leased job (completed in the commit).</param>
+/// <param name="Job">The leased job (completed in the commit, or only held: <see cref="CompletesJob"/>).</param>
 /// <param name="IdentityKind"><c>url</c> or <c>upload</c>.</param>
 /// <param name="Identity">The listed identity (the frontier URL or <c>upload:&lt;slot&gt;</c>); a fetched page's final URL replaces it.</param>
 /// <param name="FrontierUrlHash">The source's frontier row the fetch completes in its commit (URL lists, crawls), or null.</param>
@@ -33,6 +33,12 @@ internal sealed record FetchCase(SourceContext Source, RunRow Run, PipelineRun P
 
     /// <summary>The crawl frontier row's sitemap <c>lastmod</c>, stored on the document with a 200.</summary>
     public DateTimeOffset? SitemapLastMod { get; init; }
+
+    /// <summary>
+    /// False when the job serves more claims than this one (one <c>fetch</c> job per URL, connectors design §6.2 step 4): the
+    /// commit holds the job's lease instead of completing the job, and the dispatcher completes it after the last claim.
+    /// </summary>
+    public bool CompletesJob { get; init; } = true;
 
     /// <summary>
     /// The bytes the fetch is for when they are known before it (an upload slot's SHA-256): its terminal items carry them, not
@@ -172,7 +178,8 @@ internal sealed partial class DocumentIngest(
             SiteProfile = reconciliation.SiteProfile,
         };
         var result = await segment.RunAsync(input, JobClasses.Fetch, null, cancellationToken);
-        return await CommitSegmentAsync(fetch.Source, fetch.Run.Id, fetch.Pipeline.VersionId, fetch.Job, document, executionId, result, frontier, cancellationToken);
+        return await CommitSegmentAsync(fetch.Source, fetch.Run.Id, fetch.Pipeline.VersionId, fetch.Job, document, executionId, result, frontier, fetch.CompletesJob,
+            cancellationToken);
     }
 
     /// <summary>
@@ -206,7 +213,7 @@ internal sealed partial class DocumentIngest(
             SiteProfile = reconciliation.SiteProfile,
         };
         var result = await segment.RunAsync(input, JobClasses.Fetch, null, cancellationToken);
-        await CommitSegmentAsync(source, runId, pipeline.VersionId, null, document, executionId, result, null, cancellationToken);
+        await CommitSegmentAsync(source, runId, pipeline.VersionId, null, document, executionId, result, null, completeJob: true, cancellationToken);
         return EnsureOutcome.Committed;
     }
 
@@ -248,7 +255,7 @@ internal sealed partial class DocumentIngest(
             BypassFrom = bypassFrom,
         };
         var result = await segment.RunAsync(input, JobClasses.Fetch, null, cancellationToken);
-        await CommitSegmentAsync(source, runId, pipeline.VersionId, null, forced, executionId, result, null, cancellationToken);
+        await CommitSegmentAsync(source, runId, pipeline.VersionId, null, forced, executionId, result, null, completeJob: true, cancellationToken);
     }
 
     /// <summary>The execution id of a forced reprocess of <paramref name="documentId"/> in run <paramref name="runId"/>: a version-8 UUID from SHA-256 of both ids.</summary>
@@ -289,7 +296,8 @@ internal sealed partial class DocumentIngest(
         };
         if (reason is not null)
         {
-            await TerminalAsync(source, runId, null, document, document.CanonicalIdentity, Outcome.Superseded, reason, pipelineVersionId, null, null, cancellationToken);
+            await TerminalAsync(source, runId, null, document, document.CanonicalIdentity, Outcome.Superseded, reason, pipelineVersionId, null, null,
+                completeJob: true, cancellationToken);
         }
 
         return result;
@@ -298,10 +306,11 @@ internal sealed partial class DocumentIngest(
     /// <summary>
     /// The segment commit (engine design §7.4–§7.6), shared by the <c>fetch</c> and <c>parse</c> jobs and a
     /// <c>reprocess</c> run's iteration (<paramref name="job"/> null: nothing completes): fenced on the execution, else a
-    /// <c>superseded</c> item (the newer execution records the real outcome).
+    /// <c>superseded</c> item (the newer execution records the real outcome). With <paramref name="completeJob"/> false the job's
+    /// lease is held, not completed (<see cref="FetchCase.CompletesJob"/>).
     /// </summary>
     public async Task<JobResult> CommitSegmentAsync(SourceContext source, Guid runId, Guid pipelineVersionId, LeasedJob? job, DocumentRow document,
-        Guid executionId, SegmentResult result, FrontierCompletion? frontier, CancellationToken cancellationToken)
+        Guid executionId, SegmentResult result, FrontierCompletion? frontier, bool completeJob, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(document);
@@ -347,7 +356,7 @@ internal sealed partial class DocumentIngest(
                     await commit.CompleteFrontierAsync(frontier, cancellationToken);
                 }
 
-                if (job is null || await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken))
+                if (job is null || await JobAsync(commit, job, completeJob, cancellationToken))
                 {
                     await commit.CommitAsync(cancellationToken);
                     return new JobResult.Committed();
@@ -359,7 +368,7 @@ internal sealed partial class DocumentIngest(
 
         LogSuperseded(logger, document.Id, executionId);
         return await TerminalAsync(source, runId, job, document, document.CanonicalIdentity, Outcome.Superseded, "execution.superseded", pipelineVersionId,
-            frontier, null, cancellationToken);
+            frontier, null, completeJob, cancellationToken);
     }
 
     /// <summary>A terminal outcome without a segment: the run item, the frontier row and the job's completion (when given) in one transaction.</summary>
@@ -368,7 +377,8 @@ internal sealed partial class DocumentIngest(
     {
         ArgumentNullException.ThrowIfNull(fetch);
         var item = TerminalItem(fetch.Source, fetch.Run.Id, document, document?.CanonicalIdentity ?? fetch.Identity, outcome, reason, fetch.Pipeline.VersionId);
-        return CommitTerminalAsync(fetch.Job, fetch.ContentHash is null ? item : item with { ContentHash = fetch.ContentHash }, frontier, null, cancellationToken);
+        return CommitTerminalAsync(fetch.Job, fetch.ContentHash is null ? item : item with { ContentHash = fetch.ContentHash }, frontier, null, fetch.CompletesJob,
+            cancellationToken);
     }
 
     /// <summary>
@@ -376,11 +386,16 @@ internal sealed partial class DocumentIngest(
     /// <c>CostUsd</c> is their cost and they are added to <c>CollectionDailyUsage</c> in the same transaction (engine design §10.6).
     /// </summary>
     public Task<JobResult> TerminalAsync(SourceContext source, Guid runId, LeasedJob? job, DocumentRow? document, string identityText, Outcome outcome,
-        string? reason, Guid? pipelineVersionId, FrontierCompletion? frontier, JobUsage? usage, CancellationToken cancellationToken)
+        string? reason, Guid? pipelineVersionId, FrontierCompletion? frontier, JobUsage? usage, bool completeJob, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return CommitTerminalAsync(job, TerminalItem(source, runId, document, identityText, outcome, reason, pipelineVersionId), frontier, usage, cancellationToken);
+        return CommitTerminalAsync(job, TerminalItem(source, runId, document, identityText, outcome, reason, pipelineVersionId), frontier, usage, completeJob,
+            cancellationToken);
     }
+
+    /// <summary>The job's completion in the commit, or only its lease held (<see cref="FetchCase.CompletesJob"/>): false when the lease was lost.</summary>
+    private Task<bool> JobAsync(EngineCommit commit, LeasedJob job, bool complete, CancellationToken cancellationToken) =>
+        complete ? commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken) : commit.HoldJobAsync(job.Id, identity.InstanceId, cancellationToken);
 
     private static RunItemRow TerminalItem(SourceContext source, Guid runId, DocumentRow? document, string identityText, Outcome outcome, string? reason,
         Guid? pipelineVersionId) =>
@@ -393,7 +408,7 @@ internal sealed partial class DocumentIngest(
             ContentHash = document?.ContentHash,
         };
 
-    private async Task<JobResult> CommitTerminalAsync(LeasedJob? job, RunItemRow item, FrontierCompletion? frontier, JobUsage? usage,
+    private async Task<JobResult> CommitTerminalAsync(LeasedJob? job, RunItemRow item, FrontierCompletion? frontier, JobUsage? usage, bool completeJob,
         CancellationToken cancellationToken)
     {
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
@@ -403,7 +418,7 @@ internal sealed partial class DocumentIngest(
             await commit.CompleteFrontierAsync(frontier, cancellationToken);
         }
 
-        if (job is not null && !await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken))
+        if (job is not null && !await JobAsync(commit, job, completeJob, cancellationToken))
         {
             // The lease is gone: nothing is written; the dispatcher records the loss.
             return new JobResult.Success();

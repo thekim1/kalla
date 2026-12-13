@@ -152,6 +152,29 @@ public sealed record FrontierFacts(DateTimeOffset FetchedAt, short? LastStatus, 
 /// <summary>A host's open claims of a run: waiting and held by a <c>fetch</c> job.</summary>
 public sealed record HostLoad(string Host, int Pending, int Released);
 
+/// <summary>A run's open claims on one host (the releaser's view, connectors design §6.3): waiting and held by a <c>fetch</c> job.</summary>
+public sealed record RunHostLoad(Guid RunId, string Host, int Pending, int Released);
+
+/// <summary>
+/// A URL the releaser released, every open claim of it with it: its <c>fetch</c> job's identity, the source and run of the claim
+/// it serves first (lowest depth, then earliest <c>ClaimedAt</c>, §6.2 <i>The URL as found</i>).
+/// </summary>
+public sealed record ReleasedClaim(string Classification, Guid SourceId, Guid RunId, string UrlHash);
+
+/// <summary>A released claim with no live <c>fetch</c> job (<see cref="ICrawlFrontierStore.OrphanedAsync"/>).</summary>
+/// <param name="Claim">The released claim.</param>
+/// <param name="Failed">The URL's fetch failed for good (its job ended <c>failed</c> or <c>dead</c>).</param>
+/// <param name="GaveUp">The job that failed was itself one that gave the claims up (<c>FetchPayload.GiveUp</c>).</param>
+public sealed record OrphanedClaim(ReleasedClaim Claim, bool Failed, bool GaveUp);
+
+/// <summary>
+/// The releaser's view: each run's open claims by host, each host's URLs released and not yet finished, and among those the
+/// ones whose job is still queued (null: all of them). A running job has taken its slot already, so only the queued ones
+/// come before a new job's.
+/// </summary>
+public sealed record ReleaserLoad(IReadOnlyList<RunHostLoad> Runs, IReadOnlyDictionary<string, int> ReleasedUrls,
+    IReadOnlyDictionary<string, int>? QueuedUrls = null);
+
 /// <summary>An open claim on a URL (<c>pending</c> or <c>released</c>): which source and run, and whether it is a removal check.</summary>
 public sealed record OpenClaim(Guid SourceId, Guid RunId, bool RemovalCheck);
 
@@ -222,8 +245,28 @@ public interface ICrawlFrontierStore
     /// <summary>Hosts with <c>pending</c> or <c>released</c> claims of the run.</summary>
     Task<IReadOnlyList<HostLoad>> HostLoadAsync(CrawlRunKey run, CancellationToken cancellationToken);
 
-    /// <summary>Marks up to <paramref name="max"/> <c>pending</c> claims of the run on the host <c>released</c>, removal checks first, then lowest depth (BFS), and returns them.</summary>
-    Task<IReadOnlyList<FrontierRow>> ReleaseAsync(CrawlRunKey run, string host, int max, CancellationToken cancellationToken);
+    /// <summary>
+    /// Every run's open claims (<c>pending</c> or <c>released</c>) by host, of every level, and each host's released URLs; a run
+    /// whose <c>Runs</c> row has ended is left out (connectors design §6.3).
+    /// </summary>
+    Task<ReleaserLoad> OpenLoadAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The released claims of running runs whose URL has no <c>fetch</c> job queued or running, by URL, lowest depth then
+    /// earliest <c>ClaimedAt</c> first (connectors design §6.3). <see cref="OrphanedClaim.Failed"/>: a fetch job of the URL
+    /// ended <c>failed</c> or <c>dead</c> for a run that holds a released claim of it now, so the claim's fetch failed for good; otherwise its job was
+    /// lost (a tick cut short, a failed enqueue, a job cancelled by hand).
+    /// </summary>
+    Task<IReadOnlyList<OrphanedClaim>> OrphanedAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Releases up to <paramref name="max"/> URLs on the host with a <c>pending</c> claim of a run in <paramref name="eligible"/>, in
+    /// the releaser's order (§6.3): a URL with a removal-check claim first, then one with a claim of a run in
+    /// <paramref name="manual"/>, then by its claims' lowest depth, then their earliest <c>ClaimedAt</c>. Every pending claim of
+    /// such a URL of a run in <paramref name="serve"/> is released with it: one request serves them all (§6.2 step 4).
+    /// </summary>
+    Task<IReadOnlyList<ReleasedClaim>> ReleaseHostAsync(string host, IReadOnlyList<Guid> eligible, IReadOnlyList<Guid> serve, IReadOnlySet<Guid> manual,
+        int max, CancellationToken cancellationToken);
 
     /// <summary>
     /// The claim is done for the run (<c>idle</c>). With <paramref name="facts"/> (a request was made) the frontier row takes the

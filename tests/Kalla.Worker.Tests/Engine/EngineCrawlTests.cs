@@ -143,6 +143,96 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     }
 
     [Fact]
+    public async Task Two_sources_open_claims_of_one_url_are_served_by_one_fetch_job_and_a_run_outside_its_window_is_served_by_the_other()
+    {
+        await using var site = await SiteAsync();
+        // A scheduled run whose window opens hours from now, and a manual run of another source on the same site (connectors §6.2, §6.5).
+        var opens = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, Domain.StockholmTime.Zone).DateTime).AddHours(6);
+        var closed = new { startUrls = new[] { site.Url("/").AbsoluteUri }, crawlWindow = $"{opens:HH:mm}-{opens.AddHours(1):HH:mm}" };
+        var one = await EngineKit.SeedCrawlAsync(database, closed);
+        var two = await EngineKit.SeedCrawlAsync(database, new { startUrls = new[] { site.Url("/").AbsoluteUri } });
+        await EngineKit.PauseOtherSourcesAsync(database, one, two);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            var waitingId = await EngineKit.SyncNowAsync(database, one, trigger: RunTrigger.Schedule);
+            // Its listing done (the sitemap's pages and the start page, as the site serves them), its claims wait.
+            await Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<bool>(database.Connection(null), """
+                SELECT EXISTS (SELECT 1 FROM content."Runs" WHERE "Id" = $1 AND "Phase" = 'fetch')
+                   AND EXISTS (SELECT 1 FROM content."CrawlClaims" WHERE "RunId" = $1 AND "State" = 'pending')
+                """, waitingId));
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."Jobs" WHERE "Class" = 'fetch' AND "RunId" = $1
+                """, waitingId)).ShouldBe(0, "outside its window the run releases nothing");
+
+            var manualId = await EngineKit.SyncNowAsync(database, two, trigger: RunTrigger.Manual);
+            (await EngineKit.WaitForRunAsync(database, manualId)).ShouldBe(new RunCounters(RunStates.Succeeded, 4, 0, 0, 0, 0, 0));
+            await Commands.WaitUntilAsync(async () => await OpenRowsAsync(one) == 0);
+
+            foreach (var page in new[] { "/", "/p/a", "/p/b", "/p/c" })
+            {
+                _hits.GetValueOrDefault(page).ShouldBe(1, page);
+            }
+
+            // One job per page, each serving both runs' claims: the waiting run's items are its own, served by the manual run's requests.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT count(*) || ',' || count(DISTINCT "DedupKey") FROM content."Jobs" WHERE "Class" = 'fetch' AND "RunId" = ANY($1)
+                """, (object)new[] { waitingId, manualId })).ShouldBe("4,4");
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'added' AND "Reason" = 'fetch.shared'
+                """, waitingId)).ShouldBe(4);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, one);
+            await EngineKit.PauseAsync(database, two);
+        }
+    }
+
+    [Fact]
+    public async Task A_linked_page_whose_fetch_job_dies_ends_as_failed_and_keeps_its_document()
+    {
+        _linksDE = true;
+        await using var site = await SiteAsync();
+        var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            // Seeds /, /p/a, /p/b; linked only from the start page (depth 1): /p/c, /p/d, /p/e.
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
+            _status["/p/c"] = StatusCodes.Status503ServiceUnavailable;
+
+            // /p/c's job dies while queued (the reaper's reclaim cap, a worker that crashes on it).
+            var runId = await EngineKit.SyncNowAsync(database, seed);
+            await Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<long>(database.Connection(null), """
+                WITH dead AS (
+                    UPDATE content."Jobs" j SET "State" = 'dead', "CompletedAt" = now()
+                    FROM content."CrawlFrontier" f
+                    WHERE j."Class" = 'fetch' AND j."State" = 'queued' AND f."Url" = $1
+                      AND j."DedupKey" = 'fetch:' || f."Classification" || ':' || encode(f."UrlHash", 'hex')
+                    RETURNING 1)
+                SELECT count(*) FROM dead
+                """, site.Url("/p/c").AbsoluteUri) == 1);
+            var run = await EngineKit.WaitForRunAsync(database, runId);
+
+            // The releaser gives its claim up the way a fetch whose attempts ran out ends: a failed item, so the page's document
+            // is protected (§13.1), not a not-seen candidate of a traversal that looks complete.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT string_agg("Identity" || ' ' || "Reason", E'\n') FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'failed'
+                """, runId)).ShouldBe($"{site.Url("/p/c").AbsoluteUri} fetch.abandoned");
+            run.ProposedDeletions.ShouldBe(0);
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."DeletionProposals" WHERE "RunId" = $1
+                """, runId)).ShouldBe(0);
+            (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(6);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
     public async Task A_url_that_leaves_the_sitemap_gets_the_removal_check_and_its_404_deletes_the_document()
     {
         await using var site = await SiteAsync();

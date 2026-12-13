@@ -76,11 +76,14 @@ public sealed class SharedFrontierTests : IAsyncLifetime
         rig.Store.AnyResponse = Html;
         List("s1", "a");
         List("s2", "a");
-        var one = await rig.ListAsync(Context(Guid.NewGuid(), "s1", trigger: RunTrigger.Manual));
-        var two = await rig.ListAsync(Context(Guid.NewGuid(), "s2", trigger: RunTrigger.Manual));
+        // Both listed before the releaser's tick: one job releases both claims of /p/a.
+        var one = await rig.ListAsync(Context(Guid.NewGuid(), "s1", trigger: RunTrigger.Manual), release: false);
+        var two = await rig.ListAsync(Context(Guid.NewGuid(), "s2", trigger: RunTrigger.Manual), release: false);
+        await rig.Releaser.TickAsync(Ct);
         var hash = Hash("/p/a");
+        (await rig.Frontier.GetAsync(two.Run.SourceId, "public", hash, Ct))!.State.ShouldBe(FrontierState.Released);
 
-        // s1's fetch holds /p/a's request; s2's waits without an attempt instead of sending a second request.
+        // A stale request lease (§6.2): s1's fetch holds /p/a's request; s2's waits without an attempt instead of sending a second request.
         (await rig.Frontier.AcquireRequestAsync(one.Run, hash, CrawlTraversal.RequestLease, false, Ct)).ShouldBe(RequestLeaseResult.Acquired);
         rig.Store.UrlState("public", Url("/p/a")).ShouldBe(FrontierState.Released);
         (await rig.Traversal.ProcessAsync(two, hash, Ct)).ShouldBe(new CrawlFetchResult.Requeue(CrawlTraversal.SharedWaitDelay, CrawlTraversal.SharedWait, false));

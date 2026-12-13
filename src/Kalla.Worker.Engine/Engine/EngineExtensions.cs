@@ -74,7 +74,8 @@ public static class EngineExtensions
         services.TryAddSingleton(sp => new CrawlConnector(sp.GetRequiredService<HttpFetcher>(), sp.GetRequiredService<PageFetcher>(),
             sp.GetRequiredService<RobotsCache>(), sp.GetRequiredService<Domain.Ports.IBlobStore>(), sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<SiteProfileCanonicalRules>()));
-        services.TryAddSingleton<FetchTopUp>();
+        services.TryAddSingleton<IReleaseRuns, EngineReleaseRuns>();
+        services.TryAddSingleton<FrontierReleaser>();
         services.TryAddSingleton<CrawlTraversal>();
 
         services.TryAddSingleton<SourceContexts>();
@@ -104,6 +105,7 @@ public static class EngineExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, EmbedJobHandler>());
 
         services.AddHostedService<RunFinalizer>();
+        services.AddHostedService<FrontierReleaserService>();
         services.AddHostedService<SyncScheduler>();
         services.AddHostedService<HnswCheckScheduler>();
         services.AddHostedService<DriftSweepService>();

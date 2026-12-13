@@ -1970,6 +1970,7 @@ export const RUN_PROGRESS = {
   seedsFailed: (failed: number, all: number) => `${failed} of ${all} start addresses did not answer`,
   title: 'Progress',
   waiting: (n: string) => `${n} waiting`,
+  waitingForWindow: (opens: string) => `Waiting for crawl window (opens ${opens})`,
 } as const
 
 /** Cancel run on the run and source pages (#488 part 3; engine design §10.1). */

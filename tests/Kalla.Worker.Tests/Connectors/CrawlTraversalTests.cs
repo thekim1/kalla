@@ -125,9 +125,12 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Each_host_gets_at_most_the_batch_of_fetch_jobs_and_is_topped_up_as_they_finish()
+    public async Task The_releaser_keeps_at_most_rate_times_two_seconds_of_fetches_released_per_host_and_releases_more_as_they_finish()
     {
-        await using var rig = CrawlRig.Create(_site, batch: 2);
+        // 1 request a second: ⌈rate × 2 s⌉ = 2 released at a time (connectors design §6.3).
+        var policy = new FixedCrawlPolicy();
+        policy.Overrides[TestSite.Host] = FixedCrawlPolicy.Budget(1);
+        await using var rig = CrawlRig.Create(_site, policy);
         var context = Context(Settings());
         await rig.Traversal.StartAsync(context, Ct);
         var events = new List<ListingEvent<CrawlCheckpoint>>();
@@ -137,14 +140,15 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         }
 
         await rig.Traversal.AdmitSeedsAsync(context, events, Ct);
-        (await rig.TopUp.TopUpAsync(context, null, null, Ct)).Enqueued.ShouldBe(2);
-        // Negative proof: a second top-up while both are open releases nothing.
-        (await rig.TopUp.TopUpAsync(context, null, null, Ct)).Enqueued.ShouldBe(0);
+        rig.Track(context);
+        (await rig.Releaser.TickAsync(Ct)).ShouldBe(2);
+        // Negative proof: a second tick while both are open releases nothing.
+        (await rig.Releaser.TickAsync(Ct)).ShouldBe(0);
         var jobs = rig.Queue.Jobs;
-        jobs.ShouldAllBe(j => j.Class == "fetch" && j.RunId == context.Run.RunId && j.DedupKey!.StartsWith($"fetch:{context.Run.SourceId}:", StringComparison.Ordinal));
+        jobs.ShouldAllBe(j => j.Class == "fetch" && j.RunId == context.Run.RunId && j.DedupKey!.StartsWith($"fetch:{context.Run.Classification}:", StringComparison.Ordinal));
         (await rig.Store.HostLoadAsync(context.Run, Ct)).Single().ShouldBe(new HostLoad($"{TestSite.Host}:{_site.Port}", 1, 2));
 
-        // Draining tops up as fetches finish, never holding more than the batch released at once.
+        // Draining releases more as fetches finish, never more than two at once.
         await rig.DrainAsync(context);
         (await rig.Traversal.EvaluateAsync(context, false, Ct)).Complete.ShouldBeTrue();
     }
@@ -166,12 +170,14 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         }
 
         await rig.Traversal.AdmitSeedsAsync(context, events, Ct);
-        var result = await rig.TopUp.TopUpAsync(context, null, null, Ct);
+        rig.Track(context);
 
-        result.Enqueued.ShouldBe(0);
+        (await rig.Releaser.TickAsync(Ct)).ShouldBe(0);
+        var result = await rig.Releaser.OutlookAsync(context, Ct);
+        result.Releasable.ShouldBeFalse();
         result.WindowOpensAt.ShouldNotBeNull();
         result.WindowOpensAt.Value.ShouldBeGreaterThan(now);
-        var continuation = rig.TopUp.Continuation(context, result.WindowOpensAt.Value);
+        var continuation = rig.Releaser.Continuation(context, result.WindowOpensAt.Value);
         continuation.Class.ShouldBe("sync");
         continuation.DedupKey.ShouldBe(JobDedupKeys.Sync(context.Run.SourceId));
         continuation.Delay.ShouldBeGreaterThan(TimeSpan.FromMinutes(50));
@@ -195,10 +201,10 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         }
 
         await rig.Traversal.AdmitSeedsAsync(context, events, Ct);
-        var result = await rig.TopUp.TopUpAsync(context, null, null, Ct);
+        rig.Track(context);
 
-        result.Enqueued.ShouldBe(3);
-        result.WindowOpensAt.ShouldBeNull();
+        (await rig.Releaser.TickAsync(Ct)).ShouldBe(3);
+        (await rig.Releaser.OutlookAsync(context, Ct)).WindowOpensAt.ShouldBeNull();
         var results = await rig.DrainAsync(context);
         Done(results, "/b").Outcome.ShouldBeOfType<FetchOutcome.Content>();
         (await rig.Traversal.EvaluateAsync(context, false, Ct)).Complete.ShouldBeTrue();
@@ -280,7 +286,8 @@ public sealed class CrawlTraversalTests : IAsyncLifetime
         events.OfType<ListingEvent<CrawlCheckpoint>.Failure>().Select(f => f.Reason).ShouldContain(CrawlConnector.RobotsUnreachable);
         events[^1].ShouldBe(new ListingEvent<CrawlCheckpoint>.Done(Completeness.Partial(CrawlConnector.RobotsUnreachable)));
         await rig.Traversal.AdmitSeedsAsync(context, events, Ct);
-        await rig.TopUp.TopUpAsync(context, null, null, Ct);
+        rig.Track(context);
+        await rig.Releaser.TickAsync(Ct);
         var results = await rig.DrainAsync(context);
 
         results[Url("/")].ShouldBe(new CrawlFetchResult.NotReached(CrawlConnector.RobotsUnreachable));
