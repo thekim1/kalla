@@ -83,8 +83,8 @@ need an edit of the list.
 
 | Topic | Today | Reference |
 |---|---|---|
-| Allowed types | `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.odt`, `.ods`, `.odp`, `.jpg`/`.jpeg`, `.png`, `.tif`/`.tiff`, `.txt`, **`.md`**, `.csv`, `.html`/`.htm`, and legacy `.doc`, `.xls`, `.ppt`, `.rtf` (converted by the parser's LibreOffice) | `UploadEndpoints.Allowed` in `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`; connectors §9.2 |
-| Refused until P2 | `.eml`, `.msg` (`upload.format_deferred`); macro-enabled Office and archives | connectors §9.2; postponed item Z1 |
+| Allowed types | `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.odt`, `.ods`, `.odp`, `.jpg`/`.jpeg`, `.png`, `.tif`/`.tiff`, `.txt`, **`.md`**, `.csv`, `.html`/`.htm`, legacy `.doc`, `.xls`, `.ppt`, `.rtf` (converted by the parser's LibreOffice), macro-enabled `.docm`, `.xlsm`, `.pptm`, and e-mail `.eml`, `.msg` (a document with its attachments as child documents) | `UploadEndpoints.Allowed` in `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`; connectors §9.2, §10 |
+| Refused | archives | connectors §9.2; postponed item Z1 |
 | `.markdown` extension | refused by the admin's extension pre-check (only `.md` is listed), although the worker's sniffer knows it (`FileTypeSniffer` in `src/Kalla.Worker.Connectors/Connectors/Uploads/FileTypeSniffer.cs`). Rename to `.md` (gap SA-13) | – |
 | Limits | ≤ 50 MB per file (source setting `maxFileSizeMb`), ≤ 100 files and ≤ 500 MB per batch | connectors §9.1 |
 | Scanning | every upload passes ClamAV, fail-closed | connectors §11 |

@@ -38,8 +38,7 @@ Moved to [`../archive/design-history/ingestion-processing.md`](../archive/design
 | `scanned` | share of inspected pages that are not "clean" (§3.1 rule 5) ≥ 0.5 | facts, cost estimates |
 | `pageCount`, `bytes` | inspect / blob | cost estimates (6a §5.1), limits |
 
-`refusal` from inspect (`encrypted` with `user_password`, `too_many_pages` > 2,000, `unsupported_format`,
-`format_deferred`) ends the
+`refusal` from inspect (`encrypted` with `user_password`, `too_many_pages` > 2,000, `unsupported_format`) ends the
 document at once with the matching outcome (6a §10.2), without spending a parse slot. Inspect errors are mapped like
 convert errors (parser §7.5); inspect `busy` requeues without an attempt.
 
@@ -87,8 +86,11 @@ version bump, 6a §5.1); P1 tunes them once on the fixture corpus (§17). OCR is
 | DOCX, PPTX, XLSX, ODT, ODS, ODP | parser, one `/v1/convert`, no ranges (parser §8.1) | `timeout` → `failed` (cannot be split) |
 | JPG, PNG | parser, one request, OCR `auto` | – |
 | Multi-frame TIFF | parser, frames as pages, rules 1–6 with `docling-ocr` as the floor | – |
-| Legacy `.doc`/`.xls`/`.ppt`, RTF, `.eml`/`.msg` | – (P2) | outcome `unsupported`, reason `format_deferred` |
-| anything else (archives, macro-enabled Office, executables, unknown) | – | outcome `unsupported` (`unsupported_format`) |
+| Legacy `.doc`/`.xls`/`.ppt`, RTF | parser: LibreOffice to DOCX, XLSX or PPTX (parser §4), one `/v1/convert`, no ranges | `timeout` → `failed` (cannot be split) |
+| DOCM, XLSM, PPTM | parser: a macro-free copy read as DOCX, XLSX or PPTX (parser §3.1), one `/v1/convert`, no ranges | `timeout` → `failed` (cannot be split) |
+| `.eml`, `.msg` | parser: the e-mail backend and the attachment splitter (parser §5), one `/v1/convert` | attachments become child documents (connectors §10) |
+| a compound file that is none of these | – | outcome `unsupported`, reason `format_deferred` |
+| anything else (archives, executables, unknown) | – | outcome `unsupported` (`unsupported_format`) |
 
 ### 3.3 Range planning, sizing, failures
 
@@ -151,9 +153,10 @@ patterns, furniture patterns) consumed by *Clean* and *Split by headings* throug
   a change to the `Runs.Trigger` CHECK, and `config-change` would interfere with the settings-change effects). A
   department-scoped rule matches by the department of the source's collection (`Sources` has no `DepartmentId`).
 - **Observations**: one `ParseObservations` row per non-preview parse: `Domain`, `PathPattern` (path with digits and
-  the last segment replaced by `*`), `DocumentType`, `Strategy` (share of pages per strategy), `Score` (§8),
-  `Metrics` (quality facts). Retention 180 days (platform plan §8). P1 shows them on the document page; from P2 they
-  feed **rule proposals** shown to platform admins, applied only after approval.
+  the last segment replaced by `*`), `DocumentType`, `Strategy` (the strategy most pages took), `Score` (§8),
+  `Metrics` (quality facts, and each strategy's share of the pages as `strategy.<name>`). Retention 180 days
+  (platform plan §8). P1 shows them on the document page; from P2 they feed **rule proposals** shown to platform
+  admins, applied only after approval.
 
 ### 3.6 Scorer seam
 
@@ -177,8 +180,9 @@ The worker parses only HTML, text, Markdown and CSV (simplification pass §9).
 
 **Later (P2):** the **site-profile check** (6b: a re-learned profile is applied automatically only when, on the sample,
 no page loses more than 10 % of its main-text words, none ends up empty and the boilerplate share does not rise) runs
-this same extraction in preview mode on both profile versions; its procedure and thresholds are 6b's. P1 uses manual
-profiles of the same schema.
+this same extraction in preview mode on both profile versions; its procedure and thresholds are 6b's. The loss counts
+only on pages whose main text came from the applied version's own root, not on a landmark or `body` fallback. P1 uses
+manual profiles of the same schema.
 
 ## 4. Joining and *Clean*
 

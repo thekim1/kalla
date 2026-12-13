@@ -42,8 +42,8 @@ decisions. Additions made here:
 | .odt, .ods, .odp | parser | Docling's OpenDocument backend (native, no LibreOffice) | as OOXML | no |
 | JPG, PNG, TIFF | parser | Docling image input, OCR always | blocks | TIFF frames |
 | .doc, .xls, .ppt, .rtf (uploads) | parser | LibreOffice converts to DOCX, XLSX or PPTX (§4), then the declarative backend; the result keeps the legacy format | as OOXML | no |
-| .docm, .xlsm, .pptm (**P2 wave 3**; until built: refused `unsupported_format` `macro_enabled`) | parser | a **macro-free copy** (§3.1), then the declarative backend of the plain format; the result keeps the macro-enabled format | as OOXML | no |
-| .eml, .msg (**P2 wave 3**, §5; until built: refused `format_deferred`) | parser | Docling's e-mail backend for the body, our splitter for the attachments | blocks, `email`, `attachments[]` | no |
+| .docm, .xlsm, .pptm (**P2 wave 3**) | parser | a **macro-free copy** (§3.1), then the declarative backend of the plain format; the result keeps the macro-enabled format | as OOXML | no |
+| .eml, .msg (**P2 wave 3**, §5) | parser | Docling's e-mail backend for the body, our splitter for the attachments | blocks, `email`, `attachments[]` | no |
 | zip, 7z, rar, tar, gz; executables; unknown | – | refused: `unsupported_format` with a reason. **Archives stay refused** (user, 2026-11-29; Z1 closed): the upload dialog takes many files at once, and a crawled archive is not a page | – | – |
 
 Reasoning:
@@ -58,8 +58,9 @@ Reasoning:
   pypdfium2, which `/v1/inspect` already loads, so it adds no dependency. PDFs are the larger half of umea.se's
   sitemap (≈ 7,960 PDFs against ≈ 6,160 HTML pages; Decisions "Site profiles"), so this path carries much of the load.
 - **The parser re-sniffs every input** (magic bytes, OOXML `[Content_Types].xml`, OLE root entries) and trusts its
-  own result; the worker's declared media type is only compared and a mismatch is a warning, not an error. OLE
-  inputs (legacy Office, `.msg`) are recognised only to refuse them as `format_deferred`.
+  own result; the worker's declared media type is only compared and a mismatch is a warning, not an error. An OLE
+  input is named by its root entry's CLSID or its streams (legacy Office, `.msg`); an encrypted OOXML package is
+  `encrypted`, any other compound file `unsupported_format`.
 
 **Text-layer fast path** (`pipeline: text_layer`): per page, pypdfium2's text page gives the characters in content
 order, with pdfium's generated line breaks; lines whose gap is ≤ 0.5 × the page's median body size join into
@@ -74,21 +75,26 @@ The parser checks the clean-page rule (§6.1) again before it takes the fast pat
 request fails it, the **whole request** goes to Docling with the request's OCR and table options, with warning
 `text_layer_rejected` per failing page; the worker still decides per page when it plans ranges (§8.1).
 
-`/v1/info` lists the supported formats (the parser rows of the table above) and the deferred ones. OLE inputs, RTF
-and e-mail get `format_deferred`; every other input the parser does not convert gets `unsupported_format`, with reason
-`archive`, `macro_enabled` or `executable` where the sniffer recognises it and `unknown` otherwise. From P2 wave 3
-e-mail and the macro-enabled formats are supported formats, `format_deferred` is left for nothing the parser names,
-and `macro_enabled` is no longer a reason.
+`/v1/info` lists the supported formats (the parser rows of the table above) and the deferred ones, of which there are
+none: `format_deferred` stays in the contract but the parser names no format it applies to. Every input the parser
+does not convert gets `unsupported_format`, with reason `archive` or `executable` where the sniffer recognises it and
+`unknown` otherwise.
 
 ### 3.1 Macro-enabled Office files (P2 wave 3)
 
 Decided by the user, 2026-11-29 (#1135, Z1): `.docm`, `.xlsm` and `.pptm` are read as text. A macro-enabled file is an
-OOXML package with a VBA part and another content type on its main part; its text is where a `.docx`'s is.
+OOXML package that holds a code part or whose main part's content type is a macro-enabled one, whatever its extension
+says; its text is where a `.docx`'s is. A `.dotm`, `.xlam`, `.potm` or `.ppsm` is read as `docm`, `xlsm` or `pptm` by
+its main part.
 
-- **The macro part is never opened.** Before any backend sees the file, the parser writes a macro-free copy into the
-  job directory: the same package without the VBA parts (`vbaProject.bin`, `vbaData.xml`, their signature parts and
-  the relationships that name them) and with the main part's content type set to the plain format's. The backend
-  converts the copy. Nothing in the parser reads, decompiles or runs the removed parts.
+- **The code parts are never opened.** Before any backend sees the file, the parser writes a macro-free copy into the
+  job directory: the same package without the code parts and their relationship parts, and with the main part's
+  content type set to the plain format's. The code parts are found by name (a VBA project's parts, `vbaProject.bin`,
+  `vbaData.xml` and the signature parts, in any folder, and Excel 4.0 macro sheets under `xl/macrosheets/`), by the
+  type of a relationship that names them (and any part a code part's own relationships name), and by content type, so
+  renaming a part hides nothing. Only `[Content_Types].xml` and the `.rels` parts are read to find them. A package
+  with two entries of one name (compared without case) is `corrupt`. The backend converts the copy. Nothing in the
+  parser reads, decompiles or runs the removed parts.
 - The copy is made with the zip limits the parser already applies to OOXML (entry count, uncompressed size, ratio;
   §11), and a package that fails them is refused as any OOXML file is.
 - The result's `input.format` is the macro-enabled format (`docm`, `xlsm`, `pptm`) and it carries the warning
@@ -130,8 +136,7 @@ to a separate converter container, decided together with the parser's sandbox qu
 ## 5. Email
 
 **P2 wave 3** (user, 2026-11-29, #1135; postponed Z1, decided): `.eml` and `.msg` are converted, and each attachment
-becomes a **child document** of the e-mail in the worker (connectors §10). Until the wave builds it, both are refused
-`format_deferred`.
+becomes a **child document** of the e-mail in the worker (connectors §10).
 
 ### 5.1 Parsing
 
@@ -205,8 +210,9 @@ never waits behind a conversion. Deadline 10 s, ≤ 2 000 pages.
 | `refusal` | the error code convert would give, if any | | | |
 
 An input whose format **can be named** but would be refused gets
-`refusal` (200); an input whose format **cannot be named** for inspection (OLE, RTF, archive, unknown; e-mail and
-macro-enabled until P2 wave 3 builds them) answers the error convert would give (415 `format_deferred` / `unsupported_format`), not 200 with `refusal`.
+`refusal` (200); an OOXML package refused before it could be told plain or macro-enabled (`limit_exceeded`,
+`corrupt`) is named by its plain format, from its main part. An input whose format **cannot be named** for inspection
+(archive, unknown) answers the error convert would give (415 `unsupported_format`), not 200 with `refusal`.
 The request has its own schema (`inspect-request.schema.json`); the result adds `pages[].dpi`, `warnings` and
 `timings`.
 
@@ -361,8 +367,8 @@ Error responses are `application/json` (`error.schema.json`): `{ "error": { "cod
 | 400 | `invalid_request` | options fail the schema, or the page range ends past the document's last page | `none` | Fatal (bug) |
 | 409 | `duplicate_in_flight` | same `request_id` already converting | `later` | requeue, no attempt counted |
 | 413 | `too_large` | body > 60 MB | `none` | Fatal, outcome `too-large` |
-| 415 | `format_deferred` | a format a later wave builds: e-mail until P2 wave 3 builds it (crawled legacy Office and RTF are refused by the worker before the parser, connectors §9.2) | `none` | Fatal, outcome `unsupported`, reason `format_deferred` |
-| 415 | `unsupported_format` | `reason`: `archive`, `executable`, `unknown`; `macro_enabled` until P2 wave 3 builds §3.1 | `none` | Fatal, outcome `unsupported` |
+| 415 | `format_deferred` | a format a later wave builds; none now (the worker's detect stage gives the reason to a compound file that is no format it routes, connectors §9.2) | `none` | Fatal, outcome `unsupported`, reason `format_deferred` |
+| 415 | `unsupported_format` | `reason`: `archive`, `executable`, `unknown` | `none` | Fatal, outcome `unsupported` |
 | 422 | `encrypted` | user password required (PDF or OOXML) | `none` | Fatal, outcome `encrypted` |
 | 422 | `corrupt` | cannot be opened by the format's library | `none` | Fatal |
 | 422 | `too_many_pages` | document > 2 000 pages, or range > 20 | `none` / `smaller_range` | Fatal / re-plan |
@@ -585,7 +591,7 @@ Inputs arrive after ClamAV but are untrusted. The container is the outer sandbox
 
 | Threat | Control |
 |---|---|
-| Decompression bomb, OOXML/ODF zip | pre-check before any library opens it: entries ≤ 10 000, total uncompressed ≤ 512 MB, per-entry ratio ≤ 200, no absolute or `..` entry names, no nested zip except known embeddings (`embeddings/*.xlsx` etc., not opened in P1) → `limit_exceeded` |
+| Decompression bomb, OOXML/ODF zip | pre-check before any library opens it: entries ≤ 10 000, total uncompressed ≤ 512 MB, per-entry ratio ≤ 200, no absolute or `..` entry names, no nested zip except known embeddings (`embeddings/*.xlsx` etc., not opened in P1) → `limit_exceeded`; the OOXML index parts (`[Content_Types].xml`, `.rels`) are read only up to 32 MB each and 64 MB a package (`limit` `index_part_bytes`) |
 | Decompression bomb, images | Pillow `Image.MAX_IMAGE_PIXELS` = 100 MP as a hard error (`DecompressionBombError`, not a warning); TIFF ≤ 2 000 frames (more → 422 `limit_exceeded`, `limit` `tiff_frames`); render size per PDF page ≤ 60 MP (scale reduced, warning) |
 | PDF JavaScript, XFA, launch actions | never executed: pdfium in pypdfium2 is built without V8/XFA (*to verify*); reported by inspect only |
 | PDF embedded files | not extracted in P1, reported (`has_embedded_files`) |
@@ -721,7 +727,7 @@ confirm: 2 × 2 gives more pages per hour, 1 × 4 lower latency per document; th
 
 | Kind | Content |
 |---|---|
-| Unit | options → Docling options mapping (engine always Tesseract, never `OcrAutoOptions`); sniffing (every format, mismatches, legacy/email refused as `format_deferred`); garble detector vectors; signals from synthetic page data; fast path (paragraph grouping, font-size headings, page markers); zip pre-check; limit enforcement; error mapping (each code once); Markdown join with page markers |
+| Unit | options → Docling options mapping (engine always Tesseract, never `OcrAutoOptions`); sniffing (every format, mismatches); garble detector vectors; signals from synthetic page data; fast path (paragraph grouping, font-size headings, page markers); zip pre-check; limit enforcement; error mapping (each code once); Markdown join with page markers |
 | Supervisor | with a fake converter: deadline kill, disconnect kill, crash (`os.abort`), RSS limit (allocating converter), recycle after N, `busy` when full, readiness during recycle, job directory always removed |
 | Integration (`slow`) | real Docling and the fast path on `tests/fixtures/parser/*`: expected block kinds, heading levels, table shapes, page numbers, å/ä/ö preserved; fast path and Docling agree on the text of clean pages (similarity ≥ 0.98) |
 | Offline | `test_offline.py` (§11) |
@@ -740,7 +746,7 @@ confirm: 2 × 2 gives more pages per hour, 1 × 4 lower latency per document; th
   block kinds, levels, page numbers and table shapes exact; text by similarity ≥ 0.98 per block (Docling upgrades
   shift whitespace). Goldens are updated only by `scripts/update_goldens.py` in a PR that bumps Docling, with the diff
   reviewed.
-- Error contract: one fixture per error code (encrypted, corrupt, zip, `.doc` `format_deferred`, too many pages via a 2 001-page
+- Error contract: one fixture per error code (encrypted, corrupt, zip, too many pages via a 2 001-page
   generated PDF, bomb), asserting HTTP status, `code` and `retry`.
 
 ### 15.3 Fixture corpus (`tests/fixtures/parser/`)
@@ -756,8 +762,8 @@ manifest and scan fixture text for personnummer patterns other than Skatteverket
 | Scanned | synthetic forms rendered with fake data, then "print-scanned" (noise, 1–3° skew, 200 dpi, JPEG artefacts); a typewriter-style page; a rotated page; a mixed PDF (text pages + scanned annex); the public part of the OCR acceptance sample (§9.3) |
 | Swedish text | å/ä/ö/é in headings and tables; hyphenation across lines; a garbled-encoding PDF (font without ToUnicode); mojibake text |
 | Tables | merged cells, multi-row headers, a table across a page break, an XLSX with two sheets (one hidden), formulas, a 250 000-cell sheet (truncation), CSV in Windows-1252 with `;` |
-| Office | DOCX with heading styles, lists, tables; PPTX with notes; `.odt`/`.ods`/`.odp` from the same synthetic sources; one `.doc`, `.rtf` and `.msg` each (refused as `format_deferred`) |
-| Malicious | zip bomb inside a DOCX; nested-zip "42"-style; PNG with 60 000 × 60 000 dimensions; PDF with `/OpenAction` JavaScript; PDF with an embedded file; PDF with a cyclic xref and deep object nesting; DOCX and ODT with an XXE entity to `file:///etc/passwd` (assert no `root:` in any output); macro-enabled `.docm` (refused; from P2 wave 3 converted from its macro-free copy, with a test that the VBA part is in no output and was never opened, §3.1) |
+| Office | DOCX with heading styles, lists, tables; PPTX with notes; `.odt`/`.ods`/`.odp` from the same synthetic sources; one `.doc`, `.rtf` and `.msg` each |
+| Malicious | zip bomb inside a DOCX; nested-zip "42"-style; PNG with 60 000 × 60 000 dimensions; PDF with `/OpenAction` JavaScript; PDF with an embedded file; PDF with a cyclic xref and deep object nesting; DOCX and ODT with an XXE entity to `file:///etc/passwd` (assert no `root:` in any output); macro-enabled `.docm` (converted from its macro-free copy, with a test that the VBA part is in no output and was never opened, §3.1) |
 
 Real internal documents used for the OCR acceptance check and benchmarks stay on the test host in an access-limited,
 encrypted directory (`/srv/kalla-bench/`), are never committed, and are reported as aggregate metrics only.

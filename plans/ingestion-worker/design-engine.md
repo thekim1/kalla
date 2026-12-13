@@ -277,8 +277,9 @@ All version 1. Class: job class (§7.4); cache: §8. Details column: which docum
 | `embed` | embed | none (embedding cache) | – (profile from the collection) | 6c §11 |
 | `index` | embed | none | – | §14 |
 
-Unsupported media types end at `parse` with outcome `unsupported` and reason `unsupported_format` (6c §3.2); the
-formats deferred to P2 wave 3 (crawled legacy Office and RTF, e-mail; Z1, decided 2026-11-29) with reason `format_deferred` until that wave builds them. P2 stages (plan
+Unsupported media types end at `parse` with outcome `unsupported` and reason `unsupported_format` (6c §3.2); a
+compound file that is none of the formats the parser reads (legacy Office, `.msg`) with reason `format_deferred`. P2
+stages (plan
 §4): SharePoint fetch,
 table extract, PII mask, LLM summary/keywords, describe pictures, legacy Office, RTF and email with child documents
 (simplification pass §1).
@@ -557,8 +558,8 @@ deletions run in a **reconcile phase** after all fetches, enqueued by the finali
    as a continuation, no attempt). The run id is the id of the run's first `sync` job, so a retried first job finds its run; a run's continuations use dedup
    `sync:{sourceId}:{runId}`, because under `sync:{sourceId}` a queued "sync now" would block the run's own reconcile;
    a new first sync waits while another run of the source is running.
-2. Per changed or new item: a frontier claim or a `fetch` job, `DedupKey = fetch:{sourceId}:{urlHash}` (`urlHash` =
-   SHA-256 hex of the canonical URL, the key of the source's frontier row), for an upload slot
+2. Per changed or new item: a frontier claim or a `fetch` job, `DedupKey = fetch:{level}:{urlHash}` (`urlHash` =
+   SHA-256 hex of the canonical URL, the key of the shared frontier row, 6b §6.2), for an upload slot
    `fetch:{sourceId}:upload:{uploadId}`. The key names the frontier entry, not the document identity, because the
    identity is known only after redirects (6b §3.2).
 3. Per unchanged item: `EnsureCurrent` (reads; enqueues only if the live set is not current) and a run item
@@ -702,7 +703,7 @@ phases, reconcile included.
 | `skipped` | excluded on purpose: robots, include/exclude rule, empty after extraction | Unchanged |
 | `degraded` | indexed with gaps: missing pages after retry, low OCR confidence; `Reason` lists them | Updated/Added |
 | `deleted` | document soft-deleted (6b) | Deleted |
-| `unsupported` | format refused (`unsupported_format`; P2 formats `format_deferred`) | Failed |
+| `unsupported` | format refused (`unsupported_format`; an unnamed compound file `format_deferred`) | Failed |
 | `too-large` | above upload, parser or engine limits (§16) | Failed |
 | `encrypted` | password-protected | Failed |
 | `malware` | ClamAV finding, quarantined (6b) | Failed |
