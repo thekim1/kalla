@@ -135,15 +135,7 @@ describe('the answer\'s Markdown subset (admin design §18.9)', () => {
   })
 
   it('links Help\'s first page without a tool result, but not a Help page or the settings route (#1403)', () => {
-    const withHelp = createAppRouter(createMemoryHistory())
-    withHelp.addRoute({ path: '/help/:page(.*)*', name: 'help', component: { render: () => null } })
-    const wrapper = mount(AssistantMessage, {
-      props: {
-        message: answer('Read [Help](/help), [a page](/help/pages/costs) and [the settings](/plattform/settings/admin-assistant).'),
-        routes: new Set<string>(),
-      },
-      global: { plugins: [withHelp] },
-    })
+    const wrapper = render(answer('Read [Help](/help), [a page](/help/pages/costs) and [the settings](/plattform/settings/admin-assistant).'), new Set<string>())
     expect(answerLinks(wrapper)).toEqual([['Help', '/help']])
     const text = wrapper.get('[data-test=assistant-text]').text()
     expect(text).toContain('a page and the settings')

@@ -27,8 +27,8 @@ a platform admin switches it on (*Switching it on*, below).
 - **It keeps no transcript.** The conversation lives only in the browser tab's memory, not on the server and not in the
   browser's storage. A reload, signing out or the end of the session clears it (*What is kept*, below).
 - **It links only to admin pages.** A link in an answer is clickable only when it is an admin page that one of the
-  chat's lookups named, one of the list pages, or Help's first page (`/help`). Anything else, an address on the web included, is shown as plain
-  text, never as a link or an image.
+  chat's lookups named, one of the list pages, or Help's first page (`/help`). Anything else, an address on the web
+  included, is shown as plain text, never as a link or an image.
 - **It is not an MCP server.** Its tools exist only inside the admin's own session; nothing outside the admin UI can
   call them.
 
