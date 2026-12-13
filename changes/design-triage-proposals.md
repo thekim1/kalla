@@ -1,0 +1,6 @@
+- **Plans: four proposals with questions for the user**:
+  - monitoring over OTLP (#1374);
+  - a tested backup and restore for the Portainer stack (#1379);
+  - personal-data review steps 2 to 4 (#1376);
+  - the admin pages' design points left out of K-26 (#1260, #1271).
+- **K-26:** #1271 point 14 is as designed and leaves K-26.

@@ -1,0 +1,87 @@
+# The admin pages' design points left out of K-26 (#1260, #1271)
+
+> **Status:** **open, three questions for the user** (below). Filed by a design session from the points that K-26
+> leaves to the design: #1260 points 3, 6 and 7, and the design differences at the end of #1271's body. Every point
+> was checked on `main` `8a25ed0d`; file and line references are to that commit.
+
+## Already settled: no question
+
+- **#1271's design differences**, all seven, came into the admin design with #1286 (`023ca51f`, 2026-12-02, "the admin
+  design follows the pages"), and the pages match it:
+  - no department picker on Home (`design.md:229-231`);
+  - no granularity picker on Costs (`:2408`);
+  - the source page is cards, with no site profile or *Preview* (`:1390-1397`);
+  - the knowledge base's sources table (`:1240-1241`);
+  - *Get started* (`:1105-1108`);
+  - *Website fetching* (`:1914-1915`);
+  - the Models tab (`:1750-1758`).
+
+  Nothing is left for a design session.
+- **#1271 point 14** (Home's *Queue* dot is always green) is as designed: "the queue has no threshold: its dot is
+  always green" (`design.md:1119-1121`). It comes out of K-26 p3. A queue alert belongs to the monitoring proposal
+  ([`monitoring-over-otlp.md`](monitoring-over-otlp.md), Q3).
+
+## Q1. Who sees an assistant's *Access* tab (#1260 point 3)
+
+- **The design:** admin §3.3 hides *Access* from the processing editor and the skill editor (`design.md:247`).
+- **The code:** the tab is shown to every role (`src/admin-ui/src/views/AssistantView.vue:196-202`).
+- **The API:** it gives those roles the same data anyway. `GET /api/assistants/{id}` returns the audiences under Read
+  (`AssistantEndpoints.cs:23`), and `GET /api/clients` is Read. Writes and *Explain access* are Manage.
+- **The handbook** already describes the code (`handbook/pages/assistant-access.md:32,40,42`).
+- No policy in `contracts/admin/v1/permissions.json` matches the design's set of roles.
+
+Options:
+
+- **A (recommended).** The design follows the code: *Access* is R for the processing editor and the skill editor. Who
+  may use an assistant is not secret inside the admin UI, and hiding the tab would hide nothing that the API does not
+  already return.
+- **B.** Hide the tab for those two roles with a role list in the view. It matches the design's table, but it is
+  cosmetic: the data stays in the response.
+- **C.** Hide the tab and leave the audiences out of the assistant's response for those roles. That is a contract
+  change and a new policy.
+- **D.** A new permission policy for reading audiences, applied to the tab and the responses. It is the most
+  thorough, and the most work for a read-only view.
+
+## Q2. *Keep* after a test report or a publish plan (#1260 point 6, with #1271 point 11's *Keep*)
+
+- **The design:** *Keep* on the Quality report "closes the choice on the page; nothing is stored"
+  (`design.md:2284`). The publication page's *Keep* is the same kind of flag on the open page
+  (`views/PublicationView.vue:181`). The code matches the design.
+- **The fault:** after a reload the choice is back. Storing it needs a column on `EvaluationRuns` and a route, and
+  neither exists.
+
+Options:
+
+- **A (recommended).** Don't offer *Keep*. The report offers *Restore the previous version*, and doing nothing keeps
+  the version. The same goes for the publication page. A button that saves nothing promises what it does not do.
+- **B.** Store it: a `KeptAt`/`KeptBy` on the run (and on the publication's plan), a route each, and the card shows
+  who kept it. The report then stops asking, at the cost of two columns and two routes.
+- **C.** Keep the button and call it *Close*. The handbook says the choice comes back after a reload.
+- **D.** Leave it as it is.
+
+## Q3. Where the embedding-residency check shows (#1260 point 7)
+
+- **The design:** V39 (`design.md:811`) re-checks a key's residencies against the models "when: object save (key,
+  level, audience); draft save (warnings on the version's models and links); publish".
+- **The code:**
+  - The draft's problem list does not pass the key's models (`AssistantDrafts.cs:139`), so
+    `gateway_key_embedding_residency` appears only on *Publish*.
+  - *Edit assistant* checks it only when the key changes (`AssistantService.cs:208-214`), not for a key already set.
+  - The check itself already reads the mirror (`db.GatewayModels` and the key's mirrored `AllowedResidencies`,
+    `GatewayEndpoints.cs:162-189`). Only the step that lists the key's models calls the gateway.
+
+Options:
+
+- **A (recommended).** The draft's problem list runs the residency check on the mirror: the knowledge bases'
+  embedding models and the draft's models against the key's mirrored residencies, with no gateway call. *Fix these
+  before you publish* then lists it, as V39 says.
+- **B.** Pass the key to the draft's check, as publish does. It is the same check, but with a gateway call on every
+  draft read (cached by `WarmAsync`).
+- **C.** The design follows the code: the refusal stays at *Publish*, and V39's "draft save" is narrowed. The handbook
+  already says so (`handbook/pages/assistant-build.md:408-411`).
+- **D.** Check at key save for every save, not only a changed key. The draft's list stays as it is.
+
+## Once answered
+
+The answers go into admin §3.3, §7.2, the publication page's section and V39. Each point becomes a line in K-26's
+part for its page group (Q1 and Q3: p1; Q2: p1 and p2), so no new item is needed. #1260 and #1271 close with K-26.
