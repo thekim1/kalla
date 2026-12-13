@@ -10,7 +10,7 @@ plan and track them.
 *Status*: `open`, or `open: <note>` when the item is accepted for now and checked again later. When a recorded result
 settles a row, write the result in the document's section (the evidence goes in the row and the results
 files), set the status to `resolved (<date>)`, or `dropped: <why>` when it no longer applies, and move the row to the
-archive file under its topic. Numbers are never reused: a new check takes the next free number (196 on 2026-12-06) and
+archive file under its topic. Numbers are never reused: a new check takes the next free number (198 on 2026-12-13) and
 goes in the section of when it can run. Version checks follow the 7-day package rule
 (`platform/repo-and-deployment.md` §12.12) and its review before go-live (#182); licences fed postponed decision P2
 ([`postponed-decisions.md`](postponed-decisions.md)), now done.
@@ -208,6 +208,7 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 | 67 | Docling `timings` granularity for per-page milliseconds | `ingestion-worker/design-processing.md` §21 | P2 (weakness review §1) | test | open |
 | 188 | Macro-enabled Office files from a macro-free copy: which parts a `.docm`, `.xlsm` and `.pptm` package holds beyond `vbaProject.bin` (`vbaData.xml`, signatures, ActiveX controls, embedded OLE objects) and which the copy drops; the pinned Docling's backends read the copy as the plain format; no output holds anything from the VBA part | `parser/design.md` §3.1 | P2 wave 3, with the macro formats' item | source + test (fixtures) | open |
 | 189 | E-mail in the parser: `python-oxmsg` returns embedded messages and attachment bytes of a `.msg` (and what it does with reference attachments); Docling's e-mail backend at the pinned version reads `.eml` and `.msg` bodies, HTML bodies included; the 50 KB inline-image rule on real municipal e-mail signatures | `parser/design.md` §5.1 | P2 wave 3, with the e-mail item | source + test (fixtures) | open |
+| 197 | docling-slim after 2.151.1: the licence fixture's table header cells and the scanned goldens' OCR text under 2.151.1 and under the newest release, block by block; improvement or regression (#1373) | `parser/design.md` §3, §7.3 | P2 | measure | open |
 
 ### Entra ID and Keycloak
 
@@ -229,6 +230,7 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 | 93 | `DOCKER-USER` rule and subnet per `mcp-<name>-egress` network of a hosted server that wraps systems (172.30.8.0/21 proposed) | `tools/design.md` §8.3, §15 | P2 | test | open |
 | 153 | `kalla-api` memory limit with the in-process tool hub and one hosted MCP server | `platform/repo-and-deployment.md` §6.2, §14 | P2 | measure | open |
 | 195 | Flaky backend tests: 20 repeats of every backend test project at `--jobs 2` on the development machine, every test that fails at least once with its count (user, 2026-12-06) | `proposals/flaky-tests.md` | P2 | measure | open |
+| 196 | The frontier releaser's per-second queries on a frontier of umea.se's size (about 14,000 claims, several hosts, two sources): `EXPLAIN (ANALYZE, BUFFERS)` of `OpenLoadSql`, `ReleaseHostSql`, `ReleasedUrlsSql` and `OrphanedSql`, and `rag.crawl.releaser.duration`'s p95 against 0.5 s (#1476) | `ingestion-worker/design-connectors.md` §6.3 | P2 | measure | open |
 
 ### Models and performance estimates
 

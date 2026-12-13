@@ -1,0 +1,39 @@
+---
+id: K-26
+status: ready
+order: 610
+waits-on: []
+area: admin
+wave: "Issue triage (user, 2026-12-12)"
+---
+
+# K-26 The admin pages' faults found while the handbook was written (#1260, #1271)
+
+- **Do:** fix the faults the two issues list, each checked against `main` on 2026-12-12 (the status tables in the
+  issues' last comments name the file and line of each). A big item
+  ([`../../proposals/big-item-prs.md`](../../proposals/big-item-prs.md)), one part per page group:
+  - **p1 Assistant pages** (#1260): a read-only role is not offered what it cannot do (the draft's fields and *Test*
+    disabled for a viewer, 1 and 2); the `gateway_key_required` text names *Edit name and contact* (4); a draft badge
+    before the first publish (5); *Shared with us* lists only knowledge bases shared with the assistant's department
+    (8); `admin-console` is not listed as an app (9); the *Usage* card for roles without the feedback policy; "this
+    platform's key" where the list is the assistant's key's.
+  - **p2 Knowledge base, source, run and publication pages** (#1271: 1 to 5, 10, 11, 13).
+  - **p3 Home, Costs, Feedback, Audit log, Apps and keys** (#1271: 6, 8, 9, 12, 14 to 18, 25; and 7: the *Comment*
+    filter and column come off the Feedback page until comments are stored, the user, 2026-12-13).
+  - **p4 Platform pages and Settings** (#1271: 19 to 24; 23's *Network* half is already fixed).
+  **Not in this item, settled in the design first:** #1260 point 3 (which roles see *Access*; admin §3.3), point 6
+  (whether *Keep* on Quality is stored or not offered) and point 7 (where the embedding-residency check is shown), and
+  the design differences at the end of #1271's body. #1260 point 10 is not a fault.
+- **Paths:** `src/admin-ui/src/**` (texts only in `labels.ts` and `messages.ts`), `src/Kalla.AdminApi/**` where a fault
+  is the API's (`Sources/RunContinuation.cs`, `Sources/RunEndpoints.cs`, `Keys/ClientEndpoints.cs`,
+  `Settings/SettingsEndpoints.cs`, `Documents/PiiReportEndpoints.cs`), `src/Kalla.Worker.Evaluation/Preview/**` (the
+  publish plan's cost), `docs/costs.md`, `handbook/pages/**` (the sentence that describes each fixed fault),
+  `contracts/admin/v1/`, `tests/**`, `tests/e2e/**`.
+- **Done when:** every listed point is fixed, or named in the pull request with the reason it is not; each part's pages
+  shown in a real browser in the roles the issues name (viewer, department admin, platform admin, reviewer, processing
+  editor) at 1,440, 390 and 320 px in the light, dark and Lumen themes, with a keyboard-only pass and a screen-reader
+  pass of each changed page (admin §5.12, *How a change is checked*); the handbook follows
+  (`scripts/handbook/check.py`), the browser tests run locally and are named in each part; the changed test classes pass
+  10 repeats. Closes #1260 and #1271 (the points left for the design get an issue of their own).
+- **Waits on:** nothing.
+- **Read:** #1260 and #1271 with their status tables; admin §3.3, §5.5, §5.12; the handbook pages of each group.

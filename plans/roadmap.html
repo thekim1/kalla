@@ -112,7 +112,7 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 const DATA = {
  "meta": {
   "asOf": "2026-12-13",
-  "commit": "e786cc78",
+  "commit": "e805ab04",
   "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
  },
  "releases": [
@@ -645,6 +645,68 @@ const DATA = {
    "waits": []
   },
   {
+   "id": "K-21",
+   "status": "ready",
+   "order": 510,
+   "area": "ci",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "The B-97 accessibility case passes every time: the add-a-skill drawer's small control (#1455)",
+   "file": "k-21-b97-axe-add-skill-drawer.md",
+   "waits": []
+  },
+  {
+   "id": "K-22",
+   "status": "ready",
+   "order": 520,
+   "area": "ci",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "Tests of a host whose start must fail read the start's own error (#1201)",
+   "file": "k-22-failed-start-tests-disposed-provider.md",
+   "waits": []
+  },
+  {
+   "id": "K-23",
+   "status": "ready",
+   "order": 530,
+   "area": "worker",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "A URL list's given-up page is a failed item of its document (#1482)",
+   "file": "k-23-url-list-give-up-document.md",
+   "waits": []
+  },
+  {
+   "id": "K-24",
+   "status": "ready",
+   "order": 540,
+   "area": "admin",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "The admin assistant's answers may link to Help (#1403)",
+   "file": "k-24-assistant-help-link.md",
+   "waits": []
+  },
+  {
+   "id": "K-25",
+   "status": "ready",
+   "order": 550,
+   "area": "admin",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "The admin assistant knows the page's tab, names the UI as it is written, and says when a search was weak (#1314)",
+   "file": "k-25-assistant-frame-tab-labels-weak-search.md",
+   "waits": []
+  },
+  {
+   "id": "K-30",
+   "status": "waiting",
+   "order": 560,
+   "area": "worker",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "A reclaimed job's first execution loses its lease: a lease number per job (#1434)",
+   "file": "k-30-job-lease-number.md",
+   "waits": [
+    "the engine design's lease-number lines"
+   ]
+  },
+  {
    "id": "K-1",
    "status": "ready",
    "order": 600,
@@ -652,6 +714,46 @@ const DATA = {
    "wave": "Health page (user, 2026-12-04; #1366)",
    "title": "Platform → Health: every deployed part, its state and its version (#1366)",
    "file": "k-1-health-page.md",
+   "waits": []
+  },
+  {
+   "id": "K-26",
+   "status": "ready",
+   "order": 610,
+   "area": "admin",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "The admin pages' faults found while the handbook was written (#1260, #1271)",
+   "file": "k-26-admin-ui-faults-from-the-handbook-read.md",
+   "waits": []
+  },
+  {
+   "id": "K-27",
+   "status": "ready",
+   "order": 620,
+   "area": "deploy",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "A rolling update also moves the profile services to the new images (#1380)",
+   "file": "k-27-rolling-update-profile-services.md",
+   "waits": []
+  },
+  {
+   "id": "K-28",
+   "status": "ready",
+   "order": 630,
+   "area": "worker",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "The frontier releaser's queries measured on a large frontier (#1476)",
+   "file": "k-28-frontier-releaser-query-cost.md",
+   "waits": []
+  },
+  {
+   "id": "K-29",
+   "status": "ready",
+   "order": 640,
+   "area": "parser",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "Docling after 2.151.1: evaluate the table headers and the OCR text, then bump or pin (#1373)",
+   "file": "k-29-docling-2-153-evaluation.md",
    "waits": []
   }
  ]
@@ -675,8 +777,8 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items: wave 3's ingestion breadth, B-101 (re-learned site-profile
-     proposals in the admin), K-1, the health page, and K-20, the database image kept across releases.</p></div>`,
+     (to ${esc(last[0])}). Open: ${open.length} items: K-1, the health page, the ten from the issue triage of
+     2026-12-12 (K-21 to K-30: faults and flaky tests first), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

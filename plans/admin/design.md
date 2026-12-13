@@ -2720,13 +2720,16 @@ Under `/api/admin-assistant`, policy `Read`, behind the antiforgery check as eve
 - **A request without `conversationId` holds exactly one message.** The server creates the conversation (§18.7) and
   returns its id in `done`; later turns send it. A request with history and no id is 400 `conversation_required`;
   one with an id that is not the caller's session's is 404. An old transcript therefore cannot be replayed into a new conversation.
-- `pageContext` is `{ route, entityType?, entityId? }`, with `entityType` one of `assistant`, `collection`, `source`,
-  `run`. The server loads the object through `AdminContext`; one the caller cannot read is dropped without a word. The
-  browser sends ids, never the object's content.
+- `pageContext` is `{ route, tab?, entityType?, entityId? }`, with `entityType` one of `assistant`, `collection`,
+  `source`, `run`. The server loads the object through `AdminContext`; one the caller cannot read is dropped without a
+  word. The browser sends ids, never the object's content.
 - The assistant text in `messages[]` comes from the browser and is the user's own: a user who edits it changes what
   the model is told for themselves only. No right depends on it.
 - An item of `messages[]` is `{ role, content }` with `role` `user` or `assistant`. `pageContext.route` is the path
-  without the query.
+  without the query. `tab` is the page's `tab` query value when it has one (#1314; item K-25): no other query value
+  is sent. The server uses it for one thing, the order of the handbook files the frame names (§19.3): a value for
+  which the handbook bundle lists no file of that page is ignored, and so is every value while the handbook search is
+  off. It is not shown in the context chip.
 
 **Events:**
 
@@ -2961,7 +2964,9 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
 - **The link guard** (user, 2026-12-01). A link in an answer is rendered as a link only when its path, without the
   query and the hash, is one the conversation's tool results gave (`tool_read.routes[]`, kept in the store's memory with the
   messages), the route of a page context sent with a turn, or one of the admin's list pages (`/`, `/assistants`, `/collections`, `/costs`,
-  `/feedback`, `/organisation`). Any other admin path is shown as its label in plain text. A real model once built a
+  `/feedback`, `/organisation`) or Help's first page (`/help`; user, 2026-12-12, #1403: every role can open it; a
+  `/help/<page>` route still has to come from a tool result, and a settings route stays text, as not every role can
+  open it). Any other admin path is shown as its label in plain text. A real model once built a
   path from an id and mistyped it; the frame forbids that (§18.5) and the guard makes it harmless.
 - **Activity:** one line with a spinner while `status` events arrive (*Checking knowledge bases…*), then a grey
   disclosure (*Checked 2 items ▸*) that lists the tools run with links to what they read.
@@ -3438,8 +3443,9 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   counts nothing, and only the tool counts its searches. It runs the retrieval test's core (hybrid, no reranker: the
   core never reranks and the handbook has no assistant to pick one), as kalla-admin's credential key (the handbook has
   no assigned key), and its cost goes into the turn's limit; a call with no known price counts as the hard cap, as an
-  unpriced step does. *Missed* is no hit or low coverage. The page context carries a path without its tab, so the frame
-  names every handbook file of that route (`pages/<route>.md` and each `pages/<route>-*.md` the bundle lists) from a
+  unpriced step does. *Missed* is no hit or low coverage. The page context carries the path and, when the page has one, its tab (§18.2). The
+  frame names the tab's file first (`pages/<route name>-<tab>.md`, when the bundle lists it), then every other
+  handbook file of that route (`pages/<route>.md` and each `pages/<route>-*.md` the bundle lists) from a
   copy of the router's path table in `HandbookPages`, which changes with the router. Short reference sections that the
   chunker packs together carry their page's route without a section anchor.
 
