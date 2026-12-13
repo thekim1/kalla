@@ -1,13 +1,13 @@
 ---
 id: K-24
-status: ready
+status: done
 order: 540
 waits-on: []
 area: admin
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-24 The admin assistant's answers may link to Help (#1403)
+# K-24 The admin assistant's answers may link to Help (#1403) (#1495)
 
 - **Do:** `/help` joins the list pages the link guard lets through (admin §18.9, changed with this item's design pull
   request; the user, 2026-12-12), so `[Help](/help)` in an answer is a link. The settings route
