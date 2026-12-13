@@ -1,3 +1,4 @@
+using Kalla.TestKit;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +42,7 @@ public static class AdminTestHosts
         }
 
         var off = Background.Except(background ?? []).ToHashSet();
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(web => web.ConfigureTestServices(services =>
+        return new StartReportingFactory<Program>().WithWebHostBuilder(web => web.ConfigureTestServices(services =>
         {
             foreach (var hosted in services.Where(d => d.ServiceType == typeof(IHostedService) && !d.IsKeyedService
                          && ImplementationType(d) is { } type && off.Contains(type)).ToList())

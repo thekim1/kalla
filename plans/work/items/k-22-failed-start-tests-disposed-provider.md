@@ -1,13 +1,13 @@
 ---
 id: K-22
-status: ready
+status: done
 order: 520
 waits-on: []
 area: ci
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-22 Tests of a host whose start must fail read the start's own error (#1201)
+# K-22 Tests of a host whose start must fail read the start's own error (#1201) (#1496)
 
 - **Do:** three tests expect a host's start to fail on its options validation and sometimes get
   `ObjectDisposedException: IServiceProvider` instead (#1201: six sightings in CI, most under load; #1444 and #1484 are
