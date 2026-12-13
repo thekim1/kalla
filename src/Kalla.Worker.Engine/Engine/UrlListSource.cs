@@ -53,18 +53,12 @@ internal sealed class UrlListSource(
         SELECT "IdentityHash" FROM content."Documents" WHERE "SourceId" = $1 AND "IdentityKind" = 'url' AND "DeletedAt" IS NULL
         """;
 
-    // The run's released claims whose URL's fetch did not fail for good: a claim whose URL has a job that ended failed or dead
-    // under a running run holding a released claim of it is the releaser's to give up (FetchPayload.GiveUp), not to fetch again.
-    private const string ReleasedSql = """
+    // The run's released claims whose URL's fetch did not fail for good (CrawlSql.FetchFailedForGood): such a claim is the
+    // releaser's to give up (FetchPayload.GiveUp), not to fetch again.
+    private const string ReleasedSql = $"""
         SELECT c."UrlHash" FROM content."CrawlClaims" c
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" = 'released'
-          AND NOT EXISTS (
-            SELECT 1 FROM content."Jobs" j
-            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
-              AND j."State" IN ('failed', 'dead')
-              AND j."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
-                                WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
-                                  AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running')))
+          AND NOT EXISTS (SELECT 1 FROM content."Jobs" j WHERE {CrawlSql.FetchFailedForGood})
         """;
 
     public async Task<JobResult> ListAsync(SourceContext source, RunRow run, SyncPayload payload, LeasedJob job, CancellationToken cancellationToken)

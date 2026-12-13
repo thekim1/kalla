@@ -72,16 +72,10 @@ internal sealed class CrawlSourceRunner(
         DeletionReasons.Http404, DeletionReasons.Http410, DeletionReasons.MovedOutOfScope,
     };
 
-    // The run's released claims, and whether the URL's fetch failed for good (a job of it ended failed or dead under a running
-    // run holding a released claim of it): such a claim is the releaser's to give up (FetchPayload.GiveUp), not to fetch again.
-    private const string ReleasedSql = """
-        SELECT c."UrlHash", EXISTS (
-            SELECT 1 FROM content."Jobs" j
-            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
-              AND j."State" IN ('failed', 'dead')
-              AND j."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
-                                WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
-                                  AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running'))) AS failed
+    // The run's released claims, and whether the URL's fetch failed for good (CrawlSql.FetchFailedForGood): such a claim is
+    // the releaser's to give up (FetchPayload.GiveUp), not to fetch again.
+    private const string ReleasedSql = $"""
+        SELECT c."UrlHash", EXISTS (SELECT 1 FROM content."Jobs" j WHERE {CrawlSql.FetchFailedForGood}) AS failed
         FROM content."CrawlClaims" c
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" = 'released'
         """;
@@ -506,7 +500,8 @@ internal sealed class CrawlSourceRunner(
     /// <summary>
     /// Released rows of the run enqueued again; a row whose job is still open is dropped by its dedup key, and a row whose URL's
     /// fetch failed for good is left to the releaser, which gives it up (FrontierReleaser.GiveUpReason) rather than fetching it
-    /// again. Returns the released rows: each has a queued or running fetch now, or a give-up within the releaser's next tick.
+    /// again. Returns the released rows: each has a queued or running fetch now, or (while its source is active) a give-up within
+    /// the releaser's next tick.
     /// </summary>
     private async Task<int> RequeueReleasedAsync(SourceContext source, Guid runId, CancellationToken cancellationToken)
     {
