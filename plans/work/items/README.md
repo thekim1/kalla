@@ -132,6 +132,16 @@ every stack update restarted the database. The user took the issue's first optio
 release's image when nothing it is built from changed (Decisions "Postgres hosting"). One item, K-20; it changes no
 protected path.
 
+### Issue triage (user, 2026-12-12)
+
+The open issues were checked against `main` on 2026-12-12 and 13; these are the ones that were still true and needed
+no further decision. The faults and flaky tests come first by `order` (K-21 to K-25, before K-1); K-26 is a big item
+in four parts by page group, with the points that wait for the design named in it; K-27 to K-30 are deploy, worker and
+parser work that waits on nothing. K-24's rule is in admin §18.9, K-30's in Decisions "Monitoring"; K-28's measurement
+is to-verify row 196. Still with a design session, not items yet: #1434 (a fencing token for jobs), #1376 (personal-data
+review steps 2 to 4), #1379 (restore for Portainer and Kubernetes), #1190 (`/mcp` department audiences and the shared
+limit) and #1421 (the adaptive embedding limit's baseline).
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.

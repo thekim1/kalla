@@ -433,6 +433,25 @@ then the state directory and the host-paths overlay; the upgrade test last. Deta
 *From:* proposals from the VM's upgrade (#1101, #920); decided by user, 2026-11-25 (four questions, four
 alternatives each).
 
+### Monitoring
+
+Källa's metrics, logs and traces reach the municipal monitoring by OTLP push to a collector, the one Fors sends to
+where both run together; there is no metrics scrape endpoint on a service, and alert rules live in the monitoring
+system, not in Källa (`/health/ready` stays the load balancer's check).
+
+- **Variables of Källa's own:** `KALLA_OTEL_ENDPOINT`, `KALLA_OTEL_TRACES_SAMPLER` and `KALLA_OTEL_TRACES_SAMPLER_ARG`,
+  each with a default. Only the joined stack falls back to Fors's `FORS_OTEL_*` values; Källa alone names none of them.
+- **Sampling stays with the caller:** Källa's `parentbased_traceidratio` at 0.1 decides for its own requests through
+  `traceparent`; it is not raised to get more gateway spans.
+- **The collector's configuration is the adopter's.** Källa ships an example pipeline of its own for operational
+  metrics and logs; Fors's security-events example is not edited. What the collector exports to (OTLP onward, a
+  Prometheus scrape of the collector, a host agent) is the deployment's choice.
+
+Detail: `platform/repo-and-deployment.md` §9; the item is K-30.
+
+*From:* user, 2026-12-11 (#1374: OTLP put forward for Fors's input; thekim1 agreed the same day with the three
+conditions above).
+
 ### .NET runtime settings
 
 Every .NET container sets `DOTNET_GCHeapHardLimitPercent=0x4B` (hexadecimal). `AuditLog.Service` is the OTel service

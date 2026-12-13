@@ -229,6 +229,7 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 | 93 | `DOCKER-USER` rule and subnet per `mcp-<name>-egress` network of a hosted server that wraps systems (172.30.8.0/21 proposed) | `tools/design.md` §8.3, §15 | P2 | test | open |
 | 153 | `kalla-api` memory limit with the in-process tool hub and one hosted MCP server | `platform/repo-and-deployment.md` §6.2, §14 | P2 | measure | open |
 | 195 | Flaky backend tests: 20 repeats of every backend test project at `--jobs 2` on the development machine, every test that fails at least once with its count (user, 2026-12-06) | `proposals/flaky-tests.md` | P2 | measure | open |
+| 196 | The frontier releaser's per-second queries on a frontier of umea.se's size (about 14,000 claims, several hosts, two sources): `EXPLAIN (ANALYZE, BUFFERS)` of `OpenLoadSql`, `ReleaseHostSql`, `ReleasedUrlsSql` and `OrphanedSql`, and `rag.crawl.releaser.duration`'s p95 against 0.5 s (#1476) | `ingestion-worker/design-connectors.md` §6.3 | P2 | measure | open |
 
 ### Models and performance estimates
 

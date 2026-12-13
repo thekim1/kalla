@@ -2961,7 +2961,9 @@ Built to §5.12; all text in `labels.ts` and `messages.ts`.
 - **The link guard** (user, 2026-12-01). A link in an answer is rendered as a link only when its path, without the
   query and the hash, is one the conversation's tool results gave (`tool_read.routes[]`, kept in the store's memory with the
   messages), the route of a page context sent with a turn, or one of the admin's list pages (`/`, `/assistants`, `/collections`, `/costs`,
-  `/feedback`, `/organisation`). Any other admin path is shown as its label in plain text. A real model once built a
+  `/feedback`, `/organisation`) or Help's first page (`/help`; user, 2026-12-12, #1403: every role can open it; a
+  `/help/<page>` route still has to come from a tool result, and a settings route stays text, as not every role can
+  open it). Any other admin path is shown as its label in plain text. A real model once built a
   path from an id and mistyped it; the frame forbids that (§18.5) and the guard makes it harmless.
 - **Activity:** one line with a spinner while `status` events arrive (*Checking knowledge bases…*), then a grey
   disclosure (*Checked 2 items ▸*) that lists the tools run with links to what they read.
