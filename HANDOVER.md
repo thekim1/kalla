@@ -1,8 +1,7 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`).
-**Last release `v0.14.0`** (2026-12-11, tag at `1155a330`, on Fors `v0.15.0`); **`v0.14.1` is prepared at `4b032fbe`
-and waits for thekim1's tag.** Branch `main`, remote `origin` =
+**Last release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`; prepared again with A-51 and K-20). Branch `main`, remote `origin` =
 https://github.com/thekim1/kalla. Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos and
 the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -42,11 +41,12 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 
 ## State (2026-12-12)
 
-- **Release 0.14.1 is prepared and waits for its tag.** #1468 merged as `4b032fbe`; the dry run on `main` at that commit
-  is green (run 48970994608; its first attempt failed in three jobs on tests under load, re-run by hand). The user's
-  go-ahead is given (2026-12-12). **The tag rule refuses `ume-nichlas` and `Crotalus`** ("creations being restricted"), so thekim1
-  was asked on #1468 to tag `4b032fbe`. Nothing merges into `main` before the tag. It ships the parser's and the
-  renderer's image fixes (#1464, #1465) and clears the red images job of the audit.
+- **Release 0.14.1 was held, then prepared again** (user, 2026-12-12: "hold 0.14.1 til a51 and the db fix is done so it
+  can be included"). #1468 (`4b032fbe`) was not tagged. A-51 (#1470) and K-20 (#1479) merged on 2026-12-13, and
+  0.14.1 was prepared again from `main` with both (thekim1, on the user's word: release what is on `main`, docs to
+  match). It ships the parser's and the renderer's image fixes (#1464, #1465), the crawl releaser and the reused
+  database image: the update leaves `kalla-postgres` running. **The tag rule refuses `ume-nichlas` and `Crotalus`**
+  ("creations being restricted"): release tags are thekim1's.
 - **Issue triage done** (the user's focus): 38 open on 2026-12-11, 31 now (#1476 is thekim1's, from A-51). Each was checked against `main`.
   - **Closed with evidence:** #1371, #1189, #993 (its last line carried to #1442), #1226, #1273, #1399 (flaky, the K-15
     to K-17 fixes have held), #1444 (joined into #1201), #1459 (joined into #1456), #1147 (#1467: the renderer spike is
@@ -60,7 +60,8 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 - **Decided by the user today, recorded on the issues:** #1147 retire the spike (done); #1380 an item through a design
   session; #1403 `/help` joins the assistant's link list, the settings route stays text; #1423 fixed with A-51; #1434
   and #1455 become items.
-- **A-51 is thekim1's** (#1470, a big item; first part #1471). They were told of the #1423 decision there.
+- **A-51 and K-20 are done** (#1470, #1479). Their follow-ups: #1482 (the URL list's give-up links its document) and
+  #1476 (measure the releaser on a large frontier); #1484 is a new flaky MCP startup test.
 - **Flaky sightings in the dry run:** #1340 (second CI sighting, with the failed context reads in the log) and #1201
   (fifth sighting of its cause: it has earned an item).
 - **The aspnet base is not rebuilt yet** (checked 2026-12-12:
@@ -69,22 +70,23 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 
 ## Next
 
-1. **After thekim1's tag `v0.14.1`:** the pin pull request `release.yml` opens (close and reopen it so its checks
-   start, then the user's approval); say on #1470 that `main` is free again; check that the audit's images job is green.
+1. **After the tag `v0.14.1`:** the pin pull request `release.yml` opens (close and reopen it so its checks start,
+   then the user's approval); check that the audit's images job is green and that it scans `postgres:0.14.1` (the
+   reused image's new tag, K-20).
 2. **A design session**, in this order of use:
    - **Items to write:** #1260 with #1271 (one big item, parts by page group; #1271's point 7 and the design differences
      first), #1314 (the assistant's frame), #1434 (the fencing token: a design question first), #1455 (the B-97 axe
      failure, 1 in 3 on `main`), #1201 (the disposed provider where a host's start must fail), #1380 (rolling update of
      the profile services), #1403 (`/help` in `LIST_PAGES`, admin §18.9), #1373 (the docling evaluation), #1374 (the
      monitoring item, thekim1's three conditions), #1376 (PII review steps 2 to 4: Decisions entry, design text, items),
-     #1190 (department audiences and the shared `/mcp` limit), #1379 (restore for Portainer and Kubernetes), #1469.
+     #1190 (department audiences and the shared `/mcp` limit), #1379 (restore for Portainer and Kubernetes), #1482.
    - **Text only:** #1427 (the 10-repeat rule into `AGENTS.md` and the item prompt), #1442 (30 stale paths and
      Decisions "Upgrades in one step"), #1436, #1418 and #1424 (runbook), #1421 (the adaptive limit's baseline),
      the A-46/47/49/50/54 deviations into the design text, `plans/platform/repo-and-deployment.md:465` (the renderer
-     row), `roadmap.html` (the ticks since 0.13.0; the 0.14.1 release is in).
+     row), `roadmap.html` (brought to 0.14.1 with the release).
 3. **Before 2026-12-28:** check again whether Microsoft has rebuilt the aspnet tag with libc6 8.13 (re-pin; drop the
    five exception lines), or ask the user whether to renew the exception.
-4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472. The rule as before: re-run by hand,
+4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472, #1484. The rule as before: re-run by hand,
    add the run, an item only when one keeps failing. #1438 (day boundaries) has not failed.
 5. **`verify.yml`'s filter:** a file under `tests/spikes/` started the whole backend suite (#1467). Worth leaving out,
    as `docs/` and `handbook/` are.
