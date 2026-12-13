@@ -241,7 +241,7 @@ Cross-rule V38, “Chat prompt texts”, is checked on: settings save. When it f
 
 ## V39: Gateway key
 
-Cross-rule V39, “Gateway key”, is checked on: object save (key, level, audience); draft save (warnings on the version's models and links); publish; restore; key sync. When it fails, the admin UI shows:
+Cross-rule V39, “Gateway key”, is checked on: object save (key, level, audience); draft save; publish; restore; key sync. When it fails, the admin UI shows:
 
 - [`gateway_key_invalid`](error-codes.md#gateway_key_invalid) (HTTP 409): “The AI gateway key {key} cannot be used ({reason}). Choose an active key of this department.”
 - [`gateway_key_residency`](error-codes.md#gateway_key_residency) (HTTP 409): “The AI gateway key {key} allows no residency within {ceiling}. Choose a key that may run at this information class.”
