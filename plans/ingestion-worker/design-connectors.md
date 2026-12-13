@@ -1230,7 +1230,7 @@ Collected during the run in `content."DeletionProposals"` (L: `RunId`, `Document
 | `not-seen` | complete traversal or id listing without the document | no |
 | `http.404`, `http.410`, `http.moved_out_of_scope` | fetch | no |
 | `robots.disallow` | robots.txt now disallows a known URL | no (a staging robots.txt deployed to production must not empty the index) |
-| `persistent-failure` | 401/403/5xx/TLS for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`, raised in the fenced terminal commit of the job whose page fails for good, for crawls and URL lists alike; user, 2026-12-13, #1505) | no |
+| `persistent-failure` | 401/403/5xx/TLS for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`, raised in the fenced terminal commit of each job whose page fails for good, for crawls and URL lists alike, so a page retried within one run counts once per failing job; user, 2026-12-13, #1505) | no |
 | `sharepoint.deleted`, `sharepoint.moved_out_of_scope` (P2) | delta | no |
 | `removed-from-list`, `scope-narrowed`, `identity-changed`, `level-changed`, `upload.deleted` | configuration or explicit admin action | yes |
 
