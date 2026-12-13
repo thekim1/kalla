@@ -376,9 +376,28 @@ SELECT 1 FROM content."Documents"
  WHERE "Id" = @doc AND "Classification" = @level AND "CurrentExecutionId" = @exec AND "ContentHash" = @hash
  FOR SHARE;                                              -- blocks a concurrent supersession until commit
 UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now(), "Result" = @summary
- WHERE "Id" = @job AND "State" = 'running' AND "LeaseOwner" = @me;
+ WHERE "Id" = @job AND "State" = 'running' AND "LeaseOwner" = @me AND "LeaseNumber" = @lease;
 -- either returns no row → ROLLBACK, the job is superseded or lost its lease
 ```
+
+- **The lease number** fences the job itself (#1434). The reaper can take a running job back from an instance that is in
+  fact alive (a late heartbeat, a stepping wall clock, §9.4). Another instance that dequeues it then holds it under its
+  own `LeaseOwner`, which already refuses the first execution; but the same instance can dequeue it again while its
+  first execution still works, under the same job id and `LeaseOwner`. So `Jobs.LeaseNumber` (data-model §4.1) is raised
+  by every dequeue and every reclaim, the dequeue returns it with the job, and every statement that checks the lease
+  checks `"LeaseOwner" = @me AND "LeaseNumber" = @lease`: the heartbeat's renewal (§9.4), complete (above, and in the
+  dispatcher), fail and release (`IJobQueue`), and the two reads that hold a lease without completing the job: the
+  engine transaction's `SELECT … FOR UPDATE` of the job (a `fetch` job that commits several claims of one URL) and a
+  `fetch` job's read of its lease before each claim after the first, so a fenced fetch job sends no further request. An
+  execution whose number is no longer the job's has lost its lease: its heartbeat cancels it, and its fenced transaction
+  and its job outcome are refused. Writes a handler makes on their own connection, outside the fenced transaction, are
+  not fenced by the lease, and they stay so. For example, a crawl's not-reached frontier rows go idle, which is
+  idempotent; a run's cancellation is terminal. But a seed failure and a host pause add one to a count (`SeedsFailed`,
+  `PausedHosts`), so a stale execution can count one twice: the run is then judged incomplete early and skips its
+  not-seen deletions, which is conservative. The traversal's evaluation also drops the run's per-run state in memory,
+  which the instance shares between its two executions. In the instance, everything kept per running job (the running
+  jobs the heartbeat renews, the dispatcher's tasks a graceful stop waits for) is keyed by job id and lease number, so
+  one execution's end never removes or replaces another's entry.
 
 - **Cancellation of running work**: a per-instance *supersession watcher* polls every 5 s
   `SELECT "Id", "CurrentExecutionId" FROM content."Documents" WHERE "Id" = ANY(@running)` for documents with running
@@ -592,8 +611,8 @@ job is handled locally) and coalesced probes (≤ 1 per 50 ms, ignored without a
 | Mechanism | Rule |
 |---|---|
 | Lease | set at dequeue (data-model §4.2 durations) |
-| Heartbeat | every `Worker:HeartbeatSeconds` (10 s; checked at start to renew the shortest lease at least three times), with the instance's own heartbeat, one statement for all of the instance's running jobs that sets each job's own lease: `UPDATE … SET "LeaseUntil" = now() + l.lease FROM unnest(@ids, @leases) l WHERE "Id" = l.id AND "LeaseOwner" = @me AND "State" = 'running' RETURNING "Id"`; a job missing from the result has lost its lease → its token is cancelled and its commit will fail the fence |
-| Reaper (every `Worker:ReaperSeconds` = 10 s, any instance, `pg_try_advisory_xact_lock`) | `running` jobs with `LeaseUntil < now()`, **or** whose `LeaseOwner` instance has no heartbeat for `Worker:InstanceTimeoutSeconds` = 30 s (two missed heartbeats; worst case 40 s after a kill), go back to `queued` **without** counting an attempt (`Attempts − 1`, undoing the dequeue's count) and with `Reclaims + 1`; an expired lease counts as a reclaim too. At 3 reclaims → `dead` with `LastError = 'poison-suspect'` and run item `failed`, reason `worker.poison_suspect`. Instance rows silent for 5 minutes are removed |
+| Heartbeat | every `Worker:HeartbeatSeconds` (10 s; checked at start to renew the shortest lease at least three times), with the instance's own heartbeat, one statement for all of the instance's running jobs that sets each job's own lease: `UPDATE … SET "LeaseUntil" = now() + l.lease FROM unnest(@ids, @numbers, @leases) l WHERE "Id" = l.id AND "LeaseNumber" = l.number AND "LeaseOwner" = @me AND "State" = 'running' RETURNING "Id", "LeaseNumber"`; an execution missing from the result has lost its lease (reclaimed, cancelled, or leased again under a higher number, §7.5) → its token is cancelled and its commit will fail the fence |
+| Reaper (every `Worker:ReaperSeconds` = 10 s, any instance, `pg_try_advisory_xact_lock`) | `running` jobs with `LeaseUntil < now()`, **or** whose `LeaseOwner` instance has no heartbeat for `Worker:InstanceTimeoutSeconds` = 30 s (two missed heartbeats; worst case 40 s after a kill), go back to `queued` **without** counting an attempt (`Attempts − 1`, undoing the dequeue's count) and with `Reclaims + 1` and `LeaseNumber + 1` (the number then says in a log that the job was reclaimed; the next dequeue raises it again, §7.5); an expired lease counts as a reclaim too. At 3 reclaims → `dead` with `LastError = 'poison-suspect'` and run item `failed`, reason `worker.poison_suspect`. Instance rows silent for 5 minutes are removed |
 | Graceful stop (`stop_grace_period` 120 s, at least `Worker:StopGraceSeconds` + 15 s) | stop dequeuing; give running jobs `Worker:StopGraceSeconds` (90 s); then cancel the rest and release their leases (`queued`, attempt not counted, `AvailableAt = now()`); delete the instance row. The worker raises the host's shutdown timeout to the stop grace + 15 s, so .NET's 30 s default does not cut the drain short |
 | Crash | reaper returns the jobs within 40 s; resumed work replays from the cache (§8), parse jobs from the last completed range |
 

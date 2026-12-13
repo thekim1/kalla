@@ -179,7 +179,8 @@ public static class SettingsEndpoints
 }
 
 /// <summary>
-/// V37 (admin design §4.6; connectors design §6.6): every host's politeness profile in the crawl section's
+/// The section's typed members have the shape the worker reads (<see cref="CrawlSettingsRules"/>, shared with the worker;
+/// 400 <c>crawl_settings_invalid</c> with the member and what is wrong; #1493). V37 (admin design §4.6; connectors design §6.6): every host's politeness profile in the crawl section's
 /// <c>hostOverrides</c> is valid and within the deployment's ceilings (<see cref="HostPolitenessRules"/>, shared with the
 /// worker); the first problem answers 400 <c>crawl_politeness_invalid</c> with the host, the member and what is wrong.
 /// </summary>
@@ -188,6 +189,12 @@ public static class CrawlPolitenessRule
     public static void Ensure(JsonObject crawl, PolitenessCeilings ceilings)
     {
         ArgumentNullException.ThrowIfNull(crawl);
+        if (CrawlSettingsRules.Check(crawl) is { } shape)
+        {
+            throw AdminFaults.Of(AdminErrorCodes.CrawlSettingsInvalid,
+                new Dictionary<string, string> { ["field"] = shape.Field, ["problem"] = shape.Problem });
+        }
+
         if (HostPolitenessRules.Check(crawl["hostOverrides"], ceilings) is { } problem)
         {
             throw AdminFaults.Of(AdminErrorCodes.CrawlPolitenessInvalid,

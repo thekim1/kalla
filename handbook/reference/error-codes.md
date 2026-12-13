@@ -119,6 +119,10 @@ The error code `crawl_politeness_invalid` comes with HTTP status 400. The admin 
 
 The cross-rules that answer with `crawl_politeness_invalid`: [V37](v-rules.md#v37-host-politeness-profiles).
 
+## crawl_settings_invalid
+
+The error code `crawl_settings_invalid` comes with HTTP status 400. The admin UI shows “The setting {field} is not valid: it {problem}.” The admin API's own text is “The crawl setting {field} is invalid: {problem}”
+
 ## deletion_superseded
 
 The error code `deletion_superseded` comes with HTTP status 409. The admin UI shows “The deletion proposal no longer applies. Open the source’s latest run.” The admin API's own text is “This deletion proposal is no longer current. Open the source's latest run.”

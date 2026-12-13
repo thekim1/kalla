@@ -10,6 +10,8 @@
     <ProjectReference Include="..\..\src\Kalla.Mcp.Testing\Kalla.Mcp.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- HostStarts (K-22): a failed start reports the start's own exception; the one TestKit file, as source. -->
+    <Compile Include="..\Kalla.TestKit\StartReportingFactory.cs" Link="TestKit\StartReportingFactory.cs" />
     <None Include="..\..\src\Kalla.Mcp.Kommun\Contracts\tools.golden.json" Link="Contracts\tools.golden.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="GoldenExamples.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

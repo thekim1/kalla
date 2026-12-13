@@ -224,12 +224,10 @@ the member to the object there.
 { "freshnessHours": 12 }
 ```
 
-- A whole number of hours, 0 or more. **The value is not checked when you save.** A misspelt name or a negative number
-  is ignored and 12 stays in force. A value that is not a whole number makes the whole section unreadable to the
-  worker: it keeps the settings it last read and logs the warning `Settings.Crawl could not be read` (which does not
-  name the member), and after its next restart it runs on the defaults, without your host politeness rows, municipal
-  hosts and blocked hosts, until the value is corrected. Check the worker's log after a change here. The worker reads
-  a change within a minute, without a restart.
+- A whole number of hours, 0 or more. Saving refuses any other value and names the member (`crawl_settings_invalid`),
+  as it does for the section's other typed members (`allowedPorts`, `blockedHosts`, `municipalHosts`,
+  `incompleteRunsAlert`) and for a known member written in another case. A misspelt name is not one of them: it is kept
+  and ignored, and 12 stays in force. The worker reads a change within a minute, without a restart.
 - A lower number means fresher content and more requests to the site. With `0` no older answer is used; sources whose
   crawls run at the same time still share one request for a page.
 - Keep the window clearly shorter than a source's schedule: a source that runs as often as the window, or more often,

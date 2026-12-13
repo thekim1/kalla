@@ -4,7 +4,8 @@ namespace Kalla.TestKit;
 /// Keeps tests that run against the real clock away from the boundaries where the gateway's windows roll over: rate limits
 /// count per calendar minute (UTC), and budget periods start at midnight in Europe/Stockholm. A test that makes several
 /// requests and expects them in the same window waits for the next window when the current one is nearly over, instead of
-/// failing when the boundary falls between its requests.
+/// failing when the boundary falls between its requests. A test that compares the product's day with its own (UTC, or the
+/// Stockholm day the gateway counts usage in) keeps away from midnight the same way (#1438).
 /// </summary>
 public static class TestClock
 {
@@ -17,6 +18,10 @@ public static class TestClock
     /// <summary>Returns once at least <paramref name="needed"/> (default 30 s) is left before midnight in Stockholm.</summary>
     public static Task InOneBudgetDayAsync(TimeSpan? needed = null) =>
         WaitIfWithinAsync(UntilStockholmMidnight(DateTimeOffset.UtcNow), needed ?? TimeSpan.FromSeconds(30));
+
+    /// <summary>Returns once at least <paramref name="needed"/> (default 2 min) is left before midnight UTC.</summary>
+    public static Task InOneUtcDayAsync(TimeSpan? needed = null) =>
+        WaitIfWithinAsync(TimeSpan.FromDays(1) - DateTimeOffset.UtcNow.TimeOfDay, needed ?? TimeSpan.FromMinutes(2));
 
     private static TimeSpan UntilNextMinute(DateTimeOffset now) => TimeSpan.FromSeconds(60) - TimeSpan.FromTicks(now.UtcTicks % TimeSpan.TicksPerMinute);
 
