@@ -1,4 +1,6 @@
 using Kalla.Mcp.Testing;
+using Kalla.TestKit;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using ModelContextProtocol.Client;
 
@@ -19,6 +21,9 @@ public sealed class McpKommunFactory() : McpServerFactory<Program>(Name)
 
     public static string Token(Dictionary<string, object> claims, SecurityKey? key = null, DateTime? expires = null) =>
         McpTestTokens.Token(claims, key, expires);
+
+    /// <summary>A start that fails reports its own exception, not a disposed provider (K-22, <see cref="HostStarts"/>).</summary>
+    protected override IHost CreateHost(IHostBuilder builder) => HostStarts.Create(builder, base.CreateHost);
 
     /// <summary>The SDK client as the hub connects (Streamable HTTP only, no GET stream), with a good token.</summary>
     public Task<(McpClient Client, RecordingHandler Recorder)> ConnectAsync(string? protocolVersion = null, string? token = null) =>

@@ -277,7 +277,7 @@ public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
     /// kalla-api on this database (api role) with the FakeGateway, the blob root, and <paramref name="snapshot"/> in place of
     /// the snapshot store (keys still come from <c>config."Keys"</c>).
     /// </summary>
-    public WebApplicationFactory<Program> ApiHost(PolicySnapshot? snapshot = null, bool confirmed = true) => new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+    public WebApplicationFactory<Program> ApiHost(PolicySnapshot? snapshot = null, bool confirmed = true) => new StartReportingFactory<Program>().WithWebHostBuilder(web =>
     {
         web.UseEnvironment("Development");
         foreach (var (key, value) in new Dictionary<string, string?>
