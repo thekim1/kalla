@@ -71,8 +71,8 @@ to it.
 - Audit actor = **`oid`**, else `sub`, else name (adapted from `AdminContext.cs:76-79`, which uses `sub`; `oid` is the
   same user id in every registration of the tenant, §1.6); actor context (name, roles, departments, address,
   session, request id, user agent) from `AdminActor` (`AdminActivity.cs:18-57`). Built as
-  `AdminActor.SubjectOf` (`src/Kalla.AdminApi/AdminActor.cs:38-40`), used by `AdminContext.Actor`
-  (`src/Kalla.AdminApi/AdminContext.cs:54-55`). **P1 (Keycloak):** Keycloak issues no `oid`, so the actor is `sub`, the Keycloak user id;
+  `AdminActor.SubjectOf` (`src/Kalla.AdminApi/Security/AdminActor.cs:68-70`), used by `AdminContext.Actor`
+  (`src/Kalla.AdminApi/Common/AdminContext.cs:75-76`). **P1 (Keycloak):** Keycloak issues no `oid`, so the actor is `sub`, the Keycloak user id;
   it is the same in every client of realm `fors`, so it equals the gateway's actor (`sub`) for the same person. It changes
   when the provider changes (P2 Entra `oid`; possibly with LDAP federation, §16), so one person can appear under two
   actor ids in the audit log.
@@ -155,7 +155,7 @@ with the `KALLA_` prefix; for local runs the same keys as `Oidc:<Setting>` in Ap
 | `KALLA_OIDC_GROUPS_PLATFORM_ADMIN` | `Oidc:RoleGroups:rag-platform-admin` | – | the break-glass for the first platform admin: `;`-separated, case-insensitive; every group is a `rag-` name or an Entra object id, else the admin API refuses to start (§2.5) |
 | *(no variable)* | `Settings.Identity.RoleGroups` (database, *Settings → Role groups*) | – | the groups of `rag-platform-admin`, `rag-department-admin`, `rag-pipeline-editor`, `rag-reviewer`, `rag-editor` and `rag-viewer` (`rag-skill-editor` from P2); the same `rag-`-or-object-id rule, refused by the admin API on save; merged with the row above (M-17 C10) |
 | `KALLA_OIDC_EXTRA_SCOPE` | `Oidc:ExtraScopes:0` | `email` | |
-| `KALLA_OIDC_TENANT_ID` | `Oidc:TenantId` | – | **new**: when set, `tid` must equal it (§1.7). **Unset in P1**: Keycloak tokens carry no `tid`, so a set value refuses every sign-in (`src/Kalla.AdminApi/TenantCheck.cs:19-23`); set with Entra in P2 |
+| `KALLA_OIDC_TENANT_ID` | `Oidc:TenantId` | – | **new**: when set, `tid` must equal it (§1.7). **Unset in P1**: Keycloak tokens carry no `tid`, so a set value refuses every sign-in (`src/Kalla.AdminApi/Security/TenantCheck.cs:20-24`); set with Entra in P2 |
 | `KALLA_OIDC_REFUSE_GUESTS` | `Oidc:RefuseGuests` | `true` | **new** (§1.7); harmless on Keycloak (no-op) |
 | – | `Admin:MaxSessionHours` | 12 | copy (`AdminOptions.cs:19-20`) |
 | – | `Admin:RequestsPerMinute` | 120 | copy (`AdminOptions.cs:12-13`) |
@@ -223,9 +223,9 @@ The same two checks guard RAG API tokens (§7.1) and, in the gateway, admin sign
 release 2, P2, gateway design §4.6; weakness review §5).
 
 **P1 (shared Keycloak): both checks are no-ops.** Keycloak emits none of `tid`, `acct`, `idp`, so `Oidc:TenantId` and
-`RagApi:TenantId` stay unset (a set value would refuse every Keycloak user, `src/Kalla.AdminApi/TenantCheck.cs:19-23`) and
-`Oidc:RefuseGuests` finds nothing to refuse (`src/Kalla.AdminApi/TenantCheck.cs:30-41`). The code (`TenantCheck.cs`,
-called before claim mapping at `src/Kalla.AdminApi/AdminAuthentication.cs:83`) stays and takes effect with Entra in P2. What the tenant boundary does
+`RagApi:TenantId` stay unset (a set value would refuse every Keycloak user, `src/Kalla.AdminApi/Security/TenantCheck.cs:20-24`) and
+`Oidc:RefuseGuests` finds nothing to refuse (`src/Kalla.AdminApi/Security/TenantCheck.cs:31-42`). The code (`TenantCheck.cs`,
+called before claim mapping at `src/Kalla.AdminApi/Security/AdminAuthentication.cs:98`) stays and takes effect with Entra in P2. What the tenant boundary does
 on Entra is done in P1 by the realm: only accounts in realm `fors` can sign in, and there are no guest or brokered
 accounts (local accounts only; LDAP federation later adds no brokered identity provider). The realm is shared, so a
 gateway-only account can complete sign-in to our admin: it has no `rag-*` role, so every `/api` call is 403 (§1.3). Who
@@ -303,7 +303,7 @@ token does not show adds nothing.
   as names. In the shared realm the claim lists every group of the account, the gateway's included; only names
   entered as member groups count (§2.3 step 3). No overage limit applies. Because a role group named like a gateway
   group would grant an Källa role by accident, every role group (`Oidc:RoleGroups` and `Settings.Identity.RoleGroups`) is a `rag-` name (case-insensitive,
-  longer than the prefix) or an Entra object id (a GUID); `OidcOptionsValidator` (`src/Kalla.AdminApi/AdminOptions.cs`)
+  longer than the prefix) or an Entra object id (a GUID); `OidcOptionsValidator` (`src/Kalla.AdminApi/Common/AdminOptions.cs`)
   refuses to start otherwise, and `PUT /api/settings/identity` refuses to save one, and the gateway gives none of its groups a `rag-` name (`deploy/keycloak/README.md`,
   *Group names*). Member groups are not checked: they give department scope only, never a role, and are the
   gateway's groups on purpose (§2.1). AD FS role groups need `rag-` names too.
@@ -1171,10 +1171,10 @@ since keycloak-config-cli replaces a client's URI lists rather than merging them
 `kalla-api` is the audience client only. Password and brute-force values are the gateway's (the same as RAG's).
 
 **What P1 relies on in the code** (no change needed): the BFF and claim mapping are OIDC-generic
-(`src/Kalla.AdminApi/AdminAuthentication.cs:24-56`, `:203-213`), the audit actor falls back to `sub` (§1.1), the tenant and guest checks
+(`src/Kalla.AdminApi/Security/AdminAuthentication.cs:39-71`, `:161-186`), the audit actor falls back to `sub` (§1.1), the tenant and guest checks
 are no-ops (§1.7), and `Oidc:Authority`, `Oidc:ClientId`, `Oidc:ClientSecret` point the admin at the shared realm
 (§1.4). Locally, the AppHost already points the admin at any external authority when `Oidc:Authority` is set in its
-user secrets and then does not start the bundled Keycloak (`src/Kalla.AppHost/Program.cs:45-50`, `:231-238`).
+user secrets and then does not start the bundled Keycloak (`src/Kalla.AppHost/Program.cs:67-72`, `:438-446`).
 
 **Later: LDAP federation** to the municipal AD when IT provides a read-only bind account (Decisions table): a user
 federation provider in the realm, with an LDAP *user-attribute-mapper* for `departmentCodes` and a *role-ldap-mapper*

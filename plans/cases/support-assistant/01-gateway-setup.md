@@ -46,7 +46,7 @@ a manual mirror row for `gpt-6-luna` to try the decided condense model, or run t
 
 Gateway side: providers and models are added as in `~/git/llmgateway/docs/providers-and-models.md` (rerank:
 section "Reranking (optional)"). Källa side, after any model change: a platform admin runs the model sync
-(`POST /api/gateway/sync` in `src/Kalla.AdminApi/GatewayEndpoints.cs`) and, for an embedding change, the embedding
+(`POST /api/gateway/sync` in `src/Kalla.AdminApi/Gateway/GatewayEndpoints.cs`) and, for an embedding change, the embedding
 canary (`POST /api/gateway/canary-check`; Decisions "Embedding canary on demand"). Rerank models are set in
 `PUT /api/settings/retrieval`
 ([`../../../docs/optional-components.md`](../../../docs/optional-components.md), "Rerank").
@@ -76,7 +76,7 @@ shows a gain ([`04-assistant.md`](04-assistant.md) §5). The chat-model reranker
 Every assistant and every knowledge base runs on an assigned gateway key of its own department (Decisions "Cost
 attribution"). Källa's service sends each call with its credential key and `x-fors-on-behalf-of: <DoIT's key id>`, and
 the gateway runs it as DoIT's key: its models, residencies, PII policy, limits, budget and usage record (Decisions
-"Gateway keys"; `GatewayModelCheck.ActsAsKeys` in `src/Kalla.AdminApi/GatewayEndpoints.cs`). Every call of a chat
+"Gateway keys"; `GatewayModelCheck.ActsAsKeys` in `src/Kalla.AdminApi/Gateway/GatewayEndpoints.cs`). Every call of a chat
 turn (condense, query embedding, rerank, answer, follow-ups, escalation) and the admin's test panel run as the
 assistant's key; indexing, re-embedding and evaluation run as the knowledge base's key. Gateway budgets and usage
 therefore show the support assistant under DoIT, not under the RAG team's integration.

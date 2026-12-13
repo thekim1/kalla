@@ -39,10 +39,10 @@ open) works, but needs the intranet web team's consent: daytime crawling is an e
 
 **Urgent edits** today, without code:
 
-- *Sync now* on the source (`POST /api/sources/{id}/sync` in `src/Kalla.AdminApi/SourceEndpoints.cs`) runs the whole
+- *Sync now* on the source (`POST /api/sources/{id}/sync` in `src/Kalla.AdminApi/Sources/SourceEndpoints.cs`) runs the whole
   source at once.
 - *Reprocess* one document from stage `fetch` re-fetches that page alone (`POST /api/documents/{id}/reprocess` in
-  `src/Kalla.AdminApi/DocumentEndpoints.cs`; payload `fromStage`,
+  `src/Kalla.AdminApi/Documents/DocumentEndpoints.cs`; payload `fromStage`,
   `contracts/jobs/v1/command.reprocess-document.payload.schema.json`). It needs the `Manage` policy and the document
   must already be known; a new page arrives with the next run.
 
@@ -60,7 +60,7 @@ open) works, but needs the intranet web team's consent: daytime crawling is an e
 | Action | How | Effect |
 |---|---|---|
 | Add | upload in the source's file list | a new slot and document |
-| Edit | **Replace** on the file's row: picks the new file and sends it with `X-Upload-Id` (`replace` in `src/admin-ui/src/components/files/FileUpload.vue`; `UploadEndpoints.UploadIdHeader` in `src/Kalla.AdminApi/UploadEndpoints.cs`) | same document id, new version; byte-identical bytes are `unchanged` (connectors §9.3) |
+| Edit | **Replace** on the file's row: picks the new file and sends it with `X-Upload-Id` (`replace` in `src/admin-ui/src/components/files/FileUpload.vue`; `UploadEndpoints.UploadIdHeader` in `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`) | same document id, new version; byte-identical bytes are `unchanged` (connectors §9.3) |
 | Delete | delete entries in a batch | soft delete, exempt from the guard; a platform admin restores it from the file list within 14 days (B-24, #489; connectors §9.3) |
 
 **Pitfall:** uploading an edited file as a new file (not *Replace*) creates a **second** document. Only byte-identical
@@ -75,7 +75,7 @@ file that was edited elsewhere.
 
 No connector watches a repository or a folder (gap SA-10; the roadmap lists "a Git/Markdown connector" as an open
 product call), and the admin API accepts only a signed-in admin's session (cookie and antiforgery,
-`AddAdminAuthentication` in `src/Kalla.AdminApi/AdminAuthentication.cs`), so a script cannot upload either (gap SA-9).
+`AddAdminAuthentication` in `src/Kalla.AdminApi/Security/AdminAuthentication.cs`), so a script cannot upload either (gap SA-9).
 
 Without code: publish the files as an intranet site and crawl it ([`02-knowledge-base.md`](02-knowledge-base.md) §4,
 route 1). The repository's CI rebuilds the site on merge; the next crawl picks the change up; a removed file becomes

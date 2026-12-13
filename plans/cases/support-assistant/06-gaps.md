@@ -117,7 +117,7 @@ sections keep only what was asked and what was built.
 ## SA-9 Scripted upload API
 
 - **Missing.** Upload routes need an admin's browser session with antiforgery (`AddAdminAuthentication` in
-  `src/Kalla.AdminApi/AdminAuthentication.cs`); no machine credential exists on the admin API.
+  `src/Kalla.AdminApi/Security/AdminAuthentication.cs`); no machine credential exists on the admin API.
 - **Why.** Requirement 7 for files kept outside the intranet: a script or CI job could push changed files.
 - **Sketch.** A service token (Keycloak client credentials) with a department-scoped `rag-*` role on the upload-batch
   routes, plus SA-11's replace-by-name, so a script can "put" a file by name idempotently.
@@ -136,7 +136,7 @@ sections keep only what was asked and what was built.
 ## SA-11 Replace an upload by file name
 
 - **Missing.** An upload without `X-Upload-Id` is a new slot, whatever its name; only byte-identical files are skipped
-  (`UploadEndpoints.UploadIdHeader` in `src/Kalla.AdminApi/UploadEndpoints.cs`; `upload.duplicate` in
+  (`UploadEndpoints.UploadIdHeader` in `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`; `upload.duplicate` in
   `src/Kalla.Worker.Connectors/Connectors/Uploads/UploadSlots.cs`; connectors §9.3). Only the row's **Replace** in the file list
   keeps the document (`FileRows.vue`, `FileUpload.vue` in `src/admin-ui/src/components/files/`).
 - **Why.** An edited file uploaded as new leaves the old version searchable ([`03-updates.md`](03-updates.md) §3).
@@ -161,7 +161,7 @@ sections keep only what was asked and what was built.
 ## SA-13 `.markdown` extension
 
 - **Missing.** The admin's allowed set has `.md` only (`UploadEndpoints.Allowed` in
-  `src/Kalla.AdminApi/UploadEndpoints.cs`); the worker's sniffer maps `.markdown` too (`FileTypeSniffer` in
+  `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`); the worker's sniffer maps `.markdown` too (`FileTypeSniffer` in
   `src/Kalla.Worker.Connectors/Connectors/Uploads/FileTypeSniffer.cs`).
 - **Sketch.** Add `.markdown` to the allowed set. **Size S.**
 

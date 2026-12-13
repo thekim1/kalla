@@ -469,7 +469,7 @@ traceparent: …
 - The ServiceDefaults standard resilience handler (retries, 30 s total, `Extensions.cs:28-32`) is **removed** from
   `gateway-query` with `RemoveStandardResilienceHandler()` (`Extensions.cs:51-68`), as the gateway does for calls with
   their own timeout.
-- Attempt timeout `Retrieval:EmbeddingTimeout` **1,500 ms**; **one** retry after 50 ms only for connection failures and
+- Attempt timeout `Retrieval:AttemptTimeout` **1,500 ms**; **one** retry after 50 ms only for connection failures and
   502/504 (the shared gateway retry, Decisions "Gateway release 1 and shared Keycloak as built") and 503 without
   `Retry-After`, within a total of 2,000 ms. No retry for 4xx, 429 (`rate limit`), 402 (budget), 503
   with `Retry-After` (in-ceiling targets drained or circuit-open: degrade at once) or a failed response check. `403

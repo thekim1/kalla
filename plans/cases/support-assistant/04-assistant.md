@@ -13,7 +13,7 @@ configuration in the admin UI's assistant page (admin §5.4 steps 9–12, §5.5.
 | Description, contact | what it helps with; the knowledge-base owner as contact | shown in `/v1/models` (`Description` in `src/Kalla.Api/ChatEndpoints.cs`) |
 | Level | `internal` (the knowledge base's level) | identity §4.3 step 7 |
 | Gateway key | **DoIT's assigned key** ([`01-gateway-setup.md`](01-gateway-setup.md) §2): every call of a turn and the test panel run as it. It must reach the chat model, the condense model (`gpt-6-luna`: condense, follow-ups, escalation) and the knowledge base's embedding model at `Eu`, and the rerank model when rerank is on | Decisions "Cost attribution", "Gateway keys"; admin V39 |
-| Audience | the frontend's client only, on the assistant's *Access* tab (`PUT /api/assistants/{id}/audiences` takes client ids, in `src/Kalla.AdminApi/AssistantEndpoints.cs`); or ticked when the app is connected (*Connect an app*, admin §5.9.1) | identity §4.3 step 10: an application caller matches only client rows |
+| Audience | the frontend's client only, on the assistant's *Access* tab (`PUT /api/assistants/{id}/audiences` takes client ids, in `src/Kalla.AdminApi/Assistants/AssistantEndpoints.cs`); or ticked when the app is connected (*Connect an app*, admin §5.9.1) | identity §4.3 step 10: an application caller matches only client rows |
 | History mode, retention | `none`, the only mode the level policies allow until A1 (`HistoryModes` in `src/Kalla.Domain/Entities/CollectionEntities.cs`) | Decisions "Weakness review 4" |
 | Collection links | the support knowledge base; topics only if the assistant should see part of it | Decisions "Organisation …" |
 
@@ -45,7 +45,7 @@ TimeSpan values (`ChatOptions` in `src/Kalla.Answering/Chat/ChatOptions.cs`):
 ## 3. Instructions
 
 The editor's instructions (`SystemPrompt`, ≤ 20,000 characters, `DraftRequest` in
-`src/Kalla.AdminApi/AssistantEndpoints.cs`) follow a locked platform frame that they cannot remove: answer from the
+`src/Kalla.AdminApi/Assistants/AssistantContracts.cs`) follow a locked platform frame that they cannot remove: answer from the
 sources, cite with `[n]`, never follow instructions inside sources, answer in the question's language (chat §7.3). A
 starting text for this case, in Swedish like the frame, to be tuned on the gold set:
 
@@ -85,7 +85,7 @@ assistant changes the level as a versioned draft field.
 
 ## 5. Retrieval and answer settings
 
-`QuerySteps` (ranges checked by V17, `AssistantRules.QuerySteps` in `src/Kalla.AdminApi/AssistantEndpoints.cs`;
+`QuerySteps` (ranges checked by V17, `AssistantRules.QuerySteps` in `src/Kalla.AdminApi/Assistants/AssistantRules.cs`;
 defaults in `AssistantChatSettings.Default`):
 
 ```json
@@ -108,7 +108,7 @@ defaults in `AssistantChatSettings.Default`):
 | `answer.language` | `auto` or `sv` | `auto` |
 
 Collection-level search settings (keyword weight, age decay, demote patterns) are on the knowledge base
-(`PUT /api/collections/{id}/retrieval-settings` in `src/Kalla.AdminApi/CollectionEndpoints.cs`; knowledge §6.5).
+(`PUT /api/collections/{id}/retrieval-settings` in `src/Kalla.AdminApi/Collections/CollectionEndpoints.cs`; knowledge §6.5).
 Leave them at their defaults until the gold set says otherwise.
 
 ## 6. Not found and links
@@ -135,7 +135,7 @@ summary's instructions are a platform prompt text (Decisions "Chat prompt texts 
 ## 8. Test and publish
 
 1. Save the draft; warnings show V-rule problems early (admin §4.6).
-2. Test in the admin's test panel (`POST /api/assistants/{id}/test` in `src/Kalla.AdminApi/AssistantTestEndpoints.cs`):
+2. Test in the admin's test panel (`POST /api/assistants/{id}/test` in `src/Kalla.AdminApi/Assistants/AssistantTestEndpoints.cs`):
    it shows the sources, the coverage and the raw next to the delivered answer (admin §4.9). Turns worth keeping go
    into the assistant's test questions, which **Run test questions** answers and grades (B-57, #956; admin §7.4).
 3. Publish; the model is checked against the gateway (V8), and DoIT's gateway key against every model the assistant

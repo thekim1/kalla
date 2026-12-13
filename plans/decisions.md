@@ -302,7 +302,7 @@ hand on one slot.
 - **Two slots and Kubernetes** stop or scale down the old instances of such a release first (the grant is per role, so
   an old instance beside an admitted new one would get access again).
 - **A release may be skipped.** The oldest release an upgrade is tested from is `UPGRADE_FROM` in `release.yml`
-  (0.5.1 today); the release boots that release's Portainer stack and applies the new file over it. The guides have
+  (0.6.0 today); the release boots that release's Portainer stack and applies the new file over it. The guides have
   one upgrade section, not one per release; what a deployment from an older release must do by hand is a numbered
   step there, and steps for releases before `UPGRADE_FROM` are dropped.
 - **The joined Portainer stack sets what it knows:** the Integration API's address is the stack's own `adminapi` by

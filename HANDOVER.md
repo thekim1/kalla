@@ -80,14 +80,15 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
      the profile services), #1403 (`/help` in `LIST_PAGES`, admin §18.9), #1373 (the docling evaluation), #1374 (the
      monitoring item, thekim1's three conditions), #1376 (PII review steps 2 to 4: Decisions entry, design text, items),
      #1190 (department audiences and the shared `/mcp` limit), #1379 (restore for Portainer and Kubernetes), #1482.
-   - **Text only:** #1427 (the 10-repeat rule into `AGENTS.md` and the item prompt), #1442 (30 stale paths and
-     Decisions "Upgrades in one step"), #1436, #1418 and #1424 (runbook), #1421 (the adaptive limit's baseline),
-     the A-46/47/49/50/54 deviations into the design text, `plans/platform/repo-and-deployment.md:465` (the renderer
-     row), `roadmap.html` (brought to 0.14.1 with the release).
+   - **Text only:** #1421 (the adaptive limit's baseline), the A-46/47/49/50/54 deviations into the design text, and
+     the support-assistant case pages' upload types (`plans/cases/support-assistant/02-knowledge-base.md:86-87`,
+     `README.md:66` still say `.eml`, `.msg` and macro-enabled Office wait; `UploadEndpoints.Allowed` has them).
+     Done on 2026-12-13: #1427, #1442, #1436, the renderer row (#1490); #1418 and #1424 (#1492).
 3. **Before 2026-12-28:** check again whether Microsoft has rebuilt the aspnet tag with libc6 8.13 (re-pin; drop the
    five exception lines), or ask the user whether to renew the exception.
-4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472, #1484. The rule as before: re-run by hand,
-   add the run, an item only when one keeps failing. #1438 (day boundaries) has not failed.
+4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472 (#1484 is closed into
+   #1201). The rule as before: re-run by hand, add the run, an item only when one keeps failing. #1438 (day
+   boundaries) has not failed.
 5. **`verify.yml`'s filter:** a file under `tests/spikes/` started the whole backend suite (#1467). Worth leaving out,
    as `docs/` and `handbook/` are.
 
