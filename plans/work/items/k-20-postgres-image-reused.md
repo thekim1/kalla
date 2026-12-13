@@ -1,6 +1,6 @@
 ---
 id: K-20
-status: ready
+status: done
 order: 610
 waits-on: []
 area: ci

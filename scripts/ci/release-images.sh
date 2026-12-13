@@ -16,6 +16,8 @@
 #   doesn't fail the build.
 # - BUILD_CACHE (a dry run): the local cache, one directory per image, read when there; every build writes its new cache
 #   to $BUILD_CACHE/<image>-new (the job's "Rotate the build cache" swaps it in).
+# POSTGRES_IMAGE, when set, is the previous release's kalla/postgres (scripts/ci/release-postgres.sh, #1469): postgres is
+# then neither built nor waited for, and no postgres digest is written; the workflow names that image instead.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -23,6 +25,7 @@ cd "$root"
 dir="${RUNNER_TEMP:?}/release-images"
 # name:context:dockerfile (empty: the context's Dockerfile)
 images=(postgres:.:images/postgres/Dockerfile clamav:images/clamav: renderer:images/renderer: parser:src/parser:)
+[ -z "${POSTGRES_IMAGE:-}" ] || images=("${images[@]:1}")
 
 start() {
   : "${VERSION:?}" "${PREFIX:?}" "${REVISION:?}"
