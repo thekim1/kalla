@@ -72,9 +72,18 @@ internal sealed class CrawlSourceRunner(
         DeletionReasons.Http404, DeletionReasons.Http410, DeletionReasons.MovedOutOfScope,
     };
 
+    // The run's released claims, and whether the URL's fetch failed for good (a job of it ended failed or dead under a running
+    // run holding a released claim of it): such a claim is the releaser's to give up (FetchPayload.GiveUp), not to fetch again.
     private const string ReleasedSql = """
-        SELECT "UrlHash" FROM content."CrawlClaims"
-        WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "State" = 'released'
+        SELECT c."UrlHash", EXISTS (
+            SELECT 1 FROM content."Jobs" j
+            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
+              AND j."State" IN ('failed', 'dead')
+              AND j."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
+                                WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
+                                  AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running'))) AS failed
+        FROM content."CrawlClaims" c
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" = 'released'
         """;
 
     // URLs of the run whose document the run did not see because they failed: a seed (whatever its outcome), or a URL at
@@ -495,28 +504,34 @@ internal sealed class CrawlSourceRunner(
         documents.FindAsync(source.SourceId, IdentityKinds.Url, url, cancellationToken);
 
     /// <summary>
-    /// Released rows of the run enqueued again; a row whose job is still open is dropped by its dedup key. Returns the
-    /// released rows: each has a queued or running fetch now.
+    /// Released rows of the run enqueued again; a row whose job is still open is dropped by its dedup key, and a row whose URL's
+    /// fetch failed for good is left to the releaser, which gives it up (FrontierReleaser.GiveUpReason) rather than fetching it
+    /// again. Returns the released rows: each has a queued or running fetch now, or a give-up within the releaser's next tick.
     /// </summary>
     private async Task<int> RequeueReleasedAsync(SourceContext source, Guid runId, CancellationToken cancellationToken)
     {
-        var released = new List<string>();
+        var released = 0;
+        var fetch = new List<string>();
         await using (var connection = await database.OpenAsync(cancellationToken))
         await using (var command = new NpgsqlCommand(ReleasedSql, connection) { Parameters = { Db.P(source.Classification), Db.P(source.SourceId), Db.P(runId) } })
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                released.Add(Db.Hex(reader.GetFieldValue<byte[]>(0)));
+                released++;
+                if (!reader.GetBoolean(1))
+                {
+                    fetch.Add(Db.Hex(reader.GetFieldValue<byte[]>(0)));
+                }
             }
         }
 
-        if (released.Count > 0)
+        if (fetch.Count > 0)
         {
-            await queue.EnqueueAsync([.. released.Select(h => SyncJobs.FetchUrl(source, runId, h))], null, cancellationToken);
+            await queue.EnqueueAsync([.. fetch.Select(h => SyncJobs.FetchUrl(source, runId, h))], null, cancellationToken);
         }
 
-        return released.Count;
+        return released;
     }
 
     private async Task<RenderSection> RenderSectionAsync(Guid runId, CancellationToken cancellationToken)

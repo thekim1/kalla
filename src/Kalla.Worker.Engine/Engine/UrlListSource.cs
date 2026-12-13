@@ -53,9 +53,18 @@ internal sealed class UrlListSource(
         SELECT "IdentityHash" FROM content."Documents" WHERE "SourceId" = $1 AND "IdentityKind" = 'url' AND "DeletedAt" IS NULL
         """;
 
+    // The run's released claims whose URL's fetch did not fail for good: a claim whose URL has a job that ended failed or dead
+    // under a running run holding a released claim of it is the releaser's to give up (FetchPayload.GiveUp), not to fetch again.
     private const string ReleasedSql = """
-        SELECT "UrlHash" FROM content."CrawlClaims"
-        WHERE "Classification" = $1 AND "SourceId" = $2 AND "RunId" = $3 AND "State" = 'released'
+        SELECT c."UrlHash" FROM content."CrawlClaims" c
+        WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."RunId" = $3 AND c."State" = 'released'
+          AND NOT EXISTS (
+            SELECT 1 FROM content."Jobs" j
+            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
+              AND j."State" IN ('failed', 'dead')
+              AND j."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
+                                WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
+                                  AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running')))
         """;
 
     public async Task<JobResult> ListAsync(SourceContext source, RunRow run, SyncPayload payload, LeasedJob job, CancellationToken cancellationToken)
@@ -118,7 +127,7 @@ internal sealed class UrlListSource(
         return new JobResult.Success();
     }
 
-    /// <summary>The fetch phase (connectors design §6.3): the run's released claims whose job is gone are enqueued again; the releaser releases the rest.</summary>
+    /// <summary>The fetch phase (connectors design §6.3): the run's released claims whose job is gone are enqueued again, but for those whose URL's fetch failed for good, which the releaser gives up; the releaser releases the rest.</summary>
     public async Task RequeueReleasedAsync(SourceContext source, Guid runId, CancellationToken cancellationToken)
     {
         var released = new List<string>();
