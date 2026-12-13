@@ -312,6 +312,7 @@ public sealed class PlatformSettingsTests(AdminDatabaseFixture database, AdminHo
             ("""{ "freshnessHours": -1 }""", "freshnessHours"),
             ("""{ "freshnessHours": 3000000000 }""", "freshnessHours"),
             ("""{ "incompleteRunsAlert": true }""", "incompleteRunsAlert"),
+            ("""{ "incompleteRunsAlert": 2.5 }""", "incompleteRunsAlert"),
             ("""{ "allowedPorts": 8443 }""", "allowedPorts"),
             ("""{ "allowedPorts": [443, "8443"] }""", "allowedPorts[1]"),
             ("""{ "allowedPorts": [70000] }""", "allowedPorts[0]"),
@@ -330,7 +331,7 @@ public sealed class PlatformSettingsTests(AdminDatabaseFixture database, AdminHo
         try
         {
             var readable = JsonNode.Parse("""
-                { "freshnessHours": 0, "incompleteRunsAlert": null, "allowedPorts": [8443], "blockedHosts": [], "municipalHosts": ["*.umea.se"], "maxPages": "other readers'" }
+                { "freshnessHours": 0, "incompleteRunsAlert": -1, "allowedPorts": [8443], "blockedHosts": [], "municipalHosts": ["*.umea.se"], "maxPages": "other readers'" }
                 """)!.AsObject();
             using var saved = await admin.PutAsJsonAsync("/api/settings/crawl", new { value = readable, version }, Ct);
             saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));

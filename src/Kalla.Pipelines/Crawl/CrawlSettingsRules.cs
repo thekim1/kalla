@@ -10,11 +10,12 @@ public sealed record CrawlSettingsProblem(string Field, string Problem);
 /// <summary>
 /// The shape of the members of <c>Settings.Crawl</c> the worker reads into a typed record (connectors design §5.4, §6.2,
 /// §7; #1493): <c>allowedPorts</c> whole numbers 1–65535, <c>blockedHosts</c> and <c>municipalHosts</c> strings,
-/// <c>incompleteRunsAlert</c> and <c>freshnessHours</c> whole numbers of 0 or more, each written in exactly that case (the
-/// worker reads names case-insensitively, so <c>FreshnessHours</c> would reach it unchecked). <c>hostOverrides</c> is
-/// <see cref="HostPolitenessRules"/>'s. Null is the default; other members belong to other readers and are left alone.
-/// The admin refuses a save that breaks it, and the worker's reader refuses what it refuses, so a value the admin saved
-/// can never make the worker stop reading the section.
+/// <c>freshnessHours</c> a whole number of 0 or more, <c>incompleteRunsAlert</c> a whole number, each written in exactly that
+/// case (the worker reads names case-insensitively, so <c>FreshnessHours</c> would reach it unchecked). <c>hostOverrides</c>
+/// is <see cref="HostPolitenessRules"/>'s. Null is the default; other members belong to other readers and are left alone.
+/// The admin refuses a save that breaks it. It is stricter than the worker's reader (which also takes <c>"12"</c>, a
+/// negative window or a member in another case), so every value the admin saves, the worker reads; when the worker's read
+/// of a row written outside the admin fails, it names the member by this rule.
 /// </summary>
 public static class CrawlSettingsRules
 {
@@ -49,7 +50,9 @@ public static class CrawlSettingsRules
             {
                 AllowedPorts => Array(member, value, item => WholeNumber(item) is >= 1 and <= 65535, "a whole number from 1 to 65535"),
                 BlockedHosts or MunicipalHosts => Array(member, value, item => item.GetValueKind() == JsonValueKind.String, "a host name in quotes"),
-                IncompleteRunsAlert or FreshnessHours => WholeNumber(value) is >= 0 ? null : new CrawlSettingsProblem(member, "must be a whole number of 0 or more"),
+                FreshnessHours => WholeNumber(value) is >= 0 ? null : new CrawlSettingsProblem(member, "must be a whole number of 0 or more"),
+                // 0 or less is the default (admin design §5.5.1), so any whole number.
+                IncompleteRunsAlert => WholeNumber(value) is not null ? null : new CrawlSettingsProblem(member, "must be a whole number"),
                 _ => null,
             };
             if (problem is not null)
