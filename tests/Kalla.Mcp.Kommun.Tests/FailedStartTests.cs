@@ -44,7 +44,10 @@ public sealed class FailedStartTests
             }
 
             var host = builder.Build();
-            HostStarts.EntryPoint(host)!.ContinueWith(_ => { }, TaskScheduler.Default).Wait(TimeSpan.FromSeconds(30));
+            // Null when the framework renamed DeferredHost._hostStartedTcs: HostStarts would then report nothing, so this canary says so.
+            var entry = HostStarts.EntryPoint(host) ?? throw new InvalidOperationException(
+                "DeferredHost._hostStartedTcs was not found: the framework changed and HostStarts needs a look.");
+            entry.ContinueWith(_ => { }, TaskScheduler.Default).Wait(TimeSpan.FromSeconds(30));
             host.Start();
             return host;
         }
