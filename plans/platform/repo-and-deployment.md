@@ -464,7 +464,7 @@ vectors when we run against a real local gateway.
 | `kalla/clamav` | `images/clamav/Dockerfile` | `clamav/clamav-debian:1.4.7_base` (1.4 LTS, `_base` = no bundled signatures; digest-pinned) | 1000 (the image's `clamav`; entrypoint `/init-unprivileged`) | read-only, volume `/var/lib/clamav`, tmpfs `/tmp` (clamd's local socket) | a real scan of a small file through clamd (`clamdscan`), not `--ping`: after a failed reload clamd still answers PONG with no engine (§5.5) | 223 MB (measured) + ~110 MB signatures in the volume |
 | `kalla/renderer` | `images/renderer/Dockerfile` (§5.4) | `mcr.microsoft.com/playwright:v1.65.1-noble`, digest-pinned, its Ubuntu packages upgraded at build time from a dated snapshot of Ubuntu's archive (`UBUNTU_SNAPSHOT`, so a cached build and a fresh one install the same packages) and Node from NodeSource at an exact version (`NODEJS_VERSION`, checked after the upgrade); the release records the digest and the SBOM; npm and yarn removed, Chromium headless shell only, flattened | 10002 | read-only, tmpfs `/tmp` (512 MB) | TCP connect to port 3000 (no secret) | 1.48 GB (A-10) |
 
-All Dockerfiles: digest-pinned `FROM`, multi-stage, `apt-get` versions from the pinned base only, no package caches,
+All Dockerfiles: digest-pinned `FROM`, multi-stage, `apt-get` versions from the pinned base only (the renderer and the parser: from a dated snapshot of the archive, their rows above), no package caches,
 `LABEL org.opencontainers.image.source/version/revision`, `USER` numeric, no shell needed at runtime for the .NET
 images (chiseled). Compose adds `read_only`, `cap_drop: [ALL]`, `no-new-privileges` (the gateway's `x-hardened`
 anchor). The renderer image (`images/renderer/`, Playwright server + Chromium, §5.4) is built with the others.

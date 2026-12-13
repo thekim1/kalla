@@ -29,10 +29,12 @@ item). Each item's branch is `work/<id>-<slug>` from an up-to-date `main`.
    last line into the pull request; it says when the browser tests are needed (an admin UI change), which you run
    yourself. CI runs the rest.
 4. Prove the done-when with tests, with a negative proof for the central behaviour (break it, see the test fail,
-   restore). The test classes you add or change pass 10 runs each before the pull request
-   (`scripts/ci/verify-local.sh --repeat 10 --class <full class name>`; name them in its body). A failure in a test you
-   did not touch is re-run by hand (`gh run rerun <run> --failed`) and the run added to the test's issue. Record
-   `to-verify` rows as files `plans/work/results/<id>-<row>-<slug>.md` (the ID in lower case).
+   restore). The .NET test classes you add or change pass 10 runs each before the pull request is marked ready
+   (`scripts/ci/verify-local.sh --repeat 10 --class <full class name>`; name them in its body). A test your change
+   did not touch that fails in CI and passes when run again is flaky: re-run the failed job by hand
+   (`gh run rerun <run> --failed`) and add the run to the test's issue (open one, `area:ci`, when there is none); no
+   CI retry. A test that fails again is yours to look at. Record `to-verify` rows as files
+   `plans/work/results/<id>-<row>-<slug>.md` (the ID in lower case).
 5. Tick the item in the same pull request: `status: done` in its file and `(#PR)` in its heading. Add
    `changes/<branch>.md`. Fill in "Design deviations" and "Hand-offs" in the body.
 6. Have it reviewed: by a fresh-context session, or by a subagent you start with a fresh context and a brief of its
