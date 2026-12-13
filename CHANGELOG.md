@@ -13,7 +13,8 @@ nothing it is built from changed**, with **the parser and renderer images with t
 scan of 0.14.0 asked for.** The worker releases crawl fetches from one shared releaser: a host never holds more than
 its rate × 2 seconds of fetches, whichever sources crawl it, and sources that crawl the same page share one request.
 The parser has Debian's glibc, OpenSSL and D-Bus fixes and, with them, LibreOffice 26.8.3; the renderer has Ubuntu's
-fixes up to 2026-12-08 and Node 26.15.0. No migration, no variable changes, on **Fors 0.15.0** as 0.14.0.
+fixes up to 2026-12-08 and Node 26.15.0. The handbook search's recall@5 on this release's handbook is **83.3%**
+(Swedish 79.4%, English 87.3%). No migration, no variable changes, on **Fors 0.15.0** as 0.14.0.
 **Rolling update: yes** from 0.14.0, and **the database keeps running**: this release names 0.14.0's `kalla/postgres`
 image ([upgrade guide](docs/upgrade-guide.md#0141)).
 
