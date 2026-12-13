@@ -278,10 +278,9 @@ All version 1. Class: job class (§7.4); cache: §8. Details column: which docum
 | `index` | embed | none | – | §14 |
 
 Unsupported media types end at `parse` with outcome `unsupported` and reason `unsupported_format` (6c §3.2); a
-compound file the worker cannot name by its declared type (legacy Office, `.msg`) with reason `format_deferred`. P2
-stages (plan §4): SharePoint fetch,
-table extract, PII mask, LLM summary/keywords, describe pictures (simplification pass §1); legacy Office, RTF and
-e-mail with child documents are built (P2 wave 3).
+compound file without a declared legacy Office or `.msg` type with reason `format_deferred`. P2 stages (plan §4):
+SharePoint fetch, table extract, PII mask, LLM summary/keywords, describe pictures (simplification pass §1); legacy
+Office, RTF and e-mail with child documents are built (P2 wave 3).
 
 ## 7. Execution
 
@@ -1092,7 +1091,7 @@ Protection of chat:
 - Zones, `cpu_shares`, the ingestion slice and the worker's connection cap (repo-and-deployment §6.2, data-model
   §1.1); jobs hold connections only for short statements (§7.6).
 - In P1 `embed` concurrency is the fixed `Worker:Concurrency:embed` from configuration, set from measured throughput.
-  **Later (P2):** adaptive embed concurrency (AIMD; reasoning: weakness review §1): the worker tracks p95 latency of
+  Adaptive embed concurrency (AIMD, built in P2; reasoning: weakness review §1): the worker tracks p95 latency of
   its embedding calls per minute in three bands by the call's input count (1–8, 9–32, 33–64), each with its own
   baseline (the lowest per-minute p95 of that band over the last 24 h, floor 200 ms; user, 2026-12-13, #1421): when a
   band with calls this minute is above 2× its baseline it halves `embed` concurrency (min 1), otherwise it adds one

@@ -579,8 +579,8 @@ RETURNING "UrlHash";
    (`raw/{level}/{contentHash}`; write-once, so an existing key is not written again) and records the response on the
    frontier row (`LastRunId` its run). It serves its own claim: upsert of **that source's** document (`LastSeenAt`,
    `LastRunId`), run item, and new claims from the links under that source's scope and depth. Each other released claim
-   of the URL gets its own `fetch` job once that one has ended (the releaser's orphan pass enqueues a released claim
-   that has had no job for 30 s, one job per URL at a time), and the response since its claim serves it (step 2); a job
+   of the URL gets its own `fetch` job once that one has ended (on any tick the releaser's orphan pass enqueues one job
+   per URL whose released claims have none, due in 30 s), and the response since its claim serves it (step 2); a job
    that meets a lease in flight goes back to the queue (`fetch.shared_wait`) without an attempt. A document whose
    content hash changed gets a new execution and its pipeline; parse output and embeddings are cached by content and
    text hash (6a §8), so every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
@@ -991,12 +991,13 @@ that are live leaves the slot `indexed` (#533).
   the parser, parser §4; Decisions "Parser").
 - **P2 wave 3** (Z1, decided by the user 2026-11-29, #1135): `.eml`/`.msg`, uploaded and crawled, with their
   attachments as child documents (§10); crawled `.doc`/`.xls`/`.ppt`/`.rtf`; and `.docm`/`.xlsm`/`.pptm`, uploaded
-  and crawled, read as text from a macro-free copy (parser §3.1). The worker names a compound file only by its
-  declared type: a crawled or attached one without a declared legacy Office or `.msg` type ends `unsupported`
-  `parser.format_deferred` at the detect stage, an uploaded one `upload.type_unknown`; any other format that is not
+  and crawled, read as text from a macro-free copy (parser §3.1). A crawled or attached compound file is named only
+  by its declared type: without a declared legacy Office or `.msg` type it ends `unsupported` `parser.format_deferred`
+  at the detect stage. An upload is named by its root CLSID, then its extension (below), and one named by neither
+  ends `upload.type_unknown`; any other format that is not
   allowed ends `parser.unsupported_format` (parser §3).
 - **Sniffed type wins** (magic bytes; OOXML `[Content_Types].xml` incl. `macroEnabled` content types; OLE root
-  CLSIDs, which recognise legacy Office and `.msg`; text heuristics). Declared type and extension are
+  CLSIDs for uploads, which recognise legacy Office and `.msg`; text heuristics). Declared type and extension are
   compared: a mismatch is a fact; a declared allowed type whose sniffed type is not allowed → `unsupported`
   `upload.type_mismatch`.
 - **Refused, for good** (Z1, decided 2026-11-29): zip/7z/rar/tar/gz that are not OOXML/ODF → `upload.archive`. The

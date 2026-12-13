@@ -12,7 +12,8 @@ wave: "Triage proposals (user, 2026-12-13)"
 - **Do:** `EmbeddingConcurrency` keeps each minute's call latencies and its 24-hour baseline per band of the call's
   input count (1–8, 9–32, 33–64; engine §18, processing §11; user, 2026-12-13). A minute is slow when a band with calls
   that minute has a p95 above twice its own baseline (the band's lowest per-minute p95 of the last 24 hours, floor
-  200 ms). A band with no calls that minute neither slows nor speeds. `RunAsync` takes the call's input count from the
+  200 ms). A band with no calls that minute is not compared. A minute with no call in any band grows the limit only when
+  nothing is in flight, as today. `RunAsync` takes the call's input count from the
   embed stage (`EmbedStage.cs`, the batch's length). Refusals (429, capacity) halve as before.
 - **Paths:** `src/Kalla.Worker.Processing/Processing/Embedding/**`, `tests/Kalla.Worker.Tests/**`.
 - **Done when:** with a fake clock, a test shows:
