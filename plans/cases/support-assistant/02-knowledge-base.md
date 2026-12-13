@@ -65,8 +65,8 @@ Files linked from the pages (PDF, DOCX, MD and the other allowed types) are fetc
 `src/Kalla.Worker.Connectors/Connectors/Http/MediaTypes.cs`); images and video are excluded by default (Decisions "Site
 profiles"). Their citations then link to the file's intranet URL, which is what staff expect. Links are taken from
 HTML pages only, so links inside PDFs are not followed (connectors §5.2; `PageLinks` in
-`src/Kalla.Worker.Connectors/Connectors/Crawl/PageLinks.cs`). Legacy Office files (`.doc`, `.xls`, `.ppt`, `.rtf`) linked from the
-pages end `http.format_deferred` before download until P2 (connectors §9.2): upload them instead.
+`src/Kalla.Worker.Connectors/Connectors/Crawl/PageLinks.cs`). Legacy Office files (`.doc`, `.xls`, `.ppt`, `.rtf`),
+e-mail and macro-enabled Office files linked from the pages are fetched and read like uploads (connectors §9.2).
 
 **Site profile.** The only built-in preset is umea.se's Sitevision profile
 (`contracts/site-profiles/v1/www.umea.se.profile.json`). For the intranet the first preview shows whether menus and

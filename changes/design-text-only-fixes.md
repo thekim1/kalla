@@ -7,3 +7,6 @@
   - connectors §8.3: a paused host's subrequests are refused;
   - `docs/tools.md`: the `/mcp` limit is per instance (#1190);
   - the support-assistant case pages' upload types.
+- **Plans: two decisions of 2026-12-13:**
+  - the adaptive embedding limit compares each batch-size band with its own baseline (#1421, item K-36);
+  - a re-learned site profile's boilerplate share is compared as the code does (A-46).
