@@ -201,24 +201,28 @@ yes*). Never run a destructive down-migration: restore the backup of step 4 of t
 
 ## 0.14.1
 
-- **Rolling update: yes** from 0.14.0, **with one restart of the database unless you keep its image** (the third
-  point): no migration, no variable changes, the same gateway (Fors 0.15.0). Update the stack once with the release's
-  `compose.portainer.yaml` asset (or set Källa's image variables to `0.14.1`). From 0.13.0 or earlier, straight to
-  0.14.1 by the 0.14.0 section below.
-- **Every Källa image is built again for this release, so Källa's services restart on the new images;
-  `kalla-parser` and `kalla-renderer` are the two whose contents changed** (Debian's and Ubuntu's security fixes;
-  LibreOffice 26.8.3 in the parser). The gateway, Open WebUI and the proxy keep their images. A page being rendered
-  or a document being converted at that moment is tried again by the worker. Nothing is parsed again because of the
+- **Rolling update: yes** from 0.14.0, **and the database keeps running**: no migration, no variable changes, the same
+  gateway (Fors 0.15.0). Update the stack once with the release's `compose.portainer.yaml` asset (or set Källa's image
+  variables to `0.14.1`). On a two-slot host run `deploy/rolling-update.sh` (no `--with-postgres`), then
+  `docker compose up -d` for kalla-mcp-kommun, which the script leaves on the old image. From 0.13.0 or earlier,
+  straight to 0.14.1 by the 0.14.0 section below.
+- **The database image is unchanged from 0.14.0** (the release notes say *Database image: unchanged from v0.14.0*):
+  the release names the image your stack already runs,
+  `ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558`, so
+  `kalla-postgres` is not recreated. If you set `KALLA_POSTGRES_IMAGE` to that reference to avoid a restart, you can
+  take the variable away now.
+- **Källa's other services restart on this release's images; `kalla-parser`, `kalla-renderer` and `kalla-worker` are
+  the ones whose contents changed** (Debian's and Ubuntu's security fixes, LibreOffice 26.8.3 in the parser; the
+  crawl releaser in the worker). The gateway, Open WebUI and the proxy keep their images. A page being rendered or a
+  document being converted at that moment is tried again by the worker. Nothing is parsed again because of the
   update: documents already processed stay as they are.
-- **The database restarts once when the stack takes this release's `kalla/postgres` image.** The image is built again
-  for every release, from a Dockerfile that has not changed since 0.14.0, but a new image still recreates
-  `kalla-postgres`: a short outage of every service (announce it). On a two-slot host `deploy/rolling-update.sh`
-  stops and asks for `--with-postgres`; run it so, then `docker compose up -d` for kalla-mcp-kommun, which the
-  script leaves on the old image. To update from 0.14.0 without the restart, keep the database image the stack runs
-  now. If you set `KALLA_POSTGRES_IMAGE` yourself for 0.14.0, leave it as it is. If the stack runs the 0.14.0 file's
-  default, set the variable to that default before the update:
-  `ghcr.io/thekim1/kalla/postgres:0.14.0@sha256:b0735236e5693eb5d12870afca5ac1cb74c00d937d05c2a203dbe5ded42dd558`.
-  Take the variable away again at the next release, or the stack stays on that database image.
+- **A crawl running across the update goes on**: its pages already queued are fetched by the new worker, and from
+  then on one releaser paces each host for every source that crawls it. Nothing to set: `Crawl:FetchBatchPerHost`,
+  which no deployment set, is no longer read.
+- **The release notes say from now on whether the database image is new.** *Database image: unchanged from vX.Y.Z*:
+  the release names the image your stack already runs, `kalla-postgres` keeps running and `rolling-update.sh` needs no
+  `--with-postgres`. *Database image: new*: updating the stack restarts the database, a short outage of every service,
+  as before.
 
 ## 0.14.0
 

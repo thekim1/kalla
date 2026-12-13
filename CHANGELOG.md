@@ -6,16 +6,32 @@ Notable changes per release. Format: [Keep a Changelog](https://keepachangelog.c
 
 ## Unreleased
 
-## 0.14.1 (2026-12-12)
+## 0.14.1 (2026-12-13)
 
-A patch release: **the parser and renderer images with the operating-system fixes the image scan of 0.14.0 asked
-for.** The parser has Debian's glibc, OpenSSL and D-Bus fixes and, with them, LibreOffice 26.8.3; the renderer has
-Ubuntu's fixes up to 2026-12-08 and Node 26.15.0. No code change in the services, no migration, no variable changes,
-on **Fors 0.15.0** as 0.14.0. **Rolling update: yes** from 0.14.0, with one database restart unless the stack keeps
-0.14.0's `kalla/postgres` image ([upgrade guide](docs/upgrade-guide.md#0141)).
+A patch release: **one releaser paces website crawling across sources, and a release keeps the database image when
+nothing it is built from changed**, with **the parser and renderer images with the operating-system fixes the image
+scan of 0.14.0 asked for.** The worker releases crawl fetches from one shared releaser: a host never holds more than
+its rate × 2 seconds of fetches, whichever sources crawl it, and sources that crawl the same page share one request.
+The parser has Debian's glibc, OpenSSL and D-Bus fixes and, with them, LibreOffice 26.8.3; the renderer has Ubuntu's
+fixes up to 2026-12-08 and Node 26.15.0. No migration, no variable changes, on **Fors 0.15.0** as 0.14.0.
+**Rolling update: yes** from 0.14.0, and **the database keeps running**: this release names 0.14.0's `kalla/postgres`
+image ([upgrade guide](docs/upgrade-guide.md#0141)).
 
 ### Changed
 
+- **Crawling: one releaser paces every source on a host** (A-51): the worker releases crawl fetches from one shared
+  releaser instead of each source topping up its own hosts. A host never holds more than its rate × 2 seconds of
+  fetches at once, whichever sources crawl it; removal checks go first, then a manual run's pages, then the shallowest.
+  Sources that crawl the same page share one fetch: one request serves them all. A scheduled crawl outside its night
+  window shows "Waiting for crawl window" and when it opens on the run and source pages. `Crawl:FetchBatchPerHost` is
+  gone; no deployment set it.
+- **Crawling: a new site's `Crawl-delay` holds from its first request** (#1423): its robots.txt was read before the site
+  had a pacing record, so the delay was lost and the first requests ignored it.
+- **A release reuses the previous release's database image when nothing it is built from changed** (#1469): the
+  release names the previous `kalla/postgres` image (its tag and digest) when `images/postgres/` and
+  `deploy/pgbackrest/pgbackrest.conf` are unchanged since that release's tag, so updating the stack leaves
+  `kalla-postgres` running. The release notes say *Database image: new* or *unchanged from vX.Y.Z*. A dry run's
+  `rebuild_postgres` input builds it anyway.
 - **Renderer: Ubuntu's security fixes from a dated snapshot, Node pinned** (#1463): the renderer image upgrades its
   Ubuntu packages from a dated snapshot of Ubuntu's archive instead of the live one, which a cached release build never
   reached, and takes Node from NodeSource at an exact version. This release's renderer has Ubuntu's fixes up to

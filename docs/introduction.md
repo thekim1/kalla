@@ -74,7 +74,7 @@ A **profile** is a group of services a deployment switches on or leaves out
 
 ## Where the project stands
 
-The pilot is built and released: the latest release is 0.14.1 (2026-12-12), on Fors 0.15.0. The releases
+The pilot is built and released: the latest release is 0.14.1 (2026-12-13), on Fors 0.15.0. The releases
 before it brought skills and tools, `/mcp`, the admin assistant and Help, e-mail ingestion and site-profile
 learning. Running the pilot against the real
 gateway, the shared sign-in, the umea.se crawl and its test questions is ahead. Every release is in the changelog
