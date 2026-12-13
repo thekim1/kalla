@@ -1,0 +1,9 @@
+- **Plans: the design follows the code where merged items listed deviations:**
+  - site-profile re-learning (A-46);
+  - the formats read since P2 wave 3 (A-47, A-49);
+  - the shared frontier and its claims (A-50, A-51);
+  - a rendered page's subrequests (A-54).
+- **Other text fixes:**
+  - connectors §8.3: a paused host's subrequests are refused;
+  - `docs/tools.md`: the `/mcp` limit is per instance (#1190);
+  - the support-assistant case pages' upload types.
