@@ -359,8 +359,8 @@ def test_a_long_relationship_chain_costs_its_length(tmp_path):
         ).encode()
         previous = part
     archive = zipfile.ZipFile(io.BytesIO(_zip(entries)))
-    # The thread's CPU time, not the wall clock: a runner busy with other jobs stretched 2 s of wall time to 49 s (#1472),
-    # while the work itself, and the naive loop's 15 s of it, do not change with the load.
+    # The thread's CPU time, not the wall clock: a runner busy with other jobs stretched 2 s of wall time
+    # to 49 s (#1472), while the work itself, and the naive loop's 15 s of it, do not change with the load.
     started = time.thread_time()
     found = macro.code_parts(archive)
     assert "word/chain1999.dat" in found
