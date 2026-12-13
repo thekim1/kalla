@@ -24,13 +24,18 @@ wave: "Issue triage (user, 2026-12-12)"
 - **Paths:** `src/Kalla.Infrastructure/Persistence/**` (a migration of its own: the column),
   `src/Kalla.Infrastructure/Jobs/**` (`PostgresJobQueue`, `JobReaper`), `src/Kalla.Domain/**` (`IJobQueue`, `LeasedJob`,
   `JobLease`, the job entity), `src/Kalla.Worker/Jobs/**` (the dispatcher, the heartbeat), `src/Kalla.Worker.Core/**`
-  (`RunningJobs`), `src/Kalla.Worker.Engine/Engine/**` (the two lease reads), `src/Kalla.Worker.Engine/Commands/**` and
-  the other callers of `EngineCommit`'s completion, `tests/Kalla.Worker.Tests/**`, `tests/Kalla.IntegrationTests/**`.
+  (`RunningJobs`), `src/Kalla.Worker.Engine/Engine/**` (the two lease reads), `src/Kalla.Worker.Engine/Commands/**`,
+  `src/Kalla.Worker.Engine/Engine/UrlListSource.cs` and the other callers of `EngineCommit`'s completion,
+  `tests/Kalla.Worker.Tests/**`, `tests/Kalla.IntegrationTests/**`.
+- **Also (#1505, user 2026-12-13):** a page's failure count (`DocumentStore.FailedAsync` from `DocumentIngest`, for
+  crawls and URL lists, and from `UrlListSource.GiveUpAsync`) moves into the fenced terminal commit (`EngineCommit`), so
+  a job that loses its lease or runs again does not count twice.
 - **Done when:** a test reclaims a running job from a live instance and shows that the first execution is cancelled at
   its next heartbeat, that its complete and fail are refused, that its next claim is refused before that heartbeat, and
   that the second execution finishes the job once, with its usage counted once; a test that a finished first execution
-  does not remove the second's `RunningJobs` entry or the dispatcher's task; the changed classes pass 10 repeats. Closes
-  #1434.
+  does not remove the second's `RunningJobs` entry or the dispatcher's task; a test that a page's failure counted by an
+  execution whose terminal commit is refused leaves `ConsecutiveFailures` unchanged, and a rerun counts it once; the
+  changed classes pass 10 repeats. Closes #1434.
 - **Waits on:** nothing (the design's lines are in engine §7.5 and §9.4 and data-model §4.1 and §4.2).
 - **Read:** #1434 with its comment; engine design §7.5 (*The lease number*) and §9.4; data-model §4.1 and §4.2;
   K-15's pull request #1433.

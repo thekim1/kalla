@@ -152,7 +152,8 @@ Four proposals put to the user on 2026-12-13, each option's premise checked in t
 recommended one (#1507). K-31 is monitoring over OTLP (Decisions "Monitoring"). K-32 is the Portainer stack's tested
 backup and restore (Decisions "Postgres hosting"). K-33 to K-35 are the personal-data review's steps 2 to 4 (Decisions
 "Personal data"; K-34 and K-35 wait for K-33's columns). The three admin-page points went into K-26. K-36 is the
-adaptive embedding limit's baseline per batch size (#1421, engine §18).
+adaptive embedding limit's baseline per batch size (#1421, engine §18). K-37 counts a crawled page's failures like a URL
+list's (#1505; after K-30, which moves the count into the fenced commit), and K-38 takes `.markdown` uploads (SA-13).
 
 ### Held
 

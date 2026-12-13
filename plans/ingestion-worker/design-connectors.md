@@ -338,16 +338,17 @@ counter with an example pattern in the report.
   exceeds the 60 MB parser cap.
 - **Complete** traversal = **≥ 99 % of seeds resolved**, no admitted claim of the run is left pending, no host was
   paused for the run (§6.4; a host whose robots.txt is unreachable or whose sitemap cannot be read counts as paused,
-  §5.1) and the page limit was not hit (`CrawlRuns.Complete`). A seed is **resolved** when it was fetched, returned
-  304, was skipped by `lastmod`, or is `Gone`. Only then are documents not reached in this run deletion candidates
+  §5.1) and the page limit was not hit (`CrawlRuns.Complete`). A seed is **resolved** when it was fetched, returned 304,
+  was skipped by `lastmod`, or is `Gone`. Only then are documents not reached in this run deletion candidates
   (`not-seen`). A document whose URL is a **failed seed** of the run (a depth-0 frontier row of the run whose document
-  the run did not see), or whose URL **failed at any depth** in the run (its latest run item is `failed`: a 403, a
-  soft 404, a challenge, a failed render; 2026-11-07, found in A-15), is never a `not-seen` candidate in that run; its
-  failures count towards `persistent-failure` (§13.1). Pages skipped by trap detection or a limit are not protected
-  this way. The deletion guard (§13.2) applies on top. The deployment value `Crawl:CompletenessRule` selects the rule:
-  `Ratio` (the default, above) or `Strict` (complete only when no seed failed). (Reasoning: weakness review §3; under
-  "no seed failed" one failing URL among 14,000 blocked every `not-seen` deletion.) Acceptance test C7 (§18) covers a
-  partial crawl.
+  the run did not see), or whose URL **failed at any depth** in the run (its latest run item is `failed`: a 403, a soft
+  404, a challenge, a failed render; 2026-11-07, found in A-15), is never a `not-seen` candidate in that run; its
+  failures count towards `persistent-failure` (§13.1): a crawled page whose fetch fails for good (its attempts used up,
+  or the releaser's give-up) raises `Documents.ConsecutiveFailures`, as a URL list's does. Pages skipped by trap
+  detection or a limit are not protected this way. The deletion guard (§13.2) applies on top. The deployment value
+  `Crawl:CompletenessRule` selects the rule: `Ratio` (the default, above) or `Strict` (complete only when no seed
+  failed). (Reasoning: weakness review §3; under "no seed failed" one failing URL among 14,000 blocked every `not-seen`
+  deletion.) Acceptance test C7 (§18) covers a partial crawl.
 - Explicit `Gone` (404/410, permanent redirect out of scope, robots now disallowing) is a candidate in any run,
   complete or not.
 - **Incremental** run (`incrementalSchedule`, e.g. daily; a crawl setting only, a five-field cron that the schema
@@ -1229,7 +1230,7 @@ Collected during the run in `content."DeletionProposals"` (L: `RunId`, `Document
 | `not-seen` | complete traversal or id listing without the document | no |
 | `http.404`, `http.410`, `http.moved_out_of_scope` | fetch | no |
 | `robots.disallow` | robots.txt now disallows a known URL | no (a staging robots.txt deployed to production must not empty the index) |
-| `persistent-failure` | 401/403/5xx/TLS for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`) | no |
+| `persistent-failure` | 401/403/5xx/TLS for ≥ 4 consecutive runs **and** ≥ 14 days since `LastSeenAt` (`Documents.ConsecutiveFailures`, raised in the fenced terminal commit of each job whose page fails for good, for crawls and URL lists alike, so a page retried within one run counts once per failing job; user, 2026-12-13, #1505) | no |
 | `sharepoint.deleted`, `sharepoint.moved_out_of_scope` (P2) | delta | no |
 | `removed-from-list`, `scope-narrowed`, `identity-changed`, `level-changed`, `upload.deleted` | configuration or explicit admin action | yes |
 
