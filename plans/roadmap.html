@@ -111,9 +111,9 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 <script>
 const DATA = {
  "meta": {
-  "asOf": "2026-12-11",
-  "commit": "a3996401",
-  "release": "v0.14.0 (2026-12-11, on Fors v0.15.0)"
+  "asOf": "2026-12-13",
+  "commit": "e786cc78",
+  "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
  },
  "releases": [
   [
@@ -200,6 +200,11 @@ const DATA = {
    "v0.14.0",
    "2026-12-11",
    "Ingestion breadth, site-profile proposals, .NET 10.0.16 and Fors 0.15.0"
+  ],
+  [
+   "v0.14.1",
+   "2026-12-13",
+   "One crawl releaser across sources, database image kept, parser and renderer OS fixes"
   ]
  ],
  "testChatbot": [
@@ -332,18 +337,6 @@ const DATA = {
   "P3: Swedish retrieval benchmark, OpenSearch if triggered, Teams, write tools"
  ],
  "items": [
-  {
-   "id": "A-51",
-   "status": "ready",
-   "order": 140,
-   "area": "connectors",
-   "wave": "P2 wave 3: ingestion breadth",
-   "title": "The frontier releaser (connectors §6.3)",
-   "file": "a-51-frontier-releaser.md",
-   "waits": [
-    "A-50"
-   ]
-  },
   {
    "id": "A-55",
    "status": "held",
@@ -659,16 +652,6 @@ const DATA = {
    "wave": "Health page (user, 2026-12-04; #1366)",
    "title": "Platform → Health: every deployed part, its state and its version (#1366)",
    "file": "k-1-health-page.md",
-   "waits": []
-  },
-  {
-   "id": "K-20",
-   "status": "ready",
-   "order": 610,
-   "area": "ci",
-   "wave": "Postgres image reused (user, 2026-12-12; #1469)",
-   "title": "A release reuses the previous kalla/postgres image when nothing it is built from changed (#1469)",
-   "file": "k-20-postgres-image-reused.md",
    "waits": []
   }
  ]

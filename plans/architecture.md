@@ -235,8 +235,10 @@ flowchart TD
 ```
 
 The handbook's knowledge base is built in, `public` and platform-owned; only the admin assistant's `search_handbook`
-and Help's search read it (admin design §19.1). Site-profile re-learning and proposals, the shared crawl frontier and
-adaptive embedding concurrency are later (P2 items not yet built).
+and Help's search read it (admin design §19.1). Crawling is built as in connectors design §6: sources that crawl the
+same pages share one frontier, and one releaser in `kalla-worker` (each second one worker instance runs it) releases each host's
+fetches at its rate, one `fetch` job per URL for every source's claim of it. Site-profile re-learning with proposals and
+the adaptive embedding concurrency are built too (`v0.14.0`).
 
 ## 4. Tool call from an agent assistant
 

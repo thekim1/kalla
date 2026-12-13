@@ -1,7 +1,7 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`).
-**Last release `v0.14.0`** (2026-12-11, tag at `1155a330`, on Fors `v0.15.0`). Branch `main`, remote `origin` =
+**Last release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`; prepared again with A-51 and K-20). Branch `main`, remote `origin` =
 https://github.com/thekim1/kalla. Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos and
 the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -28,7 +28,8 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 ## Rules of the repository
 
 - **`main` is protected:** a pull request, one approving review, the required checks. Never `gh pr merge --admin` as
-  `ume-nichlas`; `thekim1` may. **Release tags** are `thekim1`'s or the user's, with the user's go-ahead.
+  `ume-nichlas`; `thekim1` may. **Release tags** are `thekim1`'s to push, with the user's go-ahead: the tag rule refuses
+  `ume-nichlas` and `Crotalus` alike (tried 2026-12-12).
 - **Accounts:** the session works as `ume-nichlas`. To approve on the user's word: `gh auth switch -u Crotalus`,
   `gh pr review <n> --approve`, switch straight back, squash-merge as `ume-nichlas` with `--match-head-commit`.
   `gh auth status` before every push or post.
@@ -38,76 +39,57 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 
 
-## State (2026-12-11, evening)
+## State (2026-12-12)
 
-- **Release `v0.14.0`** (thekim1, 2026-12-11): everything since 0.13.0, the security update (#1453, #1443) and Fors
-  0.15.0 (#1458); the pin PR #1462 merged. The user chose one release over a 0.13.1 patch: `release/0.13.1` stays on
-  the remote as an untagged branch (it can go once nobody needs it).
-- **Merged today:**
-  - **#1453:** .NET 10.0.16 (GHSA-jhxf-6qff-p2jg), with `Microsoft.Bcl.Cryptography` pinned as Fors does, plus
-    filelock 4.3.2, ClamAV 1.4.7, Postgres's glibc and openssl. It also carries a **dated exception** for the aspnet
-    base's libc6 (CVE-2026-136270, five .NET images) **until 2026-12-28**: re-pin the aspnet digest in
-    `Directory.Build.targets` and drop the lines when Microsoft rebuilds the tag.
-  - **#1464** (#1463): the renderer's apt upgrade comes from a dated Ubuntu snapshot (`UBUNTU_SNAPSHOT`), Node from
-    NodeSource at an exact version (`NODEJS_VERSION` 26.15.0, checked after the upgrade). A release's build cache had
-    kept 0.14.0's renderer on the old packages.
-  - thekim1's B-101 (#1457) and #1439 steps 3–4.
-- **#1465** (#1454, merged 2026-12-12): the parser's Debian snapshot is 20261209T000000Z (glibc deb13u6, openssl
-  3.5.10, dbus 1.16.6), which brought **LibreOffice 26.8.3** (trixie-security replaced 25.2.3 on 2026-11-30). To-verify
-  row 71 was re-measured on 26.8 (`plans/work/results/row-71-libreoffice-26-8.md`): every test file converts under
-  the 3 GiB limit, as on 25.2. Not covered: large image-heavy DOC/PPT and real municipal files (live block).
-- **Release 0.14.1** (user, 2026-12-11): #1454 and #1463's renderer fix, **both merged: ready to prepare.** thekim1 or
-  the user tags it; `main` quiet during the dry run (the handbook, *CI and releases*: a `Verify` beside a dry run
-  starved it to 370 MiB free on 2026-12-11).
-- **Audit on `main`:** dotnet, parser, admin-ui green. The images job is red on the 0.14.0 images: parser and renderer,
-  both fixed on `main`; they clear with 0.14.1.
-- **Decided today, recorded on the issues:**
-  - **#1373 (docling 2.153):** evaluate first. A design session queues a parser item; Dependabot's #1432 is held until
-    then.
-  - **#1374 (monitoring):** OTLP push. thekim1 agreed with three conditions: `KALLA_OTEL_ENDPOINT` /
-    `KALLA_OTEL_TRACES_SAMPLER*` of Källa's own (the `FORS_OTEL_*` fallback only in the joined stack); sampling stays
-    with the caller; Källa ships its own example collector pipeline. The gateway metrics to alert on are in their
-    comment, and Fors #158 has the runbook's *Alerting*. DoIT's collector, Prometheus or agent is still unconfirmed:
-    the item can be written now. Note: today the stack's `FORS_OTEL_TRACES_SAMPLER*` set Källa's sampling as well as
-    the gateway's.
-- **New flaky issues:** #1455 (B-97 axe in the add-skill drawer; fails on `main` too, 1 in 3), #1456
-  (GatewayModelSyncFixture's connect timeout under load, 29 tests at once), #1459 (thekim1: ToolRealmAdditionsTests).
-- **Housekeeping done:** the old worktrees and 63 local branches are gone; 67 of our merged remote branches are
-  deleted. 88 stopped test containers and 46 old `parser:<hash>` images are removed. Volumes are untouched.
+- **Release 0.14.1 was held, then prepared again** (user, 2026-12-12: "hold 0.14.1 til a51 and the db fix is done so it
+  can be included"). #1468 (`4b032fbe`) was not tagged. A-51 (#1470) and K-20 (#1479) merged on 2026-12-13, and
+  0.14.1 was prepared again from `main` with both (thekim1, on the user's word: release what is on `main`, docs to
+  match). It ships the parser's and the renderer's image fixes (#1464, #1465), the crawl releaser and the reused
+  database image: the update leaves `kalla-postgres` running. **The tag rule refuses `ume-nichlas` and `Crotalus`**
+  ("creations being restricted"): release tags are thekim1's.
+- **Issue triage done** (the user's focus): 38 open on 2026-12-11, 31 now (#1476 is thekim1's, from A-51). Each was checked against `main`.
+  - **Closed with evidence:** #1371, #1189, #993 (its last line carried to #1442), #1226, #1273, #1399 (flaky, the K-15
+    to K-17 fixes have held), #1444 (joined into #1201), #1459 (joined into #1456), #1147 (#1467: the renderer spike is
+    retired as a record).
+  - **Checked point by point, status tables on the issues:** #1260 (11 of 12 points open; point 10 is not a fault) and
+    #1271 (24 of 25 open).
+  - **Rewritten or retitled:** #1190, #1314, #1380, #1442, #1201, #1456.
+  - **New:** #1469 (every release gives `kalla/postgres` a new image id, so every release restarts the database or
+    needs `--with-postgres`; found while writing 0.14.1's upgrade section) and #1472 (the parser's
+    `test_a_long_relationship_chain_costs_its_length`, an 8-second bound that took 49 s in the dry run).
+- **Decided by the user today, recorded on the issues:** #1147 retire the spike (done); #1380 an item through a design
+  session; #1403 `/help` joins the assistant's link list, the settings route stays text; #1423 fixed with A-51; #1434
+  and #1455 become items.
+- **A-51 and K-20 are done** (#1470, #1479). Their follow-ups: #1482 (the URL list's give-up links its document) and
+  #1476 (measure the releaser on a large frontier); #1484 is a new flaky MCP startup test.
+- **Flaky sightings in the dry run:** #1340 (second CI sighting, with the failed context reads in the log) and #1201
+  (fifth sighting of its cause: it has earned an item).
+- **The aspnet base is not rebuilt yet** (checked 2026-12-12:
+  `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra`
+  still answers with the digest `Directory.Build.targets` pins).
 
 ## Next
 
-1. **GitHub issue triage** (the user's focus for the next session): 38 open on 2026-12-11. For each: still true on
-   `main`? Close with an evidence comment (allowed, memory *close-issues-approved*), sharpen it, or route it (design
-   session / item / waiting). Candidates to look at first:
-   - **Possibly done or overtaken:** #1371 (the process notice to the other machine: acknowledged?), #1442 (thekim1
-     closed #1449 as a duplicate; are the plans paths fixed by #1439's later steps?), #1427 (the 10-repeat rule: in
-     AGENTS.md yet?), #1147 (renderer spike vs Playwright 1.65.1), #993 (docs contradictions after K-7…K-11), #1189 and
-     #1190 (B-95 hand-offs), #1260, #1271 and #1314 (UI faults: which are fixed?), #1380 (rolling-update.sh images).
-   - **Flaky, not reproduced:** #1200, #1201, #1226, #1273, #1340, #1399, #1409, #1444, #1451, #1455, #1456, #1459.
-     The rule: re-run by hand and add the run; an item only when one keeps failing (#1451 is at 2 in 60 under load).
-   - **Design session work:** #1376 (PII review steps 2–4: decided 2026-11-21, needs a Decisions entry, design text and
-     items), #1374 (write the monitoring item), #1373 (the docling evaluation item), #1421, #1423, #1424, #1434 (a job
-     run twice: fencing token), #1436, #1418, #1438, #1379 (restore for Portainer and Kubernetes).
-   - **Waiting on others:** #48 (hardware), #1439 (thekim1's steps 5–7).
-2. **0.14.1** (above): ask the user whether thekim1 or this session prepares it (the handbook's release steps; one
-   dry run with the runners idle).
-3. **A-51 (the frontier releaser),** next in the queue. Read: the item, connectors §6.0–§6.6, A-50's ten design
-   deviations (#1416's body). Proposed settlements (put to the reviewer, list as deviations):
-   - **Run accounting:** keep `CrawlClaims.State` as each claim's open part of its run. The releaser marks every open
-     claim of a URL `released` with its one job, and the job sets each claim it serves to `idle`, so `IdleRunsSql` and
-     `RunProgress.cs` stay right.
-   - **Identity:** `DedupKey` per URL `fetch:{classification}:{urlHash}`; the payload's `SourceId`/`RunId` are the
-     *lead* claim's, the one whose `FetchUrl` the request uses (lowest depth, then `ClaimedAt`, §6.2).
-   - **Mixed night windows:** release when any open claim may fetch now (window, manual trigger, host `crawlWindow:
-     any`) and serve every open claim from that one request (no extra load on the host; a deviation).
-   - **Retire** `FetchTopUp`, `fetch.shared_wait` and `Crawl:FetchBatchPerHost` (bootstrap's retired list,
-     `KALLA_RETIRED_SET`, upgrade guide).
-4. **A design session:** the A-46/47/49/50/54 deviations into the design text; `roadmap.html` (it still lacks the 0.13.0
-   and 0.14.0 releases and the ticks since); `plans/platform/repo-and-deployment.md:465` (the renderer row: snapshot
-   and Node pin, #1464's hand-off); #1442.
-5. **Before 2026-12-28:** check whether Microsoft has rebuilt `aspnet:10.0.16-noble-chiseled-extra` with libc6 8.13
-   (re-pin; drop the five exception lines), or decide to renew the exception.
+1. **After the tag `v0.14.1`:** the pin pull request `release.yml` opens (close and reopen it so its checks start,
+   then the user's approval); check that the audit's images job is green and that it scans `postgres:0.14.1` (the
+   reused image's new tag, K-20).
+2. **A design session**, in this order of use:
+   - **Items to write:** #1260 with #1271 (one big item, parts by page group; #1271's point 7 and the design differences
+     first), #1314 (the assistant's frame), #1434 (the fencing token: a design question first), #1455 (the B-97 axe
+     failure, 1 in 3 on `main`), #1201 (the disposed provider where a host's start must fail), #1380 (rolling update of
+     the profile services), #1403 (`/help` in `LIST_PAGES`, admin §18.9), #1373 (the docling evaluation), #1374 (the
+     monitoring item, thekim1's three conditions), #1376 (PII review steps 2 to 4: Decisions entry, design text, items),
+     #1190 (department audiences and the shared `/mcp` limit), #1379 (restore for Portainer and Kubernetes), #1482.
+   - **Text only:** #1427 (the 10-repeat rule into `AGENTS.md` and the item prompt), #1442 (30 stale paths and
+     Decisions "Upgrades in one step"), #1436, #1418 and #1424 (runbook), #1421 (the adaptive limit's baseline),
+     the A-46/47/49/50/54 deviations into the design text, `plans/platform/repo-and-deployment.md:465` (the renderer
+     row), `roadmap.html` (brought to 0.14.1 with the release).
+3. **Before 2026-12-28:** check again whether Microsoft has rebuilt the aspnet tag with libc6 8.13 (re-pin; drop the
+   five exception lines), or ask the user whether to renew the exception.
+4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472, #1484. The rule as before: re-run by hand,
+   add the run, an item only when one keeps failing. #1438 (day boundaries) has not failed.
+5. **`verify.yml`'s filter:** a file under `tests/spikes/` started the whole backend suite (#1467). Worth leaving out,
+   as `docs/` and `handbook/` are.
 
 ## Waiting on the user
 
@@ -149,6 +131,6 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
   `docker build --target test src/parser`; move `src/parser/.venv` aside before `verify-local.sh`.
 - **Subagents:** they can't run git writes here (the coordinator commits); a report waits while their own background
   command runs; tell them to leave nothing running.
-- **Worktrees now:** this handover's `../rag-handover-1211` (can go once merged); `../rag-dryrun` is not ours.
+- **Worktrees now:** this handover's `../rag-handover-1212` (can go once merged); `../rag-dryrun` is not ours.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
   (clone of `thekim1/fors`; v0.15.0 released 2026-12-11).
