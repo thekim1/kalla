@@ -320,6 +320,42 @@ public sealed class FrontierReleaserTests(RagDatabaseFixture database) : Databas
             """, hash, new[] { run.RunId, other.RunId })).ShouldBe(0);
     }
 
+    [Fact]
+    public async Task Orphaned_claims_come_by_url_then_depth_with_whether_the_url_failed_for_good_and_whether_a_give_up_did()
+    {
+        _policy.Overrides[_host] = FixedCrawlPolicy.Budget(10);
+        var (store, releaser) = Create();
+        var run = await StartAsync(store, manual: true);
+        var other = await StartAsync(store, manual: true);
+        await store.AdmitAsync(run, [Admission("/a", 1), Admission("/b", 0)], Ct);
+        await store.AdmitAsync(other, [Admission("/a", 0)], Ct);
+        (await releaser.TickAsync(Ct)).ShouldBe(2);
+        var hashes = _queue.Take().Select(Hash).ToList();
+        var a = Admission("/a", 0).UrlHash;
+        var b = Admission("/b", 0).UrlHash;
+        hashes.ShouldBe([a, b], ignoreOrder: true);
+
+        // Both jobs are gone; /a's fetch failed for good in this run (a dead job) and so did the job that gave its claims up.
+        await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."Jobs" WHERE "DedupKey" = ANY($1)""",
+            (object)hashes.Select(h => $"fetch:public:{h}").ToArray());
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."Jobs" ("Id", "Class", "DepartmentId", "Classification", "Payload", "MaxAttempts", "DedupKey", "State", "RunId", "EnqueuedAt", "CompletedAt")
+            VALUES (gen_random_uuid(), 'fetch', NULL, 'public', '{}', 5, $1, 'dead', $2, now(), now()),
+                   (gen_random_uuid(), 'fetch', NULL, 'public', '{"giveUp": "fetch.abandoned"}', 5, $1, 'failed', $2, now(), now())
+            """, $"fetch:public:{a}", run.RunId);
+
+        var orphaned = (await store.OrphanedAsync(Ct)).Where(o => o.Claim.RunId == run.RunId || o.Claim.RunId == other.RunId).ToList();
+
+        // By URL hash, then depth: /a's claim of the other run (depth 0) before this run's (depth 1), each with /a's failures.
+        var expected = new[]
+        {
+            (a, other.RunId, true, true),
+            (a, run.RunId, true, true),
+            (b, run.RunId, false, false),
+        }.OrderBy(e => e.Item1, StringComparer.Ordinal).ToList();
+        orphaned.Select(o => (o.Claim.UrlHash, o.Claim.RunId, o.Failed, o.GaveUp)).ShouldBe(expected);
+    }
+
     private static string? GiveUpOf(Domain.Ports.JobRequest job) =>
         JsonDocument.Parse(job.Payload).RootElement.TryGetProperty("giveUp", out var reason) && reason.ValueKind == JsonValueKind.String ? reason.GetString() : null;
 

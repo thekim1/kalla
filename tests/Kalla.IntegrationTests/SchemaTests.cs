@@ -135,6 +135,8 @@ public sealed class SchemaTests(RagDatabaseFixture database)
     [Fact]
     public async Task Run_items_land_in_the_partition_of_their_utc_day()
     {
+        // "today" here and the insert's now() are read apart: not across midnight UTC (#1438).
+        await TestClock.InOneUtcDayAsync();
         var superuser = database.Connection(null);
         var today = DateTime.UtcNow.Date;
         var partitions = await Sql.ListAsync(superuser, """

@@ -327,14 +327,16 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
             JsonDocument.Parse(text).RootElement.GetProperty("errors").TryGetProperty("schedule", out _).ShouldBeTrue(text);
         }
 
+        // Read before the request: the product's own "now" is at or after it, so its next run is too (#1438).
+        var asked = DateTimeOffset.UtcNow;
         using var created = await admin.PostAsJsonAsync(path, new { type = "url-list", name = "Nightly", classification = "internal", settings = UrlList("https://a.se/x"), schedule = "30 3 * * *" }, Ct);
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
         var body = await Json(created);
         var id = body.GetProperty("id").GetGuid();
         (body.GetProperty("schedule").GetString(), body.GetProperty("scheduleInForce").GetString()).ShouldBe(("30 3 * * *", "30 3 * * *"));
         var next = body.GetProperty("nextRunAt").GetDateTimeOffset();
-        next.ShouldBeGreaterThan(DateTimeOffset.UtcNow);
-        next.ShouldBeLessThan(DateTimeOffset.UtcNow.AddDays(2));
+        next.ShouldBeGreaterThan(asked);
+        next.ShouldBeLessThan(asked.AddDays(2));
         // 03:30 Stockholm plus a jitter below the setting (default 90 minutes; other tests may change it, so a day's bound).
         TimeZoneInfo.ConvertTime(next, StockholmTime.Zone).TimeOfDay.ShouldBeGreaterThanOrEqualTo(new TimeSpan(3, 30, 0));
 

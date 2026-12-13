@@ -64,6 +64,8 @@ public sealed class FakeIntegrationApiTests(FakeGateway fake) : IClassFixture<Fa
     [Fact]
     public async Task Usage_per_key_and_step_holds_that_keys_calls_only_by_day_and_by_month()
     {
+        // The fake gateway counts the calls on its own clock and Today is read per request: not across midnight in Stockholm (#1438).
+        await TestClock.InOneBudgetDayAsync(TimeSpan.FromMinutes(2));
         await using var gateway = Gateway();
         using var api = As(gateway, FakeGateway.ApiCredentialKey);
         using var admin = As(gateway, FakeGateway.AdminCredentialKey);
