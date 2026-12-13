@@ -131,9 +131,10 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
                 """, (object)new[] { firstId, secondId })).ShouldBe(4);
             (await OpenRowsAsync(one)).ShouldBe(0);
             (await OpenRowsAsync(two)).ShouldBe(0);
+            // This site's rows only: the database is shared with the class's other tests.
             (await Sql.ScalarAsync<long>(database.Connection(null), """
-                SELECT count(*) FROM content."CrawlFrontier" WHERE "State" <> 'idle' OR "LeaseRunId" IS NOT NULL
-                """)).ShouldBe(0);
+                SELECT count(*) FROM content."CrawlFrontier" WHERE "Url" LIKE $1 || '%' AND ("State" <> 'idle' OR "LeaseRunId" IS NOT NULL)
+                """, site.Url("/").AbsoluteUri)).ShouldBe(0);
         }
         finally
         {
@@ -200,7 +201,9 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         {
             // Seeds /, /p/a, /p/b; linked only from the start page (depth 1): /p/c, /p/d, /p/e.
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(6);
-            _status["/p/c"] = StatusCodes.Status503ServiceUnavailable;
+            // A 500: when the worker fetches /p/c before its job is killed, the job is retried (no 60-second host back-off as on
+            // a 503), so it is queued again to be killed, and the run's fetch phase has time to look at the claim too.
+            _status["/p/c"] = StatusCodes.Status500InternalServerError;
 
             // /p/c's job dies while queued (the reaper's reclaim cap, a worker that crashes on it).
             var runId = await EngineKit.SyncNowAsync(database, seed);

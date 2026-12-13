@@ -165,11 +165,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         CROSS JOIN LATERAL (
             SELECT count(*) > 0 AS failed, coalesce(bool_or(j."Payload" ->> 'giveUp' IS NOT NULL), false) AS gave_up
             FROM content."Jobs" j
-            WHERE j."DedupKey" = 'fetch:' || c."Classification" || ':' || encode(c."UrlHash", 'hex')
-              AND j."State" IN ('failed', 'dead')
-              AND j."RunId" IN (SELECT o."RunId" FROM content."CrawlClaims" o
-                                WHERE o."Classification" = c."Classification" AND o."UrlHash" = c."UrlHash" AND o."State" = 'released'
-                                  AND NOT EXISTS (SELECT 1 FROM content."Runs" e WHERE e."Id" = o."RunId" AND e."State" <> 'running'))) d
+            WHERE {CrawlSql.FetchFailedForGood}) d
         ORDER BY c."Classification", c."UrlHash", c."Depth", c."ClaimedAt"
         """;
 
