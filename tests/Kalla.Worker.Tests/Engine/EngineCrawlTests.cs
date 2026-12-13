@@ -236,6 +236,163 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
     }
 
     [Fact]
+    public async Task A_start_page_whose_fetch_job_dies_is_a_failed_seed()
+    {
+        await using var site = await SiteAsync();
+        var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(4);
+
+            // The start page (depth 0) answers 500 and its job dies: the releaser's give-up counts a failed seed (#1482).
+            _status["/"] = StatusCodes.Status500InternalServerError;
+            var runId = await EngineKit.SyncNowAsync(database, seed);
+            await KillQueuedFetchAsync(site.Url("/"), runId);
+            await EngineKit.WaitForRunAsync(database, runId);
+            (await FailedItemsAsync(runId)).ShouldBe([$"{site.Url("/").AbsoluteUri} fetch.abandoned"]);
+            (await SeedsFailedAsync(runId)).ShouldBe(1);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_removal_check_whose_fetch_job_dies_is_a_failed_item_and_no_failed_seed()
+    {
+        await using var site = await SiteAsync();
+        var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(4);
+
+            // /p/b leaves the sitemap: its removal check (depth 0 too) answers 500 and its job dies. A failed item and no failed
+            // seed: a removal check is no seed (#1482).
+            _sitemapListsB = false;
+            _status["/p/b"] = StatusCodes.Status500InternalServerError;
+            var runId = await EngineKit.SyncNowAsync(database, seed);
+            await KillQueuedFetchAsync(site.Url("/p/b"), runId);
+            await EngineKit.WaitForRunAsync(database, runId);
+            (await FailedItemsAsync(runId)).ShouldBe([$"{site.Url("/p/b").AbsoluteUri} fetch.abandoned"]);
+            (await SeedsFailedAsync(runId)).ShouldBe(0);
+            // Not "failed in the run" either (a removal check never is): the complete traversal's reconcile treats the URL as
+            // not seen, as after a removal check whose 5xx used up its attempts.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT "Outcome" || ' ' || "Reason" FROM content."RunItems" WHERE "RunId" = $1 AND "Identity" = $2 AND "Outcome" = 'deleted'
+                """, runId, site.Url("/p/b").AbsoluteUri)).ShouldBe("deleted not-seen");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_url_lists_page_whose_fetch_job_dies_is_a_failed_item_of_its_document_or_of_its_url_without_one()
+    {
+        var failing = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(failing.ContainsKey(name)
+            ? Results.StatusCode(StatusCodes.Status500InternalServerError)
+            : EngineKit.Html(EngineKit.Page("skola " + name))));
+        var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            // /p/b has no document yet: its give-up is a failed item of its URL (#1482).
+            failing["b"] = true;
+            var first = await EngineKit.SyncNowAsync(database, seed);
+            await KillQueuedFetchAsync(site.Url("/p/b"));
+            (await EngineKit.WaitForRunAsync(database, first)).Added.ShouldBe(1, await ItemsAndJobsAsync(first));
+            (await FailedItemAsync(first)).ShouldBe((site.Url("/p/b").AbsoluteUri, (Guid?)null, "fetch.abandoned"));
+
+            // /p/a has one: its give-up is a failed item of that document, by its canonical identity, and its failures count.
+            failing.Clear();
+            failing["a"] = true;
+            var (documentId, identity, failures) = await DocumentOfAsync(seed, site.Url("/p/a"));
+            var second = await EngineKit.SyncNowAsync(database, seed);
+            await KillQueuedFetchAsync(site.Url("/p/a"));
+            await EngineKit.WaitForRunAsync(database, second);
+            (await FailedItemAsync(second)).ShouldBe((identity, (Guid?)documentId, "fetch.abandoned"));
+            (await DocumentOfAsync(seed, site.Url("/p/a"))).ShouldBe((documentId, identity, (short)(failures + 1)));
+            (await EngineKit.DocumentsAsync(database, seed)).ShouldBe(2);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_give_up_ends_the_claim_of_a_running_run_without_a_pipeline_version_whose_fetches_are_passed_over()
+    {
+        var hits = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        await using var site = await EngineKit.SiteAsync((name, _) =>
+        {
+            hits.AddOrUpdate(name, 1, (_, n) => n + 1);
+            return Task.FromResult(EngineKit.Html(EngineKit.Page("skola " + name)));
+        });
+        var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
+
+            // The run is opened before its sync job runs, without a pipeline version (the sync job finds its run by its id).
+            var sync = new Domain.Ports.JobRequest(JobClasses.Sync, seed.DepartmentId, seed.Classification,
+                Pipelines.Json.ContractJson.Serialize(new SyncPayload { SourceId = seed.SourceId, Kind = SyncKind.Sync, Trigger = RunTrigger.Manual }))
+            {
+                DedupKey = JobDedupKeys.Sync(seed.SourceId),
+                Priority = 10,
+            };
+            await Sql.ExecuteAsync(database.Connection(null), """
+                INSERT INTO content."Runs" ("Id", "SourceId", "Classification", "Kind", "Trigger", "PipelineVersionId", "SettingsHashes", "Phase", "State",
+                                            "Added", "Updated", "Unchanged", "Deleted", "Failed", "ProposedDeletions", "CostUsd", "StartedAt")
+                SELECT $1, $2, $3, 'sync', 'manual', NULL, r."SettingsHashes", 'list', 'running', 0, 0, 0, 0, 0, 0, 0, now()
+                FROM content."Runs" r WHERE r."SourceId" = $2 ORDER BY r."StartedAt" DESC LIMIT 1
+                """, sync.Id, seed.SourceId, seed.Classification);
+            (await database.Queue(RagDatabase.Admin).EnqueueAsync([sync], null, Ct)).ShouldContain(sync.Id);
+
+            // Its fetches are passed over: both URLs' jobs end with nothing fetched and no item.
+            try
+            {
+                await Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<long>(database.Connection(null), """
+                    SELECT count(DISTINCT "DedupKey") FROM content."Jobs" WHERE "RunId" = $1 AND "Class" = 'fetch' AND "State" = 'succeeded'
+                    """, sync.Id) == 2);
+            }
+            catch (TimeoutException e)
+            {
+                throw new TimeoutException((await Sql.ScalarAsync<string?>(database.Connection(null), """
+                    SELECT string_agg("Class" || ' ' || "State" || ' ' || coalesce("LastError", '-'), E'\n') FROM content."Jobs" WHERE "RunId" = $1 OR "Id" = $1
+                    """, sync.Id)) + "\n" + await Sql.ScalarAsync<string?>(database.Connection(null), """
+                    SELECT "Phase" || ' ' || "State" FROM content."Runs" WHERE "Id" = $1
+                    """, sync.Id) + "\n" + await worker.WorkSinceStartAsync(database), e);
+            }
+
+            // /p/b's fetch then fails for good: the give-up reads no pipeline and ends the claim with a failed item of its document.
+            await Sql.ExecuteAsync(database.Connection(null), """
+                INSERT INTO content."Jobs" ("Id", "Class", "DepartmentId", "Classification", "Payload", "MaxAttempts", "DedupKey", "State", "RunId", "EnqueuedAt", "CompletedAt")
+                SELECT gen_random_uuid(), 'fetch', NULL, f."Classification", '{}', 5, 'fetch:' || f."Classification" || ':' || encode(f."UrlHash", 'hex'),
+                       'dead', $2, now(), now()
+                FROM content."CrawlFrontier" f WHERE f."Url" = $1
+                """, site.Url("/p/b").AbsoluteUri, sync.Id);
+            await Commands.WaitUntilAsync(async () => await FailedItemsTextAsync(sync.Id) is not null);
+
+            var (documentId, identity, _) = await DocumentOfAsync(seed, site.Url("/p/b"));
+            (await FailedItemAsync(sync.Id)).ShouldBe((identity, (Guid?)documentId, "fetch.abandoned"));
+            (await Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."RunItems" WHERE "RunId" = $1""", sync.Id))
+                .ShouldBe(1, "the passed-over fetch of /p/a leaves no item");
+            (hits["a"], hits["b"]).ShouldBe((1, 1), "nothing was fetched in the run without a version");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
     public async Task A_url_that_leaves_the_sitemap_gets_the_removal_check_and_its_404_deletes_the_document()
     {
         await using var site = await SiteAsync();
@@ -746,7 +903,10 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
             return Results.Text("Regler för bygglov\n\n" + LongText, "text/plain; charset=utf-8");
         });
         // Every other path: the "page not found" page, with a 200 on a soft-404 host (the crawl's probe reads it).
-        app.MapFallback(() => NotFound(_softNotFound ? StatusCodes.Status200OK : StatusCodes.Status404NotFound));
+        // A removal check asks with HEAD, which only the fallback answers: a status set for the path holds for it too.
+        app.MapFallback((HttpContext context) => _status.TryGetValue(context.Request.Path, out var status)
+            ? Results.StatusCode(status)
+            : NotFound(_softNotFound ? StatusCodes.Status200OK : StatusCodes.Status404NotFound));
     });
 
     private static IResult NotFound(int status) =>
@@ -771,6 +931,82 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         return """<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">""" +
             string.Concat(urls.Select(u => $"<url><loc>http://{TestSite.Host}:{port}{u}</loc><lastmod>2026-01-15</lastmod></url>")) + "</urlset>";
     }
+
+    /// <summary>Waits for the URL's queued fetch job and kills it (dead), as the reaper's reclaim cap or a crashing worker would.</summary>
+    private async Task KillQueuedFetchAsync(Uri url, Guid runId)
+    {
+        try
+        {
+            await KillQueuedFetchAsync(url);
+        }
+        catch (TimeoutException e)
+        {
+            throw new TimeoutException($"No queued fetch job of {url}.\n{await ItemsAndJobsAsync(runId)}\n--\n" + await Sql.ScalarAsync<string?>(database.Connection(null), """
+                SELECT string_agg(f."Url" || ' ' || c."State" || ' ' || c."Depth", E'\n') FROM content."CrawlClaims" c
+                JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash" WHERE c."RunId" = $1
+                """, runId), e);
+        }
+    }
+
+    private Task KillQueuedFetchAsync(Uri url) =>
+        Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<long>(database.Connection(null), """
+            WITH dead AS (
+                UPDATE content."Jobs" j SET "State" = 'dead', "CompletedAt" = now()
+                FROM content."CrawlFrontier" f
+                WHERE j."Class" = 'fetch' AND j."State" = 'queued' AND f."Url" = $1
+                  AND j."DedupKey" = 'fetch:' || f."Classification" || ':' || encode(f."UrlHash", 'hex')
+                RETURNING 1)
+            SELECT count(*) FROM dead
+            """, url.AbsoluteUri) == 1);
+
+    private Task<string?> FailedItemsTextAsync(Guid runId) =>
+        Sql.ScalarAsync<string?>(database.Connection(null), """
+            SELECT string_agg("Identity" || ' ' || "Reason", E'\n' ORDER BY "Identity") FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'failed'
+            """, runId);
+
+    /// <summary>The run's items and fetch jobs, for an assertion's message.</summary>
+    private async Task<string> ItemsAndJobsAsync(Guid runId) =>
+        await Sql.ScalarAsync<string?>(database.Connection(null), """
+            SELECT string_agg("Identity" || ' ' || "Outcome" || ' ' || coalesce("Reason", '-') || ' ' || coalesce("DocumentId"::text, '-'), E'\n')
+            FROM content."RunItems" WHERE "RunId" = $1
+            """, runId) + "\n--\n" + await Sql.ScalarAsync<string?>(database.Connection(null), """
+            SELECT string_agg("DedupKey" || ' ' || "State" || ' ' || "Attempts" || ' ' || coalesce("Payload"->>'giveUp', '-') || ' ' || coalesce("LastError", '-'), E'\n' ORDER BY "EnqueuedAt")
+            FROM content."Jobs" WHERE "Class" = 'fetch' AND "RunId" = $1
+            """, runId);
+
+    private async Task<string[]> FailedItemsAsync(Guid runId) => (await FailedItemsTextAsync(runId))?.Split('\n') ?? [];
+
+    /// <summary>The run's one failed item: its identity, document and reason.</summary>
+    private async Task<(string Identity, Guid? DocumentId, string Reason)> FailedItemAsync(Guid runId)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(database.Connection(null));
+        await connection.OpenAsync(Ct);
+        await using var command = new Npgsql.NpgsqlCommand("""
+            SELECT "Identity", "DocumentId", "Reason" FROM content."RunItems" WHERE "RunId" = $1 AND "Outcome" = 'failed'
+            """, connection) { Parameters = { new Npgsql.NpgsqlParameter { Value = runId } } };
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        (await reader.ReadAsync(Ct)).ShouldBeTrue("a failed item");
+        var item = (reader.GetString(0), reader.IsDBNull(1) ? (Guid?)null : reader.GetGuid(1), reader.GetString(2));
+        (await reader.ReadAsync(Ct)).ShouldBeFalse("one failed item");
+        return item;
+    }
+
+    /// <summary>The URL's document: its id, canonical identity and <c>ConsecutiveFailures</c>.</summary>
+    private async Task<(Guid Id, string Identity, short Failures)> DocumentOfAsync(SourceSeed seed, Uri url)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(database.Connection(null));
+        await connection.OpenAsync(Ct);
+        await using var command = new Npgsql.NpgsqlCommand("""
+            SELECT "Id", "CanonicalIdentity", "ConsecutiveFailures" FROM content."Documents"
+            WHERE "SourceId" = $1 AND "DeletedAt" IS NULL AND "CanonicalIdentity" = $2
+            """, connection) { Parameters = { new Npgsql.NpgsqlParameter { Value = seed.SourceId }, new Npgsql.NpgsqlParameter { Value = url.AbsoluteUri } } };
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        (await reader.ReadAsync(Ct)).ShouldBeTrue($"a document of {url}");
+        return (reader.GetGuid(0), reader.GetString(1), reader.GetInt16(2));
+    }
+
+    private Task<int> SeedsFailedAsync(Guid runId) =>
+        Sql.ScalarAsync<int>(database.Connection(null), """SELECT "SeedsFailed" FROM content."CrawlRuns" WHERE "RunId" = $1""", runId);
 
     private async Task<JsonDocument> ReportAsync(Guid runId) =>
         JsonDocument.Parse(await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "Report"::text FROM content."Runs" WHERE "Id" = $1""", runId));

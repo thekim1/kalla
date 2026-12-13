@@ -1,13 +1,13 @@
 ---
 id: K-23
-status: ready
+status: done
 order: 530
 waits-on: []
 area: worker
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-23 A URL list's given-up page is a failed item of its document (#1482)
+# K-23 A URL list's given-up page is a failed item of its document (#1482) (#1497)
 
 - **Do:** when a URL list's URL has its fetch fail for good, `UrlListSource.GiveUpAsync` ends the claim with a `failed`
   item but passes `document: null`: the item has no `DocumentId`, its `Identity` is the row's URL and the document's
