@@ -127,7 +127,13 @@ items. Step 1 (B-63, #963) built the *Clear* button and the highlights. These fa
 - **A (recommended).** Each decision is a column of its own on `Documents`:
   - `PiiDecision` (`approved`, `false_positive`, `rejected`; null before any), with `PiiDecidedAt` and `PiiDecidedBy`;
   - `PiiFalsePositiveTypes text[]`;
-  - `PiiCleared*` keep their one meaning, so a reject leaves them null and every reader above stays right;
+  - `PiiCleared*` keep their one meaning, so a reject leaves them null and every reader above stays right. For
+    *approve* and *false positive*, `PiiDecidedAt/By` repeat `PiiClearedAt/By`: the decision says what was decided,
+    and the clearance says which counts it covers;
+  - **a re-flag reopens the review.** Today the worker writes nothing to the document when a set is held again
+    because its counts rose (`PiiLifecycle.cs:116-124`), so a decision would outlive the content it was made on. The
+    swap that holds a newer set clears `PiiDecision` and `PiiFalsePositiveTypes` unless the decision is `rejected`,
+    and the document is *not reviewed* again;
   - the history is in the audit log (`pii.clear` with the verdict, and `pii.reject`), as the reason already is.
 - **B.** Reuse `PiiClearedAt`/`By` for every decision, with `PiiDecision` beside them. Fewer columns, but every reader
   above has to learn that a reject is not a clearance, and a missed one releases rejected content.
@@ -140,7 +146,13 @@ items. Step 1 (B-63, #963) built the *Clear* button and the highlights. These fa
 
 - **A (recommended).** Reject holds the document in every classification. In `StateFor`, the reject case comes before
   the public-only return: fail-closed, as decided, and a department that rejects a page in an internal knowledge base
-  gets what it asked for. *Approve* and *false positive* stay public-only, as clearing is today.
+  gets what it asked for.
+  - *Approve* and *false positive* stay where clearing is today: any document with a flagged set, in any
+    classification (`DocumentEndpoints.cs:134-139`).
+  - They are also the undo of a reject in every classification, even when the current set is not flagged. The
+    `PiiNotFlagged` guard lets a rejected document through.
+  - Decisions "Personal data" and processing §9.5 ("in other collections … nothing is blocked") gain the reject as the
+    one exception.
 - **B.** Reject only in public collections, where the flag and the hold exist. The button is not offered elsewhere.
 - **C.** Reject anywhere, but outside public collections it only marks the document, and an admin removes it from the
   source by hand.
@@ -149,9 +161,14 @@ items. Step 1 (B-63, #963) built the *Clear* button and the highlights. These fa
 ### Q3. The list the editors work through
 
 - **A (recommended).** The report covers every source in a public collection, `hold` as well as `report`, with
-  *Decision* and *Not reviewed*:
-  - for a `hold` source it lists the held documents;
-  - Home's *Needs attention* counts held documents with no decision, the same rule the filter uses.
+  *Decision* and *Not reviewed*.
+  - "Held" means a held set, flagged or not: a rejected document's new sets and a set waiting for NER
+    (`pii.ner_pending`) are held without being flagged. The report's queries filter on `PiiFlagged` today, so they
+    widen to the held state.
+  - For a `hold` source a live flagged set is a cleared one, so it shows with its decision.
+  - Home's *Needs attention* counts the documents in public collections with a flagged or held set and no current
+    decision. That is today's set of documents (flagged, held or live, not cleared) plus the ones a re-flag reopened
+    (Q1), so the live flagged documents of `report` sources stay in it.
 - **B.** The report stays `report`-only. A `hold` source's documents get *Decision* and *Not reviewed* in the document
   list's `pii` filter instead. That is two places with one rule.
 - **C.** The report stays as it is, and only the document page shows the decision.

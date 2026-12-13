@@ -50,10 +50,11 @@ collector's exporter depends on it, so that is left to the adopter.
   - virus scanning: `rag.clamav.signature_age_hours`;
   - retrieval: `rag.retrieval.search_unavailable`;
   - tools: `rag.tools.circuit.open`;
-  - `rag.egress.blocked`.
+  - `rag.egress.blocked`;
+  - the gauges `rag.embed.concurrency_limit` and `rag.retrieval.hnsw_recall`, and the counter `rag.reconcile.drift`.
 - **Designed but not emitted.** `rag.jobs.queued` and `rag.jobs.age` (repo-and-deployment §9, line 1130; engine design
   §17, line 1029; admin design line 2540 uses `rag.jobs.age{class=preview}` as a measure). `rag.backup.age` and
-  `rag.backup.wal_archive_age` are also in that list (line 1131) and are not emitted either.
+  `rag.backup.wal_archive_age` are also in that list (line 1132) and are not emitted either.
 - **Health is a probe, not a metric.** The health checks (`config`, `embedding-canary`, `organisation-sync`) answer
   `/health/ready`. They are not metrics, and thekim1 keeps `/health/ready` as the load balancer's check, not a pager.
 - **The backup's age** is written by `deploy/backup-postgres.sh` as Prometheus text to
@@ -76,7 +77,14 @@ OTLP push is agreed on both sides. The open part is the variable, and what happe
   - In the standalone file it reads only `KALLA_OTEL_ENDPOINT`. `FORS_OTEL_ENDPOINT` goes on the retired list there
     (an `#@alone` `KALLA_RETIRED_SET` line, with a `retired_hint`).
   - The upgrade guide's step is: rename the variable in `/etc/kalla/.env` and update the stack.
-  - The firewall script reads `KALLA_OTEL_ENDPOINT`, and the docs that name the variable change with it.
+  - The firewall script reads `KALLA_OTEL_ENDPOINT`. These change with it:
+    - `deploy/portainer/stack.env.example:44`, the stack's header comment (`compose.portainer.yaml:46-47`) and Källa's
+      copy of the security-events example (`deploy/otel/collector-siem.example.yaml:5`);
+    - the docs that name the variable (`network-and-ports.md`, `optional-components.md`, `production-setup.md`,
+      `security-events.md` and `how-it-works.md`);
+    - repo-and-deployment §9, line 1108.
+  - No existing retired-list line is `#@alone`. Inside the `KALLA_RETIRED_SET: >-` block the marker is part of the
+    value: `bootstrap.sh:320` drops it and `init-deployment.sh:149` reads the name. The item tests that in both stacks.
   - Why: this is thekim1's condition 1 exactly, and the upgrade path is one rename that Home's retired-variables notice
     points at.
 - **B.** As A, but the standalone file falls back to `FORS_OTEL_ENDPOINT` too, as `KALLA_OIDC_AUTHORITY` does.
@@ -96,6 +104,8 @@ condition 2 says that Källa's rate is Källa's, and that raising it for more ga
   `parentbased_traceidratio` and `0.1`, with **no** fallback to Fors's names in either stack.
   - `FORS_OTEL_TRACES_SAMPLER*` then set the gateway alone.
   - The upgrade guide says that a stack which raised Källa's rate through Fors's variables sets Källa's own.
+  - In the standalone file nothing reads `FORS_OTEL_TRACES_SAMPLER*` any more, so they join the `#@alone` retired
+    list with the endpoint, and `init-deployment.sh --set` refuses them there.
   - Why: each service's rate is set in one place, and a change to the gateway's rate no longer changes Källa's.
 - **B.** As A, but in the joined stack they fall back to `FORS_OTEL_TRACES_SAMPLER*`, as the endpoint does in Q1 A.
   One knob for both stays, which is what condition 2 warns against.
@@ -108,11 +118,16 @@ condition 2 says that Källa's rate is Källa's, and that raising it for more ga
 `rag.jobs.queued` and `rag.jobs.age` are designed but not emitted. Without them, a stuck class (a dead parser, the
 embedding queue backing up) shows only as user complaints and in the admin UI.
 
-- **A (recommended).** The item builds them: two observable gauges by class (the queued count, and the age of the
-  oldest ready job).
-  - The worker reads one `GROUP BY "Class"` over `IX_Jobs_Ready`, at most once per export interval.
-  - Every instance reports the same value, labelled by its instance, and the docs say to alert on the maximum.
-  - Why: it is the one signal for "work is not moving", and the query is the index's own shape.
+- **A (recommended).** kalla-admin emits them. It already reads the queued count and the oldest `EnqueuedAt` for
+  Home (`src/Kalla.AdminApi/Home/SetupEndpoints.cs:153-154`).
+  - Two observable gauges by class: the queued jobs that are ready, and the age of the oldest of them since
+    `EnqueuedAt`. `AvailableAt` would understate it, because a back-off or a requeue moves it.
+  - One query per export interval, from one service rather than every worker. A rolling update's second admin reports
+    the same value, so the docs say to alert on the maximum.
+  - This is new ground: no observable gauge exists in `src/` yet (the others are `CreateGauge` written by a loop).
+    The query reads every queued row's class and age, so its cost grows with the backlog. At the capacity model's
+    queue sizes that is one short scan a minute.
+  - Why: it is the one signal for "work is not moving", built on a query that exists.
 - **B.** A separate item later. This one lists only what exists and names queue age as missing.
 - **C.** Leave it to the health page (K-1). Nobody is paged outside the admin UI (#1374's rejected alternative).
 - **D.** Alert on `rag.jobs.dead` and `rag.jobs.reclaimed` only. They show failures, but not a queue that silently
@@ -123,13 +138,16 @@ embedding queue backing up) shows only as user complaints and in the admin UI.
 On a Compose host, `backup.prom` reaches monitoring only through node_exporter's textfile collector, which is a
 second path beside OTLP. The Portainer stack has no pgBackRest at all.
 
-- **A (recommended).** kalla-admin, which already reads `backup.prom` for Home's items, also emits it as gauges:
-  `rag.backup.age` and `rag.backup.wal_archive_age`, the designed names (repo-and-deployment §9).
-  - They are emitted only where `Backup:StatusFile` is set, so on a Compose host the textfile collector becomes
-    optional.
-  - In the Portainer stack nothing is emitted, and the docs say that pg_dump or snapshot monitoring is the operator's
+- **A (recommended).** kalla-admin, which already reads `backup.prom` for Home's items
+  (`BackupStatus.cs:84,97`), also emits it as gauges:
+  - `rag.backup.age` and `rag.backup.wal_archive_age`, the designed names (repo-and-deployment §9), plus the status
+    file's own age, so that a dead timer shows as a growing status age and not as a frozen backup age;
+  - the same ten-minute rule as Home (`StaleAfter`): a stale status is reported as stale;
+  - only where `Backup:StatusFile` is set, so on a Compose host the textfile collector becomes optional;
+  - in the Portainer stack nothing is emitted, and the docs say that pg_dump or snapshot monitoring is the operator's
     (#1379 takes up that stack's restore).
-  - Why: one path for every alert, built on a reader that exists.
+
+  Why: one path for every alert, built on a reader that exists.
 - **B.** Keep the textfile route and document it beside OTLP. Two paths, and nothing to build.
 - **C.** A collector example that scrapes node_exporter (a `prometheus` receiver) and forwards it. One path in the
   monitoring, but every adopter runs node_exporter.

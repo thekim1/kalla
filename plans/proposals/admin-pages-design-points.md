@@ -54,8 +54,12 @@ Options:
 
 - **A (recommended).** Don't offer *Keep*. The report offers *Restore the previous version*, and doing nothing keeps
   the version. The same goes for the publication page. A button that saves nothing promises what it does not do.
-- **B.** Store it: a `KeptAt`/`KeptBy` on the run (and on the publication's plan), a route each, and the card shows
-  who kept it. The report then stops asking, at the cost of two columns and two routes.
+  Nothing in the design reads a stored *Keep*: Home's worse-evaluation item ends with a newer report or after 29 days.
+  The design's §6.6 diagram, the §7.2 card, §3.3's row "Publication (plan, report, keep/restore)" and §7.4 lose the
+  button.
+- **B.** Store it: a `KeptAt`/`KeptBy` on the evaluation run and a route, and the card shows who kept it. The
+  publication page has no row to store on (a publication is its plan job, §6.6), so it would need a table of its own
+  or keep the page-only flag.
 - **C.** Keep the button and call it *Close*. The handbook says the choice comes back after a reload.
 - **D.** Leave it as it is.
 
@@ -66,15 +70,20 @@ Options:
 - **The code:**
   - The draft's problem list does not pass the key's models (`AssistantDrafts.cs:139`), so
     `gateway_key_embedding_residency` appears only on *Publish*.
-  - *Edit assistant* checks it only when the key changes (`AssistantService.cs:208-214`), not for a key already set.
-  - The check itself already reads the mirror (`db.GatewayModels` and the key's mirrored `AllowedResidencies`,
-    `GatewayEndpoints.cs:162-189`). Only the step that lists the key's models calls the gateway.
+  - *Edit assistant* checks it when the key changes, and when a published assistant's level changes
+    (`AssistantService.cs:199-214`). It does not check it on any other save of a key already set.
+  - The residency check itself reads the mirror (`db.GatewayModels` and the key's mirrored `AllowedResidencies`,
+    `GatewayEndpoints.cs:162-189`). It runs inside the key's model check, which calls the gateway for the key's model
+    list.
 
 Options:
 
 - **A (recommended).** The draft's problem list runs the residency check on the mirror: the knowledge bases'
   embedding models and the draft's models against the key's mirrored residencies, with no gateway call. *Fix these
-  before you publish* then lists it, as V39 says.
+  before you publish* then lists it, as V39 says. It applies publish's conditions: the service ceiling's cap, only
+  while the gateway acts as keys, and only the models the key does not list (`GatewayEndpoints.cs:121,142-153`). So the
+  draft never warns where publish would pass. The check is private to the model check today and becomes a shared
+  member.
 - **B.** Pass the key to the draft's check, as publish does. It is the same check, but with a gateway call on every
   draft read (cached by `WarmAsync`).
 - **C.** The design follows the code: the refusal stays at *Publish*, and V39's "draft save" is narrowed. The handbook

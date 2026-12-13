@@ -1,6 +1,6 @@
 # A tested backup and restore for the Portainer stack
 
-> **Status:** **open, four questions for the user** (below). Filed by a design session from #1379. The user decided
+> **Status:** **open, three questions for the user** (below). Filed by a design session from #1379. The user decided
 > on 2026-12-13 to do the Portainer stack first and to test it. An item drafted in #1491 was withdrawn after its
 > review, because it named `pg_dump` alone and left out the keys, the uploads and the gateway's database. Every premise
 > below was checked on `main` `8a25ed0d`; file and line references are to that commit.
@@ -54,96 +54,115 @@ test restores anything. A restore that has never been run is a guess.
   database. No test calls `pg_dump`, `pg_restore` or `restore-pitr.sh`.
 - **Decisions "Postgres hosting" and repo-and-deployment §7.4** name pgBackRest only. A `pg_dump` form for this
   stack needs a line in both.
+- **Open WebUI's data** is SQLite under `/data` in `kalla-openwebui-data`. Its backup is "not built; decide with W2/G1"
+  (repo-and-deployment §7.4).
+
+## Decided (user, 2026-12-13, on #1379)
+
+**One item: a scripted `pg_dump` backup and a restore for the Portainer stack, run in the release's Portainer boot
+test**, with the commands in `docs/portainer.md` and `docs/backup-and-restore.md`. pgBackRest in this stack was not
+chosen (a backup volume and host timers a stack cannot set up). Kubernetes stays the platform's own until there is a
+cluster to test a restore on. The design session reads that as:
+
+- `deploy/backup-stack.sh --project <stack> --to <dir>` and `deploy/restore-stack.sh --project <stack> --from <dir>` in
+  the release bundle. They reach the stack's containers and volumes by its project label, as `escrow-keys.sh` does
+  (`:78`, `:208-212`). `pg_dump` and `pg_restore` are in the `kalla/postgres` image.
+- When the backup runs is the operator's choice: a host cron line in the docs, or the platform's scheduler.
+- **The restore order** follows Fors's `Restore-Database.ps1`, because `pg_restore` needs a running Postgres, and the
+  first start creates the roles, the databases and the schema:
+  1. Restore the escrow set into new volumes.
+  2. Deploy the stack, so the databases, the roles and the migrations exist.
+  3. Stop the application services.
+  4. Restore each database with `pg_restore --clean --if-exists`.
+  5. Run the migrations again, which also brings back `app-roles.sql`.
+  6. Restore the uploads, then start the services.
+  7. Reprocess the uploaded sources and re-crawl the others.
 
 ## Questions
 
-### Q1. The form of the backup
+### Q1. The gateway's database and its keys
 
-- **A (recommended).** Two scripts in the release bundle, run against the stack by its project name, as
-  `escrow-keys.sh` is:
-  - `deploy/backup-stack.sh --project <stack> --to <dir>` writes:
-    - a `pg_dump -Fc` of `ragdb`;
-    - a `pg_dump -Fc` of `gatewaydb` (Q2);
-    - a copy of `kalla-blobs`'s `uploads/` (Q3);
-    - a manifest with the release and the image digests.
-  - `deploy/restore-stack.sh --project <stack> --from <dir>` restores them into a stack whose volumes were restored
-    from the escrow set and which has not started yet.
-  - When the backup runs is the operator's choice: a host cron line in the docs, or their platform's scheduler.
-  - Why: it needs no new container, it works wherever `docker` reaches the stack, and the same scripts are what the
-    test runs.
-- **B.** As A, plus a `kalla-backup` service in the stack that runs `backup-stack.sh`'s steps daily in a loop and
-  writes to a volume or an S3 target. This is automatic, but it adds a container, a schedule and a target
-  configuration to the stack, and the copy stays on the same host unless S3 is set.
-- **C.** Turn on pgBackRest in the Portainer stack: WAL archiving to `KALLA_BACKUP_TARGET`, which the bootstrap
-  already writes for S3, and a backup service as in B. Restore is `restore-pitr.sh`, with a 5-minute RPO. This is the
-  largest change, and the uploads and the gateway's database still need A's steps.
-- **D.** Documentation only: stop the stack, take volume snapshots of the five volumes holding state, and restore them
-  together. The boot test can check it, but the result depends on the operator's platform, and a running stack cannot
-  be backed up this way.
+The gateway's first start provisions **new** credential keys for Källa into `integration-secrets`, and `kalla-bootstrap`
+copies them into Källa's services (`compose.portainer.yaml:1715-1728`). Once `gatewaydb` is restored, its database
+holds the old keys, while the gateway never touches an existing secret file. So Källa's calls to the gateway fail
+unless the restore deals with those files.
 
-### Q2. The gateway's database and keys
-
-- **A (recommended).** `backup-stack.sh` dumps `gatewaydb` the way Fors's own script does, `pg_dump` in the stack's
-  `postgres` container, so one set restores both.
-  - The escrow set gains the gateway's `.pepper` and `data-protection.pfx` when `--project` names a joined stack.
-  - `restore-stack.sh` restores `gatewaydb` first.
+- **A (recommended).** The scripts cover both:
+  - `backup-stack.sh` dumps `gatewaydb` the way Fors's own script does: `pg_dump` in the stack's `postgres`
+    container.
+  - The escrow set gains the gateway's `.pepper` and `data-protection.pfx` when `--project` names a joined stack. The
+    gateway's bootstrap keeps an existing pepper and pfx.
+  - `restore-stack.sh` restores `gatewaydb` first and deletes `integration-secrets/Kalla/*`. It then runs the gateway's
+    migrations again, which write the files anew from the stored secrets (that needs the escrowed pfx), and then runs
+    `kalla-bootstrap`.
   - thekim1 is asked on the pull request whether Fors's runbook should point at it.
-- **B.** Källa's scripts cover Källa only, and the docs send the operator to Fors's PowerShell scripts and its
-  by-hand keys for the gateway. Each repository keeps its own side, but there are two procedures, and a restore
-  without the matching gateway leaves Källa's departments inactive.
-- **C.** Ask thekim1 for a bash backup and an escrow of the gateway's keys in Fors first, then call them from
-  Källa's scripts. This is the cleanest split, but it waits on the other repository.
-- **D.** Restore Källa only, against a gateway that keeps running or is set up anew. The departments and keys would
-  then have to be created again by hand, so this works only where the gateway was never lost.
+  - Why: one set restores the stack, and no secret is copied into a backup in the clear.
+- **B.** As A, but `backup-stack.sh` also copies the `integration-secrets` volume and restores it as it was. There is
+  nothing to provision again, but the backup then holds the credential keys in the clear, beside the dumps.
+- **C.** Källa's scripts cover Källa only, and the docs send the operator to Fors's PowerShell scripts and its
+  by-hand keys. That is two procedures, and the integration secrets still need A's step.
+- **D.** Ask thekim1 first for a bash backup, an escrow of the gateway's keys and a re-provisioning step in Fors, and
+  then call them. This is the cleanest split, but it waits on the other repository.
 
-### Q3. Uploads and the other volumes
+### Q2. Uploads, and what else the backup holds
 
-- **A (recommended).**
-  - Copy `kalla-blobs`'s `uploads/` as it is. The files are already encrypted, and the escrowed master keys read them.
-  - Leave the derived blobs out: the restore guide ends with a reprocess of the uploaded sources and a re-crawl.
-  - `kalla-openwebui-data` is copied too: it holds the chat users' settings and chats, and nothing else holds them.
-  - `kalla-config`, the certificates and the other generated files are made again by `kalla-bootstrap`.
-  - The three generated values the escrow set lacks (`Security__CacheKeyPepper`, `Security__CrawlKeyPepper` and
+- **A (recommended).** Copy `kalla-blobs`'s `uploads/` as they are:
+  - the files are encrypted at rest, and the escrowed master keys read them;
+  - the derived blobs are left out and made again by the reprocess (the restore order's last step);
+  - the generated values the escrow set lacks (`Security__CacheKeyPepper`, `Security__CrawlKeyPepper` and
     `.tool-audit-key`) join it.
-- **B.** As A, but copy all of `kalla-blobs`, derived blobs included. Nothing needs reprocessing, but the copy is
-  larger by every parse and render output.
-- **C.** As A without Open WebUI's volume. Its backup is still "decide with W2/G1" (repo-and-deployment §7.4), and
-  chats are lost on a restore.
-- **D.** No upload copy. A restore asks the departments to upload again, which is not acceptable once uploads are the
+
+  Open WebUI's data (`kalla-openwebui-data`, the chat users' settings and chats in SQLite) is **not** in it. Its
+  backup waits for W2/G1 and the DPIA (repo-and-deployment §7.4: "decide with W2/G1"), so a restore loses the chats,
+  and the guide says so.
+- **B.** As A, plus Open WebUI's volume, copied while Open WebUI is stopped (a running SQLite copy can be
+  inconsistent), and its `webui_secret_key` in the escrow set. The chats come back, but this settles now the question
+  that was put off to the DPIA.
+- **C.** Copy all of `kalla-blobs`, derived blobs included. Nothing needs reprocessing, but the copy grows with every
+  parse and render output.
+- **D.** No upload copy: a restore asks the departments to upload again. That is not acceptable once uploads are the
   only copy of a document.
 
-### Q4. How the test gets data in
+### Q3. How the test gets data in
 
-The boot test's stack has no model, and a knowledge base needs an embedding profile
-(`src/Kalla.AdminApi/Collections/CollectionEndpoints.cs:55-56`), so the test cannot upload and process a document as
-it stands.
+The boot test's stack has no sign-in provider and no model. Completing kalla-admin's setup wizard needs a test sign-in
+against a real OIDC authority (`SetupTestSignIn.cs:131-137`, `SetupModeEndpoints.cs:116-121`;
+`portainer-boot.sh:33` says so). Creating a client or changing a setting needs a signed-in admin
+(`ClientEndpoints.cs:92`), and a knowledge base needs an embedding model (`CollectionEndpoints.cs:55-56`). What the
+fresh stack does have:
 
-- **A (recommended).** A `portainer-restore.sh` beside the boot test (`release.yml`). It writes the data that needs no
-  model, backs up, removes every volume, restores the escrow set and the backup, boots again, and checks that
-  everything came back:
-  - it completes kalla-admin's setup wizard, which stores a sign-in secret protected by `data-protection.pfx`;
-  - it changes a setting;
-  - it creates an API client, whose key is hashed with the pepper;
-  - it writes a known file into `kalla-blobs`'s `uploads/`.
+- Open WebUI's client key, which `kalla-migrate` registers with the key pepper;
+- the gateway's credential keys;
+- the Data Protection ring in the database, protected by `data-protection.pfx`.
 
-  After the restore it checks that the setting is back, that the key signs in, that the wizard's secret reads, and
-  that the file is byte-identical. Decryption of a real upload stays covered by the existing blob tests.
-- **B.** As A, plus a model: a stub provider in the gateway, or a FakeGateway image, so a knowledge base, an upload and
-  a search exist and are checked after the restore. This is complete, but it needs a new image and a provider stub.
-- **C.** A committed dump fixture and escrow set, restored into a fresh stack. This tests the restore and the
+The options:
+
+- **A (recommended).** `deploy/tests/portainer-restore.sh` runs in `release.yml` after the boot test. Before the
+  backup it writes, by SQL in `kalla-postgres`, a `Settings` row and a marker row, and puts a known file into
+  `kalla-blobs`'s `uploads/`. It then backs up, removes the stack and every volume, restores the escrow set and the
+  backup in the order above, and boots again. Then it checks that:
+  - the rows are back and the file is byte-identical;
+  - Open WebUI's key still opens `/v1/models` (the pepper and the restored client rows);
+  - the services start without a Data Protection error (the pfx and the ring);
+  - kalla-admin's gateway sync succeeds (the integration secrets, Q1).
+
+  Decryption of a real upload stays covered by the blob tests.
+- **B.** As A, plus a sign-in provider: the Keycloak of the rolling and pilot test stacks. The test then completes the
+  wizard and creates a client and a setting through the API, as a person would. That is closer to real use, and it
+  adds Keycloak to the boot test's stack.
+- **C.** B plus a model, through a stub provider in the gateway, so a knowledge base, an upload and a search are
+  checked after the restore. This is complete, but there is no FakeGateway image and no stub provider today.
+- **D.** A committed dump fixture with its escrow set, restored into a fresh stack. This tests the restore and the
   migrations on old data, but not the backup, and the fixture has to be renewed as the schema grows.
-- **D.** A restore drill by hand before each release, recorded in `plans/work/results/`. No CI time, but it is not
-  repeated automatically.
 
 ## The item, once answered
 
 The item is in area `deploy`:
 
-- the scripts (Q1, Q2, Q3);
+- the two scripts;
 - the escrow set's new files;
-- the restore guide in `docs/portainer.md` and `docs/backup-and-restore.md`, with the order: escrow, volumes, the
-  gateway's database, Källa's database, uploads, start, reprocess;
-- the test (Q4) in `release.yml`;
-- a line in Decisions "Postgres hosting" and repo-and-deployment §7.4 for the Portainer form.
+- the restore guide in `docs/portainer.md` and `docs/backup-and-restore.md`;
+- the test in `release.yml`;
+- a line for the Portainer form in Decisions "Postgres hosting" and repo-and-deployment §7.4.
 
-Kubernetes, which has WAL archiving but no restore procedure (`docs/kubernetes.md:208-212`), stays on #1379 for later.
+Kubernetes stays on #1379.

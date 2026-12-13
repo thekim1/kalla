@@ -17,7 +17,7 @@ wave: "Issue triage (user, 2026-12-12)"
     before the first publish (5); *Shared with us* lists only knowledge bases shared with the assistant's department
     (8); `admin-console` is not listed as an app (9); the *Usage* card for roles without the feedback policy; "this
     platform's key" where the list is the assistant's key's.
-  - **p2 Knowledge base, source, run and publication pages** (#1271: 1 to 5, 10, 11, 13).
+  - **p2 Knowledge base, source, run and publication pages** (#1271: 1 to 5, 10, 11's estimated cost, 13).
   - **p3 Home, Costs, Feedback, Audit log, Apps and keys** (#1271: 6, 8, 9, 12, 15 to 18, 25; and 7: the *Comment*
     filter and column come off the Feedback page until comments are stored, the user, 2026-12-13).
   - **p4 Platform pages and Settings** (#1271: 19 to 24; 23's *Network* half is already fixed).
