@@ -19,9 +19,10 @@ wave: "Issue triage (user, 2026-12-12)"
 - **Paths:** `src/Kalla.Worker.Connectors/**` (`PostgresCrawlStore`), `src/Kalla.Infrastructure/Persistence/**` (a
   migration, if needed), `tests/Kalla.Worker.Tests/**`, `plans/work/results/k-28-196-<slug>.md`; the index's lines in
   `plans/platform/data-model.md` (written by a design branch first, or listed as a design deviation).
-- **Done when:** the result row has each query's time before (and after, when something changed) and the releaser's p95,
+- **Done when:** the result file's row has each query's time before (and after, when something changed) and the releaser's p95,
   with the four plans in the pull request's body, which the row links; with a change, the releaser's tests are green and
-  the changed classes pass 10 repeats; without one, the issue is closed with the numbers. Row 196 closes with this item;
-  the live crawl (A-L4) is where a different answer on the real site would show, and reopens it. Closes #1476.
+  the changed classes pass 10 repeats; without one, the issue is closed with the numbers. The result file answers row
+  196 (a design session sets the row's status); the live crawl (A-L4) is where a different answer on the real site
+  would show. Closes #1476.
 - **Waits on:** nothing.
 - **Read:** #1476; connectors §6.1 to §6.3; data-model (the crawl tables); A-51's pull request #1470.

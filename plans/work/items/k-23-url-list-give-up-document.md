@@ -21,7 +21,7 @@ wave: "Issue triage (user, 2026-12-12)"
   canonical identity and `ConsecutiveFailures` one higher; a URL with no document yet still ends as a failed item by its
   URL; the run counters and *retry failed* behave as before (their tests unchanged and green). The give-up paths the
   issue names as untested get their tests too: a depth-0 give-up (`SeedFailed`), the `RemovalCheck` exclusion, a give-up
-  for a running run that has no pipeline version, and `OrphanedAsync`'s rows and their order. The changed classes pass
-  10 repeats. Closes #1482.
+  for a running run that has no pipeline version (a normal fetch of that run is still passed over), and
+  `OrphanedAsync`'s rows and their order. The changed classes pass 10 repeats. Closes #1482.
 - **Waits on:** nothing.
 - **Read:** #1482; connectors §4 (URL lists) and §6.3; A-51's pull request #1470, part 6 (#1481).

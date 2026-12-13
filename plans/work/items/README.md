@@ -135,14 +135,15 @@ protected path.
 ### Issue triage (user, 2026-12-12)
 
 The open issues were checked against `main` on 2026-12-12 and 13; these are the ones that were still true and needed
-no further decision, or got one from the user on 2026-12-12 and 13. The faults and flaky tests come first by `order`
-(K-21 to K-25 and K-30, before K-1); K-26 is a big item in four parts by page group, with the points that wait for
-the design named in it; K-27 to K-29, K-31 and K-32 are deploy, worker, parser and API work that waits on nothing.
-K-24's rule is in admin §18.9, K-25's page context in §18.2, K-27's in repo-and-deployment §7.3; K-28's and K-29's
-measurements are to-verify rows 196 and 197. Still with a design session, not items yet: #1374 (monitoring over OTLP:
-the variables' upgrade path on a standalone host, the sampler and the alert list are open), #1376 (personal-data
-review steps 2 to 4), #1421 (the adaptive embedding limit's baseline), #1493 (the crawl settings checked on save) and
-K-26's excluded points.
+no further decision, or got one from the user on those days. The faults and flaky tests come first by `order` (K-21 to
+K-25 and K-30, before K-1); K-26 is a big item in four parts by page group, with the points that wait for the design
+named in it; K-27 to K-29 are deploy, worker and parser work that waits on nothing. K-30 (the job lease number) waits
+for its lines in the engine design. K-24's rule is in admin §18.9, K-25's page context in §18.2, K-27's in
+repo-and-deployment §7.3; K-28's and K-29's measurements are to-verify rows 196 and 197. Still with a design session,
+not items yet (each issue's last comment says what is open): #1374 (monitoring over OTLP), #1190 (the shared `/mcp`
+limit needs a Redis of Källa's own, which no deployment has), #1379 (a restore for the Portainer stack: the keys, the
+uploads and the gateway's database beside `pg_dump`), #1376 (personal-data review steps 2 to 4), #1421 (the adaptive
+embedding limit's baseline), #1493 (the crawl settings checked on save) and K-26's excluded points.
 
 ### Held
 

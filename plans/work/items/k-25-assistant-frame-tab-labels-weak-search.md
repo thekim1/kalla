@@ -21,11 +21,11 @@ wave: "Issue triage (user, 2026-12-12)"
     false on no hit or low coverage); a frame rule tells it to say it is not sure then, which is what is missing. Points
     3 and 5 of the issue (built routes, link labels) get no change of their own.
 - **Paths:** `src/admin-ui/src/composables/useAssistantContext.ts` and its spec, `src/Kalla.AdminApi/AdminAssistant/**`
-  (the frame, the page context's contract), `src/Kalla.AdminApi/Handbook/**` (the tool result), `contracts/admin/v1/`
-  where the page context is described, `tests/Kalla.AdminApi.Tests/**`, `tests/e2e/**`, `handbook/**` and
-  `docs/admin-assistant.md` where they describe the page context. The design is admin §18.2 (the page context's `tab`)
-  and §19.3, changed with this item's design pull request; the two frame lines are the implementer's wording, listed in
-  the pull request.
+  (the frame, the page context's contract), `src/Kalla.AdminApi/Handbook/**` (`HandbookPages`: the tab's file),
+  `contracts/admin/v1/` where the page context is described, `tests/Kalla.AdminApi.Tests/**`, `tests/e2e/**`,
+  `handbook/**` and `docs/admin-assistant.md` where they describe the page context. The design is admin §18.2 (the page
+  context's `tab`) and §19.3, changed with this item's design pull request; the two frame lines are the implementer's
+  wording, listed in the pull request.
 - **Done when:** tests show the tab in the page context and the tab's file first in the frame, no other query value
   sent, an unknown tab ignored, and the frame's two new lines; the browser tests' assistant specs run locally and pass;
   the questions of to-verify #194 run again on both models (the main handbook, *The admin assistant against a real

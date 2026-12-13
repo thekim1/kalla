@@ -88,11 +88,10 @@ A-51 and K-20; the rest of wave 3's ingestion items (A-55) is held. **Flaky test
 [`proposals/flaky-tests.md`](proposals/flaky-tests.md)): K-13 to K-19 are done (the repeat commands, the measurement and
 the fixes by cause). **Postgres image reused** (user, 2026-12-12; #1469): K-20 is done (`v0.14.1`), a release keeps
 the previous `kalla/postgres` image when nothing it is built from changed, so a stack update no longer restarts the
-database for a release that does not change it. **Issue triage** (user, 2026-12-12): K-21 to K-30 are ready, the
+database for a release that does not change it. **Issue triage** (user, 2026-12-12): K-21 to K-29 are ready, the
 faults and flaky tests first (the B-97 accessibility case, the failed-start tests, a URL list's given-up page, the
 assistant's Help link and frame), then the admin pages' faults as one big item (K-26), the rolling update of the
-profile services, the releaser's query cost, the docling evaluation, the job lease number (K-30), the shared `/mcp`
-limit (K-31) and a tested restore for the Portainer stack (K-32). Beside them, what is
+profile services, the releaser's query cost, the docling evaluation; the job lease number (K-30) waits for its design lines. Beside them, what is
 open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
