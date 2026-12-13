@@ -358,8 +358,11 @@ export function adminRoute(router: Router, target: string): string | null {
   }
 }
 
-/** The admin's list pages, which an answer may link to without a tool having given them (admin design §18.9). */
-export const LIST_PAGES: readonly string[] = ['/', '/assistants', '/collections', '/costs', '/feedback', '/organisation']
+/**
+ * The admin's list pages and Help's first page, which an answer may link to without a tool having given them (admin
+ * design §18.9). Every role can open them; a `/help/<page>` route still has to come from a tool result.
+ */
+export const LIST_PAGES: readonly string[] = ['/', '/assistants', '/collections', '/costs', '/feedback', '/help', '/organisation']
 
 /** A route's path: without its query and its hash, as written otherwise. */
 export function linkPath(route: string): string {

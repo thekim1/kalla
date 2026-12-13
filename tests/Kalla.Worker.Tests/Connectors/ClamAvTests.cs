@@ -240,6 +240,9 @@ public sealed class ClamAvTests
     {
         public const string FreshVersion = "ClamAV 1.4.6/28169/Fri Oct 30 06:26:48 2026";
 
+        /// <summary>How long a close that resets waits after the reply (<see cref="AcceptAsync"/>).</summary>
+        private static readonly TimeSpan ReplyGrace = TimeSpan.FromMilliseconds(500);
+
         private readonly TcpListener _listener;
         private readonly string _version;
         private readonly string _scanReply;
@@ -319,8 +322,14 @@ public sealed class ClamAvTests
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(_scanReply + "\0"), _stop.Token);
                 }
 
-                // Closed without draining the rest of a refused stream, as clamd does: the client's next send fails.
+                // Closed without draining the rest of a refused stream, as clamd does: the client's next send fails. The close
+                // with the client's bytes unread is a reset, and a reset drops what this side has not sent yet; under load the
+                // reply could still be queued then (#1451), so the close waits for it to leave, as clamd's reply has by then.
                 client.Client.Shutdown(SocketShutdown.Send);
+                if (_closeAfterBytes is not null)
+                {
+                    await Task.Delay(ReplyGrace, _stop.Token);
+                }
             }
         }
 

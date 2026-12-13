@@ -38,6 +38,7 @@ internal sealed class UrlListSource(
     RenderSlots renders,
     RunStore runs,
     DocumentIngest ingest,
+    DocumentStore documents,
     IJobQueue queue,
     JobDatabase database,
     WorkerIdentity identity,
@@ -175,9 +176,10 @@ internal sealed class UrlListSource(
     }
 
     /// <summary>
-    /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>): a <c>failed</c> item of the reason,
-    /// committed holding the job's lease with the claim's end (the shared frontier's facts kept: no request was made), nothing
-    /// fetched and no pipeline read.
+    /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>), ended as the list's own fetch whose
+    /// attempts ran out (<see cref="DocumentIngest"/>): a <c>failed</c> item of the reason, of the URL's document when it has one
+    /// (its id and canonical identity, and its <c>ConsecutiveFailures</c> one higher), committed holding the job's lease with the
+    /// claim's end (the shared frontier's facts kept: no request was made), nothing fetched and no pipeline read.
     /// </summary>
     public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, FetchPayload payload, LeasedJob job, string reason,
         CancellationToken cancellationToken)
@@ -192,8 +194,14 @@ internal sealed class UrlListSource(
         {
             KeepFacts = true,
         };
-        return await ingest.TerminalAsync(source, run.Id, job, null, row.Url, Outcome.Failed, reason, run.PipelineVersionId, completion, null,
-            completeJob: false, cancellationToken);
+        var known = await documents.FindAsync(source.SourceId, IdentityKinds.Url, row.Url, cancellationToken);
+        if (known is not null)
+        {
+            await documents.FailedAsync(known.Id, cancellationToken);
+        }
+
+        return await ingest.TerminalAsync(source, run.Id, job, known, known?.CanonicalIdentity ?? row.Url, Outcome.Failed, reason, run.PipelineVersionId,
+            completion, null, completeJob: false, cancellationToken);
     }
 
     /// <summary>The row's host slot, the fetch and its commit.</summary>

@@ -111,6 +111,8 @@ public sealed class FeedbackEndpointsTests(AdminDatabaseFixture database, AdminH
     [Fact]
     public async Task Lists_ratings_without_content_scoped_to_the_department_with_totals_and_import_health()
     {
+        // The seeded rows' day and this test's "today" are read apart: not across midnight UTC (#1438).
+        await TestClock.InOneUtcDayAsync();
         var seed = await SeedAsync();
         var factory = host.Factory;
         using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, seed.Code);

@@ -141,10 +141,18 @@ public class RagDatabase : IAsyncDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>How long a test connection's connect may take (Npgsql's <c>Timeout</c>, default 15).</summary>
+    public const int ConnectTimeoutSeconds = 60;
+
     /// <summary>A connection string to the database as <paramref name="role"/>, or as the bootstrap superuser when null.</summary>
     public string Connection(string? role, bool pooling = true)
     {
-        var builder = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = _name, Pooling = pooling };
+        // A connect may wait a minute, not Npgsql's 15 s: a container that has just started beside other test processes'
+        // containers can take longer to accept one (#1456), and one fixture's failed connect fails every test that shares it.
+        var builder = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
+        {
+            Database = _name, Pooling = pooling, Timeout = ConnectTimeoutSeconds,
+        };
         if (role is not null)
         {
             builder.Username = role;

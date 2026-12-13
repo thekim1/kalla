@@ -105,6 +105,40 @@ public sealed partial class ToolRealmAdditionsTests : IAsyncLifetime
         tools.GetProperty("defaultClientScopes").EnumerateArray().Select(s => s.GetString()).ShouldContain("service_account");
     }
 
+    private async Task<JsonDocument> TokenAsync(string? scope)
+    {
+        using var http = new HttpClient();
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials", ["client_id"] = "kalla-tools", ["client_secret"] = _toolsSecret,
+        };
+        if (scope is not null)
+        {
+            form["scope"] = scope;
+        }
+
+        using var response = await http.PostAsync($"{_import.Authority}/protocol/openid-connect/token", new FormUrlEncodedContent(form), TestContext.Current.CancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var payload = body.RootElement.GetProperty("access_token").GetString()!.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        return JsonDocument.Parse(Convert.FromBase64String(payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=')));
+    }
+
+    private static List<string> Strings(JsonDocument claims, string name) =>
+        !claims.RootElement.TryGetProperty(name, out var value) ? []
+        : value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(v => v.GetString()!)]
+        : [value.GetString()!];
+
+    [GeneratedRegex(@"\$\(env:([A-Z_]+)(?::-[^)]*)?\)")]
+    private static partial Regex PlaceholderName();
+}
+
+/// <summary>
+/// The dev realm (<c>dev/keycloak/fors-realm.json</c>) has the tools file's rows. A comparison of two files, kept apart from
+/// the class above so it does not wait for that class's Keycloak container (#1456).
+/// </summary>
+public sealed class ToolRealmFileTests
+{
     [Fact]
     public void The_dev_realm_has_the_same_tool_rows()
     {
@@ -135,31 +169,4 @@ public sealed partial class ToolRealmAdditionsTests : IAsyncLifetime
     private static string Normalised(JsonElement client) =>
         Compact(client).Replace("${KALLA_TOOLS_CLIENT_SECRET}", "SECRET", StringComparison.Ordinal)
             .Replace("$(env:KALLA_TOOLS_CLIENT_SECRET)", "SECRET", StringComparison.Ordinal);
-
-    private async Task<JsonDocument> TokenAsync(string? scope)
-    {
-        using var http = new HttpClient();
-        var form = new Dictionary<string, string>
-        {
-            ["grant_type"] = "client_credentials", ["client_id"] = "kalla-tools", ["client_secret"] = _toolsSecret,
-        };
-        if (scope is not null)
-        {
-            form["scope"] = scope;
-        }
-
-        using var response = await http.PostAsync($"{_import.Authority}/protocol/openid-connect/token", new FormUrlEncodedContent(form), TestContext.Current.CancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var payload = body.RootElement.GetProperty("access_token").GetString()!.Split('.')[1].Replace('-', '+').Replace('_', '/');
-        return JsonDocument.Parse(Convert.FromBase64String(payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=')));
-    }
-
-    private static List<string> Strings(JsonDocument claims, string name) =>
-        !claims.RootElement.TryGetProperty(name, out var value) ? []
-        : value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(v => v.GetString()!)]
-        : [value.GetString()!];
-
-    [GeneratedRegex(@"\$\(env:([A-Z_]+)(?::-[^)]*)?\)")]
-    private static partial Regex PlaceholderName();
 }
