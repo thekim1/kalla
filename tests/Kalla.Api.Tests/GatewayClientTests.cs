@@ -137,6 +137,9 @@ public sealed class GatewayClientTests(FakeGateway fake) : IClassFixture<FakeGat
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Configuration.AddInMemoryCollection([
             new("Gateway:BaseUrl", "http://fake-gateway"), new("Gateway:RetryDelay", "00:00:00"), new("Gateway:Key", FakeGateway.ApiCredentialKey),
+            // The host is not started, so the first MaximumAsync makes the one context read, bounded by this wait; the default
+            // 10 s ran out on a runner under full load and left the ceiling at OnPrem (#1340).
+            new("Gateway:FirstContextWait", "00:01:00"),
         ]);
         builder.AddGatewayClient(Client).ConfigurePrimaryHttpMessageHandler(() => recording);
         builder.Services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway.Server.CreateHandler());
