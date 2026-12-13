@@ -146,6 +146,13 @@ uploads and the gateway's database beside `pg_dump`), #1376 (personal-data revie
 embedding limit's baseline) and K-26's excluded points. #1493 (the crawl settings checked on save) is taken by a
 `fix/` branch (#1498), without an item.
 
+### Triage proposals (user, 2026-12-13)
+
+Four proposals put to the user on 2026-12-13, each option's premise checked in the code first. Every answer was the
+recommended one (#1507). K-31 is monitoring over OTLP (Decisions "Monitoring"). K-32 is the Portainer stack's tested
+backup and restore (Decisions "Postgres hosting"). K-33 to K-35 are the personal-data review's steps 2 to 4 (Decisions
+"Personal data"; K-34 and K-35 wait for K-33's columns). The three admin-page points went into K-26.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.

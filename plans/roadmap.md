@@ -92,7 +92,9 @@ database for a release that does not change it. **Issue triage** (user, 2026-12-
 faults and flaky tests first (the B-97 accessibility case, the failed-start tests, a URL list's given-up page, the
 assistant's Help link and frame), then the admin pages' faults as one big item (K-26), the rolling update of the
 profile services, the releaser's query cost, the docling evaluation, and the job lease number (K-30, its design lines
-in engine §7.5 and §9.4). Beside them, what is
+in engine §7.5 and §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31), the Portainer
+stack's tested backup and restore (K-32), the personal-data review's steps 2 to 4 (K-33 to K-35); the three admin-page
+points joined K-26. Beside them, what is
 open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for

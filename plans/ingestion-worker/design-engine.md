@@ -498,7 +498,7 @@ Fleet-wide shares and caps come in P2 with code that reads them; `config."Settin
 | Class | Concurrency | Payload (ids and parameters only, ≤ 4 KB) | Runs |
 |---|---|---|---|
 | `preview` | 2 | `kind` (`stage-preview`/`publish-plan`; 6b: `preflight`/`site-profile`), `pipelineVersionId`, `documentIds` or `urls` (a `preflight` of a URL list samples ≤ 20 URLs, admin design §4.7), `untilStage`, `basePreviewJobId` | §11, §12 |
-| `command` | 2 | `kind` + ids: `clear-pii-flag`, `confirm-deletion`, `reject-deletion`, `edit-eval-question`, `reprocess-document`, `cancel-run`, `release-hold`, `approve-site-profile`, `reject-site-profile`, `edit-site-profile`, `rollback-site-profile` (admin design §4.7) | 6a/6b/6c each own their kinds |
+| `command` | 2 | `kind` + ids: `clear-pii-flag`, `reject-pii-document`, `confirm-deletion`, `reject-deletion`, `edit-eval-question`, `reprocess-document`, `cancel-run`, `release-hold`, `approve-site-profile`, `reject-site-profile`, `edit-site-profile`, `rollback-site-profile` (admin design §4.7) | 6a/6b/6c each own their kinds |
 | `sync` | 2 | `sourceId`, `runId` (absent on a run's first job), `kind` (`sync`/`retry-failed`/`reprocess`/`continue`), `continuesRunId` (`continue`: the run it goes on from; required on its first job), `trigger` (`Runs.Trigger`, §10.1), `phase` (`list`/`fetch`/`reconcile`), `scheduledFor`, `force`, `fromStage`, `resumeFromCheckpoint` (bool: resume from the source's `run` row in `ConnectorCheckpoints`, 6b §2.3), `incremental` (crawl, 6b §5.4); uploads `batchId` | 6b (listing, reconcile), §9.2 |
 | `fetch` | 8 (frontier limits per host) | `sourceId`, `runId`, `urlHash` (the source's `CrawlFrontier` row) or `uploadId` (the upload slot); `executionId` once known | 6b, then §7 |
 | `parse` | `min(Worker:Concurrency:parse, /v1/info capacity.convert_slots)` | `documentId`, `level`, `executionId`, `pipelineVersionId`, `stage`, `inputKey`, `slice` | §7, §9.5 |
@@ -973,9 +973,10 @@ Rules (schema: data-model §2.2). A chunk is searchable iff `Chunks."DeletedAt" 
    version (config snapshot within the grace window, §15) is still the write's, else the set stays `writing` for the
    orphan sweep and `EnsureCurrent` runs, so a slow write of an old version never overtakes a newer one;
    `Documents.LiveChunkSetId` → new set; the new set → `live` with `DeletedAt` cleared on its chunks, or **`held`**
-   (chunks stay deleted) when it is PII-flagged or NER-pending, not covered by the document's clearance, and its
-   collection is `public` (6c §9.5; for a source with `piiMode: report` only when the personnummer or
-   samordningsnummer rule fires above the cleared count, and a NER-pending set goes in `live`); the previous set →
+   (chunks stay deleted) when the document's PII decision is `rejected`, in any collection and either `piiMode`; or
+   when it is PII-flagged or NER-pending, not covered by the document's clearance, and its collection is `public` (6c
+   §9.5; for a source with `piiMode: report` only when the personnummer or samordningsnummer rule fires above the
+   cleared count, and a NER-pending set goes in `live`); the previous set →
    `superseded` (`SupersededAt`, kept 14 days for rollback) with `DeletedAt` set on its chunks (tens to hundreds of
    rows); run item; job completion; commit. Rollback is the same swap back. The swap transaction is one component
    (`ChunkSetSwap`), shared by the embed job and `EnsureCurrent`'s swap-back.
@@ -1017,7 +1018,7 @@ round trips use `NpgsqlBatch` (to-verify #19, #20); `Multiplexing` is not used.
 | Source paused or deleted | queued jobs of its runs end `cancelled` at start (`source.paused`); running jobs finish their current stage and do not swap; run → `cancelled` |
 | Source level changed (identity change) | full re-sync into the new level (6b); jobs at the old level fail the swap check (`source.reclassified`) and end `cancelled` |
 | Collection made `public` | its live sets are re-run from `personal-data` (the name check may now be required, 6c §9.6); a flagged set not covered by its document's clearance becomes `held` at once (per document: state and `DeletedAt` on its chunks, batched per collection) |
-| Collection made non-`public` | its `held` sets become `live` (per document: state, `DeletedAt` cleared on its chunks) |
+| Collection made non-`public` | its `held` sets become `live` (per document: state, `DeletedAt` cleared on its chunks), except a rejected document's, which stay `held` |
 | Source settings: `cosmetic` / `behaviour` / `scope` / `identity` | nothing / next sync / sync with the smallest plan / full re-sync (6b) |
 | Template updated | nothing until a pipeline adopts the new version (§13.3) |
 | Stage version removed from a release | publish refuses it; running published versions keep working while a supporting instance lives (§5.2) |
@@ -1045,7 +1046,7 @@ never source names, URLs or titles):
 
 | Metric | Type | Dimensions |
 |---|---|---|
-| `rag.jobs.queued`, `rag.jobs.age` (existing); `rag.jobs.duration` (s) | gauge; histogram | class; class, outcome |
+| `rag.jobs.queued`, `rag.jobs.age` (emitted by kalla-admin, repo-and-deployment §9); `rag.jobs.duration` (s) | gauge; histogram | class; class, outcome |
 | `rag.jobs.requeued` | counter | class, reason (`busy`, `not_ready`, `rate_limited`, `config_unconfirmed`, `unsupported_node`, `slice`, `shutdown`, `build`) |
 | `rag.jobs.lease_lost`, `.dead`, `.reclaimed`; `rag.engine.superseded` | counter | class |
 | `rag.engine.node.duration` (s); `rag.engine.cache` | histogram; counter | stage, outcome; stage, `hit`/`miss` |

@@ -656,7 +656,7 @@ const DATA = {
   },
   {
    "id": "K-22",
-   "status": "ready",
+   "status": "done",
    "order": 520,
    "area": "ci",
    "wave": "Issue triage (user, 2026-12-12)",
@@ -666,7 +666,7 @@ const DATA = {
   },
   {
    "id": "K-23",
-   "status": "ready",
+   "status": "done",
    "order": 530,
    "area": "worker",
    "wave": "Issue triage (user, 2026-12-12)",
@@ -753,6 +753,60 @@ const DATA = {
    "title": "Docling after 2.151.1: evaluate the table headers and the OCR text, then bump or pin (#1373)",
    "file": "k-29-docling-2-153-evaluation.md",
    "waits": []
+  },
+  {
+   "id": "K-31",
+   "status": "ready",
+   "order": 650,
+   "area": "deploy",
+   "wave": "Triage proposals (user, 2026-12-13)",
+   "title": "Monitoring over OTLP: Källa's own variables, the queue and backup gauges, an alert list (#1374)",
+   "file": "k-31-monitoring-over-otlp.md",
+   "waits": []
+  },
+  {
+   "id": "K-32",
+   "status": "ready",
+   "order": 660,
+   "area": "deploy",
+   "wave": "Triage proposals (user, 2026-12-13)",
+   "title": "A tested backup and restore for the Portainer stack (#1379)",
+   "file": "k-32-portainer-backup-restore.md",
+   "waits": []
+  },
+  {
+   "id": "K-33",
+   "status": "ready",
+   "order": 670,
+   "area": "admin",
+   "wave": "Triage proposals (user, 2026-12-13)",
+   "title": "Personal-data review: approve and false positive, the decision on the report and Home (#1376 step 2)",
+   "file": "k-33-personal-data-verdicts.md",
+   "waits": []
+  },
+  {
+   "id": "K-34",
+   "status": "waiting",
+   "order": 680,
+   "area": "admin",
+   "wave": "Triage proposals (user, 2026-12-13)",
+   "title": "Personal-data review: reject a document, in every collection (#1376 step 3)",
+   "file": "k-34-personal-data-reject.md",
+   "waits": [
+    "K-33"
+   ]
+  },
+  {
+   "id": "K-35",
+   "status": "waiting",
+   "order": 690,
+   "area": "admin",
+   "wave": "Triage proposals (user, 2026-12-13)",
+   "title": "Personal-data review: the false positives per type for platform admins (#1376 step 4)",
+   "file": "k-35-personal-data-false-positive-summary.md",
+   "waits": [
+    "K-33"
+   ]
   }
  ]
 };
@@ -775,8 +829,9 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items: K-1, the health page, the ten from the issue triage of
-     2026-12-12 (K-21 to K-30: faults and flaky tests first), the held A-55 and the live checks.</p></div>`,
+     (to ${esc(last[0])}). Open: ${open.length} items: K-1, the health page, the rest of the issue triage of
+     2026-12-12 (K-21 to K-30: faults and flaky tests first), the triage proposals of 2026-12-13 (K-31 to K-35: monitoring,
+     the Portainer restore, the personal-data review), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 
