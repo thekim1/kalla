@@ -91,7 +91,8 @@ the previous `kalla/postgres` image when nothing it is built from changed, so a 
 database for a release that does not change it. **Issue triage** (user, 2026-12-12): K-21 to K-30 are ready, the
 faults and flaky tests first (the B-97 accessibility case, the failed-start tests, a URL list's given-up page, the
 assistant's Help link and frame), then the admin pages' faults as one big item (K-26), the rolling update of the
-profile services, the releaser's query cost, the docling evaluation and monitoring over OTLP. Beside them, what is
+profile services, the releaser's query cost, the docling evaluation, the job lease number (K-30), the shared `/mcp`
+limit (K-31) and a tested restore for the Portainer stack (K-32). Beside them, what is
 open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for

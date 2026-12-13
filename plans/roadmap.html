@@ -695,6 +695,16 @@ const DATA = {
    "waits": []
   },
   {
+   "id": "K-30",
+   "status": "ready",
+   "order": 560,
+   "area": "worker",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "A reclaimed job's first execution loses its lease: a lease number per job (#1434)",
+   "file": "k-30-job-lease-number.md",
+   "waits": []
+  },
+  {
    "id": "K-1",
    "status": "ready",
    "order": 600,
@@ -745,13 +755,23 @@ const DATA = {
    "waits": []
   },
   {
-   "id": "K-30",
+   "id": "K-31",
    "status": "ready",
-   "order": 650,
+   "order": 660,
+   "area": "api",
+   "wave": "Issue triage (user, 2026-12-12)",
+   "title": "The per-user /mcp limit holds across kalla-api instances (#1190)",
+   "file": "k-31-mcp-limit-shared-store.md",
+   "waits": []
+  },
+  {
+   "id": "K-32",
+   "status": "ready",
+   "order": 670,
    "area": "deploy",
    "wave": "Issue triage (user, 2026-12-12)",
-   "title": "Källa's metrics and logs reach the municipal monitoring over OTLP, with variables of its own (#1374)",
-   "file": "k-30-monitoring-otlp.md",
+   "title": "A tested backup and restore for the Portainer stack (#1379)",
+   "file": "k-32-portainer-backup-restore.md",
    "waits": []
   }
  ]
@@ -775,8 +795,8 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items: wave 3's ingestion breadth, B-101 (re-learned site-profile
-     proposals in the admin), K-1, the health page, and K-20, the database image kept across releases.</p></div>`,
+     (to ${esc(last[0])}). Open: ${open.length} items: K-1, the health page, the twelve from the issue triage of
+     2026-12-12 (K-21 to K-32: faults and flaky tests first), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

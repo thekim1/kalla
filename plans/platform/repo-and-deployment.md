@@ -932,7 +932,10 @@ without them; options `--pull`, `--force`, `--with-postgres`): pull → `run --r
 bootstrap user through `docker compose exec kalla-postgres`, for a new pinned `KALLA_POSTGRES_IMAGE`; the migrator
 cannot, since it is not superuser) → `run --rm kalla-migrate` → services. The second slots need a reverse proxy of the
 operator's own that lists both ports of each service (`deploy/proxy/nginx.conf.example`, the lines marked `#rolling`):
-the stack's `kalla-proxy` (profile `proxy`) knows one slot of each. **Pilot (one slot)**: `kalla-api` and `kalla-admin`
+the stack's `kalla-proxy` (profile `proxy`) knows one slot of each. `rolling-update.sh` replaces the slots, the
+worker and the parser, then the enabled profiles' single-instance services (`kalla-mcp-kommun`, `kalla-openwebui`) one
+at a time; it never replaces `kalla-proxy`, and says so with the command when that profile runs (user, 2026-12-12,
+#1380; item K-27). **Pilot (one slot)**: `kalla-api` and `kalla-admin`
 are replaced together in a short announced maintenance window (`release.yml` ships them from the same release: the
 admin test panel and answer judge run the same `Kalla.Answering` as the api). **From P2 (a/b slots)**: replace `kalla-api`/`kalla-api-b`, then
 `kalla-admin`/`kalla-admin-b`, each only while the other is healthy (gateway logic). Always: **worker stop-then-start** (no
