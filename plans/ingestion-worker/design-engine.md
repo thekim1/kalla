@@ -975,8 +975,8 @@ Rules (schema: data-model §2.2). A chunk is searchable iff `Chunks."DeletedAt" 
    `Documents.LiveChunkSetId` → new set; the new set → `live` with `DeletedAt` cleared on its chunks, or **`held`**
    (chunks stay deleted) when the document's PII decision is `rejected`, in any collection and either `piiMode`; or
    when it is PII-flagged or NER-pending, not covered by the document's clearance, and its collection is `public` (6c
-   §9.5; for a source with `piiMode: report` only when the personnummer or
-   samordningsnummer rule fires above the cleared count, and a NER-pending set goes in `live`); the previous set →
+   §9.5; for a source with `piiMode: report` only when the personnummer or samordningsnummer rule fires above the
+   cleared count, and a NER-pending set goes in `live`); the previous set →
    `superseded` (`SupersededAt`, kept 14 days for rollback) with `DeletedAt` set on its chunks (tens to hundreds of
    rows); run item; job completion; commit. Rollback is the same swap back. The swap transaction is one component
    (`ChunkSetSwap`), shared by the embed job and `EnsureCurrent`'s swap-back.

@@ -335,20 +335,19 @@ the context's `member_groups` (feature `member-groups`, gateway v0.10.0; identit
 `Chunks."DeletedAt" IS NULL`. **A set of at most 1,000 chunks** (almost every web page) is written once (#501): its
 `ChunkSets` row and its chunks are inserted inside the swap transaction below, with `DeletedAt` null (or set, for a
 `held` set), so no chunk is updated at the swap; MVCC keeps them invisible until commit. **A larger set** keeps the
-two-phase path: the index writer inserts the `ChunkSets` row as `writing`, then the chunks **with
-`DeletedAt` set** (invisible to K and V) by `INSERT … SELECT FROM unnest(…)` with a text-to-`vector` cast (engine
-design §14) in batches of ≤ 1,000 rows, each batch its own transaction (well inside the worker's 60 s
-`statement_timeout` and idle-in-transaction limit);
-then **one short swap transaction per document**: fence (`Documents.CurrentExecutionId`), `Documents.LiveChunkSetId`
-= new set, `DeletedAt` cleared on the new set's chunks and set on the previous live set's chunks (tens to hundreds of
-rows), new set → `live`, previous set → `superseded`. Superseded sets are kept 14 days; rollback is the same swap back.
-A rejected document's new set is `held` in any collection (processing design §9.5). A `public`-collection source whose
-new set is `PiiFlagged` and not covered by the document's clearance gets the set as
-`held` (its chunks stay deleted): the document leaves the collection until a holder of the `Manage` right in the document's department (department
-admin) or a platform admin clears the document with a reason of ≥ 10 characters (`command` `clear-pii-flag`, admin
-design §3.3, V26; processing design §9.5), which releases the set by the same swap. An orphan sweep deletes sets left
-`writing` for more than 24 hours (engine design §14). Hydration may still re-check `LiveChunkSetId` as a safety net
-(§3.3), but no candidates are lost to non-live sets.
+two-phase path: the index writer inserts the `ChunkSets` row as `writing`, then the chunks **with `DeletedAt` set**
+(invisible to K and V) by `INSERT … SELECT FROM unnest(…)` with a text-to-`vector` cast (engine design §14) in batches
+of ≤ 1,000 rows, each batch its own transaction (well inside the worker's 60 s `statement_timeout` and
+idle-in-transaction limit); then **one short swap transaction per document**: fence (`Documents.CurrentExecutionId`),
+`Documents.LiveChunkSetId` = new set, `DeletedAt` cleared on the new set's chunks and set on the previous live set's
+chunks (tens to hundreds of rows), new set → `live`, previous set → `superseded`. Superseded sets are kept 14 days;
+rollback is the same swap back. A rejected document's new set is `held` in any collection (processing design §9.5). A
+`public`-collection source whose new set is `PiiFlagged` and not covered by the document's clearance gets the set as
+`held` (its chunks stay deleted): the document leaves the collection until a holder of the `Manage` right in the
+document's department (department admin) or a platform admin clears the document with a reason of ≥ 10 characters
+(`command` `clear-pii-flag`, admin design §3.3, V26; processing design §9.5), which releases the set by the same swap.
+An orphan sweep deletes sets left `writing` for more than 24 hours (engine design §14). Hydration may still re-check
+`LiveChunkSetId` as a safety net (§3.3), but no candidates are lost to non-live sets.
 
 **Site profiles** live in `content` because the worker learns and applies them; platform-admin decisions are `command` jobs
 (`approve-site-profile`, `reject-site-profile`, `edit-site-profile`, `rollback-site-profile`; §12.2), audited by the admin when enqueued and by the worker

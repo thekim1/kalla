@@ -835,7 +835,7 @@ pass §9) and `pg_notify('rag_jobs', class)` in the same transaction as any conf
 | Deletion decision | `command` `confirm-deletion` / `reject-deletion` (with `decidedBy`) | `deletion:{runId}` | – | `Runs.State`, `DeletionProposals` |
 | Release held references | `command` `release-hold` | `release-hold:{sourceId}` | – | `Documents.HeldAt` |
 | PII clearance (a decision on the document) | `command` `clear-pii-flag` (with `decidedBy`, `verdict` and the false-positive types; the reason stays in the audit event) | `pii-clear:{documentId}` | – | `Documents.PiiClearedAt`/`PiiClearedCounts` and `PiiDecision`; the document's `held` set released (processing §9.5) |
-| PII reject (a decision on the document) | `command` `reject-pii-document` (with `decidedBy`) | `pii-reject:{documentId}` | – | `Documents.PiiDecision = rejected`; the live set held in every collection (processing §9.5) |
+| PII reject (a decision on the document) | `command` `reject-pii-document` (with `decidedBy`) | `pii-reject:{documentId}` | – | `Documents.PiiDecision = rejected`, `PiiCleared*` NULL; the live set held in every collection (processing §9.5) |
 | Human question edit | `command` `edit-eval-question` | – | – | `EvaluationQuestions` |
 | Reprocess one document | `command` `reprocess-document` (`fromStage` default `parse`) | `reprocess:{documentId}` | – | run items |
 | Cancel a run | `command` `cancel-run` | `cancel:{runId}` | – | `Runs.State` |
@@ -1246,16 +1246,16 @@ published, else **Add content** (the source drawer with its type cards: a websit
 - **Content**: the sources, with **Add source**, then the file list of an upload source (§5.5.7); with several upload
   sources a picker above the list names the source. On a knowledge base whose only source is an upload, *Content*
   opens straight onto the file list, with the source folded to one line above it.
-- **Documents**: every document that is not deleted, with its personal-data state. A document that needs a
-  personal-data decision (`piiHeld`, or flagged with no current decision) offers **Show highlights** (`pii-preview`:
-  the wait while the job runs, then the document's text with each match marked and labelled by type) and the three
-  decisions, to Manage holders on the department's own knowledge base, not on one shared with it, each with the
-  reason dialog (V26) saying what it does (processing §9.5): **Approve** (the held set is released and later sets are
-  covered while no count rises), **False positive** (as approve, with the fired types that were wrong ticked) and
-  **Reject** (the document leaves the index in every collection until someone clears it; for a crawled page the
-  dialog offers an `exclude` pattern for its URL). A rejected document offers approve and false positive as the undo.
-  The row shows the decision (*Approved*, *False positive*, *Rejected*) while it holds. A failed status read says so:
-  that the outcome is unknown and a reload shows the state.
+- **Documents**: every document that is not deleted, with its personal-data state. A document that needs a personal-data
+  decision (`piiHeld`, or flagged with no current decision) offers **Show highlights** (`pii-preview`: the wait while
+  the job runs, then the document's text with each match marked and labelled by type) and the three decisions, to Manage
+  holders on the department's own knowledge base, not on one shared with it, each with the reason dialog (V26) saying
+  what it does (processing §9.5): **Approve** (the held set is released and later sets are covered while no count
+  rises), **False positive** (as approve, with the fired types that were wrong ticked) and **Reject** (the document
+  leaves the index in every collection until someone clears it; for a crawled page the dialog offers an `exclude`
+  pattern for its URL). A rejected document offers approve and false positive as the undo, not *Reject* again. The row
+  shows the decision (*Approved*, *False positive*, *Rejected*) while it holds. A failed status read says so: that the
+  outcome is unknown and a reload shows the state.
 - **Topics**: below.
 - **Quality**: the test questions and the latest evaluation (§7.1), then the search settings (§7.1's retrieval
   settings form) under *Tune the search*, as two short rows of number fields, with **Try without saving** beside the

@@ -13,7 +13,8 @@ wave: "Triage proposals (user, 2026-12-13)"
   state it:
   - **The command.** `reject-pii-document` (dedup `pii-reject:{documentId}`, contract schemas) and
     `POST /api/documents/{id}/pii-reject` (Manage, reason ≥ 10, audit `pii.reject`).
-  - **The worker** sets `PiiDecision = rejected` and moves the live set to `held` in every collection.
+  - **The worker** sets `PiiDecision = rejected` and `PiiCleared*` to NULL, and moves the live set to `held` in every
+    collection.
   - **The swap rule.** `StateFor` and its callers (the swap, `SwapAsync`, the pending sweep, the preview) hold every
     set of a rejected document before the public-only return.
   - **Undoing it.** A clear undoes a reject even when the current set is not flagged (the `PiiNotFlagged` guard lets
@@ -26,6 +27,7 @@ wave: "Triage proposals (user, 2026-12-13)"
     non-public;
   - a new version of the document staying held;
   - the drift sweep and a rollback swap-back not releasing it;
+  - a rejected document that was cleared before reads as not cleared (no *Cleared for public*, not in `pii=cleared`);
   - a clear undoing it.
 
   The changed classes pass 10 repeats. The dialog is shown in a real browser and the browser tests run locally.
