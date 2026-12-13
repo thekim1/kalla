@@ -94,7 +94,8 @@ and frame), then the admin pages' faults as one big item (K-26), the rolling upd
 releaser's query cost, the docling evaluation, and the job lease number (K-30, its design lines in engine §7.5 and
 §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31), the Portainer stack's tested backup and
 restore (K-32), the personal-data review's steps 2 to 4 (K-33 to K-35), the adaptive embedding limit's baseline per
-batch size (K-36); the three admin-page points joined K-26. Beside them, what is open without an input:
+batch size (K-36), crawled pages counting towards persistent-failure (K-37, after K-30), `.markdown` uploads
+(K-38); the three admin-page points joined K-26. Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
