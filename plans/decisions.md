@@ -739,7 +739,11 @@ A versioned profile per (level, host) sets HTML extraction, identity rule, exclu
 
 ### Crawler
 
-Own crawler, not Firecrawl or Crawlee; a hosted service only as an `IRenderer` backend for anti-bot sites. User agent `UmeaKommunBot/1.0 (+about page)`, robots.txt honoured (both changeable per host). `noindex`/`nofollow` honoured on external hosts, ignored on municipal ones. Defaults 10,000 pages, depth 10; off-site links only when an `include` names the host, as leaves. P1 has one frontier per source; the shared frontier is P2. Detail: `ingestion-worker/design-connectors.md` §5.1, §5.2, §6.0.
+Own crawler, not Firecrawl or Crawlee; a hosted service only as an `IRenderer` backend for anti-bot sites. User agent
+`UmeaKommunBot/1.0 (+about page)`, robots.txt honoured (both changeable per host). `noindex`/`nofollow` honoured on
+external hosts, ignored on municipal ones. Defaults 10,000 pages, depth 10; off-site links only when an `include` names
+the host, as leaves. Sources at one level share one frontier: a URL is fetched once for every source that claims it.
+Detail: `ingestion-worker/design-connectors.md` §5.1, §5.2, §6.0.
 
 *From:* log rows 39, 40, 41, 62, 116, 117; decided by user, 2026-11-07.
 *Also:* "Crawler (step 6b questions)", "Crawler build vs buy"

@@ -277,11 +277,10 @@ All version 1. Class: job class (§7.4); cache: §8. Details column: which docum
 | `embed` | embed | none (embedding cache) | – (profile from the collection) | 6c §11 |
 | `index` | embed | none | – | §14 |
 
-Unsupported media types end at `parse` with outcome `unsupported` and reason `unsupported_format` (6c §3.2); the
-formats deferred to P2 wave 3 (crawled legacy Office and RTF, e-mail; Z1, decided 2026-11-29) with reason `format_deferred` until that wave builds them. P2 stages (plan
-§4): SharePoint fetch,
-table extract, PII mask, LLM summary/keywords, describe pictures, legacy Office, RTF and email with child documents
-(simplification pass §1).
+Unsupported media types end at `parse` with outcome `unsupported` and reason `unsupported_format` (6c §3.2); a
+compound file without a declared legacy Office or `.msg` type with reason `format_deferred`. P2 stages (plan §4):
+SharePoint fetch, table extract, PII mask, LLM summary/keywords, describe pictures (simplification pass §1); legacy
+Office, RTF and e-mail with child documents are built (P2 wave 3).
 
 ## 7. Execution
 
@@ -557,8 +556,8 @@ deletions run in a **reconcile phase** after all fetches, enqueued by the finali
    as a continuation, no attempt). The run id is the id of the run's first `sync` job, so a retried first job finds its run; a run's continuations use dedup
    `sync:{sourceId}:{runId}`, because under `sync:{sourceId}` a queued "sync now" would block the run's own reconcile;
    a new first sync waits while another run of the source is running.
-2. Per changed or new item: a frontier claim or a `fetch` job, `DedupKey = fetch:{sourceId}:{urlHash}` (`urlHash` =
-   SHA-256 hex of the canonical URL, the key of the source's frontier row), for an upload slot
+2. Per changed or new item: a frontier claim or a `fetch` job, `DedupKey = fetch:{level}:{urlHash}` (`urlHash` =
+   SHA-256 hex of the canonical URL, the key of the shared frontier row, 6b §6.2), for an upload slot
    `fetch:{sourceId}:upload:{uploadId}`. The key names the frontier entry, not the document identity, because the
    identity is known only after redirects (6b §3.2).
 3. Per unchanged item: `EnsureCurrent` (reads; enqueues only if the live set is not current) and a run item
@@ -702,7 +701,7 @@ phases, reconcile included.
 | `skipped` | excluded on purpose: robots, include/exclude rule, empty after extraction | Unchanged |
 | `degraded` | indexed with gaps: missing pages after retry, low OCR confidence; `Reason` lists them | Updated/Added |
 | `deleted` | document soft-deleted (6b) | Deleted |
-| `unsupported` | format refused (`unsupported_format`; P2 formats `format_deferred`) | Failed |
+| `unsupported` | format refused (`unsupported_format`; an unnamed compound file `format_deferred`) | Failed |
 | `too-large` | above upload, parser or engine limits (§16) | Failed |
 | `encrypted` | password-protected | Failed |
 | `malware` | ClamAV finding, quarantined (6b) | Failed |
@@ -712,10 +711,9 @@ phases, reconcile included.
 
 `Reason` is a code plus short fixed text, `<area>.<code>` (`parser.timeout`, `http.404`, `gateway.budget_exhausted`,
 `pii.flagged`), never library messages or document text (parser §7.5 rule). A document served by another source's
-frontier request gets its real outcome and the fact `fetch.shared` (6b §6.2). `Strategy` holds the route (§7.2);
-`CostUsd` the cost of this document's model calls in this run (the gateway's `x-fors-cost-usd`, plus the estimates of
-§10.6 for calls without it); `DurationMs` wall time across its jobs; `ParserBuildHash` as
-parser §13.1.
+frontier request gets its real outcome, and an `unchanged` one the reason `fetch.shared` (6b §6.2). `Strategy` holds the
+route (§7.2); `CostUsd` the cost of this document's model calls in this run (the gateway's `x-fors-cost-usd`, plus the
+estimates of §10.6 for calls without it); `DurationMs` wall time across its jobs; `ParserBuildHash` as parser §13.1.
 
 ### 10.3 Degraded threshold
 
@@ -1093,8 +1091,10 @@ Protection of chat:
 - Zones, `cpu_shares`, the ingestion slice and the worker's connection cap (repo-and-deployment §6.2, data-model
   §1.1); jobs hold connections only for short statements (§7.6).
 - In P1 `embed` concurrency is the fixed `Worker:Concurrency:embed` from configuration, set from measured throughput.
-  **Later (P2):** adaptive embed concurrency (AIMD; reasoning: weakness review §1): the worker tracks p95 latency of
-  its embedding calls per minute; above 2× the idle baseline it halves `embed` concurrency (min 1), below it adds one
+  Adaptive embed concurrency (AIMD, built in P2; reasoning: weakness review §1): the worker tracks p95 latency of
+  its embedding calls per minute in three bands by the call's input count (1–8, 9–32, 33–64), each with its own
+  baseline (the lowest per-minute p95 of that band over the last 24 h, floor 200 ms; user, 2026-12-13, #1421): when a
+  band with calls this minute is above 2× its baseline it halves `embed` concurrency (min 1), otherwise it adds one
   per minute up to the configured value; 429 and capacity refusals also halve it. Chat's query embeddings use the
   same model, so this keeps ingestion from queuing ahead of them; `rag.embed.concurrency_limit` shows it working. A
   fleet-wide in-flight cap (`Embedding:GlobalMaxInFlight`) comes with several worker instances, and with it batches of

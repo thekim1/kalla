@@ -38,8 +38,7 @@ Moved to [`../archive/design-history/ingestion-processing.md`](../archive/design
 | `scanned` | share of inspected pages that are not "clean" (§3.1 rule 5) ≥ 0.5 | facts, cost estimates |
 | `pageCount`, `bytes` | inspect / blob | cost estimates (6a §5.1), limits |
 
-`refusal` from inspect (`encrypted` with `user_password`, `too_many_pages` > 2,000, `unsupported_format`,
-`format_deferred`) ends the
+`refusal` from inspect (`encrypted` with `user_password`, `too_many_pages` > 2,000, `unsupported_format`) ends the
 document at once with the matching outcome (6a §10.2), without spending a parse slot. Inspect errors are mapped like
 convert errors (parser §7.5); inspect `busy` requeues without an attempt.
 
@@ -87,8 +86,11 @@ version bump, 6a §5.1); P1 tunes them once on the fixture corpus (§17). OCR is
 | DOCX, PPTX, XLSX, ODT, ODS, ODP | parser, one `/v1/convert`, no ranges (parser §8.1) | `timeout` → `failed` (cannot be split) |
 | JPG, PNG | parser, one request, OCR `auto` | – |
 | Multi-frame TIFF | parser, frames as pages, rules 1–6 with `docling-ocr` as the floor | – |
-| Legacy `.doc`/`.xls`/`.ppt`, RTF, `.eml`/`.msg` | – (P2) | outcome `unsupported`, reason `format_deferred` |
-| anything else (archives, macro-enabled Office, executables, unknown) | – | outcome `unsupported` (`unsupported_format`) |
+| Legacy `.doc`/`.xls`/`.ppt`, RTF | parser: LibreOffice to DOCX, XLSX or PPTX (parser §4), one `/v1/convert`, no ranges | `timeout` → `failed` (cannot be split) |
+| DOCM, XLSM, PPTM | parser: a macro-free copy read as DOCX, XLSX or PPTX (parser §3.1), one `/v1/convert`, no ranges | `timeout` → `failed` (cannot be split) |
+| `.eml`, `.msg` | parser: the e-mail backend and the attachment splitter (parser §5), one `/v1/convert` | attachments become child documents (connectors §10) |
+| a crawled or attached compound file without a declared legacy Office or `.msg` type | – | outcome `unsupported`, reason `format_deferred` |
+| anything else (archives, executables, unknown) | – | outcome `unsupported` (`unsupported_format`) |
 
 ### 3.3 Range planning, sizing, failures
 
@@ -151,9 +153,10 @@ patterns, furniture patterns) consumed by *Clean* and *Split by headings* throug
   a change to the `Runs.Trigger` CHECK, and `config-change` would interfere with the settings-change effects). A
   department-scoped rule matches by the department of the source's collection (`Sources` has no `DepartmentId`).
 - **Observations**: one `ParseObservations` row per non-preview parse: `Domain`, `PathPattern` (path with digits and
-  the last segment replaced by `*`), `DocumentType`, `Strategy` (share of pages per strategy), `Score` (§8),
-  `Metrics` (quality facts). Retention 180 days (platform plan §8). P1 shows them on the document page; from P2 they
-  feed **rule proposals** shown to platform admins, applied only after approval.
+  the last segment replaced by `*`), `DocumentType`, `Strategy` (the strategy most pages took), `Score` (§8),
+  `Metrics` (quality facts, and each strategy's share of the pages as `strategy.<name>`). Retention 180 days
+  (platform plan §8). P1 shows them on the document page; from P2 they feed **rule proposals** shown to platform
+  admins, applied only after approval.
 
 ### 3.6 Scorer seam
 
@@ -177,8 +180,9 @@ The worker parses only HTML, text, Markdown and CSV (simplification pass §9).
 
 **Later (P2):** the **site-profile check** (6b: a re-learned profile is applied automatically only when, on the sample,
 no page loses more than 10 % of its main-text words, none ends up empty and the boilerplate share does not rise) runs
-this same extraction in preview mode on both profile versions; its procedure and thresholds are 6b's. P1 uses manual
-profiles of the same schema.
+this same extraction in preview mode on both profile versions; its procedure and thresholds are 6b's. The loss counts
+only on pages whose main text came from the applied version's own root, not on a landmark or `body` fallback. P1 uses
+manual profiles of the same schema.
 
 ## 4. Joining and *Clean*
 
@@ -574,7 +578,7 @@ Swedish pitfalls (fixtures in §17):
 | Response checks | count equals inputs, in input order; each vector of the profile's dimensions, finite floats (else fatal `embed.bad_vector`); `x-fors-residency` ≤ the profile's ceiling (else fatal `gateway.residency_above_ceiling`, 5003); stored as returned (cosine is scale-invariant) |
 | Usage and cost | every embedding call, preview's included, records `usage.prompt_tokens` and its cost: `x-fors-cost-usd`, or without it an estimate from the mirror's prices, marked as estimated (engine §10.6); the document's sum goes to `RunItems.CostUsd`, the day's to `CollectionDailyUsage` under step `embed` (cost-attribution §5 C3). Cache hits make no call and cost nothing |
 | Canary | on demand only: the worker makes no canary calls of its own. A platform admin runs the check from the admin UI (admin design §4.5 `POST /api/gateway/canary-check`): the admin API embeds each active profile's `CanaryText` at the profile's ceiling and compares it with `EmbeddingProfiles.CanaryEmbedding`, storing `CanaryCheckedAt` and `CanarySimilarity`. Cosine < 0.999 means the gateway alias now serves another model, which would silently mix vector spaces: until a later check passes, the worker refuses the profile for embedding, preview and evaluation (`embed.canary_mismatch`, transient) and the worker's health is `unhealthy`. A profile never checked, or without a recorded canary, is allowed. The admin API records `CanaryEmbedding` after each model sync, for every active profile that has none, at the profile's ceiling and checked for dimensions (the migrator holds no gateway keys); a recorded canary is never replaced. Run the check after any change to the gateway's models (Decisions, "Embedding canary on demand") |
-| Concurrency | P1: fixed `Worker:Concurrency:embed` from configuration. **Later (P2):** AIMD of 6a §18: baseline = lowest per-minute p95 of the last 24 h (floor 200 ms); above 2× baseline halve, else +1 per minute up to `Worker:Concurrency:embed` (deployment, 6a §9.1); and, from the first multi-host deployment, a Redis lease `kalla:embed:inflight` caps all workers together at `Embedding:GlobalMaxInFlight` (default 2 × provider replicas), with each instance's AIMD as the fallback when Redis is down |
+| Concurrency | P1: fixed `Worker:Concurrency:embed` from configuration. P2 (built): AIMD of 6a §18: the calls' p95 per minute in three bands by input count (1–8, 9–32, 33–64), each against its own baseline = that band's lowest per-minute p95 of the last 24 h (floor 200 ms); a band above 2× its baseline halves, else +1 per minute up to `Worker:Concurrency:embed` (deployment, 6a §9.1); and, from the first multi-host deployment, a Redis lease `kalla:embed:inflight` caps all workers together at `Embedding:GlobalMaxInFlight` (default 2 × provider replicas), with each instance's AIMD as the fallback when Redis is down |
 | Chat protection at the gateway | a knowledge base's calls run as its own gateway key, so its rate and concurrency limits (429 + `Retry-After`, honoured: requeued without an attempt) are separate from an assistant's; the credential key's limits do not apply to acted calls (gateway-changes §5.3), so the worker keeps its own embedding concurrency limit (`Worker:Concurrency:embed`, below) and the gateway is asked for no platform-wide cap (#580). Until the gateway's integration phase 1 the pilot team's key of the profile's level carries the gateway's `MaxConcurrentRequests` cap, so a misconfigured worker cannot starve chat's query embeddings. A separate query route (`x-fors-step: query-embed`) only when the performance pass's §6 trigger fires ([`../archive/passes/performance-pass.md`](../archive/passes/performance-pass.md) §3.9, §6) |
 | Bulk loads | **Later (P2):** bulk runs (first crawls, re-embeds) at `Priority` −5 in the night window, forecast from the measured tokens/s, and never above `Settings.Ingestion.bulkEmbedShare` (0.75) of the global cap |
 | Profile guard | a platform admin may edit a profile until a chunk set uses it (admin design §4.5, Decisions "Editable embedding profiles before use"), so the vectors' writes check that the profile still has the model, dimensions and `RequestDimensions` they were embedded with: the chunk-set insert and each cache write run `content.rag_lock_profile_if_unchanged` (owner's rights, the profile row `FOR SHARE` until commit) in their transaction. If it returns false, nothing is written and the document is requeued without an attempt (`embed.profile_changed`) to embed with the new values. The admin's save locks the row `FOR UPDATE`, so the two serialise |

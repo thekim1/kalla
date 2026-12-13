@@ -13,7 +13,8 @@ model call goes through, with a Python parser and PostgreSQL with pgvector.
 
 ## What it does
 
-- **Ingestion.** Crawls (one frontier per source, robots.txt, sitemaps, freshness and removal checks), URL lists and
+- **Ingestion.** Crawls (robots.txt, sitemaps, freshness and removal checks; a URL shared by several sources is
+  fetched once), URL lists and
   uploads go through parse, clean, chunk, personal-data detection, embedding and the index writer. The parser reads
   PDF, Office and ODF files, images and scans (with OCR), and e-mail (`.eml`, `.msg`), whose attachments become
   documents of their own. Uploads are scanned for malware by ClamAV where the deployment runs it.

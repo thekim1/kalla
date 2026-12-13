@@ -116,9 +116,9 @@ run items are written by the runner.
 
 | Step | Job (6a §9.1) | What runs |
 |---|---|---|
-| Listing | `sync`, phase `list` | `ListAsync`; items become rows of the source's own frontier (URL list, crawl; P1, §6.0; P2: **claims** on the shared frontier) or direct `fetch` jobs (uploads, SharePoint); yields after 1,000 items or 2 min (6a §9.2) |
+| Listing | `sync`, phase `list` | `ListAsync`; items become the source's **claims** on the shared frontier (URL list, crawl; §6.0) or direct `fetch` jobs (uploads, SharePoint); yields after 1,000 items or 2 min (6a §9.2) |
 | Fetch | `fetch` | fetch stage `http-fetch` / `crawl` / `upload` calls `FetchAsync`; the raw blob is written once under its content hash; for each served source whose document gets a new content hash it commits the document (new `CurrentExecutionId`, 6a §7.5) and continues that document's pipeline; on `NotModified` or same hash it calls `EnsureCurrent` (6a §2.3) |
-| Discovery | `fetch` | the page's stored outlinks become new frontier rows of the source (P1); P2: new claims for every source claiming the URL (§6.2) |
+| Discovery | `fetch` | the page's stored outlinks become new claims of the source the job serves, under its scope and depth (§6.2) |
 | Reconcile | `sync`, phase `reconcile` | deletion candidates, guard, soft deletes (§13); enqueued by the finalizer when a run has no open jobs |
 | Retry | `sync` (`kind = retry-failed`) | `FromIdentity` for each failed item of the last run; no reconcile deletions |
 | Continue | `sync` (`kind = continue`, crawl only) | the frontier rows an earlier run left open or failed, admitted to a new run that goes on with link discovery (§5.4); reconcile with explicit `Gone` only |
@@ -223,7 +223,8 @@ frontier request, the content-addressed raw blob and the parse and embedding cac
   the frontier's (§6).
 - **Conditional GET**: `If-None-Match` with the stored ETag (weak ETags sent as received) and `If-Modified-Since`
   with the stored `Last-Modified` string (never our own clock). Validators are stored only from 200 responses, on the
-  frontier row (one request serves every source, §6.2). A forced run (`force`, or every `revalidateEvery`-th run,
+  frontier row (one request serves every source, §6.2), and sent only when the source's own document holds that
+  response's content (§5.4). A forced run (`force`, or every `revalidateEvery`-th run,
   default 4) sends no validators, catching servers whose 304s are wrong. URL-list runs do not count the
   every-`revalidateEvery`-th run yet: every URL-list sync runs with `Revalidate` false (crawls count it, §5.4). Hosts
   that send neither (umea.se: no `ETag`,
@@ -303,7 +304,7 @@ only the headers are read).
 | Pages | default `maxPages` 10,000 (answered 12), at most 1,000,000 (the source schema's own maximum; `Settings.Crawl` has no platform cap key), counted as **admitted claims** per run (`CrawlRuns.Admitted`), seeds included. Reaching it: no more admissions, run `degraded` `crawl.limit_pages`, traversal partial → no deletions. umea.se has ≈ 14,100 HTML and PDF sitemap URLs, so a whole-site source needs `maxPages` ≥ 20,000 (the preflight warns when the sitemaps alone exceed `maxPages`); the first pilot crawl covers one section (Kommun och politik) with `maxPages` 2,000 (Decisions "Pilot set-up inputs, P1a item 20") |
 | Municipal host | host name matches `Settings.Crawl.MunicipalHosts` (platform-admin list, e.g. `umea.se`, `*.umea.se`; audited). Decides rate (§6.3) and `noindex` handling. Separate from the **address** allow-list `KALLA_CRAWL_ALLOW` (§7), which only lifts the private-range block: an internal municipal host on 10.x must be in both |
 | `noindex` / `nofollow` | meta robots and `X-Robots-Tag` (also the `UmeaKommunBot:`-prefixed form; `none` = both). **External host**: `noindex` → `skipped` `robots.noindex` (links still followed unless `nofollow`); `nofollow` → no links taken from that page. **Municipal host**: both ignored, recorded as facts (answered 11). `rel="nofollow"` on single links is a ranking hint and ignored everywhere |
-| Content types | links to types outside the pipeline's formats are not admitted (`.zip`, `.exe` never fetched). **Images and video are excluded by default** (site profile `excludedTypes`, §5.6; their alt text and captions come from the pages; umea.se lists ≈ 8,900 images and 233 videos). Archives fetched anyway end `unsupported`, for good (Z1, decided 2026-11-29); legacy Office, RTF, e-mail and macro-enabled Office files end `unsupported` (`http.format_deferred`, and `parser.unsupported_format` for a macro-enabled file) until P2 wave 3 builds them (§9.2) |
+| Content types | links to types outside the pipeline's formats are not admitted (`.zip`, `.exe` never fetched). **Images and video are excluded by default** (site profile `excludedTypes`, §5.6; their alt text and captions come from the pages; umea.se lists ≈ 8,900 images and 233 videos). Archives fetched anyway end `unsupported`, for good (Z1, decided 2026-11-29); legacy Office, RTF, e-mail and macro-enabled Office files are fetched and read as uploads are (§9.2) |
 
 ### 5.3 URL-space traps
 
@@ -327,7 +328,9 @@ counter with an example pattern in the report.
 - **Traversal** (every scheduled crawl, default weekly Saturday 01:00 with jitter, 6a §9.6; answered 7): BFS from the
   seeds through the frontier. For every reached URL, one of: a **`lastmod` skip** (no request) when the host's site
   profile marks `lastmod` reliable (§5.6) and the URL's `SitemapLastMod` is not newer than the frontier's
-  `LastFetchedAt`; otherwise a GET, conditional when validators are stored (§4). A skip, a 304 or an unchanged hash
+  `LastFetchedAt`; otherwise a GET, conditional when validators are stored (§4). The frontier's validators, fetch time
+  and content hash speak for a source only when its own document holds that response's content: another source's
+  last response gives no `lastmod` skip and no conditional GET. A skip, a 304 or an unchanged hash
   expands links from the **stored outlinks** of that content (`raw/{level}/{contentHash}.links.json.gz`, written with
   the raw blob), so an unchanged site costs at most one request per page and no parsing (plan §9 target).
 - **Streaming**: a fetched body is spooled to a local temp file while it is hashed and size-checked (`FetchedBody`);
@@ -475,15 +478,24 @@ The fields below are set by hand in P1; the "Derived from the sample" column is 
 - **Applied automatically, with guardrails** (P2): a new host's profile is applied at once and shown in the source form
   preview (before/after text of sample pages, admin design). A **re-learned** profile for a host in use is applied
   automatically only when its check passes on the sample: no page loses more than 10 % of its main-text words, no page
-  ends up empty, and the boilerplate share does not rise; otherwise it is stored `proposed` for a platform admin.
-  Every application moves `AppliedVersionId` and is written to the admin audit log; a platform admin's decisions are
+  ends up empty, and the mean boilerplate share over the sampled pages does not rise (each version measured on its own
+  root, no tolerance; user, 2026-12-13); otherwise it is stored `proposed` for a platform admin. The
+  loss counts only on pages whose main text came from the applied version's own root; a page that fell back to a
+  landmark or `body` counts only for the other two checks.
+  Every application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the
+  host's open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against
+  another version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are
   `command` jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual
   version) and `rollback-site-profile` (one click, to the previous version). Each document records the version that
   extracted it
   (`Documents.SiteProfileVersionId`).
-- **Re-learning** (P2) runs when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved
-  by more than a threshold, e.g. after a CMS redesign; thresholds *to tune* on the fixture corpus) and at most weekly
-  per host.
+- **Re-learning** (P2) runs when a run report shows a quality drop (empty-root rate, boilerplate share or text yield
+  moved by more than a threshold, e.g. after a CMS redesign; thresholds *to tune* on the fixture corpus) and at most
+  weekly per host. When a crawl's `sync` or `continue` run finishes, its HTML parses on each host with an applied
+  profile are compared with the host's parses under the applied version before the run (since it was applied, at most 90
+  days back); each side needs at least 5 pages. The thresholds, until tuned, are an empty-root rate up by 0.25, a mean
+  boilerplate share up by 0.15, or a median text yield moved by half. A drop before the host's `NextLearnAfter` queues
+  the re-learning for then. The run report's `siteProfiles` section lists each compared host.
 - **Effects of a new version** (§12.3): extraction fields re-process the host's HTML documents from stored raw
   content without fetching: `edit-site-profile` and `rollback-site-profile` enqueue a `sync` `reprocess`, trigger
   `site-profile`, dedup `sync:{sourceId}`, per source with live HTML documents on the (level, host); there is no
@@ -509,38 +521,32 @@ The fields below are set by hand in P1; the "Derived from the sample" column is 
 
 ## 6. Shared crawl frontier and politeness (R2)
 
-### 6.0 P1: one frontier per source
+### 6.0 One frontier for every source
 
-The shared frontier with claims and the releaser (§6.1–§6.3) is **P2** (reasoning: [weakness review §1](../archive/passes/weakness-review.md#1-p1-builds-a-platform-before-anyone-sees-one-good-answer)). In P1 each source has
-**its own frontier**: `CrawlFrontier` rows are keyed by (`Classification`, `SourceId`, `UrlHash`) and carry the
-source's `RunId`, `Depth`, `Leaf` and `RemovalCheck` (§5.4), so admission is one upsert per URL and no `CrawlClaims`
-table, freshness-window reuse across sources or `fetch.shared` fact exists. The source's own `sync` traversal enqueues its `fetch` jobs from its
-`pending` rows in small batches per host (`Crawl:FetchBatchPerHost` in configuration), topping up as they finish:
-removal checks first, then lowest depth, rows of equal depth by URL (no admission-time column). Admission takes one
-row lock per run on its `CrawlRuns` row, which keeps `Admitted` and the page limit exact; an admission of a URL
-already in the run changes nothing, so a re-listed batch is harmless. The
-host budget does not change: every `fetch` takes its slot in `CrawlHosts` as in §6.3, so rates, connection caps,
-back-off, breaker (§6.4) and the night window (§6.5) hold across all sources and previews. Two sources on one host
-fetch a page twice; the content-addressed raw blob and the parse and embedding caches still make the second one cheap.
-The rest of §6 is the P2 design, except the slot statement, the budgets (§6.3), back-off and breaker (§6.4) and the
-night window (§6.5), which hold in P1.
+Every source crawls through one shared frontier with claims and the releaser (§6.1–§6.3; reasoning for building it after
+P1: [weakness review
+§1](../archive/passes/weakness-review.md#1-p1-builds-a-platform-before-anyone-sees-one-good-answer)). `CrawlFrontier`
+has one row per (`Classification`, `UrlHash`): the URL's request state and its last response. A source's part is its
+**claim** (`CrawlClaims`: `RunId`, `Depth`, `Leaf`, `Listed`, `RemovalCheck`, `FetchUrl`, `State`), so admission is one
+claims upsert per batch and one request serves every source that claims the URL (§6.2). The releaser (§6.3) enqueues the
+`fetch` jobs of every source. Admission takes one row lock per run on its `CrawlRuns` row, which keeps `Admitted` and
+the page limit exact; an admission of a URL already in the run changes nothing, so a re-listed batch is harmless. Every
+`fetch` takes its slot in `CrawlHosts` as in §6.3, so rates, connection caps, back-off, breaker (§6.4) and the night
+window (§6.5) hold across all sources and previews.
 
 ### 6.1 Tables
-
-**Later (P2):** the shared-frontier shape. In P1 `CrawlHosts`, `CrawlRuns` and the site-profile tables exist as
-below, `CrawlFrontier` has the per-source key of §6.0 and `CrawlClaims` does not exist.
 
 | Table | Tier | Columns (new in **bold**) |
 |---|---|---|
 | `CrawlHosts` | M | `Host` PK, `RequestsPerSecond`, `MaxConnections`, `NextAllowedAt`, `RobotsBlobPath`, `RobotsFetchedAt`, **`Kind`** (`municipal`/`external`, derived from settings), **`RobotsStatus`**, **`CrawlDelaySeconds`**, **`BackoffFactor numeric(6,2)`**, **`PausedUntil`**, **`LatencyEwmaMs`**, **`BlockedAt`** (platform admin block) |
-| `CrawlFrontier` | L | PK (`Classification`, `UrlHash`), `Url`, `Host`, `State` (**`idle`/`pending`/`released`**), `NextFetchAt`, **`LastFetchedAt`**, **`LastStatus smallint`**, **`RedirectTo`**, **`ETag`**, **`LastModified`**, **`ContentHash`**, **`SitemapLastMod`** (the last response's facts: one request serves every source, §6.2); `SourceIds` and `Depth` move to claims |
-| **`CrawlClaims`** | L | PK (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth smallint`, `Leaf bool`, `Listed bool`, `RemovalCheck bool` (§6.2, *Removal checks*), `FetchUrl` (§6.2, *The URL as found*), `ClaimedAt`; IX (`RunId`) |
+| `CrawlFrontier` | L | PK (`Classification`, `UrlHash`), `Url`, `Host`, `State` (**`idle`/`pending`/`released`**), `NextFetchAt` (while `released`: the end of the request's lease), **`LeaseRunId`** (while `released`: the run whose fetch holds the request), **`LastFetchedAt`**, **`LastStatus smallint`**, **`LastRunId`** (the run whose request got the last response), **`RedirectTo`**, **`ETag`**, **`LastModified`**, **`ContentHash`**, **`SitemapLastMod`** (the last response's facts: one request serves every source, §6.2); the per-source fields are on claims |
+| **`CrawlClaims`** | L | PK (`Classification`, `UrlHash`, `SourceId`), `RunId`, `Depth smallint`, `Leaf bool`, `Listed bool`, `RemovalCheck bool` (§6.2, *Removal checks*), `FetchUrl` (§6.2, *The URL as found*), `State` (`pending`/`released`/`idle`: admitted, held by a `fetch` job, served), `SharedRunId` (the other run whose request served the claim, step 5), `ClaimedAt`; IX (`RunId`), IX (`Classification`, `SourceId`) |
 | **`CrawlRuns`** | L | `RunId` PK, `Classification`, `SourceId`, `Admitted int`, `MaxPages`, `MaxDepth`, `LimitHit`, `Seeds int`, `SeedsFailed` (the ratio of §5.4), `PausedHosts jsonb`, `TrapStats jsonb`, `Complete bool` |
 | **`SiteProfiles`**, **`SiteProfileVersions`** | L | §5.6 (per level and host) |
 
 ### 6.2 Claims: one request for every source
 
-**Later (P2):** every source that claims a URL is served by one request.
+Every source that claims a URL is served by one request.
 
 1. A source admits a URL by upserting its claim; the statement returns only claims new to this run, so a URL is
    admitted once per run and the page counter stays exact:
@@ -554,32 +560,45 @@ ON CONFLICT ("Classification", "UrlHash", "SourceId") DO UPDATE
 RETURNING "UrlHash";
 ```
 
-2. The frontier row (insert if absent) goes to `pending`, unless it was fetched within the **freshness window**
-   (`Settings.Crawl.FreshnessHours`, 12 h; 0 for manual and forced runs): then the claim is served at once from the
-   frontier's last response (content hash, raw blob, outlinks), without a request.
-3. The **releaser** (§6.3) enqueues one `fetch` job per URL with `DedupKey = fetch:{sourceId}:{urlHash}` (6a §9.2;
-   `urlHash` = SHA-256 hex of the canonical URL; the same key in P1, where there is one frontier per source, §6.0. The
-   key names the frontier entry, because the identity is known only after redirects).
-4. The `fetch` job writes the raw blob once under its content hash (`raw/{level}/{contentHash}`; write-once, so an
-   existing key is not written again), updates the frontier row, then reads all claims of open runs for its URL at
-   commit and serves each `(source, run)`: upsert of **that source's** document (`LastSeenAt`, `LastRunId`), run
-   item, and new claims from the links under that source's scope and depth. A document whose content hash changed gets
-   a new execution and its pipeline; parse output and embeddings are cached by content and text hash (6a §8), so every
-   source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
+2. The frontier row (insert if absent) goes to `pending`; a request in flight stays in flight. The claim's `fetch`
+   job serves it from the frontier's last response, without a request, when the frontier got a response since the
+   run claimed the URL or fetched it within the **freshness window** (`Settings.Crawl.FreshnessHours`, default 12 h;
+   none in a manual run or a revalidating one, §4): a 200 or 304 serves the stored content (content hash, raw blob,
+   outlinks), a 404 or 410 serves as gone. A 200 or 304 serves the source only when it was fetched the way the source
+   fetches (the same fetch mode, noise selectors, ready selector and scrolling; §8.3, §12.2), the document that
+   response produced is still live, an HTML page's outlinks are stored, and a redirect target is canonical under the
+   source's rules, in its scope and allowed by robots.txt; robots.txt must allow the URL too. Any other response, or
+   none, is fetched.
+3. The **releaser** (§6.3) enqueues one `fetch` job per URL with `DedupKey = fetch:{level}:{urlHash}` (6a §9.2;
+   `urlHash` = SHA-256 hex of the canonical URL. The key names the frontier entry, because the identity is known only
+   after redirects); the job carries one claim's source and run.
+4. **One `fetch` job per URL is in flight.** The releaser releases every pending claim of a URL it chooses together, and
+   a claim that comes while the URL's job is queued or running waits until that job ends; the response then serves it
+   (step 2). The job takes the URL's **request lease** (`State` `released`, `LeaseRunId`, `NextFetchAt` the lease's end;
+   a lease past its end may be taken over), sends the request, writes the raw blob once under its content hash
+   (`raw/{level}/{contentHash}`; write-once, so an existing key is not written again) and records the response on the
+   frontier row (`LastRunId` its run). It serves its own claim: upsert of **that source's** document (`LastSeenAt`,
+   `LastRunId`), run item, and new claims from the links under that source's scope and depth. Each other released claim
+   of the URL gets its own `fetch` job once that one has ended (on any tick the releaser's orphan pass enqueues one job
+   per URL whose released claims have none, due in 30 s), and the response since its claim serves it (step 2); a job
+   that meets a lease in flight goes back to the queue (`fetch.shared_wait`) without an attempt. A document whose
+   content hash changed gets a new execution and its pipeline; parse output and embeddings are cached by content and
+   text hash (6a §8), so every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
 5. Outcome per served run: the real one for that source's document (`added`, `updated`, `unchanged`, …); a run item
-   served by another run's request carries the fact `fetch.shared` (run id).
+   that is `unchanged` because another run's request served it has the reason `fetch.shared` (unless the sitemap's
+   `lastmod` skipped it, which takes precedence); an added or updated one carries no reason. The claim's `SharedRunId`
+   names the run whose request served it.
 
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
 
 **The URL as found** (`FetchUrl`, #228; placed 2026-11-30 on a question in #1135). Where a site profile's
 identity rule makes the canonical URL differ from the URL a page was found under (an id-only identity), the frontier
 keeps the path form as `FetchUrl`: the request goes to it, and a source's scope check on a stored row reads it, since
-an id-only URL has no path to match a scope against. In P1 it is a column of the source's own frontier row. In the
-shared frontier it is the source's, **on the claim**: a path form is how one source found the page, and another
-source's form may lie outside this source's scope. The claims upsert writes it as it writes `RemovalCheck` (the
-latest form found wins; an admission without one keeps the stored one). The one request goes to the `FetchUrl` of the
-open claim it serves first (lowest depth, then earliest `ClaimedAt`), else to the canonical URL; every form of one
-identity names the same page.
+an id-only URL has no path to match a scope against. It is the source's, **on the claim**: a path form is how one
+source found the page, and another source's form may lie outside this source's scope. The claims upsert writes it as
+it writes `RemovalCheck` (the latest form found wins; an admission without one keeps the stored one). The one request
+goes to the `FetchUrl` of the open claim it serves first (lowest depth, then earliest `ClaimedAt`), else to the
+canonical URL; every form of one identity names the same page.
 
 **Removal checks** (user, 2026-11-29, #1135). A removal check (§5.4) is one source's run asking whether a URL that
 left its sitemap still exists, so in the shared frontier it lives on the source's **claim**, not on the frontier row
@@ -597,6 +616,10 @@ that every source shares:
   normal `GET`, and each removal-check claim is answered from that response: 404 or 410 makes that source's document
   `Gone`, a 200 counts as reached in that run.
 - A removal-check claim inside the freshness window is answered from the frontier's last response, like any claim.
+- An incremental run's live `HEAD` is no response to the shared frontier: the frontier's last response stays as it
+  was, so no source takes its stored content as fetched now.
+- A redirect target is recorded as the source's claim only from the source's own request; a claim served from the
+  frontier's last response records none.
 - The releaser (§6.3) takes a host's entries that have a removal-check claim of an open run first, then orders as
   below. A run's seed counts, failed seeds and `SeedsFailed` leave out its own flagged claims.
 
@@ -607,7 +630,7 @@ for the first sighting on each instance.
 
 ### 6.3 Releaser and host budgets
 
-**Later (P2):** `FrontierReleaser`: `BackgroundService`, `PeriodicTimer` 1 s, one leader per tier by
+`FrontierReleaser`: `BackgroundService`, `PeriodicTimer` 1 s, one leader per tier by
 `pg_try_advisory_xact_lock` (6a §9.6 pattern); like every tick leader it keeps no in-memory state that the next tick
 or the next leader needs (pending entries, slots and budgets are all in Postgres). For each host with `pending` entries and `NextAllowedAt < now() + 2 s`, not paused or blocked:
 release `max(0, ⌈rate × 2 s⌉ − released-but-unfinished)` entries, ordered by manual runs first, then depth, then
@@ -857,19 +880,22 @@ Checked in the spike (A-9, results-a row 29, 2026-11-07; Playwright 1.64.1, Chro
   measurements. A fetch job **takes a render slot only when one is free**; otherwise it is released back to the queue
   (`render.busy`, a short delay, no attempt counted), so browser work never holds the `fetch` slots that HTTP sources
   need. The frontier, host budgets, retries and run reporting stay as they are.
-- **Politeness: a rendered page is one visit** (user, 2026-11-29, #1135). Until P2 wave 3 builds this, every request
-  that leaves the worker counts against the host budget's pacing (§6.3) like any fetch, which A-13 measured at ≈ 5.7 s
-  a page on a host paced at 1 request/s against ≈ 0.6 s in a browser; a page with more than about 15 uncached requests
-  can't finish inside `Render:PageTimeout`. From wave 3:
+- **Politeness: a rendered page is one visit** (user, 2026-11-29, #1135). Paced like any fetch, every request that
+  leaves the worker took a slot of the host budget (§6.3), which A-13 measured at ≈ 5.7 s a page on a host paced at
+  1 request/s against ≈ 0.6 s in a browser; a page with more than about 15 uncached requests couldn't finish inside
+  `Render:PageTimeout`. So:
   - The **main document** is a `fetch` like any other and takes the host's slot (§6.3).
   - The page's **own subrequests** (data, uncached scripts and stylesheets) take no slot. They go as the browser
     issues them, bounded per host by its connection cap (§6.3; 1 on an external host by default, so they follow one
-    another without a pause) and per page by `Render:MaxRequests` and `Render:MaxBytes`.
-  - When the page is done, every host it sent a subrequest to gets `NextAllowedAt = greatest(NextAllowedAt, now() +
-    interval)`: **the next visit waits the full interval from the end of this one**. The interval includes the
-    host's `Crawl-delay` (§6.3), so a `Crawl-delay` spaces the visits, not the subrequests of one visit.
-  - **No burst on a host in back-off or paused** (`BackoffFactor` above 1, `PausedUntil` set; §6.4): its subrequests
-    take slots one by one, as before. A blocked host's are refused.
+    another without a pause) and per page by `Render:MaxRequests` and `Render:MaxBytes`. On the page's own host they
+    follow one another over the connection the `fetch` job holds (`RenderFetcher`, `HostBudget`).
+  - When the page is done, the page's own host and every host it sent a subrequest to get `NextAllowedAt =
+    greatest(NextAllowedAt, now() + interval)`: **the next visit waits the full interval from the end of this one**.
+    The interval includes the host's `Crawl-delay` (§6.3), so a `Crawl-delay` spaces the visits, not the subrequests
+    of one visit.
+  - **No burst on a host in back-off** (`BackoffFactor` above 1; §6.4): its subrequests take slots one by one, paced
+    like any fetch (on the page's own host over the held connection). A host paused now (`PausedUntil` ≥ now) and a
+    blocked host refuse them (`HostBudget`).
   - The guard, robots.txt, the method policy and the blocked-hosts list apply to every subrequest unchanged. Cache
     hits and blocked requests cost nothing. `renderPerHost` still bounds how many pages of one host render at once.
   - It applies to every rendered host, municipal and external. The response times of the subrequests feed
@@ -963,15 +989,15 @@ that are live leaves the slot `indexed` (#533).
 - Allowed in P1 (simplification pass §1; answered 3 is the earlier subset): PDF, DOCX/PPTX/XLSX,
   `.odt`/`.ods`/`.odp`, JPG/PNG/TIFF, TXT/MD/CSV, HTML, and `.doc`/`.xls`/`.ppt`/`.rtf` (converted by LibreOffice in
   the parser, parser §4; Decisions "Parser").
-- **Built in P2 wave 3** (Z1, decided by the user 2026-11-29, #1135): `.eml`/`.msg`, uploaded and crawled, with
-  their attachments as child documents (§10); crawled `.doc`/`.xls`/`.ppt`/`.rtf`; and `.docm`/`.xlsm`/`.pptm`,
-  uploaded and crawled, read as text from a macro-free copy (parser §3.1). Until each is built: `.eml`/`.msg` →
-  `unsupported` `upload.format_deferred`; crawled `.doc`/`.xls`/`.ppt`/`.rtf`, `.eml` and `.msg` end
-  `http.format_deferred`, before download, and the detect stage refuses them too with `parser.format_deferred`;
-  `.docm`/`.xlsm`/`.pptm` → `upload.macro_enabled`. A format that is neither allowed nor deferred ends
-  `parser.unsupported_format` (parser §3).
+- **P2 wave 3** (Z1, decided by the user 2026-11-29, #1135): `.eml`/`.msg`, uploaded and crawled, with their
+  attachments as child documents (§10); crawled `.doc`/`.xls`/`.ppt`/`.rtf`; and `.docm`/`.xlsm`/`.pptm`, uploaded
+  and crawled, read as text from a macro-free copy (parser §3.1). A crawled or attached compound file is named only
+  by its declared type: without a declared legacy Office or `.msg` type it ends `unsupported` `parser.format_deferred`
+  at the detect stage. An upload is named by its root CLSID, then its extension (below), and one named by neither
+  ends `upload.type_unknown`; any other format that is not
+  allowed ends `parser.unsupported_format` (parser §3).
 - **Sniffed type wins** (magic bytes; OOXML `[Content_Types].xml` incl. `macroEnabled` content types; OLE root
-  CLSIDs, which recognise legacy Office and `.msg`; text heuristics). Declared type and extension are
+  CLSIDs for uploads, which recognise legacy Office and `.msg`; text heuristics). Declared type and extension are
   compared: a mismatch is a fact; a declared allowed type whose sniffed type is not allowed → `unsupported`
   `upload.type_mismatch`.
 - **Refused, for good** (Z1, decided 2026-11-29): zip/7z/rar/tar/gz that are not OOXML/ODF → `upload.archive`. The
@@ -1293,7 +1319,7 @@ Connector results mapped onto 6a §10.2 (reasons `<area>.<code>`):
 | 200 new / changed / same hash; 304; `lastmod` skip | `added` / `updated` / `unchanged` | – | – |
 | robots, `noindex` (external), trap, duplicate upload, broken discovered link | `skipped` | `robots.disallow`, `robots.noindex`, `trap.calendar`, `upload.duplicate`, `http.404` (never indexed, found by a link) | – |
 | applied deletion | `deleted` | `http.410`, `not-seen`, `upload.deleted` | – |
-| refused or deferred type | `unsupported` | `http.content_type`, `upload.archive`, `upload.macro_enabled`, `upload.format_deferred`, `http.format_deferred` | – |
+| refused type | `unsupported` | `http.content_type`, `upload.archive`, `upload.type_unknown` | – |
 | size cap | `too-large` | `http.body_limit`, `clamav.limit` | – |
 | ClamAV finding | `malware` | `clamav.<platform>.<category>` (§11) | – |
 | egress guard, robots on a redirect target, downgrade | `blocked` | `egress.private_address`, `redirect.downgrade` | – |
@@ -1356,7 +1382,7 @@ external host is capped at 3,600 pages/hour by politeness (answered 4), so the R
 | umea.se corpus (§5.6) | ≈ 20 saved umea.se pages (HTML and PDF) served by the test site: the hand-checked Sitevision preset applied, the example page's main text, breadcrumb and date exact (acceptance), identity rule verified on node-id URLs; P2: profile learned from the corpus, and a "redesigned" variant triggers re-learning and the guardrail turns a lossy profile into a proposal |
 | Deletion guard (integration) | 25 % removed → pause; confirm, reject (hold), supersede; empty listing (S4); 404 storm with the breaker; page-limit run deletes nothing (**C7**, Eneo partial crawl); one failing seed of 200 still completes the traversal and its document is not a candidate, 3 of 200 (< 99 % resolved) make it partial (weakness review §3); revival within 14 days without re-processing; three incomplete traversals raise the alert |
 | ClamAV (integration, real image) | EICAR upload → `malware`, quarantine row and blob, 5102, run degraded; clamd stopped → files requeue, HTML continues, after 24 h `failed`; stale signatures (fake `VERSION` reply) → no new files. Scan off (`ClamAv:Mode = off`, no clamd): an upload goes `unscanned` → `indexed` with `ScannedAt` null, a crawled PDF is stored, the run's report has `malwareScan: "off"`, 5106 once at start, health Healthy; scan on outside Development without `ClamAv:Host` → the worker refuses to start |
-| Uploads | sniff vs declared (PDF named `.docx`, EXE named `.pdf`, `.docm`, zip, OOXML zip accepted; `.doc` and `.rtf` converted (§9.2), `.msg` and `.eml` → `upload.format_deferred`); same bytes in two departments → two documents, second parse a cache hit, title not from the name; replace keeps the document id and swaps the chunk set; delete and restore; duplicate add skipped; upload blob present on the backup target within 15 minutes. The engine-level upload tests use the development `EicarOnlyScanner`; the real ClamAV image is tested at the scanner level |
+| Uploads | sniff vs declared (PDF named `.docx`, EXE named `.pdf`, `.docm`, zip, OOXML zip accepted; `.doc` and `.rtf` converted (§9.2), `.msg` and `.eml` read with their attachments (§10)); same bytes in two departments → two documents, second parse a cache hit, title not from the name; replace keeps the document id and swaps the chunk set; delete and restore; duplicate add skipped; upload blob present on the backup target within 15 minutes. The engine-level upload tests use the development `EicarOnlyScanner`; the real ClamAV image is tested at the scanner level |
 | Crash/resume | kill the worker during listing (resume from checkpoint, no duplicate claims or run items), during a fetch after the blob write and before commit (orphan swept, retry idempotent), during reconcile (guard decision computed once); leader loss of the releaser (another instance takes over, no double release beyond dedup) |
 | Telemetry | captured spans, metrics and logs of a `internal`-source crawl contain no URL, host or file name |
 | SharePoint (P2) | S1–S10 against a Graph fake (WireMock) plus one run against a test tenant |

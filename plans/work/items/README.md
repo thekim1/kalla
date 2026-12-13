@@ -134,24 +134,25 @@ protected path.
 
 ### Issue triage (user, 2026-12-12)
 
-The open issues were checked against `main` on 2026-12-12 and 13; these are the ones that were still true and needed
-no further decision, or got one from the user on those days. The faults and flaky tests come first by `order` (K-21 to
-K-25 and K-30, before K-1); K-26 is a big item in four parts by page group, with the points that wait for the design
-named in it; K-27 to K-29 are deploy, worker and parser work that waits on nothing. K-30's lease number is in engine
-§7.5 and §9.4 and data-model §4. K-24's rule is in admin §18.9, K-25's page context in §18.2, K-27's in
-repo-and-deployment §7.3; K-28's and K-29's measurements are to-verify rows 196 and 197. Still with a design session,
-not items yet (each issue's last comment says what is open): #1374 (monitoring over OTLP), #1190 (the shared `/mcp`
-limit needs a Redis of Källa's own, which no deployment has), #1379 (a restore for the Portainer stack: the keys, the
-uploads and the gateway's database beside `pg_dump`), #1376 (personal-data review steps 2 to 4), #1421 (the adaptive
-embedding limit's baseline) and K-26's excluded points. #1493 (the crawl settings checked on save) is taken by a
-`fix/` branch (#1498), without an item.
+The open issues were checked against `main` on 2026-12-12 and 13; these are the ones that were still true and needed no
+further decision, or got one from the user on those days. The faults and flaky tests come first by `order` (K-21 to K-25
+and K-30, before K-1); K-26 is a big item in four parts by page group, with the points that wait for the design named in
+it; K-27 to K-29 are deploy, worker and parser work that waits on nothing. K-30's lease number is in engine §7.5 and
+§9.4 and data-model §4. K-24's rule is in admin §18.9, K-25's page context in §18.2, K-27's in repo-and-deployment §7.3;
+K-28's and K-29's measurements are to-verify rows 196 and 197. Still with a design session, not items yet (each issue's
+last comment says what is open): #1374 (monitoring over OTLP), #1190 (the shared `/mcp` limit needs a Redis of Källa's
+own, which no deployment has), #1379 (a restore for the Portainer stack: the keys, the uploads and the gateway's
+database beside `pg_dump`), #1376 (personal-data review steps 2 to 4) and K-26's excluded points; all of them became
+items on 2026-12-13 (below), and #1421 became K-36. #1493 (the crawl settings checked on save) is taken by a `fix/`
+branch (#1498), without an item.
 
 ### Triage proposals (user, 2026-12-13)
 
 Four proposals put to the user on 2026-12-13, each option's premise checked in the code first. Every answer was the
 recommended one (#1507). K-31 is monitoring over OTLP (Decisions "Monitoring"). K-32 is the Portainer stack's tested
 backup and restore (Decisions "Postgres hosting"). K-33 to K-35 are the personal-data review's steps 2 to 4 (Decisions
-"Personal data"; K-34 and K-35 wait for K-33's columns). The three admin-page points went into K-26.
+"Personal data"; K-34 and K-35 wait for K-33's columns). The three admin-page points went into K-26. K-36 is the
+adaptive embedding limit's baseline per batch size (#1421, engine §18).
 
 ### Held
 

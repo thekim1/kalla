@@ -188,7 +188,8 @@ is mapped only when the deployment declares the sign-in provider, and it takes o
    ([network and ports](network-and-ports.md#2-inbound-to-the-rag-host)).
 
 A user may make 60 tool calls a minute per client (`Mcp:CallsPerMinutePerUser`, 0 for no limit); past it the client
-gets `429` with `Retry-After`.
+gets `429` with `Retry-After`. The count is kept by each `kalla-api` instance: while two run (a rolling update's second
+slot), a user may make up to twice the limit.
 
 ## Operating it
 
