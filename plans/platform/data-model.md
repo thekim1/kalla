@@ -556,6 +556,7 @@ CREATE TABLE content."Jobs" (
     "Reclaims"      smallint    NOT NULL DEFAULT 0,       -- reclaims after an instance died (not attempts)
     "LeaseOwner"    uuid,                                 -- WorkerInstances.InstanceId
     "LeaseUntil"    timestamptz,
+    "LeaseNumber"   integer     NOT NULL DEFAULT 0,       -- raised by every dequeue and reclaim; the lease's fence (engine design §7.5)
     "RunId"         uuid,
     "Result"        jsonb,                                -- small: preview summary, command outcome
     "LastError"     varchar(500),
@@ -595,11 +596,15 @@ CREATE INDEX "IX_Jobs_RunId" ON content."Jobs" ("RunId") WHERE "State" IN ('queu
   [`../archive/passes/performance-pass.md`](../archive/passes/performance-pass.md) §3.4).
 - **Capacity refusals** (parser `busy`/`not_ready`, gateway 429 or 503 with `Retry-After`, unconfirmed config) requeue
   with `Attempts − 1`, so they never use up attempts (engine design §7.3).
-- **Leases**: dequeue sets `LeaseOwner`, `LeaseUntil`, `Attempts + 1`; a reaper (every 10 s) returns expired leases to
+- **Leases**: dequeue sets `LeaseOwner`, `LeaseUntil`, `Attempts + 1`, `LeaseNumber + 1` and returns the number; a reaper (every 10 s) returns expired leases to
   `queued`, and also jobs of instances without a heartbeat for 30 s (the 10 s heartbeat may miss two beats; a killed worker's jobs are
   back within 40 s). A reclaim (an expired lease or a dead
-  instance, engine design §9.4) is not an attempt: it sets `Attempts − 1` and `Reclaims + 1`; a job reclaimed 3 times is dead-lettered as a poison suspect
-  (`LastError = 'poison-suspect'`). A worker restart loses no work (worker §9).
+  instance, engine design §9.4) is not an attempt: it sets `Attempts − 1`, `Reclaims + 1` and `LeaseNumber + 1`; a job reclaimed 3 times is dead-lettered as a poison suspect
+  (`LastError = 'poison-suspect'`). A worker restart loses no work (worker §9). The heartbeat, complete, fail and
+  release, and the two reads that hold a lease, match the job by `LeaseOwner` **and** `LeaseNumber`: an execution
+  whose number is no longer the job's has lost its lease, even on the instance that holds the newer one (engine design
+  §7.5, #1434). `integer`, not `smallint`: a release (a capacity refusal) is followed by a new dequeue, so the number
+  has no small bound.
 - **Dedup**: enqueue is `INSERT … ON CONFLICT ("DedupKey") WHERE "State" IN ('queued','running') DO NOTHING` against
   the partial unique index. Keys in use include `sync:{sourceId}`, `fetch:{sourceId}:{urlHash}` (P1 per-source
   frontier; `fetch:{level}:{urlHash}` with the P2 shared frontier), `fetch:{sourceId}:upload:{uploadId}`,
@@ -635,9 +640,10 @@ WITH next AS (
     FOR UPDATE SKIP LOCKED
 )
 UPDATE content."Jobs" j
-SET "State" = 'running', "LeaseOwner" = $3, "LeaseUntil" = now() + $4::interval, "Attempts" = j."Attempts" + 1
+SET "State" = 'running', "LeaseOwner" = $3, "LeaseUntil" = now() + $4::interval, "Attempts" = j."Attempts" + 1,
+    "LeaseNumber" = j."LeaseNumber" + 1
 FROM next WHERE j."Id" = next."Id"
-RETURNING j.*;
+RETURNING j.*;                                           -- with "LeaseNumber": the execution's fence
 ```
 
 ### 4.3 LISTEN/NOTIFY
