@@ -1,6 +1,7 @@
 # Monitoring over OTLP: how Källa's metrics and alerts reach the municipal monitoring
 
-> **Status:** **open, four questions for the user** (below). Filed by a design session from #1374 (from #995 item 7)
+> **Status:** **decided** (user, 2026-12-13: the recommended option of each question; Decisions "Monitoring",
+> repo-and-deployment §9; item K-31). Filed by a design session from #1374 (from #995 item 7)
 > and thekim1's answer on it. An item drafted in #1491 was withdrawn after its review, because it rested on a metric
 > that is not emitted and changed a variable without an upgrade path. Every premise below was checked on `main`
 > `8a25ed0d`. File and line references are to that commit.

@@ -242,9 +242,9 @@ schema-driven form (§5.8).
 | Map (department map) | P1b, table first (§5.5.6) | R | R | R | R | R | R | R |
 | Knowledge bases (incl. Content, Documents, Topics, Quality, Sharing (`Manage`)) | P1 | W | W | R | R | R | W (no sharing) | R |
 | Sources, runs, files, deletions (incl. template parameters) | P1 | W | W | W (template parameters only) | R | R | W (no deletion decisions) | R |
-| Publication (plan, report, keep/restore) | P1 | W | W | W | R | – | W | R |
+| Publication (plan, report, restore) | P1 | W | W | W | R | – | W | R |
 | Assistants (incl. Build with its test, Versions, Usage; Quality P2, weakness review §1) | P1 | W | W | R | R | R (+ test) | W | R |
-| Access (assistant audiences) | P1 | W | W | – | R | – | R | R |
+| Access (assistant audiences) | P1 | W | W | R | R | R | R | R |
 | Feedback | P1 (comments when A1 allows stored content, weakness review §4) | R | R + comments | – | R + comments | – | – | R (no comments) |
 | Conversation review, Access log | when A1 allows stored content (weakness review §4; limited first, then full) | access log R | access log R (own depts) | – | W | – | – | – |
 | Keys (generic) | P1 | W | W (own teams) | – | – | – | – | – |
@@ -427,7 +427,7 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 | `POST /api/sources/{id}/upload-batches` → `{ batchId }`; `PUT /api/upload-batches/{batchId}/files/{n}` (raw body, `X-File-Name`); `POST /api/upload-batches/{batchId}/commit`; `DELETE /api/upload-batches/{batchId}` | Edit | per-file progress and retry; `X-File-Name` is a percent-encoded UTF-8 **relative path** (§5.5.7): `\` read as `/`, a leading `/` dropped, 1–10 segments of 1–255 characters, no `.` or `..` segment, no control characters, at most 300 characters in all; it is stored as the upload's file name, which is the document's display name, so path rules `on: path` match its folders; extension pre-check 415 on the last segment; SHA-256 while streaming; commit writes the manifest and the `sync` job; uncommitted batches swept after 24 h. Identity is (source, upload slot), so replacing a file keeps the document id |
 | `GET /api/sources/{id}/files` (`deleted`; `q` = case-insensitive substring of the path; `state` = `processing`, `indexed` or `failed` (§5.5.7); `sort` = `name` (default, path order, so a folder's files are together) or `uploaded` (newest first); opaque `after` cursor, `limit`), `GET /api/sources/{id}/files/summary` → `{ total, processing, indexed, failed, bytes, lastUploadAt }` (deleted files not counted), `POST /api/sources/{id}/files/restore` | Read / Edit (restore: platform admin, #489) | restore brings a deleted uploaded file back within its 14-day grace, else 409 `file_not_restorable`; crawled documents have no restore route; connectors §9.3; a delete is an upload batch whose commit carries `deletes` (upload slot ids; the same manifest, `sync` job (dedup `sync-upload:{batchId}`) and audit entry as an upload, so there is one write path); each file carries `scannedAt`, null for a file that was not scanned for malware (connectors §9.1) |
 | `GET /api/sources/{id}/quarantine` | Read | metadata only |
-| `GET /api/sources/{id}/pii-report` | Read | the web editors' personal-data report, a list per source: it applies only to a `piiMode: report` source in a `public` collection (any other answers `applies: false`); held documents first, then live documents whose live set is flagged, each with the non-zero counts per type, the number of fired rules and the fired types (numbers and type names only, never values) and the last `pii.flagged` run item; at most 500 documents (`truncated`) |
+| `GET /api/sources/{id}/pii-report` (`notReviewed`) | Read | the web editors' personal-data report, a list per source: it applies to every source in a `public` collection, `hold` and `report` alike (any other answers `applies: false`); held documents first (flagged, NER-pending or rejected), then live documents whose live set is flagged, each with the non-zero counts per type, the number of fired rules and the fired types (numbers and type names only, never values), the decision (`PiiDecision`, who, when) and the last `pii.flagged` run item; `notReviewed` keeps a flagged set, held or live, with no current decision (processing §9.5); at most 500 documents (`truncated`) |
 
 **Site profiles** (simplification pass §13; `content."SiteProfiles"`/`"SiteProfileVersions"` per (level, host), written by the worker, so changes are `command` jobs; connectors §5.6). In P1 every profile is `manual` (the hand-checked Sitevision preset for umea.se); `learned` versions, proposals and approve/reject are **P2** (weakness review §1)
 
@@ -447,7 +447,8 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 | `GET /api/documents` (keyset; `collectionId`, `sourceId`, `q`, `pii`, `outcome`) | Read | `pii` is `flagged` (a held flagged set or a flagged live set) or `cleared`; each row has `piiFlagged` (a held flagged set or a flagged live set), `piiCleared` (`PiiClearedAt` set), `piiHeld` (a flagged set is held now, also after an earlier clearance: a later version flagged again, processing §9.5) and `held` (the deletion hold) |
 | `GET /api/documents/{id}` | Read | its source, chunk sets (pipeline version, site-profile version), run items 90 days, PII counts and state of the live chunk set |
 | `GET /api/documents/{id}/chunks` | Edit, EditPipelines | chunk text with heading path (breadcrumb prefix), tokens |
-| `POST /api/documents/{id}/pii-clear` | Manage | reason ≥ 10 (V26); `command` `clear-pii-flag` |
+| `POST /api/documents/{id}/pii-clear` | Manage | reason ≥ 10 (V26), `verdict` (`approved` or `false_positive`, with `falsePositiveTypes`, at least one of the fired types); `command` `clear-pii-flag`; refused `PiiNotFlagged` unless a set is flagged or the document is rejected |
+| `POST /api/documents/{id}/pii-reject` | Manage | reason ≥ 10 (V26); `command` `reject-pii-document`; the document is held in every collection until a clear (processing §9.5) |
 | `POST /api/documents/{id}/reprocess` | Manage | `command` `reprocess-document` |
 
 **Pipelines (template + parameters)**
@@ -716,7 +717,7 @@ Each rule: what it requires, the problem code(s) it answers with, when it is re-
 
 #### V26 Reasons for PII clears and conversation access
 
-- **Rule:** reasons: PII clear ≥ 10 and the document's source in the caller's departments; conversation access ≥ 20 (comment reveal: the fixed one-click text)
+- **Rule:** reasons: PII clear and reject ≥ 10 and the document's source in the caller's departments; conversation access ≥ 20 (comment reveal: the fixed one-click text)
 - **Code:** `reason_too_short`, `not_in_scope`
 - **Re-checked when:** the action
 - **Source:** processing §9.5
@@ -808,7 +809,7 @@ Each rule: what it requires, the problem code(s) it answers with, when it is re-
 
 - **Rule:** (cost-attribution §4.2; data-model V39): a set `gatewayKeyId` is a `GatewayKeys` row with `Status` `Active` and `OwnerActive`, of the object's own department; its `AllowedResidencies` reach the object's ceiling; it allows every model the object uses (an assistant: the answer model, the condense model, each linked collection's embedding profile model, the rerank model; a collection: its embedding profile model and the evaluation and judge models). Once the context's `features` contain `act-as-key` the models are checked authoritatively with `GET /v1/models` as the key (`x-fors-on-behalf-of`) at the ceiling: the gateway lists the key's models within its residencies, the admin credential key's and the ceiling (gateway-changes §5.3, §5.5), and the refusal names each missing model; the answer's echo is checked (5011 → `gateway_unavailable`), and a refusal of the key (`403 delegation_not_allowed`, `403 key_disabled`, `403 key_revoked`/`key_expired`, gateway-changes §5.7) is `gateway_key_invalid`. An object without a key gets a warning ("charged to the platform's owner team"); once the context's `features` contain `act-as-key`, an assistant's publish and restore refuse it, and so does a save that clears the key of a published assistant (`gateway_key_required`), since it would then run on kalla-api's credential key outside its department's budget. A key with `HasSystemPrompt` is a warning: its team's system prompt would change the assistant's prompts
 - **Code:** `gateway_key_invalid` (unknown, not active, another department), `gateway_key_residency`, `gateway_key_model` (`affected[]` = the models the key's list and the residency cases don't explain), `gateway_key_model_residency` and `gateway_key_embedding_residency` (#720: the key allows the model, but within the ceiling it runs only at residencies the key doesn't allow; params `key`, `model`, `modelResidencies`, `keyResidencies`; the embedding variant names the knowledge base's embedding model, recognised by the mirror's `ModelKind`), `gateway_key_required` (409), `gateway_key_system_prompt` (warning only); `gateway_unavailable` (503)
-- **Re-checked when:** object save (key, level, audience); draft save (warnings on the version's models and links); publish; restore; key sync (a key turned unusable or narrowed: an attention item, §5.5.1)
+- **Re-checked when:** object save (key, level, audience); draft save (warnings on the version's models and links: the draft's problem list runs publish's check as the key, so *Fix these before you publish* shows every refusal publish would give, user 2026-12-13, #1260); publish; restore; key sync (a key turned unusable or narrowed: an attention item, §5.5.1)
 - **Source:** cost-attribution §4.2, data-model §2.1
 
 
@@ -832,7 +833,8 @@ pass §9) and `pg_notify('rag_jobs', class)` in the same transaction as any conf
 | Publish confirm / rollback | `sync` `reprocess` per source (`Trigger = publish`/`rollback`) | `sync:{sourceId}` (a running sync gets a follow-up) | – | `Runs`; the post-publish evaluation run (`eval` `publish-report`, dedup `eval-report:{runId}`) is enqueued by the worker when re-processing completes (§6.6) |
 | Deletion decision | `command` `confirm-deletion` / `reject-deletion` (with `decidedBy`) | `deletion:{runId}` | – | `Runs.State`, `DeletionProposals` |
 | Release held references | `command` `release-hold` | `release-hold:{sourceId}` | – | `Documents.HeldAt` |
-| PII clearance (a decision on the document) | `command` `clear-pii-flag` (with `decidedBy`; the reason stays in the audit event) | `pii-clear:{documentId}` | – | `Documents.PiiClearedAt`/`PiiClearedCounts`; the document's `held` set released (processing §9.5) |
+| PII clearance (a decision on the document) | `command` `clear-pii-flag` (with `decidedBy`, `verdict` and the false-positive types; the reason stays in the audit event) | `pii-clear:{documentId}` | – | `Documents.PiiClearedAt`/`PiiClearedCounts` and `PiiDecision`; the document's `held` set released (processing §9.5) |
+| PII reject (a decision on the document) | `command` `reject-pii-document` (with `decidedBy`) | `pii-reject:{documentId}` | – | `Documents.PiiDecision = rejected`; the live set held in every collection (processing §9.5) |
 | Human question edit | `command` `edit-eval-question` | – | – | `EvaluationQuestions` |
 | Reprocess one document | `command` `reprocess-document` (`fromStage` default `parse`) | `reprocess:{documentId}` | – | run items |
 | Cancel a run | `command` `cancel-run` | `cancel:{runId}` | – | `Runs.State` |
@@ -1153,7 +1155,7 @@ item with another entry is added to the list by the work that entry names, and i
 | A run `awaiting-deletion-confirmation` | the list |
 | An evaluation report (after a publish or nightly) ≥ 5 points worse than the previous run | the list |
 | A nightly recall@10 5 points below its 28-day median (processing §14.8) | the list |
-| PII-flagged documents in a `public` collection | the list |
+| PII-flagged documents in a `public` collection with no current decision (a flagged set, held or live; processing §9.5) | the list |
 | A source whose latest finished run is degraded | the list |
 | A source whose last 3 finished runs all failed | the list |
 | A source with N (default 3) runs without a complete traversal (simplification pass §2) | the list |
@@ -2149,7 +2151,7 @@ form change ──Publish…────▶ plan (dialog) ──Confirm───
                                                                  ▼
                                     evaluation report (full collection, vs the previous run)
                                                                  │
-                                            Keep (nothing to do)   │   Restore (one click, ≤ 14 days)
+                                        nothing to do to keep it   │   Restore (one click, ≤ 14 days)
 ```
 
 1. `POST /api/pipelines/{id}/publications`: V24; enqueue `publish-plan`; the publication's id is the plan job's id
@@ -2184,7 +2186,8 @@ form change ──Publish…────▶ plan (dialog) ──Confirm───
 4. Progress is shown on the publish screen; live answers keep using the old chunk sets until each document's swap.
    When re-processing completes, the worker runs the `eval` `publish-report` on the full collection; its **report** (§7.2)
    appears on the publish screen and the collection page.
-5. **Keep** dismisses the card; **Restore** rolls back (§6.7). Nothing blocks either choice.
+5. **Restore** rolls back (§6.7); doing nothing keeps the publish, and the card offers no *Keep* (user, 2026-12-13,
+   #1260: a button that stored nothing came back after a reload). Nothing blocks the choice.
 6. Templates: platform admins edit and publish template versions through the generic form; a new template version
    never re-processes sources by itself. A source moves to the latest template version when its parameters are next
    published; the plan names the template change.
@@ -2239,12 +2242,12 @@ Evaluation · Website umea.se/bygga, publication 30 Oct 11:02 (compared with 29 
     Accuracy (recall@10)  0,74 → 0,68   (−6 points)    MRR 0,61 → 0,55
   86 questions · 9 worse, 3 better · the whole knowledge base
   ▸ Questions that got worse (9)   ▸ Questions that got better (3)   ▸ About the evaluation
-  [Keep]  [Restore the previous version]
+  [Restore the previous version]
 ```
 
 "About the evaluation" explains: the report is advisory and stops nothing; differences of a few points can be chance;
 below 20 questions it says "Too few questions to compare.". The skill gate's report (tools §3.7) uses the same card
-per model with tool use and restraint lines and **Serve** instead of Keep/Restore. The assistant test report
+per model with tool use and restraint lines and **Serve** instead of Restore. The assistant test report
 (§7.4) uses it with the counts of §7.4.
 
 ### 7.3 Overrides
@@ -2281,8 +2284,8 @@ Removed (simplification pass): no gate, so no overrides (§16).
   question as asked, the answer at the assistant's level, `JudgeNote`). The report shows question, answer, the
   document and phrase check as one line, and the note; **Test** re-runs one question in the panel.
 - **Report**: the §7.2 card: "8 test questions · 7 as expected (previous version 8) · 1 worse, 0 better" with the
-  questions that changed and the judge's reasons; after a publish it carries **Keep** (closes the choice on the page;
-  nothing is stored) and **Restore the previous version** (a restore, §4.5); a worse result than the previous version
+  questions that changed and the judge's reasons; after a publish it carries **Restore the previous version** (a restore,
+  §4.5) and no *Keep*: doing nothing keeps the version; a worse result than the previous version
   also becomes a Home attention item.
   "About the test questions" says the judge can be wrong and that nothing is blocked.
 - **Cost**: questions × (one answer + one judge call), shown as a count of model calls (not in USD, which would need
@@ -2500,7 +2503,7 @@ Admin entries: `collection.create|update|delete|publish|share|audience|retrieval
 |---|---|---|
 | Keys | status, last use (`KeyLastUse`), grace, keys used after rotation | Manage (own teams), Admin |
 | Sign-in failures | `audit."AuthFailures"` aggregated by credential kind and client (never the presented value) | Admin |
-| Personal data | the per-source report (`GET /api/sources/{id}/pii-report`, §4.5): held and live flagged documents of a `piiMode: report` source in a `public` collection, non-zero counts per type, the fired-rule count and the fired types (no values); per document the highlight preview and clearance with reason | Read (report); Manage (preview, clearance) |
+| Personal data | the per-source report (`GET /api/sources/{id}/pii-report`, §4.5): held and live flagged documents of every source in a `public` collection, non-zero counts per type, the fired-rule count, the fired types (no values) and the decision, with *Not reviewed*; per document the highlight preview and the three decisions (approve, false positive with its types, reject) with a reason; for platform admins, the false-positive summary per type over 90 days on *Settings* → *Personal data* | Read (report); Manage (preview, decisions) |
 | Quarantine | quarantined files: name (own sources), type, signature name, date; no download | Read |
 | Tools (P2) | drift observations, pending approvals and pre-registrations, grants, definition diff | Admin, system owners |
 | Access log | §8.5 | §8.5 |

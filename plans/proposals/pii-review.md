@@ -99,6 +99,10 @@ Steps 2–4 get their Decisions entry and design changes from this proposal's se
 The design session checked steps 2 to 4 against the code on `main` (`8a25ed0d`) before the Decisions entry and the
 items. Step 1 (B-63, #963) built the *Clear* button and the highlights. These facts change the plan above.
 
+**Decided (user, 2026-12-13):** the recommended option of each of the four questions below; Decisions "Personal
+data", processing §9.5, engine §14, admin §4.5 and V26, data-model `Documents`; items K-33 (step 2), K-34 (step 3) and
+K-35 (step 4).
+
 ### Findings
 
 - **The clearance columns mean "cleared" everywhere.**

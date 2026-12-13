@@ -975,6 +975,25 @@ shared library (`deploy/upgrade/lib.sh`) finds the project, containers and mount
 
 Targets for the pilot: **RPO ≤ 5 min, RTO ≤ 4 h** (simplification pass §4).
 
+**The Portainer stack** has no pgBackRest (Decisions "Postgres hosting", #1379). `deploy/backup-stack.sh --project
+<stack> --to <dir>` writes a `pg_dump -Fc` of `ragdb` and of the gateway's `gatewaydb`, a copy of `kalla-blobs`'s
+`uploads/` as stored, and a manifest of the release and image digests; the operator schedules it. `deploy/restore-stack.sh
+--project <stack> --from <dir>` restores in this order:
+
+1. the escrow set into new volumes;
+2. the stack deployed at the backup's release;
+3. the application services stopped;
+4. `gatewaydb`, then `ragdb`, by `pg_restore --clean --if-exists` as the superuser;
+5. `integration-secrets/Kalla/*` deleted, and the gateway's migrations, `kalla-roles`, `kalla-migrate` and
+   `kalla-bootstrap` run again, so the credential keys' files are written anew from the restored database;
+6. the uploads restored and the services started;
+7. the uploaded sources reprocessed and the others re-crawled.
+
+The escrow set of a joined stack also holds the gateway's `.pepper` and `data-protection.pfx`, and in every stack
+`Security__CacheKeyPepper`, `Security__CrawlKeyPepper`, `.tool-audit-key` and `.openwebui-rag-api-key`. Open WebUI's
+data stays out (below). The release's `deploy/tests/portainer-restore.sh` writes data by SQL and a file, backs up,
+removes every volume, restores and checks them.
+
 | What | Tool | Notes |
 |---|---|---|
 | Postgres | **pgBackRest** inside the `kalla-postgres` container (`kalla/postgres`, §5.2), with the overlay `compose.backup.yaml` (`init-deployment.sh --backup-target`; `compose.rag.yaml` alone runs Postgres with `archive_mode=off` and has no repository): continuous WAL archiving by `archive_command` (`archive-push`, synchronous, so no spool volume; `archive_timeout` 60 s), weekly full, daily differential, 35-day retention (proposed); repository `repo1` on the backup target, encrypted (`repo1-cipher-type=aes-256-cbc`, passphrase escrowed); kalla-bootstrap writes the repository settings and generates the passphrase once (`kalla-secrets/pgbackrest`). Scheduled backups: one host timer `rag-backup.timer` (daily 01:30) runs `backup-postgres.sh --type auto`, i.e. `docker compose exec -T kalla-postgres pgbackrest --stanza=ragdb --type=full\|diff backup`, full on Sundays or when the newest full is 7 days old or more, differential otherwise (expiry follows each backup); `rag-backup-status.timer` refreshes the health metrics every 2 minutes (rule 5); no long-running sidecar. The stanza is created once per database or repository after the first `up` (WAL archiving fails until it exists). The overlay puts `kalla-postgres` on the `backup` network (§6.1) | **point-in-time restore** with `restore-pitr.sh --target-time … --confirm`: a WAL switch first (so the newest changes are archived), stops api, admin, worker and postgres; `pgbackrest restore --type=time --delta --target-action=pause` in place, in a one-off container of the `kalla-postgres` service on `kalla-postgres-data` (`docker compose run --rm`); starts Postgres, which recovers to the target and pauses; `pg_promote()` (a new timeline), `pgbackrest check`, then the services |
@@ -1105,7 +1124,9 @@ p50/p95/p99).
 
 - **ServiceDefaults copied**: OTel logs (formatted message + scopes), metrics (`AddMeter("Kalla")`, ASP.NET Core,
   HttpClient, runtime) and traces (`AddSource(appName)`, `AddSource("Kalla")`, health filtered, `url.query` removed);
-  JSON console outside Development; OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` (`FORS_OTEL_ENDPOINT`) is set.
+  JSON console outside Development; OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, filled from
+  `KALLA_OTEL_ENDPOINT` (in the Portainer stack falling back to `FORS_OTEL_ENDPOINT`) and the sampler from
+  `KALLA_OTEL_TRACES_SAMPLER`/`_ARG` without a fallback (Decisions "Monitoring").
   Npgsql (and, from P2, Redis) tracing comes from the Aspire client integrations. The parser writes JSON logs to
   stdout only in P1 (no OTel, no OTLP egress; Decisions "Parser telemetry is logs only in P1", #453); the worker's
   spans around the parse call carry its timing. From P2 the parser adds `opentelemetry-instrumentation-fastapi` with
@@ -1127,9 +1148,10 @@ p50/p95/p99).
   `RunId`, `JobId`, `JobClass`, `DocumentId`, `SourceId` (worker), `AssistantId`, `ClientId`, `Classification`,
   `ConversationId` hash (api).
 - **Metrics** (meter `Kalla`): `rag.chat.ttft` (histogram, by `level`, `client_kind`, `outcome`), `rag.retrieval.duration`, `rag.retrieval.coverage` with near-threshold distances (never query text),
-  `rag.gateway.request.duration` and `rag.gateway.residency_refusals`, `rag.jobs.queued` / `rag.jobs.age` by class,
+  `rag.gateway.request.duration` and `rag.gateway.residency_refusals`, `rag.jobs.queued` / `rag.jobs.age` by class
+  (emitted by kalla-admin once per export interval: the ready jobs and the longest wait since a job became ready),
   `rag.parse.duration_per_page`, `rag.clamav.detections`, `rag.config.version` per instance, `rag.config.lag` and `rag.config.unconfirmed_seconds` (grace window),
-  `rag.db.pool.in_use` per role, `rag.retention.deleted` by table, `rag.backup.age` (from `pgbackrest info`) and `rag.backup.wal_archive_age` (from `pg_stat_archiver`; §7.4), `rag.ingest.incomplete_runs` per source, `rag.evaluation.recall_at_10` by collection;
+  `rag.db.pool.in_use` per role, `rag.retention.deleted` by table, `rag.backup.age` and `rag.backup.wal_archive_age` (emitted by kalla-admin from `backup.prom` where `Backup:StatusFile` is set, with the status's own age; §7.4), `rag.ingest.incomplete_runs` per source, `rag.evaluation.recall_at_10` by collection;
   ingestion adds `rag.jobs.*`, `rag.engine.*`, `rag.runs.*`, `rag.index.*`, `rag.scheduler.lag`, `rag.preview.duration`,
   `rag.reconcile.drift` (engine design §17), `rag.connector.*`, `rag.crawl.*`, `rag.render.*`, `rag.clamav.*`,
   `rag.deletion.*` (connectors design §16), `rag.parse.*`, `rag.chunk.*`, `rag.pii.*`, `rag.embed.*`, `rag.evaluation.*`

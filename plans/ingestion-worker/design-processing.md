@@ -457,7 +457,8 @@ example page's contact block (3 contact values) is below the name-check threshol
 
 - **Blocking**: a flagged or `pending` set in a `public` collection is swapped in as **`held`** (6a §14 rule 3): the
   document's old content stops being served at once and the new content (its chunks keep `DeletedAt`) is not served
-  until the document is cleared. In other collections the flag is shown but nothing is blocked. Clearing releases the
+  until the document is cleared. In other collections the flag is shown but nothing is blocked, except a rejected
+  document's sets (below), which are held in every collection. Clearing releases the
   held set (state `live`, `DeletedAt` cleared on its chunks, 6a §14), never re-processing.
 - **`piiMode`** (source setting, `hold` default or `report`; Decisions table "Personal data on the municipality's own
   published site"): `hold` is the rule above. With `report` a set in a `public` collection is held only when the
@@ -468,10 +469,13 @@ example page's contact block (3 contact values) is below the name-check threshol
   (`x-effect: cosmetic`, connectors §12.3): a change applies at each document's next swap, with no run or reprocess,
   and sets already `held` stay held until cleared or re-processed.
 - **Personal-data report** for the web editors: `GET /api/sources/{id}/pii-report` (admin read policy,
-  source-scoped). It applies only to a `report` source in a `public` collection (any other source answers
-  `applies: false` with no documents) and lists, numbers only, first the documents whose newest flagged set is `held`
-  (with whether an older version is still live), then those whose live set is flagged, ≤ 500 in all (`truncated`
-  beyond). Per document: title, URL or display name, state, the **non-zero counts per type** and the **number of fired
+  source-scoped). It applies to every source in a `public` collection, `hold` and `report` alike (any other source
+  answers `applies: false` with no documents), and lists, numbers only, first the documents whose newest set is `held`
+  (flagged, NER-pending or rejected; with whether an older version is still live), then those whose live set is
+  flagged, ≤ 500 in all (`truncated` beyond). Each row has the document's decision (`PiiDecision`, who and when); the
+  filter `notReviewed` keeps the rows with a flagged set, held or live, and no current decision, the same rule as
+  Home's *Needs attention* count (admin §5.5.1). A NER-pending set is listed with that state and is not counted: it
+  waits for the worker. Per document: title, URL or display name, state, the **non-zero counts per type** and the **number of fired
   rules** with the **fired types** from `ChunkSets.PiiCounts` (`rules`, `typesFired`, §9.4), `LiveAt`, and the
   time and run of the last `pii.flagged` run item.
 - **Own domains**: `Settings.PiiOwnDomains` is seeded with `SettingsSeed:PiiOwnDomains` (default `["umea.se"]`) when no
@@ -481,10 +485,27 @@ example page's contact block (3 contact values) is below the name-check threshol
 - **New flag**: `ChunkSets.PiiFlaggedAt` is the time of the set's first transition to flagged, kept when the set already
   has one (e.g. a re-flag by the drift sweep), NULL on a set never flagged; run items get reason `pii.flagged` (outcome
   stays `added`/`updated`), only in `public` collections.
-- **`clear-pii-flag` command** (6a §9.1): a person's decision on the **document**, issued by `rag-department-admin`
-  of the source's department, or `rag-platform-admin`; reason required (≥ 10 characters); admin audit 6001
-  `pii.clear`. The worker sets `Documents.PiiClearedAt`, `PiiClearedBy` and `PiiClearedCounts` (= the held set's
-  `PiiCounts`) and releases the document's `held` set. Flag and counts stay on `ChunkSets`.
+- **Review decisions** (Decisions "Personal data"; user, 2026-11-21 and 2026-12-13): a person's decision on the
+  **document**, issued by `rag-department-admin` of the source's department, or `rag-platform-admin`; reason required
+  (≥ 10 characters), kept in the audit event. Three decisions, stored in `Documents.PiiDecision` (`approved`,
+  `false_positive`, `rejected`) with `PiiDecidedAt` and `PiiDecidedBy`:
+  - **`clear-pii-flag` command** (6a §9.1) with a `verdict`, `approved` or `false_positive` (then also the fired types
+    that were wrong, at least one, in `PiiFalsePositiveTypes`); admin audit 6001 `pii.clear` with the verdict. The
+    worker sets `Documents.PiiClearedAt`, `PiiClearedBy` and `PiiClearedCounts` (= the held set's `PiiCounts`) and the
+    decision, and releases the document's `held` set. Flag and counts stay on `ChunkSets`. It is accepted for a
+    document with a flagged set in any collection, and for a rejected one whatever its current set: it is the undo of
+    a reject.
+  - **`reject-pii-document` command** (dedup `pii-reject:{documentId}`); admin audit `pii.reject`. The worker sets the
+    decision, leaves `PiiCleared*` as they are, and moves the document's live set to `held` (state and `DeletedAt` on
+    its chunks, as the collection-made-public change does, 6a §14), in **every** collection: fail-closed. Every later
+    set of the document is swapped in `held` until a clear. For a crawled page the dialog offers to add an `exclude`
+    pattern for its URL to the source (connectors §5.2); for an upload it points to removing the file.
+  - **A re-flag reopens the review:** wherever a set is marked flagged (the swap, the pending sweep), a count above
+    the decided document's `PiiClearedCounts` clears `PiiDecision` and `PiiFalsePositiveTypes` unless the decision is
+    `rejected`, whether the set goes in `held` or, in a `report` source, `live`. The document is then not reviewed.
+  - **False-positive summary** for platform admins (admin §5.10, beside `Settings.PiiFlagRules`): per type, the
+    documents whose decision is `false_positive` with `PiiDecidedAt` in the last 90 days, read from `Documents`, with
+    links. A report only: nothing changes the rules.
 - **Carry-over and re-flag**: when a new set of a cleared document is swapped in (new content, new pipeline version),
   it is covered by the clearance if no type that can flag has a count above the document's `PiiClearedCounts` value
   and its NER is not `pending` (unchecked names are never covered: fail closed); otherwise the new set is flagged again (`Reflag`) and held. Accepted gap: one personnummer replaced by another keeps the count; keyed fingerprints

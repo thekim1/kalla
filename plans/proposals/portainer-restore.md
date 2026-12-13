@@ -1,6 +1,7 @@
 # A tested backup and restore for the Portainer stack
 
-> **Status:** **open, three questions for the user** (below). Filed by a design session from #1379. The user decided
+> **Status:** **decided** (user, 2026-12-13: the recommended option of each question; Decisions "Postgres hosting",
+> repo-and-deployment §7.4; item K-32). Filed by a design session from #1379. The user decided
 > on 2026-12-13 to do the Portainer stack first and to test it. An item drafted in #1491 was withdrawn after its
 > review, because it named `pg_dump` alone and left out the keys, the uploads and the gateway's database. Every premise
 > below was checked on `main` `8a25ed0d`; file and line references are to that commit.

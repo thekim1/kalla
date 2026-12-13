@@ -1,6 +1,7 @@
 # The admin pages' design points left out of K-26 (#1260, #1271)
 
-> **Status:** **open, three questions for the user** (below). Filed by a design session from the points that K-26
+> **Status:** **decided** (user, 2026-12-13: the recommended option of each question; in admin §3.3, §6.6, §7.2,
+> §7.4 and V39, and in K-26's parts). Filed by a design session from the points that K-26
 > leaves to the design: #1260 points 3, 6 and 7, and the design differences at the end of #1271's body. Every point
 > was checked on `main` `8a25ed0d`; file and line references are to that commit.
 
