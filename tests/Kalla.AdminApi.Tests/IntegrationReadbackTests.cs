@@ -97,6 +97,8 @@ public sealed class IntegrationReadbackTests(AdminDatabaseFixture database)
     [Fact]
     public async Task A_keys_usage_per_step_and_its_budgets_come_from_the_gateway_and_a_second_read_is_cached()
     {
+        // The fake gateway counts the calls on its own clock and Today is read per request: not across midnight in Stockholm (#1438).
+        await TestClock.InOneBudgetDayAsync(TimeSpan.FromMinutes(2));
         var code = await SeedAsync();
         await using var gateway = Gateway();
         await ChatAsync(gateway, "condense");
