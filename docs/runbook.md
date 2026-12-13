@@ -186,6 +186,55 @@ preset (`polite`, `municipal`, `fast`, `custom`) and the settings that override 
   effect, at the host's `maxConnections`.
 - A crawl run's page lists the hosts it fetched with their own politeness and the robots.txt reason.
 
+**How a page rendered in the browser is paced.** A source set to *Fetch pages with: A browser (JavaScript)* loads a
+page and then what the page itself asks for (scripts, styles, API calls):
+
+- The page's own address is fetched like any other page, at the host's requests a second. What the page then
+  requests is not paced one by one: it goes as the browser asks for it, one request at a time to the page's own host
+  and up to the connection limit of any other host.
+- When the page is done, each host it sent a request to waits its full interval, `Crawl-delay` included, before the
+  next page or file is fetched from it. A `Crawl-delay` of 5 seconds on the site therefore means 5 seconds between
+  pages, not between the requests of one page. The wait does not hold back what a later rendered page asks of another
+  host (an API or script host): those requests are limited by that host's connection limit only.
+- A host that is backing off after 429 or 503 answers gets no such burst: the page's requests to it are paced one by
+  one, as ordinary fetches are. A host the crawler has paused (the 30-minute pause above, or a long `Retry-After`) or
+  that a platform admin has blocked gets no request, and the page is rendered without what it asked from there.
+- Not everything a page asks for is fetched: no images, fonts, media, frames or WebSockets; nothing from the built-in
+  list of tracker and chat-widget hosts; only reads (GET and HEAD), plus a POST to the page's own host; and nothing
+  that robots.txt disallows or that goes to an address the crawler may not reach. So a rendered page that lacks its
+  data is often one that loads it by POST from another host, or from an address robots.txt disallows.
+- A page gets at most 50 requests and 20 MB (`Render:MaxRequests`, `Render:MaxBytes` on `kalla-worker`); past either,
+  further requests get an empty answer and the page is rendered and stored with what it has. A page that is not
+  ready within 20 seconds (`Render:PageTimeout`) is not stored: the fetch is tried again later, and the document
+  keeps its last good content.
+
+**A page fetched recently is not fetched again.** A scheduled crawl uses the answer the platform already has for a
+page, and sends no request for it, when that answer is less than 12 hours old. It can come from another source that
+crawls the same page or from the same source's earlier run. An answer is used across sources only within one
+information class, and a page's content only when both sources fetch it the same way (HTTP or browser, the same
+content selectors and browser settings) and the page is within the source's own scope and robots.txt rules; in every
+other case the source sends its own request. A run started by hand (*Fetch now*) does not use older answers, and
+neither does the full run a source makes every few runs to fetch every page again without asking the site what has
+changed.
+
+The window is `freshnessHours` in *Settings → Website fetching → Advanced: edit as JSON → Other settings (JSON)*: add
+the member to the object there.
+
+```json
+{ "freshnessHours": 12 }
+```
+
+- A whole number of hours, 0 or more. **The value is not checked when you save.** A misspelt name or a negative number
+  is ignored and 12 stays in force. A value that is not a whole number makes the whole section unreadable to the
+  worker: it keeps the settings it last read and logs the warning `Settings.Crawl could not be read` (which does not
+  name the member), and after its next restart it runs on the defaults, without your host politeness rows, municipal
+  hosts and blocked hosts, until the value is corrected. Check the worker's log after a change here. The worker reads
+  a change within a minute, without a restart.
+- A lower number means fresher content and more requests to the site. With `0` no older answer is used; sources whose
+  crawls run at the same time still share one request for a page.
+- Keep the window clearly shorter than a source's schedule: a source that runs as often as the window, or more often,
+  gets little or nothing new from its runs until the full run that fetches everything.
+
 ## Adding a department
 
 A department comes from the gateway's organisation, so it starts there:
