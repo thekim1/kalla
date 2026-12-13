@@ -336,17 +336,17 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         });
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        // The run is opened before its sync job runs, without a pipeline version (the sync job finds its run by its id).
+        var sync = new Domain.Ports.JobRequest(JobClasses.Sync, seed.DepartmentId, seed.Classification,
+            Pipelines.Json.ContractJson.Serialize(new SyncPayload { SourceId = seed.SourceId, Kind = SyncKind.Sync, Trigger = RunTrigger.Manual }))
+        {
+            DedupKey = JobDedupKeys.Sync(seed.SourceId),
+            Priority = 10,
+        };
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
 
-            // The run is opened before its sync job runs, without a pipeline version (the sync job finds its run by its id).
-            var sync = new Domain.Ports.JobRequest(JobClasses.Sync, seed.DepartmentId, seed.Classification,
-                Pipelines.Json.ContractJson.Serialize(new SyncPayload { SourceId = seed.SourceId, Kind = SyncKind.Sync, Trigger = RunTrigger.Manual }))
-            {
-                DedupKey = JobDedupKeys.Sync(seed.SourceId),
-                Priority = 10,
-            };
             await Sql.ExecuteAsync(database.Connection(null), """
                 INSERT INTO content."Runs" ("Id", "SourceId", "Classification", "Kind", "Trigger", "PipelineVersionId", "SettingsHashes", "Phase", "State",
                                             "Added", "Updated", "Unchanged", "Deleted", "Failed", "ProposedDeletions", "CostUsd", "StartedAt")
@@ -389,6 +389,11 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         finally
         {
             await EngineKit.PauseAsync(database, seed);
+            // The reset keeps runs and claims: a run left running would keep its released claims in every later test's releaser.
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Runs" SET "State" = 'cancelled' WHERE "Id" = $1 AND "State" = 'running'
+                """, sync.Id);
+            await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM content."CrawlClaims" WHERE "RunId" = $1""", sync.Id);
         }
     }
 
