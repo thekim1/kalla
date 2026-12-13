@@ -28,6 +28,10 @@ image ([upgrade guide](docs/upgrade-guide.md#0141)).
   gone; no deployment set it.
 - **Crawling: a new site's `Crawl-delay` holds from its first request** (#1423): its robots.txt was read before the site
   had a pacing record, so the delay was lost and the first requests ignored it.
+- **Crawling: a page whose fetch failed for good is given up, not fetched again** (A-51): when a page's fetch job ended
+  failed or was given up by the job reaper, the run's fetch phase could queue it again as an ordinary fetch before the
+  frontier releaser gave it up, so the page was fetched again (and a page that kept killing its job could cycle) instead
+  of ending as failed with its document kept. The fetch phase now leaves such a page to the releaser.
 - **A release reuses the previous release's database image when nothing it is built from changed** (#1469): the
   release names the previous `kalla/postgres` image (its tag and digest) when `images/postgres/` and
   `deploy/pgbackrest/pgbackrest.conf` are unchanged since that release's tag, so updating the stack leaves
