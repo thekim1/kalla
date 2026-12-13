@@ -88,11 +88,12 @@ deploy/
   compose.rolling.yaml               overlay: b slots for kalla-api and kalla-admin (`init-deployment.sh --rolling`)
   init-deployment.sh  rolling-update.sh  build-release-bundle.sh       init-deployment.sh writes `deploy/.env` (§7.1)
   backup-postgres.sh  restore-pitr.sh  backup-uploads.sh  escrow-keys.sh
+  backup-stack.sh  restore-stack.sh  (the Portainer stack's backup and restore, §7.4)
   postgres/                          init.sql, app-roles.sql, pg_hba.conf, postgresql.conf, test.sh (image test)
   pgbackrest/                        pgbackrest.conf (copied into `kalla/postgres`), repo.conf.example (the repository settings kalla-bootstrap writes; §7.4)
   redis/                             P2, not built: redis.conf, users.acl.example (first multi-host deployment)
   proxy/                             nginx.conf.example (an operator's own reverse proxy: one slot, or both with the lines marked `#rolling`), nginx.portainer.conf.template (the nginx.conf of `kalla-proxy`, profile `proxy`, which kalla-bootstrap writes from it)
-  otel/                              collector-siem.example.yaml (security category)
+  otel/                              collector-siem.example.yaml (security category), collector-kalla.example.yaml (operational pipeline, §9)
   host/                              install.sh, rag-ingestion.slice, docker-user-firewall.sh + rag-firewall.service/.timer (egress per network, no connections to the host, §6.1), rag-backup, rag-backup-status and rag-upload-backup services and timers (§7.4), restart-unhealthy.sh + rag-restart-unhealthy.service/.timer (§5.5), cert-expiry.sh + rag-cert-expiry.service/.timer (internal certificates within 60 days, #705)
   kubernetes/                        base/, components/, example/, create-secrets.sh, deploy.sh, sync-config.sh (§10)
   keycloak/                          RAG's realm additions for the shared Keycloak, the standalone realm, examples (§4.2)
@@ -601,7 +602,7 @@ network (§7.1). A stack without the gateway defines `llm` itself and has no `ed
 | `kalla-edge` | 172.30.1.0/24 | no | kalla-api(+b), kalla-admin(+b); with their profiles kalla-openwebui, kalla-openwebui-setup (`openwebui`) and kalla-proxy (`proxy`) | none: inbound only (the published ports; replies pass as established connections). With the profile `openwebui`, whose default route it holds: Open WebUI's OIDC provider (`KALLA_OPENWEBUI_OIDC_PROVIDER_URL`, else `KALLA_OIDC_AUTHORITY`); Open WebUI calls kalla-api inside the network |
 | `kalla-data` | 172.30.2.0/24 | **yes** | kalla-postgres, kalla-api(+b), kalla-admin(+b), kalla-worker, kalla-migrate | none |
 | `backup` (`compose.backup.yaml`) | 172.30.16.0/24 | no | kalla-postgres (pgBackRest `archive-push` and backups, §7.4) | firewall: only the S3 endpoint of the backup target (`KALLA_BACKUP_ENDPOINT`); none with a mounted share (§7.4) |
-| `llm` | 172.30.3.0/24 | no | kalla-api(+b), kalla-worker, kalla-admin(+b) | firewall: the gateway's address and port (`KALLA_GATEWAY_URL`); for api and admin, whose default route it holds, also the OIDC authority (`KALLA_OIDC_AUTHORITY`: the shared Keycloak in the pilot, `login.microsoftonline.com` with Entra from P2; from P2 Graph for the admin's member-group lookup and the api's JWKS, Graph and OBO, identity design §7–§9) and the OTLP endpoint (`FORS_OTEL_ENDPOINT`); one more destination per `--allow llm=HOST[:PORT]` (the gateway's Integration API for the admin's cost and budget read-back) |
+| `llm` | 172.30.3.0/24 | no | kalla-api(+b), kalla-worker, kalla-admin(+b) | firewall: the gateway's address and port (`KALLA_GATEWAY_URL`); for api and admin, whose default route it holds, also the OIDC authority (`KALLA_OIDC_AUTHORITY`: the shared Keycloak in the pilot, `login.microsoftonline.com` with Entra from P2; from P2 Graph for the admin's member-group lookup and the api's JWKS, Graph and OBO, identity design §7–§9) and the OTLP endpoint (`KALLA_OTEL_ENDPOINT`); one more destination per `--allow llm=HOST[:PORT]` (the gateway's Integration API for the admin's cost and budget read-back) |
 | `kalla-ingestion` | 172.30.4.0/24 | **yes** | kalla-worker, kalla-clamav | none |
 | `kalla-render` | 172.30.18.0/24 | **yes** | kalla-worker, kalla-renderer (connectors design §8.3) | none: the renderer has no other network, so Chromium reaches nothing but the worker; the host's `INPUT` rule rejects the subnet (the bridge gateway answers at the IP level, A-9) |
 | `kalla-parser` | 172.30.5.0/24 | **yes** | kalla-worker, kalla-parser | none (parser has no other network) |
@@ -977,8 +978,8 @@ Targets for the pilot: **RPO ≤ 5 min, RTO ≤ 4 h** (simplification pass §4).
 
 **The Portainer stack** has no pgBackRest (Decisions "Postgres hosting", #1379). `deploy/backup-stack.sh --project
 <stack> --to <dir>` writes a `pg_dump -Fc` of `ragdb` and of the gateway's `gatewaydb`, a copy of `kalla-blobs`'s
-`uploads/` as stored, and a manifest of the release and image digests; the operator schedules it. `deploy/restore-stack.sh
---project <stack> --from <dir>` restores in this order:
+`uploads/` as stored, and a manifest of the release and image digests; the operator schedules it.
+`deploy/restore-stack.sh --project <stack> --from <dir>` restores in this order:
 
 1. the escrow set into new volumes;
 2. the stack deployed at the backup's release;
@@ -1000,7 +1001,7 @@ removes every volume, restores and checks them.
 | Open WebUI data (the volume `kalla-openwebui-data`) | **not built; decide with W2/G1** (2026-10-31) | in the pilot (history mode `none`) Open WebUI's store is the primary copy of chats and feedback comments (chat design §13.3), but no script backs it up; whether it is backed up, how and for how long is open with W2 and the DPIA (G1), postponed decisions |
 | Uploads | `backup-uploads.sh`, run by `rag-upload-backup.timer` every 10 minutes: copies new `uploads/` objects to the backup target **within 15 minutes** (the only content that cannot be fetched again); write-once keys make the copy incremental, and it never overwrites. It runs the profiled Compose service `rag-upload-backup` of `compose.backup.yaml` (kalla-bootstrap's image for its shell and coreutils, uid 1654, `kalla-blobs` read-only, `network_mode: none`: a posix target needs no network), not a member of `backup` | `rclone`/bucket replication beyond one host (§6.4); the S3 upload copy is not built |
 | Derived blobs | raw fetches, parse and stage outputs | re-creatable: backed up nightly or not at all (a restore re-fetches and re-parses) |
-| Secrets and long-lived keys | **one escrow set** (M-22 S6), `escrow-keys.sh`, the same in every form (a Compose installation by `--env-file`, a Portainer stack by `--project`, Kubernetes' directories by `--secrets-dir`/`--certs-dir`): what `kalla-bootstrap` generates once and never again, and no backup holds: the pepper (`kalla-secrets/.pepper`), the blob master keys (`rag-blob-internal`; chat master keys `rag-chat-<level>` join once A1 allows stored chat content, weakness review §4), the pgBackRest passphrase (with a backup target), the database roles' passwords (`postgres/*_password`: a restored cluster keeps its roles), the conversation id keys (`api/Security__ConversationIdKeys__<kid>`), `kalla-certs/data-protection.pfx` and the internal CA (`ca.pem`, `ca.key`), exported to the offline escrow (sealed media in two places, or the key service's own backup). The rest of `kalla-secrets` and `kalla-certs` is generated again | retention ≥ the data they protect; re-run after every rotation; `--verify` reads a set back against the deployment, `--restore` writes it into new volumes before the first start, refusing to replace a file that differs (given media rather than one set, both take the deployment's newest set, and another deployment's only when it is the only one there); the restore drill uses both |
+| Secrets and long-lived keys | **one escrow set** (M-22 S6), `escrow-keys.sh`, the same in every form (a Compose installation by `--env-file`, a Portainer stack by `--project`, Kubernetes' directories by `--secrets-dir`/`--certs-dir`): what `kalla-bootstrap` generates once and never again, and no backup holds: the pepper (`kalla-secrets/.pepper`), the blob master keys (`rag-blob-internal`; chat master keys `rag-chat-<level>` join once A1 allows stored chat content, weakness review §4), the pgBackRest passphrase (with a backup target), the database roles' passwords (`postgres/*_password`: a restored cluster keeps its roles), the conversation id keys (`api/Security__ConversationIdKeys__<kid>`), `kalla-certs/data-protection.pfx` and the internal CA (`ca.pem`, `ca.key`), exported to the offline escrow (sealed media in two places, or the key service's own backup). `Security__CacheKeyPepper`, `Security__CrawlKeyPepper`, `.tool-audit-key` and `.openwebui-rag-api-key` too, and in a joined Portainer stack the gateway's `.pepper` and `data-protection.pfx` (#1379). The rest of `kalla-secrets` and `kalla-certs` is generated again | retention ≥ the data they protect; re-run after every rotation; `--verify` reads a set back against the deployment, `--restore` writes it into new volumes before the first start, refusing to replace a file that differs (given media rather than one set, both take the deployment's newest set, and another deployment's only when it is the only one there); the restore drill uses both |
 | Shred-class keys | per-month chat shred keys, only once `Settings.ChatShreddingEnabled` is on (after A1) | never escrowed beyond their shred date; key-service snapshots that hold them are kept no longer than the shred schedule, and a key-service restore is followed by `reconcile-shredded-keys` (re-destroys keys listed as destroyed in `audit."AuditLog"`) |
 
 Rules:
@@ -1023,8 +1024,8 @@ Rules:
    `max_standby_streaming_delay=30s`.
 5. Health: the last successful backup age (`pgbackrest info`, read by `backup-postgres.sh`) and the WAL archive age
    (`pg_stat_archiver`) are exported as metrics (§9): the scripts write Prometheus text files (`backup.prom`,
-   `upload-backup.prom`) to `/var/lib/kalla/`; how they reach the collector (node_exporter's textfile
-   collector or the OpenTelemetry Collector) is *to verify*, §14;
+   `upload-backup.prom`) to `/var/lib/kalla/`, and kalla-admin emits `backup.prom`'s values over OTLP (§9, Decisions
+   "Monitoring"); node_exporter's textfile collector is optional;
    alerts when the last backup is older than 26 h, the timer unit failed, or the newest archived WAL is older than the
    RPO (5 min) (proposed).
 

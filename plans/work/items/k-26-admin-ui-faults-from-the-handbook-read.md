@@ -20,9 +20,10 @@ wave: "Issue triage (user, 2026-12-12)"
     ([`../../proposals/admin-pages-design-points.md`](../../proposals/admin-pages-design-points.md)): *Access* stays
     visible and read-only for the pipeline and skill editors (3; admin §3.3, no code change); *Keep* goes from the
     assistant test report (6; admin §7.4); the draft's problem list runs publish's key check, so
-    `gateway_key_embedding_residency` shows before *Publish* (7; V39).
-  - **p2 Knowledge base, source, run and publication pages** (#1271: 1 to 5, 10, 11, 13; 11's *Keep* goes from the publication page,
-    admin §6.6, §7.2).
+    `gateway_key_embedding_residency` shows before *Publish*, and `gateway_unavailable` when the gateway does not
+    answer (7; V39).
+  - **p2 Knowledge base, source, run and publication pages** (#1271: 1 to 5, 10, 11, 13; 11's *Keep* goes from the
+    publication page, admin §6.6, §7.2).
   - **p3 Home, Costs, Feedback, Audit log, Apps and keys** (#1271: 6, 8, 9, 12, 15 to 18, 25; and 7: the *Comment*
     filter and column come off the Feedback page until comments are stored, the user, 2026-12-13).
   - **p4 Platform pages and Settings** (#1271: 19 to 24; 23's *Network* half is already fixed).

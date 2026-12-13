@@ -26,7 +26,8 @@ wave: "Triage proposals (user, 2026-12-13)"
     follow.
 - **Paths:** `src/Kalla.Domain/**`, `src/Kalla.Infrastructure/Persistence/**`, `src/Kalla.Pipelines/Jobs/**`,
   `contracts/jobs/v1/command.clear-pii-flag.*`, `contracts/admin/v1/**`, `src/Kalla.AdminApi/Documents/**`,
-  `src/Kalla.AdminApi/Home/**`, `src/Kalla.Worker.Engine/**` (the command, the swap),
+  `src/Kalla.AdminApi/Home/**`, `src/Kalla.AdminApi/Common/CommandJobs.cs`, `src/Kalla.Pipelines/Schemas/**`,
+  `src/Kalla.Worker.Engine/**` (the command, the swap), `src/Kalla.Worker.Processing/Processing/Persistence/**`,
   `src/Kalla.Worker.Processing/Processing/Pii/**`, `src/admin-ui/src/**`, `handbook/**`, `tests/**`, `tests/e2e/**`.
 - **Done when:** tests show:
   - a clear with each verdict and its stored decision;

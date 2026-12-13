@@ -9,7 +9,8 @@ wave: "Triage proposals (user, 2026-12-13)"
 
 # K-31 Monitoring over OTLP: Källa's own variables, the queue and backup gauges, an alert list (#1374)
 
-- **Do:** build Decisions "Monitoring" (user, 2026-12-13; [`../../proposals/monitoring-over-otlp.md`](../../proposals/monitoring-over-otlp.md)):
+- **Do:** build Decisions "Monitoring" (user, 2026-12-13;
+  [`../../proposals/monitoring-over-otlp.md`](../../proposals/monitoring-over-otlp.md)):
   - **The variables.** `KALLA_OTEL_ENDPOINT` fills every Källa service's `OTEL_EXPORTER_OTLP_ENDPOINT` in
     `deploy/compose.rag.yaml`. In the Portainer stack (`#@joined`) it falls back to `FORS_OTEL_ENDPOINT`.
   - **The sampler.** `KALLA_OTEL_TRACES_SAMPLER` and `_ARG` (default `parentbased_traceidratio`, 0.1) never fall
@@ -47,7 +48,7 @@ wave: "Triage proposals (user, 2026-12-13)"
     `EXPLAIN (ANALYZE, BUFFERS)` in the pull request.
   - Tests of the gauges' values (queue by class, backup from a status file, a stale status, WAL -1) pass 10 repeats.
   - The upgrade guide and the runbook are written.
-  - It closes #1374. #1379's item writes the Portainer stack's backup signal.
+  - It closes #1374. The Portainer stack has no backup gauge; K-32's backup exits non-zero on failure.
 - **Waits on:** nothing.
 - **Read:** #1374 with thekim1's answer; the proposal; Decisions "Monitoring"; repo-and-deployment §9; data-model §4.1;
   `src/Kalla.AdminApi/Home/BackupStatus.cs`.

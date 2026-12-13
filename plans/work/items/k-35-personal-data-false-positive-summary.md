@@ -13,8 +13,8 @@ wave: "Triage proposals (user, 2026-12-13)"
   *Settings* → *Personal data*, beside `Settings.PiiFlagRules`, platform admins see, per fired type, the documents whose
   decision is `false_positive` with `PiiDecidedAt` in the last 90 days, read from `Documents` (each document's
   latest decision), with links. It is a report only.
-- **Paths:** `src/Kalla.AdminApi/**` (a read endpoint), `contracts/admin/v1/**`, `src/admin-ui/src/**`, `handbook/**`,
-  `tests/**`.
+- **Paths:** `src/Kalla.AdminApi/**` (`GET /api/pii/false-positives`, admin §4.5), `contracts/admin/v1/**`,
+  `src/admin-ui/src/**`, `handbook/**`, `tests/**`.
 - **Done when:**
   - a test counts the types over the window and leaves out other decisions and older ones;
   - the endpoint is platform-admin only;

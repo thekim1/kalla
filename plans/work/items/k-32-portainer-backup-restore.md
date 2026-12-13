@@ -31,8 +31,8 @@ wave: "Triage proposals (user, 2026-12-13)"
     Its CI test follows.
   - Open WebUI's data stays out (W2/G1), and the guide says chats are lost on a restore.
   - **The restore guide** goes into `docs/portainer.md` and `docs/backup-and-restore.md`, with a cron example.
-  - **The backup's signal** for monitoring (#1374, K-31) is a status file or a log line the operator can alert on,
-    written by `backup-stack.sh`.
+  - The backup exits non-zero with one summary line when it fails, for the operator's scheduler to alert on. It emits
+    no gauge (Decisions "Monitoring": the Portainer stack has no backup gauge).
   - thekim1 is asked on the pull request whether Fors's runbook points at the scripts.
 - **Paths:** `deploy/backup-stack.sh`, `deploy/restore-stack.sh`, `deploy/escrow-keys.sh`,
   `deploy/build-release-bundle.sh`, `deploy/tests/**`, `.github/workflows/release.yml`, `docs/**`.

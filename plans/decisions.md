@@ -178,17 +178,18 @@ pages beside it. Developer pages are in `docs/develop/`, out of Help and the rel
 ### Postgres hosting
 
 Källa has its own Postgres, never the gateway's: the digest-pinned stock pgvector image plus pgBackRest (WAL archiving,
-point-in-time restore), or managed Postgres with pgvector ≥ 0.8, which is not planned for now. CI's `backend` job builds the image and runs
-integration tests on it. Blobs are write-once and long-lived keys escrowed. A standby (D1) is required before
-production beyond the pilot. **A release reuses the previous release's `kalla/postgres` image** when nothing it is built
-from changed since that release's tag (`images/postgres/**`, the pgBackRest configuration it copies): the stack file
-keeps the earlier reference, so updating the stack leaves `kalla-postgres` running, and only a release that changes the
-image restarts the database, announced in its notes (#1469). **The Portainer stack has no pgBackRest:** it is backed up
-by `deploy/backup-stack.sh` (a `pg_dump` of `ragdb` and of the gateway's `gatewaydb`, the `uploads/` blobs as stored,
-and a manifest of the release) and restored by `deploy/restore-stack.sh` into a stack deployed at the backup's
-release, after the escrow set. The escrow set also holds the gateway's pepper and Data Protection certificate in a
-joined stack. Open WebUI's data is not in it until W2/G1. The release's boot test runs a backup and a restore (#1379).
-Detail: `platform/repo-and-deployment.md` §5.2, §7.3, §7.4, §8.2; `proposals/portainer-restore.md`.
+point-in-time restore; the Portainer stack's form is below), or managed Postgres with pgvector ≥ 0.8, which is not
+planned for now. CI's `backend` job builds the image and runs integration tests on it. Blobs are write-once and
+long-lived keys escrowed. A standby (D1) is required before production beyond the pilot. **A release reuses the previous
+release's `kalla/postgres` image** when nothing it is built from changed since that release's tag (`images/postgres/**`,
+the pgBackRest configuration it copies): the stack file keeps the earlier reference, so updating the stack leaves
+`kalla-postgres` running, and only a release that changes the image restarts the database, announced in its notes
+(#1469). **The Portainer stack has no pgBackRest:** it is backed up by `deploy/backup-stack.sh` (a `pg_dump` of `ragdb`
+and of the gateway's `gatewaydb`, the `uploads/` blobs as stored, and a manifest of the release) and restored by
+`deploy/restore-stack.sh` into a stack deployed at the backup's release, after the escrow set. The escrow set also holds
+the gateway's pepper and Data Protection certificate in a joined stack. Open WebUI's data is not in it until W2/G1. The
+release's boot test runs a backup and a restore (#1379). Detail: `platform/repo-and-deployment.md` §5.2, §7.3, §7.4,
+§8.2; `proposals/portainer-restore.md`.
 
 *From:* log rows 7, 13, 55, 58, 68; decided by user, 2026-10-30; managed Postgres not planned, 2026-11-08; the image
 reused across releases, 2026-12-12 (#1469); the Portainer stack's backup and restore, 2026-12-13 (#1379).

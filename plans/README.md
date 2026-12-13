@@ -39,9 +39,10 @@ With something still to choose from:
   outbound question is decided (#580: an assigned gateway key per assistant), the inbound one stays open.
 - [`pii-review.md`](proposals/pii-review.md): reviewing personal-data findings; decided 2026-11-21 and 2026-12-13,
   step 1 (*Clear*, B-63) built, steps 2–4 are items K-33 to K-35.
-- [`monitoring-over-otlp.md`](proposals/monitoring-over-otlp.md), [`portainer-restore.md`](proposals/portainer-restore.md)
-  and [`admin-pages-design-points.md`](proposals/admin-pages-design-points.md): decided 2026-12-13; items K-31, K-32
-  and lines in K-26.
+- [`monitoring-over-otlp.md`](proposals/monitoring-over-otlp.md),
+  [`portainer-restore.md`](proposals/portainer-restore.md) and
+  [`admin-pages-design-points.md`](proposals/admin-pages-design-points.md): decided 2026-12-13; items K-31, K-32 and
+  lines in K-26.
 - [`mcp-use-cases.md`](proposals/mcp-use-cases.md): what `/mcp` and the tool hub can be used for, seven use cases
   with their set-up and what each needs first; which to pilot is the user's pick (2026-12-03).
 - [`opendata-umea-mcp.md`](proposals/opendata-umea-mcp.md): Umeå's open data portal through a read-only MCP server of

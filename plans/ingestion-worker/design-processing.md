@@ -463,21 +463,21 @@ example page's contact block (3 contact values) is below the name-check threshol
 - **`piiMode`** (source setting, `hold` default or `report`; Decisions table "Personal data on the municipality's own
   published site"): `hold` is the rule above. With `report` a set in a `public` collection is held only when the
   personnummer or samordningsnummer rule fires with a count above the document's cleared count (never stricter than
-  `hold`); every other flag, and a NER-pending set, is swapped in `live`, keeps `PiiFlagged` and its counts, gets
-  reason `pii.flagged` and raises 5103. A clearance of a `report` source compares only personnummer and
-  samordningsnummer; rising contact or name counts go live with 5103 `Reflag`. The mode is read at each swap
-  (`x-effect: cosmetic`, connectors §12.3): a change applies at each document's next swap, with no run or reprocess,
-  and sets already `held` stay held until cleared or re-processed.
-- **Personal-data report** for the web editors: `GET /api/sources/{id}/pii-report` (admin read policy,
-  source-scoped). It applies to every source in a `public` collection, `hold` and `report` alike (any other source
-  answers `applies: false` with no documents), and lists, numbers only, first the documents whose newest set is `held`
-  (flagged, NER-pending or rejected; with whether an older version is still live), then those whose live set is
-  flagged, ≤ 500 in all (`truncated` beyond). Each row has the document's decision (`PiiDecision`, who and when); the
-  filter `notReviewed` keeps the rows with a flagged set, held or live, and no current decision, the same rule as
-  Home's *Needs attention* count (admin §5.5.1). A NER-pending set is listed with that state and is not counted: it
-  waits for the worker. Per document: title, URL or display name, state, the **non-zero counts per type** and the **number of fired
-  rules** with the **fired types** from `ChunkSets.PiiCounts` (`rules`, `typesFired`, §9.4), `LiveAt`, and the
-  time and run of the last `pii.flagged` run item.
+  `hold`; a rejected document's sets are held in either mode); every other flag, and a NER-pending set, is swapped in
+  `live`, keeps `PiiFlagged` and its counts, gets reason `pii.flagged` and raises 5103. A clearance of a `report` source
+  compares only personnummer and samordningsnummer; rising contact or name counts go live with 5103 `Reflag`. The mode
+  is read at each swap (`x-effect: cosmetic`, connectors §12.3): a change applies at each document's next swap, with no
+  run or reprocess, and sets already `held` stay held until cleared or re-processed.
+- **Personal-data report** for the web editors: `GET /api/sources/{id}/pii-report` (admin read policy, source-scoped).
+  It applies to every source in a `public` collection, `hold` and `report` alike (any other source answers `applies:
+  false` with no documents), and lists, numbers only, first the documents whose newest set is `held` (flagged,
+  NER-pending or rejected; with whether an older version is still live), then those whose live set is flagged, ≤ 500 in
+  all (`truncated` beyond). Each row has the document's decision (`PiiDecision`, who and when); the filter `notReviewed`
+  keeps the rows with a flagged set, held or live, and no current decision, the same rule as Home's *Needs attention*
+  count (admin §5.5.1). A NER-pending set is listed with that state and is not counted: it waits for the worker. Per
+  document: title, URL or display name, state, the **non-zero counts per type** and the **number of fired rules** with
+  the **fired types** from `ChunkSets.PiiCounts` (`rules`, `typesFired`, §9.4), `LiveAt`, and the time and run of the
+  last `pii.flagged` run item.
 - **Own domains**: `Settings.PiiOwnDomains` is seeded with `SettingsSeed:PiiOwnDomains` (default `["umea.se"]`) when no
   `Settings` row exists; an existing row is never changed. The pilot's list is `umea.se`, `vakin.se`, `umeaenergi.se`,
   `visitumea.se` (Decisions table "Municipal companies' e-mail domains, `PiiOwnDomains`"), set through the admin API.
@@ -496,20 +496,22 @@ example page's contact block (3 contact values) is below the name-check threshol
     document with a flagged set in any collection, and for a rejected one whatever its current set: it is the undo of
     a reject.
   - **`reject-pii-document` command** (dedup `pii-reject:{documentId}`); admin audit `pii.reject`. The worker sets the
-    decision, leaves `PiiCleared*` as they are, and moves the document's live set to `held` (state and `DeletedAt` on
-    its chunks, as the collection-made-public change does, 6a §14), in **every** collection: fail-closed. Every later
-    set of the document is swapped in `held` until a clear. For a crawled page the dialog offers to add an `exclude`
-    pattern for its URL to the source (connectors §5.2); for an upload it points to removing the file.
+    decision, sets `PiiCleared*` to NULL (a rejected document is never read as cleared), and moves the document's live
+    set to `held` (state and `DeletedAt` on its chunks, as the collection-made-public change does, 6a §14), in **every**
+    collection: fail-closed. Every later set of the document is swapped in `held` until a clear. For a crawled page the
+    dialog offers to add an `exclude` pattern for its URL to the source (connectors §5.2); for an upload it points to
+    removing the file.
   - **A re-flag reopens the review:** wherever a set is marked flagged (the swap, the pending sweep), a count above
     the decided document's `PiiClearedCounts` clears `PiiDecision` and `PiiFalsePositiveTypes` unless the decision is
     `rejected`, whether the set goes in `held` or, in a `report` source, `live`. The document is then not reviewed.
   - **False-positive summary** for platform admins (admin §5.10, beside `Settings.PiiFlagRules`): per type, the
     documents whose decision is `false_positive` with `PiiDecidedAt` in the last 90 days, read from `Documents`, with
     links. A report only: nothing changes the rules.
-- **Carry-over and re-flag**: when a new set of a cleared document is swapped in (new content, new pipeline version),
-  it is covered by the clearance if no type that can flag has a count above the document's `PiiClearedCounts` value
-  and its NER is not `pending` (unchecked names are never covered: fail closed); otherwise the new set is flagged again (`Reflag`) and held. Accepted gap: one personnummer replaced by another keeps the count; keyed fingerprints
-  are a P3 option (§18).
+- **Carry-over and re-flag**: a rejected document's new sets are never covered (held until a clear). When a new set of a
+  cleared document is swapped in (new content, new pipeline version), it is covered by the clearance if no type that can
+  flag has a count above the document's `PiiClearedCounts` value and its NER is not `pending` (unchecked names are never
+  covered: fail closed); otherwise the new set is flagged again (`Reflag`) and held. Accepted gap: one personnummer
+  replaced by another keeps the count; keyed fingerprints are a P3 option (§18).
 - **Event 5103 `rag.pii.flagged`** (Warning, as `docs/security-events.md`; SIEM rule only for sets in a `public` collection with a personnummer)
   on every transition to flagged: `DocumentId`, `ChunkSetId`, `Classification`, `Types` (types that fired), `Counts`
   (numbers only), `SourceId`, `RunId`, `Reflag` (bool). Never values or text.
@@ -521,11 +523,11 @@ example page's contact block (3 contact values) is below the name-check threshol
 - The `/v1/ner` call is its own readiness probe: the parser's `ner-0` starts on demand and stops when idle (parser
   §10.1), so a `not_ready` answer, or an unreachable parser, wakes it and requeues the job. A `not_ready` more than
   10 minutes after the previous one starts a new wait.
-- If NER is not ready for more than 5 minutes, the stage completes with patterns only and `ner: pending`:
-  the set is swapped in `held` (it can only be pending in a `public` collection, §9.3); the nightly drift sweep (6a
-  §2.3) re-runs `personal-data` for `pending` sets once NER is ready. Sets in other collections never wait for NER. A
-  `pending` set of a `piiMode: report` source goes in `live`, and the sweep settles its counts and flag without holding
-  it (unless the personnummer or samordningsnummer rule fires, §9.5).
+- If NER is not ready for more than 5 minutes, the stage completes with patterns only and `ner: pending`: the set is
+  swapped in `held` (it can only be pending in a `public` collection, §9.3); the nightly drift sweep (6a §2.3) re-runs
+  `personal-data` for `pending` sets once NER is ready. Sets in other collections never wait for NER. A `pending` set of
+  a `piiMode: report` source goes in `live` (a rejected document's in `held`), and the sweep settles its counts and flag
+  without holding it (unless the personnummer or samordningsnummer rule fires, §9.5).
 
 ### 9.7 Masking (P2)
 

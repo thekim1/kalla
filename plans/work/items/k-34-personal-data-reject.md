@@ -19,9 +19,11 @@ wave: "Triage proposals (user, 2026-12-13)"
   - **Undoing it.** A clear undoes a reject even when the current set is not flagged (the `PiiNotFlagged` guard lets
     it through).
   - **The dialog** spells out the consequence, and for a crawled page offers an `exclude` pattern for its URL.
-- **Paths:** as K-33, plus `contracts/jobs/v1/command.reject-pii-document.*` and `src/Kalla.Worker.Evaluation/Preview/**`.
+- **Paths:** as K-33, plus `contracts/jobs/v1/command.reject-pii-document.*` and
+  `src/Kalla.Worker.Evaluation/Preview/**`.
 - **Done when:** tests show:
-  - a reject in a public and in an internal collection, held at once;
+  - a reject in a public and in an internal collection, held at once, and still held after the collection is made
+    non-public;
   - a new version of the document staying held;
   - the drift sweep and a rollback swap-back not releasing it;
   - a clear undoing it.
