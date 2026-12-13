@@ -71,7 +71,7 @@ pages end `http.format_deferred` before download until P2 (connectors §9.2): up
 **Site profile.** The only built-in preset is umea.se's Sitevision profile
 (`contracts/site-profiles/v1/www.umea.se.profile.json`). For the intranet the first preview shows whether menus and
 footers leak into the text. If they do, a platform admin creates a manual profile for the host (main root,
-boilerplate selectors, breadcrumb; `POST /api/site-profiles` in `src/Kalla.AdminApi/SiteProfileEndpoints.cs`).
+boilerplate selectors, breadcrumb; `POST /api/site-profiles` in `src/Kalla.AdminApi/Sources/SiteProfileEndpoints.cs`).
 Learned profiles are P2 (Decisions "Site profiles").
 
 **URL list instead.** If the knowledge base is a small, fixed set of pages, a URL-list source fetches exactly those
@@ -83,7 +83,7 @@ need an edit of the list.
 
 | Topic | Today | Reference |
 |---|---|---|
-| Allowed types | `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.odt`, `.ods`, `.odp`, `.jpg`/`.jpeg`, `.png`, `.tif`/`.tiff`, `.txt`, **`.md`**, `.csv`, `.html`/`.htm`, and legacy `.doc`, `.xls`, `.ppt`, `.rtf` (converted by the parser's LibreOffice) | `UploadEndpoints.Allowed` in `src/Kalla.AdminApi/UploadEndpoints.cs`; connectors §9.2 |
+| Allowed types | `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.odt`, `.ods`, `.odp`, `.jpg`/`.jpeg`, `.png`, `.tif`/`.tiff`, `.txt`, **`.md`**, `.csv`, `.html`/`.htm`, and legacy `.doc`, `.xls`, `.ppt`, `.rtf` (converted by the parser's LibreOffice) | `UploadEndpoints.Allowed` in `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`; connectors §9.2 |
 | Refused until P2 | `.eml`, `.msg` (`upload.format_deferred`); macro-enabled Office and archives | connectors §9.2; postponed item Z1 |
 | `.markdown` extension | refused by the admin's extension pre-check (only `.md` is listed), although the worker's sniffer knows it (`FileTypeSniffer` in `src/Kalla.Worker.Connectors/Connectors/Uploads/FileTypeSniffer.cs`). Rename to `.md` (gap SA-13) | – |
 | Limits | ≤ 50 MB per file (source setting `maxFileSizeMb`), ≤ 100 files and ≤ 500 MB per batch | connectors §9.1 |

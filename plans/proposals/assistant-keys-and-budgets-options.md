@@ -49,7 +49,7 @@ R3 is new and rules out option E (§5).
 - A key belongs to a **client**, has an optional **team**, and `Scopes.AssistantIds` / `Scopes.CollectionIds` narrow
   it (`src/Kalla.Domain/Entities/KeyEntities.cs`; identity §4.3 step 6, a miss is 404 `key_scope`).
 - Per key: `AllowedIpRanges`, `RequestsPerMinute`, expiry, rotation (immediate or 24 h grace), audited reveal, revoke
-  (`src/Kalla.AdminApi/KeyEndpoints.cs`; identity §6.4).
+  (`src/Kalla.AdminApi/Keys/KeyEndpoints.cs`; identity §6.4).
 - V23 limits scopes to assistants and collections of the key team's department (admin §4.6).
 - The support-assistant case plans one `integration` client and one key scoped to its assistant
   (`plans/cases/support-assistant/05-frontend-integration.md`).

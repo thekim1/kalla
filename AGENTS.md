@@ -73,7 +73,10 @@ gateway's conventions for names, config keys, claims, key format and security ev
   the browser tests** (Decisions "E2E runs locally"): before you push a change to the admin UI, its API or `tests/e2e`,
   run them locally (`scripts/Start-E2E.ps1`, then the projects in `tests/e2e/README.md`) and say in the PR which ran and
   passed. Don't dispatch workflows by hand unless an item's done-when asks for it, or for a big item's one mid-way
-  full run (below).
+  full run (below). **The test classes a pull request adds or changes pass 10 runs each before it**
+  (`scripts/ci/verify-local.sh --repeat 10 --class <full class name>`, `--beside <project> --jobs 2` for load beside
+  them; `docs/develop/local-development.md`), named in its body. A flaky failure in a test the pull request did not
+  touch is re-run by hand (`gh run rerun <run> --failed`) and the run added to the test's issue; no CI retry.
 - **Results.** Record each check from `plans/to-verify.md` as a file of its own in `plans/work/results/`, named
   `<item-id>-<row>-<slug>.md` (`a-46-159-…`, `k-1-142-…`), or `row-<row>-<slug>.md` for a check tied to no item:
   row number, result, evidence (command, output, link), date

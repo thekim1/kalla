@@ -86,7 +86,7 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
      row), `roadmap.html` (brought to 0.14.1 with the release).
 3. **Before 2026-12-28:** check again whether Microsoft has rebuilt the aspnet tag with libc6 8.13 (re-pin; drop the
    five exception lines), or ask the user whether to renew the exception.
-4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472, #1484. The rule as before: re-run by hand,
+4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472 (#1484 is closed into #1201). The rule as before: re-run by hand,
    add the run, an item only when one keeps failing. #1438 (day boundaries) has not failed.
 5. **`verify.yml`'s filter:** a file under `tests/spikes/` started the whole backend suite (#1467). Worth leaving out,
    as `docs/` and `handbook/` are.
