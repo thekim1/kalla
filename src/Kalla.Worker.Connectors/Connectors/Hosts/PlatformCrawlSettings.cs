@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kalla.Pipelines.Crawl;
 using Kalla.Worker.Connectors.Egress;
 
@@ -9,7 +10,9 @@ namespace Kalla.Worker.Connectors.Hosts;
 /// members the fetch path uses are <c>allowedPorts</c> (int[]), <c>blockedHosts</c> (string[]), <c>municipalHosts</c>
 /// (string[]) and <c>hostOverrides</c> (the politeness profile by host, <see cref="HostPoliteness"/>, §6.6), and
 /// <c>incompleteRunsAlert</c> (int, the alert of §5.4) and <c>freshnessHours</c> (int, the freshness window of §6.2). Other members belong to other readers and are ignored; absent
-/// members keep the defaults. The profiles are clamped to the deployment's ceilings when they are resolved.
+/// members keep the defaults. The profiles are clamped to the deployment's ceilings when they are resolved. A member of the
+/// wrong shape is refused by <see cref="CrawlSettingsRules"/> first, the rule the admin's save applies (#1493), with the
+/// member named (<see cref="CrawlSettingsShapeException"/>).
 /// </summary>
 internal static class PlatformCrawlSettings
 {
@@ -19,6 +22,11 @@ internal static class PlatformCrawlSettings
         if (string.IsNullOrWhiteSpace(json))
         {
             return (EgressPolicy.Default, CrawlPolicy.Default with { Ceilings = ceilings });
+        }
+
+        if (JsonNode.Parse(json) is JsonObject section && CrawlSettingsRules.Check(section) is { } problem)
+        {
+            throw new CrawlSettingsShapeException(problem);
         }
 
         var group = JsonSerializer.Deserialize<CrawlGroup>(json, JsonSerializerOptions.Web) ?? new CrawlGroup();
@@ -50,4 +58,11 @@ internal static class PlatformCrawlSettings
 
         public int? FreshnessHours { get; init; }
     }
+}
+
+/// <summary><c>Settings.Crawl</c> has a member of the wrong shape (<see cref="CrawlSettingsRules"/>): the member and what is wrong.</summary>
+internal sealed class CrawlSettingsShapeException(CrawlSettingsProblem problem)
+    : JsonException($"Settings.Crawl.{problem.Field} {problem.Problem}")
+{
+    public CrawlSettingsProblem Problem { get; } = problem;
 }

@@ -297,6 +297,54 @@ public sealed class PlatformSettingsTests(AdminDatabaseFixture database, AdminHo
     }
 
     [Fact]
+    public async Task A_crawl_member_the_worker_cannot_read_is_refused_with_the_member_named_and_a_readable_one_saves()
+    {
+        // #1493: saved, a member of the wrong type stopped the worker reading every crawl setting.
+        var factory = host.Factory;
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+        var before = await Json(await admin.GetAsync("/api/settings/crawl", Ct));
+        var version = before.GetProperty("version").GetString();
+
+        foreach (var (value, field) in new[]
+        {
+            ("""{ "freshnessHours": 1.5 }""", "freshnessHours"),
+            ("""{ "freshnessHours": "12" }""", "freshnessHours"),
+            ("""{ "freshnessHours": -1 }""", "freshnessHours"),
+            ("""{ "freshnessHours": 3000000000 }""", "freshnessHours"),
+            ("""{ "incompleteRunsAlert": true }""", "incompleteRunsAlert"),
+            ("""{ "allowedPorts": 8443 }""", "allowedPorts"),
+            ("""{ "allowedPorts": [443, "8443"] }""", "allowedPorts[1]"),
+            ("""{ "allowedPorts": [70000] }""", "allowedPorts[0]"),
+            ("""{ "blockedHosts": "evil.example" }""", "blockedHosts"),
+            ("""{ "municipalHosts": ["umea.se", null] }""", "municipalHosts[1]"),
+            ("""{ "FreshnessHours": 12 }""", "FreshnessHours"),
+        })
+        {
+            using var response = await admin.PutAsJsonAsync("/api/settings/crawl", new { value = JsonNode.Parse(value), version }, Ct);
+            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, value);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            problem.GetProperty("code").GetString().ShouldBe(AdminErrorCodes.CrawlSettingsInvalid.Code, value);
+            problem.GetProperty("params").GetProperty("field").GetString().ShouldBe(field, value);
+        }
+
+        try
+        {
+            var readable = JsonNode.Parse("""
+                { "freshnessHours": 0, "incompleteRunsAlert": null, "allowedPorts": [8443], "blockedHosts": [], "municipalHosts": ["*.umea.se"], "maxPages": "other readers'" }
+                """)!.AsObject();
+            using var saved = await admin.PutAsJsonAsync("/api/settings/crawl", new { value = readable, version }, Ct);
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync(Ct));
+        }
+        finally
+        {
+            var current = await Json(await admin.GetAsync("/api/settings/crawl", Ct));
+            using var restored = await admin.PutAsJsonAsync("/api/settings/crawl",
+                new { value = JsonNode.Parse(before.GetProperty("value").GetRawText()), version = current.GetProperty("version").GetString() }, Ct);
+            restored.IsSuccessStatusCode.ShouldBeTrue(await restored.Content.ReadAsStringAsync(Ct));
+        }
+    }
+
+    [Fact]
     public async Task Data_protection_lists_every_level_and_enforces_v29()
     {
         var factory = host.Factory;

@@ -39,7 +39,7 @@ internal sealed partial class PlatformCrawlSettingsSource(JobDatabase database, 
         }
         catch (Exception e) when (e is NpgsqlException or System.Text.Json.JsonException or TimeoutException)
         {
-            LogReadFailed(logger, e.GetType().Name);
+            LogReadFailed(logger, e is CrawlSettingsShapeException shape ? $"{shape.Problem.Field} {shape.Problem.Problem}" : e.GetType().Name);
             return false;
         }
     }
@@ -54,8 +54,8 @@ internal sealed partial class PlatformCrawlSettingsSource(JobDatabase database, 
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Settings.Crawl could not be read ({ExceptionType}); the last crawl policy stays in force.")]
-    private static partial void LogReadFailed(ILogger logger, string exceptionType);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Settings.Crawl could not be read ({Reason}); the last crawl policy stays in force.")]
+    private static partial void LogReadFailed(ILogger logger, string reason);
 
     private sealed record Policies(EgressPolicy Egress, CrawlPolicy Crawl);
 }

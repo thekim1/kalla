@@ -95,6 +95,12 @@ public static class AdminErrorCodes
     /// </summary>
     public static AdminErrorCode CrawlPolitenessInvalid { get; } = new("crawl_politeness_invalid", 400, "The politeness setting {field} for {host} is invalid: {problem}");
 
+    /// <summary>
+    /// A member of <c>Settings.Crawl</c> the worker reads into a typed record has the wrong type, range or case
+    /// (<c>Kalla.Pipelines.Crawl.CrawlSettingsRules</c>; #1493): saved, it would stop the worker reading the section.
+    /// </summary>
+    public static AdminErrorCode CrawlSettingsInvalid { get; } = new("crawl_settings_invalid", 400, "The crawl setting {field} is invalid: {problem}");
+
     /// <summary>V28: the run is no longer waiting for a decision, or its proposal is not the one the user saw (connectors §13.3).</summary>
     public static AdminErrorCode DeletionSuperseded { get; } = new("deletion_superseded", 409, "This deletion proposal is no longer current. Open the source's latest run.");
 
@@ -555,6 +561,7 @@ public static class AdminErrorCodes
         ConfigBusy,
         ConversationRequired,
         CrawlPolitenessInvalid,
+        CrawlSettingsInvalid,
         DeletionSuperseded,
         DraftBaseChanged,
         DraftIsOnlyVersion,
