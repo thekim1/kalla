@@ -186,6 +186,31 @@ preset (`polite`, `municipal`, `fast`, `custom`) and the settings that override 
   effect, at the host's `maxConnections`.
 - A crawl run's page lists the hosts it fetched with their own politeness and the robots.txt reason.
 
+**A page rendered in the browser is one visit to each of its hosts.** A source set to *Fetch pages with: A browser
+(JavaScript)* loads a page and then whatever the page itself asks for (scripts, styles, API calls):
+
+- The page's own address takes the host's turn, as any fetch does. What the page then requests takes no turn of its
+  own and goes as the browser asks for it, held back only by the host's connection limit and by the page's totals
+  (`Render:MaxRequests` and `Render:MaxBytes` on `kalla-worker`; past either the rest is cut off).
+- When the page is done, every host it sent a request to waits its full interval from that moment, `Crawl-delay`
+  included. A `Crawl-delay` of 5 seconds therefore means 5 seconds between pages, not between the requests of one
+  page.
+- A host that is backing off after 429 or 503 answers gets no such burst: the page's requests to it wait their turn
+  one by one. A host that is paused or blocked is refused, and the page is rendered without what it asked from there.
+
+**Pages fetched recently are not fetched again by another source.** When two sources crawl the same page, or a
+source's next scheduled run comes soon after the last, a scheduled crawl uses the answer already fetched if it is less
+than 12 hours old and sends no request. A run started by hand (*Fetch now*) always fetches, and so does the full run
+that a source makes every so often to fetch every page again without asking the site what has changed.
+The window is `freshnessHours` in *Settings → Website fetching → Other settings (JSON)*:
+
+```json
+"freshnessHours": 12
+```
+
+A lower number means fresher content for the second source and more requests to the site; `0` turns the sharing off,
+so every source fetches every page itself. The default suits sites whose pages change a few times a day at most.
+
 ## Adding a department
 
 A department comes from the gateway's organisation, so it starts there:
