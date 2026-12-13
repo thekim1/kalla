@@ -36,7 +36,8 @@ collector's exporter depends on it, so that is left to the adopter.
   - the upgrade guide, which already tells 0.14 users that the `FORS_OTEL_TRACES_SAMPLER*` variables set Källa's
     sampling as well as the gateway's (`docs/upgrade-guide.md:267-269`).
 - **The host firewall** opens egress to that variable's host (`deploy/host/docker-user-firewall.sh:151`).
-- **A precedent for falling back to Fors's name.** `KALLA_OIDC_AUTHORITY: ${KALLA_OIDC_AUTHORITY:-${FORS_OIDC_AUTHORITY:-}}`
+- **A precedent for falling back to Fors's name.** `KALLA_OIDC_AUTHORITY:
+${KALLA_OIDC_AUTHORITY:-${FORS_OIDC_AUTHORITY:-}}`
   (`deploy/compose.rag.yaml:87`) does it in both stacks.
 - **The retired list.** A variable that stops being read goes into `KALLA_RETIRED_SET` (`deploy/compose.rag.yaml:98`)
   and into `retired_hint` in `deploy/portainer/bootstrap.sh:303`. A line can be `#@alone`, so a name is retired in
@@ -118,16 +119,18 @@ condition 2 says that Källa's rate is Källa's, and that raising it for more ga
 `rag.jobs.queued` and `rag.jobs.age` are designed but not emitted. Without them, a stuck class (a dead parser, the
 embedding queue backing up) shows only as user complaints and in the admin UI.
 
-- **A (recommended).** kalla-admin emits them. It already reads the queued count and the oldest `EnqueuedAt` for
-  Home (`src/Kalla.AdminApi/Home/SetupEndpoints.cs:153-154`).
-  - Two observable gauges by class: the queued jobs that are ready, and the age of the oldest of them since
-    `EnqueuedAt`. `AvailableAt` would understate it, because a back-off or a requeue moves it.
-  - One query per export interval, from one service rather than every worker. A rolling update's second admin reports
-    the same value, so the docs say to alert on the maximum.
-  - This is new ground: no observable gauge exists in `src/` yet (the others are `CreateGauge` written by a loop).
-    The query reads every queued row's class and age, so its cost grows with the backlog. At the capacity model's
-    queue sizes that is one short scan a minute.
-  - Why: it is the one signal for "work is not moving", built on a query that exists.
+- **A (recommended).** kalla-admin emits them, once per export interval (a minute), from one service rather than
+  every worker. Home's queue line already reads the queue there (`src/Kalla.AdminApi/Home/SetupEndpoints.cs:153-154`,
+  all classes, by department), but the gauges need a query of their own.
+  - Two observable gauges by class: the jobs ready now (`AvailableAt <= now()`), and how long the longest of them has
+    waited since it became ready (`now() - min("AvailableAt")`). That is "ready work is not moving", which a job
+    waiting out its back-off is not. Both columns are in `IX_Jobs_Ready`.
+  - A rolling update's second admin reports the same value, so the docs say to alert on the maximum.
+  - This is new ground: no observable gauge exists in `src/` yet (seven `CreateGauge` calls, each written by a loop).
+    The capacity model gives no backlog size, only about 2.4 M job rows on a busy night
+    (`archive/passes/performance-pass.md:104`). So the item measures the query on such a backlog (a to-verify row)
+    before it ships at a minute.
+  - Why: it is the one signal for "work is not moving".
 - **B.** A separate item later. This one lists only what exists and names queue age as missing.
 - **C.** Leave it to the health page (K-1). Nobody is paged outside the admin UI (#1374's rejected alternative).
 - **D.** Alert on `rag.jobs.dead` and `rag.jobs.reclaimed` only. They show failures, but not a queue that silently
@@ -140,12 +143,14 @@ second path beside OTLP. The Portainer stack has no pgBackRest at all.
 
 - **A (recommended).** kalla-admin, which already reads `backup.prom` for Home's items
   (`BackupStatus.cs:84,97`), also emits it as gauges:
-  - `rag.backup.age` and `rag.backup.wal_archive_age`, the designed names (repo-and-deployment §9), plus the status
-    file's own age, so that a dead timer shows as a growing status age and not as a frozen backup age;
+  - `rag.backup.age` and `rag.backup.wal_archive_age`, the designed names (repo-and-deployment §9), plus the status's
+    age from the file's own `rag_backup_status_timestamp_seconds`, so that a dead timer shows as a growing status age
+    and not as a frozen backup age. A WAL age of -1 (nothing archived yet) is not emitted;
   - the same ten-minute rule as Home (`StaleAfter`): a stale status is reported as stale;
   - only where `Backup:StatusFile` is set, so on a Compose host the textfile collector becomes optional;
-  - in the Portainer stack nothing is emitted, and the docs say that pg_dump or snapshot monitoring is the operator's
-    (#1379 takes up that stack's restore).
+  - in the Portainer stack nothing is emitted. Its decided `pg_dump` backup
+  ([`portainer-restore.md`](portainer-restore.md))
+    gives no age signal until that item writes one; the two items say so.
 
   Why: one path for every alert, built on a reader that exists.
 - **B.** Keep the textfile route and document it beside OTLP. Two paths, and nothing to build.

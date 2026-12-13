@@ -78,14 +78,14 @@ Options:
 
 Options:
 
-- **A (recommended).** The draft's problem list runs the residency check on the mirror: the knowledge bases'
-  embedding models and the draft's models against the key's mirrored residencies, with no gateway call. *Fix these
-  before you publish* then lists it, as V39 says. It applies publish's conditions: the service ceiling's cap, only
-  while the gateway acts as keys, and only the models the key does not list (`GatewayEndpoints.cs:121,142-153`). So the
-  draft never warns where publish would pass. The check is private to the model check today and becomes a shared
-  member.
-- **B.** Pass the key to the draft's check, as publish does. It is the same check, but with a gateway call on every
-  draft read (cached by `WarmAsync`).
+- **A (recommended).** Pass the key to the draft's check, as publish does. *Fix these before you publish* then lists
+  the refusal publish would give, as V39 says, and never one it would not. It costs the gateway's model list for the
+  key on each read of the draft's problem list: the call publish makes (`GatewayEndpoints.cs:125`), uncached. A
+  gateway that does not answer gives the warning that the check could not run, as publish does.
+- **B.** A check on the mirror alone, with no gateway call: the draft's and the knowledge bases' models against the
+  key's mirrored residencies. Publish checks residencies only for the models the gateway does **not** list for the
+  key (`GatewayEndpoints.cs:142-147`), and the mirror cannot tell which those are. So B can warn about a model the
+  gateway allows.
 - **C.** The design follows the code: the refusal stays at *Publish*, and V39's "draft save" is narrowed. The handbook
   already says so (`handbook/pages/assistant-build.md:408-411`).
 - **D.** Check at key save for every save, not only a changed key. The draft's list stays as it is.

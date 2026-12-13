@@ -66,16 +66,21 @@ cluster to test a restore on. The design session reads that as:
 
 - `deploy/backup-stack.sh --project <stack> --to <dir>` and `deploy/restore-stack.sh --project <stack> --from <dir>` in
   the release bundle. They reach the stack's containers and volumes by its project label, as `escrow-keys.sh` does
-  (`:78`, `:208-212`). `pg_dump` and `pg_restore` are in the `kalla/postgres` image.
+  (`:74-75`, `:208-212`). The backup writes a manifest with the release and the image digests. `pg_dump` and
+  `pg_restore` are in the `kalla/postgres` image.
 - When the backup runs is the operator's choice: a host cron line in the docs, or the platform's scheduler.
 - **The restore order** follows Fors's `Restore-Database.ps1`, because `pg_restore` needs a running Postgres, and the
   first start creates the roles, the databases and the schema:
   1. Restore the escrow set into new volumes.
-  2. Deploy the stack, so the databases, the roles and the migrations exist.
-  3. Stop the application services.
-  4. Restore each database with `pg_restore --clean --if-exists`.
+  2. Deploy the stack **at the backup's release** (from its manifest), so the databases, the roles and the schema
+     exist as the dump expects. `pg_restore --clean` drops only what the dump holds, so a newer release's tables would
+     stay beside a restored migration history.
+  3. Stop the application services by project and service label. The one-shot services (`migrations`, `kalla-roles`,
+     `kalla-migrate`, `kalla-bootstrap`) are `restart: "no"` and are started again with `docker start`.
+  4. Restore each database with `pg_restore --clean --if-exists` as the superuser, as Fors does, for the owners and
+     the extension.
   5. Run the migrations again, which also brings back `app-roles.sql`.
-  6. Restore the uploads, then start the services.
+  6. Restore the uploads, then start the services. An upgrade to the current release follows, as any upgrade does.
   7. Reprocess the uploaded sources and re-crawl the others.
 
 ## Questions
@@ -110,7 +115,8 @@ unless the restore deals with those files.
   - the files are encrypted at rest, and the escrowed master keys read them;
   - the derived blobs are left out and made again by the reprocess (the restore order's last step);
   - the generated values the escrow set lacks (`Security__CacheKeyPepper`, `Security__CrawlKeyPepper` and
-    `.tool-audit-key`) join it.
+    `.tool-audit-key`) join it, and so does Open WebUI's client key `.openwebui-rag-api-key`. Without it, the fresh
+    stack's key replaces the restored one when the migrations run again (`OpenWebUiClientSeeder.cs:50-111`).
 
   Open WebUI's data (`kalla-openwebui-data`, the chat users' settings and chats in SQLite) is **not** in it. Its
   backup waits for W2/G1 and the DPIA (repo-and-deployment §7.4: "decide with W2/G1"), so a restore loses the chats,
@@ -127,7 +133,7 @@ unless the restore deals with those files.
 
 The boot test's stack has no sign-in provider and no model. Completing kalla-admin's setup wizard needs a test sign-in
 against a real OIDC authority (`SetupTestSignIn.cs:131-137`, `SetupModeEndpoints.cs:116-121`;
-`portainer-boot.sh:33` says so). Creating a client or changing a setting needs a signed-in admin
+`portainer-boot.sh:28-34`). Creating a client or changing a setting needs a signed-in admin
 (`ClientEndpoints.cs:92`), and a knowledge base needs an embedding model (`CollectionEndpoints.cs:55-56`). What the
 fresh stack does have:
 
@@ -138,14 +144,16 @@ fresh stack does have:
 The options:
 
 - **A (recommended).** `deploy/tests/portainer-restore.sh` runs in `release.yml` after the boot test. Before the
-  backup it writes, by SQL in `kalla-postgres`, a `Settings` row and a marker row, and puts a known file into
+  backup it changes, by SQL in `kalla-postgres`, a value in the seeded `Settings` row, adds a marker row, and puts a
+  known file into
   `kalla-blobs`'s `uploads/`. It then backs up, removes the stack and every volume, restores the escrow set and the
   backup in the order above, and boots again. Then it checks that:
   - the rows are back and the file is byte-identical;
-  - Open WebUI's key still opens `/v1/models` (the pepper and the restored client rows);
-  - the services start without a Data Protection error (the pfx and the ring);
-  - kalla-admin's gateway sync succeeds (the integration secrets, Q1).
+  - Open WebUI's escrowed key still opens `/v1/models`: the pepper and the restored client rows (Q2);
+  - kalla-admin's organisation sync succeeds: its log line and its health check, which exercise the integration
+    secrets and the gateway's pfx (Q1).
 
+  Without sign-in nothing in Källa unprotects a Data Protection value, so the pfx and the ring are checked only by B.
   Decryption of a real upload stays covered by the blob tests.
 - **B.** As A, plus a sign-in provider: the Keycloak of the rolling and pilot test stacks. The test then completes the
   wizard and creates a client and a setting through the API, as a person would. That is closer to real use, and it

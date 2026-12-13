@@ -130,10 +130,12 @@ items. Step 1 (B-63, #963) built the *Clear* button and the highlights. These fa
   - `PiiCleared*` keep their one meaning, so a reject leaves them null and every reader above stays right. For
     *approve* and *false positive*, `PiiDecidedAt/By` repeat `PiiClearedAt/By`: the decision says what was decided,
     and the clearance says which counts it covers;
-  - **a re-flag reopens the review.** Today the worker writes nothing to the document when a set is held again
-    because its counts rose (`PiiLifecycle.cs:116-124`), so a decision would outlive the content it was made on. The
-    swap that holds a newer set clears `PiiDecision` and `PiiFalsePositiveTypes` unless the decision is `rejected`,
-    and the document is *not reviewed* again;
+  - **a re-flag reopens the review.** Today the worker writes nothing to the document when a newer set is flagged
+    with counts above the cleared ones (`PiiLifecycle.cs:116-124`), so a decision would outlive the content it was
+    made on. Wherever a set is marked flagged (`ChunkSetSwap.cs:136-139`, `PiiLifecycle.cs:102-105` and `:171-175`,
+    the pending sweep included), a count above the decision's clears `PiiDecision` and `PiiFalsePositiveTypes` unless
+    the decision is `rejected`. That holds whether the set goes held or, in a `report` source, live, and the document
+    is *not reviewed* again;
   - the history is in the audit log (`pii.clear` with the verdict, and `pii.reject`), as the reason already is.
 - **B.** Reuse `PiiClearedAt`/`By` for every decision, with `PiiDecision` beside them. Fewer columns, but every reader
   above has to learn that a reject is not a clearance, and a missed one releases rejected content.
@@ -166,9 +168,10 @@ items. Step 1 (B-63, #963) built the *Clear* button and the highlights. These fa
     (`pii.ner_pending`) are held without being flagged. The report's queries filter on `PiiFlagged` today, so they
     widen to the held state.
   - For a `hold` source a live flagged set is a cleared one, so it shows with its decision.
-  - Home's *Needs attention* counts the documents in public collections with a flagged or held set and no current
-    decision. That is today's set of documents (flagged, held or live, not cleared) plus the ones a re-flag reopened
-    (Q1), so the live flagged documents of `report` sources stay in it.
+  - *Not reviewed* and Home's *Needs attention* use one rule: a flagged set, held or the current live one, and no
+    current decision. That is today's rule (`AttentionList.cs:278-280`) with "never cleared" replaced by "no current
+    decision", so a re-flag reopened by Q1 counts again. A held set waiting for NER is listed with that state, but it
+    is not counted: it waits for the worker, not for a person.
 - **B.** The report stays `report`-only. A `hold` source's documents get *Decision* and *Not reviewed* in the document
   list's `pii` filter instead. That is two places with one rule.
 - **C.** The report stays as it is, and only the document page shows the decision.
