@@ -36,13 +36,15 @@ build() { printf 'reuse=false\nreason=%s\n' "$1" >> "$out"; echo "kalla/postgres
 
 [ "${FORCE_REBUILD:-false}" != true ] || build "a rebuild was asked for"
 
-# The newest v* tag below the one being released (all of them in a dry run), in version order.
+# The newest v* tag below the one being released (all of them in a dry run), in version order. sort -V puts v1.0.0-rc1
+# after v1.0.0; with its first "-" as "~" it comes before, as in SemVer.
 current="${CURRENT_TAG:-}"
 tags="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || true)"
+semver_sort() { grep . | sed 's/-/~/' | sort -uV | sed 's/~/-/'; }
 if [ -n "$current" ]; then
-  previous="$( { echo "$tags"; echo "$current"; } | grep . | sort -uV | grep -xF -B1 -- "$current" | grep -vxF -- "$current" || true)"
+  previous="$( { echo "$tags"; echo "$current"; } | semver_sort | grep -xF -B1 -- "$current" | grep -vxF -- "$current" || true)"
 else
-  previous="$(echo "$tags" | grep . | sort -V | tail -1 || true)"
+  previous="$(echo "$tags" | semver_sort | tail -1 || true)"
 fi
 [ -n "$previous" ] || build "no earlier release tag"
 
@@ -55,7 +57,7 @@ fi
 # The previous release's image, as its Portainer stack asset pins it (by digest).
 stack="$(mktemp)"; trap 'rm -f "$stack"' EXIT
 $release_asset "$previous" compose.portainer.yaml "$stack" || build "$previous has no compose.portainer.yaml asset"
-image="$(grep -oE 'KALLA_POSTGRES_IMAGE:-[^}]+' "$stack" | head -1 | sed 's/^KALLA_POSTGRES_IMAGE:-//')"
+image="$( { grep -oE 'KALLA_POSTGRES_IMAGE:-[^}]+' "$stack" || true; } | sed -n '1s/^KALLA_POSTGRES_IMAGE:-//p')"
 [[ "$image" =~ ^[a-z0-9][a-z0-9.:-]*(/[a-z0-9._-]+)+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] ||
   build "$previous's stack names no kalla/postgres image pinned by digest ('$image')"
 $image_inspect "$image" > /dev/null 2>&1 || build "$image is not in its registry"

@@ -8,6 +8,8 @@
 # below the tag being released; a change to the Dockerfile or to pgbackrest.conf builds; the forced rebuild builds; an
 # image the registry no longer has, an asset with no pinned reference and no earlier tag all build.
 set -euo pipefail
+# The release step's own settings (release.yml) must not reach the cases.
+unset CURRENT_TAG FORCE_REBUILD GITHUB_OUTPUT RELEASE_ASSET IMAGE_INSPECT
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/../release-postgres.sh"
@@ -23,6 +25,7 @@ cat > "$work/asset" <<'EOF'
 v="${1#v}"; d="$(printf '%s' "$v" | sha256sum | cut -c1-64)"
 case "$1" in
   v0.0.9) echo "    image: \${KALLA_POSTGRES_IMAGE:-ghcr.io/example/kalla/postgres:$v}" > "$3";;
+  v0.0.8) echo "    image: \${KALLA_POSTGRES_IMAGE:?set it}" > "$3";;
   *) echo "    image: \${KALLA_POSTGRES_IMAGE:-ghcr.io/example/kalla/postgres:$v@sha256:$d}" > "$3";;
 esac
 EOF
@@ -90,7 +93,11 @@ expect gone "reason=$image020 is not in its registry"
 run first-tag REF=v0.1.0 CURRENT_TAG=v0.1.0
 expect first-tag reuse=false
 expect first-tag "reason=v0.0.9's stack names no kalla/postgres image pinned by digest ('ghcr.io/example/kalla/postgres:0.0.9')"
-(cd "$origin" && git_ tag -d v0.0.9 > /dev/null)
+(cd "$origin" && git_ tag -d v0.0.9 > /dev/null && git_ tag v0.0.8 v0.1.0)
+run no-default REF=v0.1.0 CURRENT_TAG=v0.1.0
+expect no-default reuse=false
+expect no-default "reason=v0.0.8's stack names no kalla/postgres image pinned by digest ('')"
+(cd "$origin" && git_ tag -d v0.0.8 > /dev/null)
 run no-tag REF=v0.1.0 CURRENT_TAG=v0.1.0
 expect no-tag reuse=false
 expect no-tag "reason=no earlier release tag"
@@ -100,7 +107,15 @@ run conf-changed CURRENT_TAG=v0.3.0
 expect conf-changed reuse=false
 expect conf-changed "reason=changed since v0.2.0: deploy/pgbackrest/pgbackrest.conf"
 
-(cd "$origin" && git_ tag v0.3.0)
+# A pre-release comes before its release: v0.3.0-rc1 (on the Dockerfile change of v0.2.0) is below v0.3.0 and is not
+# what v0.3.1 or a dry run compares with once v0.3.0 exists.
+(cd "$origin" && git_ tag v0.3.0-rc1 v0.2.0 && git_ tag v0.3.0)
+run after-rc CURRENT_TAG=v0.3.1
+expect after-rc reuse=true
+expect after-rc from=v0.3.0
+run rc-below REF=v0.3.0 CURRENT_TAG=v0.3.0
+expect rc-below reuse=false
+expect rc-below "reason=changed since v0.3.0-rc1: deploy/pgbackrest/pgbackrest.conf"
 change 'echo "RUN false" >> images/postgres/Dockerfile' five
 run dockerfile-changed
 expect dockerfile-changed reuse=false

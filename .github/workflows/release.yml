@@ -604,6 +604,21 @@ jobs:
         with:
           name: release
           path: release
+      - name: The reused database image under this version's tag
+        # A release that reuses the previous release's kalla/postgres (build's "Reuse or build kalla/postgres") gives it this
+        # version's tag too, as every other image has: the audit scans and the Portainer boot dispatch look images up by
+        # <name>:X.Y.Z. --prefer-index=false copies the manifest as it is, so the tag has the digest the stack pins.
+        if: needs.build.outputs.postgres_from != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ref="$(sed -n 's/^KALLA_POSTGRES_IMAGE=//p' release/images.env)"
+          [[ "$ref" == *@sha256:* ]] || { echo "::error::no KALLA_POSTGRES_IMAGE in images.env"; exit 1; }
+          repo="${ref%@*}"; repo="${repo%:*}"
+          docker buildx imagetools create --prefer-index=false -t "$repo:${GITHUB_REF_NAME#v}" "$ref"
+          digest="$(docker buildx imagetools inspect "$repo:${GITHUB_REF_NAME#v}" --format '{{json .Manifest}}' | jq -r .digest)"
+          [ "$digest" = "${ref#*@}" ] || { echo "::error::$repo:${GITHUB_REF_NAME#v} is $digest, not ${ref#*@}"; exit 1; }
       - name: Tag latest
         # Here, not in build: only once every test is green (header). Not for a pre-release.
         if: ${{ !contains(github.ref_name, '-') }}
