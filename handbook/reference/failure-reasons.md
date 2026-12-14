@@ -385,10 +385,6 @@ The failure reason `http.challenge` is shown as “The website answered with a b
 
 The failure reason `http.content_type` is shown as “The address gives no content that can be read.”
 
-## http.format_deferred
-
-The failure reason `http.format_deferred` is shown as “This file format is not supported yet.”
-
 ## http.moved_out_of_scope
 
 The failure reason `http.moved_out_of_scope` is shown as “The address redirects to a page outside the source.”
@@ -804,10 +800,6 @@ The failure reason `upload.deleted` is shown as “The file was removed from the
 ## upload.duplicate
 
 The failure reason `upload.duplicate` is shown as “The same file is already in the source.”
-
-## upload.format_deferred
-
-The failure reason `upload.format_deferred` is shown as “This file format is not supported yet.”
 
 ## upload.hash_mismatch
 
