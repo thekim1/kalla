@@ -304,7 +304,7 @@ onMounted(load)
             type="button" class="mr-1 grid size-7 shrink-0 place-items-center rounded-full hover:bg-hover focus-visible:-outline-offset-2 max-md:size-11"
             :aria-label="FILTERS.remove(RUN_PAGE.reason)" data-test="reason-filter-remove" @click="clearReason"
           >
-            <span aria-hidden="true" class="text-base leading-none">×</span>
+            <span aria-hidden="true" class="text-heading leading-none">×</span>
           </button>
         </span>
       </div>
