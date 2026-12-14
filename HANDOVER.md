@@ -1,7 +1,7 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`).
-**Last release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`; prepared again with A-51 and K-20). Branch `main`, remote `origin` =
+**Last release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`); `main` is ahead by the items and designs of 2026-12-13 and 14. Branch `main`, remote `origin` =
 https://github.com/thekim1/kalla. Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos and
 the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -39,76 +39,97 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 
 
-## State (2026-12-13)
+## State (2026-12-14)
 
-- **Release `v0.14.1` is out** (thekim1, 2026-12-13, tag at `6126e497`; the pin #1489 is merged). It was held on the
-  user's word until A-51 (#1470) and K-20 (#1479) were in, then prepared again from `main`: the parser's and the
-  renderer's image fixes, the crawl releaser, and the database image reused, so the update leaves `kalla-postgres`
-  running. **The tag rule refuses `ume-nichlas` and `Crotalus`** ("creations being restricted"): release tags are
-  thekim1's to push. The audit is green on the 0.14.1 images (run 49102596107, dispatched by hand on the user's word).
-- **Issue triage done** (the user's focus): 38 open on 2026-12-11, 26 now. Each was checked against `main`; every open
-  issue's last comment says where it stands.
-  - **Closed with evidence, 2026-12-12 and 13:** #1371, #1189, #993, #1226, #1273, #1399, #1444 and #1484 (joined into
-    #1201), #1459 (joined into #1456), #1147 (#1467), #1442, #1436, #1427 (#1490), #1418, #1424 (#1492).
-  - **New:** #1472 (the parser's 8-second bound that took 49 s in a dry run) and #1493 (a crawl setting of the wrong
-    type saves, and the worker then stops reading the whole section; the runbook warns about it).
-- **A design session wrote ten items** (#1491; `plans/work/items/README.md`, *Issue triage*): K-21 to K-25 (the B-97
-  accessibility case, the failed-start tests, a URL list's given-up page, the assistant's Help link and its frame)
-  come before K-1 by `order`; K-26 is the admin pages' faults as one big item (#1260, #1271); K-27 the rolling update
-  of the profile services; K-28 the releaser's query cost; K-29 the docling evaluation; **K-30 (a lease number per
-  job, #1434) is `waiting`** for its design lines. Design text changed with them: admin §18.9 (`/help`), §18.2 and
-  §19.3 (the page's tab), repo-and-deployment §7.3 (a rolling update never replaces `kalla-proxy`).
-- **Three drafted items were withdrawn after their reviews**, each with the open points on its issue: monitoring over
-  OTLP (#1374), the `/mcp` limit on a shared store (#1190: Källa has no Redis; the user accepted the doubled limit on
-  two slots until it has one) and a restore for the Portainer stack (#1379: the keys, the uploads and the gateway's
-  database beside `pg_dump`).
-- **Decided by the user on 2026-12-12 and 13, on the issues:** #1147, #1380, #1403, #1423 (with A-51), #1434 (a lease
-  number), #1271 point 7 (the *Comment* filter goes), #1190 (above), #1379 (the Portainer stack first, tested).
-- **The aspnet base is not rebuilt yet** (checked 2026-12-13: the tag still answers with the pinned digest).
+- **Release `v0.14.1`** (thekim1, 2026-12-13) is the last release. Since then `main` has the items **K-22, K-23, K-24,
+  K-27, K-30, K-36 and K-37** (all thekim1's), the fixes for #1493, #1509 and the flaky tests #1340, #1438, #1451,
+  #1456 and #1472, and seven design PRs of the main session. **The aspnet base is not rebuilt yet**: the tag still
+  answers with the pinned digest on 2026-12-13.
+- **The design session of 2026-12-13 and 14 finished its list.** Each question was asked as four alternatives with
+  one recommendation, after the premise was checked in the code and `deploy/`. Each change had a fresh-context review
+  against the code, plus a second review of the commits that fixed what the first one found:
+  - **#1504:** K-30's lease number, in engine §7.5 and §9.4 and data-model §4.
+  - **#1507:** four proposals, every answer the recommended one:
+    - monitoring over OTLP: Decisions "Monitoring", **K-31**;
+    - the Portainer stack's tested backup and restore: Decisions "Postgres hosting", **K-32**;
+    - the personal-data review's steps 2 to 4: Decisions "Personal data", **K-33 to K-35**;
+    - #1260 points 3, 6 and 7, folded into K-26.
+  - **#1508:** the A-46, A-47, A-49, A-50/51 and A-54 deviations written into the design. #1421's batch-size bands
+    became **K-36**, now done. A-46's boilerplate rule follows the code.
+  - **#1510:** crawled pages count towards `persistent-failure` (#1505, **K-37**, now done), and `.markdown` uploads
+    (**K-38**).
+  - **#1522:** a stale execution's failure-count reset and abandon write nothing (#1519, **K-39**).
+- **Decided by the user, 2026-12-13 and 14** (the recommended option each time, except where noted):
+  - the decisions above;
+  - Open WebUI's chat backup stays with the data protection officer and the DPIA (G1, W2; to-verify 185);
+  - **postponed:** the gold set's scope (the slice, or the full crawl);
+  - **not now:** the support chatbot's open features (F1, F2, F5, F9);
+  - **the queue stays with thekim1**: this session took no item.
+- **Open:**
+  - 16 issues, each with a last comment that says where it stands.
+  - Dependabot pull requests:
+    - #1515 (NuGet group) fails `TemplateTests`: `templates/mcp-server/Directory.Packages.props` needs the three new
+      pins on its branch.
+    - #1513 (parser group) brings docling's table change and is held for K-29. Its `LICENSES.md` also needs
+      regenerating.
+    - #1511 passed on a hand re-run (flaky, recorded as #1524).
+    - #1512 and #1514 are green.
 
 ## Next
 
-1. **The queue:** K-21 is next (`python3 -I scripts/plan-entries.py queue`). Nine items are ready; none is claimed.
-2. **A design session**, in this order of use:
-   - **K-30's design lines:** the lease number in engine §7.5 (the fence statements) and §9.4 (heartbeat, reaper) and
-     data-model §4 (the jobs table, the dequeue); then set K-30 `ready` with `roadmap.html`.
-   - **Proposals with questions for the user:** #1374 (monitoring: the user's final word, a standalone host's
-     `FORS_OTEL_ENDPOINT`, the sampler, the queue-age gauge that is designed but not emitted), #1379 (the restore
-     sequence with the escrow set, the uploads and the gateway's database; how the boot test gets data in), #1376
-     (personal-data review steps 2 to 4: Decisions entry, design text, items), K-26's excluded points (#1260 points 3,
-     6 and 7, #1271's design differences).
-   - **Items to write:** #1493 (the crawl section checked on save, by the reader's own rule).
-   - **Text only:** #1421 (the adaptive limit's baseline), the A-46/47/49/50/54 deviations into the design text,
-     admin §18.5 (K-25's two frame rules, once worded), connectors §8.3 (it says a paused host's subrequests are paced
-     one by one; the code refuses them), `docs/tools.md` (the `/mcp` limit is per instance, #1190), and the
-     support-assistant case pages' upload types (`plans/cases/support-assistant/02-knowledge-base.md:86-87`,
-     `README.md:66` still say `.eml`, `.msg` and macro-enabled Office wait; `UploadEndpoints.Allowed` has them).
-3. **Before 2026-12-28:** check again whether Microsoft has rebuilt the aspnet tag with libc6 8.13 (re-pin; drop the
-   five exception lines), or ask the user whether to renew the exception.
-4. **Flaky, open and not reproduced:** #1200, #1340, #1409, #1451, #1456, #1472; #1201 and #1455 have items (K-22,
-   K-21). The rule as before: re-run by hand, add the run, an item only when one keeps failing. #1438 (day
-   boundaries) has not failed.
-5. **`verify.yml`'s filter:** a file under `tests/spikes/` started the whole backend suite (#1467). Worth leaving out,
+1. **The queue** (`python3 -I scripts/plan-entries.py queue`) is thekim1's unless the user says otherwise. K-21 is next
+   by `order`. Ready: K-21, K-25, K-1, K-26, K-28, K-29, K-31, K-32, K-33, K-38 and K-39. K-34 and K-35 wait on K-33.
+   By value (the roadmap analysis of 2026-12-13): K-33 then K-34, K-32, K-26, K-31.
+2. **Review thekim1's pull requests and issues as they come**:
+   - a fresh-context review of each against the code;
+   - the approval on `main` only on the user's word, asked by PR number with the question tool;
+   - a decision the user must make goes to them as four alternatives with one recommendation, after the premise check.
+3. **The crawler and self-learning** (the user asked on 2026-12-14). Most of what is left is measurement on the live
+   crawl (A-L4), to-verify rows:
+   - 137: site-profile learning on umea.se;
+   - 159: the re-learn thresholds;
+   - 160: the preview's deadline for a new host;
+   - 170: `lastmod`'s reliability;
+   - 101: the ingestion targets;
+   - 92: IPv6 on the crawl network;
+   - 94: the about-page URL and robots.txt, the web editors' answer.
+
+   Code that waits on nothing:
+   - **K-28**, the releaser's query cost;
+   - **K-39**;
+   - **the crawl run report's missing sections.** Connectors §5.4's table lists failures by reason, exclusions, traps,
+     duplicates, short pages, noise and deletions as not built. The code writes completeness, verdict, removal checks,
+     demotions and site profiles. Check first whether the admin's run page derives any of them from run items.
+
+   The report is the one proposed to the user as an item. Ask it as four alternatives, then write the item.
+
+   Later (designed, unbuilt): the report's Crawlee extras, the impact preview's removed-document count, `fetchMode`
+   `auto`, the render replay check, shadow roots and iframes. A-55 is held.
+4. **Before 2026-12-28:** on 2026-12-27, check `aspnet:10.0.16-noble-chiseled-extra`'s digest
+   (`docker buildx imagetools inspect …`). If it is rebuilt, re-pin and drop the five CVE-2026-136270 lines in
+   `scripts/audit/image-scan-exceptions.txt`; if not, renew them to 2027-01-31 (user, 2026-12-13; the main handbook's
+   watch list).
+5. **Flaky, open:**
+   - #1200, #1409, #1455 (K-21), #1506 and #1524;
+   - the rule as before: a hand re-run, the run added to its issue, and an item only when one keeps failing.
+6. **`verify.yml`'s filter:** a file under `tests/spikes/` started the whole backend suite (#1467). Worth leaving out,
    as `docs/` and `handbook/` are.
-6. **A lesson for the next design session:** an item written straight from an issue and one answer was wrong three
-   times in one day (no Redis, a restore without the keys, a metric that is not emitted). Check the premise in the
-   code and the deploy files before the question goes to the user, and have a fresh reviewer read each item against
-   them.
+7. **Lessons of this session:**
+   - The premise checks before each question, and the fresh reviews after each change, caught real errors every
+     time: a restore test that needed a sign-in provider, a broken table row, a claim on #1505 that was half wrong, an
+     SQL guard that did not fit a CTE. Keep both steps.
+   - A script that edits Markdown (rewrapping, `roadmap.html`'s entries) needs its output read before the commit: it
+     broke a table row and put item bodies into titles once.
 
 ## Waiting on the user
 
-- **The DPIA and the admin assistant** (Decisions "Admin assistant"): whether G1 has to name the assistant before a
-  platform admin chooses the `Eu` ceiling, and whether anything it sends must stay on-prem; and the assistant's writes
-  (the sentence: *it changes only what the signed-in person confirms, as that person, and each change is in the audit
-  log with its origin*). The *Writes* switch stays off in a real deployment until the answer. `OnPrem` waits on M2's
-  hardware (to-verify #190, #191).
-- **The umea.se inventory (A-L1):** the first input of the live block (`plans/roadmap.md`).
-- **The NVDA pass (to-verify row 96):** the user's team, with `plans/work/nvda-pass.md`; result in
-  `plans/work/results/main-96-<slug>.md`.
-- **The gold set's scope:** the "Kommun och politik" slice or the full umea.se crawl (`plans/gold-set/README.md`).
-- **The support-chatbot proposal:** F1, F2, F5, F9 are the user's pick; the support assistant's UI is the other team's.
-- **To-verify row 79:** whether `NerMinScore` moves for the int8 NER model.
-- **U1 (pictures in uploads)** waits for DoIT's files at T6.
+- **The live block's inputs.** None has a named owner or date: A1, G1 (the DPIA), U1 (the umea.se inventory, A-L1),
+  W1 (Källa and chat.umea.se), W2, R1 (the release runner) and the test host (`plans/roadmap.md`).
+- **The test chatbot, T2 to T6:** the user's team. Agents fix only what they report.
+- **The DPIA and the admin assistant** (Decisions "Admin assistant"): `Eu` ceiling, what stays on-prem, and the *Writes*
+  sentence. *Writes* stays off in a real deployment until then.
+- **Postponed:** the gold set's scope; the support chatbot's features F1, F2, F5, F9; U1 (pictures) until T6.
+- **The NVDA pass** (to-verify row 96), and **to-verify row 79** (`NerMinScore` for the int8 NER model).
 
 ## This machine (`~/research/rag`)
 
@@ -135,6 +156,6 @@ the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-hand
   `docker build --target test src/parser`; move `src/parser/.venv` aside before `verify-local.sh`.
 - **Subagents:** they can't run git writes here (the coordinator commits); a report waits while their own background
   command runs; tell them to leave nothing running.
-- **Worktrees now:** this handover's `../rag-handover-1213` (can go once merged); `../rag-dryrun` is not ours.
+- **Worktrees now:** this handover's `../rag-handover-1214` (can go once merged); `../rag-dryrun` is not ours.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
   (clone of `thekim1/fors`; v0.15.0 released 2026-12-11).
