@@ -201,6 +201,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         var orphans = new List<(int Count, double Ms)>();
         var total = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1)""", running);
         var enqueued = 0;
+        var ended = false;
         for (var round = 0; round < 20_000; round++)
         {
             var served = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" = 'idle'""", running) / (double)total;
@@ -224,9 +225,15 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             var finished = await RunDueJobsAsync(round);
             if (finished == 0 && await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" <> 'idle'""", running) == 0)
             {
+                ended = true;
                 break;
             }
         }
+
+        // The releaser swallows a host's error when it has no logger, so a failing query would make each tick a cheap no-op:
+        // the numbers count only if the crawl reached its end and passed every mark.
+        ended.ShouldBeTrue("the crawl did not reach its end in 20,000 rounds");
+        next.ShouldBe(marks.Length);
 
         Line($"\n## rag.crawl.releaser.duration over the crawl\n\n{phases.Count} ticks, {enqueued} fetch jobs enqueued.\n");
         Line("| Ticks | Count | p50 | p95 | p99 | Max |");
