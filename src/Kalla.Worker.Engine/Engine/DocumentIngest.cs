@@ -101,12 +101,21 @@ internal sealed partial class DocumentIngest(
                     SitemapLastMod = fetch.SitemapLastMod,
                     FetchMode = content.Facts.FetchMode,
                 };
-                var upsert = await documents.UpsertFetchedAsync(fetched, fetch.Run.Id, now, cancellationToken);
+                if (await documents.UpsertFetchedAsync(fetched, fetch.Run.Id, fetch.Job, now, cancellationToken) is not { } upsert)
+                {
+                    // The lease is gone (engine design §7.5): nothing is written; the dispatcher records the loss.
+                    return new JobResult.Success();
+                }
+
                 var frontier = Frontier(fetch, 200, content.Validators, fetched.ContentHash);
                 return await ProcessAsync(fetch, upsert.Document, content.Raw.Key, content.Raw.MediaType, upsert.ContentChanged, frontier, cancellationToken);
 
             case FetchOutcome.NotModified notModified when known is { DeletedAt: null, ContentHash: not null }:
-                await documents.SeenAsync(known.Id, fetch.Run.Id, now, notModified.FinalUrl?.AbsoluteUri, cancellationToken);
+                if (!await documents.SeenAsync(known.Id, fetch.Run.Id, fetch.Job, now, notModified.FinalUrl?.AbsoluteUri, cancellationToken))
+                {
+                    return new JobResult.Success();
+                }
+
                 return await ProcessAsync(fetch, known, RawContentKeys.Of(known), known.MediaType, changed: false,
                     Frontier(fetch, 304, notModified.Validators, null), cancellationToken);
 

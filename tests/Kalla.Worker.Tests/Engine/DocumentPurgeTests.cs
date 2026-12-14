@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
+using Kalla.Domain.Ports;
 using Kalla.TestKit;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Tests.CommandJobs;
@@ -43,10 +44,13 @@ public sealed class DocumentPurgeTests(RagDatabaseFixture database) : DatabaseTe
         (await CommandSeeds.VisibleChunksAsync(database, removedSet)).ShouldBe(0);
         (await CommandSeeds.VisibleChunksAsync(database, revivedSet)).ShouldBe(0);
 
-        // Seen again on day 13 with the same content: revived without re-processing, its chunks back in the index.
+        // Seen again on day 13 with the same content: revived without re-processing, its chunks back in the index. The fetch
+        // job's lease guards the update (engine design §7.5).
         var store = new DocumentStore(database.Database(RagDatabase.Worker));
         var upsert = await store.UpsertFetchedAsync(
-            new FetchedDocument(seed.SourceId, seed.Classification, "url", revivedUrl, revivedHash, 1, revivedUrl, null, null), run, now.AddDays(13), Ct);
+            new FetchedDocument(seed.SourceId, seed.Classification, "url", revivedUrl, revivedHash, 1, revivedUrl, null, null), run,
+            await LeasedFetchAsync(seed), now.AddDays(13), Ct);
+        upsert.ShouldNotBeNull();
         upsert.ContentChanged.ShouldBeFalse();
         upsert.Document.DeletedAt.ShouldBeNull();
         (await CommandSeeds.VisibleChunksAsync(database, revivedSet)).ShouldBe(2);
@@ -80,6 +84,15 @@ public sealed class DocumentPurgeTests(RagDatabaseFixture database) : DatabaseTe
         // A second run finds nothing more of this source.
         await Purge(clock).RunAsync(Ct);
         (await DocumentsAsync(revived, kept)).ShouldBe(2);
+    }
+
+    /// <summary>A <c>fetch</c> job of the source's, enqueued and leased: the running job whose lease a fetch's update holds.</summary>
+    private async Task<LeasedJob> LeasedFetchAsync(SourceSeed seed)
+    {
+        var queue = database.Queue(RagDatabase.Worker);
+        await queue.EnqueueAsync([new JobRequest(JobClasses.Fetch, seed.DepartmentId, seed.Classification, "{}")], null, Ct);
+        var leased = await queue.DequeueAsync(new DequeueRequest(JobClasses.Fetch, seed.DepartmentId, Guid.NewGuid(), TimeSpan.FromMinutes(5)), Ct);
+        return leased.ShouldNotBeNull();
     }
 
     private DocumentPurge Purge(TimeProvider clock) => new(database.Database(RagDatabase.Worker), database.Queue(RagDatabase.Worker), clock);
