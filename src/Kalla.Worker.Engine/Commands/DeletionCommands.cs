@@ -120,7 +120,7 @@ internal static class DeletionRows
 /// <see cref="RunFinalizer"/> recomputes its counters and state from the run items. Everything commits with the job. Result
 /// <see cref="DeletionCommandResult"/>. The admin's audit event 6001 is the admin's.
 /// </summary>
-internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     // A document seen by a fetch after the decision was read is not deleted (the LastSeenAt re-check under the row lock).
     private const string SoftDeleteSql = """
@@ -194,7 +194,7 @@ internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue que
         await CommandCommit.ExecuteAsync(commit, ReopenSql, cancellationToken, Db.P(waiting.RunId));
         var pending = waiting.Proposals.Where(p => p.Decision == ProposalDecisions.Pending).Select(p => p.DocumentId).ToHashSet();
         var dropped = outcome.Proposals.Count(p => p.Decision == ProposalDecisions.Dropped && pending.Contains(p.DocumentId));
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job,
             new DeletionCommandResult { Deleted = deleted.Count, Dropped = dropped }, cancellationToken);
     }
 }
@@ -205,7 +205,7 @@ internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue que
 /// <see cref="ReleaseHoldHandler"/>), and the run ends <c>degraded</c>, all with the job. Result
 /// <see cref="DeletionCommandResult"/>.
 /// </summary>
-internal sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     private const string HoldSql = """
         UPDATE content."Documents" SET "HeldAt" = $2, "HeldBy" = $3 WHERE "Id" = ANY($1) AND "DeletedAt" IS NULL
@@ -236,7 +236,7 @@ internal sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queu
         var held = await CommandCommit.ExecuteAsync(commit, HoldSql, cancellationToken, Db.P(outcome.Holds.ToArray()), Db.P(now.ToUniversalTime()),
             Db.P(reject.DecidedBy));
         await CommandCommit.ExecuteAsync(commit, DegradeSql, cancellationToken, Db.P(waiting.RunId));
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, new DeletionCommandResult { Held = held }, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, new DeletionCommandResult { Held = held }, cancellationToken);
     }
 }
 
@@ -245,7 +245,7 @@ internal sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queu
 /// documents are cleared, with the job; the documents become deletion candidates again at the next reconcile. A source
 /// without holds releases none. Result <see cref="ReleaseHoldResult"/>.
 /// </summary>
-internal sealed class ReleaseHoldHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
+internal sealed class ReleaseHoldHandler(JobDatabase database, IJobQueue queue) : ICommandHandler
 {
     public const string SourceUnknown = "source.unknown";
 
@@ -272,6 +272,6 @@ internal sealed class ReleaseHoldHandler(JobDatabase database, IJobQueue queue, 
         }
 
         var released = await CommandCommit.ExecuteAsync(commit, ReleaseSql, cancellationToken, Db.P(release.SourceId));
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, new ReleaseHoldResult { Released = released }, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, new ReleaseHoldResult { Released = released }, cancellationToken);
     }
 }

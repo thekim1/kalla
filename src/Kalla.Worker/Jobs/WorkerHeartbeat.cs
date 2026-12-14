@@ -8,8 +8,9 @@ namespace Kalla.Worker.Jobs;
 /// <summary>
 /// Registers this instance in <c>content."WorkerInstances"</c> with its stage manifest and support rows
 /// (<see cref="StageManifestRegistrar"/>; a conflicting manifest stops the worker), then every <c>Worker:HeartbeatSeconds</c> (10 s) renews its
-/// heartbeat and, in one statement, the leases of its running jobs (engine design §5.2, §9.4). A job whose lease the
-/// database no longer holds for this instance is cancelled; its commit would fail anyway. A clean stop removes the row
+/// heartbeat and, in one statement, the leases of its running jobs, each by job id and lease number (engine design §5.2,
+/// §7.5, §9.4). An execution whose lease the database no longer holds for this instance under its number is cancelled; its
+/// commit would fail anyway. A clean stop removes the row
 /// after the dispatcher has drained (hosted services stop in reverse order).
 /// </summary>
 public sealed partial class WorkerHeartbeat(
@@ -35,19 +36,28 @@ public sealed partial class WorkerHeartbeat(
             try
             {
                 await instances.HeartbeatAsync(identity.InstanceId, identity.BuildVersion, classes, stoppingToken);
-                var leases = running.Leases();
-                var renewed = await queue.HeartbeatAsync(identity.InstanceId, leases, stoppingToken);
-                foreach (var lost in running.LoseLeases(leases, renewed))
-                {
-                    metrics.LeaseLost(lost.Class);
-                    LogLeaseLost(logger, lost.Id, lost.Class);
-                }
+                await RenewLeasesAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 // The next tick tries again; the reaper reclaims this instance's jobs only after InstanceTimeoutSeconds.
                 LogHeartbeatFailed(logger, ex, identity.InstanceId);
             }
+        }
+    }
+
+    /// <summary>
+    /// The lease part of one heartbeat: renews every running execution's lease by job id and lease number, and cancels those
+    /// the database no longer holds for this instance under their number (engine design §9.4).
+    /// </summary>
+    internal async Task RenewLeasesAsync(CancellationToken cancellationToken)
+    {
+        var leases = running.Leases();
+        var renewed = await queue.HeartbeatAsync(identity.InstanceId, leases, cancellationToken);
+        foreach (var lost in running.LoseLeases(leases, renewed))
+        {
+            metrics.LeaseLost(lost.Class);
+            LogLeaseLost(logger, lost.Id, lost.Class, lost.LeaseNumber);
         }
     }
 
@@ -102,8 +112,8 @@ public sealed partial class WorkerHeartbeat(
     [LoggerMessage(LogLevel.Warning, "Heartbeat of worker instance {InstanceId} failed")]
     private static partial void LogHeartbeatFailed(ILogger logger, Exception exception, Guid instanceId);
 
-    [LoggerMessage(LogLevel.Warning, "Job {JobId} ({JobClass}) lost its lease; it is cancelled without committing")]
-    private static partial void LogLeaseLost(ILogger logger, Guid jobId, string jobClass);
+    [LoggerMessage(LogLevel.Warning, "Job {JobId} ({JobClass}) lost its lease {LeaseNumber}; it is cancelled without committing")]
+    private static partial void LogLeaseLost(ILogger logger, Guid jobId, string jobClass, int leaseNumber);
 
     [LoggerMessage(LogLevel.Information, "Worker instance {InstanceId} stopped and unregistered")]
     private static partial void LogStopped(ILogger logger, Guid instanceId);

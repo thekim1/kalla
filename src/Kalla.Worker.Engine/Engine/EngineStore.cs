@@ -178,10 +178,6 @@ public sealed class DocumentStore(JobDatabase database)
          WHERE "Id" = $1 AND "DeletedAt" IS NULL
         """;
 
-    private const string FailedSql = """
-        UPDATE content."Documents" SET "ConsecutiveFailures" = least("ConsecutiveFailures" + 1, 32000) WHERE "Id" = $1
-        """;
-
     // With the FetchUrl of the source's claim on the identity (crawls and URL lists; #228).
     private const string SourceDocumentsSql = """
         SELECT d."Id", d."CanonicalIdentity", d."LastRunId", d."LastSeenAt", d."ConsecutiveFailures", d."HeldAt", d."HeldBy", d."DeletedAt", d."PurgeAfter",
@@ -305,14 +301,6 @@ public sealed class DocumentStore(JobDatabase database)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>A failed fetch of a known document (401/403/5xx/TLS): one more consecutive failure (§13.1 <c>persistent-failure</c>).</summary>
-    public async Task FailedAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(FailedSql, connection) { Parameters = { Db.P(documentId) } };
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
     /// <summary>The source's documents as the reconcile phase reads them.</summary>
     public async Task<IReadOnlyList<SourceDocument>> SourceDocumentsAsync(Guid sourceId, CancellationToken cancellationToken)
     {
@@ -381,7 +369,13 @@ public sealed class DocumentStore(JobDatabase database)
 public sealed class EngineCommit : IAsyncDisposable
 {
     private const string HoldJobSql = """
-        SELECT 1 FROM content."Jobs" WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 FOR UPDATE
+        SELECT 1 FROM content."Jobs" WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 AND "LeaseNumber" = $3 FOR UPDATE
+        """;
+
+    // A known document's failed fetch (§13.1 persistent-failure), counted in the fenced commit so an execution that loses its
+    // lease, or runs again, counts it once (#1505).
+    private const string DocumentFailedSql = """
+        UPDATE content."Documents" SET "ConsecutiveFailures" = least("ConsecutiveFailures" + 1, 32000) WHERE "Id" = $1
         """;
 
     private const string FenceSql = """
@@ -619,17 +613,34 @@ public sealed class EngineCommit : IAsyncDisposable
     /// The job's lease, held to the end of the transaction without completing the job: false when it was lost (the caller rolls
     /// back). A <c>fetch</c> job that serves several claims of one URL commits each claim so; the dispatcher completes the job.
     /// </summary>
-    public async Task<bool> HoldJobAsync(Guid jobId, Guid owner, CancellationToken cancellationToken)
+    public async Task<bool> HoldJobAsync(LeasedJob job, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(HoldJobSql, Connection, Transaction) { Parameters = { Db.P(jobId), Db.P(owner) } };
+        ArgumentNullException.ThrowIfNull(job);
+        await using var command = new NpgsqlCommand(HoldJobSql, Connection, Transaction)
+        {
+            Parameters = { Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber) },
+        };
         return await command.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
-    /// <summary>The job's completion, fenced by its lease: false when the lease was lost (the caller rolls back).</summary>
-    public Task<bool> CompleteJobAsync(IJobQueue queue, Guid jobId, Guid owner, string? resultJson, CancellationToken cancellationToken)
+    /// <summary>
+    /// The job's completion, fenced by its lease (owner and lease number, engine design §7.5): false when the lease was lost
+    /// (the caller rolls back).
+    /// </summary>
+    public Task<bool> CompleteJobAsync(IJobQueue queue, LeasedJob job, string? resultJson, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(queue);
-        return queue.CompleteAsync(jobId, owner, resultJson, Transaction, cancellationToken);
+        return queue.CompleteAsync(job, resultJson, Transaction, cancellationToken);
+    }
+
+    /// <summary>
+    /// One more consecutive failure of a known document whose fetch failed for good (connectors design §13.1
+    /// <c>persistent-failure</c>), in this transaction: it lands only with the job's fenced completion or hold (#1505).
+    /// </summary>
+    public async Task DocumentFailedAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(DocumentFailedSql, Connection, Transaction) { Parameters = { Db.P(documentId) } };
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>

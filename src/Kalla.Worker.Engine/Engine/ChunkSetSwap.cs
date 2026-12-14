@@ -70,7 +70,6 @@ internal sealed partial class ChunkSetSwap(
     PiiLifecycle pii,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     ConfigVersionState config,
     TimeProvider time,
     ILogger<ChunkSetSwap> logger)
@@ -161,7 +160,7 @@ internal sealed partial class ChunkSetSwap(
             CostUsd = swap.Usage?.PendingCostUsd,
             ContentHash = swap.ContentHash,
         }, cancellationToken);
-        if (swap.Job is not null && !await commit.CompleteJobAsync(queue, swap.Job.Id, identity.InstanceId, null, cancellationToken))
+        if (swap.Job is not null && !await commit.CompleteJobAsync(queue, swap.Job, null, cancellationToken))
         {
             return SwapResult.LeaseLost;
         }

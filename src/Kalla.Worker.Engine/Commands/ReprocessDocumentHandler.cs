@@ -24,7 +24,7 @@ namespace Kalla.Worker.Commands;
 /// never fetches. The engine's parts come from the job's scope (they are registered by <c>AddRagEngine</c>). Result
 /// <see cref="ReprocessDocumentResult"/>.
 /// </summary>
-internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
+internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue queue) : ICommandHandler
 {
     public const string FetchUnsupported = StageBypass.FetchUnsupported;
     public const string DocumentUnknown = "document.unknown";
@@ -154,7 +154,7 @@ internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue q
         if (!await commit.FenceAsync(document.Id, document.Classification, executionId, document.ContentHash!, cancellationToken))
         {
             await commit.AddRunItemAsync(Item(runId, document, pipeline.VersionId, Outcome.Superseded, "execution.superseded"), cancellationToken);
-            return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, answer, cancellationToken);
+            return await CommandCommit.CompleteAsync(commit, queue, context.Job, answer, cancellationToken);
         }
 
         await commit.AddOutputsAsync(result.Outputs, cancellationToken);
@@ -176,7 +176,7 @@ internal sealed class ReprocessDocumentHandler(JobDatabase database, IJobQueue q
                 break;
         }
 
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, answer, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, answer, cancellationToken);
     }
 
     private static RunItemRow Item(Guid runId, DocumentRow document, Guid pipelineVersionId, Outcome outcome, string reason) =>

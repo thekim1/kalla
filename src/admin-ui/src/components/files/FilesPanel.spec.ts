@@ -183,7 +183,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   it('replaces a slot with new bytes and deletes selected slots after a confirmation', async () => {
     signedInAs('rag-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 2, indexed: 1, failed: 1 }))
-    vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'taxa.pdf', 'indexed'), slot('u2', 'gammal.doc', 'refused', 'upload.format_deferred')]))
+    vi.spyOn(api.sources, 'files').mockResolvedValue(page([slot('u1', 'taxa.pdf', 'indexed'), slot('u2', 'gammal.zip', 'refused', 'upload.archive')]))
     vi.spyOn(api.sources, 'uploadBatch').mockResolvedValueOnce({ batchId: 'b2', maxFiles: 100, maxBytes: 500 }).mockResolvedValueOnce({ batchId: 'b3', maxFiles: 100, maxBytes: 500 })
     const put = vi.spyOn(api.uploads, 'put').mockResolvedValue({ n: 1, uploadId: 'u1', operation: 'replace', fileName: 'taxa.pdf', bytes: 1, sha256: '' })
     const commit = vi.spyOn(api.uploads, 'commit').mockResolvedValue({ batchId: 'b', jobId: 'j', entries: 1 })
@@ -191,7 +191,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Refused')
-    expect(wrapper.text()).toContain('This file format is not supported yet.')
+    expect(wrapper.text()).toContain('Archives (such as zip files) are not accepted.')
     await wrapper.get('[data-test=row-menu-u1] [data-test=menu-button]').trigger('click')
     await openMenu().get('[data-test=menu-replace]').trigger('click')
     const replacement = new File(['new'], 'taxa-2027.pdf')

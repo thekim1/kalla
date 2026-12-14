@@ -49,7 +49,6 @@ internal sealed class SourceReruns(
     RunStore runs,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     TimeProvider time)
 {
     // What a continue run takes over from the run it continues (#804): that run's claims still open, and its claims whose latest
@@ -186,7 +185,7 @@ internal sealed class SourceReruns(
                 new ReprocessCheckpoint { SchemaVersion = ReprocessCheckpoint.CurrentSchemaVersion, After = after }, cancellationToken);
             if (handled >= ReprocessItems || time.GetElapsedTime(started) > UrlListSource.ListingSlice)
             {
-                return await runs.ContinueAsync(queue, job, identity.InstanceId, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
+                return await runs.ContinueAsync(queue, job, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
                     source.Classification, run.Kind, run.Trigger, SyncPhase.List, resumeFromCheckpoint: true, bypassFrom), run.Id, null, cancellationToken);
             }
         }

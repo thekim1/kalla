@@ -141,7 +141,7 @@ it; K-27 to K-29 are deploy, worker and parser work that waits on nothing. K-30'
 §9.4 and data-model §4. K-24's rule is in admin §18.9, K-25's page context in §18.2, K-27's in repo-and-deployment §7.3;
 K-28's and K-29's measurements are to-verify rows 196 and 197. Still with a design session, not items yet (each issue's
 last comment says what is open): #1374 (monitoring over OTLP), #1190 (the shared `/mcp` limit needs a Redis of Källa's
-own, which no deployment has), #1379 (a restore for the Portainer stack: the keys, the uploads and the gateway's
+own, which no deployment has; now later work in the roadmap), #1379 (a restore for the Portainer stack: the keys, the uploads and the gateway's
 database beside `pg_dump`), #1376 (personal-data review steps 2 to 4) and K-26's excluded points; all of them became
 items on 2026-12-13 (below), and #1421 became K-36. #1493 (the crawl settings checked on save) is taken by a `fix/`
 branch (#1498), without an item.
@@ -153,7 +153,8 @@ recommended one (#1507). K-31 is monitoring over OTLP (Decisions "Monitoring"). 
 backup and restore (Decisions "Postgres hosting"). K-33 to K-35 are the personal-data review's steps 2 to 4 (Decisions
 "Personal data"; K-34 and K-35 wait for K-33's columns). The three admin-page points went into K-26. K-36 is the
 adaptive embedding limit's baseline per batch size (#1421, engine §18). K-37 counts a crawled page's failures like a URL
-list's (#1505; after K-30, which moves the count into the fenced commit), and K-38 takes `.markdown` uploads (SA-13).
+list's (#1505; after K-30, which moves the count into the fenced commit), K-38 takes `.markdown` uploads (SA-13), and
+K-39 fences a stale execution's failure-count reset and abandon (#1519).
 
 ### Held
 

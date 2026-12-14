@@ -1,13 +1,13 @@
 ---
 id: K-36
-status: ready
+status: done
 order: 700
 waits-on: []
 area: worker
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-36 The adaptive embedding limit compares like with like: a baseline per batch size (#1421)
+# K-36 The adaptive embedding limit compares like with like: a baseline per batch size (#1421) (#1523)
 
 - **Do:** `EmbeddingConcurrency` keeps each minute's call latencies and its 24-hour baseline per band of the call's
   input count (1–8, 9–32, 33–64; engine §18, processing §11; user, 2026-12-13). A minute is slow when a band with calls

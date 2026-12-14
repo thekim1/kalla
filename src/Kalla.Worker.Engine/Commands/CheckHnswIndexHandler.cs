@@ -16,7 +16,7 @@ namespace Kalla.Worker.Commands;
 /// <c>system:worker</c>, action <c>hnsw-reindex</c>, entity the embedding profile, both recalls in the details), committed
 /// with the job. A profile without an index has nothing to measure. Result <see cref="CheckHnswIndexResult"/>.
 /// </summary>
-internal sealed class CheckHnswIndexHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class CheckHnswIndexHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string ProfileUnknown = "embedding_profile.unknown";
     public const string AuditAction = "hnsw-reindex";
@@ -69,6 +69,6 @@ internal sealed class CheckHnswIndexHandler(JobDatabase database, IJobQueue queu
             Rebuilt = outcome?.Rebuilt ?? false,
             RecallAfter = outcome?.After?.Recall,
         };
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, result, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, result, cancellationToken);
     }
 }

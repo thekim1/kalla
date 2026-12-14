@@ -603,7 +603,7 @@ public static class HotPathMeasurements
                 var job = await queue.DequeueAsync(new DequeueRequest(JobClasses.Fetch, ready.Departments[i % ready.Departments.Count].DepartmentId, owner, TimeSpan.FromMinutes(5)),
                     CancellationToken.None);
                 dequeue.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
-                await queue.CompleteAsync(job!.Id, owner, null, null, CancellationToken.None);
+                await queue.CompleteAsync(job!, null, null, CancellationToken.None);
                 queued--;
             }
 

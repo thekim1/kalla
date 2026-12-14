@@ -177,7 +177,7 @@ internal sealed record LockedProfile(Guid Id, string Classification, string Host
 /// and the host's reprocess syncs (<see cref="SiteProfileFollowUp"/>) commit with the job. Result
 /// <see cref="SiteProfileCommandResult"/>.
 /// </summary>
-internal sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string HostMismatch = "site_profile.host_mismatch";
     public const string ConcurrentCreate = "site_profile.concurrent_create";
@@ -251,7 +251,7 @@ internal sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue que
             Db.P(versionId), Db.P(profile.Id), Db.P(ContractJson.Serialize(edit.Profile)), Db.P(actor), Db.P(now.ToUniversalTime())))!;
         await SiteProfileRows.ApplyAsync(commit, profile, versionId, edit.PresetId, now, cancellationToken);
         await SiteProfileFollowUp.EnqueueAsync(commit, queue, level, edit.Host, crawlSync, cancellationToken);
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job,
             new SiteProfileCommandResult { SiteProfileId = profile.Id, AppliedVersionId = versionId, AppliedVersion = number }, cancellationToken);
     }
 }
@@ -261,7 +261,7 @@ internal sealed class EditSiteProfileHandler(JobDatabase database, IJobQueue que
 /// the version it replaces is superseded and the host's reprocess syncs are enqueued, all with the job. A version that is
 /// already applied is the result as it is, with nothing enqueued. Result <see cref="SiteProfileCommandResult"/>.
 /// </summary>
-internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string VersionUnknown = "site_profile.version_unknown";
 
@@ -305,7 +305,7 @@ internal sealed class RollbackSiteProfileHandler(JobDatabase database, IJobQueue
             await SiteProfileFollowUp.EnqueueAsync(commit, queue, profile.Classification, profile.Host, crawlSync, cancellationToken);
         }
 
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job,
             new SiteProfileCommandResult { SiteProfileId = profile.Id, AppliedVersionId = versionId, AppliedVersion = rollback.ToVersion }, cancellationToken);
     }
 }
@@ -354,7 +354,7 @@ internal static class SiteProfileProposals
 /// change), all with the job. A version that is not <c>proposed</c> fails with <c>site_profile.not_proposed</c> and writes
 /// nothing. Result <see cref="SiteProfileCommandResult"/>.
 /// </summary>
-internal sealed class ApproveSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class ApproveSiteProfileHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     private const string ApplySql = """
         UPDATE content."SiteProfileVersions" SET "State" = 'applied', "AppliedAt" = $2, "AppliedBy" = $3 WHERE "Id" = $1
@@ -389,7 +389,7 @@ internal sealed class ApproveSiteProfileHandler(JobDatabase database, IJobQueue 
             Db.P(versionId), Db.P(now.ToUniversalTime()), Db.P(approve.DecidedBy ?? DeletionProposalLifecycle.System));
         await SiteProfileRows.ApplyAsync(commit, profile, versionId, null, now, cancellationToken);
         await SiteProfileFollowUp.EnqueueAsync(commit, queue, profile.Classification, profile.Host, crawlSync, cancellationToken);
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job,
             new SiteProfileCommandResult { SiteProfileId = profile.Id, AppliedVersionId = versionId, AppliedVersion = approve.Version }, cancellationToken);
     }
 }
@@ -399,7 +399,7 @@ internal sealed class ApproveSiteProfileHandler(JobDatabase database, IJobQueue 
 /// stays and nothing is enqueued. A version that is not <c>proposed</c> fails with <c>site_profile.not_proposed</c>. Result
 /// <see cref="SiteProfileCommandResult"/> with the version that stays applied.
 /// </summary>
-internal sealed class RejectSiteProfileHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity) : ICommandHandler
+internal sealed class RejectSiteProfileHandler(JobDatabase database, IJobQueue queue) : ICommandHandler
 {
     private const string RejectSql = """
         UPDATE content."SiteProfileVersions" SET "State" = 'rejected' WHERE "Id" = $1
@@ -429,7 +429,7 @@ internal sealed class RejectSiteProfileHandler(JobDatabase database, IJobQueue q
         }
 
         await CommandCommit.ExecuteAsync(commit, RejectSql, cancellationToken, Db.P(versionId));
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity,
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job,
             new SiteProfileCommandResult { SiteProfileId = profile.Id, AppliedVersionId = applied, AppliedVersion = number }, cancellationToken);
     }
 }

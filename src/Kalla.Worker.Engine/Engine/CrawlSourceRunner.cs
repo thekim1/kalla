@@ -60,7 +60,6 @@ internal sealed class CrawlSourceRunner(
     ConnectorMetrics metrics,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     IOptions<CrawlOptions> options,
     TimeProvider time)
 {
@@ -218,7 +217,7 @@ internal sealed class CrawlSourceRunner(
                     if (items >= ListingItems || time.GetElapsedTime(started) > UrlListSource.ListingSlice)
                     {
                         // Yield: the continuation resumes from the checkpoint just saved (no attempt, engine design §9.2).
-                        return await runs.ContinueAsync(queue, job, identity.InstanceId, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
+                        return await runs.ContinueAsync(queue, job, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
                             source.Classification, run.Kind, run.Trigger, SyncPhase.List, resumeFromCheckpoint: true), run.Id, null, cancellationToken);
                     }
 
@@ -304,7 +303,7 @@ internal sealed class CrawlSourceRunner(
         var outlook = await releaser.OutlookAsync(context, cancellationToken);
         if (outlook.WindowOpensAt is { } opens)
         {
-            return await runs.ContinueAsync(queue, job, identity.InstanceId, releaser.Continuation(context, opens), run.Id, null, cancellationToken);
+            return await runs.ContinueAsync(queue, job, releaser.Continuation(context, opens), run.Id, null, cancellationToken);
         }
 
         if (await RequeueReleasedAsync(source, run.Id, cancellationToken) > 0 || outlook.Releasable)
@@ -318,14 +317,15 @@ internal sealed class CrawlSourceRunner(
             return new JobResult.Success();
         }
 
-        return await runs.ContinueAsync(queue, job, identity.InstanceId, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
+        return await runs.ContinueAsync(queue, job, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
             source.Classification, run.Kind, run.Trigger, SyncPhase.Reconcile), run.Id, RunPhases.Reconcile, cancellationToken);
     }
 
     /// <summary>
     /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>), ended as a fetch whose attempts ran
-    /// out (a failed seed, a <c>failed</c> item of the reason) in one commit holding the job's lease; nothing fetched, and no
-    /// pipeline read, so a refused version cannot fail it.
+    /// out (a failed seed, a <c>failed</c> item of the reason, and the URL's document's <c>ConsecutiveFailures</c> one higher)
+    /// in one commit holding the job's lease; nothing fetched, and no pipeline read, so a refused version cannot fail it. A
+    /// second execution after that commit finds the claim no longer released and counts nothing.
     /// </summary>
     public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, FetchPayload payload, LeasedJob job, string reason,
         CancellationToken cancellationToken)
@@ -340,14 +340,15 @@ internal sealed class CrawlSourceRunner(
             return new JobResult.Success();
         }
 
-        // The claim's end (its facts kept: no request was made), a failed seed and the failed item commit together, holding the lease.
+        // The claim's end (its facts kept: no request was made), a failed seed, the failed item and the document's failure count
+        // commit together, holding the lease (§5.4, §13.1 persistent-failure; #1505).
         var completion = new FrontierCompletion(source.SourceId, source.Classification, Db.Bytes(row.UrlHash), run.Id, time.GetUtcNow(), null, null, null, null)
         {
             KeepFacts = true,
             SeedFailed = row.Depth == 0 && !row.RemovalCheck,
         };
-        return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row.Url, cancellationToken), row.Url, Outcome.Failed,
-            reason, run.PipelineVersionId, completion, null, completeJob: false, cancellationToken);
+        return await ingest.FailedAsync(source, run.Id, job, await KnownAsync(source, row.Url, cancellationToken), row.Url, reason,
+            run.PipelineVersionId, completion, completeJob: false, cancellationToken);
     }
 
     /// <summary>
@@ -370,9 +371,11 @@ internal sealed class CrawlSourceRunner(
         switch (await traversal.ProcessAsync(context, urlHash, cancellationToken))
         {
             case CrawlFetchResult.Requeue requeue when (requeue.CountsAttempt && job.Attempts >= job.MaxAttempts) || scanWait.Expired(requeue.Reason, job):
+                // The attempts are used up (a 5xx or a time-out to the end): the page failed for good, so its document counts one
+                // more failure in the fenced terminal commit, as a URL list's does (§5.4, §13.1 persistent-failure; #1505).
                 await traversal.AbandonAsync(context, urlHash, cancellationToken);
-                return await ingest.TerminalAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, Outcome.Failed,
-                    requeue.Reason, run.PipelineVersionId, null, null, completeJob, cancellationToken);
+                return await ingest.FailedAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, requeue.Reason,
+                    run.PipelineVersionId, null, completeJob, cancellationToken);
             case CrawlFetchResult.Requeue requeue:
                 return new JobResult.TransientError(requeue.Reason, requeue.Delay, requeue.CountsAttempt);
             case CrawlFetchResult.NotReached notReached:

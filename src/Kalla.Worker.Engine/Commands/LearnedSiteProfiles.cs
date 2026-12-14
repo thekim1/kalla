@@ -25,7 +25,7 @@ namespace Kalla.Worker.Commands;
 /// or <c>proposed</c> when it did not (an older proposal of the host is superseded), sets <c>NextLearnAfter</c> either way,
 /// and writes the audit entry <c>site-profile.relearn</c>; a version equal to the applied one is not stored.
 /// </summary>
-public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time)
+public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, TimeProvider time)
 {
     /// <summary>A host is re-learned at most weekly (connectors design §5.6 <i>Re-learning</i>).</summary>
     public static readonly TimeSpan RelearnAfter = TimeSpan.FromDays(7);
@@ -161,7 +161,7 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
 
         if (await CommandCommit.ScalarAsync(commit, DueSql, cancellationToken, Db.P(profile.Id), Db.P(now)) is not true)
         {
-            return await CommandCommit.CompleteAsync(commit, queue, job, identity, Result(SiteProfileLearnOutcome.NotDue, appliedId, profile.AppliedNumber), cancellationToken);
+            return await CommandCommit.CompleteAsync(commit, queue, job, Result(SiteProfileLearnOutcome.NotDue, appliedId, profile.AppliedNumber), cancellationToken);
         }
 
         if (profile.AppliedNumber != check.AgainstVersion)
@@ -175,7 +175,7 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
         var relearned = ContractJson.Serialize(learned.Profile);
         if (applied is not null && ContractJson.Serialize(applied) == relearned)
         {
-            return await CommandCommit.CompleteAsync(commit, queue, job, identity, Result(SiteProfileLearnOutcome.Unchanged, appliedId, profile.AppliedNumber), cancellationToken);
+            return await CommandCommit.CompleteAsync(commit, queue, job, Result(SiteProfileLearnOutcome.Unchanged, appliedId, profile.AppliedNumber), cancellationToken);
         }
 
         var state = check.Passed ? "applied" : "proposed";
@@ -203,7 +203,7 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
         }.ToJsonString();
         await CommandCommit.ExecuteAsync(commit, AuditSql, cancellationToken, Db.P(now), Db.P(DeletionProposalLifecycle.System), Db.P(RelearnAuditAction),
             Db.P(AuditEntityType), Db.P(profile.Id.ToString("D")), Db.P(details), Db.P(ParseRuleRows.AuditService), Db.P(level));
-        return await CommandCommit.CompleteAsync(commit, queue, job, identity,
+        return await CommandCommit.CompleteAsync(commit, queue, job,
             Result(check.Passed ? SiteProfileLearnOutcome.Applied : SiteProfileLearnOutcome.Proposed, versionId, number), cancellationToken);
     }
 
@@ -221,7 +221,7 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
         var profile = await SiteProfileRows.LockAsync(commit, level, host, cancellationToken);
         if (profile?.AppliedVersionId is { } applied)
         {
-            return await CommandCommit.CompleteAsync(commit, queue, job, identity, new SiteProfileLearnResult
+            return await CommandCommit.CompleteAsync(commit, queue, job, new SiteProfileLearnResult
             {
                 Host = host, Outcome = SiteProfileLearnOutcome.Exists, SiteProfileId = profile.Id, VersionId = applied, Version = profile.AppliedNumber,
             }, cancellationToken);
@@ -254,7 +254,7 @@ public sealed class LearnedSiteProfiles(JobDatabase database, IJobQueue queue, W
         await CommandCommit.ExecuteAsync(commit, AuditSql, cancellationToken, Db.P(now), Db.P(DeletionProposalLifecycle.System), Db.P(AuditAction),
             Db.P(AuditEntityType), Db.P(profile.Id.ToString("D")), Db.P(details), Db.P(ParseRuleRows.AuditService), Db.P(level));
         await SiteProfileFollowUp.EnqueueAsync(commit, queue, level, host, SiteProfileFollowUp.ChangesCrawl(null, learned.Profile), cancellationToken);
-        return await CommandCommit.CompleteAsync(commit, queue, job, identity, new SiteProfileLearnResult
+        return await CommandCommit.CompleteAsync(commit, queue, job, new SiteProfileLearnResult
         {
             Host = host, Outcome = SiteProfileLearnOutcome.Applied, SiteProfileId = profile.Id, VersionId = versionId, Version = number,
             Sampled = learned.Sample.Count, FellToBody = learned.Sample.FellToBody,
