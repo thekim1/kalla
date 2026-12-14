@@ -86,8 +86,8 @@ public sealed record FrontierCompletion(Guid SourceId, string Classification, by
     public string? RedirectTo { get; init; }
 
     /// <summary>
-    /// No request was made (a crawl's <c>lastmod</c> skip, a claim served from the frontier's last response): only the claim's
-    /// <c>State = idle</c>, the last fetch's facts stay.
+    /// No response is recorded (a crawl's <c>lastmod</c> skip, a claim served from the frontier's last response, or a fetch whose
+    /// attempts ran out or that the releaser gave up on): only the claim's <c>State = idle</c>, the last fetch's facts stay.
     /// </summary>
     public bool KeepFacts { get; init; }
 
@@ -146,7 +146,9 @@ public sealed class DocumentStore(JobDatabase database)
 
     // Seen in the run: a hold cleared, the failure count reset, a soft-deleted document revived (its live set's chunks with
     // it; the unique identity index allows no second document, so a revival past the grace re-processes as new content).
-    // The dates are the response's: a later re-processing without a fetch reads the last 200's (processing §7).
+    // The dates are the response's: a later re-processing without a fetch reads the last 200's (processing §7). Only while the
+    // fetch job holds its lease ($14-$16; engine design §7.5, #1519): a stale execution resets no failure count; LockSql holds
+    // the row, so no row back is a lost lease.
     private const string UpdateSql = $"""
         UPDATE content."Documents"
            SET "LastSeenAt" = $2, "LastRunId" = $3, "FetchedAt" = $2, "Url" = coalesce($4, "Url"), "DisplayName" = coalesce($5, "DisplayName"),
@@ -156,6 +158,7 @@ public sealed class DocumentStore(JobDatabase database)
                "ContentHashVersion" = $10, "HttpLastModified" = $11, "SitemapLastMod" = $12, "FetchMode" = $13,
                "DeletedAt" = NULL, "PurgeAfter" = NULL
          WHERE "Id" = $1
+           AND EXISTS (SELECT 1 FROM content."Jobs" WHERE "Id" = $14 AND "State" = 'running' AND "LeaseOwner" = $15 AND "LeaseNumber" = $16)
         RETURNING {Columns}
         """;
 
@@ -171,11 +174,13 @@ public sealed class DocumentStore(JobDatabase database)
          WHERE s."Id" = $1 AND s."State" = 'live' AND c."ChunkSetId" = s."Id" AND c."DeletedAt" IS NOT NULL
         """;
 
-    // A URL given (a 304's final URL, a crawl row's kept path form; #228) replaces Documents.Url.
+    // A URL given (a 304's final URL, a crawl row's kept path form; #228) replaces Documents.Url. Only while the fetch job holds
+    // its lease ($5-$7; engine design §7.5, #1519).
     private const string SeenSql = """
         UPDATE content."Documents"
            SET "LastSeenAt" = $2, "LastRunId" = $3, "HeldAt" = NULL, "HeldBy" = NULL, "ConsecutiveFailures" = 0, "Url" = coalesce($4, "Url")
          WHERE "Id" = $1 AND "DeletedAt" IS NULL
+           AND EXISTS (SELECT 1 FROM content."Jobs" WHERE "Id" = $5 AND "State" = 'running' AND "LeaseOwner" = $6 AND "LeaseNumber" = $7)
         """;
 
     // With the FetchUrl of the source's claim on the identity (crawls and URL lists; #228).
@@ -211,10 +216,13 @@ public sealed class DocumentStore(JobDatabase database)
     /// <summary>
     /// The fetch stage's commit of a document (connectors design §2.2): created with a new execution id, or updated as seen;
     /// a changed content hash (the hash alone; the noise rules version is a label), or a revival past the grace, sets a new execution id (engine design §7.5).
+    /// The update holds <paramref name="job"/>'s lease in the same statement (§7.5, #1519): null when the lease is lost, and
+    /// nothing is written. A new document's insert is not guarded: its failure count starts at 0.
     /// </summary>
-    public async Task<DocumentUpsert> UpsertFetchedAsync(FetchedDocument fetched, Guid runId, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<DocumentUpsert?> UpsertFetchedAsync(FetchedDocument fetched, Guid runId, LeasedJob job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fetched);
+        ArgumentNullException.ThrowIfNull(job);
         var at = now.ToUniversalTime();
         var identityHash = EngineText.IdentityHash(fetched.CanonicalIdentity);
         await using var connection = await database.OpenAsync(cancellationToken);
@@ -271,11 +279,17 @@ public sealed class DocumentStore(JobDatabase database)
                     Db.P(id.Value), Db.P(at), Db.P(runId), Db.P(fetched.Url), Db.P(fetched.DisplayName), Db.P(fetched.CanonicalHint),
                     Db.P(Guid.CreateVersion7()), Db.P(fetched.ContentHash), Db.P(changed), Db.P(fetched.ContentHashVersion),
                     Db.P(Db.Utc(fetched.HttpLastModified)), Db.P(Db.Utc(fetched.SitemapLastMod)), Db.P(fetched.FetchMode),
+                    Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber),
                 },
             };
             await using (var reader = await update.ExecuteReaderAsync(cancellationToken))
             {
-                await reader.ReadAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    // LockSql holds the row, so the lease's check refused it: the job's lease is lost (rolled back).
+                    return null;
+                }
+
                 row = Read(reader);
             }
 
@@ -292,13 +306,23 @@ public sealed class DocumentStore(JobDatabase database)
 
     /// <summary>
     /// A 304 or an unchanged listing: the document was seen in the run (connectors design §13.3); <paramref name="url"/>, when
-    /// given, becomes <c>Documents.Url</c> (identity, content and chunks unchanged).
+    /// given, becomes <c>Documents.Url</c> (identity, content and chunks unchanged). Only while <paramref name="job"/> holds its
+    /// lease, in the same statement (engine design §7.5, #1519): false when the lease is lost and nothing was written. A
+    /// document deleted meanwhile is left alone (true, the lease held).
     /// </summary>
-    public async Task SeenAsync(Guid documentId, Guid runId, DateTimeOffset now, string? url, CancellationToken cancellationToken)
+    public async Task<bool> SeenAsync(Guid documentId, Guid runId, LeasedJob job, DateTimeOffset now, string? url, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(job);
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(SeenSql, connection) { Parameters = { Db.P(documentId), Db.P(now.ToUniversalTime()), Db.P(runId), Db.P(url) } };
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(SeenSql, connection)
+        {
+            Parameters =
+            {
+                Db.P(documentId), Db.P(now.ToUniversalTime()), Db.P(runId), Db.P(url), Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber),
+            },
+        };
+        // No row: a deleted document or a lost lease, told apart by the job's lease.
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0 || await FetchJobHandler.LeaseHeldAsync(database, job, cancellationToken);
     }
 
     /// <summary>The source's documents as the reconcile phase reads them.</summary>

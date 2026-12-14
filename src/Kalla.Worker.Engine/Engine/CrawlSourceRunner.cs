@@ -372,10 +372,10 @@ internal sealed class CrawlSourceRunner(
         {
             case CrawlFetchResult.Requeue requeue when (requeue.CountsAttempt && job.Attempts >= job.MaxAttempts) || scanWait.Expired(requeue.Reason, job):
                 // The attempts are used up (a 5xx or a time-out to the end): the page failed for good, so its document counts one
-                // more failure in the fenced terminal commit, as a URL list's does (§5.4, §13.1 persistent-failure; #1505).
-                await traversal.AbandonAsync(context, urlHash, cancellationToken);
+                // more failure in the fenced terminal commit, as a URL list's does (§5.4, §13.1 persistent-failure; #1505), and the
+                // claim's end and a failed seed commit with it, as the give-up's do: a stale execution writes nothing (§7.5, #1519).
                 return await ingest.FailedAsync(source, run.Id, job, await KnownAsync(source, row!.Url, cancellationToken), row.Url, requeue.Reason,
-                    run.PipelineVersionId, null, completeJob, cancellationToken);
+                    run.PipelineVersionId, await AbandonedAsync(source, run, urlHash, cancellationToken), completeJob, cancellationToken);
             case CrawlFetchResult.Requeue requeue:
                 return new JobResult.TransientError(requeue.Reason, requeue.Delay, requeue.CountsAttempt);
             case CrawlFetchResult.NotReached notReached:
@@ -414,6 +414,22 @@ internal sealed class CrawlSourceRunner(
             default:
                 return new JobResult.Success();
         }
+    }
+
+    /// <summary>
+    /// The claim's end for a fetch whose attempts ran out, for its fenced terminal commit: idle with the last response's facts
+    /// kept, and a seed counted as failed; null when the run's claim is no longer open.
+    /// </summary>
+    private async Task<FrontierCompletion?> AbandonedAsync(SourceContext source, RunRow run, string urlHash, CancellationToken cancellationToken)
+    {
+        var row = await frontier.GetAsync(source.SourceId, source.Classification, urlHash, cancellationToken);
+        return row is null || row.RunId != run.Id || row.State == FrontierState.Idle
+            ? null
+            : new FrontierCompletion(source.SourceId, source.Classification, Db.Bytes(row.UrlHash), run.Id, time.GetUtcNow(), null, null, null, null)
+            {
+                KeepFacts = true,
+                SeedFailed = row.Depth == 0 && !row.RemovalCheck,
+            };
     }
 
     /// <summary>

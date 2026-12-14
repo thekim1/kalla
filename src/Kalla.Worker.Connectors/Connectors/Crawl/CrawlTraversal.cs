@@ -80,8 +80,8 @@ public sealed record FrontierDone(FrontierRow Row, FrontierFacts? Facts, bool Se
 /// stored outlinks expanded; incremental runs fetch only changed and new seeds; after a complete listing the URLs that
 /// left the sitemap get the removal check. Documents, run items and the completion of a fetched row are the engine's: it
 /// calls <see cref="ListingDoneAsync"/> when the listing ends, commits a <see cref="CrawlFetchResult.Done"/>'s row with its
-/// document, calls <see cref="AbandonAsync"/> when a fetch's attempts run out
-/// and <see cref="EvaluateAsync"/> before the reconcile phase.
+/// document, commits the claim's end with its failed item when a fetch's attempts run out, and calls
+/// <see cref="EvaluateAsync"/> before the reconcile phase.
 /// </summary>
 public sealed class CrawlTraversal(
     CrawlConnector connector,
@@ -393,19 +393,6 @@ public sealed class CrawlTraversal(
                     throw new InvalidOperationException("Unexpected host slot.");
             }
         }
-    }
-
-    /// <summary>The fetch's attempts ran out (5xx, timeouts): the row is done for the run, a seed counts as failed.</summary>
-    public async Task AbandonAsync(CrawlRunContext context, string urlHash, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        var row = await frontier.GetAsync(context.Run.SourceId, context.Run.Classification, urlHash, cancellationToken);
-        if (row is null || row.RunId != context.Run.RunId || row.State == FrontierState.Idle)
-        {
-            return;
-        }
-
-        await NotReachedAsync(context, row, "fetch.abandoned", cancellationToken);
     }
 
     /// <summary>

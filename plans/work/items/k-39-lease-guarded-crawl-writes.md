@@ -1,13 +1,13 @@
 ---
 id: K-39
-status: ready
+status: done
 order: 730
 waits-on: []
 area: worker
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-39 A stale execution's failure-count reset and abandon write nothing (#1519)
+# K-39 A stale execution's failure-count reset and abandon write nothing (#1519) (#1533)
 
 - **Do:** engine §7.5 (user, 2026-12-14):
   - **The failure count's reset is lease-guarded.** It sits in `EngineStore`'s `UpdateSql` (`:153`, used by
