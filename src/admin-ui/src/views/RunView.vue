@@ -219,29 +219,36 @@ onMounted(load)
         <h2 class="mb-2 font-medium">{{ RUN_PAGE.failures }}</h2>
         <ul class="grid gap-3">
           <li
-            v-for="f in failures.byReason" :key="`${f.outcome} ${f.reason ?? ''}`" class="grid gap-1 border-b border-border pb-3 last:border-b-0 last:pb-0"
+            v-for="(f, i) in failures.byReason" :key="`${f.outcome} ${f.reason ?? ''}`" class="grid gap-1 border-b border-border pb-3 last:border-b-0 last:pb-0"
             data-test="failure-reason"
           >
-            <p class="flex items-baseline justify-between gap-3"><span>{{ failureText(f) }}</span> <span class="shrink-0 tabular">{{ formatNumber(f.count) }}</span></p>
-            <div class="flex flex-wrap items-start gap-x-4 gap-y-1 text-small">
-              <details v-if="f.examples.length" class="min-w-0 flex-1">
-                <summary class="cursor-pointer">{{ RUN_PAGE.examples }}</summary>
+            <p class="flex items-baseline justify-between gap-3">
+              <span :id="`failure-reason-${i}`">{{ failureText(f) }}</span> <span class="shrink-0 tabular">{{ formatNumber(f.count) }}</span>
+            </p>
+            <!-- The filter button and the examples stack, each on a line of its own, so neither squeezes the other at 320 px;
+                 each is described by its row's reason, as every row repeats the same two names. -->
+            <div class="grid justify-items-start gap-1 text-small">
+              <button
+                v-if="f.reason" type="button" class="text-left text-accent-ink underline max-md:min-h-11" :aria-describedby="`failure-reason-${i}`"
+                data-test="reason-items" @click="showReason(f)"
+              >
+                {{ RUN_PAGE.showReasonItems }}
+              </button>
+              <details v-if="f.examples.length" class="w-full">
+                <summary class="cursor-pointer py-1 max-md:py-3" :aria-describedby="`failure-reason-${i}`">{{ RUN_PAGE.examples }}</summary>
                 <ul class="mt-1 grid gap-0.5 break-all font-mono text-fg-2">
                   <li v-for="u in f.examples" :key="u">{{ u }}</li>
                 </ul>
               </details>
-              <button v-if="f.reason" type="button" class="text-accent-ink underline max-md:min-h-11" data-test="reason-items" @click="showReason(f)">
-                {{ RUN_PAGE.showReasonItems }}
-              </button>
             </div>
           </li>
         </ul>
         <div v-if="failures.brokenLinks.count > 0" class="grid gap-1" :class="{ 'mt-3 border-t border-border pt-3': failures.byReason.length }" data-test="broken-links">
           <p class="flex items-baseline justify-between gap-3">
-            <span>{{ RUN_PAGE.brokenLinks }}</span> <span class="shrink-0 tabular">{{ formatNumber(failures.brokenLinks.count) }}</span>
+            <span id="broken-links-label">{{ RUN_PAGE.brokenLinks }}</span> <span class="shrink-0 tabular">{{ formatNumber(failures.brokenLinks.count) }}</span>
           </p>
           <details v-if="failures.brokenLinks.examples.length" class="text-small">
-            <summary class="cursor-pointer">{{ RUN_PAGE.examples }}</summary>
+            <summary class="cursor-pointer py-1 max-md:py-3" aria-describedby="broken-links-label">{{ RUN_PAGE.examples }}</summary>
             <ul class="mt-1 grid gap-0.5 break-all font-mono text-fg-2">
               <li v-for="u in failures.brokenLinks.examples" :key="u">{{ u }}</li>
             </ul>
@@ -297,7 +304,7 @@ onMounted(load)
             type="button" class="mr-1 grid size-7 shrink-0 place-items-center rounded-full hover:bg-hover focus-visible:-outline-offset-2 max-md:size-11"
             :aria-label="FILTERS.remove(RUN_PAGE.reason)" data-test="reason-filter-remove" @click="clearReason"
           >
-            <span aria-hidden="true">×</span>
+            <span aria-hidden="true" class="text-base leading-none">×</span>
           </button>
         </span>
       </div>

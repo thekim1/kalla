@@ -1959,7 +1959,7 @@ export const RUN_PAGE = {
   politeness: 'Websites fetched with their own politeness',
   reason: 'Reason',
   /** Under the reason filter: the list holds every item with the reason, so it can have more rows than the card counts. */
-  reasonFilterNote: 'Every item with this reason, earlier attempts included.',
+  reasonFilterNote: 'Every item with this reason, earlier attempts and removals included.',
   render: 'Pages fetched with a browser',
   renderFailures: 'Render failures',
   rendered: 'Rendered',

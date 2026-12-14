@@ -308,7 +308,7 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
       const rows = card.findAll('tbody tr').map((r) => r.findAll('th, td').map((c) => c.find('span.min-w-0').exists() ? c.get('span.min-w-0').text() : c.text()))
       expect(rows).toEqual([
         ['The page does not exist (404). Check the address.', '0', '5', '0', '1', '0'],
-        ['A complete run no longer found the page or file.', '12', '0', '4', '0', '2'],
+        ['A complete run of the website no longer reached the page.', '12', '0', '4', '0', '2'],
       ])
       expect(card.findAll('thead th').map((h) => h.text())).toEqual(['Reason', 'Waiting', 'Removed', 'Kept by decision', 'Dropped', 'Replaced by a later run'])
       expect(card.get('tbody tr td span.min-w-0 span').classes()).toContain('text-fg-3')

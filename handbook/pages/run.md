@@ -152,9 +152,9 @@ line in amber that only some of them were fetched before the page limit.
 ### Failures by reason
 
 *Failures by reason*, a card on the *Run* page of a *Website* source, lists why the run's pages failed: one line per
-reason, in words, with how many pages it hit. A page that failed and then succeeded in the same run is not counted.
-*Examples* opens up to ten of the addresses. *Show the items with this reason* filters *Documents in the run* to that
-reason. The card is shown only when something failed.
+reason, in words, with how many pages it hit. Each page counts once, by what last happened to it in the run, so a page
+that failed and then succeeded is not counted. *Examples* opens up to ten of the addresses. *Show the items with this
+reason* filters *Documents in the run* to that reason. The card is shown only when something failed.
 
 ### Broken links
 
@@ -172,9 +172,9 @@ and one example address. The card is shown only when the run met one.
 ### Deletions
 
 *Deletions*, a card on the *Run* page, counts the run's proposed removals per reason: *Waiting* for a decision,
-*Removed*, *Kept by decision*, *Dropped* (the page was found again before the removal was confirmed) and *Replaced by
-a later run* (a newer run proposed afresh). A count of zero is shown in grey. The card is shown only when the run
-proposed a removal.
+*Removed*, *Kept by decision*, *Dropped* (when the removal was confirmed, the page had been found again or was already
+gone) and *Replaced by a later run* (a newer run reached its end while the decision still waited). A count of zero is
+shown in grey. The card is shown only when the run proposed a removal.
 
 ### Documents in the run
 
@@ -208,8 +208,8 @@ page opens; unticking it shows every row again.
 ### Reason filter
 
 The reason filter, a box above *Documents in the run* that starts *Reason:*, is shown after *Show the items with this
-reason* in *Failures by reason*. The table then shows only the rows with that reason, every attempt included, so it can
-hold more rows than the card counts. Its × button removes the filter.
+reason* in *Failures by reason*. The table then shows only the rows with that reason, every attempt and removal
+included, so it can hold more rows than the card counts. Its × button removes the filter.
 
 ### Show more
 

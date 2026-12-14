@@ -67,8 +67,8 @@ public sealed class RunReportSectionsTests(RagDatabaseFixture database, FakeGate
                 """, runId, seed.Classification, seed.SourceId);
             await worker.Services.GetRequiredService<ICrawlRunStore>().RecordTrapsAsync(runId, new Dictionary<string, TrapStat>
             {
-                ["calendar"] = new(7, "http://site.test/kalender?d=2026-01-01"),
-                ["repeated-segment"] = new(2, "http://site.test/a/a/a/a"),
+                [TrapDetector.Calendar] = new(7, "http://site.test/kalender?d=2026-01-01"),
+                [TrapDetector.EndlessPath] = new(2, "http://site.test/a/a/a/a"),
             }, Ct);
             await FetchPhaseRunAsync(seed, runId);
 
@@ -90,7 +90,7 @@ public sealed class RunReportSectionsTests(RagDatabaseFixture database, FakeGate
 
             JsonNode.DeepEquals(report["traps"], JsonNode.Parse(await Sql.ScalarAsync<string>(database.Connection(null),
                 """SELECT "TrapStats"::text FROM content."CrawlRuns" WHERE "RunId" = $1""", runId))).ShouldBeTrue(report["traps"]?.ToJsonString());
-            report["traps"]!["calendar"]!["count"]!.GetValue<int>().ShouldBe(7);
+            report["traps"]![TrapDetector.Calendar]!["count"]!.GetValue<int>().ShouldBe(7);
             report["summary"]!["lastmodSkipped"]!.GetValue<int>().ShouldBe(1, "the lastmod skip, not the 304");
             (await CommandSeeds.DeletionsAsync(database, runId)).ShouldBe(await CommandSeeds.DeletionsSectionAsync(database, "http.404", pending: 12));
             report["completeness"]!["complete"]!.GetValue<bool>().ShouldBeTrue();
@@ -182,12 +182,21 @@ public sealed class RunReportSectionsTests(RagDatabaseFixture database, FakeGate
         return id;
     }
 
-    /// <summary>A run item, after every earlier one of the test (its id and time are the next).</summary>
-    private Task ItemAsync(Guid runId, SourceSeed seed, Guid? documentId, string identity, string outcome, string? reason) =>
-        Sql.ExecuteAsync(database.Connection(null), """
+    /// <summary>The next run item's <c>CreatedAt</c>: one millisecond after the last, never read from a clock.</summary>
+    private DateTimeOffset _itemAt = new(2026, 12, 14, 9, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// A run item, after every earlier one of the test: its id is the next and its time is set one millisecond later, so the
+    /// latest item per document does not depend on the clock (which steps on this machine's WSL).
+    /// </summary>
+    private Task ItemAsync(Guid runId, SourceSeed seed, Guid? documentId, string identity, string outcome, string? reason)
+    {
+        _itemAt = _itemAt.AddMilliseconds(1);
+        return Sql.ExecuteAsync(database.Connection(null), """
             INSERT INTO content."RunItems" ("RunId", "Classification", "DocumentId", "Identity", "Outcome", "Reason", "CreatedAt")
-            VALUES ($1, $2, $3::uuid, $4, $5, $6::varchar, clock_timestamp())
-            """, runId, seed.Classification, (object?)documentId ?? DBNull.Value, identity, outcome, (object?)reason ?? DBNull.Value);
+            VALUES ($1, $2, $3::uuid, $4, $5, $6::varchar, $7)
+            """, runId, seed.Classification, (object?)documentId ?? DBNull.Value, identity, outcome, (object?)reason ?? DBNull.Value, _itemAt);
+    }
 
     private async Task<JsonObject> ReportAsync(Guid runId) =>
         JsonNode.Parse(await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "Report"::text FROM content."Runs" WHERE "Id" = $1""", runId))!.AsObject();

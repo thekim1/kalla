@@ -62,6 +62,8 @@ internal sealed partial class SyncJobHandler(
         SELECT EXISTS (SELECT 1 FROM content."Runs" WHERE "SourceId" = $1 AND "State" = 'running' AND "Id" <> $2)
         """;
 
+    private const string LockRunSql = """SELECT 1 FROM content."Runs" WHERE "Id" = $1 FOR UPDATE""";
+
     private const string DegradeSql = """
         UPDATE content."Runs" SET "State" = 'degraded' WHERE "Id" = $1 AND "State" = 'awaiting-deletion-confirmation'
         """;
@@ -230,10 +232,17 @@ internal sealed partial class SyncJobHandler(
 
         if (await proposals.WaitingRunAsync(source.SourceId, cancellationToken) is { } waiting && waiting != run.Id)
         {
-            var superseded = DeletionProposalLifecycle.Supersede(await proposals.ListAsync(waiting, cancellationToken), now);
-            await proposals.WriteAsync(superseded.Proposals, cancellationToken);
-            // The older run degrades and its deletions section is rewritten with the superseded proposals, together.
+            // One transaction, the older run's row locked first as the confirm and reject commands lock it: its proposals are read,
+            // superseded and written, the run degrades and its deletions section is rewritten together, so a decision taken in
+            // between is never overwritten and a crash leaves either all of it or none.
             await using var supersede = await EngineCommit.BeginAsync(database, cancellationToken);
+            await using (var lockRun = new NpgsqlCommand(LockRunSql, supersede.Connection, supersede.Transaction) { Parameters = { Db.P(waiting) } })
+            {
+                await lockRun.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            var superseded = DeletionProposalLifecycle.Supersede(await proposals.ListAsync(waiting, supersede.Transaction, cancellationToken), now);
+            await proposals.WriteAsync(superseded.Proposals, supersede.Transaction, cancellationToken);
             await using (var degrade = new NpgsqlCommand(DegradeSql, supersede.Connection, supersede.Transaction) { Parameters = { Db.P(waiting) } })
             {
                 await degrade.ExecuteNonQueryAsync(cancellationToken);

@@ -277,7 +277,7 @@ export const JOB_MESSAGES: Record<string, string> = {
   'net.timeout': 'The website did not answer in time. It is tried again later.',
   'node.fatal': 'A processing step failed. Contact the platform team if it happens again.',
   'node.transient': 'A processing step failed for now. It is tried again later.',
-  'not-seen': 'A complete run no longer found the page or file.',
+  'not-seen': 'A complete run of the website no longer reached the page.',
   'pages.within_limit': 'The number of pages fits within the limit.',
   'parse.empty': 'No text was left after the page was read and cleaned. If the website builds its pages with JavaScript in the browser, the text is not in the page the platform reads: set the source to fetch pages with a browser (JavaScript).',
   'parse.invalid_payload': 'The reading step was requested incorrectly and did not run. Contact the platform team.',

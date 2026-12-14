@@ -439,7 +439,7 @@ The failure reason `node.transient` is shown as “A processing step failed for 
 
 ## not-seen
 
-The failure reason `not-seen` is shown as “A complete run no longer found the page or file.”
+The failure reason `not-seen` is shown as “A complete run of the website no longer reached the page.”
 
 ## pages.within_limit
 
