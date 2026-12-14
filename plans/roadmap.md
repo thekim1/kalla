@@ -95,7 +95,7 @@ releaser's query cost, the docling evaluation, and the job lease number (K-30, i
 §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31), the Portainer stack's tested backup and
 restore (K-32), the personal-data review's steps 2 to 4 (K-33 to K-35), the adaptive embedding limit's baseline per
 batch size (K-36), crawled pages counting towards persistent-failure (K-37, after K-30), `.markdown` uploads
-(K-38), the crawl's writes outside the commit guarded by the lease (K-39); the three admin-page points joined
+(K-38), a stale execution's failure-count reset and abandon fenced (K-39); the three admin-page points joined
 K-26. Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for

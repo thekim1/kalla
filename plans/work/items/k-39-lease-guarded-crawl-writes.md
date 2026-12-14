@@ -7,24 +7,27 @@ area: worker
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-39 A stale execution's crawl writes outside the commit check its lease (#1519)
+# K-39 A stale execution's failure-count reset and abandon write nothing (#1519)
 
-- **Do:** engine §7.5 (user, 2026-12-14): three writes a crawl job makes on its own connection, outside the fenced
-  terminal commit, carry the job's lease in the same statement (`LeaseOwner` and `LeaseNumber`, as `HoldJobSql` and
-  `LeaseHeldSql` read them since K-30), so a reclaimed stale execution writes nothing:
-  - the failure count's reset when a fetch sees the page: `EngineStore.UpsertFetchedAsync` (`:153`) and
-    `EngineStore.SeenAsync` (`:177`);
-  - the abandon path when a fetch's attempts run out (`CrawlSourceRunner.cs:376` → `CrawlTraversal.AbandonAsync` →
-    `NotReachedAsync`): the claim's completion and the run's seed failure.
-
-  The job's lease (`JobLeaseId` and its owner) reaches those calls from the leased job. A guarded write that finds
-  the lease gone does nothing and says so to its caller, which stops as on a lost lease.
-- **Paths:** `src/Kalla.Worker.Engine/Engine/**`, `src/Kalla.Worker.Connectors/Connectors/Crawl/**`,
-  `src/Kalla.Worker.Connectors/Connectors/Persistence/**` (the crawl store's statements), `tests/Kalla.Worker.Tests/**`.
-- **Done when:** with a job reclaimed from a live instance (K-30's test set-up), tests show that the stale execution's:
-  - successful fetch leaves `ConsecutiveFailures` as the current execution set it;
-  - abandon leaves the claim released and `SeedsFailed` unchanged, so the current execution records the failure and
-    the page keeps its `failedInRun` protection.
+- **Do:** engine §7.5 (user, 2026-12-14):
+  - **The failure count's reset is lease-guarded.** It sits in `EngineStore`'s `UpdateSql` (`:153`, used by
+    `UpsertFetchedAsync`) and `SeenSql` (`:177`, used by `SeenAsync`); their only caller is
+    `DocumentIngest.HandleAsync`, for every kind of fetch job. Each statement gets `EXISTS (SELECT 1 FROM content."Jobs"
+    WHERE "Id" = $job AND "State" = 'running' AND "LeaseOwner" = $owner AND "LeaseNumber" = $lease)`, from the
+    `LeasedJob` the fetch case carries. An update that returns no row is a lost lease: the caller stops as on one (today
+    `Read(reader)` at `:276` would throw). The insert stays unguarded.
+  - **A crawl's abandon commits in the fence.** At `CrawlSourceRunner.cs:376`, when a fetch's attempts run out, the
+    claim's end and a seed's failure go into `ingest.FailedAsync`'s fenced commit as a `FrontierCompletion`
+    (`KeepFacts`, `SeedFailed` at depth 0), as `GiveUpAsync` already does (`:343-351`), in place of
+    `traversal.AbandonAsync`. `NotReachedAsync`'s other callers (robots unreachable, a challenge, a blocked or paused
+    host) stay as §7.5 accepts them.
+- **Paths:** `src/Kalla.Worker.Engine/Engine/**` (`EngineStore`, `DocumentIngest`, `CrawlSourceRunner`),
+  `src/Kalla.Worker.Connectors/Connectors/Crawl/**` (if `AbandonAsync` goes), `tests/Kalla.Worker.Tests/**` (including
+  `DocumentPurgeTests`'s direct call, and the crawl fakes in `CrawlTestKit`).
+- **Done when:** with a job reclaimed from a live instance (`FailureCountLeaseTests.ReclaimFetchAsync`), tests show:
+  - the stale execution's successful fetch leaves `ConsecutiveFailures` as the current execution set it;
+  - its abandon writes nothing: for a seed (depth 0), the claim stays released and `SeedsFailed` unchanged; for a
+    page below depth 0, the current execution records the failure, so the page keeps its `failedInRun` protection.
 
   The current execution's writes behave as today. The changed classes pass 10 repeats. Closes #1519.
 - **Waits on:** nothing (K-30 and K-37 are merged).

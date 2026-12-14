@@ -154,7 +154,7 @@ backup and restore (Decisions "Postgres hosting"). K-33 to K-35 are the personal
 "Personal data"; K-34 and K-35 wait for K-33's columns). The three admin-page points went into K-26. K-36 is the
 adaptive embedding limit's baseline per batch size (#1421, engine §18). K-37 counts a crawled page's failures like a URL
 list's (#1505; after K-30, which moves the count into the fenced commit), K-38 takes `.markdown` uploads (SA-13), and
-K-39 guards the crawl's writes outside the commit with the lease (#1519).
+K-39 fences a stale execution's failure-count reset and abandon (#1519).
 
 ### Held
 
