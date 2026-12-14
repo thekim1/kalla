@@ -4,7 +4,7 @@
 #   docker build --target test src/parser    (runs the tests during the build, with no network)
 # Nothing is downloaded at run time: the venv, the models and the Debian packages are all in the image.
 
-# uv 0.13.13 (released 2026-12-04).
+# uv 0.13.15 (released 2026-12-12).
 FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
 
 # Python 3.12.16 on Debian 13 (trixie), built 2026-11-24. The same base for both stages, so the venv's interpreter
