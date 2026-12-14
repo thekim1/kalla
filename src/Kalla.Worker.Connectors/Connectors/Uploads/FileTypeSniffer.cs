@@ -11,9 +11,6 @@ internal enum FileClass
     /// <summary>An allowed P1 type.</summary>
     Allowed,
 
-    /// <summary>A type a later wave builds: <c>upload.format_deferred</c> (none since e-mail is read, P2 wave 3).</summary>
-    Deferred,
-
     /// <summary>zip, 7z, rar, tar, gzip that are not OOXML or ODF: <c>upload.archive</c>.</summary>
     Archive,
 
@@ -285,7 +282,7 @@ internal static class FileTypeSniffer
 
 /// <param name="Allowed">The file may be parsed as <paramref name="MediaType"/>.</param>
 /// <param name="MediaType">The sniffed type (it wins over the declared one).</param>
-/// <param name="Reason">Why not: <c>upload.format_deferred</c>, <c>upload.archive</c>, <c>upload.type_unknown</c>, <c>upload.type_mismatch</c>.</param>
+/// <param name="Reason">Why not: <c>upload.archive</c>, <c>upload.type_unknown</c>, <c>upload.type_mismatch</c>.</param>
 /// <param name="DeclaredDiffers">The declared type or the extension names another type (a fact on the run item).</param>
 internal sealed record TypeVerdict(bool Allowed, string? MediaType, string? Reason, bool DeclaredDiffers);
 
@@ -296,7 +293,6 @@ internal sealed record TypeVerdict(bool Allowed, string? MediaType, string? Reas
 /// </summary>
 internal static class UploadTypeCheck
 {
-    public const string FormatDeferred = "upload.format_deferred";
     public const string Archive = "upload.archive";
     public const string TypeUnknown = "upload.type_unknown";
     public const string TypeMismatch = "upload.type_mismatch";
@@ -328,7 +324,6 @@ internal static class UploadTypeCheck
         var declaredAllowed = byExtension is not null || (declared is not null && MediaTypes.UploadFormats.Contains(declared));
         var reason = declaredAllowed ? TypeMismatch : sniffed.Class switch
         {
-            FileClass.Deferred => FormatDeferred,
             FileClass.Archive => Archive,
             _ => TypeUnknown,
         };
