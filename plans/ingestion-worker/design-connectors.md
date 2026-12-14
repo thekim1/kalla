@@ -417,22 +417,27 @@ sections `completeness`, `verdict`, `removalChecks`, `demote` (live documents pe
 (user, 2026-12-14), it adds:
 
 - `failures`: the run's items whose outcome is `failed`, `blocked`, `too-large`, `unsupported`, `encrypted` or
-  `malware`, counted exactly per outcome and reason, with up to 10 example URLs each; broken links (`failed` items
-  with reason `http.404` and no document) counted apart;
+  `malware`, counted exactly per outcome and reason on the run's counters' basis (each document's latest item,
+  `superseded` left out), with up to 10 example URLs each; broken links (`failed` items with reason `http.404` and no
+  document) counted apart. A `retry-failed` or `reprocess` run has no reconcile and no `failures`;
 - `traps`: `CrawlRuns.TrapStats` (kind, count, an example);
-- `summary`: `lastmodSkipped`, the pages the run did not request because of `lastmod`;
-- `deletions`, on every source type's run: proposed, applied and held per reason, written again when the deletion
-  decision is taken (§13).
+- `summary`: `lastmodSkipped`, the pages skipped by `lastmod` that ended `unchanged` (one processed again after a
+  pipeline change counts under its own outcome);
+- `deletions`, on every source type's run: per reason, the proposals per decision (`pending`, `applied`, `confirmed`,
+  `rejected`, `dropped`, `superseded`), written again when the decision is taken or a newer run supersedes the
+  proposal (§13.3).
 
-The other rows below, and the rest of *Summary*, are not built yet. Every run's report, an upload's included, also
-carries `malwareScan: "off"` when the run finished with the malware scan off (§11); the field is absent otherwise.
+The *Site profile* row is `siteProfiles` (§5.6: each compared host's empty-root rate, boilerplate share and text yield
+against its baseline), which the run page does not show yet. The other rows below, and the rest of *Summary*, are not
+built yet. Every run's report, an upload's included, also carries `malwareScan: "off"` when the run finished with the
+malware scan off (§11); the field is absent otherwise.
 
 | Section | Contents |
 |---|---|
 | Summary | traversal complete or why not (limit, resolved seeds below 99 %, host paused, cancelled), the share of resolved seeds, failed seeds protected from `not-seen`, removal checks and their results and the count of consecutive incomplete traversals (§5.4); pages admitted / fetched / `lastmod`-skipped / not modified / indexed; duration; requests per host and effective rate |
 | Failures by reason | count per `Reason` code with ≤ 10 example URLs each; broken links (`http.404` of never-indexed URLs) separately; Eneo's `failure_counts` idea (`eneo/worker/crawl_tasks.py:956-958`) |
 | Exclusions | robots-disallowed, out of scope, off-site, excluded by pattern or type, `noindex`: counts + top path prefixes |
-| Traps | kind, pattern, count, example |
+| Traps | kind, count, example |
 | Duplicates | groups of URLs with equal content hash; folded aliases; canonicals elsewhere not verified (§3.3); suggested setting |
 | Short pages | info note: pages with < 200 visible characters while the HTML is > 5 KB, with a pointer to the source's `fetchMode` (§8.1) when it is `http`; never `degraded` |
 | Site profile | profile version used; empty-root rate, boilerplate share and text yield against the previous run (P2: the re-learn trigger, §5.6) |
@@ -1286,8 +1291,8 @@ unique) and is processed as new content.
 The run page in state `awaiting-deletion-confirmation`: the proposal count `n` and the guard's rule, below the run's
 crawl report (completeness with its reasons, §5.4), the proposals page by page (title or URL or name, reason,
 `LastSeenAt`, exempt removals marked), a CSV of all proposals, and **Confirm** / **Reject** buttons that insert the
-`command` jobs. The run returns no `N`, ratio or count per reason, so the page shows none. The source page shows
-held documents and the exempt removals of config changes.
+`command` jobs. The run returns no `N` or ratio, so the page shows neither; the counts per reason are the report's
+`deletions` section (§5.5). The source page shows held documents and the exempt removals of config changes.
 
 ## 14. SharePoint (P2 outline)
 

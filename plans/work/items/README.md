@@ -161,8 +161,9 @@ K-39 fences a stale execution's failure-count reset and abandon (#1519).
 The crawl report's rows that connectors §5.5 listed as not built, put to the user as four alternatives after a check
 of what the worker stores and what the run page derives (it listed run items and filtered them to failed, and counted
 nothing per reason). The answer was the recommended one: the sections built from stored data only (`RunItems`,
-`CrawlRuns.TrapStats`, `DeletionProposals`), one item, K-40. Exclusions, duplicate groups, short pages, noise and the
-site profile's deltas need new counters in the traversal and stay later in §5.5.
+`CrawlRuns.TrapStats`, `DeletionProposals`), one item, K-40. Exclusions, duplicate groups, short pages and noise need
+new counters in the traversal and stay later in §5.5; the site profile's numbers are already in the report
+(`siteProfiles`).
 
 ### Held
 

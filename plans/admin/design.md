@@ -1431,8 +1431,8 @@ content.
 **The run page's report cards** (connectors design §5.5; user, 2026-12-14): after the completeness card, *Failures by
 reason* (each reason in plain English with its count, the example URLs behind a disclosure, and a link that filters the
 run's documents to that reason; broken links on a line of their own), *Traps* (kind, count, an example) and *Deletions*
-(proposed, removed and held per reason). A card shows only when its section has an entry. The completeness card
-also says how many pages the run did not request because their `lastmod` had not moved.
+(per reason: waiting, removed, kept by decision, dropped and superseded). A card shows only when its section has an
+entry. The completeness card also says how many pages the run did not request because their `lastmod` had not moved.
 
 #### 5.5.4 Assistant with test panel
 
