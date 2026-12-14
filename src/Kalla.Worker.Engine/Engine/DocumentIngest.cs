@@ -400,7 +400,8 @@ internal sealed partial class DocumentIngest(
     }
 
     /// <summary>
-    /// A <c>failed</c> item of a page whose fetch failed for good outside a fetch (a URL list's give-up): as
+    /// A <c>failed</c> item of a page whose fetch failed for good outside <see cref="HandleAsync"/> (a URL list's or a crawl's
+    /// give-up, a crawl fetch whose attempts ran out; connectors design §5.4): as
     /// <see cref="TerminalAsync(SourceContext, Guid, LeasedJob?, DocumentRow?, string, Outcome, string?, Guid?, FrontierCompletion?, JobUsage?, bool, CancellationToken)"/>,
     /// and a known <paramref name="document"/>'s <c>ConsecutiveFailures</c> one higher in the same fenced transaction, so an
     /// execution whose commit is refused counts nothing (#1505).
