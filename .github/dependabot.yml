@@ -93,14 +93,14 @@ updates:
       - dependency-name: "*"
         update-types: [version-update:semver-major]
       # Held at 2.151.1 (#1373, K-29, 2026-12-15): every docling-slim from 2.152 needs docling-parse >= 7.27, and
-      # docling-parse 7.28 and 7.29.1 make the OCR of the scanned PDF goldens worse (stray punctuation glues words:
-      # "i Umeå" -> "i.Umeå", "till samråd" -> "till:samråd"; similarity 0.976 < 0.98; mean confidence 0.961 -> 0.915)
-      # and drop the licence table's row headers. Measured up to docling-slim 2.159.0 with docling-parse 7.29.1; the same
-      # with docling-slim 2.151.1 and docling-parse 7.28.0 alone. Patches of 2.151 still come. Remove both entries when a
-      # docling-parse release gives the scanned goldens back, and show the scanned goldens' OCR diff before the bump.
+      # docling-parse 7.28.0 and 7.29.1 (the ones measured) make the OCR of the scanned PDF goldens worse (stray
+      # punctuation glues words: "i Umeå" -> "i.Umeå", "till samråd" -> "till:samråd"; similarity 0.976 < 0.98; mean
+      # confidence 0.961 -> 0.915) and mark fewer of the licence table's cells as headers. Measured up to docling-slim
+      # 2.159.0; docling-slim 2.151.1 with docling-parse 7.28.0 alone does the same. Patches of 2.151 still come.
+      # docling-parse is transitive, so Dependabot never proposes it: uv.lock holds it at 7.23.0, and the parser
+      # contract tests' 0.98 bar fails if a lock change moves it. Remove this entry when a docling-parse release gives
+      # the scanned goldens back, and show the scanned goldens' OCR diff before the bump.
       - dependency-name: docling-slim
-        update-types: [version-update:semver-minor]
-      - dependency-name: docling-parse
         update-types: [version-update:semver-minor]
     groups:
       parser-minor: {patterns: ["*"], update-types: [minor, patch]}
