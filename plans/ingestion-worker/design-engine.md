@@ -398,14 +398,14 @@ UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now(), "Result"
   - when a crawl fetch's attempts run out, the claim's end and a seed's failure commit in the job's fenced terminal
     commit (a `FrontierCompletion`), as the releaser's give-up already does, not on their own connection.
 
-  Other writes a handler makes on their own connection, outside the
-  fenced transaction, are not fenced by the lease, and they stay so. For example, a crawl's not-reached frontier rows go
-  idle, which is idempotent; a run's cancellation is terminal. But a seed failure and a host pause add one to a count
-  (`SeedsFailed`, `PausedHosts`), so a stale execution can count one twice: the run is then judged incomplete early and
-  skips its not-seen deletions, which is conservative. The traversal's evaluation also drops the run's per-run state in
-  memory, which the instance shares between its two executions. In the instance, everything kept per running job (the
-  running jobs the heartbeat renews, the dispatcher's tasks a graceful stop waits for) is keyed by job id and lease
-  number, so one execution's end never removes or replaces another's entry.
+  Other writes a handler makes on their own connection, outside the fenced transaction, are not fenced by the lease, and
+  they stay so. For example, a crawl's not-reached frontier rows go idle, which is idempotent; a run's cancellation is
+  terminal. But a seed failure and a host pause add one to a count (`SeedsFailed`, `PausedHosts`), so a stale execution
+  can count one twice: the run is then judged incomplete early and skips its not-seen deletions, which is conservative.
+  The traversal's evaluation also drops the run's per-run state in memory, which the instance shares between its two
+  executions. In the instance, everything kept per running job (the running jobs the heartbeat renews, the dispatcher's
+  tasks a graceful stop waits for) is keyed by job id and lease number, so one execution's end never removes or replaces
+  another's entry.
 
 - **Cancellation of running work**: a per-instance *supersession watcher* polls every 5 s
   `SELECT "Id", "CurrentExecutionId" FROM content."Documents" WHERE "Id" = ANY(@running)` for documents with running

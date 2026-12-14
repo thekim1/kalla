@@ -14,13 +14,15 @@ wave: "Triage proposals (user, 2026-12-13)"
     `UpsertFetchedAsync`) and `SeenSql` (`:177`, used by `SeenAsync`); their only caller is
     `DocumentIngest.HandleAsync`, for every kind of fetch job. Each statement gets `EXISTS (SELECT 1 FROM content."Jobs"
     WHERE "Id" = $job AND "State" = 'running' AND "LeaseOwner" = $owner AND "LeaseNumber" = $lease)`, from the
-    `LeasedJob` the fetch case carries. An update that returns no row is a lost lease: the caller stops as on one (today
-    `Read(reader)` at `:276` would throw). The insert stays unguarded.
+    `LeasedJob` the fetch case carries. An `UpdateSql` that returns no row is a lost lease (`LockSql` holds the row):
+    the caller stops as on one (today `Read(reader)` at `:279` would throw). `SeenSql` also skips a deleted document, so
+    a zero count there is told apart by reading the job's lease. The insert stays unguarded.
   - **A crawl's abandon commits in the fence.** At `CrawlSourceRunner.cs:376`, when a fetch's attempts run out, the
     claim's end and a seed's failure go into `ingest.FailedAsync`'s fenced commit as a `FrontierCompletion`
-    (`KeepFacts`, `SeedFailed` at depth 0), as `GiveUpAsync` already does (`:343-351`), in place of
-    `traversal.AbandonAsync`. `NotReachedAsync`'s other callers (robots unreachable, a challenge, a blocked or paused
-    host) stay as §7.5 accepts them.
+    (`KeepFacts`, `SeedFailed` when `row.Depth == 0 && !row.RemovalCheck`, as at `:348`), as `GiveUpAsync` already does
+    (`:343-351`), in place of `traversal.AbandonAsync`; `FrontierCompletion.KeepFacts`'s comment
+    (`EngineStore.cs:88-91`, "no request was made") is widened for this caller. `NotReachedAsync`'s other callers
+    (robots unreachable, a challenge, a blocked or paused host) stay as §7.5 accepts them.
 - **Paths:** `src/Kalla.Worker.Engine/Engine/**` (`EngineStore`, `DocumentIngest`, `CrawlSourceRunner`),
   `src/Kalla.Worker.Connectors/Connectors/Crawl/**` (if `AbandonAsync` goes), `tests/Kalla.Worker.Tests/**` (including
   `DocumentPurgeTests`'s direct call, and the crawl fakes in `CrawlTestKit`).
