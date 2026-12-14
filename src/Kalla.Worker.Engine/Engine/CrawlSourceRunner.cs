@@ -60,7 +60,6 @@ internal sealed class CrawlSourceRunner(
     ConnectorMetrics metrics,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     IOptions<CrawlOptions> options,
     TimeProvider time)
 {
@@ -218,7 +217,7 @@ internal sealed class CrawlSourceRunner(
                     if (items >= ListingItems || time.GetElapsedTime(started) > UrlListSource.ListingSlice)
                     {
                         // Yield: the continuation resumes from the checkpoint just saved (no attempt, engine design §9.2).
-                        return await runs.ContinueAsync(queue, job, identity.InstanceId, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
+                        return await runs.ContinueAsync(queue, job, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
                             source.Classification, run.Kind, run.Trigger, SyncPhase.List, resumeFromCheckpoint: true), run.Id, null, cancellationToken);
                     }
 
@@ -304,7 +303,7 @@ internal sealed class CrawlSourceRunner(
         var outlook = await releaser.OutlookAsync(context, cancellationToken);
         if (outlook.WindowOpensAt is { } opens)
         {
-            return await runs.ContinueAsync(queue, job, identity.InstanceId, releaser.Continuation(context, opens), run.Id, null, cancellationToken);
+            return await runs.ContinueAsync(queue, job, releaser.Continuation(context, opens), run.Id, null, cancellationToken);
         }
 
         if (await RequeueReleasedAsync(source, run.Id, cancellationToken) > 0 || outlook.Releasable)
@@ -318,7 +317,7 @@ internal sealed class CrawlSourceRunner(
             return new JobResult.Success();
         }
 
-        return await runs.ContinueAsync(queue, job, identity.InstanceId, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
+        return await runs.ContinueAsync(queue, job, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
             source.Classification, run.Kind, run.Trigger, SyncPhase.Reconcile), run.Id, RunPhases.Reconcile, cancellationToken);
     }
 

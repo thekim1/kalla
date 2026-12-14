@@ -16,7 +16,7 @@ namespace Kalla.Worker.Commands;
 /// document must be a live document of the collection. The admin generates the question id, so a create that finds its
 /// own id in the set again is the same result. Result <see cref="EditEvalQuestionResult"/>.
 /// </summary>
-internal sealed class EditEvalQuestionHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class EditEvalQuestionHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string CollectionUnknown = "collection.unknown";
     public const string QuestionUnknown = "eval_question.unknown";
@@ -121,7 +121,7 @@ internal sealed class EditEvalQuestionHandler(JobDatabase database, IJobQueue qu
                 break;
         }
 
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, new EditEvalQuestionResult { QuestionId = edit.QuestionId, SetId = setId },
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, new EditEvalQuestionResult { QuestionId = edit.QuestionId, SetId = setId },
             cancellationToken);
     }
 

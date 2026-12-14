@@ -30,7 +30,7 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         (await admin.EnqueueAsync([Job(dedupKey: "cancel:run-1")], null, Ct)).ShouldBeEmpty();
 
         // Released once it is terminal.
-        (await worker.CompleteAsync(first.Id, owner, null, null, Ct)).ShouldBeTrue();
+        (await worker.CompleteAsync(leased, null, null, Ct)).ShouldBeTrue();
         var again = Job(dedupKey: "cancel:run-1");
         (await admin.EnqueueAsync([again], null, Ct)).ShouldBe([again.Id]);
     }
@@ -139,7 +139,7 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         var (queue, owner, job) = await LeasedAsync();
 
         // Attempts = 1: 10 s · 2^1 = 20 s ± 20 %.
-        (await queue.FailAsync(job.Id, owner, "gateway.timeout", fatal: false, retryAfter: null, Ct)).ShouldBe(JobStates.Queued);
+        (await queue.FailAsync(job, "gateway.timeout", fatal: false, retryAfter: null, Ct)).ShouldBe(JobStates.Queued);
         var row = await Sql.JobAsync(database.Connection(null), job.Id);
         row.AvailableIn.TotalSeconds.ShouldBeInRange(16 - 1, 24 + 1);
         row.LastError.ShouldBe("gateway.timeout");
@@ -148,19 +148,19 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         // Attempts = 12: capped at 1 h ± 20 %.
         await Sql.ExecuteAsync(database.Connection(null),
             """UPDATE content."Jobs" SET "State" = 'running', "LeaseOwner" = $2, "Attempts" = 12, "MaxAttempts" = 20 WHERE "Id" = $1""", job.Id, owner);
-        await queue.FailAsync(job.Id, owner, "gateway.timeout", fatal: false, retryAfter: null, Ct);
+        await queue.FailAsync(job, "gateway.timeout", fatal: false, retryAfter: null, Ct);
         (await Sql.JobAsync(database.Connection(null), job.Id)).AvailableIn.TotalSeconds.ShouldBeInRange(2880 - 1, 4320 + 1);
 
         // Retry-After wins over the back-off.
         await Sql.ExecuteAsync(database.Connection(null),
             """UPDATE content."Jobs" SET "State" = 'running', "LeaseOwner" = $2 WHERE "Id" = $1""", job.Id, owner);
-        await queue.FailAsync(job.Id, owner, "gateway.budget_exhausted", fatal: false, TimeSpan.FromMinutes(7), Ct);
+        await queue.FailAsync(job, "gateway.budget_exhausted", fatal: false, TimeSpan.FromMinutes(7), Ct);
         (await Sql.JobAsync(database.Connection(null), job.Id)).AvailableIn.TotalSeconds.ShouldBeInRange(7 * 60 - 2, 7 * 60 + 1);
 
         // Attempts used up: dead.
         await Sql.ExecuteAsync(database.Connection(null),
             """UPDATE content."Jobs" SET "State" = 'running', "LeaseOwner" = $2, "Attempts" = "MaxAttempts" WHERE "Id" = $1""", job.Id, owner);
-        (await queue.FailAsync(job.Id, owner, "gateway.timeout", fatal: false, retryAfter: null, Ct)).ShouldBe(JobStates.Dead);
+        (await queue.FailAsync(job, "gateway.timeout", fatal: false, retryAfter: null, Ct)).ShouldBe(JobStates.Dead);
         row = await Sql.JobAsync(database.Connection(null), job.Id);
         row.Completed.ShouldBeTrue();
         row.LeaseOwner.ShouldBe(owner);
@@ -171,7 +171,7 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
     {
         var (queue, owner, job) = await LeasedAsync();
 
-        (await queue.FailAsync(job.Id, owner, "command.unknown_kind", fatal: true, retryAfter: null, Ct)).ShouldBe(JobStates.Failed);
+        (await queue.FailAsync(job, "command.unknown_kind", fatal: true, retryAfter: null, Ct)).ShouldBe(JobStates.Failed);
 
         var row = await Sql.JobAsync(database.Connection(null), job.Id);
         row.Completed.ShouldBeTrue();
@@ -184,7 +184,7 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         var (queue, owner, job) = await LeasedAsync();
         job.Attempts.ShouldBe((short)1);
 
-        (await queue.ReleaseAsync(job.Id, owner, "busy", TimeSpan.FromSeconds(30), Ct)).ShouldBeTrue();
+        (await queue.ReleaseAsync(job, "busy", TimeSpan.FromSeconds(30), Ct)).ShouldBeTrue();
 
         var row = await Sql.JobAsync(database.Connection(null), job.Id);
         row.State.ShouldBe(JobStates.Queued);
@@ -221,15 +221,15 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         var (queue, owner, job) = await LeasedAsync();
         await using var listener = await RagJobsListener.StartAsync(database.Connection(null));
 
-        (await queue.ReleaseAsync(job.Id, owner, "busy", TimeSpan.FromSeconds(5), Ct)).ShouldBeTrue();
+        (await queue.ReleaseAsync(job, "busy", TimeSpan.FromSeconds(5), Ct)).ShouldBeTrue();
         (await listener.NextAsync(TimeSpan.FromSeconds(5))).ShouldBe(JobClasses.Sync);
 
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Jobs" SET "State" = 'running', "LeaseOwner" = $2 WHERE "Id" = $1""", job.Id, owner);
-        (await queue.FailAsync(job.Id, owner, "gateway.timeout", fatal: false, retryAfter: null, Ct)).ShouldBe(JobStates.Queued);
+        (await queue.FailAsync(job, "gateway.timeout", fatal: false, retryAfter: null, Ct)).ShouldBe(JobStates.Queued);
         (await listener.NextAsync(TimeSpan.FromSeconds(5))).ShouldBe(JobClasses.Sync);
 
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Jobs" SET "State" = 'running', "LeaseOwner" = $2 WHERE "Id" = $1""", job.Id, owner);
-        (await queue.FailAsync(job.Id, owner, "command.unknown_kind", fatal: true, retryAfter: null, Ct)).ShouldBe(JobStates.Failed);
+        (await queue.FailAsync(job, "command.unknown_kind", fatal: true, retryAfter: null, Ct)).ShouldBe(JobStates.Failed);
         (await listener.NextAsync(TimeSpan.FromMilliseconds(500))).ShouldBeNull();
     }
 
@@ -239,18 +239,19 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         var (queue, owner, job) = await LeasedAsync();
         var (_, _, other) = await LeasedAsync(owner);
 
-        var held = await queue.HeartbeatAsync(owner, [new JobLease(job.Id, TimeSpan.FromMinutes(15)), new JobLease(other.Id, TimeSpan.FromMinutes(15))], Ct);
-        held.ShouldBe([job.Id, other.Id], ignoreOrder: true);
+        var held = await queue.HeartbeatAsync(owner,
+            [new JobLease(job.Id, job.LeaseNumber, TimeSpan.FromMinutes(15)), new JobLease(other.Id, other.LeaseNumber, TimeSpan.FromMinutes(15))], Ct);
+        held.ShouldBe([job.LeaseId, other.LeaseId], ignoreOrder: true);
         (await Sql.ScalarAsync<double>(database.Connection(null),
             """SELECT extract(epoch FROM "LeaseUntil" - now())::float8 FROM content."Jobs" WHERE "Id" = $1""", job.Id)).ShouldBeInRange(14 * 60, 15 * 60 + 1);
 
         // Another instance's reclaim or a cancel takes the job away: the heartbeat no longer returns it, and its outcome is refused.
         await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Jobs" SET "State" = 'queued', "LeaseOwner" = NULL WHERE "Id" = $1""", other.Id);
-        (await queue.HeartbeatAsync(owner, [new JobLease(job.Id, Lease), new JobLease(other.Id, Lease)], Ct)).ShouldBe([job.Id]);
-        (await queue.CompleteAsync(other.Id, owner, null, null, Ct)).ShouldBeFalse();
-        (await queue.FailAsync(other.Id, owner, "x", fatal: true, null, Ct)).ShouldBeNull();
-        (await queue.ReleaseAsync(other.Id, owner, "busy", TimeSpan.Zero, Ct)).ShouldBeFalse();
-        (await queue.CompleteAsync(job.Id, Guid.NewGuid(), null, null, Ct)).ShouldBeFalse();
+        (await queue.HeartbeatAsync(owner, [new JobLease(job.Id, job.LeaseNumber, Lease), new JobLease(other.Id, other.LeaseNumber, Lease)], Ct)).ShouldBe([job.LeaseId]);
+        (await queue.CompleteAsync(other, null, null, Ct)).ShouldBeFalse();
+        (await queue.FailAsync(other, "x", fatal: true, null, Ct)).ShouldBeNull();
+        (await queue.ReleaseAsync(other, "busy", TimeSpan.Zero, Ct)).ShouldBeFalse();
+        (await queue.CompleteAsync(job with { LeaseOwner = Guid.NewGuid() }, null, null, Ct)).ShouldBeFalse();
     }
 
     [Fact]
@@ -262,14 +263,14 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
 
         await using (var rolledBack = await connection.BeginTransactionAsync(Ct))
         {
-            (await queue.CompleteAsync(job.Id, owner, """{"applied":true}""", rolledBack, Ct)).ShouldBeTrue();
+            (await queue.CompleteAsync(job, """{"applied":true}""", rolledBack, Ct)).ShouldBeTrue();
             await rolledBack.RollbackAsync(Ct);
         }
 
         (await Sql.JobAsync(database.Connection(null), job.Id)).State.ShouldBe(JobStates.Running);
         await using (var committed = await connection.BeginTransactionAsync(Ct))
         {
-            (await queue.CompleteAsync(job.Id, owner, """{"applied":true}""", committed, Ct)).ShouldBeTrue();
+            (await queue.CompleteAsync(job, """{"applied":true}""", committed, Ct)).ShouldBeTrue();
             await committed.CommitAsync(Ct);
         }
 
@@ -303,7 +304,7 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         (await Sql.JobAsync(database.Connection(null), done.Id)).State.ShouldBe(JobStates.Succeeded);
         (await Sql.JobAsync(database.Connection(null), self.Id)).State.ShouldBe(JobStates.Queued);
         (await Sql.JobAsync(database.Connection(null), otherRun.Id)).State.ShouldBe(JobStates.Queued);
-        (await queue.HeartbeatAsync(owner, [new JobLease(running.Id, Lease)], Ct)).ShouldBeEmpty();
+        (await queue.HeartbeatAsync(owner, [new JobLease(running.Id, 0, Lease)], Ct)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -350,7 +351,7 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         var theirs = await queue.DequeueAsync(new DequeueRequest(JobClasses.Fetch, department, owner, Lease), Ct);
         (theirs.ShouldNotBeNull().Id, theirs.DepartmentId).ShouldBe((departmental.Id, (Guid?)department));
         (await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "State" FROM content."Jobs" WHERE "Id" = $1""", platform.Id)).ShouldBe(JobStates.Running);
-        (await queue.CompleteAsync(platform.Id, owner, null, null, Ct)).ShouldBeTrue();
+        (await queue.CompleteAsync(leased, null, null, Ct)).ShouldBeTrue();
     }
 
     private static JobRequest Job(Guid? departmentId = null, string? dedupKey = null) =>

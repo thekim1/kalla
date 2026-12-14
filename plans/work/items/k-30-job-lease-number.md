@@ -1,13 +1,13 @@
 ---
 id: K-30
-status: ready
+status: done
 order: 560
 waits-on: []
 area: worker
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-30 A reclaimed job's first execution loses its lease: a lease number per job (#1434)
+# K-30 A reclaimed job's first execution loses its lease: a lease number per job (#1434) (#1516)
 
 - **Do:** the reaper can take a running job back from an instance that is in fact alive (a late heartbeat, a stepping
   wall clock); another instance that takes it is already fenced by `LeaseOwner`, but the same instance can dequeue it

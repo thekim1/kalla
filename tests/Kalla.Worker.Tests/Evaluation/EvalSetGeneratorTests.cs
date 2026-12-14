@@ -341,7 +341,7 @@ public sealed class EvalSetGeneratorTests(RagDatabaseFixture database) : Databas
                 byLanguage[language] = document;
             }
 
-            var store = new EvalSetStore(database.Database(RagDatabase.Worker), database.Queue(RagDatabase.Worker), new WorkerIdentity(), TimeProvider.System);
+            var store = new EvalSetStore(database.Database(RagDatabase.Worker), database.Queue(RagDatabase.Worker), TimeProvider.System);
             var eligible = await store.EligibleAsync(seed.CollectionId, EvalSetGenerator.MinBodyTokens, Ct);
             eligible.Select(c => c.DocumentId).Distinct().ShouldBe([byLanguage["sv"].DocumentId, byLanguage["none"].DocumentId], ignoreOrder: true,
                 "a translation has a Swedish original; undetected documents stay eligible");

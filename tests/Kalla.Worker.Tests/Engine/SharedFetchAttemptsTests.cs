@@ -14,7 +14,8 @@ public sealed class SharedFetchAttemptsTests
     public void A_later_claim_is_not_abandoned_when_the_first_has_spent_the_jobs_attempts()
     {
         var job = new LeasedJob(Guid.NewGuid(), "fetch", 0, null, null, "public", "fetch:public:ab", "{}", Attempts: 5, MaxAttempts: 5, Reclaims: 0,
-            RunId: Guid.NewGuid(), LastError: null, EnqueuedAt: DateTimeOffset.UtcNow, LeaseUntil: DateTimeOffset.UtcNow.AddMinutes(5));
+            RunId: Guid.NewGuid(), LastError: null, EnqueuedAt: DateTimeOffset.UtcNow, LeaseUntil: DateTimeOffset.UtcNow.AddMinutes(5),
+            LeaseOwner: Guid.NewGuid(), LeaseNumber: 1);
 
         var later = FetchJobHandler.LaterClaim(job);
 

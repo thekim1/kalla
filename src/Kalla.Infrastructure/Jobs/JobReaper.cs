@@ -12,7 +12,8 @@ public sealed record ReapResult(bool Ran, IReadOnlyList<ReclaimedJob> Reclaimed,
 /// <summary>
 /// The reaper (engine design §9.4, data-model §4.2). A <c>running</c> job whose lease expired, or whose owner has not
 /// heartbeated for the instance timeout (30 s), goes back to <c>queued</c> without using an attempt
-/// (<c>Attempts − 1</c>, undoing the dequeue's count) and with <c>Reclaims + 1</c>; at the third reclaim it is
+/// (<c>Attempts − 1</c>, undoing the dequeue's count) and with <c>Reclaims + 1</c> and <c>LeaseNumber + 1</c>, so the
+/// execution it was taken from, which may still run on a live instance, has lost its lease (engine design §7.5); at the third reclaim it is
 /// dead-lettered as a poison suspect (<c>LastError = 'poison-suspect'</c>), so a document that kills its worker dies
 /// instead of looping. Instances silent for 5 minutes are removed. Any instance may run it: one pass at a time under a
 /// transaction-scoped advisory lock (pooler-safe). The classes of the requeued jobs are notified on <c>rag_jobs</c> at the
@@ -38,6 +39,7 @@ public sealed class JobReaper(JobDatabase database)
         )
         UPDATE content."Jobs" j SET
             "Reclaims" = j."Reclaims" + 1,
+            "LeaseNumber" = j."LeaseNumber" + 1,
             "Attempts" = greatest(j."Attempts" - 1, 0),
             "State" = CASE WHEN j."Reclaims" + 1 >= $2 THEN 'dead' ELSE 'queued' END,
             "LastError" = CASE WHEN j."Reclaims" + 1 >= $2 THEN $3 ELSE j."LastError" END,

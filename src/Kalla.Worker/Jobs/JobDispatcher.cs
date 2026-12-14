@@ -66,8 +66,13 @@ public sealed partial class JobDispatcher(
 
     private readonly CancellationTokenSource _dispatching = new();
     private readonly CancellationTokenSource _cancelJobs = new();
-    private readonly ConcurrentDictionary<Guid, Task> _jobs = new();
+    // Keyed by execution (job id and lease number, engine design §7.5): a job reclaimed while it still runs here may run here
+    // again, and the first execution's end must not drop the second's task, which a graceful stop waits for.
+    private readonly ConcurrentDictionary<JobLeaseId, Task> _jobs = new();
     private volatile bool _disposed;
+
+    /// <summary>The executions whose tasks a graceful stop waits for, by job id and lease number.</summary>
+    internal IReadOnlyCollection<JobLeaseId> Executions => [.. _jobs.Keys];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -181,8 +186,8 @@ public sealed partial class JobDispatcher(
                 var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, _cancelJobs.Token);
                 var entry = running.Add(job, lane.Policy.Lease, cancellation);
                 var task = RunJobAsync(entry, lane, stoppingToken);
-                _jobs[job.Id] = task;
-                _ = task.ContinueWith(t => _jobs.TryRemove(KeyValuePair.Create(entry.Job.Id, t)), CancellationToken.None,
+                _jobs[job.LeaseId] = task;
+                _ = task.ContinueWith(t => _jobs.TryRemove(KeyValuePair.Create(entry.Job.LeaseId, t)), CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
         }
@@ -277,7 +282,7 @@ public sealed partial class JobDispatcher(
         finally
         {
             metrics.Duration(job.Class, outcome, time.GetElapsedTime(started));
-            running.Remove(job.Id);
+            running.Remove(job.LeaseId);
             entry.Dispose();
             lane.Slots.Release();
         }
@@ -312,7 +317,6 @@ public sealed partial class JobDispatcher(
 
     private async Task<string> ApplyAsync(LeasedJob job, JobResult result, JobUsage usage)
     {
-        var owner = identity.InstanceId;
         switch (result)
         {
             case JobResult.Success success:
@@ -331,7 +335,7 @@ public sealed partial class JobDispatcher(
                 return JobStatesOutcome.Succeeded;
 
             case JobResult.TransientError { CountsAttempt: false } refusal:
-                if (!await queue.ReleaseAsync(job.Id, owner, refusal.Code, refusal.RetryAfter ?? DefaultCapacityDelay, CancellationToken.None))
+                if (!await queue.ReleaseAsync(job, refusal.Code, refusal.RetryAfter ?? DefaultCapacityDelay, CancellationToken.None))
                 {
                     return LeaseLost(job);
                 }
@@ -360,11 +364,11 @@ public sealed partial class JobDispatcher(
     {
         if (!usage.HasPending)
         {
-            return await queue.CompleteAsync(job.Id, identity.InstanceId, resultJson, null, CancellationToken.None);
+            return await queue.CompleteAsync(job, resultJson, null, CancellationToken.None);
         }
 
         await using var commit = await EngineCommit.BeginAsync(database, CancellationToken.None);
-        if (!await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, resultJson, CancellationToken.None))
+        if (!await commit.CompleteJobAsync(queue, job, resultJson, CancellationToken.None))
         {
             return false;
         }
@@ -392,7 +396,7 @@ public sealed partial class JobDispatcher(
 
     private async Task<string> FailAsync(LeasedJob job, string code, bool fatal, TimeSpan? retryAfter, JobUsage usage)
     {
-        var state = await queue.FailAsync(job.Id, identity.InstanceId, code, fatal, retryAfter, CancellationToken.None);
+        var state = await queue.FailAsync(job, code, fatal, retryAfter, CancellationToken.None);
         if (state is null)
         {
             return LeaseLost(job);
@@ -423,7 +427,7 @@ public sealed partial class JobDispatcher(
             return JobStatesOutcome.Abandoned;
         }
 
-        if (await queue.ReleaseAsync(job.Id, identity.InstanceId, ShutdownReason, TimeSpan.Zero, CancellationToken.None))
+        if (await queue.ReleaseAsync(job, ShutdownReason, TimeSpan.Zero, CancellationToken.None))
         {
             await WriteUsageAsync(job, usage);
             metrics.Requeued(job.Class, ShutdownReason);
@@ -437,7 +441,7 @@ public sealed partial class JobDispatcher(
     private string LeaseLost(LeasedJob job)
     {
         metrics.LeaseLost(job.Class);
-        LogLeaseLost(logger, job.Id, job.Class);
+        LogLeaseLost(logger, job.Id, job.Class, job.LeaseNumber);
         return JobStatesOutcome.LeaseLost;
     }
 
@@ -450,6 +454,7 @@ public sealed partial class JobDispatcher(
         var scope = new Dictionary<string, object>
         {
             ["JobId"] = job.Id,
+            ["LeaseNumber"] = job.LeaseNumber,
             ["JobClass"] = job.Class,
             ["Classification"] = job.Classification,
         };
@@ -510,8 +515,8 @@ public sealed partial class JobDispatcher(
     [LoggerMessage(LogLevel.Warning, "Job {JobId} ({JobClass}) failed with {Code}; now {State}")]
     private static partial void LogFailed(ILogger logger, Guid jobId, string jobClass, string code, string state);
 
-    [LoggerMessage(LogLevel.Warning, "Job {JobId} ({JobClass}) lost its lease before its outcome was written")]
-    private static partial void LogLeaseLost(ILogger logger, Guid jobId, string jobClass);
+    [LoggerMessage(LogLevel.Warning, "Job {JobId} ({JobClass}) lost its lease {LeaseNumber} before its outcome was written")]
+    private static partial void LogLeaseLost(ILogger logger, Guid jobId, string jobClass, int leaseNumber);
 
     [LoggerMessage(LogLevel.Error, "The model-call usage of job {JobId} ({JobClass}) could not be recorded; its outcome stands")]
     private static partial void LogUsageFailed(ILogger logger, Exception exception, Guid jobId, string jobClass);

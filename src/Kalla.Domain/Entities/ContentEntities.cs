@@ -62,6 +62,10 @@ public sealed class Job
     public Guid? LeaseOwner { get; set; }
 
     public DateTimeOffset? LeaseUntil { get; set; }
+
+    /// <summary>Raised by each dequeue and each reclaim: the fence of one execution of the job (engine design §7.5, data-model §4.2).</summary>
+    public int LeaseNumber { get; set; }
+
     public Guid? RunId { get; set; }
 
     /// <summary>Small JSON (<c>jsonb</c>): preview summary, command outcome.</summary>
