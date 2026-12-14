@@ -424,7 +424,9 @@ internal sealed class CrawlSourceRunner(
     /// count and alert, the run's verdict (the traversal's degradation, else <c>render.mostly_empty</c> for a
     /// <c>browser</c> source whose ready renders ended <c>parse.empty</c> at least half the time), the removal checks, the
     /// <c>demote</c> patterns with the live documents they match, the scope hosts crawled with a non-default politeness
-    /// profile (connectors design §6.6) and, for a <c>browser</c> source, the renderer counts (§8.6).
+    /// profile (connectors design §6.6), for a <c>browser</c> source the renderer counts (§8.6), and from the run's latest items
+    /// and <c>CrawlRuns</c> the failures by outcome and reason with the broken links apart, the traps (<c>TrapStats</c> as
+    /// stored, when the run met one) and the summary's <c>lastmod</c> skips (§5.5, <see cref="RunItemReport"/>).
     /// </summary>
     public async Task<CrawlReconcile> PrepareReconcileAsync(SourceContext source, RunRow run, IReadOnlyList<SourceDocument> all,
         IReadOnlyDictionary<Guid, string> explicitGone, CancellationToken cancellationToken)
@@ -460,6 +462,14 @@ internal sealed class CrawlSourceRunner(
         if (render is not null)
         {
             report["render"] = render;
+        }
+
+        var (failures, summary) = await RunItemReport.ReadAsync(database, run.Id, cancellationToken);
+        report["failures"] = failures;
+        report["summary"] = summary;
+        if (record.TrapStats.Count > 0)
+        {
+            report["traps"] = record.TrapStats;
         }
 
         var empty = verdict.Complete && !all.Any(d => d.DeletedAt is null && d.LastRunId == run.Id);

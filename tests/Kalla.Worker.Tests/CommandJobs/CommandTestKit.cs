@@ -153,6 +153,24 @@ internal static class CommandSeeds
             VALUES ($1, $2, $3, $4, 'not-seen', false, $5)
             """, runId, document, seed.SourceId, seed.Classification, decision);
 
+    /// <summary>The run's report's <c>deletions</c> section as <c>jsonb</c> text, or null without one.</summary>
+    public static Task<string?> DeletionsAsync(RagDatabaseFixture database, Guid runId) =>
+        Sql.ScalarAsync<string?>(database.Connection(null), """SELECT ("Report" -> 'deletions')::text FROM content."Runs" WHERE "Id" = $1""", runId);
+
+    /// <summary>A <c>deletions</c> section of one reason with its proposals per decision, as <c>jsonb</c> text (the form <see cref="DeletionsAsync(RagDatabaseFixture, Guid)"/> reads).</summary>
+    public static Task<string> DeletionsSectionAsync(RagDatabaseFixture database, string reason, int pending = 0, int applied = 0, int confirmed = 0, int rejected = 0,
+        int dropped = 0, int superseded = 0) =>
+        Sql.ScalarAsync<string>(database.Connection(null), "SELECT $1::jsonb::text", JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            [reason] = new { pending, applied, confirmed, rejected, dropped, superseded },
+        }));
+
+    /// <summary>Sets the run's report's <c>deletions</c> section, as its reconcile wrote it.</summary>
+    public static Task SetDeletionsAsync(RagDatabaseFixture database, Guid runId, string section) =>
+        Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Runs" SET "Report" = coalesce("Report", '{}'::jsonb) || jsonb_build_object('deletions', $2::jsonb) WHERE "Id" = $1
+            """, runId, section);
+
     /// <summary>Searchable chunks of the document's set (not deleted).</summary>
     public static Task<long> VisibleChunksAsync(RagDatabaseFixture database, Guid chunkSetId) =>
         Sql.ScalarAsync<long>(database.Connection(null), """SELECT count(*) FROM content."Chunks" WHERE "ChunkSetId" = $1 AND "DeletedAt" IS NULL""", chunkSetId);

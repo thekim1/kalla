@@ -107,6 +107,7 @@
   "Engine.KeywordStatistics.StoredSql": ["EmbeddingProfileId uuid", "max integer", "min timestamp with time zone"],
   "Engine.RunFinalizer.CountersSql": ["count bigint", "count bigint", "count bigint", "count bigint", "count bigint", "count bigint", "coalesce numeric", "count bigint", "exists boolean", "count bigint"],
   "Engine.RunFinalizer.IdleRunsSql": ["Id uuid", "SourceId uuid", "Classification character varying", "Kind character varying", "Trigger character varying", "Phase character varying", "Type character varying", "DepartmentId uuid", "exists boolean", "?column? text", "?column? text", "Id uuid", "Classification character varying", "PipelineVersionId uuid"],
+  "Engine.RunItemReport.FailuresSql": ["Outcome character varying", "Reason character varying", "BrokenLink boolean", "Count integer", "Examples text[]"],
   "Engine.RunStore.GetSql": ["Id uuid", "SourceId uuid", "Classification character varying", "Kind character varying", "Trigger character varying", "Phase character varying", "State character varying", "PipelineVersionId uuid"],
   "Engine.RunStore.HistorySql": ["bool boolean", "coalesce boolean"],
   "Engine.RunStore.ModeSql": ["text text"],

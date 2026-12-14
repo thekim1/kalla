@@ -298,9 +298,10 @@ public sealed record RunSummary(
 }
 
 /// <summary>
-/// A run with its <c>Report</c> (the crawl report: traversal, site-profile version, extraction quality, failures by reason;
-/// a continue run's <c>continued</c> section), the run a <c>continue</c> run goes on from, and whether this run can be
-/// continued now (<see cref="RunContinuation.CanContinueAsync"/>; only on <c>GET /api/runs/{id}</c>).
+/// A run with its <c>Report</c> (the crawl report: traversal, site-profile version, extraction quality, failures by reason,
+/// traps; a continue run's <c>continued</c> section; any source type's <c>deletions</c>), the run a <c>continue</c> run goes
+/// on from, and whether this run can be continued now (<see cref="RunContinuation.CanContinueAsync"/>; only on
+/// <c>GET /api/runs/{id}</c>).
 /// </summary>
 public sealed record RunDto(RunSummary Run, Guid SourceId, Guid? PipelineVersionId, DateTimeOffset? ScheduledFor, JsonElement? Report,
     Guid? ContinuesRunId = null, bool CanContinue = false)

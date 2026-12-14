@@ -117,7 +117,8 @@ internal static class DeletionRows
 /// <c>awaiting-deletion-confirmation</c> are re-validated (a document seen again after the reconcile, or deleted already, is
 /// dropped) and the rest soft-deleted (connectors design §13.4: <c>DeletedAt</c>, <c>PurgeAfter</c> after the grace, the live
 /// set's chunks deleted) with a <c>deleted</c> run item each. The run goes back to <c>running</c> in phase <c>done</c>, so the
-/// <see cref="RunFinalizer"/> recomputes its counters and state from the run items. Everything commits with the job. Result
+/// <see cref="RunFinalizer"/> recomputes its counters and state from the run items; the run's report gets its <c>deletions</c>
+/// section again (<see cref="DeletionReport"/>). Everything commits with the job. Result
 /// <see cref="DeletionCommandResult"/>. The admin's audit event 6001 is the admin's.
 /// </summary>
 internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
@@ -157,6 +158,7 @@ internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue que
 
         var outcome = DeletionProposalLifecycle.Confirm(waiting.Proposals, waiting.Documents, waiting.ProposedAt, confirm.DecidedBy, now);
         await DeletionRows.DecideAsync(commit, waiting, outcome.Proposals, cancellationToken);
+        await DeletionReport.WriteAsync(waiting.RunId, outcome.Proposals, commit.Transaction, cancellationToken);
         var at = now.ToUniversalTime();
         var deleted = new List<(Guid Id, string Identity)>();
         var sets = new List<Guid>();
@@ -202,7 +204,8 @@ internal sealed class ConfirmDeletionHandler(JobDatabase database, IJobQueue que
 /// <summary>
 /// <c>reject-deletion</c> (connectors design §13.3): nothing is deleted; the waiting proposals are rejected, their documents
 /// held (<c>Documents.HeldAt</c>, <c>HeldBy</c>: excluded from later guards until seen again or released by
-/// <see cref="ReleaseHoldHandler"/>), and the run ends <c>degraded</c>, all with the job. Result
+/// <see cref="ReleaseHoldHandler"/>), the run's <c>deletions</c> section is written again and the run ends <c>degraded</c>, all with
+/// the job. Result
 /// <see cref="DeletionCommandResult"/>.
 /// </summary>
 internal sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
@@ -233,6 +236,7 @@ internal sealed class RejectDeletionHandler(JobDatabase database, IJobQueue queu
 
         var outcome = DeletionProposalLifecycle.Reject(waiting.Proposals, reject.DecidedBy, now);
         await DeletionRows.DecideAsync(commit, waiting, outcome.Proposals, cancellationToken);
+        await DeletionReport.WriteAsync(waiting.RunId, outcome.Proposals, commit.Transaction, cancellationToken);
         var held = await CommandCommit.ExecuteAsync(commit, HoldSql, cancellationToken, Db.P(outcome.Holds.ToArray()), Db.P(now.ToUniversalTime()),
             Db.P(reject.DecidedBy));
         await CommandCommit.ExecuteAsync(commit, DegradeSql, cancellationToken, Db.P(waiting.RunId));
