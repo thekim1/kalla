@@ -3,6 +3,7 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { api } from '@/api'
 import type { Run } from '@/api/types'
 import { signedInAs } from '@/test/helpers'
+import { formatNumber } from '@/utils/format'
 import { RUN_PAGE } from '@/utils/labels'
 import RunView from './RunView.vue'
 
@@ -218,6 +219,163 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
     await flushPromises()
     expect(wrapper.get('[data-test=deletions]').text()).toContain('212 documents were not found')
     expect(deletions).toHaveBeenCalledWith('r1', undefined)
+  })
+
+  describe('the stored report sections (admin design §5.5.3, connectors design §5.5; K-40)', () => {
+    const sections: Run = {
+      ...run,
+      report: {
+        ...run.report,
+        failures: {
+          byReason: [
+            { outcome: 'failed', reason: 'http.5xx', count: 14, examples: ['https://www.umea.se/a', 'https://www.umea.se/b'] },
+            { outcome: 'blocked', reason: 'robots.disallow', count: 3, examples: ['https://www.umea.se/intern'] },
+            { outcome: 'unsupported', reason: null, count: 1, examples: ['https://www.umea.se/fil.xyz'] },
+          ],
+          brokenLinks: { count: 7, examples: ['https://www.umea.se/gammal'] },
+        },
+        traps: { 'trap.calendar': { count: 420, example: 'https://www.umea.se/kalender?d=2031-01-01' } },
+        summary: { lastmodSkipped: 1250 },
+        deletions: {
+          'http.404': { pending: 0, applied: 2, confirmed: 3, rejected: 0, dropped: 1, superseded: 0 },
+          'not-seen': { pending: 12, applied: 0, confirmed: 0, rejected: 4, dropped: 0, superseded: 2 },
+        },
+      },
+    }
+
+    function mountWith(value: Run) {
+      vi.spyOn(api.runs, 'get').mockResolvedValue(value)
+      const items = vi.spyOn(api.runs, 'items').mockResolvedValue({ items: [], next: null })
+      const wrapper = mount(RunView, { props: { id: 'r1' }, global: { stubs: { RouterLink: true } }, attachTo: document.body })
+      return { wrapper, items }
+    }
+
+    it('lists the failures by reason with the outcome when it is not failed, the count and the examples behind a disclosure', async () => {
+      const { wrapper } = mountWith(sections)
+      await flushPromises()
+
+      const rows = wrapper.findAll('[data-test=failure-reason]')
+      expect(rows.map((r) => r.get('p').text().replace(/\s+/g, ' '))).toEqual([
+        'The website answered with a server error. Try again later. 14',
+        'Blocked: The website’s robots.txt does not allow fetching the address. Change the address or ask the website’s owner for permission. 3',
+        'Not supported 1',
+      ])
+      const examples = rows[0]!.get('details')
+      expect(examples.get('summary').text()).toBe(RUN_PAGE.examples)
+      expect(examples.findAll('li').map((l) => l.text())).toEqual(['https://www.umea.se/a', 'https://www.umea.se/b'])
+      expect(examples.get('ul').classes()).toEqual(expect.arrayContaining(['font-mono', 'break-all']))
+      // A row with no reason has nothing to filter by.
+      expect(rows[2]!.find('[data-test=reason-items]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('gives the broken links a line of their own, with their count and examples', async () => {
+      const { wrapper } = mountWith(sections)
+      await flushPromises()
+
+      const broken = wrapper.get('[data-test=broken-links]')
+      expect(broken.get('p').text().replace(/\s+/g, ' ')).toBe(`${RUN_PAGE.brokenLinks} 7`)
+      expect(broken.findAll('details li').map((l) => l.text())).toEqual(['https://www.umea.se/gammal'])
+      wrapper.unmount()
+    })
+
+    it('shows the failures card for broken links alone', async () => {
+      const { wrapper } = mountWith({ ...run, report: { ...run.report, failures: { byReason: [], brokenLinks: { count: 2, examples: [] } } } })
+      await flushPromises()
+
+      expect(wrapper.find('[data-test=failures]').exists()).toBe(true)
+      expect(wrapper.findAll('[data-test=failure-reason]')).toHaveLength(0)
+      expect(wrapper.get('[data-test=broken-links]').find('details').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('names each trap with its count and an example', async () => {
+      const { wrapper } = mountWith(sections)
+      await flushPromises()
+
+      const traps = wrapper.get('[data-test=traps]').text().replace(/\s+/g, ' ')
+      expect(traps).toContain(RUN_PAGE.traps)
+      expect(traps).toContain('The address looks like an endless calendar and is skipped. 420')
+      expect(traps).toContain('Example: https://www.umea.se/kalender?d=2031-01-01')
+      wrapper.unmount()
+    })
+
+    it('counts the deletions per reason: waiting, removed (applied and confirmed), kept by decision, dropped and superseded, zeros quiet', async () => {
+      const { wrapper } = mountWith(sections)
+      await flushPromises()
+
+      const card = wrapper.get('[data-test=deletion-report]')
+      const rows = card.findAll('tbody tr').map((r) => r.findAll('th, td').map((c) => c.find('span.min-w-0').exists() ? c.get('span.min-w-0').text() : c.text()))
+      expect(rows).toEqual([
+        ['The page does not exist (404). Check the address.', '0', '5', '0', '1', '0'],
+        ['A complete run no longer found the page or file.', '12', '0', '4', '0', '2'],
+      ])
+      expect(card.findAll('thead th').map((h) => h.text())).toEqual(['Reason', 'Waiting', 'Removed', 'Kept by decision', 'Dropped', 'Replaced by a later run'])
+      expect(card.get('tbody tr td span.min-w-0 span').classes()).toContain('text-fg-3')
+      wrapper.unmount()
+    })
+
+    it('says on the report card how many pages were not requested because their lastmod had not moved, and nothing at 0', async () => {
+      const { wrapper } = mountWith(sections)
+      await flushPromises()
+      expect(wrapper.get('[data-test=lastmod-skipped]').text()).toBe(RUN_PAGE.lastmodSkipped(formatNumber(1250)))
+      wrapper.unmount()
+
+      const none = mountWith({ ...run, report: { ...run.report, summary: { lastmodSkipped: 0 } } })
+      await flushPromises()
+      expect(none.wrapper.find('[data-test=lastmod-skipped]').exists()).toBe(false)
+      none.wrapper.unmount()
+    })
+
+    it('has none of the cards without their sections, or with empty ones', async () => {
+      const { wrapper } = mountWith({
+        ...run,
+        report: { ...run.report, failures: { byReason: [], brokenLinks: { count: 0, examples: [] } }, traps: {}, deletions: {} },
+      })
+      await flushPromises()
+
+      expect(wrapper.find('[data-test=report]').exists()).toBe(true)
+      for (const card of ['failures', 'traps', 'deletion-report', 'lastmod-skipped']) expect(wrapper.find(`[data-test=${card}]`).exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('filters the run’s items to a reason from its row, says the list holds every item with it, and clears the filter', async () => {
+      const { wrapper, items } = mountWith(sections)
+      await flushPromises()
+      await wrapper.get('input[type=checkbox]').setValue(true)
+      await flushPromises()
+
+      // A blocked reason unticks Only failed, which would hide it.
+      const rows = wrapper.findAll('[data-test=failure-reason]')
+      expect(rows[1]!.get('[data-test=reason-items]').text()).toBe(RUN_PAGE.showReasonItems)
+      await rows[1]!.get('[data-test=reason-items]').trigger('click')
+      await flushPromises()
+      expect(items).toHaveBeenLastCalledWith('r1', expect.objectContaining({ outcome: undefined, reason: 'robots.disallow' }))
+      expect((wrapper.get('input[type=checkbox]').element as HTMLInputElement).checked).toBe(false)
+      const chip = wrapper.get('[data-test=reason-filter]')
+      expect(chip.text()).toContain('Reason: The website’s robots.txt does not allow fetching the address.')
+      expect(document.activeElement).toBe(chip.element)
+      expect(wrapper.get('[data-test=items]').text()).toContain(RUN_PAGE.reasonFilterNote)
+      const calls = items.mock.calls.length
+
+      // A failed reason keeps Only failed as it is.
+      await wrapper.get('input[type=checkbox]').setValue(true)
+      await flushPromises()
+      await rows[0]!.get('[data-test=reason-items]').trigger('click')
+      await flushPromises()
+      expect(items).toHaveBeenLastCalledWith('r1', expect.objectContaining({ outcome: 'failed', reason: 'http.5xx' }))
+      expect(items.mock.calls.length).toBe(calls + 2)
+
+      const remove = wrapper.get('[data-test=reason-filter-remove]')
+      expect(remove.attributes('aria-label')).toBe('Remove the reason filter')
+      await remove.trigger('click')
+      await flushPromises()
+      expect(items).toHaveBeenLastCalledWith('r1', expect.objectContaining({ outcome: 'failed', reason: undefined }))
+      expect(wrapper.find('[data-test=reason-filter]').exists()).toBe(false)
+      expect(wrapper.get('[data-test=items]').text()).not.toContain(RUN_PAGE.reasonFilterNote)
+      expect(document.activeElement).toBe(wrapper.get('input[type=checkbox]').element)
+      wrapper.unmount()
+    })
   })
 
   it('stops polling a running crawl when a refresh fails, and shows the error with Retry', async () => {

@@ -112,6 +112,8 @@ The website report is a card on the *Run* page for a run of a *Website* source. 
 pages than the limit; only the first ones are fetched." A line such as "3 of 3 start addresses answered" follows. A run
 that was not complete removes nothing, because a page it did not reach may still exist. Lines in amber under it say why
 the run failed or finished with remarks. Each reason's text is listed in [Failure reasons](../reference/failure-reasons.md).
+A line such as "Pages not requested because the sitemap said they had not changed since they were last fetched: 120"
+counts the pages the run did not need to fetch again.
 
 ### Rendered
 
@@ -147,6 +149,33 @@ The card that starts *Continued from* is shown on the *Run* page of a run starte
 A line may add that some pages were left out because they are no longer within the source's scope or depth limit, and a
 line in amber that only some of them were fetched before the page limit.
 
+### Failures by reason
+
+*Failures by reason*, a card on the *Run* page of a *Website* source, lists why the run's pages failed: one line per
+reason, in words, with how many pages it hit. A page that failed and then succeeded in the same run is not counted.
+*Examples* opens up to ten of the addresses. *Show the items with this reason* filters *Documents in the run* to that
+reason. The card is shown only when something failed.
+
+### Broken links
+
+*Broken links: linked addresses that never had a page (404)*, a line in *Failures by reason*, counts the links the run
+followed to addresses that answered "not found" and never had a page in the knowledge base, with up to ten examples
+under *Examples*. They are not counted again among the reasons above them. A page that was in the knowledge base and is
+now gone is counted as a failure and proposed for removal instead.
+
+### Traps
+
+*Traps*, a card on the *Run* page of a *Website* source, lists the kinds of addresses the run did not follow because
+they would go on without end, such as a calendar with a page for every day: the kind, how many links were left out,
+and one example address. The card is shown only when the run met one.
+
+### Deletions
+
+*Deletions*, a card on the *Run* page, counts the run's proposed removals per reason: *Waiting* for a decision,
+*Removed*, *Kept by decision*, *Dropped* (the page was found again before the removal was confirmed) and *Replaced by
+a later run* (a newer run proposed afresh). A count of zero is shown in grey. The card is shown only when the run
+proposed a removal.
+
 ### Documents in the run
 
 *Documents in the run* is the table at the bottom of the *Run* page: one row for each page or file the run handled, 50
@@ -161,8 +190,9 @@ file the platform's own name for it, which starts with "upload:" and does not sh
 ### Outcome
 
 *Outcome*, a column of *Documents in the run*, says what the run did with the document: *New*, *Changed*, *Unchanged*,
-*Removed*, *Failed* or *Skipped*. *Skipped* means the run did not fetch the page, for example because the sitemap said
-it had not changed since it was last fetched.
+*Removed*, *Failed* or *Skipped*. *Skipped* means the run left the document out, for example an address that is the
+same page as another one. A page the run did not fetch because the sitemap said it had not changed is *Unchanged*,
+with that reason.
 
 ### Reason
 
@@ -174,6 +204,12 @@ says why in words, such as "The website asked to wait before more pages are fetc
 
 *Only failed*, a checkbox above *Documents in the run*, shows only the documents that failed. It is not ticked when the
 page opens; unticking it shows every row again.
+
+### Reason filter
+
+The reason filter, a box above *Documents in the run* that starts *Reason:*, is shown after *Show the items with this
+reason* in *Failures by reason*. The table then shows only the rows with that reason, every attempt included, so it can
+hold more rows than the card counts. Its × button removes the filter.
 
 ### Show more
 
@@ -229,7 +265,8 @@ The tasks below are done on the *Run* page. Each says which roles can do it.
 Any role can read why the documents of a run failed.
 
 1. Look at *Failed* among the counts. A number above zero means some documents could not be fetched or processed.
-2. Tick *Only failed* above *Documents in the run*. The table shows only the failed documents.
+2. Look at *Failures by reason*. It counts the failures per reason; select *Show the items with this reason* to see
+   the rows of one reason, or tick *Only failed* above *Documents in the run* to see every failed document.
 3. Read the *Reason* of each row. The meaning of each reason is in [Failure reasons](../reference/failure-reasons.md).
 4. If there are more rows, select *Show more* under the table. The next 50 rows are added.
 
