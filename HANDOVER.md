@@ -1,7 +1,8 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`).
-**Last release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`); `main` is ahead by the items and designs of 2026-12-13 and 14. Branch `main`, remote `origin` =
+**Last release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`); `main` is ahead by the items and designs of 2026-12-13
+and 14. Branch `main`, remote `origin` =
 https://github.com/thekim1/kalla. Lasting knowledge is not kept here: how we work, lessons, known gaps, how-tos and
 the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
