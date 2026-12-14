@@ -4,8 +4,8 @@
 # deploy/, puts nginx in front with deploy/proxy/nginx.conf.example (both slots of each service), pins new images (the
 # ones it started from with a label added, so each has a new image id) and runs rolling-update.sh while clients send
 # POST and GET requests to kalla-api and load the admin UI. Fails if a single request is lost, if a slot,
-# kalla-mcp-kommun or kalla-openwebui is not on its new image afterwards, or if kalla-proxy was replaced or is not
-# named, with the command, in the script's last lines.
+# kalla-mcp-kommun or kalla-openwebui is not on its new image afterwards, if kalla-openwebui-setup did not run with
+# exit 0, or if kalla-proxy was replaced or is not named, with the command, in the script's last lines.
 #
 #   deploy/tests/compose-rolling-e2e.sh      # compose.rag.yaml's pinned images, or set KALLA_API_IMAGE, KALLA_ADMIN_IMAGE,
 #                                            # KALLA_MIGRATIONS_IMAGE and KALLA_POSTGRES_IMAGE (local builds, for example)
@@ -135,6 +135,12 @@ if grep -Eq "^  kalla-proxy +left for you: still on the old image" "$work/update
   echo "kalla-proxy: the script's last lines name it with the command"
 else
   echo "error: the script's last lines do not name kalla-proxy with the command" >&2; wrong=1
+fi
+# Open WebUI's one-shot ran after Open WebUI was replaced, and succeeded (the feedback import's key).
+if grep -Eq "^  kalla-openwebui-setup +run \(one-shot\): exit 0$" "$work/update.txt"; then
+  echo "kalla-openwebui-setup: run after kalla-openwebui, exit 0"
+else
+  echo "error: the script's last lines do not say kalla-openwebui-setup ran with exit 0" >&2; wrong=1
 fi
 [ "$wrong" = 0 ] || exit 1
 echo "Every slot and profile service is on its new image; kalla-proxy is left for the operator."

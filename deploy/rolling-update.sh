@@ -13,10 +13,10 @@
 # Only for releases the upgrade guide marks "Rolling update: yes": the old version keeps running against the new
 # schema until its slot is replaced. The worker is stopped before its replacement starts (two would exceed its role's
 # connection limit; its job leases make the pause harmless); the parser, ClamAV and the renderer are recreated only if
-# they run and their image changed (the worker retries what was in flight). Then kalla-mcp-kommun and Open WebUI, one at
-# a time, where they run: one instance each, so each is briefly down. The stack's TLS proxy (profile proxy) is never
-# replaced: it knows one slot of each, so a rolling deployment has a proxy of its own; where it runs anyway, the last
-# lines give the command.
+# they run and their image changed (the worker retries what was in flight). Then kalla-mcp-kommun and Open WebUI (with
+# its one-shot kalla-openwebui-setup after it), one at a time, where they run: one instance each, so each is briefly
+# down. The stack's TLS proxy (profile proxy) is never replaced: it knows one slot of each, so a rolling deployment
+# has a proxy of its own; where it runs anyway, the last lines give the command.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -143,32 +143,50 @@ done
 
 # The profiles' services, last and one at a time: a single instance each, so a short interruption of that service alone
 # (the tools of kalla-mcp-kommun, or the chat in Open WebUI) while it restarts.
+failed=0
 for svc in ${profile_singles[@]+"${profile_singles[@]}"}; do
   echo "==> Updating $svc (single instance: recreated only if it changed; $svc alone is down while it restarts)"
   update "$svc"
+  # Open WebUI's one-shot checks the feedback service account's key and mints a new one if it no longer works, as
+  # every `up` does: it reads Open WebUI's internals, so it runs after each update of Open WebUI.
+  if [ "$svc" = kalla-openwebui ]; then
+    echo "==> kalla-openwebui-setup (the feedback service account's key)"
+    if "${compose[@]}" run --rm --no-deps kalla-openwebui-setup; then
+      note kalla-openwebui-setup "run (one-shot): exit 0"
+    else
+      rc=$?; failed=1
+      note kalla-openwebui-setup "FAILED (one-shot): exit $rc, see its output above; the feedback import has no working key"
+    fi
+  fi
 done
 
 "${compose[@]}" ps
 # Every service, and what became of it.
 proxy_cmd="${compose[*]} up -d --no-deps --wait kalla-proxy"
-proxy_left=0
+proxy_left=""
 while read -r svc; do
   if [ -z "$svc" ] || [ -n "${outcome[$svc]+x}" ]; then continue; fi
   case "$svc" in
     kalla-proxy)
       if ! grep -qx kalla-proxy <<<"$running"; then note "$svc" "left as it was (not running)"
       elif image_changed kalla-proxy; then
-        note "$svc" "left for you: still on the old image (the stack's proxy knows one slot of each)"; proxy_left=1
+        note "$svc" "left for you: still on the old image (the stack's proxy knows one slot of each)"; proxy_left=image
       else
-        note "$svc" "left for you: its image did not change; recreate it if its configuration did"; proxy_left=1
+        note "$svc" "left for you: its image did not change; recreate it if its configuration did"; proxy_left=config
       fi;;
-    kalla-roles|kalla-openwebui-setup) note "$svc" "not run (one-shot, not needed for this update)";;
+    kalla-roles|kalla-openwebui-setup) note "$svc" "not run: one-shot";;
     *) note "$svc" "left as it was (not running)";;
   esac
 done <<<"$services"
 echo "==> Done. Every service:"
 for svc in "${order[@]}"; do printf '  %-22s %s\n' "$svc" "${outcome[$svc]}"; done
-if [ "$proxy_left" = 1 ]; then
-  echo "kalla-proxy was not replaced. To move it to the new image (a short interruption of everything behind it):"
-  echo "  $proxy_cmd"
+case "$proxy_left" in
+  image) echo "kalla-proxy was not replaced. To move it to the new image (a short interruption of everything behind it):";;
+  config) echo "kalla-proxy was not replaced. To recreate it with a changed configuration (a short interruption of" \
+    "everything behind it):";;
+esac
+[ -z "$proxy_left" ] || echo "  $proxy_cmd"
+if [ "$failed" = 1 ]; then
+  echo "error: kalla-openwebui-setup failed (above); every other step finished" >&2
+  exit 1
 fi

@@ -143,7 +143,9 @@ release, see *What is still interrupted*, below.
    to stop a slot while its partner is unhealthy. Then it updates the worker (stop, then start), the parser, ClamAV and
    the renderer (the last two where their profiles are on), and last, one at a time, `kalla-mcp-kommun` and
    `kalla-openwebui` where the profiles `mcp` and `openwebui` are on: one instance each, so the tools of that MCP
-   server, or the chat in Open WebUI, are unavailable while it restarts. Each is replaced only if it changed: a service
+   server, or the chat in Open WebUI, are unavailable while it restarts. After Open WebUI it runs the one-shot
+   `kalla-openwebui-setup`, which keeps the feedback import's key, or mints a new one when the old one no longer works;
+   if it fails, the script ends with an error after its last lines. Each service is replaced only if it changed: one
    whose image and settings did not change is left alone; `--force` recreates it anyway, for example after
    `kalla-bootstrap` has re-issued its certificate. The script's last lines name every service and say whether it was
    replaced, left as it was, or left for you.
@@ -211,4 +213,4 @@ them, which a Linux host does not do.
 
 | Run (2026-12-14, Docker Desktop on WSL 2, the 0.14.1 images, a label added for the new ones) | Requests during the update | Lost |
 |---|---|---|
-| nginx in front, all four slots, `kalla-mcp-kommun` and `kalla-openwebui` replaced, `kalla-proxy` left | 150 046 POST, 397 197 GET, 296 230 admin UI | 0 |
+| nginx in front, all four slots, `kalla-mcp-kommun` and `kalla-openwebui` replaced, `kalla-openwebui-setup` run, `kalla-proxy` left | 158 217 POST, 422 229 GET, 312 678 admin UI | 0 |
