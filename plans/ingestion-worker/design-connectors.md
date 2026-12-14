@@ -412,9 +412,20 @@ Eneo, for comparison, salvages a timed-out crawl and then deletes every page it 
 
 Built by the finalizer from `RunItems` and `CrawlRuns` into `Runs.Report` (jsonb) and shown on the source page
 (admin plan §4). URLs appear only in the admin, never in telemetry (§16). `Runs.Report` holds `mode` (§5.4) and the
-sections `completeness`, `verdict`, `removalChecks` and `demote` (live documents per pattern); the other rows below
-are not built yet. Every run's report, an upload's included, also carries `malwareScan: "off"` when the run finished
-with the malware scan off (§11); the field is absent otherwise.
+sections `completeness`, `verdict`, `removalChecks`, `demote` (live documents per pattern), `politeness` (§6.6),
+`render` (§8.6) and `siteProfiles` (§5.6). From what is already stored, with nothing new counted during the traversal
+(user, 2026-12-14), it adds:
+
+- `failures`: the run's items whose outcome is `failed`, `blocked`, `too-large`, `unsupported`, `encrypted` or
+  `malware`, counted exactly per outcome and reason, with up to 10 example URLs each; broken links (`failed` items
+  with reason `http.404` and no document) counted apart;
+- `traps`: `CrawlRuns.TrapStats` (kind, count, an example);
+- `summary`: `lastmodSkipped`, the pages the run did not request because of `lastmod`;
+- `deletions`, on every source type's run: proposed, applied and held per reason, written again when the deletion
+  decision is taken (§13).
+
+The other rows below, and the rest of *Summary*, are not built yet. Every run's report, an upload's included, also
+carries `malwareScan: "off"` when the run finished with the malware scan off (§11); the field is absent otherwise.
 
 | Section | Contents |
 |---|---|

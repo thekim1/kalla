@@ -156,6 +156,14 @@ adaptive embedding limit's baseline per batch size (#1421, engine §18). K-37 co
 list's (#1505; after K-30, which moves the count into the fenced commit), K-38 takes `.markdown` uploads (SA-13), and
 K-39 fences a stale execution's failure-count reset and abandon (#1519).
 
+### Crawl run report (user, 2026-12-14)
+
+The crawl report's rows that connectors §5.5 listed as not built, put to the user as four alternatives after a check
+of what the worker stores and what the run page derives (it listed run items and filtered them to failed, and counted
+nothing per reason). The answer was the recommended one: the sections built from stored data only (`RunItems`,
+`CrawlRuns.TrapStats`, `DeletionProposals`), one item, K-40. Exclusions, duplicate groups, short pages, noise and the
+site profile's deltas need new counters in the traversal and stay later in §5.5.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.
