@@ -18,9 +18,12 @@ namespace Kalla.Worker.Tests.Connectors;
 /// <c>rag.crawl.releaser.duration</c>'s p95 against connectors design §6.3's 0.5 s. The frontier is generated in the real
 /// schema: two running crawl runs with 13,700 claims over six hosts (3,500 URLs claimed by both), a cancelled run's 300
 /// claims, three other sources' 10,000 idle claims, 26 weeks of past runs and a week of terminal jobs. The crawl is then
-/// played to its end: each round the releaser ticks (measured) and each host's fetches finish at its rate. At about 10 %,
-/// 50 % and 90 % served, the tables are analyzed and the four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five
-/// times, warm). Explicit, so it runs only on request (about two minutes):
+/// played to its end, one round a simulated second: the releaser ticks (measured), then the fetch jobs due in that second
+/// run as the engine's would (<see cref="RunDueJobsAsync"/>): a request serves only its own claim, at most the host's rate of
+/// requests a second, and a shared URL's other claim waits for the releaser's orphan pass and its job 30 s later (connectors
+/// design §6.2 step 4), which the response then serves. At about 10 %, 50 % and 90 % served, the tables are analyzed and the
+/// four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). Explicit, so it runs only on request
+/// (about four minutes):
 /// <c>dotnet test --project tests/Kalla.Worker.Tests -- --filter-class "*FrontierReleaserCostMeasurements" --explicit only
 /// --output Detailed</c>; <c>KALLA_MEASURE_REPORT</c> names a file the report is also written to.
 /// </summary>
@@ -58,6 +61,10 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
     ];
 
     private readonly StringBuilder _report = new();
+
+    // The round each fetch job is due in, and each host's requests and responses served (RunDueJobsAsync).
+    private readonly Dictionary<Guid, int> _due = [];
+    private readonly Dictionary<string, (int Requests, int Answered, int First, int Last)> _hosts = new(StringComparer.Ordinal);
 
     [Fact(Explicit = true)]
     public async Task The_releasers_queries_and_tick_on_a_frontier_of_umea_se_size()
@@ -178,8 +185,8 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         // A deployment's tables carry statistics from earlier runs and autovacuum's analyze; freshly generated ones have none.
         await AnalyzeAsync();
 
-        // The crawl played to its end. Each round: one tick, measured by its own metric, then each host's released fetches finish
-        // at its rate (municipal 10/s, external 1/s, connectors §6.3; one round = one second).
+        // The crawl played to its end. Each round (a simulated second): the orphan pass's query timed on its own, one tick measured
+        // by its own metric, then the fetch jobs due in that second run (municipal 10 requests/s, external 1/s, connectors §6.3).
         using var meters = new TestMeters();
         using var ticks = meters.Collect<double>("rag.crawl.releaser.duration");
         var policy = new FixedCrawlPolicy(Municipal);
@@ -191,9 +198,10 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         double[] marks = [0.10, 0.50, 0.90];
         var next = 0;
         var phases = new List<(double Served, double Seconds)>();
+        var orphans = new List<(int Count, double Ms)>();
         var total = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1)""", running);
         var enqueued = 0;
-        for (var round = 0; round < 5_000; round++)
+        for (var round = 0; round < 20_000; round++)
         {
             var served = await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" = 'idle'""", running) / (double)total;
             if (next < marks.Length && served >= marks[next])
@@ -203,13 +211,17 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
                 next++;
             }
 
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var orphaned = await store.OrphanedAsync(Ct);
+            orphans.Add((orphaned.Count, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds));
+
             var before = ticks.GetMeasurementSnapshot().Count;
             enqueued += await releaser.TickAsync(Ct);
             var measured = ticks.GetMeasurementSnapshot();
             measured.Count.ShouldBe(before + 1);
             phases.Add((served, measured[^1].Value));
 
-            var finished = await FinishAsync(running);
+            var finished = await RunDueJobsAsync(round);
             if (finished == 0 && await CountAsync("""SELECT count(*) FROM content."CrawlClaims" WHERE "RunId" = ANY($1) AND "State" <> 'idle'""", running) == 0)
             {
                 break;
@@ -226,6 +238,25 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         }
 
         Line(Stats("First 10", phases.Take(10).Select(p => p.Seconds)));
+
+        var with = orphans.Where(o => o.Count > 0).ToList();
+        Line($"\n## The orphan pass's query (OrphanedSql, timed apart before each tick)\n\n{with.Count} of {orphans.Count} ticks had orphans, " +
+             $"{(with.Count == 0 ? 0 : with.Average(o => o.Count)).ToString("0.0", CultureInfo.InvariantCulture)} on average when any (most {(with.Count == 0 ? 0 : with.Max(o => o.Count))}).\n");
+        Line("| Ticks | Count | p50 | p95 | p99 | Max |");
+        Line("|---|---|---|---|---|---|");
+        Line(Stats("All", orphans.Select(o => o.Ms / 1000)));
+        Line(Stats("With orphans", with.Select(o => o.Ms / 1000)));
+        Line(Stats("Without", orphans.Where(o => o.Count == 0).Select(o => o.Ms / 1000)));
+
+        Line($"\n## Requests by host\n\nThe crawl took {phases.Count} rounds (simulated seconds).\n");
+        Line("| Host | Requests | Served from a response | First round | Last round | Requests/s while active |");
+        Line("|---|---|---|---|---|---|");
+        foreach (var (host, stat) in _hosts.OrderByDescending(h => h.Value.Requests))
+        {
+            var active = stat.Last - stat.First + 1;
+            Line($"| {host} | {stat.Requests} | {stat.Answered} | {stat.First} | {stat.Last} | " +
+                 $"{((double)stat.Requests / active).ToString("0.00", CultureInfo.InvariantCulture)} |");
+        }
     }
 
     /// <summary>The four queries, each explained <see cref="Explains"/> times; the last plan is printed whole.</summary>
@@ -238,15 +269,9 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         await ExplainAsync("ReleasedUrlsSql", []);
         await ExplainAsync("OrphanedSql", []);
         await ExplainAsync("ReleaseHostSql", [host, running, new[] { manual }, running, want]);
-
-        // A burst of orphans: 20 released URLs whose fetch jobs died (a worker lost), in a transaction rolled back.
-        await ExplainAsync("OrphanedSql", [], "with 20 orphans whose jobs died", """
-            UPDATE content."Jobs" SET "State" = 'dead', "CompletedAt" = now()
-            WHERE "Id" IN (SELECT "Id" FROM content."Jobs" WHERE "Class" = 'fetch' AND "State" IN ('queued', 'running') ORDER BY "Id" LIMIT 20)
-            """);
     }
 
-    private async Task ExplainAsync(string name, object[] parameters, string? variant = null, string? setup = null)
+    private async Task ExplainAsync(string name, object[] parameters)
     {
         var sql = (string)typeof(PostgresCrawlStore).GetField(name, BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue()!;
         var times = new List<(double Planning, double Execution)>();
@@ -257,12 +282,6 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         {
             // Every run in a transaction rolled back: ReleaseHostSql's UPDATE changes nothing for the next.
             await using var transaction = await connection.BeginTransactionAsync(Ct);
-            if (setup is not null)
-            {
-                await using var prepare = new NpgsqlCommand(setup, connection, transaction);
-                await prepare.ExecuteNonQueryAsync(Ct);
-            }
-
             await using var command = new NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS) " + sql, connection, transaction);
             foreach (var parameter in parameters)
             {
@@ -284,7 +303,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         }
 
         var execution = times.Select(t => t.Execution).Order().ToList();
-        Line($"\n### {name}{(variant is null ? "" : $" ({variant})")}\n");
+        Line($"\n### {name}\n");
         Line($"Execution ms over {Explains} runs: {string.Join(", ", times.Select(t => t.Execution.ToString("0.###", CultureInfo.InvariantCulture)))}; " +
              $"median {execution[execution.Count / 2].ToString("0.###", CultureInfo.InvariantCulture)}, " +
              $"planning median {times.Select(t => t.Planning).Order().ElementAt(times.Count / 2).ToString("0.###", CultureInfo.InvariantCulture)}.\n");
@@ -326,34 +345,106 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
              $"Jobs {size.GetInt64(4)} ({size.GetInt64(5)} queued or running).");
     }
 
-    /// <summary>One round of fetches: on each host up to its rate of released URLs of the running runs end, as their fetch would.</summary>
-    private async Task<long> FinishAsync(Guid[] running)
+    /// <summary>
+    /// One second of fetch jobs, as the engine runs them (EngineStore's <c>FrontierSql</c> and <c>FrontierIdleSql</c>): each queued
+    /// <c>fetch</c> job is due <c>AvailableAt − EnqueuedAt</c> whole seconds after the round that first saw it. A due job whose URL
+    /// got a response since its claim was admitted is served from it, without a request; any other sends the request, at most
+    /// the host's rate a second (the slot), and serves only its own claim: the frontier row's lease ends, and another run's
+    /// released claim of the URL is left to the releaser's orphan pass. Returns the jobs that ran.
+    /// </summary>
+    private async Task<int> RunDueJobsAsync(int round)
     {
+        var jobs = new List<(Guid Id, string Classification, Guid SourceId, Guid RunId, byte[] Hash, string Host, bool Answered, double Delay)>();
         await using var connection = new NpgsqlConnection(database.Connection(null));
         await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand("""
-            WITH picked AS MATERIALIZED (
-                SELECT "Classification", "UrlHash" FROM (
-                    SELECT u.*, row_number() OVER (PARTITION BY u."Host" ORDER BY random()) AS n FROM (
-                        SELECT DISTINCT c."Classification", c."UrlHash", f."Host"
-                        FROM content."CrawlClaims" c JOIN content."CrawlFrontier" f ON f."Classification" = c."Classification" AND f."UrlHash" = c."UrlHash"
-                        WHERE c."State" = 'released' AND c."RunId" = ANY($1)) u) x
-                WHERE n <= CASE WHEN "Host" = $2 THEN 1 ELSE 10 END),
-            frontier AS (
-                UPDATE content."CrawlFrontier" f SET
-                    "State" = CASE WHEN EXISTS (SELECT 1 FROM content."CrawlClaims" o WHERE o."Classification" = f."Classification" AND o."UrlHash" = f."UrlHash"
-                                                                                         AND o."State" = 'pending') THEN 'pending' ELSE 'idle' END,
-                    "NextFetchAt" = NULL, "LeaseRunId" = NULL, "LastFetchedAt" = now(), "LastStatus" = 200
-                FROM picked p WHERE f."Classification" = p."Classification" AND f."UrlHash" = p."UrlHash"),
-            claims AS (
-                UPDATE content."CrawlClaims" c SET "State" = 'idle'
-                FROM picked p WHERE c."Classification" = p."Classification" AND c."UrlHash" = p."UrlHash" AND c."State" = 'released' AND c."RunId" = ANY($1)),
-            jobs AS (
-                UPDATE content."Jobs" j SET "State" = 'succeeded', "Attempts" = 1, "CompletedAt" = now()
-                FROM picked p WHERE j."DedupKey" = 'fetch:' || p."Classification" || ':' || encode(p."UrlHash", 'hex') AND j."State" IN ('queued', 'running'))
-            SELECT count(*) FROM picked
-            """, connection) { Parameters = { new NpgsqlParameter { Value = running }, new NpgsqlParameter { Value = External } } };
-        return (long)(await command.ExecuteScalarAsync(Ct))!;
+        await using (var read = new NpgsqlCommand("""
+            SELECT j."Id", j."Classification", (j."Payload" ->> 'sourceId')::uuid, (j."Payload" ->> 'runId')::uuid, decode(j."Payload" ->> 'urlHash', 'hex'), f."Host",
+                   j."Payload" ->> 'giveUp' IS NOT NULL OR coalesce(f."LastFetchedAt" >= c."ClaimedAt", false),
+                   extract(epoch FROM j."AvailableAt" - j."EnqueuedAt")::float8
+            FROM content."Jobs" j
+            JOIN content."CrawlFrontier" f ON f."Classification" = j."Classification" AND f."UrlHash" = decode(j."Payload" ->> 'urlHash', 'hex')
+            LEFT JOIN content."CrawlClaims" c ON c."Classification" = j."Classification" AND c."UrlHash" = f."UrlHash" AND c."SourceId" = (j."Payload" ->> 'sourceId')::uuid
+            WHERE j."Class" = 'fetch' AND j."State" = 'queued'
+            ORDER BY j."AvailableAt"
+            """, connection))
+        await using (var reader = await read.ExecuteReaderAsync(Ct))
+        {
+            while (await reader.ReadAsync(Ct))
+            {
+                jobs.Add((reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetGuid(3), reader.GetFieldValue<byte[]>(4), reader.GetString(5),
+                    reader.GetBoolean(6), reader.GetDouble(7)));
+            }
+        }
+
+        var requests = new Dictionary<string, int>(StringComparer.Ordinal);
+        var ran = 0;
+        foreach (var job in jobs)
+        {
+            if (!_due.TryGetValue(job.Id, out var due))
+            {
+                _due[job.Id] = due = round + (int)Math.Floor(job.Delay);
+            }
+
+            if (due > round)
+            {
+                continue;
+            }
+
+            (int Requests, int Answered, int First, int Last) stat = _hosts.GetValueOrDefault(job.Host, (0, 0, round, round));
+            if (job.Answered)
+            {
+                stat.Answered++;
+            }
+            else
+            {
+                var sent = requests.GetValueOrDefault(job.Host);
+                if (sent >= (job.Host == External ? 1 : 10))
+                {
+                    continue; // no slot this second: the next one
+                }
+
+                requests[job.Host] = sent + 1;
+                stat = (stat.Requests + 1, stat.Answered, stat.Requests == 0 ? round : stat.First, round);
+            }
+
+            _hosts[job.Host] = stat;
+            await using var command = new NpgsqlCommand(job.Answered
+                ? """
+                  WITH c AS (
+                      UPDATE content."CrawlClaims" SET "State" = 'idle',
+                             "SharedRunId" = (SELECT "LastRunId" FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = $3)
+                       WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+                      RETURNING "UrlHash"),
+                  f AS (
+                      UPDATE content."CrawlFrontier" f SET "State" = 'idle'
+                      FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash" AND f."State" = 'pending'
+                        AND NOT EXISTS (SELECT 1 FROM content."CrawlClaims" o
+                                        WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."SourceId" <> $2 AND o."State" <> 'idle'))
+                  UPDATE content."Jobs" SET "State" = 'succeeded', "Attempts" = 1, "CompletedAt" = now() WHERE "Id" = $5
+                  """
+                : """
+                  WITH c AS (
+                      UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = NULL
+                       WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+                      RETURNING "UrlHash"),
+                  f AS (
+                      UPDATE content."CrawlFrontier" f SET "State" = 'idle', "NextFetchAt" = NULL, "LeaseRunId" = NULL, "LastFetchedAt" = now(),
+                             "LastStatus" = 200, "LastRunId" = $4
+                      FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash")
+                  UPDATE content."Jobs" SET "State" = 'succeeded', "Attempts" = 1, "CompletedAt" = now() WHERE "Id" = $5
+                  """, connection)
+            {
+                Parameters =
+                {
+                    new NpgsqlParameter { Value = job.Classification }, new NpgsqlParameter { Value = job.SourceId }, new NpgsqlParameter { Value = job.Hash },
+                    new NpgsqlParameter { Value = job.RunId }, new NpgsqlParameter { Value = job.Id },
+                },
+            };
+            await command.ExecuteNonQueryAsync(Ct);
+            ran++;
+        }
+
+        return ran;
     }
 
     private async Task<Guid> RunAsync(SourceSeed source, string trigger, string state, TimeSpan ago)
