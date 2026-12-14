@@ -324,7 +324,7 @@ services:
 
   migrations:
     <<: *hardened
-    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.15.0@sha256:07eb6abe62b4b13421600ff73470e1abeaa796cf24a0a6c20c58c5a3315c90fb}
+    image: ${MIGRATIONS_IMAGE:-ghcr.io/thekim1/fors/migrations:0.15.1@sha256:10f91fdbc616aef8c207e459fd377449c02f8d8a73845e116ac7dc986b97ec5d}
     user: "1654:1654"
     restart: "no"
     environment:
@@ -348,7 +348,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.15.0@sha256:f9553842c1631cdebd67ba86bcb5e0cb411e68482bd940b392bd06f7614382c1}
+    image: ${GATEWAY_IMAGE:-ghcr.io/thekim1/fors/gateway:0.15.1@sha256:911e60e451781579935514c012ddd5a5d7e6c6ebd45a2c1a06f2f00d2dcfeafa}
     user: "1654:1654"
     restart: unless-stopped
     stop_grace_period: 60s
@@ -393,7 +393,7 @@ services:
 
   adminapi:
     <<: *hardened
-    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.15.0@sha256:6808e42e103d5da7e6538ee63380595ef13e2b042e07f3a62ddfcbc7dc5ccf8b}
+    image: ${ADMINAPI_IMAGE:-ghcr.io/thekim1/fors/adminapi:0.15.1@sha256:b8d01b42a2ab6cc12c9f83f48e5a0b4e1abb5db6e2f092e2faeb3268bfe45567}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_ADMIN_BIND:-0.0.0.0}:${FORS_ADMIN_PORT:-9443}:8443"]
@@ -448,7 +448,7 @@ services:
   dataapi:
     <<: *hardened
     profiles: [data]
-    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.15.0@sha256:ec0aa05d0bdb89e0c785d3f162f93cd789fc71d7fec80a1e31749abacba953b0}
+    image: ${DATAAPI_IMAGE:-ghcr.io/thekim1/fors/dataapi:0.15.1@sha256:939ec587f5e9f060cd371d0a383b36560043b785fef1b7e935d1cfe72b72c7c6}
     user: "1654:1654"
     restart: unless-stopped
     ports: ["${FORS_DATA_BIND:-0.0.0.0}:${FORS_DATA_PORT:-10443}:8443"]

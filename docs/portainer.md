@@ -1,6 +1,6 @@
 # Deploying and upgrading with Portainer (0.14.x)
 
-How to run Källa with Fors `v0.15.0` as one Portainer stack: a first deploy on a new VM, and each upgrade.
+How to run Källa with Fors `v0.15.1` as one Portainer stack: a first deploy on a new VM, and each upgrade.
 
 **For:** the operator of a host where `init-deployment.sh` can't run, because there is no shell access: the stack is
 configured only through environment variables.
@@ -17,8 +17,8 @@ as [optional components](optional-components.md) says; sign-in for every provide
 
 Use the **`compose.portainer.yaml` asset of the `v0.14.1` release** (or later). The repository's copy,
 `deploy/portainer/compose.portainer.yaml`, gets a release's image pins only after its tag, so at the tag itself it
-still names the release before: take the asset. It pins the gateway's images (`v0.15.0` in the
-`v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and
+still names the release before: take the asset. It pins the gateway's images (`v0.15.1` in the
+assets after `v0.14.1`; `v0.15.0` in the `v0.14.1` and `v0.14.0` assets; `v0.14.0` in the `v0.13.0` and `v0.12.0` assets; `v0.13.0` in the `v0.11.0` and
 `v0.10.0` assets;
 `v0.12.2` in the `v0.9.2` and `v0.9.1` assets; `v0.12.1` in the `v0.9.0` asset; `v0.11.0` in the `v0.8.0` and `v0.7.0`
 assets; `v0.10.3` in the `v0.6.0` asset; `v0.10.1` in the `v0.5.1` asset) and Källa's by digest, so no image variable is
