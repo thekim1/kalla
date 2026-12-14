@@ -11,7 +11,7 @@ namespace Kalla.Worker.Tests.Processing;
 
 /// <summary>
 /// The adaptive embedding limit (processing design §11, engine design §18) on a fake clock: a minute's p95 above twice the
-/// baseline halves it, a <c>429</c> or a capacity refusal halves it at once, recovery adds one a minute, it stays between 1
+/// baseline of its band of input counts (1–8, 9–32, 33–64) halves it, a band compared only with its own baseline, a <c>429</c> or a capacity refusal halves it at once, recovery adds one a minute, it stays between 1
 /// and <c>Worker:Concurrency:embed</c>, the baseline is the lowest per-minute p95 of the last 24 hours with a 200 ms
 /// floor, and <c>rag.embed.concurrency_limit</c> records every change. Each call's latency is the fake time it advances.
 /// </summary>
@@ -95,7 +95,7 @@ public sealed class EmbeddingConcurrencyTests
 
         for (var i = 0; i < 5; i++)
         {
-            await Should.ThrowAsync<StageTransientException>(() => rig.Limiter.RunAsync<int>(_ =>
+            await Should.ThrowAsync<StageTransientException>(() => rig.Limiter.RunAsync<int>(1, _ =>
             {
                 rig.Clock.Advance(Slow);
                 throw new StageTransientException("gateway.timeout", null, countsAttempt: true);
@@ -176,6 +176,76 @@ public sealed class EmbeddingConcurrencyTests
         rig.Limiter.Limit.ShouldBe(4);
     }
 
+    [Fact]
+    public async Task Full_batches_after_a_minute_of_small_calls_compare_with_their_own_band_and_the_limit_keeps_rising()
+    {
+        var small = TimeSpan.FromMilliseconds(210);
+        var full = TimeSpan.FromMilliseconds(450);
+        using var rig = new Rig(max: 128);
+        await rig.RefusedAsync(EmbeddingClient.RateLimited);
+        rig.EndMinute();
+        rig.Limiter.Limit.ShouldBe(64);
+
+        await rig.MinuteAsync(small, inputs: 1);
+        rig.Limiter.Limit.ShouldBe(65);
+
+        // One baseline for every call (the rule before #1421) would read 450 ms as above twice 210 ms and halve each minute.
+        var seen = new List<int>();
+        for (var minute = 0; minute < 60; minute++)
+        {
+            await rig.MinuteAsync(full, inputs: 64);
+            seen.Add(rig.Limiter.Limit);
+        }
+
+        seen.ShouldBe([.. Enumerable.Range(66, 60)], "the 33–64 band's own baseline is 450 ms");
+        rig.Recorded.ShouldBe([128, 64, .. Enumerable.Range(65, 61)]);
+
+        await rig.MinuteAsync(full, inputs: 1);
+        rig.Limiter.Limit.ShouldBe(62, "in the 1–8 band, 450 ms is above twice its 210 ms baseline");
+        rig.Recorded[^1].ShouldBe(62);
+    }
+
+    [Fact]
+    public async Task A_full_batch_band_that_doubles_its_own_p95_halves_the_limit_whatever_the_other_bands_do()
+    {
+        var full = TimeSpan.FromMilliseconds(450);
+        using var rig = new Rig(max: 16);
+        await rig.MinuteAsync(TimeSpan.FromMilliseconds(210), inputs: 4);
+        await rig.MinuteAsync(full, inputs: 64);
+        rig.Limiter.Limit.ShouldBe(16);
+
+        await rig.MinuteAsync(2 * full, inputs: 64);
+        rig.Limiter.Limit.ShouldBe(16, "exactly twice its baseline is not above it");
+
+        for (var i = 0; i < 20; i++)
+        {
+            await rig.CallAsync(TimeSpan.FromMilliseconds(210), inputs: 4);
+        }
+
+        await rig.MinuteAsync(2 * full + TimeSpan.FromMilliseconds(1), inputs: 64);
+        rig.Limiter.Limit.ShouldBe(8, "the 33–64 band is above twice 450 ms, though the 1–8 band's calls this minute are fast");
+
+        await rig.MinuteAsync(TimeSpan.FromMilliseconds(210), inputs: 4);
+        rig.Limiter.Limit.ShouldBe(9, "a band with no call this minute is not compared");
+        rig.Recorded.ShouldBe([16, 8, 9]);
+    }
+
+    [Theory]
+    [InlineData(8, 9, 8)]
+    [InlineData(32, 33, 8)]
+    [InlineData(1, 8, 4)]
+    [InlineData(9, 32, 4)]
+    [InlineData(33, 64, 4)]
+    public async Task The_bands_are_one_to_8_9_to_32_and_33_to_64_inputs(int baselineInputs, int slowInputs, int limit)
+    {
+        using var rig = new Rig(max: 8);
+        await rig.MinuteAsync(Fast, baselineInputs);
+
+        await rig.MinuteAsync(Slow, slowInputs);
+
+        rig.Limiter.Limit.ShouldBe(limit);
+    }
+
     [Theory]
     [InlineData(24 * 60 - 2, 4)]
     [InlineData(24 * 60 - 1, 8)]
@@ -195,9 +265,9 @@ public sealed class EmbeddingConcurrencyTests
     {
         using var rig = new Rig(max: 4);
         var gates = Enumerable.Range(0, 4).Select(_ => new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously)).ToList();
-        var running = gates.Select(g => rig.Limiter.RunAsync(_ => g.Task, Ct)).ToList();
+        var running = gates.Select(g => rig.Limiter.RunAsync(1, _ => g.Task, Ct)).ToList();
         rig.Limiter.InFlight.ShouldBe(4);
-        var waiting = rig.Limiter.RunAsync(_ => Task.FromResult(-1), Ct);
+        var waiting = rig.Limiter.RunAsync(1, _ => Task.FromResult(-1), Ct);
 
         gates[0].SetException(new StageTransientException(EmbeddingClient.RateLimited, TimeSpan.FromSeconds(5), countsAttempt: false));
         await Should.ThrowAsync<StageTransientException>(() => running[0].WaitAsync(Wait, Ct));
@@ -228,7 +298,7 @@ public sealed class EmbeddingConcurrencyTests
         rig.Limiter.Limit.ShouldBe(4);
 
         var gates = Enumerable.Range(0, 2).Select(_ => new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously)).ToList();
-        var stalled = gates.Select(g => rig.Limiter.RunAsync(_ => g.Task, Ct)).ToList();
+        var stalled = gates.Select(g => rig.Limiter.RunAsync(1, _ => g.Task, Ct)).ToList();
         rig.IdleMinutes(3);
         rig.Limiter.Limit.ShouldBe(4, "no call ended, but two are in flight: a stall, not a quiet gateway");
 
@@ -253,12 +323,12 @@ public sealed class EmbeddingConcurrencyTests
         rig.Limiter.Limit.ShouldBe(1);
 
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var running = rig.Limiter.RunAsync(async ct =>
+        var running = rig.Limiter.RunAsync(1, async ct =>
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             return 0;
         }, cancel.Token);
-        var waiting = rig.Limiter.RunAsync(_ =>
+        var waiting = rig.Limiter.RunAsync(1, _ =>
         {
             rig.Clock.Advance(Fast);
             return Task.FromResult(-1);
@@ -280,9 +350,9 @@ public sealed class EmbeddingConcurrencyTests
     {
         using var rig = new Rig(max: 1);
         var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var running = rig.Limiter.RunAsync(_ => gate.Task, Ct);
+        var running = rig.Limiter.RunAsync(1, _ => gate.Task, Ct);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var cancelled = rig.Limiter.RunAsync(_ => Task.FromResult(-1), cancel.Token);
+        var cancelled = rig.Limiter.RunAsync(1, _ => Task.FromResult(-1), cancel.Token);
 
         await cancel.CancelAsync();
         await Should.ThrowAsync<TaskCanceledException>(() => cancelled.WaitAsync(Wait, Ct));
@@ -322,24 +392,27 @@ public sealed class EmbeddingConcurrencyTests
         /// <summary>Every value the gauge recorded, in order.</summary>
         public IReadOnlyList<int> Recorded => [.. _gauge.GetMeasurementSnapshot().Select(m => m.Value)];
 
-        /// <summary>One call of <paramref name="latency"/>; a call the limiter never admits fails after <see cref="Wait"/>.</summary>
-        public Task<int> CallAsync(TimeSpan latency) => Limiter.RunAsync(_ =>
+        /// <summary>
+        /// One call of <paramref name="inputs"/> inputs and <paramref name="latency"/>; a call the limiter never admits fails
+        /// after <see cref="Wait"/>.
+        /// </summary>
+        public Task<int> CallAsync(TimeSpan latency, int inputs = 1) => Limiter.RunAsync(inputs, _ =>
         {
             Clock.Advance(latency);
             return Task.FromResult(0);
         }, Ct).WaitAsync(Wait, Ct);
 
         public Task<StageTransientException> RefusedAsync(string code) => Should.ThrowAsync<StageTransientException>(() =>
-            Limiter.RunAsync<int>(_ => throw new StageTransientException(code, TimeSpan.FromSeconds(5), countsAttempt: false), Ct));
+            Limiter.RunAsync<int>(1, _ => throw new StageTransientException(code, TimeSpan.FromSeconds(5), countsAttempt: false), Ct));
 
-        /// <summary>Twenty calls of <paramref name="latency"/>, then the end of the minute.</summary>
-        public Task MinuteAsync(TimeSpan latency) => MinuteAsync([.. Enumerable.Repeat(latency, 20)]);
+        /// <summary>Twenty calls of <paramref name="latency"/> and <paramref name="inputs"/> inputs, then the end of the minute.</summary>
+        public Task MinuteAsync(TimeSpan latency, int inputs = 1) => MinuteAsync([.. Enumerable.Repeat(latency, 20)], inputs);
 
-        public async Task MinuteAsync(IReadOnlyList<TimeSpan> latencies)
+        public async Task MinuteAsync(IReadOnlyList<TimeSpan> latencies, int inputs = 1)
         {
             foreach (var latency in latencies)
             {
-                await CallAsync(latency);
+                await CallAsync(latency, inputs);
             }
 
             EndMinute();

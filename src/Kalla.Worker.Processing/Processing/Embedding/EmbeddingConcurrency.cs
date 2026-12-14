@@ -7,11 +7,14 @@ namespace Kalla.Worker.Processing.Embedding;
 
 /// <summary>
 /// The per-instance bound on concurrent embedding requests, adaptive (AIMD; processing design §11, engine design §18).
-/// It starts at <c>Worker:Concurrency:embed</c>, which it never exceeds. Each minute, on the clock's timer, it closes a
-/// window of the latencies of the calls that ended in it: when the window's p95 is above twice the baseline (the lowest
-/// per-minute p95 of the last 24 hours, this window's included, never below 200 ms), the limit halves; otherwise it
-/// grows by one. A window in which no call ended grows it only when no call is in flight either: calls stalled at the
-/// gateway for longer than a minute hold the limit until they end and their latency decides. A <c>429</c> or a capacity
+/// It starts at <c>Worker:Concurrency:embed</c>, which it never exceeds. A call's latency depends on its input count as
+/// much as on the gateway's load, so the calls are kept in three bands by input count (1–8, 9–32, 33–64), each with a
+/// baseline of its own (#1421). Each minute, on the clock's timer, it closes a window of the latencies of the calls that
+/// ended in it, per band: when a band with calls this minute has a p95 above twice its baseline (that band's lowest
+/// per-minute p95 of the last 24 hours, this window's included, never below 200 ms), the limit halves; otherwise it grows
+/// by one. A band with no call this minute is not compared. A window in which no call ended in any band grows it only
+/// when no call is in flight either: calls stalled at the gateway for longer than a minute hold the limit until they end
+/// and their latency decides. A <c>429</c> or a capacity
 /// refusal (<c>503</c> with <c>Retry-After</c>) halves it at once. The limit halves at most once a minute, so a burst
 /// of refusals from the calls in flight counts as one, and never falls below 1. A lower limit admits no new call until
 /// the calls in flight have ended below it. The gauge <c>rag.embed.concurrency_limit</c> records each change. The
@@ -28,10 +31,12 @@ public sealed class EmbeddingConcurrency : IDisposable
     /// <summary>The windows the baseline looks back over: 24 hours of minutes.</summary>
     private const int BaselineWindows = 24 * 60;
 
+    /// <summary>The highest input count of each band but the last; a call above the last of these is in the last band.</summary>
+    private static readonly int[] BandUpperBounds = [8, 32];
+
     private readonly Lock _lock = new();
     private readonly Queue<TaskCompletionSource> _waiters = new();
-    private readonly List<double> _latencies = [];
-    private readonly Queue<double?> _windows = new();
+    private readonly Band[] _bands = [new(), new(), new()];
     private readonly Gauge<int> _gauge;
     private readonly TimeProvider _clock;
     private readonly ITimer _timer;
@@ -78,13 +83,15 @@ public sealed class EmbeddingConcurrency : IDisposable
     }
 
     /// <summary>
-    /// Runs one embedding request in a slot: waits for one, times the call on the clock and reports how it ended. A
-    /// <c>gateway.rate_limited</c> or <c>gateway.unavailable</c> refusal halves the limit; any other end but the caller's
-    /// cancellation adds the call's latency to the open window.
+    /// Runs one embedding request of <paramref name="inputs"/> inputs in a slot: waits for one, times the call on the clock
+    /// and reports how it ended. A <c>gateway.rate_limited</c> or <c>gateway.unavailable</c> refusal halves the limit; any
+    /// other end but the caller's cancellation adds the call's latency to the open window of its input count's band.
     /// </summary>
-    public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
+    public async Task<T> RunAsync<T>(int inputs, Func<CancellationToken, Task<T>> call, CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(inputs, 1);
         ArgumentNullException.ThrowIfNull(call);
+        var band = _bands[BandOf(inputs)];
         await WaitAsync(cancellationToken);
         var started = _clock.GetTimestamp();
         var refused = false;
@@ -99,7 +106,7 @@ public sealed class EmbeddingConcurrency : IDisposable
         }
         finally
         {
-            Ended(refused, refused || cancellationToken.IsCancellationRequested ? null : _clock.GetElapsedTime(started));
+            Ended(band, refused, refused || cancellationToken.IsCancellationRequested ? null : _clock.GetElapsedTime(started));
         }
     }
 
@@ -131,14 +138,25 @@ public sealed class EmbeddingConcurrency : IDisposable
         return waiter.Task;
     }
 
-    private void Ended(bool refused, TimeSpan? latency)
+    private static int BandOf(int inputs)
+    {
+        var band = 0;
+        while (band < BandUpperBounds.Length && inputs > BandUpperBounds[band])
+        {
+            band++;
+        }
+
+        return band;
+    }
+
+    private void Ended(Band band, bool refused, TimeSpan? latency)
     {
         lock (_lock)
         {
             _inFlight--;
             if (latency is { } elapsed)
             {
-                _latencies.Add(elapsed.TotalMilliseconds);
+                band.Latencies.Add(elapsed.TotalMilliseconds);
             }
 
             if (refused && !_halvedThisWindow)
@@ -151,28 +169,31 @@ public sealed class EmbeddingConcurrency : IDisposable
     }
 
     /// <summary>
-    /// The minute's decision: halve on a slow p95 unless a refusal already did this minute, else add one; a minute
-    /// without an ended call adds one only when none is in flight.
+    /// The minute's decision: halve when a band's p95 is slow against its own baseline, unless a refusal already did this
+    /// minute, else add one; a minute without an ended call in any band adds one only when none is in flight.
     /// </summary>
     private void CloseWindow()
     {
         lock (_lock)
         {
-            double? p95 = _latencies.Count > 0 ? P95(_latencies) : null;
-            _latencies.Clear();
-            _windows.Enqueue(p95);
-            if (_windows.Count > BaselineWindows)
+            var anyCall = false;
+            var slow = false;
+            foreach (var band in _bands)
             {
-                _windows.Dequeue();
+                if (band.Close() is { } p95)
+                {
+                    anyCall = true;
+                    slow |= p95 > 2 * band.Baseline();
+                }
             }
 
             if (!_halvedThisWindow)
             {
-                if (p95 > 2 * Baseline())
+                if (slow)
                 {
                     HalveLocked();
                 }
-                else if (_limit < _max && (p95 is not null || _inFlight == 0))
+                else if (_limit < _max && (anyCall || _inFlight == 0))
                 {
                     SetLocked(_limit + 1);
                 }
@@ -183,26 +204,48 @@ public sealed class EmbeddingConcurrency : IDisposable
         }
     }
 
-    /// <summary>The lowest per-minute p95 of the windows kept, at least <see cref="BaselineFloor"/>.</summary>
-    private double Baseline()
+    /// <summary>One band of input counts: the open window's latencies and the per-minute p95s of the last 24 hours.</summary>
+    private sealed class Band
     {
-        var lowest = double.MaxValue;
-        foreach (var window in _windows)
+        private readonly Queue<double?> _windows = new();
+
+        public List<double> Latencies { get; } = [];
+
+        /// <summary>Closes the open window: keeps its p95 (none without a call) and returns it.</summary>
+        public double? Close()
         {
-            if (window is { } p95 && p95 < lowest)
+            double? p95 = Latencies.Count > 0 ? P95(Latencies) : null;
+            Latencies.Clear();
+            _windows.Enqueue(p95);
+            if (_windows.Count > BaselineWindows)
             {
-                lowest = p95;
+                _windows.Dequeue();
             }
+
+            return p95;
         }
 
-        return Math.Max(lowest, BaselineFloor.TotalMilliseconds);
-    }
+        /// <summary>The lowest per-minute p95 of the windows kept, at least <see cref="BaselineFloor"/>.</summary>
+        public double Baseline()
+        {
+            var lowest = double.MaxValue;
+            foreach (var window in _windows)
+            {
+                if (window is { } p95 && p95 < lowest)
+                {
+                    lowest = p95;
+                }
+            }
 
-    /// <summary>Nearest rank: the smallest latency at or above 95 % of the window's calls.</summary>
-    private static double P95(List<double> latencies)
-    {
-        latencies.Sort();
-        return latencies[(int)Math.Ceiling(0.95 * latencies.Count) - 1];
+            return Math.Max(lowest, BaselineFloor.TotalMilliseconds);
+        }
+
+        /// <summary>Nearest rank: the smallest latency at or above 95 % of the window's calls.</summary>
+        private static double P95(List<double> latencies)
+        {
+            latencies.Sort();
+            return latencies[(int)Math.Ceiling(0.95 * latencies.Count) - 1];
+        }
     }
 
     private void HalveLocked()
