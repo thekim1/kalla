@@ -38,7 +38,7 @@
     <!-- Pinned above Microsoft.IdentityModel.Tokens' 10.0.2 for GHSA-jhxf-6qff-p2jg; drop when IdentityModel depends on a fixed version. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Scalar.AspNetCore" Version="2.18.0" />
-    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
   </ItemGroup>
   <ItemGroup Label="Vectors">
     <PackageVersion Include="Pgvector" Version="0.3.2" />
@@ -52,7 +52,7 @@
   <ItemGroup Label="Worker">
     <PackageVersion Include="Cronos" Version="0.13.0" />
     <!-- HTML DOM for change detection and link discovery (connectors design §12.2); 1.8.6 (2026-10-25) as repo-and-deployment §2 lists it. -->
-    <PackageVersion Include="AngleSharp" Version="1.11.0" />
+    <PackageVersion Include="AngleSharp" Version="1.11.1" />
     <!-- Markdown blocks for the plain-text parser (processing design §3.7); BSD-2-Clause, 1.5.1 of 2026-10-28 (7-day rule suspended, P1 README §1a). -->
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <!-- The renderer's client (connectors design §8.3): exactly the version of images/renderer's launch-server (playwright-core 1.65.1); 1.65.1 of 2026-11-13 (7-day rule suspended), whose driver has Node 26.13.1 (the image scan, 0.8.0: seven High findings in 1.64.1's Node 24.22.1). -->
@@ -81,8 +81,8 @@
   </ItemGroup>
   <ItemGroup Label="Tools">
     <!-- MCP C# SDK (B-84, to-verify #53): Apache-2.0, 2026-11-07. -->
-    <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
-    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
   </ItemGroup>
 </Project>
