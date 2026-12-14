@@ -419,13 +419,13 @@ sections `completeness`, `verdict`, `removalChecks`, `demote` (live documents pe
 - `failures`: the run's items whose outcome is `failed`, `blocked`, `too-large`, `unsupported`, `encrypted` or
   `malware`, counted exactly per outcome and reason on the run's counters' basis (each document's latest item,
   `superseded` left out), with up to 10 example URLs each; broken links (`failed` items with reason `http.404` and no
-  document) counted apart. A `retry-failed` or `reprocess` run has no reconcile and no `failures`;
+  document) counted apart. A `retry-failed` or `reprocess` run has no reconcile and none of these four sections;
 - `traps`: `CrawlRuns.TrapStats` (kind, count, an example);
 - `summary`: `lastmodSkipped`, the pages skipped by `lastmod` that ended `unchanged` (one processed again after a
   pipeline change counts under its own outcome);
-- `deletions`, on every source type's run: per reason, the proposals per decision (`pending`, `applied`, `confirmed`,
-  `rejected`, `dropped`, `superseded`), written again when the decision is taken or a newer run supersedes the
-  proposal (§13.3).
+- `deletions`, on every source type's `sync` or `continue` run: per reason, the proposals per decision (`pending`,
+  `applied`, `confirmed`, `rejected`, `dropped`, `superseded`), written again when the decision is taken or a newer
+  run supersedes the proposal (§13.3).
 
 The *Site profile* row is `siteProfiles` (§5.6: each compared host's empty-root rate, boilerplate share and text yield
 against its baseline), which the run page does not show yet. The other rows below, and the rest of *Summary*, are not
@@ -440,9 +440,9 @@ malware scan off (§11); the field is absent otherwise.
 | Traps | kind, count, example |
 | Duplicates | groups of URLs with equal content hash; folded aliases; canonicals elsewhere not verified (§3.3); suggested setting |
 | Short pages | info note: pages with < 200 visible characters while the HTML is > 5 KB, with a pointer to the source's `fetchMode` (§8.1) when it is `http`; never `degraded` |
-| Site profile | profile version used; empty-root rate, boilerplate share and text yield against the previous run (P2: the re-learn trigger, §5.6) |
+| Site profile | per compared host: empty-root rate, boilerplate share and text yield against the host's baseline under the applied version, the drop's reasons and the re-learning done (`siteProfiles`, §5.6) |
 | Noise | pages whose hash changed but whose parsed output did not (§12.2), by host |
-| Deletions | proposed / applied / held, by reason (§13) |
+| Deletions | per reason, the proposals per decision (`pending`, `applied`, `confirmed`, `rejected`, `dropped`, `superseded`; §13) |
 
 **Later (Crawlee review, 2026-11-07):** the report adds failures that recovered after a retry (per reason) and a retry
 histogram, groups failing and trapped URLs into path patterns (`/nyheter/_/arkiv`, the longest common segment run
