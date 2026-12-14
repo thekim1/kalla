@@ -1,13 +1,13 @@
 ---
 id: K-28
-status: ready
+status: done
 order: 630
 waits-on: []
 area: worker
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-28 The frontier releaser's queries measured on a large frontier (#1476)
+# K-28 The frontier releaser's queries measured on a large frontier (#1476) (#1526)
 
 - **Do:** the releaser runs every second while any crawl runs, and three of its queries read more than they need (#1476,
   from the review of A-51): `OpenLoadSql` reaches every claim of every running run, `ReleaseHostSql` cannot use the
