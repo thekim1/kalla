@@ -27,14 +27,11 @@ public sealed class LeaseNumberTests(RagDatabaseFixture database) : DatabaseTest
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// A heartbeat this rare does not tick during a test, which renews leases itself (<see cref="WorkerHeartbeat.RenewLeasesAsync"/>,
-    /// the heartbeat's own step) when it wants the next heartbeat; the instance timeout stays at two heartbeats, so the worker's
-    /// own reaper takes nothing.
+    /// The worker's heartbeat never ticks on its own (<see cref="WorkerHost.ManualHeartbeat"/>): the test renews leases itself
+    /// (<see cref="WorkerHeartbeat.RenewLeasesAsync"/>, the heartbeat's own step) when it wants the next heartbeat.
     /// </summary>
-    private static readonly Dictionary<string, string?> RareHeartbeat = new()
+    private static readonly Dictionary<string, string?> Settings = new(WorkerHost.ManualHeartbeatSettings)
     {
-        ["Worker:HeartbeatSeconds"] = "20",
-        ["Worker:InstanceTimeoutSeconds"] = "60",
         ["Worker:Classes"] = JobClasses.Command,
     };
 
@@ -81,7 +78,11 @@ public sealed class LeaseNumberTests(RagDatabaseFixture database) : DatabaseTest
     public async Task A_job_reclaimed_from_a_live_instance_and_leased_there_again_runs_once_to_its_end()
     {
         var probe = new LeaseProbeCommand();
-        await using var worker = await WorkerHost.StartAsync(database, s => s.AddSingleton<ICommandHandler>(probe), RareHeartbeat);
+        await using var worker = await WorkerHost.StartAsync(database, s =>
+        {
+            s.AddSingleton<ICommandHandler>(probe);
+            WorkerHost.ManualHeartbeat(s);
+        }, Settings);
         var running = worker.Services.GetRequiredService<RunningJobs>();
         var dispatcher = worker.Services.GetServices<IHostedService>().OfType<JobDispatcher>().Single();
         var heartbeat = worker.Services.GetServices<IHostedService>().OfType<WorkerHeartbeat>().Single();
@@ -98,7 +99,7 @@ public sealed class LeaseNumberTests(RagDatabaseFixture database) : DatabaseTest
         dispatcher.Executions.ShouldBe([first.Job.LeaseId, second.Job.LeaseId], ignoreOrder: true);
 
         // Before any heartbeat: the first execution's next claim is refused, and so are its outcomes.
-        first.Token.IsCancellationRequested.ShouldBeFalse("no heartbeat has run since the reclaim");
+        first.Token.IsCancellationRequested.ShouldBeFalse("no heartbeat runs but the test's own");
         (await FetchJobHandler.LeaseHeldAsync(database.Database(RagDatabase.Worker), first.Job, Ct)).ShouldBeFalse();
         (await HoldsAsync(first.Job)).ShouldBeFalse();
         var queue = database.Queue(RagDatabase.Worker);
@@ -127,7 +128,11 @@ public sealed class LeaseNumberTests(RagDatabaseFixture database) : DatabaseTest
     public async Task A_finished_first_execution_leaves_the_second_its_running_entry_and_its_task()
     {
         var probe = new LeaseProbeCommand();
-        await using var worker = await WorkerHost.StartAsync(database, s => s.AddSingleton<ICommandHandler>(probe), RareHeartbeat);
+        await using var worker = await WorkerHost.StartAsync(database, s =>
+        {
+            s.AddSingleton<ICommandHandler>(probe);
+            WorkerHost.ManualHeartbeat(s);
+        }, Settings);
         var running = worker.Services.GetRequiredService<RunningJobs>();
         var dispatcher = worker.Services.GetServices<IHostedService>().OfType<JobDispatcher>().Single();
         var heartbeat = worker.Services.GetServices<IHostedService>().OfType<WorkerHeartbeat>().Single();

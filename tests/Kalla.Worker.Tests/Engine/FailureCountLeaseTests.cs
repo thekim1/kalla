@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Testing;
 using Npgsql;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
@@ -45,7 +46,11 @@ public sealed class FailureCountLeaseTests(RagDatabaseFixture database, FakeGate
         });
         page = site.Url("/p/a");
         var seed = await EngineKit.SeedUrlListAsync(database, [page]);
-        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        // The heartbeat never ticks on its own: nothing cancels the first execution before its terminal commit, which must be
+        // refused by the lease number itself.
+        var logs = new FakeLogCollector();
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: logs, settings: WorkerHost.ManualHeartbeatSettings,
+            services: WorkerHost.ManualHeartbeat);
         var running = worker.Services.GetRequiredService<RunningJobs>();
         try
         {
@@ -58,6 +63,11 @@ public sealed class FailureCountLeaseTests(RagDatabaseFixture database, FakeGate
 
             // The first execution's 401 is a failure of the known document, but its terminal commit is refused: nothing counted.
             await Commands.WaitUntilAsync(() => Task.FromResult(!running.Contains(first) && Volatile.Read(ref hits) == 2));
+            // It reached its terminal commit and the fence refused it: it returned (no heartbeat cancels it), and the dispatcher's
+            // completion of its success found the lease gone, as the commit's own fenced completion did.
+            logs.GetSnapshot().Where(r => r.Category == typeof(JobDispatcher).FullName).Select(r => r.Message)
+                .ShouldContain($"Job {first.JobId} (fetch) lost its lease {first.LeaseNumber} before its outcome was written");
+            logs.GetSnapshot().ShouldNotContain(r => r.Message.Contains($"lost its lease {first.LeaseNumber}; it is cancelled", StringComparison.Ordinal));
             (await FailuresAsync(seed, page)).ShouldBe(before, "the refused commit counts no failure");
             (await FailedItemsAsync(runId)).ShouldBe(0);
 
