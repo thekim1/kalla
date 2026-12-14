@@ -1,13 +1,13 @@
 ---
 id: K-37
-status: waiting
+status: done
 order: 710
 waits-on: [K-30]
 area: worker
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-37 A crawled page that fails for good counts towards persistent-failure, as a URL list's does (#1505)
+# K-37 A crawled page that fails for good counts towards persistent-failure, as a URL list's does (#1505) (#1521)
 
 - **Do:** connectors §5.4 and §13.1 (user, 2026-12-13): every crawled page that fails for good raises
   `Documents.ConsecutiveFailures`, as a URL list's page does. A terminal failure (403, soft 404, a failed render other

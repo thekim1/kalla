@@ -27,19 +27,23 @@ public interface IJobQueue
     Task<ReadyDepartments> ReadyDepartmentsAsync(string jobClass, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Leases the next ready job of one class and department (highest priority, then oldest), or null. Sets the lease and
-    /// counts an attempt; one job per statement (batched dequeue is P2).
+    /// Leases the next ready job of one class and department (highest priority, then oldest), or null. Sets the lease, counts
+    /// an attempt and raises the job's lease number, which the returned job carries (<see cref="LeasedJob.LeaseNumber"/>, the
+    /// execution's fence, engine design §7.5); one job per statement (batched dequeue is P2).
     /// </summary>
     Task<LeasedJob?> DequeueAsync(DequeueRequest request, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Extends the leases of the owner's running jobs in one statement. Returns the ids still held: a job missing from the
-    /// result has lost its lease (reclaimed or cancelled) and must stop without writing.
+    /// Extends the leases of the owner's running jobs in one statement, each matched by its id and lease number. Returns the
+    /// leases still held: an execution missing from the result has lost its lease (reclaimed, cancelled, or leased again
+    /// under a higher number) and must stop without writing.
     /// </summary>
-    Task<IReadOnlySet<Guid>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken);
+    Task<IReadOnlySet<JobLeaseId>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken);
 
-    /// <summary>Marks a running job of <paramref name="owner"/> succeeded. False when the lease was lost.</summary>
-    Task<bool> CompleteAsync(Guid jobId, Guid owner, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken);
+    /// <summary>
+    /// Marks <paramref name="job"/> succeeded while its owner holds it under its lease number. False when the lease was lost.
+    /// </summary>
+    Task<bool> CompleteAsync(LeasedJob job, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken);
 
     /// <summary>
     /// Records a failure that counts the attempt. Fatal: <c>failed</c> at once. Transient: back to <c>queued</c> after
@@ -47,14 +51,14 @@ public interface IJobQueue
     /// are used up. A job back in the queue wakes the workers of its class, as an enqueue does, so they wait for its
     /// new <c>AvailableAt</c>. Returns the new state, or null when the lease was lost.
     /// </summary>
-    Task<string?> FailAsync(Guid jobId, Guid owner, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken);
+    Task<string?> FailAsync(LeasedJob job, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken);
 
     /// <summary>
     /// Puts a running job back without counting the attempt (<c>Attempts − 1</c>): capacity refusals, shutdown
     /// (data-model §4.2). <paramref name="reason"/> is kept in <c>LastError</c>. Wakes the workers of the job's class, as an
     /// enqueue does. False when the lease was lost.
     /// </summary>
-    Task<bool> ReleaseAsync(Guid jobId, Guid owner, string reason, TimeSpan delay, CancellationToken cancellationToken);
+    Task<bool> ReleaseAsync(LeasedJob job, string reason, TimeSpan delay, CancellationToken cancellationToken);
 
     /// <summary>
     /// Cancels the queued and running jobs of a run except <paramref name="exceptJobId"/>. Running ones lose their lease
@@ -98,10 +102,23 @@ public sealed record ReadyDepartments(IReadOnlyList<ReadyDepartment> Departments
 /// <summary>What to lease: one job of <see cref="Class"/> and <see cref="DepartmentId"/> for <see cref="Owner"/>.</summary>
 public sealed record DequeueRequest(string Class, Guid? DepartmentId, Guid Owner, TimeSpan Lease);
 
-/// <summary>A running job and the lease length its heartbeat renews.</summary>
-public readonly record struct JobLease(Guid JobId, TimeSpan Lease);
+/// <summary>
+/// One execution of a job: the job's id and the lease number its dequeue set (engine design §7.5). Two executions of one
+/// job on one instance (the first reclaimed while it still ran) differ by the number.
+/// </summary>
+public readonly record struct JobLeaseId(Guid JobId, int LeaseNumber);
 
-/// <summary>A job as leased by <see cref="IJobQueue.DequeueAsync"/>; <see cref="Attempts"/> includes this one.</summary>
+/// <summary>A running job's execution and the lease length its heartbeat renews.</summary>
+public readonly record struct JobLease(Guid JobId, int LeaseNumber, TimeSpan Lease)
+{
+    public JobLeaseId Id => new(JobId, LeaseNumber);
+}
+
+/// <summary>
+/// A job as leased by <see cref="IJobQueue.DequeueAsync"/>; <see cref="Attempts"/> includes this one. <see cref="LeaseOwner"/>
+/// and <see cref="LeaseNumber"/> are the lease every statement about the job matches (engine design §7.5): an execution whose
+/// number is no longer the job's has lost its lease.
+/// </summary>
 public sealed record LeasedJob(
     Guid Id,
     string Class,
@@ -117,4 +134,10 @@ public sealed record LeasedJob(
     Guid? RunId,
     string? LastError,
     DateTimeOffset EnqueuedAt,
-    DateTimeOffset LeaseUntil);
+    DateTimeOffset LeaseUntil,
+    Guid LeaseOwner,
+    int LeaseNumber)
+{
+    /// <summary>This execution of the job.</summary>
+    public JobLeaseId LeaseId => new(Id, LeaseNumber);
+}

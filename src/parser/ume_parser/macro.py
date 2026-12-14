@@ -22,7 +22,8 @@ relationship parts that stay lose the relationships whose target was removed, ex
 relationships: a workbook names its sheets by relationship id, so those stay, pointing at nothing, and the spreadsheet
 reader skips a sheet whose part is missing. `[Content_Types].xml` loses the overrides of
 the removed parts and keeps its defaults (a `Default` for `bin` may name the VBA project's type, but other `.bin` parts,
-such as printer settings, rely on it). These index parts are flat lists, at most 1 MB each, parsed with `defusedxml`
+such as printer settings, rely on it). These index parts are flat lists, at most 32 MB each and 64 MB in all
+(`_INDEX_MAX_BYTES`, `_INDEX_MAX_BYTES_IN_ALL`), parsed with `defusedxml`
 (no DTD, no entity) and written again from what they held; every other part is copied byte for byte.
 
 The package passed the bomb pre-check (`limits.check_zip`) before any of this reads it; the copy holds a subset of its

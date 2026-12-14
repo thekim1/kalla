@@ -30,7 +30,6 @@ internal sealed partial class EvaluationRunner(
     EvaluationStore store,
     RetrievalEvaluator evaluator,
     IJobQueue queue,
-    WorkerIdentity identity,
     EvaluationMetrics metrics,
     TimeProvider time,
     ILogger<EvaluationRunner> logger)
@@ -113,7 +112,7 @@ internal sealed partial class EvaluationRunner(
             }
 
             metrics.Runs(EvaluationRunKinds.OnDemand, records.Count);
-            return await store.CompleteAsync(job, queue, identity, target, records, new EvalOnDemandResult { Runs = refs, Skipped = skipped.Count > 0 ? skipped : null }, usage,
+            return await store.CompleteAsync(job, queue, target, records, new EvalOnDemandResult { Runs = refs, Skipped = skipped.Count > 0 ? skipped : null }, usage,
                 cancellationToken);
         });
 
@@ -139,7 +138,7 @@ internal sealed partial class EvaluationRunner(
             var (record, outcomes, search) = await RunAsync(session, EvaluationRunKinds.PublishReport, EvaluationVariant.Hybrid, target.Settings, Calls(target, usage),
                 cancellationToken, compared, payload.PipelineVersionId, version);
             metrics.Runs(EvaluationRunKinds.PublishReport, 1);
-            return await store.CompleteAsync(job, queue, identity, target, [record], RunResult(target, record, outcomes, search, recallAlert: false), usage,
+            return await store.CompleteAsync(job, queue, target, [record], RunResult(target, record, outcomes, search, recallAlert: false), usage,
                 cancellationToken);
         });
 
@@ -173,7 +172,7 @@ internal sealed partial class EvaluationRunner(
             }
 
             metrics.Runs(EvaluationRunKinds.Nightly, 1);
-            return await store.CompleteAsync(job, queue, identity, target, [record], RunResult(target, record, outcomes, search, alert), usage, cancellationToken);
+            return await store.CompleteAsync(job, queue, target, [record], RunResult(target, record, outcomes, search, alert), usage, cancellationToken);
         });
 
     /// <summary>The <c>EvaluationRuns</c> text of a variant; both reranked variants are <c>hybrid</c> with <c>Reranked</c> set.</summary>

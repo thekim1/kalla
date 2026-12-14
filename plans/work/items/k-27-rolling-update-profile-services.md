@@ -1,13 +1,13 @@
 ---
 id: K-27
-status: ready
+status: done
 order: 620
 waits-on: []
 area: deploy
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-27 A rolling update also moves the profile services to the new images (#1380)
+# K-27 A rolling update also moves the profile services to the new images (#1380) (#1520)
 
 - **Do:** `deploy/rolling-update.sh` replaces the api and admin slots, the worker and the parser, and leaves
   `kalla-mcp-kommun`, `kalla-openwebui` and `kalla-proxy` on the old image until a plain `up -d` (#1380;

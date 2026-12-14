@@ -42,11 +42,13 @@ public sealed class RunningJob(LeasedJob job, TimeSpan lease, CancellationTokenS
 
 /// <summary>
 /// The jobs this instance runs: the lease heartbeat renews them, the dispatcher counts them per class and department for
-/// fairness (data-model §4.2, in memory per instance).
+/// fairness (data-model §4.2, in memory per instance). Keyed by job id and lease number (engine design §7.5): a job reclaimed
+/// while its first execution still runs here can be leased again by this instance, and one execution's end never removes
+/// or replaces the other's entry.
 /// </summary>
 public sealed class RunningJobs
 {
-    private readonly ConcurrentDictionary<Guid, RunningJob> _jobs = new();
+    private readonly ConcurrentDictionary<JobLeaseId, RunningJob> _jobs = new();
 
     public int Count => _jobs.Count;
 
@@ -54,27 +56,35 @@ public sealed class RunningJobs
     {
         ArgumentNullException.ThrowIfNull(job);
         var running = new RunningJob(job, lease, cancellation);
-        _jobs[job.Id] = running;
+        if (!_jobs.TryAdd(job.LeaseId, running))
+        {
+            throw new InvalidOperationException($"Job {job.Id} already runs here under lease {job.LeaseNumber}.");
+        }
+
         return running;
     }
 
-    public void Remove(Guid jobId) => _jobs.TryRemove(jobId, out _);
+    /// <summary>Removes this execution's entry, never another execution's of the same job.</summary>
+    public void Remove(JobLeaseId lease) => _jobs.TryRemove(lease, out _);
+
+    /// <summary>Whether this execution of the job runs here.</summary>
+    public bool Contains(JobLeaseId lease) => _jobs.ContainsKey(lease);
 
     /// <summary>Running jobs of <paramref name="jobClass"/> for <paramref name="departmentId"/> (null: the platform-owned objects' bucket).</summary>
     public int CountFor(string jobClass, Guid? departmentId) =>
         _jobs.Values.Count(r => r.Job.DepartmentId == departmentId && string.Equals(r.Job.Class, jobClass, StringComparison.Ordinal));
 
-    public IReadOnlyList<JobLease> Leases() => [.. _jobs.Values.Select(r => new JobLease(r.Job.Id, r.Lease))];
+    public IReadOnlyList<JobLease> Leases() => [.. _jobs.Values.Select(r => new JobLease(r.Job.Id, r.Job.LeaseNumber, r.Lease))];
 
-    /// <summary>Cancels every job of <paramref name="renewed"/>'s request that the database no longer holds for this instance.</summary>
-    public IReadOnlyList<LeasedJob> LoseLeases(IReadOnlyList<JobLease> requested, IReadOnlySet<Guid> renewed)
+    /// <summary>Cancels every execution of <paramref name="requested"/> that the database no longer holds for this instance under its lease number.</summary>
+    public IReadOnlyList<LeasedJob> LoseLeases(IReadOnlyList<JobLease> requested, IReadOnlySet<JobLeaseId> renewed)
     {
         ArgumentNullException.ThrowIfNull(requested);
         ArgumentNullException.ThrowIfNull(renewed);
         var lost = new List<LeasedJob>();
         foreach (var lease in requested)
         {
-            if (!renewed.Contains(lease.JobId) && _jobs.TryGetValue(lease.JobId, out var running))
+            if (!renewed.Contains(lease.Id) && _jobs.TryGetValue(lease.Id, out var running))
             {
                 running.LoseLease();
                 lost.Add(running.Job);

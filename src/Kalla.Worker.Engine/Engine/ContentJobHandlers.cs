@@ -34,11 +34,12 @@ public static class StageResults
 /// a run that is no longer running, or of a paused source, ends without effect.
 /// </summary>
 internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
-    AttachmentSource attachments, JobDatabase database, ConfigVersionState config, WorkerIdentity identity) : IJobHandler
+    AttachmentSource attachments, JobDatabase database, ConfigVersionState config) : IJobHandler
 {
-    // The job's lease, read before each claim after the first: one lost partway sends no more requests for the others.
+    // The job's lease (owner and lease number, engine design §7.5), read before each claim after the first: one lost partway,
+    // reclaimed even while this instance still runs it, sends no more requests for the others.
     private const string LeaseHeldSql = """
-        SELECT 1 FROM content."Jobs" WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2
+        SELECT 1 FROM content."Jobs" WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 AND "LeaseNumber" = $3
         """;
 
     // The URL's released claims of running runs, by depth and ClaimedAt (connectors design §6.2: the request's FetchUrl is the first's).
@@ -113,7 +114,7 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         var lead = true;
         for (var i = 0; i < claims.Count; i++)
         {
-            if (i > 0 && !await LeaseHeldAsync(job, cancellationToken))
+            if (i > 0 && !await LeaseHeldAsync(database, job, cancellationToken))
             {
                 // The lease is gone (another worker has the job): the rest is that worker's; the dispatcher records the loss.
                 return new JobResult.Success();
@@ -209,10 +210,16 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             ? transient with { CountsAttempt = false }
             : retry;
 
-    private async Task<bool> LeaseHeldAsync(LeasedJob job, CancellationToken cancellationToken)
+    /// <summary>Whether <paramref name="job"/>'s execution still holds its lease: its owner and lease number are the job's.</summary>
+    internal static async Task<bool> LeaseHeldAsync(JobDatabase database, LeasedJob job, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(job);
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(LeaseHeldSql, connection) { Parameters = { Db.P(job.Id), Db.P(identity.InstanceId) } };
+        await using var command = new NpgsqlCommand(LeaseHeldSql, connection)
+        {
+            Parameters = { Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber) },
+        };
         return await command.ExecuteScalarAsync(cancellationToken) is not null;
     }
 
@@ -248,7 +255,6 @@ internal sealed partial class ParseJobHandler(
     SiteProfiles siteProfiles,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     JobMetrics metrics,
     IOptions<ParseOptions> parseOptions,
     ConfigVersionState config,
@@ -327,7 +333,7 @@ internal sealed partial class ParseJobHandler(
             if (await commit.FenceAsync(document.Id, document.Classification, payload.ExecutionId, document.ContentHash!, cancellationToken))
             {
                 await commit.AddOutputsAsync(yielded.Outputs, cancellationToken);
-                if (!await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken))
+                if (!await commit.CompleteJobAsync(queue, job, null, cancellationToken))
                 {
                     return new JobResult.Success();
                 }
@@ -381,7 +387,6 @@ internal sealed partial class EmbedJobHandler(
     DocumentIngest ingest,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     ConfigVersionState config,
     TimeProvider time,
     ILogger<EmbedJobHandler> logger) : IJobHandler
@@ -536,7 +541,7 @@ internal sealed partial class EmbedJobHandler(
                     ExecutionId = payload.ExecutionId,
                     ContentHash = contentHash,
                 }, cancellationToken);
-                if (!await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken))
+                if (!await commit.CompleteJobAsync(queue, job, null, cancellationToken))
                 {
                     return new JobResult.Success();
                 }

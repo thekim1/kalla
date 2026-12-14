@@ -389,14 +389,23 @@ UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now(), "Result"
   engine transaction's `SELECT … FOR UPDATE` of the job (a `fetch` job that commits several claims of one URL) and a
   `fetch` job's read of its lease before each claim after the first, so a fenced fetch job sends no further request. An
   execution whose number is no longer the job's has lost its lease: its heartbeat cancels it, and its fenced transaction
-  and its job outcome are refused. Writes a handler makes on their own connection, outside the fenced transaction, are
-  not fenced by the lease, and they stay so. For example, a crawl's not-reached frontier rows go idle, which is
-  idempotent; a run's cancellation is terminal. But a seed failure and a host pause add one to a count (`SeedsFailed`,
-  `PausedHosts`), so a stale execution can count one twice: the run is then judged incomplete early and skips its
-  not-seen deletions, which is conservative. The traversal's evaluation also drops the run's per-run state in memory,
-  which the instance shares between its two executions. In the instance, everything kept per running job (the running
-  jobs the heartbeat renews, the dispatcher's tasks a graceful stop waits for) is keyed by job id and lease number, so
-  one execution's end never removes or replaces another's entry.
+  and its job outcome are refused. A fetch job's failure-count reset carries the lease in the same statement, and a
+  crawl's abandon goes through the fenced commit (user, 2026-12-14, #1519), so a stale execution writes nothing:
+  - the reset when a fetch sees the page (`DocumentIngest` → `UpsertFetchedAsync`'s update and `SeenAsync`, for every
+    kind of fetch job): `… WHERE … AND EXISTS (SELECT 1 FROM content."Jobs" WHERE "Id" = @job AND "State" = 'running'
+    AND "LeaseOwner" = @me AND "LeaseNumber" = @lease)`; no row back is a lost lease. A new document's insert stays
+    unguarded: its count starts at 0;
+  - when a crawl fetch's attempts run out, the claim's end and a seed's failure commit in the job's fenced terminal
+    commit (a `FrontierCompletion`), as the releaser's give-up already does, not on their own connection.
+
+  Other writes a handler makes on their own connection, outside the fenced transaction, are not fenced by the lease, and
+  they stay so. For example, a crawl's not-reached frontier rows go idle, which is idempotent; a run's cancellation is
+  terminal. But a seed failure and a host pause add one to a count (`SeedsFailed`, `PausedHosts`), so a stale execution
+  can count one twice: the run is then judged incomplete early and skips its not-seen deletions, which is conservative.
+  The traversal's evaluation also drops the run's per-run state in memory, which the instance shares between its two
+  executions. In the instance, everything kept per running job (the running jobs the heartbeat renews, the dispatcher's
+  tasks a graceful stop waits for) is keyed by job id and lease number, so one execution's end never removes or replaces
+  another's entry.
 
 - **Cancellation of running work**: a per-instance *supersession watcher* polls every 5 s
   `SELECT "Id", "CurrentExecutionId" FROM content."Documents" WHERE "Id" = ANY(@running)` for documents with running

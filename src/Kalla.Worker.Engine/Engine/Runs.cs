@@ -219,7 +219,7 @@ public sealed class RunStore(JobDatabase database)
     /// job completes and <paramref name="continuation"/> is enqueued. Completing first frees the run's continuation dedup
     /// key, which a continuation that yields again holds itself. When the lease was lost nothing is written.
     /// </summary>
-    public async Task<JobResult> ContinueAsync(IJobQueue queue, LeasedJob job, Guid owner, JobRequest continuation, Guid runId, string? phase,
+    public async Task<JobResult> ContinueAsync(IJobQueue queue, LeasedJob job, JobRequest continuation, Guid runId, string? phase,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(queue);
@@ -230,7 +230,7 @@ public sealed class RunStore(JobDatabase database)
             await SetPhaseAsync(runId, phase, commit.Transaction, cancellationToken);
         }
 
-        if (!await commit.CompleteJobAsync(queue, job.Id, owner, null, cancellationToken))
+        if (!await commit.CompleteJobAsync(queue, job, null, cancellationToken))
         {
             return new JobResult.Success();
         }

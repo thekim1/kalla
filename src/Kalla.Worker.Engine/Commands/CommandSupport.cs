@@ -69,15 +69,15 @@ public static class CommandPayload
 /// </summary>
 public static class CommandCommit
 {
-    public static Task<JobResult> CompleteAsync<TResult>(EngineCommit commit, IJobQueue queue, LeasedJob job, WorkerIdentity identity, TResult result,
+    public static Task<JobResult> CompleteAsync<TResult>(EngineCommit commit, IJobQueue queue, LeasedJob job, TResult result,
         CancellationToken cancellationToken) =>
-        CompleteAsync(commit, queue, job, identity, result, null, cancellationToken);
+        CompleteAsync(commit, queue, job, result, null, cancellationToken);
 
     /// <summary>The completion and the commit; a job's model calls (<paramref name="usage"/>) go to <c>CollectionDailyUsage</c> as the last statement.</summary>
-    public static async Task<JobResult> CompleteAsync<TResult>(EngineCommit commit, IJobQueue queue, LeasedJob job, WorkerIdentity identity, TResult result,
+    public static async Task<JobResult> CompleteAsync<TResult>(EngineCommit commit, IJobQueue queue, LeasedJob job, TResult result,
         JobUsage? usage, CancellationToken cancellationToken)
     {
-        if (!await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, ContractJson.Serialize(result), cancellationToken))
+        if (!await commit.CompleteJobAsync(queue, job, ContractJson.Serialize(result), cancellationToken))
         {
             // The lease is gone: nothing is written; the dispatcher records the loss.
             return new JobResult.Success();

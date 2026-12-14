@@ -85,7 +85,7 @@ public sealed class EmbedStage(EmbeddingClient client, IEmbeddingProfileStore pr
         long tokens = 0;
         foreach (var batch in misses.Chunk(EmbedLimits.MaxInputs))
         {
-            var embedded = await concurrency.RunAsync(ct => client.EmbedAsync(profile, [.. batch.Select(c => c.EmbeddedText)], call, ct), cancellationToken);
+            var embedded = await concurrency.RunAsync(batch.Length, ct => client.EmbedAsync(profile, [.. batch.Select(c => c.EmbeddedText)], call, ct), cancellationToken);
             var fresh = batch.Select((c, i) => (c.TextHash, Vector: embedded[i])).ToDictionary(x => x.TextHash, x => x.Vector, StringComparer.Ordinal);
             await cache.PutAsync(classification, profile, fresh, clock.GetUtcNow(), cancellationToken);
             foreach (var (hash, vector) in fresh)

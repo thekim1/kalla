@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
@@ -78,6 +79,34 @@ internal sealed class WorkerHost : IAsyncDisposable
     }
 
     public Guid InstanceId { get; }
+
+    /// <summary>
+    /// Settings for a worker whose heartbeat never ticks on its own (<see cref="ManualHeartbeat"/>): the instance timeout is
+    /// long enough that the worker's own reaper never finds the silent instance's jobs.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string?> ManualHeartbeatSettings { get; } = new Dictionary<string, string?>
+    {
+        ["Worker:InstanceTimeoutSeconds"] = "600",
+    };
+
+    /// <summary>
+    /// Replaces the worker's heartbeat with one on a <see cref="FakeTimeProvider"/> that is never advanced: it registers the
+    /// instance as usual, but its periodic timer never fires, so a test renews the leases itself when it wants the next
+    /// heartbeat (<see cref="WorkerHeartbeat.RenewLeasesAsync"/>) and no wall-clock tick can come between its steps. Use with
+    /// <see cref="ManualHeartbeatSettings"/>; leases are then renewed only by the test.
+    /// </summary>
+    public static void ManualHeartbeat(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var index = services.ToList().FindIndex(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(WorkerHeartbeat));
+        if (index < 0)
+        {
+            throw new InvalidOperationException("The worker's heartbeat is not registered.");
+        }
+
+        // Same position: the heartbeat still stops after the dispatcher has drained.
+        services[index] = ServiceDescriptor.Singleton<IHostedService>(sp => ActivatorUtilities.CreateInstance<WorkerHeartbeat>(sp, new FakeTimeProvider()));
+    }
     public IServiceProvider Services => _app.Services;
 
     /// <summary>What the host logged (the collector the test passed, else one of its own).</summary>

@@ -50,7 +50,8 @@ release **Rolling update: yes** or **no**, and a "no" release is updated as for 
 
 The worker, parser, ClamAV and the renderer keep one instance. The worker is stopped before its replacement starts:
 two would exceed its database role's connection limit, and its job leases make the pause harmless (jobs wait, nothing
-is lost). Ingestion pauses for that minute; questions and the admin UI do not.
+is lost). Ingestion pauses for that minute; questions and the admin UI do not. The hosted MCP server
+(`kalla-mcp-kommun`) and Open WebUI keep one instance too, so each is down for the moment it restarts.
 
 ## Docker Compose
 
@@ -140,18 +141,28 @@ release, see *What is still interrupted*, below.
    `kalla-api-b`, `kalla-admin` and `kalla-admin-b` one after the other. It waits until each new slot is healthy, plus
    `KALLA_ROLLING_SETTLE_SECONDS` (15) so the proxy takes it back into rotation, before stopping the next, and refuses
    to stop a slot while its partner is unhealthy. Then it updates the worker (stop, then start), the parser, ClamAV and
-   the renderer (the last two where their profiles are on), each only if it changed. A slot whose image did not change
-   is left alone; `--force` recreates it anyway, for example after `kalla-bootstrap` has re-issued its certificate.
+   the renderer (the last two where their profiles are on), and last, one at a time, `kalla-mcp-kommun` and
+   `kalla-openwebui` where the profiles `mcp` and `openwebui` are on: one instance each, so the tools of that MCP
+   server, or the chat in Open WebUI, are unavailable while it restarts. After Open WebUI it runs the one-shot
+   `kalla-openwebui-setup`, which keeps the feedback import's key, or mints a new one when the old one no longer works;
+   if it fails, the script ends with an error after its last lines. Each service is replaced only if it changed: one
+   whose image and settings did not change is left alone; `--force` recreates it anyway, for example after
+   `kalla-bootstrap` has re-issued its certificate. The script's last lines name every service and say whether it was
+   replaced, left as it was, or left for you.
 
    A new `KALLA_POSTGRES_IMAGE` restarts the database, which is never rolling: the script stops with an error unless
    you pass `--with-postgres`, which replaces `kalla-postgres` (a short outage of every service; announce it), runs
    `ALTER EXTENSION vector UPDATE` and then continues as above. The release notes say which you have: *Database image:
    new*, or *unchanged from* an earlier release, which names that release's image, so `kalla-postgres` keeps running and
    no `--with-postgres` is needed. A release names a new database image only when something it is built from changed.
-3. **Move the profile services to the new images:** `dc up -d --wait`. The script leaves out the services of the
-   profiles `mcp`, `openwebui` and `proxy` (`kalla-mcp-kommun`, `kalla-openwebui`, `kalla-proxy`), so they still run
-   the old release. Compose recreates only what changed, so the slots the script replaced are left as they are; Open
-   WebUI is recreated, and restarts for a moment, only when its image or settings changed.
+3. **Only if the profile `proxy` is on: move the stack's TLS proxy yourself.** The script never replaces
+   `kalla-proxy`: it knows one slot of each, so it is not the proxy in front of a two-slot host, and replacing it
+   interrupts everything behind it for a moment. Where it runs anyway, the script's last lines say it is still on the
+   old image and give the command, when you choose to run it:
+
+   ```bash
+   dc up -d --no-deps --wait kalla-proxy
+   ```
 4. **Finish as the procedure does**, its steps 8 to 10: verify, run the doctor again and record the release.
 
 ### Settings
@@ -170,6 +181,8 @@ In `/etc/kalla/.env`, read by `compose.rolling.yaml`:
 ## What is still interrupted
 
 - **Ingestion** pauses while the worker restarts (about a minute); queued and running jobs resume.
+- **The hosted MCP server and Open WebUI** (profiles `mcp` and `openwebui`) are down while each restarts, one after the
+  other at the end of the update: one instance each.
 - **Requests longer than the shutdown timeout** (300 s for kalla-api) are cut off. Raise
   `KALLA_SHUTDOWN_TIMEOUT_SECONDS` (and `stop_grace_period` in `compose.rolling.yaml`) if you have longer ones.
 - **Postgres** is a single instance: a new image is a short outage (`--with-postgres`). Only a release whose notes say
@@ -182,15 +195,22 @@ In `/etc/kalla/.env`, read by `compose.rolling.yaml`:
 
 ## Tested
 
-`deploy/tests/compose-rolling-e2e.sh` builds nothing: it runs against images you have (`compose.rag.yaml`'s pinned
-images, or others through `KALLA_API_IMAGE`, `KALLA_ADMIN_IMAGE`, `KALLA_MIGRATIONS_IMAGE` and `KALLA_POSTGRES_IMAGE`,
-such as `kalla/*:latest` built locally). It starts `compose.rag.yaml` + `compose.rolling.yaml` with the
-`/etc/kalla/.env` that `init-deployment.sh --rolling` writes, puts nginx with `deploy/proxy/nginx.conf.example` (both
-slots of each service) in front, replaces every slot with `rolling-update.sh --force` while clients send POST and GET
-requests to kalla-api and load the admin UI, and fails on a single lost request. The proxy runs on the stack's
-`kalla-edge` network and reaches the slots by name: Docker Desktop's port forwarder accepts connections to a restarting
-container's published port and then resets them, which a Linux host does not do.
+`deploy/tests/compose-rolling-e2e.sh` builds none of the services: it runs against images you have
+(`compose.rag.yaml`'s pinned images, or others through `KALLA_API_IMAGE`, `KALLA_ADMIN_IMAGE`,
+`KALLA_MIGRATIONS_IMAGE` and `KALLA_POSTGRES_IMAGE`, such as `kalla/*:latest` built locally). It starts
+`compose.rag.yaml` + `compose.rolling.yaml` with the `.env` that `init-deployment.sh --rolling` writes, with the
+profiles `mcp`, `openwebui` and `proxy`, puts nginx with `deploy/proxy/nginx.conf.example` (both slots of each service)
+in front, pins new images (the ones it started with, a label added) and runs `rolling-update.sh` while clients send
+POST and GET requests to kalla-api and load the admin UI. It fails on a single lost request, on a slot,
+`kalla-mcp-kommun` or `kalla-openwebui` not on its new image afterwards, and on `kalla-proxy` replaced or not named with
+the command in the script's last lines. Its nginx runs on the stack's `kalla-edge` network and reaches the slots by
+name: Docker Desktop's port forwarder accepts connections to a restarting container's published port and then resets
+them, which a Linux host does not do.
 
 | Run (2026-11-10, Docker Desktop on WSL 2, images built from `main`) | Requests during the update | Lost |
 |---|---|---|
 | nginx in front, all four slots replaced | 98 127 POST, 289 179 GET, 209 721 admin UI | 0 |
+
+| Run (2026-12-14, Docker Desktop on WSL 2, the 0.14.1 images, a label added for the new ones) | Requests during the update | Lost |
+|---|---|---|
+| nginx in front, all four slots, `kalla-mcp-kommun` and `kalla-openwebui` replaced, `kalla-openwebui-setup` run, `kalla-proxy` left | 158 217 POST, 422 229 GET, 312 678 admin UI | 0 |

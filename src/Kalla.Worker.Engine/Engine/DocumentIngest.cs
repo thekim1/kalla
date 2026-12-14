@@ -75,7 +75,6 @@ internal sealed partial class DocumentIngest(
     ProcessingSegment segment,
     IQuarantineStore quarantine,
     ScanWait scanWait,
-    WorkerIdentity identity,
     ILoggerFactory loggers,
     TimeProvider time,
     ILogger<DocumentIngest> logger)
@@ -140,16 +139,15 @@ internal sealed partial class DocumentIngest(
             case FetchOutcome.Transient transient when (transient.CountsAttempt && fetch.Job.Attempts >= fetch.Job.MaxAttempts) ||
                                                        scanWait.Expired(transient.Reason, fetch.Job):
                 // The last attempt, or 24 h without a ClamAV verdict: the document fails for the run instead of dying
-                // without a run item or waiting forever.
-                await FailedAsync(known, cancellationToken);
-                return await TerminalAsync(fetch, known, Outcome.Failed, transient.Reason, Frontier(fetch, null, null, null), cancellationToken);
+                // without a run item or waiting forever. A known document counts one more failure, in the fenced commit.
+                return await TerminalAsync(fetch, known, Outcome.Failed, transient.Reason, Frontier(fetch, null, null, null), countsFailure: true, cancellationToken);
 
             case FetchOutcome.Transient transient:
                 return new JobResult.TransientError(transient.Reason, transient.RetryAfter, transient.CountsAttempt);
 
             case FetchOutcome.Failed failed:
-                await FailedAsync(known, cancellationToken);
-                return await TerminalAsync(fetch, known, Outcome.Failed, failed.Reason, Frontier(fetch, StatusOf(failed.Reason), null, null), cancellationToken);
+                return await TerminalAsync(fetch, known, Outcome.Failed, failed.Reason, Frontier(fetch, StatusOf(failed.Reason), null, null), countsFailure: true,
+                    cancellationToken);
 
             default:
                 throw new InvalidOperationException($"Unexpected fetch outcome {outcome.GetType().Name}.");
@@ -373,12 +371,20 @@ internal sealed partial class DocumentIngest(
 
     /// <summary>A terminal outcome without a segment: the run item, the frontier row and the job's completion (when given) in one transaction.</summary>
     public Task<JobResult> TerminalAsync(FetchCase fetch, DocumentRow? document, Outcome outcome, string? reason, FrontierCompletion? frontier,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        TerminalAsync(fetch, document, outcome, reason, frontier, countsFailure: false, cancellationToken);
+
+    /// <summary>
+    /// A terminal outcome without a segment; with <paramref name="countsFailure"/> a known <paramref name="document"/>'s
+    /// <c>ConsecutiveFailures</c> goes one up in the same fenced transaction (connectors design §13.1, #1505).
+    /// </summary>
+    private Task<JobResult> TerminalAsync(FetchCase fetch, DocumentRow? document, Outcome outcome, string? reason, FrontierCompletion? frontier,
+        bool countsFailure, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fetch);
         var item = TerminalItem(fetch.Source, fetch.Run.Id, document, document?.CanonicalIdentity ?? fetch.Identity, outcome, reason, fetch.Pipeline.VersionId);
         return CommitTerminalAsync(fetch.Job, fetch.ContentHash is null ? item : item with { ContentHash = fetch.ContentHash }, frontier, null, fetch.CompletesJob,
-            cancellationToken);
+            countsFailure ? document?.Id : null, cancellationToken);
     }
 
     /// <summary>
@@ -390,12 +396,27 @@ internal sealed partial class DocumentIngest(
     {
         ArgumentNullException.ThrowIfNull(source);
         return CommitTerminalAsync(job, TerminalItem(source, runId, document, identityText, outcome, reason, pipelineVersionId), frontier, usage, completeJob,
-            cancellationToken);
+            null, cancellationToken);
+    }
+
+    /// <summary>
+    /// A <c>failed</c> item of a page whose fetch failed for good outside <see cref="HandleAsync"/> (a URL list's or a crawl's
+    /// give-up, a crawl fetch whose attempts ran out; connectors design §5.4): as
+    /// <see cref="TerminalAsync(SourceContext, Guid, LeasedJob?, DocumentRow?, string, Outcome, string?, Guid?, FrontierCompletion?, JobUsage?, bool, CancellationToken)"/>,
+    /// and a known <paramref name="document"/>'s <c>ConsecutiveFailures</c> one higher in the same fenced transaction, so an
+    /// execution whose commit is refused counts nothing (#1505).
+    /// </summary>
+    public Task<JobResult> FailedAsync(SourceContext source, Guid runId, LeasedJob job, DocumentRow? document, string identityText, string reason,
+        Guid? pipelineVersionId, FrontierCompletion? frontier, bool completeJob, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return CommitTerminalAsync(job, TerminalItem(source, runId, document, identityText, Outcome.Failed, reason, pipelineVersionId), frontier, null, completeJob,
+            document?.Id, cancellationToken);
     }
 
     /// <summary>The job's completion in the commit, or only its lease held (<see cref="FetchCase.CompletesJob"/>): false when the lease was lost.</summary>
     private Task<bool> JobAsync(EngineCommit commit, LeasedJob job, bool complete, CancellationToken cancellationToken) =>
-        complete ? commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken) : commit.HoldJobAsync(job.Id, identity.InstanceId, cancellationToken);
+        complete ? commit.CompleteJobAsync(queue, job, null, cancellationToken) : commit.HoldJobAsync(job, cancellationToken);
 
     private static RunItemRow TerminalItem(SourceContext source, Guid runId, DocumentRow? document, string identityText, Outcome outcome, string? reason,
         Guid? pipelineVersionId) =>
@@ -409,10 +430,15 @@ internal sealed partial class DocumentIngest(
         };
 
     private async Task<JobResult> CommitTerminalAsync(LeasedJob? job, RunItemRow item, FrontierCompletion? frontier, JobUsage? usage, bool completeJob,
-        CancellationToken cancellationToken)
+        Guid? failedDocumentId, CancellationToken cancellationToken)
     {
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
         await commit.AddRunItemAsync(item with { CostUsd = usage?.PendingCostUsd }, cancellationToken);
+        if (failedDocumentId is { } documentId)
+        {
+            await commit.DocumentFailedAsync(documentId, cancellationToken);
+        }
+
         if (frontier is not null)
         {
             await commit.CompleteFrontierAsync(frontier, cancellationToken);
@@ -431,14 +457,6 @@ internal sealed partial class DocumentIngest(
 
         await commit.CommitAsync(cancellationToken);
         return new JobResult.Committed();
-    }
-
-    private async Task FailedAsync(DocumentRow? known, CancellationToken cancellationToken)
-    {
-        if (known is not null)
-        {
-            await documents.FailedAsync(known.Id, cancellationToken);
-        }
     }
 
     private static RunItemRow Item(Guid runId, DocumentRow document, string identityText, Outcome outcome, string? reason, Guid pipelineVersionId) =>

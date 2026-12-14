@@ -293,7 +293,7 @@ internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileSto
     /// the job's model calls (<paramref name="usage"/>) added to <c>CollectionDailyUsage</c> last; the completion is the fence
     /// (a job that lost its lease writes nothing).
     /// </summary>
-    public async Task<JobResult> CompleteAsync<TResult>(LeasedJob job, IJobQueue queue, WorkerIdentity identity, EvaluationTarget target,
+    public async Task<JobResult> CompleteAsync<TResult>(LeasedJob job, IJobQueue queue, EvaluationTarget target,
         IReadOnlyList<EvaluationRunRecord> runs, TResult result, JobUsage usage, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -325,7 +325,7 @@ internal sealed class EvaluationStore(JobDatabase database, IEmbeddingProfileSto
             }
         }
 
-        return await CommandCommit.CompleteAsync(commit, queue, job, identity, result, usage, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, job, result, usage, cancellationToken);
     }
 
     /// <summary>The collection's sources with at least one demote pattern that compiles (<see cref="DemoteAdjuster.Compile"/>).</summary>

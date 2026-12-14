@@ -95,7 +95,8 @@ releaser's query cost, the docling evaluation, and the job lease number (K-30, i
 §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31), the Portainer stack's tested backup and
 restore (K-32), the personal-data review's steps 2 to 4 (K-33 to K-35), the adaptive embedding limit's baseline per
 batch size (K-36), crawled pages counting towards persistent-failure (K-37, after K-30), `.markdown` uploads
-(K-38); the three admin-page points joined K-26. Beside them, what is open without an input:
+(K-38), a stale execution's failure-count reset and abandon fenced (K-39); the three admin-page points joined
+K-26. Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
@@ -162,12 +163,12 @@ the MCP client).
 
 | Theme | Waits on |
 |---|---|
-| A second department or a group audience: gateway release 2 (member groups from claims), cost attribution stage 2's done-when ([`platform/cost-attribution.md`](platform/cost-attribution.md) §6), owner-team edit scoping; one Open WebUI per department until W3 and E1 are solved | the gateway team; W3's grant step |
+| A second department or a group audience: gateway release 2 (member groups from claims), cost attribution stage 2's done-when ([`platform/cost-attribution.md`](platform/cost-attribution.md) §6), owner-team edit scoping; `/mcp` audiences by department, once data-plane tokens carry departments (identity §2.3, #1190); one Open WebUI per department until W3 and E1 are solved | the gateway team; W3's grant step |
 | Entra ID with Källa's own registrations, OBO and the E1 spike | a tenant and its admin |
 | SharePoint | tenant access and an internal-content pilot (architecture plan item 9) |
 | Stored chat content (history modes, content encryption, conversation review), chat attachments | A1, G1 |
 | Ask-a-file workspaces | the user's calls on ownership (Decisions "Ask-a-file workspaces"); W3's grant step |
-| Multi-host topology (leader leases, Redis, batched dequeue, a/b slots), Postgres standby (D1), object store (S2) | IT, a second host |
+| Multi-host topology (leader leases, Redis with the `/mcp` per-user limit on its shared store (#1190), batched dequeue, a/b slots), Postgres standby (D1), object store (S2) | IT, a second host |
 | `halfvec` embeddings (#502; to-verify #117 found no recall cost), an on-prem reranker behind the gateway's `/v1/rerank`, on-prem models | the full crawl's evaluation set; M2 hardware |
 
 ## Later: P3 Scale and refine

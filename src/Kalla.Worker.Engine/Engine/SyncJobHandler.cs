@@ -42,7 +42,6 @@ internal sealed partial class SyncJobHandler(
     EngineSettings settings,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     ConfigVersionState config,
     TimeProvider time,
     ILogger<SyncJobHandler> logger) : IJobHandler
@@ -262,7 +261,7 @@ internal sealed partial class SyncJobHandler(
         }
 
         await runs.SetPhaseAsync(run.Id, RunPhases.Done, commit.Transaction, cancellationToken);
-        if (!await commit.CompleteJobAsync(queue, job.Id, identity.InstanceId, null, cancellationToken))
+        if (!await commit.CompleteJobAsync(queue, job, null, cancellationToken))
         {
             return new JobResult.Success();
         }
