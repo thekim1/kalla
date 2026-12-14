@@ -111,9 +111,10 @@ jobs:
           # it, and no test reads it), deploy/ (deploy-checks), the admin UI and the browser
           # tests (admin-ui; contracts/admin/ stays here), the parser (parser.yml; its fixtures and contract stay
           # here), the renderer image (renderer), infra/ (entra.yml), the other workflows and .github files,
-          # unreleased change notes, benchmarks/ and the other scripts. A dispatch without base and release.yml run everything.
+          # unreleased change notes, benchmarks/, the retired spikes in tests/spikes/ (no build or test reads them)
+          # and the other scripts. A dispatch without base and release.yml run everything.
           changed="$(git diff --name-only "$range")"
-          code="$(grep -vE '^(plans/|platforms/|docs/|handbook/|deploy/|src/admin-ui/|tests/e2e/|src/parser/|images/renderer/|infra/|\.github/|changes/|benchmarks/|scripts/)|^[^/]+\.md$|^(LICENSE|NOTICE)$' <<< "$changed" || true)"
+          code="$(grep -vE '^(plans/|platforms/|docs/|handbook/|deploy/|src/admin-ui/|tests/e2e/|tests/spikes/|src/parser/|images/renderer/|infra/|\.github/|changes/|benchmarks/|scripts/)|^[^/]+\.md$|^(LICENSE|NOTICE)$' <<< "$changed" || true)"
           code="$code$(grep -E '^(deploy/postgres/|deploy/keycloak/|docs/security-events\.md$|docs/openapi/|scripts/ci/backend-tests\.sh$|scripts/dev/|scripts/audit/|\.github/workflows/verify\.yml$)' <<< "$changed" || true)"
           # The production Compose files and init-deployment.sh, or this workflow.
           deploy="$(git diff --name-only "$range" | grep -E '^(deploy/|\.github/workflows/verify\.yml$)' || true)"
