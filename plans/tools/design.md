@@ -935,7 +935,9 @@ app.MapMcp("/mcp").RequireAuthorization("McpUse");
 
 `/mcp` tools count on `kalla:rl:mcp:{subjectHash}:{minute}` (`IRateLimitStore`, as §4.9) at
 `Mcp:CallsPerMinutePerUser` 60. Over limit → `isError` "För många anrop, försök igen om en stund." plus HTTP 429 with
-`Retry-After` when the limit is hit before the JSON-RPC body is parsed (identity §6.3).
+`Retry-After` when the limit is hit before the JSON-RPC body is parsed (identity §6.3). Until Källa has a Redis of its own
+the store is in process (Decisions "Pilot containers"), so the count is per `kalla-api` instance: while two run, a user
+may make up to twice the limit (user, 2026-12-13, #1190). The key above applies from the first multi-host deployment.
 
 ## 8. Hosted municipal MCP servers
 
