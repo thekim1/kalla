@@ -1,13 +1,13 @@
 ---
 id: K-29
-status: ready
+status: done
 order: 640
 waits-on: []
 area: parser
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-29 Docling after 2.151.1: evaluate the table headers and the OCR text, then bump or pin (#1373)
+# K-29 Docling after 2.151.1: evaluate the table headers and the OCR text, then bump or pin (#1373) (#1536)
 
 - **Do:** Dependabot's bump of docling-slim past 2.151.1 changed what the parser produces (#1373): the licence fixture's
   table lost its row headers as header cells, and the scanned goldens' OCR text fell below the 0.98 bar. The user's
