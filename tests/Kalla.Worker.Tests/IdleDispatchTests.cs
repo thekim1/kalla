@@ -250,17 +250,17 @@ internal sealed class CountingJobQueue(IJobQueue inner) : IJobQueue
 
     public Task<LeasedJob?> DequeueAsync(DequeueRequest request, CancellationToken cancellationToken) => inner.DequeueAsync(request, cancellationToken);
 
-    public Task<IReadOnlySet<Guid>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken) =>
+    public Task<IReadOnlySet<JobLeaseId>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken) =>
         inner.HeartbeatAsync(owner, running, cancellationToken);
 
-    public Task<bool> CompleteAsync(Guid jobId, Guid owner, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken) =>
-        inner.CompleteAsync(jobId, owner, resultJson, transaction, cancellationToken);
+    public Task<bool> CompleteAsync(LeasedJob job, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken) =>
+        inner.CompleteAsync(job, resultJson, transaction, cancellationToken);
 
-    public Task<string?> FailAsync(Guid jobId, Guid owner, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken) =>
-        inner.FailAsync(jobId, owner, error, fatal, retryAfter, cancellationToken);
+    public Task<string?> FailAsync(LeasedJob job, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken) =>
+        inner.FailAsync(job, error, fatal, retryAfter, cancellationToken);
 
-    public Task<bool> ReleaseAsync(Guid jobId, Guid owner, string reason, TimeSpan delay, CancellationToken cancellationToken) =>
-        inner.ReleaseAsync(jobId, owner, reason, delay, cancellationToken);
+    public Task<bool> ReleaseAsync(LeasedJob job, string reason, TimeSpan delay, CancellationToken cancellationToken) =>
+        inner.ReleaseAsync(job, reason, delay, cancellationToken);
 
     public Task<int> CancelRunAsync(Guid runId, string reason, Guid? exceptJobId, CancellationToken cancellationToken) =>
         inner.CancelRunAsync(runId, reason, exceptJobId, cancellationToken);

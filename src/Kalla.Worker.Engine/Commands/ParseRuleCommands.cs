@@ -104,10 +104,10 @@ internal static class ParseRuleRows
     };
 
     /// <summary>Completes the command; once committed, this process's rule cache is dropped so its next parse reads the change.</summary>
-    public static async Task<JobResult> CompleteAsync(JobContext context, EngineCommit commit, IJobQueue queue, WorkerIdentity identity,
+    public static async Task<JobResult> CompleteAsync(JobContext context, EngineCommit commit, IJobQueue queue,
         ParseRuleCommandResult result, CancellationToken cancellationToken)
     {
-        var completed = await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, result, cancellationToken);
+        var completed = await CommandCommit.CompleteAsync(commit, queue, context.Job, result, cancellationToken);
         if (completed is JobResult.Committed && result.Changed)
         {
             context.Services.GetService<ParseRuleCatalog>()?.Invalidate();
@@ -203,7 +203,7 @@ internal static class ParseRuleFollowUp
 /// its audit entry (the new revision) and the reprocess syncs of the old and the new scope (<see cref="ParseRuleFollowUp"/>)
 /// commit with the job; an edit that changes nothing writes nothing. Result <see cref="ParseRuleCommandResult"/>.
 /// </summary>
-internal sealed class EditParseRuleHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class EditParseRuleHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string ConcurrentCreate = "parse_rule.concurrent_create";
 
@@ -266,14 +266,14 @@ internal sealed class EditParseRuleHandler(JobDatabase database, IJobQueue queue
                 Db.P(edit.ProfileId), Db.P(edit.DepartmentId), Db.P(match), Db.P(strategy), Db.P(cleanup));
             if (after is null)
             {
-                return await ParseRuleRows.CompleteAsync(context, commit, queue, identity, ParseRuleRows.Result(before, changed: false, 0), cancellationToken);
+                return await ParseRuleRows.CompleteAsync(context, commit, queue, ParseRuleRows.Result(before, changed: false, 0), cancellationToken);
             }
         }
 
         var syncs = await ParseRuleFollowUp.EnqueueAsync(commit, queue, level, [before?.Applied, after.Applied], cancellationToken);
         await ParseRuleRows.AuditAsync(commit, edit.DecidedBy ?? DeletionProposalLifecycle.System, before is null ? "create" : "update", before, after, now,
             cancellationToken);
-        return await ParseRuleRows.CompleteAsync(context, commit, queue, identity, ParseRuleRows.Result(after, changed: true, syncs), cancellationToken);
+        return await ParseRuleRows.CompleteAsync(context, commit, queue, ParseRuleRows.Result(after, changed: true, syncs), cancellationToken);
     }
 }
 
@@ -283,7 +283,7 @@ internal sealed class EditParseRuleHandler(JobDatabase database, IJobQueue queue
 /// (<see cref="ParseRuleFollowUp"/>) commit with the job. A rule that is disabled already is the result as it is, with nothing
 /// written. An unknown, built-in or other-level row is refused. Result <see cref="ParseRuleCommandResult"/>.
 /// </summary>
-internal sealed class DisableParseRuleHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class DisableParseRuleHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     private const string DisableSql = $"""
         UPDATE content."ParseProfiles" SET "State" = '{ParseProfileStates.Disabled}' WHERE "Id" = $1
@@ -315,12 +315,12 @@ internal sealed class DisableParseRuleHandler(JobDatabase database, IJobQueue qu
 
         if (before.State == ParseProfileStates.Disabled)
         {
-            return await ParseRuleRows.CompleteAsync(context, commit, queue, identity, ParseRuleRows.Result(before, changed: false, 0), cancellationToken);
+            return await ParseRuleRows.CompleteAsync(context, commit, queue, ParseRuleRows.Result(before, changed: false, 0), cancellationToken);
         }
 
         var after = (await ParseRuleRows.ReadAsync(commit, DisableSql, cancellationToken, Db.P(disable.ProfileId)))!;
         var syncs = await ParseRuleFollowUp.EnqueueAsync(commit, queue, level, [before.Applied], cancellationToken);
         await ParseRuleRows.AuditAsync(commit, disable.DecidedBy ?? DeletionProposalLifecycle.System, "disable", before, after, now, cancellationToken);
-        return await ParseRuleRows.CompleteAsync(context, commit, queue, identity, ParseRuleRows.Result(after, changed: true, syncs), cancellationToken);
+        return await ParseRuleRows.CompleteAsync(context, commit, queue, ParseRuleRows.Result(after, changed: true, syncs), cancellationToken);
     }
 }

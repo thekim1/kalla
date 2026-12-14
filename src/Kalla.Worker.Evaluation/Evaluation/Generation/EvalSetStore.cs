@@ -53,7 +53,7 @@ internal sealed record EvalSetWrite(IReadOnlyList<Guid> Stale, IReadOnlyList<(Gu
 /// group (processing design §13.1, #129). The round's writes and the job's completion commit in one transaction, fenced
 /// by the lease (engine design §7.6).
 /// </summary>
-internal sealed class EvalSetStore(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time)
+internal sealed class EvalSetStore(JobDatabase database, IJobQueue queue, TimeProvider time)
 {
     private const string CollectionSql = """
         SELECT "Classification", "EmbeddingProfileId", "DepartmentId", "GatewayKeyId" FROM config."Collections" WHERE "Id" = $1 AND "DeletedAt" IS NULL
@@ -310,7 +310,7 @@ internal sealed class EvalSetStore(JobDatabase database, IJobQueue queue, Worker
             await CommandCommit.ExecuteAsync(commit, NextRoundSql, cancellationToken, Db.P(setId), Db.P(next));
         }
 
-        return await CommandCommit.CompleteAsync(commit, queue, job, identity, result, usage, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, job, result, usage, cancellationToken);
     }
 
     private async Task<IReadOnlyList<EvalChunk>> ReadChunksAsync(string sql, NpgsqlParameter parameter, CancellationToken cancellationToken)

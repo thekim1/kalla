@@ -38,7 +38,7 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
         GROUP BY "DepartmentId"
         """;
 
-    // data-model §4.2, apart from the explicit column list and the platform bucket: the jobs without a department (the handbook's,
+    // data-model §4.2 (the raised LeaseNumber is the execution's fence, engine design §7.5), apart from the explicit column list and the platform bucket: the jobs without a department (the handbook's,
     // admin design §19.1) are leased by their own statement, so both use IX_Jobs_Ready.
     private const string DequeueSql = """
         WITH next AS (
@@ -49,10 +49,11 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
             FOR UPDATE SKIP LOCKED
         )
         UPDATE content."Jobs" j
-        SET "State" = 'running', "LeaseOwner" = $3, "LeaseUntil" = now() + $4::interval, "Attempts" = j."Attempts" + 1
+        SET "State" = 'running', "LeaseOwner" = $3, "LeaseUntil" = now() + $4::interval, "Attempts" = j."Attempts" + 1,
+            "LeaseNumber" = j."LeaseNumber" + 1
         FROM next WHERE j."Id" = next."Id"
         RETURNING j."Id", j."Class", j."Priority", j."DepartmentId", j."TeamId", j."Classification", j."DedupKey", j."Payload"::text,
-                  j."Attempts", j."MaxAttempts", j."Reclaims", j."RunId", j."LastError", j."EnqueuedAt", j."LeaseUntil"
+                  j."Attempts", j."MaxAttempts", j."Reclaims", j."RunId", j."LastError", j."EnqueuedAt", j."LeaseUntil", j."LeaseNumber"
         """;
 
     private const string DequeuePlatformSql = """
@@ -64,45 +65,48 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
             FOR UPDATE SKIP LOCKED
         )
         UPDATE content."Jobs" j
-        SET "State" = 'running', "LeaseOwner" = $3, "LeaseUntil" = now() + $4::interval, "Attempts" = j."Attempts" + 1
+        SET "State" = 'running', "LeaseOwner" = $3, "LeaseUntil" = now() + $4::interval, "Attempts" = j."Attempts" + 1,
+            "LeaseNumber" = j."LeaseNumber" + 1
         FROM next WHERE j."Id" = next."Id"
         RETURNING j."Id", j."Class", j."Priority", j."DepartmentId", j."TeamId", j."Classification", j."DedupKey", j."Payload"::text,
-                  j."Attempts", j."MaxAttempts", j."Reclaims", j."RunId", j."LastError", j."EnqueuedAt", j."LeaseUntil"
+                  j."Attempts", j."MaxAttempts", j."Reclaims", j."RunId", j."LastError", j."EnqueuedAt", j."LeaseUntil", j."LeaseNumber"
         """;
 
+    // Every statement about a leased job matches its owner and its lease number (engine design §7.5, §9.4): an execution
+    // whose number is no longer the job's has lost its lease, even on the instance that holds the newer one.
     private const string HeartbeatSql = """
         UPDATE content."Jobs" j SET "LeaseUntil" = now() + l.lease
-        FROM unnest($2::uuid[], $3::interval[]) AS l(id, lease)
-        WHERE j."Id" = l.id AND j."LeaseOwner" = $1 AND j."State" = 'running'
-        RETURNING j."Id"
+        FROM unnest($2::uuid[], $3::integer[], $4::interval[]) AS l(id, number, lease)
+        WHERE j."Id" = l.id AND j."LeaseNumber" = l.number AND j."LeaseOwner" = $1 AND j."State" = 'running'
+        RETURNING j."Id", j."LeaseNumber"
         """;
 
     private const string CompleteSql = """
-        UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now(), "Result" = $3::jsonb
-        WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2
+        UPDATE content."Jobs" SET "State" = 'succeeded', "CompletedAt" = now(), "Result" = $4::jsonb
+        WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 AND "LeaseNumber" = $3
         """;
 
     // Back-off: least(10 s · 2^Attempts, 1 h) ± 20 % (data-model §4.2); Attempts already counts the failed run.
     private const string FailSql = """
         UPDATE content."Jobs" SET
-            "State" = CASE WHEN $4 THEN 'failed' WHEN "Attempts" >= "MaxAttempts" THEN 'dead' ELSE 'queued' END,
-            "CompletedAt" = CASE WHEN $4 OR "Attempts" >= "MaxAttempts" THEN now() END,
-            "AvailableAt" = CASE WHEN $4 OR "Attempts" >= "MaxAttempts" THEN "AvailableAt"
-                                 ELSE now() + coalesce($5::interval,
+            "State" = CASE WHEN $5 THEN 'failed' WHEN "Attempts" >= "MaxAttempts" THEN 'dead' ELSE 'queued' END,
+            "CompletedAt" = CASE WHEN $5 OR "Attempts" >= "MaxAttempts" THEN now() END,
+            "AvailableAt" = CASE WHEN $5 OR "Attempts" >= "MaxAttempts" THEN "AvailableAt"
+                                 ELSE now() + coalesce($6::interval,
                                      least(interval '10 seconds' * power(2, least("Attempts", 20)), interval '1 hour') * (0.8 + 0.4 * random()))
                             END,
-            "LeaseOwner" = CASE WHEN $4 OR "Attempts" >= "MaxAttempts" THEN "LeaseOwner" END,
-            "LeaseUntil" = CASE WHEN $4 OR "Attempts" >= "MaxAttempts" THEN "LeaseUntil" END,
-            "LastError" = $3
-        WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2
+            "LeaseOwner" = CASE WHEN $5 OR "Attempts" >= "MaxAttempts" THEN "LeaseOwner" END,
+            "LeaseUntil" = CASE WHEN $5 OR "Attempts" >= "MaxAttempts" THEN "LeaseUntil" END,
+            "LastError" = $4
+        WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 AND "LeaseNumber" = $3
         RETURNING "State", "Class"
         """;
 
     private const string ReleaseSql = """
         UPDATE content."Jobs" SET
-            "State" = 'queued', "Attempts" = greatest("Attempts" - 1, 0), "AvailableAt" = now() + $4::interval,
-            "LeaseOwner" = NULL, "LeaseUntil" = NULL, "LastError" = $3
-        WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2
+            "State" = 'queued', "Attempts" = greatest("Attempts" - 1, 0), "AvailableAt" = now() + $5::interval,
+            "LeaseOwner" = NULL, "LeaseUntil" = NULL, "LastError" = $4
+        WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 AND "LeaseNumber" = $3
         RETURNING "State", "Class"
         """;
 
@@ -201,13 +205,15 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
             RunId: reader.IsDBNull(11) ? null : reader.GetGuid(11),
             LastError: reader.IsDBNull(12) ? null : reader.GetString(12),
             EnqueuedAt: reader.GetFieldValue<DateTimeOffset>(13),
-            LeaseUntil: reader.GetFieldValue<DateTimeOffset>(14));
+            LeaseUntil: reader.GetFieldValue<DateTimeOffset>(14),
+            LeaseOwner: request.Owner,
+            LeaseNumber: reader.GetInt32(15));
     }
 
-    public async Task<IReadOnlySet<Guid>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken)
+    public async Task<IReadOnlySet<JobLeaseId>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(running);
-        var held = new HashSet<Guid>();
+        var held = new HashSet<JobLeaseId>();
         if (running.Count == 0)
         {
             return held;
@@ -220,43 +226,45 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
             {
                 JobDatabase.Parameter(owner),
                 JobDatabase.Parameter(running.Select(r => r.JobId).ToArray()),
+                JobDatabase.Parameter(running.Select(r => r.LeaseNumber).ToArray()),
                 JobDatabase.Parameter(running.Select(r => r.Lease).ToArray()),
             },
         };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            held.Add(reader.GetGuid(0));
+            held.Add(new JobLeaseId(reader.GetGuid(0), reader.GetInt32(1)));
         }
 
         return held;
     }
 
-    public async Task<bool> CompleteAsync(Guid jobId, Guid owner, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken)
+    public async Task<bool> CompleteAsync(LeasedJob job, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(job);
         if (transaction is not null)
         {
             var callerTransaction = AsNpgsql(transaction);
-            return await ExecuteAsync(callerTransaction.Connection!, callerTransaction, CompleteSql, cancellationToken,
-                JobDatabase.Parameter(jobId), JobDatabase.Parameter(owner), JobDatabase.Parameter(resultJson)) == 1;
+            return await ExecuteAsync(callerTransaction.Connection!, callerTransaction, CompleteSql, cancellationToken, [.. Lease(job), JobDatabase.Parameter(resultJson)]) == 1;
         }
 
         await using var connection = await database.OpenAsync(cancellationToken);
-        return await ExecuteAsync(connection, null, CompleteSql, cancellationToken,
-            JobDatabase.Parameter(jobId), JobDatabase.Parameter(owner), JobDatabase.Parameter(resultJson)) == 1;
+        return await ExecuteAsync(connection, null, CompleteSql, cancellationToken, [.. Lease(job), JobDatabase.Parameter(resultJson)]) == 1;
     }
 
-    public async Task<string?> FailAsync(Guid jobId, Guid owner, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken)
+    public async Task<string?> FailAsync(LeasedJob job, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(job);
         var row = await FailOrReleaseAsync(FailSql, cancellationToken,
-            JobDatabase.Parameter(jobId), JobDatabase.Parameter(owner), JobDatabase.Parameter(Truncate(error)), JobDatabase.Parameter(fatal),
-            JobDatabase.Parameter(retryAfter));
+            [.. Lease(job), JobDatabase.Parameter(Truncate(error)), JobDatabase.Parameter(fatal), JobDatabase.Parameter(retryAfter)]);
         return row?.State;
     }
 
-    public async Task<bool> ReleaseAsync(Guid jobId, Guid owner, string reason, TimeSpan delay, CancellationToken cancellationToken) =>
-        await FailOrReleaseAsync(ReleaseSql, cancellationToken,
-            JobDatabase.Parameter(jobId), JobDatabase.Parameter(owner), JobDatabase.Parameter(Truncate(reason)), JobDatabase.Parameter(delay)) is not null;
+    public async Task<bool> ReleaseAsync(LeasedJob job, string reason, TimeSpan delay, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return await FailOrReleaseAsync(ReleaseSql, cancellationToken, [.. Lease(job), JobDatabase.Parameter(Truncate(reason)), JobDatabase.Parameter(delay)]) is not null;
+    }
 
     public async Task<int> CancelRunAsync(Guid runId, string reason, Guid? exceptJobId, CancellationToken cancellationToken)
     {
@@ -339,6 +347,10 @@ public sealed class PostgresJobQueue(JobDatabase database, JobWakeUps wakeUps) :
         command.Parameters.AddRange(parameters);
         return await command.ExecuteNonQueryAsync(cancellationToken);
     }
+
+    /// <summary>The parameters <c>$1</c> to <c>$3</c> of a statement about a leased job: its id, owner and lease number.</summary>
+    private static NpgsqlParameter[] Lease(LeasedJob job) =>
+        [JobDatabase.Parameter(job.Id), JobDatabase.Parameter(job.LeaseOwner), JobDatabase.Parameter(job.LeaseNumber)];
 
     private static NpgsqlTransaction AsNpgsql(DbTransaction transaction) =>
         transaction as NpgsqlTransaction ?? throw new ArgumentException("The job queue joins Npgsql transactions only.", nameof(transaction));

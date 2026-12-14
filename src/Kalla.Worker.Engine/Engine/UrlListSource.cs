@@ -41,7 +41,6 @@ internal sealed class UrlListSource(
     DocumentStore documents,
     IJobQueue queue,
     JobDatabase database,
-    WorkerIdentity identity,
     TimeProvider time)
 {
     /// <summary>A listing yields after this long (engine design §9.2).</summary>
@@ -108,7 +107,7 @@ internal sealed class UrlListSource(
                     {
                         // Yield: the continuation resumes from the checkpoint just saved (no attempt, engine design §9.2); completed with
                         // this job, so a continuation that yields again does not lose its successor to its own dedup key.
-                        return await runs.ContinueAsync(queue, job, identity.InstanceId, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
+                        return await runs.ContinueAsync(queue, job, SyncJobs.Continuation(source.SourceId, run.Id, source.DepartmentId,
                             source.Classification, run.Kind, run.Trigger, SyncPhase.List, resumeFromCheckpoint: true), run.Id, null, cancellationToken);
                     }
 
@@ -178,7 +177,7 @@ internal sealed class UrlListSource(
     /// <summary>
     /// The claim of a URL whose fetch failed for good (<see cref="FetchPayload.GiveUp"/>), ended as the list's own fetch whose
     /// attempts ran out (<see cref="DocumentIngest"/>): a <c>failed</c> item of the reason, of the URL's document when it has one
-    /// (its id and canonical identity, and its <c>ConsecutiveFailures</c> one higher), committed holding the job's lease with the
+    /// (its id and canonical identity, and its <c>ConsecutiveFailures</c> one higher in the same commit), committed holding the job's lease with the
     /// claim's end (the shared frontier's facts kept: no request was made), nothing fetched and no pipeline read.
     /// </summary>
     public async Task<JobResult> GiveUpAsync(SourceContext source, RunRow run, FetchPayload payload, LeasedJob job, string reason,
@@ -195,13 +194,8 @@ internal sealed class UrlListSource(
             KeepFacts = true,
         };
         var known = await documents.FindAsync(source.SourceId, IdentityKinds.Url, row.Url, cancellationToken);
-        if (known is not null)
-        {
-            await documents.FailedAsync(known.Id, cancellationToken);
-        }
-
-        return await ingest.TerminalAsync(source, run.Id, job, known, known?.CanonicalIdentity ?? row.Url, Outcome.Failed, reason, run.PipelineVersionId,
-            completion, null, completeJob: false, cancellationToken);
+        return await ingest.FailedAsync(source, run.Id, job, known, known?.CanonicalIdentity ?? row.Url, reason, run.PipelineVersionId, completion,
+            completeJob: false, cancellationToken);
     }
 
     /// <summary>The row's host slot, the fetch and its commit.</summary>

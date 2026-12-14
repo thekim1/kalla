@@ -347,6 +347,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
             e.Property(x => x.AvailableAt).HasDefaultValueSql("now()");
             e.Property(x => x.Attempts).HasDefaultValue((short)0);
             e.Property(x => x.Reclaims).HasDefaultValue((short)0);
+            e.Property(x => x.LeaseNumber).HasDefaultValue(0);
             e.Property(x => x.Result).HasColumnType("jsonb");
             e.Property(x => x.LastError).HasMaxLength(500);
 

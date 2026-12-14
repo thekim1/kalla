@@ -18,7 +18,7 @@ namespace Kalla.Worker.Commands;
 /// without re-processing; flag and counts stay on the set. Without a held set the clearance is still recorded and covers
 /// later sets. The reason and audit event 6001 <c>pii.clear</c> are the admin's. Result <see cref="ClearPiiFlagResult"/>.
 /// </summary>
-internal sealed class ClearPiiFlagHandler(JobDatabase database, IJobQueue queue, WorkerIdentity identity, TimeProvider time) : ICommandHandler
+internal sealed class ClearPiiFlagHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string DocumentUnknown = "document.unknown";
     public const string DocumentDeleted = "document.deleted";
@@ -78,6 +78,6 @@ internal sealed class ClearPiiFlagHandler(JobDatabase database, IJobQueue queue,
             released = held;
         }
 
-        return await CommandCommit.CompleteAsync(commit, queue, context.Job, identity, new ClearPiiFlagResult { ReleasedChunkSetId = released }, cancellationToken);
+        return await CommandCommit.CompleteAsync(commit, queue, context.Job, new ClearPiiFlagResult { ReleasedChunkSetId = released }, cancellationToken);
     }
 }
