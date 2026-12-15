@@ -303,7 +303,7 @@ internal static class UploadTypeCheck
         [".odt"] = "application/vnd.oasis.opendocument.text", [".ods"] = "application/vnd.oasis.opendocument.spreadsheet",
         [".odp"] = "application/vnd.oasis.opendocument.presentation", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
         [".png"] = "image/png", [".tif"] = "image/tiff", [".tiff"] = "image/tiff", [".txt"] = "text/plain",
-        [".md"] = "text/markdown", [".csv"] = "text/csv", [".html"] = "text/html", [".htm"] = "text/html",
+        [".md"] = "text/markdown", [".markdown"] = "text/markdown", [".csv"] = "text/csv", [".html"] = "text/html", [".htm"] = "text/html",
         [".doc"] = "application/msword", [".xls"] = "application/vnd.ms-excel", [".ppt"] = "application/vnd.ms-powerpoint",
         [".rtf"] = "application/rtf", [".eml"] = "message/rfc822", [".msg"] = "application/vnd.ms-outlook",
         [".docm"] = FileTypeSniffer.Docm, [".xlsm"] = FileTypeSniffer.Xlsm, [".pptm"] = FileTypeSniffer.Pptm,

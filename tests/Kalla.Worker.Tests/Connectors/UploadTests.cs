@@ -107,6 +107,21 @@ public sealed class UploadTests : IDisposable
             .ShouldBe(new TypeVerdict(true, "application/pdf", null, DeclaredDiffers: true));
     }
 
+    [Theory]
+    [InlineData("anteckning.md", "text/markdown")]
+    [InlineData("anteckning.markdown", "text/markdown")]
+    [InlineData("ANTECKNING.MARKDOWN", null)]
+    public void A_markdown_file_is_read_as_markdown_under_either_extension(string name, string? declared)
+    {
+        // SA-13: `.markdown` is Markdown as `.md` is, sniffed and named alike, with no difference recorded.
+        using var text = new MemoryStream(Bytes("text"));
+        UploadTypeCheck.Check(FileTypeSniffer.Sniff(text, name), name, declared)
+            .ShouldBe(new TypeVerdict(true, "text/markdown", null, DeclaredDiffers: false));
+        // A program named as Markdown is a mismatch of a declared allowed type, not an unknown file.
+        using var exe = new MemoryStream(Bytes("exe"));
+        UploadTypeCheck.Check(FileTypeSniffer.Sniff(exe, name), name, declared).Reason.ShouldBe(UploadTypeCheck.TypeMismatch);
+    }
+
     [Fact]
     public void A_folder_path_is_typed_by_its_file_name()
     {

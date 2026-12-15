@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodeFileName, filesFromDrop, filesFromInput, isNoise, skipReason } from './uploads'
+import { encodeFileName, filesFromDrop, filesFromInput, isNoise, skipReason, UPLOAD_ACCEPT, UPLOAD_EXTENSIONS } from './uploads'
 
 const file = (name: string, bytes = 10) => new File(['x'.repeat(bytes)], name)
 
@@ -32,6 +32,14 @@ describe('upload file choice (connectors §9.2)', () => {
     expect(skipReason(file('bildspel.pptm'), 100)).toBeNull()
     expect(skipReason(file('a.txt', 0), 100)).toBe('empty')
     expect(skipReason(file('a.txt', 101), 100)).toBe('too-large')
+  })
+
+  it('takes Markdown under either extension and offers both in the pickers (SA-13)', () => {
+    expect(skipReason(file('rutin.md'), 100)).toBeNull()
+    expect(skipReason(file('rutin.markdown'), 100)).toBeNull()
+    expect(skipReason(file('RUTIN.MARKDOWN'), 100)).toBeNull()
+    expect(UPLOAD_EXTENSIONS.has('.markdown')).toBe(true)
+    expect(UPLOAD_ACCEPT.split(',')).toEqual(expect.arrayContaining(['.md', '.markdown']))
   })
 
   it('skips a path deeper or longer than the API takes (admin design §4.5)', () => {

@@ -105,6 +105,42 @@ public sealed class UploadEndpointsTests(AdminDatabaseFixture database, UploadEn
     }
 
     [Fact]
+    public async Task A_markdown_file_uploads_under_either_extension()
+    {
+        // SA-13: `.markdown` is taken as `.md` is; the manifest carries both for the worker, which reads them as Markdown.
+        var (sourceId, code) = await UploadSourceAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
+        using var create = await admin.PostAsync($"/api/sources/{sourceId}/upload-batches", null, Ct);
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var batch = (await Json(create)).GetProperty("batchId").GetGuid();
+
+        var names = new[] { "rutin.md", "Rutiner/rutin.markdown", "VERSALER.MARKDOWN" };
+        for (var i = 0; i < names.Length; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/upload-batches/{batch}/files/{i + 1}")
+            {
+                Content = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes($"# Rutin {i}\n\nSå gör du.\n")),
+            };
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("text/markdown");
+            request.Headers.Add("X-File-Name", Uri.EscapeDataString(names[i]));
+            using var put = await admin.SendAsync(request, Ct);
+            put.StatusCode.ShouldBe(HttpStatusCode.OK, await put.Content.ReadAsStringAsync(Ct));
+        }
+
+        using (var commit = await admin.PostAsJsonAsync($"/api/upload-batches/{batch}/commit", new { files = new[] { 1, 2, 3 } }, Ct))
+        {
+            commit.StatusCode.ShouldBe(HttpStatusCode.OK, await commit.Content.ReadAsStringAsync(Ct));
+            (await Json(commit)).GetProperty("entries").GetInt32().ShouldBe(3);
+        }
+
+        var manifestPath = Path.Combine(host.Blobs, "uploads", sourceId.ToString("D"), "batches", $"{batch:D}.json");
+        using var manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(manifestPath, Ct));
+        var entries = manifest.RootElement.GetProperty("entries").EnumerateArray().ToList();
+        entries.Select(e => e.GetProperty("fileName").GetString()).ShouldBe(names, ignoreOrder: true);
+        entries.ShouldAllBe(e => e.GetProperty("declaredMediaType").GetString() == "text/markdown");
+    }
+
+    [Fact]
     public async Task A_paused_upload_source_takes_no_batch_until_it_is_resumed()
     {
         // An upload source paused on 0.10.0 (#1007, #1024 review): its sync job would be dropped, so the batch is refused.
