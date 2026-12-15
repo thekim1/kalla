@@ -53,7 +53,7 @@ public static class UploadEndpoints
     /// </summary>
     public static IReadOnlySet<string> Allowed { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        ".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".txt", ".md", ".csv", ".html", ".htm",
+        ".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".txt", ".md", ".markdown", ".csv", ".html", ".htm",
         ".doc", ".xls", ".ppt", ".rtf", ".eml", ".msg", ".docm", ".xlsm", ".pptm",
     };
 

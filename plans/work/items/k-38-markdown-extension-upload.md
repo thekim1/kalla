@@ -1,13 +1,13 @@
 ---
 id: K-38
-status: ready
+status: done
 order: 720
 waits-on: []
 area: admin
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-38 Uploads take the `.markdown` extension (SA-13)
+# K-38 Uploads take the `.markdown` extension (SA-13) (#1537)
 
 - **Do:** gap SA-13 (`plans/cases/support-assistant/06-gaps.md`; user, 2026-12-13): `UploadEndpoints.Allowed`
   (`src/Kalla.AdminApi/Sources/UploadEndpoints.cs`) gains `.markdown`. The worker's `FileTypeSniffer` already maps it
