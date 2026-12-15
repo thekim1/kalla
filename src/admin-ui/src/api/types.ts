@@ -2298,7 +2298,10 @@ export type AdminAssistantEntityType = 'assistant' | 'collection' | 'source' | '
 
 /** What the page the user is on is about: ids only, never the object's content. */
 export interface AdminAssistantPageContext {
+  /** The path, without the query. */
   route: string
+  /** The page's `tab` query value, when it has one; no other query value is sent. */
+  tab?: string
   entityType?: AdminAssistantEntityType
   entityId?: string
 }

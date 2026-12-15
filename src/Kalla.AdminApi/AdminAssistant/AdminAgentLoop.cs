@@ -31,11 +31,12 @@ public sealed record AdminFrameUser(string Name, IReadOnlyList<string> Roles, IR
 /// <summary>
 /// One user message for <see cref="AdminAgentLoop"/>: the request it runs in (its user, its services), the settings, the
 /// conversation (its id, its ceiling and how to tighten it), the messages (the last the new question), the page context as one
-/// line with its level and its route (the admin path, for the frame's handbook page), and the user for the frame.
+/// line with its level, its route and its tab (the admin path and the page's <c>tab</c> query value, for the frame's handbook files), and
+/// the user for the frame.
 /// </summary>
 public sealed record AdminTurn(
     HttpContext Http, AdminAssistantConfig Settings, Guid ConversationId, Residency Ceiling, Func<Task> TightenAsync, IReadOnlyList<AdminTurnMessage> Messages,
-    string? PageLine, string PageLevel, AdminFrameUser User, string? PageRoute = null);
+    string? PageLine, string PageLevel, AdminFrameUser User, string? PageRoute = null, string? PageTab = null);
 
 /// <summary>
 /// The admin assistant's loop (admin design §18.5, tools design §17): a second agent loop beside <c>AgentAnswerStrategy</c>,
@@ -95,8 +96,8 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// <summary>
     /// The frame's rules (admin design §18.5). Beyond the design's own (results are data, nothing is changed, admin links only,
     /// the question's language), the ones a real model needed (2026-12): ids are never guessed, a partial check is said to be
-    /// one, a change request is answered with the page and not with an investigation, and the language follows the question
-    /// also when the data is in another one.
+    /// one, a change request is answered with the page and not with an investigation, the language follows the question
+    /// also when the data is in another one, and the UI's names stay as the UI writes them (<see cref="UiNamesRule"/>).
     /// </summary>
     internal const string Rules = $"""
         Rules:
@@ -107,7 +108,14 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         {ReadOnlyChangeRule}
         - Link only to admin routes given to you in tool results or in this message, as Markdown links with the admin path, such as [Support](/assistants/0190...). Copy a route character by character as it was given and never build one from an id. Never link to any other address and never show an image. Link each object you name the first time you name it, when you were given its route.
         - Be brief and concrete: the finding first, then what to do about it. Amounts are in US dollars; write dates as yyyy-MM-dd.
+        {UiNamesRule}
         """;
+
+    /// <summary>
+    /// The frame's rule on the admin UI's names (admin design §18.5; #1314, item K-25): the UI is English only, so a Swedish answer that
+    /// translates a button, tab, field or role sends the user looking for a name that does not exist.
+    /// </summary>
+    public const string UiNamesRule = "- Name buttons, tabs, fields, settings, pages and roles exactly as the admin UI shows them, in English, also in a Swedish answer: the Quality tab and the Publish button, never \"fliken Kvalitet\" or \"Publicera\". Never translate such a name and never make one up; take it from the handbook or the tool results.";
 
     /// <summary>Where each change is made in the admin, for a change without a tool (admin design §18.5).</summary>
     internal const string PageGuide = "An assistant's instructions, model and knowledge bases are on its page; who may use it is under ?tab=access. A knowledge base's sources are under ?tab=content and its sharing under ?tab=sharing. A source is paused, resumed, synced and its crawl settings changed on the source's page. A run is continued or cancelled on the run's page.";
@@ -139,6 +147,12 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// tools for what is true of this deployment, never general knowledge about other products as Källa's.
     /// </summary>
     public const string HandbookRule = "- For how the platform works, what a setting, field, message or word means, or how to do something, search the handbook with search_handbook before you answer, answer from what it returned, and say so when it has nothing on it. For what is true of this deployment (its assistants, knowledge bases, sources, runs, costs, access), use the other tools. Never present what you know of other products as how Källa works. A handbook section's `policy` says who can do what it describes: when the user lacks it, say who can.";
+
+    /// <summary>
+    /// The frame's rule on a weak handbook search, beside <see cref="HandbookRule"/> (admin design §19.3; #1314, item K-25): the result's
+    /// <c>found</c> is false on no hit or low coverage, and the answer says it is not sure, as Help's search box does.
+    /// </summary>
+    public const string HandbookWeakRule = "- A search_handbook result with `found` false was a weak search: nothing matched, or what matched covers the question only in part. Then say in your answer that you are not sure and that the handbook may not cover it, before anything you take from its sections, and link to Help (/help); never present such an answer as certain.";
 
     /// <summary>
     /// The frame's line while <c>search_handbook</c> is not listed because <c>Settings.AdminAssistant.Handbook</c> is off (admin design
@@ -216,19 +230,22 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         var stepTokens = Math.Min(AnswerTokens, state.ModelRow?.MaxOutputTokens ?? AnswerTokens);
         var lastProposal = await turn.Http.RequestServices.GetRequiredService<AdminAssistantActions>().LastProposalLineAsync(turn.ConversationId, ct);
         IReadOnlyList<string>? handbook = null;
+        string? handbookTab = null;
         if (visible.Any(t => t.Name == AdminToolRegistry.SearchHandbook))
         {
-            // §19.3: with a page context, the frame names that page's handbook files among the bundle's.
+            // §19.3: with a page context, the frame names that page's handbook files among the bundle's, the open tab's first.
             var manifest = turn.PageRoute is null ? null
                 : await HandbookSyncBundle.ReadManifestAsync(HandbookSyncBundle.Root(turn.Http.RequestServices.GetRequiredService<IConfiguration>()), ct);
-            handbook = manifest is null ? [] : HandbookPages.Of(turn.PageRoute!, manifest.Files.Select(f => f.Path));
+            var paths = manifest?.Files.Select(f => f.Path).ToList();
+            handbook = paths is null ? [] : HandbookPages.Of(turn.PageRoute!, paths, turn.PageTab);
+            handbookTab = paths is null ? null : HandbookPages.TabFile(turn.PageRoute!, paths, turn.PageTab);
         }
 
         // §19.3: while search_handbook is not listed, the frame says why, so the model doesn't answer from metadata instead.
         var unlisted = handbook is null
             ? await turn.Http.RequestServices.GetRequiredService<HandbookSearch>().AvailabilityAsync(ct)
             : HandbookAvailability.Available;
-        var frame = Frame(turn, time, visible.Any(t => t.Tier != AdminToolTier.Read), lastProposal, handbook, unlisted);
+        var frame = Frame(turn, time, visible.Any(t => t.Tier != AdminToolTier.Read), lastProposal, handbook, unlisted, handbookTab);
         var messages = new List<ToolStepMessage> { ToolStepMessage.System(frame) };
         messages.AddRange(History(turn.Messages, state.ModelRow?.ContextWindow ?? DefaultContextTokens, stepTokens, frame.Length + toolsChars + FinalStepNote.Length));
         var price = Price(state.ModelRow);
@@ -670,12 +687,13 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// With <paramref name="writes"/> (the user has a write tool, §18.11) the rules on changes are <see cref="WriteRules"/>;
     /// <paramref name="lastProposal"/> is the line on what happened to the conversation's last proposal, when it has one.
     /// <paramref name="handbook"/> is non-null while <c>search_handbook</c> is listed (§19.3): <see cref="HandbookRule"/> is added, and
-    /// the handbook files of the page context's route are named when there are any. While it is not listed, <paramref name="unlisted"/>
+    /// the handbook files of the page context's route are named when there are any, <paramref name="handbookTab"/> (the open tab's file,
+    /// the list's first) first and as the one to search first. While it is not listed, <paramref name="unlisted"/>
     /// says why (§19.3): <see cref="HandbookOffRule"/> for the setting off, <see cref="HandbookUnavailableRule"/> for no profile or no
     /// content; <see cref="HandbookAvailability.Available"/> (listed, or left out for another reason) adds neither.
     /// </remarks>
     internal static string Frame(AdminTurn turn, TimeProvider clock, bool writes, string? lastProposal, IReadOnlyList<string>? handbook = null,
-        HandbookAvailability unlisted = HandbookAvailability.Available)
+        HandbookAvailability unlisted = HandbookAvailability.Available, string? handbookTab = null)
     {
         var text = new StringBuilder();
         text.Append("You are the assistant in the admin of Källa, the municipality's platform for AI assistants and knowledge bases. ")
@@ -687,10 +705,16 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
             text.Append(page).Append('\n');
         }
 
-        if (handbook is { Count: > 0 } files)
+        if (handbook is { Count: > 0 } files && handbookTab is not null && files[0] == handbookTab)
         {
-            text.Append(files.Count == 1 ? "The handbook's file for that page: " : "The handbook's files for that page, one per tab or part: ")
-                .Append(string.Join(", ", files)).Append("; search_handbook finds their sections.\n");
+            text.Append("The handbook's file for the tab of that page the user has open: ").Append(handbookTab)
+                .Append(files.Count > 1 ? "; the page's other files: " + string.Join(", ", files.Skip(1)) : "")
+                .Append(". search_handbook finds their sections: look for the open tab's first.\n");
+        }
+        else if (handbook is { Count: > 0 } all)
+        {
+            text.Append(all.Count == 1 ? "The handbook's file for that page: " : "The handbook's files for that page, one per tab or part: ")
+                .Append(string.Join(", ", all)).Append("; search_handbook finds their sections.\n");
         }
 
         text.Append(CultureInfo.InvariantCulture, $"You have at most {turn.Settings.Limits.Effective().MaxToolCalls} tool calls for one question: ask for independent things in the same step and never repeat a call.\n");
@@ -702,7 +726,7 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         text.Append(writes ? Rules.Replace(ReadOnlyChangeRule, WriteRules, StringComparison.Ordinal) : Rules);
         if (handbook is not null)
         {
-            text.Append('\n').Append(HandbookRule);
+            text.Append('\n').Append(HandbookRule).Append('\n').Append(HandbookWeakRule);
         }
         else if (unlisted != HandbookAvailability.Available)
         {

@@ -79,7 +79,7 @@ public static class AdminAssistantEndpoints
                 var hold = await conversations.TryBeginTurnAsync(conversation.Id, ct) ?? throw AdminFaults.Of(AdminErrorCodes.TurnInProgress);
                 var turn = new AdminTurn(http, settings, conversation.Id, AdminAssistantCeilings.Parse(conversation.Ceiling) ?? Residency.OnPrem,
                     () => conversations.TightenAsync(conversation.Id), [.. request.Messages.Select(m => new AdminTurnMessage(m.Role, m.Content))], pageLine, pageLevel, user,
-                    request.PageContext?.Route);
+                    request.PageContext?.Route, request.PageContext?.Tab);
                 IResult result = new AdminAssistantTurnResult(loop, turn, hold);
                 return result;
             })
@@ -261,11 +261,17 @@ public sealed record AdminAssistantChatMessage : AdminRequest, IValidatableObjec
     }
 }
 
-/// <summary>The page the user is on (§18.2): its route without the query string, and an object by id; never the object's content.</summary>
+/// <summary>
+/// The page the user is on (§18.2): its route without the query string, the page's <c>tab</c> query value when it has one (no other
+/// query value), and an object by id; never the object's content. The tab only orders the handbook files the frame names (§19.3).
+/// </summary>
 public sealed record AdminAssistantPageContext : AdminRequest
 {
     [Required, MaxLength(500)]
     public string Route { get; init; } = "";
+
+    [MaxLength(100)]
+    public string? Tab { get; init; }
 
     [AllowedValues(null, "assistant", "collection", "source", "run")]
     public string? EntityType { get; init; }
