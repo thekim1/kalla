@@ -44,7 +44,9 @@ wave: "P2 wave 3: ingestion breadth"
    on either machine; there is no other register.
 3. **Tick it** in the pull request that does the work: set `status: done` and add `(#PR)` to the heading. That pull
    request may change its own item file and its results (`plans/work/results/<id>-…`), nothing else under `plans/`
-   (the guard job's protected-paths check, `scripts/check-ownership.py`, refuses the rest).
+   (the guard job's protected-paths check, `scripts/check-ownership.py`, refuses the rest). So an item names no line of
+   a case page (`plans/cases/**`) or another design document as its result: the design session that next touches the
+   page records it, as it brings `roadmap.html` up to date (user, 2026-12-15; #1540).
 
 ## Where items come from
 
@@ -164,6 +166,14 @@ nothing per reason). The answer was the recommended one: the sections built from
 `CrawlRuns.TrapStats`, `DeletionProposals`), one item, K-40. Exclusions, duplicate groups, short pages and noise need
 new counters in the traversal and stay later in §5.5; the site profile's numbers are already in the report
 (`siteProfiles`).
+
+### Issue triage (user, 2026-12-15)
+
+Three issues thekim1 opened while building K-25, K-38 and K-39, put to the user on 2026-12-15, each answered with the
+recommended option. #1542: the admin assistant's page context sends the tab the page shows, registered by
+`useTabQuery`, so a page's default tab is sent too (admin §18.2); K-41, after K-25. #1540: SA-13 is marked done on the
+support-assistant case page, and items no longer name a case-page line as their result (*Taking an item*, step 3).
+#1535 (a failed seed counted twice) is fixed on a `fix/` branch without an item.
 
 ### Held
 
