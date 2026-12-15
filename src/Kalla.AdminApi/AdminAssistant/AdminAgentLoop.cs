@@ -152,7 +152,7 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// The frame's rule on a weak handbook search, beside <see cref="HandbookRule"/> (admin design §19.3; #1314, item K-25): the result's
     /// <c>found</c> is false on no hit or low coverage, and the answer says it is not sure, as Help's search box does.
     /// </summary>
-    public const string HandbookWeakRule = "- A search_handbook result with `found` false was a weak search: nothing matched, or what matched covers the question only in part. Then say in your answer that you are not sure and that the handbook may not cover it, before anything you take from its sections, and link to Help (/help); never present such an answer as certain.";
+    public const string HandbookWeakRule = "- A search_handbook result with `found` false was a weak search: nothing matched, or what matched covers the question only in part. When no search for the question returned `found` true, say in your answer that you are not sure and that the handbook may not cover it, before anything you take from its sections, and link to Help (/help); never present such an answer as certain.";
 
     /// <summary>
     /// The frame's line while <c>search_handbook</c> is not listed because <c>Settings.AdminAssistant.Handbook</c> is off (admin design
@@ -707,9 +707,9 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
 
         if (handbook is { Count: > 0 } files && handbookTab is not null && files[0] == handbookTab)
         {
-            text.Append("The handbook's file for the tab of that page the user has open: ").Append(handbookTab)
-                .Append(files.Count > 1 ? "; the page's other files: " + string.Join(", ", files.Skip(1)) : "")
-                .Append(". search_handbook finds their sections: look for the open tab's first.\n");
+            text.Append(CultureInfo.InvariantCulture, $"The user has the \"{turn.PageTab}\" tab of that page open; its handbook file is {handbookTab}")
+                .Append(files.Count > 1 ? " (the page's other files: " + string.Join(", ", files.Skip(1)) + ")" : "")
+                .Append(". Each search_handbook section names its file in `page`: search for the open tab's subject first and prefer its file's sections.\n");
         }
         else if (handbook is { Count: > 0 } all)
         {
