@@ -23,8 +23,8 @@ namespace Kalla.Worker.Tests.Connectors;
 /// host's rate of requests a second, and the response serves a shared URL's other claims in the same job (connectors design
 /// §6.2 step 4). Every response here is one any source may take (one fetch mode, a 200), so a URL costs one request; in the
 /// engine a later claim the response cannot serve sends its own (§6.2 step 2). At about 10 %, 50 % and 90 % served, the
-/// tables are analyzed and the four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). Explicit, so it runs only on request
-/// (about a minute):
+/// tables are analyzed and the four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). Explicit, so
+/// it runs only on request (about a minute):
 /// <c>dotnet test --project tests/Kalla.Worker.Tests -- --filter-class "*FrontierReleaserCostMeasurements" --explicit only
 /// --output Detailed</c>; <c>KALLA_MEASURE_REPORT</c> names a file the report is also written to.
 /// </summary>
