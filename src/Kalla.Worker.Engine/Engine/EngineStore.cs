@@ -474,6 +474,16 @@ public sealed class EngineCommit : IAsyncDisposable
                           WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."SourceId" <> $2 AND o."State" <> 'idle')
         """;
 
+    // The run's crawl row, locked first when a failed seed will count in it: admission locks it before the frontier rows too, so
+    // the commit's rows come in one order everywhere, crawl run, frontier row, claim (#1545).
+    private const string LockRunSql = """SELECT 1 FROM content."CrawlRuns" WHERE "RunId" = $1 FOR UPDATE""";
+
+    // The URL's shared frontier row, locked before the run's claim: every transaction that writes both takes the frontier row
+    // first (admission and a redirect target upsert it before the claim), so two of them never wait on each other (#1545).
+    private const string LockFrontierSql = """
+        SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = $2 FOR UPDATE
+        """;
+
     // Whether the run's claim is still open, its row locked to the end of the commit: another job (the releaser's give-up, a
     // fetch of the same claim) that ended it first, or ends it later, is ordered with this commit by the lock.
     private const string ClaimOpenSql = """
@@ -612,11 +622,26 @@ public sealed class EngineCommit : IAsyncDisposable
     /// Ends the run's claim (<see cref="FrontierCompletion"/>, connectors design §6.2) in this commit. A
     /// <see cref="FrontierCompletion.SeedFailed"/> seed counts in <c>CrawlRuns.SeedsFailed</c> only when this commit is the one
     /// that ends the claim: the claim is locked and read first, so a claim another job ended after the caller read it (the
-    /// releaser's give-up, a second execution) counts nothing here (§5.4, #1535).
+    /// releaser's give-up, a second execution) counts nothing here (§5.4, #1535). The rows are locked in the order admission
+    /// takes them, the run's crawl row (only for a failed seed), the URL's frontier row, then the claim (#1545).
     /// </summary>
     public async Task CompleteFrontierAsync(FrontierCompletion completion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(completion);
+        if (completion.SeedFailed)
+        {
+            await using var run = new NpgsqlCommand(LockRunSql, Connection, Transaction) { Parameters = { Db.P(completion.RunId) } };
+            await run.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var frontier = new NpgsqlCommand(LockFrontierSql, Connection, Transaction)
+        {
+            Parameters = { Db.P(completion.Classification), Db.P(completion.UrlHash) },
+        })
+        {
+            await frontier.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         var countsSeed = false;
         if (completion.SeedFailed)
         {

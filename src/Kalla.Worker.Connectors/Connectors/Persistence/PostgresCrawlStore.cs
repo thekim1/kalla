@@ -93,6 +93,13 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         SELECT "UrlHash" FROM m
         """;
 
+    // The listed URLs' frontier rows, locked first and in hash order, as admission upserts them: MarkListedSql then writes their
+    // claims (and the dated ones' frontier rows), so it holds each URL's frontier row before its claim, as every transaction that
+    // writes a claim does (#1545).
+    private const string LockListedFrontierSql = """
+        SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = ANY($2) ORDER BY "UrlHash" FOR UPDATE
+        """;
+
     private const string LeftSitemapSql = $"""
         SELECT {RowColumns} FROM content."CrawlClaims" c {JoinFrontier}
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."State" = 'idle' AND c."RunId" IS DISTINCT FROM $3 AND c."Listed"
@@ -193,6 +200,12 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         UPDATE content."CrawlClaims" c SET "State" = 'released'
         FROM urls WHERE c."Classification" = urls.cl AND c."UrlHash" = urls.h AND c."State" = 'pending' AND c."RunId" = ANY($4)
         RETURNING c."Classification", c."UrlHash", c."SourceId", c."RunId", c."Depth", c."ClaimedAt", urls.removal, urls.manual, urls.depth, urls.claimed
+        """;
+
+    // The URL's shared frontier row, locked before the claim in a completion (CompleteAsync): admission and a redirect target
+    // upsert the frontier row before the claim, so every transaction that writes both takes them in that order (#1545).
+    private const string LockFrontierSql = """
+        SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = $2 FOR UPDATE
         """;
 
     // A claim done for its run without a response: the frontier stops waiting when no claim is open any more.
@@ -412,7 +425,16 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         }
 
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(MarkListedSql, connection)
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var frontier = new NpgsqlCommand(LockListedFrontierSql, connection, transaction)
+        {
+            Parameters = { Db.P(run.Classification), Db.P(distinct.Select(u => Db.Bytes(u.UrlHash)).ToArray()) },
+        })
+        {
+            await frontier.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using var command = new NpgsqlCommand(MarkListedSql, connection, transaction)
         {
             Parameters =
             {
@@ -421,12 +443,15 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                 Db.P(distinct.Select(u => u.StoredFetchUrl).ToArray()),
             },
         };
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            listed.Add(Db.Hex(reader.GetFieldValue<byte[]>(0)));
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                listed.Add(Db.Hex(reader.GetFieldValue<byte[]>(0)));
+            }
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return listed;
     }
 
@@ -614,9 +639,18 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
     {
         ArgumentNullException.ThrowIfNull(run);
         await using var connection = await database.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var frontier = new NpgsqlCommand(LockFrontierSql, connection, transaction)
+        {
+            Parameters = { Db.P(run.Classification), Db.P(Db.Bytes(urlHash)) },
+        })
+        {
+            await frontier.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using var command = facts is null
-            ? new NpgsqlCommand(IdleSql, connection) { Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)) } }
-            : new NpgsqlCommand(CompleteSql, connection)
+            ? new NpgsqlCommand(IdleSql, connection, transaction) { Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)) } }
+            : new NpgsqlCommand(CompleteSql, connection, transaction)
             {
                 Parameters =
                 {
@@ -626,6 +660,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                 },
             };
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task RecordTargetAsync(CrawlRunKey run, FrontierAdmission target, FrontierFacts facts, CancellationToken cancellationToken)
