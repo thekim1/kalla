@@ -15,10 +15,10 @@ wave: "Issue triage (user, 2026-12-15)"
   `platform/PlatformResourceView.vue`) keep their tab without `useTabQuery`, and on `SkillView` the tab shown
   (`shown`, `:83`) is not always the query's.
   - `PageHeader` (`src/admin-ui/src/components/ui/PageHeader.vue`) registers its `helpTab`, which every tabbed page
-    passes for *Help* (admin §19.4), the tab it shows but for the case below, with the page context, as `usePageObjectName`
-    registers the object's name (`useAssistantContext.ts`): set while mounted, followed when it changes, cleared on
-    unmount when it is still its own. *Help* and the assistant then name the same tab, defaults included, with no code
-    in the pages.
+    passes for *Help* (admin §19.4), the tab it shows but for the case below, with the page context, as
+    `usePageObjectName` registers the object's name (`useAssistantContext.ts`): set while mounted, followed when it
+    changes, cleared on unmount when it is still its own. *Help* and the assistant then name the same tab, defaults
+    included, with no code in the pages.
   - A shared knowledge base's page (`CollectionView.vue`, the `shared` variant, `:374`) passes the address's tab, which
     may be one of the four it does not show (`?tab=content` shows *Overview*): it gets a `shown` as `SkillView` has
     (the tab when the variant has it, else `overview`), for `helpTab` and its tab panels, so *Help* and the assistant
