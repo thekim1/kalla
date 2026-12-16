@@ -594,21 +594,27 @@ RETURNING "UrlHash";
    (step 2). The job takes the URL's **request lease** (`State` `released`, `LeaseRunId`, `NextFetchAt` the lease's end;
    a lease past its end may be taken over), sends the request, writes the raw blob once under its content hash
    (`raw/{level}/{contentHash}`; write-once, so an existing key is not written again) and records the response on the
-   frontier row (`LastRunId` its run). It serves **every released claim of the URL under a running run**, the job's
-   own claim first: for each, an upsert of **that source's** document (`LastSeenAt`, `LastRunId`), run item, and new
-   claims from the links under that source's scope and depth, each committed while the job holds its lease. The first
-   claim served sends the request, unless the frontier's last response answers it (step 2), and that response then
-   serves the others; a claim whose source is paused or whose run ended is passed over, and the next one leads. A job
-   that meets a lease in flight goes back to the queue (`fetch.shared_wait`) without an attempt. The releaser's orphan
-   pass enqueues a job, due in 30 s, only for a URL whose released claims have none (an enqueue that was lost, or a job
-   that ended with a claim still released). A URL whose `fetch` job failed for good is not fetched again: its one job
-   fetches nothing and ends each running run's claim as a failed item (`fetch.abandoned`). A document whose
-   content hash changed gets a new execution and its pipeline; parse output and embeddings are cached by content and
-   text hash (6a §8), so every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
+   frontier row (`LastRunId` its run). It serves **every released claim of the URL under a running run**: first the
+   claim the releaser named (its request goes out; the order is in *The URL as found* below), then the others by depth
+   and `ClaimedAt`. Each gets an upsert of **that source's** document (`LastSeenAt`, `LastRunId`), run item, and new
+   claims from the links under that source's scope and depth, committed while the job holds its lease; a lease lost
+   partway leaves the rest to the worker that took the job over. A later claim is answered by the response where step 2
+   allows, else by a request of its own. A claim whose source is paused, or whose run ended or has no pipeline version,
+   is passed over and stays released until its run ends, and the next one leads. When the first claim has to wait (no
+   host slot yet, a transient answer), the job is requeued at once; when a later one has to, the job is requeued after
+   the others, without counting an attempt, and serves what is still released. A job that meets a lease in flight goes
+   back to the queue (`fetch.shared_wait`) without an attempt. A run outside its night window sends no request of its
+   own but is served by another run's (§6.5). The releaser's **orphan pass** enqueues a job for a URL whose released
+   claims have none: due in 30 s after a lost enqueue or job, and at once as a **give-up** when a `fetch` job of the URL
+   failed for good (its attempts ran out, or a claim's answer was fatal). The give-up job fetches nothing and ends each
+   running run's claim as a failed item (`fetch.abandoned`); should it fail for good too, the orphan pass ends the
+   claims without an item. A document whose content hash changed gets a new execution and its pipeline; parse output and
+   embeddings are cached by content and text hash (6a §8), so every source after the first is cheap. Unchanged documents
+   get `EnsureCurrent` (6a §2.3).
 5. Outcome per served run: the real one for that source's document (`added`, `updated`, `unchanged`, …); a run item
-   that is `unchanged` because another run's request served it has the reason `fetch.shared` (unless the sitemap's
-   `lastmod` skipped it, which takes precedence); an added or updated one carries no reason. The claim's `SharedRunId`
-   names the run whose request served it.
+   served by another run's request has the reason `fetch.shared`: an `unchanged` one unless the sitemap's `lastmod`
+   skipped it (which takes precedence), an added or updated one unless a personal-data reason or a swap-back names it
+   first. The claim's `SharedRunId` names the run whose request served it.
 
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
 
@@ -618,8 +624,9 @@ keeps the path form as `FetchUrl`: the request goes to it, and a source's scope 
 an id-only URL has no path to match a scope against. It is the source's, **on the claim**: a path form is how one
 source found the page, and another source's form may lie outside this source's scope. The claims upsert writes it as
 it writes `RemovalCheck` (the latest form found wins; an admission without one keeps the stored one). The one request
-goes to the `FetchUrl` of the open claim it serves first (lowest depth, then earliest `ClaimedAt`), else to the
-canonical URL; every form of one identity names the same page.
+goes to the `FetchUrl` of the claim it serves first, else to the canonical URL; every form of one identity names the
+same page. The releaser names that claim: a run that may fetch now before one outside its night window, then a manual
+run, then the lowest depth and the earliest `ClaimedAt`.
 
 **Removal checks** (user, 2026-11-29, #1135). A removal check (§5.4) is one source's run asking whether a URL that
 left its sitemap still exists, so in the shared frontier it lives on the source's **claim**, not on the frontier row
@@ -1460,4 +1467,5 @@ Moved to [`../archive/design-history/ingestion-connectors.md`](../archive/design
 ## 24. Deferred or removed (weakness review)
 
 Moved to [`../archive/design-history/ingestion-connectors.md`](../archive/design-history/ingestion-connectors.md) on 2026-11-13 (M-14): history, not binding. A citation of §24 or a section under it resolves there.
+
 
