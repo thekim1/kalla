@@ -99,7 +99,7 @@ batch size (K-36), crawled pages counting towards persistent-failure (K-37, afte
 K-26. **Crawl run report** (user, 2026-12-14): the report's failures by reason, traps, `lastmod` skips and deletions,
 from what the run already stores, on the run page (K-40, connectors §5.5); exclusions, duplicates, short pages and
 noise stay later. **Issue triage** (user, 2026-12-15): the admin assistant's page context sends the page's default tab
-too (K-41, after K-25). Beside them, what is open without an input:
+too (K-41, ready since K-25 merged). Beside them, what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The
