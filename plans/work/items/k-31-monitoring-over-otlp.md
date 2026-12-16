@@ -44,8 +44,8 @@ wave: "Triage proposals (user, 2026-12-13)"
 - **Done when:**
   - `docker compose config` of the standalone file and of the built Portainer stack shows the variables as decided:
     the joined fallback, no sampler fallback, and the retired names listed when set.
-  - The queue query is measured on a backlog of about 2.4 M jobs: a to-verify row, its result file, and
-    `EXPLAIN (ANALYZE, BUFFERS)` in the pull request.
+  - The queue query is measured on a backlog of about 2.4 M jobs: to-verify row 198, its result file
+    (`plans/work/results/k-31-198-…`), and `EXPLAIN (ANALYZE, BUFFERS)` in the pull request.
   - Tests of the gauges' values (queue by class, backup from a status file, a stale status, WAL -1) pass 10 repeats.
   - The upgrade guide and the runbook are written.
   - It closes #1374. The Portainer stack has no backup gauge; K-32's backup exits non-zero on failure.
