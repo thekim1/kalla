@@ -198,8 +198,9 @@ public sealed class HandbookSearch(RagDbContext db, AdminRetrieval retrieval, IC
 /// The handbook page of an admin route (admin design §19.3 "with a page context the frame names the handbook page of that route"), by the
 /// rule <c>scripts/handbook/check.py</c> enforces and <c>helpPagePath()</c> in <c>src/admin-ui/src/utils/help.ts</c> follows: the route's
 /// name gives <c>pages/&lt;route&gt;.md</c>, or <c>pages/&lt;route&gt;-&lt;tab&gt;.md</c> on a page with tabs. The page context holds the path
-/// without its query (§18.2), so the name comes from <see cref="RouteNames"/> (the router's routes, <c>src/admin-ui/src/router</c>) and the
-/// tab is unknown: a route with tabs names every tab's file. Only files the bundle lists are named.
+/// without its query and the page's <c>tab</c> query value when it has one (§18.2), so the name comes from <see cref="RouteNames"/> (the
+/// router's routes, <c>src/admin-ui/src/router</c>): the open tab's file comes first, then every other file of the route. Only files the
+/// bundle lists are named.
 /// </summary>
 public static class HandbookPages
 {
@@ -230,10 +231,28 @@ public static class HandbookPages
     }
 
     /// <summary>
-    /// The bundle files of <paramref name="path"/>'s page among <paramref name="files"/> (the manifest's paths): <c>pages/&lt;route&gt;.md</c>
-    /// when listed, else every <c>pages/&lt;route&gt;-&lt;tab&gt;.md</c>, sorted; none for a path without a page file.
+    /// The bundle file of the open tab <paramref name="tab"/> on <paramref name="path"/>'s page, <c>pages/&lt;route&gt;-&lt;tab&gt;.md</c>,
+    /// when <paramref name="files"/> (the manifest's paths) lists it; null for no tab, a tab that is not a plain name, or one whose file
+    /// the bundle does not list (the value is then ignored, §18.2).
     /// </summary>
-    public static IReadOnlyList<string> Of(string path, IEnumerable<string> files)
+    public static string? TabFile(string path, IEnumerable<string> files, string? tab)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        if (string.IsNullOrEmpty(tab) || !tab.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') || RouteName(path) is not { } name)
+        {
+            return null;
+        }
+
+        var file = $"pages/{name}-{tab}.md";
+        return files.Contains(file, StringComparer.Ordinal) ? file : null;
+    }
+
+    /// <summary>
+    /// The bundle files of <paramref name="path"/>'s page among <paramref name="files"/> (the manifest's paths): the open tab's file first
+    /// (<see cref="TabFile"/>), then <c>pages/&lt;route&gt;.md</c> when listed and every other <c>pages/&lt;route&gt;-&lt;tab&gt;.md</c>,
+    /// sorted; none for a path without a page file.
+    /// </summary>
+    public static IReadOnlyList<string> Of(string path, IEnumerable<string> files, string? tab = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         if (RouteName(path) is not { } name)
@@ -242,8 +261,10 @@ public static class HandbookPages
         }
 
         var listed = files.ToHashSet(StringComparer.Ordinal);
+        var first = TabFile(path, listed, tab);
         var page = $"pages/{name}.md";
-        return listed.Contains(page) ? [page]
-            : [.. listed.Where(f => f.StartsWith($"pages/{name}-", StringComparison.Ordinal) && f.EndsWith(".md", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+        IEnumerable<string> rest = listed.Contains(page) ? [page] : [];
+        rest = rest.Concat(listed.Where(f => f.StartsWith($"pages/{name}-", StringComparison.Ordinal) && f.EndsWith(".md", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        return first is null ? [.. rest] : [first, .. rest.Where(f => f != first)];
     }
 }

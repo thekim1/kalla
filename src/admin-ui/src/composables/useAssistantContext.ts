@@ -78,9 +78,13 @@ export function pageObjectChanged(id: string): void {
   for (const page of reloaders) if (page.id().toLowerCase() === changed) page.changed()
 }
 
+/** A `tab` query value as the pages write one (`topics`, `test-panel`); anything else is not sent. */
+const TAB = /^[a-z][a-z0-9-]{0,39}$/
+
 /**
- * The page context from the router (admin design §18.9): the path, and on an assistant's, a knowledge base's, a source's
- * or a run's page that object's type and id; with the chip's text, which names the object once its page has loaded it.
+ * The page context from the router (admin design §18.2, §18.9): the path, the page's `tab` query value when it has one (no
+ * other query value is sent), and on an assistant's, a knowledge base's, a source's or a run's page that object's type and
+ * id; with the chip's text, which names the object once its page has loaded it. The tab is not in the chip.
  */
 export function useAssistantContext() {
   const route = useRoute()
@@ -89,7 +93,13 @@ export function useAssistantContext() {
     const entityType = typeof route.name === 'string' ? ENTITY_ROUTES[route.name] : undefined
     const id = route.params.id
     const entityId = typeof id === 'string' && id ? id : undefined
-    return entityType && entityId ? { route: route.path, entityType, entityId } : { route: route.path }
+    const query = route.query.tab
+    const tab = typeof query === 'string' && TAB.test(query) ? query : undefined
+    return {
+      route: route.path,
+      ...(tab ? { tab } : {}),
+      ...(entityType && entityId ? { entityType, entityId } : {}),
+    }
   })
 
   const label = computed(() => {
