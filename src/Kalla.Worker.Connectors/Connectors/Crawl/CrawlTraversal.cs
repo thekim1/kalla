@@ -61,7 +61,7 @@ public abstract record CrawlFetchResult
 /// </summary>
 /// <param name="Row">The row as the fetch found it.</param>
 /// <param name="Facts">The response's facts; null when no request was made (a <c>lastmod</c> skip keeps the last fetch's).</param>
-/// <param name="SeedFailed">A seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit.</param>
+/// <param name="SeedFailed">A seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit, when that commit ends the run's claim.</param>
 /// <param name="SharedRunId">The other run whose request answered the claim (<c>fetch.shared</c>, connectors design §6.2 step 5).</param>
 public sealed record FrontierDone(FrontierRow Row, FrontierFacts? Facts, bool SeedFailed, Guid? SharedRunId = null);
 
