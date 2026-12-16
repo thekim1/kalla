@@ -19,11 +19,12 @@ namespace Kalla.Worker.Tests.Connectors;
 /// schema: two running crawl runs with 13,700 claims over six hosts (3,500 URLs claimed by both), a cancelled run's 300
 /// claims, three other sources' 10,000 idle claims, 26 weeks of past runs and a week of terminal jobs. The crawl is then
 /// played to its end, one round a simulated second: the releaser ticks (measured), then the fetch jobs due in that second
-/// run as the engine's would (<see cref="RunDueJobsAsync"/>): one job serves every released claim of its URL, with at most one
-/// request, at most the host's rate of requests a second, and the response serves a shared URL's other claims in the same job
-/// (connectors design §6.2 step 4). At about 10 %, 50 % and 90 % served, the tables are analyzed and the
-/// four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). Explicit, so it runs only on request
-/// (about four minutes):
+/// run as the engine's would (<see cref="RunDueJobsAsync"/>): one job serves every released claim of its URL, at most the
+/// host's rate of requests a second, and the response serves a shared URL's other claims in the same job (connectors design
+/// §6.2 step 4). Every response here is one any source may take (one fetch mode, a 200), so a URL costs one request; in the
+/// engine a later claim the response cannot serve sends its own (§6.2 step 2). At about 10 %, 50 % and 90 % served, the
+/// tables are analyzed and the four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). Explicit, so it runs only on request
+/// (about a minute):
 /// <c>dotnet test --project tests/Kalla.Worker.Tests -- --filter-class "*FrontierReleaserCostMeasurements" --explicit only
 /// --output Detailed</c>; <c>KALLA_MEASURE_REPORT</c> names a file the report is also written to.
 /// </summary>
@@ -358,7 +359,8 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
     /// round that first saw it, and serves every released claim of its URL under a running run (connectors design §6.2 step 4).
     /// When the URL got a response since each of those claims was admitted, they are all served from it, without a request;
     /// otherwise one request, at most the host's rate a second (the slot), serves the job's own claim, and the response then
-    /// serves the others (<c>fetch.shared</c>). Returns the jobs that ran.
+    /// serves the others (<c>fetch.shared</c>). A host's "served from a response" counts the claims answered without a
+    /// request of their own. Returns the jobs that ran.
     /// </summary>
     private async Task<int> RunDueJobsAsync(int round)
     {
@@ -401,11 +403,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             }
 
             (int Requests, int Answered, int First, int Last) stat = _hosts.GetValueOrDefault(job.Host, (0, 0, round, round));
-            if (job.Answered)
-            {
-                stat.Answered++;
-            }
-            else
+            if (!job.Answered)
             {
                 var sent = requests.GetValueOrDefault(job.Host);
                 if (sent >= (job.Host == External ? 1 : 10))
@@ -417,14 +415,14 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
                 stat = (stat.Requests + 1, stat.Answered, stat.Requests == 0 ? round : stat.First, round);
             }
 
-            _hosts[job.Host] = stat;
             // The URL's released claims under running runs, as ContentJobHandlers reads them; the CTE's updates are not visible to
             // the statement's other parts, so the frontier's check leaves out the sources served here.
             await using var command = new NpgsqlCommand(job.Answered
                 ? """
                   WITH c AS (
                       UPDATE content."CrawlClaims" SET "State" = 'idle',
-                             "SharedRunId" = (SELECT "LastRunId" FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = $3)
+                             "SharedRunId" = (SELECT nullif(f."LastRunId", content."CrawlClaims"."RunId") FROM content."CrawlFrontier" f
+                                           WHERE f."Classification" = $1 AND f."UrlHash" = $3)
                        WHERE "Classification" = $1 AND "UrlHash" = $3 AND "State" = 'released'
                          AND "RunId" IN (SELECT "Id" FROM content."Runs" WHERE "State" = 'running')
                       RETURNING "UrlHash", "SourceId"),
@@ -435,6 +433,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
                                         WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."State" <> 'idle'
                                           AND o."SourceId" NOT IN (SELECT "SourceId" FROM c)))
                   UPDATE content."Jobs" SET "State" = 'succeeded', "Attempts" = 1, "CompletedAt" = now() WHERE "Id" = $5
+                  RETURNING (SELECT count(*) FROM c)
                   """
                 : """
                   WITH c AS (
@@ -447,6 +446,7 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
                              "LastStatus" = 200, "LastRunId" = $4
                       WHERE f."Classification" = $1 AND f."UrlHash" = $3)
                   UPDATE content."Jobs" SET "State" = 'succeeded', "Attempts" = 1, "CompletedAt" = now() WHERE "Id" = $5
+                  RETURNING (SELECT count(*) FROM c)
                   """, connection)
             {
                 Parameters =
@@ -455,7 +455,9 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
                     new NpgsqlParameter { Value = job.RunId }, new NpgsqlParameter { Value = job.Id },
                 },
             };
-            await command.ExecuteNonQueryAsync(Ct);
+            var served = (int)(long)(await command.ExecuteScalarAsync(Ct))!;
+            stat.Answered += job.Answered ? served : Math.Max(0, served - 1);
+            _hosts[job.Host] = stat;
             ran++;
         }
 
