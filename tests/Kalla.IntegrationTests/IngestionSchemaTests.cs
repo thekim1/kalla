@@ -1,3 +1,5 @@
+extern alias worker;
+
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -200,11 +202,12 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
         definition.ShouldContain("'failed'");
         definition.ShouldContain("'dead'");
 
-        // The lookup's shape (CrawlSql.FetchFailedForGood): a URL's fetch jobs that ended failed or dead. With sequential scans
-        // off, only an index on the terminal jobs' key can serve it; IX_Jobs_DedupKey holds queued and running jobs only.
-        var plan = await ExplainAsync(Worker, ["enable_seqscan"], """
-            SELECT 1 FROM content."Jobs" j
-            WHERE j."DedupKey" = 'fetch:public:' || encode('\x01'::bytea, 'hex') AND j."State" IN ('failed', 'dead')
+        // The lookup itself (CrawlSql.FetchFailedForGood, a claim's URL's fetch jobs that ended failed or dead), as the releaser's
+        // orphan pass and a run's fetch phase run it per claim. With sequential scans off, only an index on the terminal jobs' key
+        // can serve it; IX_Jobs_DedupKey holds queued and running jobs only.
+        var plan = await ExplainAsync(Worker, ["enable_seqscan"], $"""
+            SELECT c."UrlHash" FROM content."CrawlClaims" c
+            WHERE EXISTS (SELECT 1 FROM content."Jobs" j WHERE {(worker::Kalla.Worker.Connectors.Persistence.CrawlSql.FetchFailedForGood)})
             """);
         plan.ShouldContain("IX_Jobs_DedupKey_Failed");
     }
