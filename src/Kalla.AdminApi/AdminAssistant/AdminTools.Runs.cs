@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain.Admin;
 using Kalla.AdminApi.Common;
@@ -32,7 +34,7 @@ public sealed partial class AdminToolRegistry
         var row = RunRow.Of(run.Run);
         var content = new RunContent(row, source, collection, run.PipelineVersionId, run.ScheduledFor,
             run.ContinuesRunId is { } from ? new RunRef(from, AdminRoutes.Run(from)) : null, run.CanContinue,
-            run.Report is { } report ? Cut(report.GetRawText()) : null);
+            run.Report is { } report ? Cut(WithoutFailureExamples(report)) : null);
         var level = await LevelAsync(admin, [], [], [collection.Id!.Value], [source.Id!.Value], ct);
         // A run has no name of its own: its link carries its source's, as Home's run items do.
         return new AdminToolResult(call.Content(content), level, Links([new AdminToolRef(row.Id, source.Name, row.Route), source, collection]));
@@ -51,6 +53,35 @@ public sealed partial class AdminToolRegistry
         var level = await LevelAsync(admin, [assistant.Classification], [], named, [], ct);
         return new AdminToolResult(call.Content(content), level,
             Links([self, .. rows.Items.Where(r => r.CollectionRoute is not null).Select(r => new AdminToolRef(r.CollectionId, r.CollectionName!, r.CollectionRoute))]));
+    }
+
+    /// <summary>
+    /// The report's JSON text for <c>get_run</c>: the <c>failures</c> section's example URLs left out and its counts kept, which
+    /// keeps the report short (it is still cut at <see cref="MaxText"/>). A report without failures is the stored text.
+    /// </summary>
+    internal static string WithoutFailureExamples(JsonElement report)
+    {
+        if (report.ValueKind != JsonValueKind.Object || !report.TryGetProperty("failures", out var failures) || failures.ValueKind != JsonValueKind.Object)
+        {
+            return report.GetRawText();
+        }
+
+        var root = JsonNode.Parse(report.GetRawText())!.AsObject();
+        var section = root["failures"]!.AsObject();
+        if (section["byReason"] is JsonArray reasons)
+        {
+            foreach (var entry in reasons.OfType<JsonObject>())
+            {
+                entry.Remove("examples");
+            }
+        }
+
+        if (section["brokenLinks"] is JsonObject broken)
+        {
+            broken.Remove("examples");
+        }
+
+        return root.ToJsonString();
     }
 
     /// <summary>A source of the caller's (the run route has checked the scope) and its knowledge base, as objects.</summary>
@@ -87,7 +118,8 @@ public sealed record RunListContent(AdminToolRef Source, AdminToolRef Collection
 
 /// <summary>
 /// <c>get_run</c>'s content: <c>GET /api/runs/{id}</c> with the source and knowledge base as objects, the run it continues with
-/// its route, and the crawl report as its JSON text cut at 8,000 characters.
+/// its route, and the run's report as its JSON text without the failures' example URLs (<see cref="AdminToolRegistry.WithoutFailureExamples"/>),
+/// cut at 8,000 characters.
 /// </summary>
 public sealed record RunContent(RunRow Run, AdminToolRef Source, AdminToolRef Collection, Guid? PipelineVersionId, DateTimeOffset? ScheduledFor, RunRef? ContinuesRun,
     bool CanContinue, string? Report);

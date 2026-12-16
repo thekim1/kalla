@@ -94,7 +94,10 @@ public sealed record FrontierCompletion(Guid SourceId, string Classification, by
     /// <summary>With <see cref="KeepFacts"/>: the other run whose request served the claim (<c>CrawlClaims.SharedRunId</c>, <c>fetch.shared</c>).</summary>
     public Guid? SharedRunId { get; init; }
 
-    /// <summary>A crawl seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit.</summary>
+    /// <summary>
+    /// A crawl seed that failed: <c>CrawlRuns.SeedsFailed</c> counts it in the same commit, when that commit is the one that ends the
+    /// run's claim (<see cref="EngineCommit.CompleteFrontierAsync"/>).
+    /// </summary>
     public bool SeedFailed { get; init; }
 }
 
@@ -471,6 +474,15 @@ public sealed class EngineCommit : IAsyncDisposable
                           WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."SourceId" <> $2 AND o."State" <> 'idle')
         """;
 
+    // Whether the run's claim is still open, its row locked to the end of the commit: another job (the releaser's give-up, a
+    // fetch of the same claim) that ended it first, or ends it later, is ordered with this commit by the lock.
+    private const string ClaimOpenSql = """
+        SELECT "State" <> 'idle' FROM content."CrawlClaims"
+        WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+        FOR UPDATE
+        """;
+
+    // A failed seed, counted only by the commit that ends its claim (CompleteFrontierAsync, #1535).
     private const string SeedFailedSql = """UPDATE content."CrawlRuns" SET "SeedsFailed" = "SeedsFailed" + 1 WHERE "RunId" = $1""";
 
     private (JobUsage Usage, int Written)? _usage;
@@ -596,9 +608,25 @@ public sealed class EngineCommit : IAsyncDisposable
         _ => Domain.Entities.UploadStates.Refused,
     };
 
+    /// <summary>
+    /// Ends the run's claim (<see cref="FrontierCompletion"/>, connectors design §6.2) in this commit. A
+    /// <see cref="FrontierCompletion.SeedFailed"/> seed counts in <c>CrawlRuns.SeedsFailed</c> only when this commit is the one
+    /// that ends the claim: the claim is locked and read first, so a claim another job ended after the caller read it (the
+    /// releaser's give-up, a second execution) counts nothing here (§5.4, #1535).
+    /// </summary>
     public async Task CompleteFrontierAsync(FrontierCompletion completion, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(completion);
+        var countsSeed = false;
+        if (completion.SeedFailed)
+        {
+            await using var claim = new NpgsqlCommand(ClaimOpenSql, Connection, Transaction)
+            {
+                Parameters = { Db.P(completion.Classification), Db.P(completion.SourceId), Db.P(completion.UrlHash), Db.P(completion.RunId) },
+            };
+            countsSeed = await claim.ExecuteScalarAsync(cancellationToken) is true;
+        }
+
         await using (var command = completion.KeepFacts
             ? new NpgsqlCommand(FrontierIdleSql, Connection, Transaction)
             {
@@ -620,7 +648,7 @@ public sealed class EngineCommit : IAsyncDisposable
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        if (completion.SeedFailed)
+        if (countsSeed)
         {
             await using var seed = new NpgsqlCommand(SeedFailedSql, Connection, Transaction) { Parameters = { Db.P(completion.RunId) } };
             await seed.ExecuteNonQueryAsync(cancellationToken);

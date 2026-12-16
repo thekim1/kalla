@@ -1,13 +1,13 @@
 ---
 id: K-40
-status: ready
+status: done
 order: 740
 waits-on: []
 area: worker
 wave: "Crawl run report (user, 2026-12-14)"
 ---
 
-# K-40 The crawl report's failures, traps and deletions, from what is stored
+# K-40 The crawl report's failures, traps and deletions, from what is stored (#1530)
 
 - **Do:** connectors §5.5 (user, 2026-12-14): the report sections whose data is already stored, written by the
   worker into `Runs.Report` and shown on the run page (admin §5.5.3). Nothing new is counted during the traversal.

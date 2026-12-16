@@ -11,9 +11,9 @@ production" (Decisions) none needs a compatibility step.
 
 SA-1, SA-2, SA-3, SA-4, SA-6 and SA-7 are **done** on `main` (2026-11-06): each has a **Done** line below naming its PR
 and the code, and the design sections it names are the contract
-([`../../archive/work/to-v0.5.0.md`](../../archive/work/to-v0.5.0.md) M-5 to M-8; issue #424). SA-15 is done too (#552).
-SA-5 and SA-8 to SA-14 are in no queue: each waits for a reason the case gives, or for the user to queue it. Their
-sections keep only what was asked and what was built.
+([`../../archive/work/to-v0.5.0.md`](../../archive/work/to-v0.5.0.md) M-5 to M-8; issue #424). SA-15 (#552) and SA-13
+(#1537, K-38) are done too. SA-5, SA-8 to SA-12 and SA-14 are in no queue: each waits for a reason the case gives, or
+for the user to queue it. Their sections keep only what was asked and what was built.
 
 ## Summary
 
@@ -31,7 +31,7 @@ sections keep only what was asked and what was built.
 | SA-10 | Git/Markdown or file-share connector | M–L | a + main | no: **after the pilot**, when the Markdown moves to a Git repository (user, 2026-11-06) |
 | SA-11 | Replace an upload by file name | S | b | no, but the **main risk for an upload-only pilot** (below); queued as B-83 |
 | SA-12 | A readable view of uploaded non-PDF documents | M | b + main | no |
-| SA-13 | `.markdown` extension refused on upload | S | b | no |
+| SA-13 | `.markdown` extension refused on upload: **done** (#1537) | S | b | no |
 | SA-14 | Push-triggered refresh (webhook or API "sync now") | M | b + a | no |
 | SA-15 | Proxy body-size guidance (1 MB) below the chat route's 2 MB: **done** (#552) | S | a | no |
 
@@ -164,6 +164,9 @@ sections keep only what was asked and what was built.
   `src/Kalla.AdminApi/Sources/UploadEndpoints.cs`); the worker's sniffer maps `.markdown` too (`FileTypeSniffer` in
   `src/Kalla.Worker.Connectors/Connectors/Uploads/FileTypeSniffer.cs`).
 - **Sketch.** Add `.markdown` to the allowed set. **Size S.**
+- **Done** in #1537 (K-38, 2026-12-14): `.markdown` is in `UploadEndpoints.Allowed`, in the worker's extension table
+  (`FileTypeSniffer`) and in the admin UI's `UPLOAD_EXTENSIONS`; a `.markdown` upload is read as `text/markdown`, as
+  `.md` is.
 
 ## SA-14 Push-triggered refresh
 

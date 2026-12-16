@@ -231,6 +231,7 @@ store, scale tests, e-mail, site-profile learning, stored chat content (A1) and 
 | 153 | `kalla-api` memory limit with the in-process tool hub and one hosted MCP server | `platform/repo-and-deployment.md` §6.2, §14 | P2 | measure | open |
 | 195 | Flaky backend tests: 20 repeats of every backend test project at `--jobs 2` on the development machine, every test that fails at least once with its count (user, 2026-12-06) | `proposals/flaky-tests.md` | P2 | measure | open |
 | 196 | The frontier releaser's per-second queries on a frontier of umea.se's size (about 14,000 claims, several hosts, two sources): `EXPLAIN (ANALYZE, BUFFERS)` of `OpenLoadSql`, `ReleaseHostSql`, `ReleasedUrlsSql` and `OrphanedSql`, and `rag.crawl.releaser.duration`'s p95 against 0.5 s (#1476) | `ingestion-worker/design-connectors.md` §6.3 | P2 | measure | open |
+| 198 | The queue gauges' query (`rag.jobs.queued`, `rag.jobs.age` by class, read from `IX_Jobs_Ready`) on a backlog of about 2.4 M jobs: `EXPLAIN (ANALYZE, BUFFERS)` and its time against the export interval (K-31, #1374) | Decisions "Monitoring"; `platform/data-model.md` §4.1 | P2 | measure | open |
 
 ### Models and performance estimates
 

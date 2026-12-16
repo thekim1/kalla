@@ -9,7 +9,7 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// <summary>
 /// <c>confirm-deletion</c>, <c>reject-deletion</c> and <c>release-hold</c> (P1b item 8; connectors design §13.3): a confirm
 /// re-validates and soft-deletes, and the finalizer recomputes the run; a reject holds the documents and degrades the run;
-/// a release clears the source's holds. Unknown ids and runs not waiting are refused, a repeated decision changes nothing,
+/// either writes the run report's <c>deletions</c> section again (connectors design §5.5); a release clears the source's holds. Unknown ids and runs not waiting are refused, a repeated decision changes nothing,
 /// and a job that lost its lease writes nothing.
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
@@ -55,6 +55,7 @@ public sealed class DeletionCommandTests(RagDatabaseFixture database) : Database
             var keptSet = await CommandSeeds.SetAsync(database, seed, kept, ChunkSetStates.Live);
             await CommandSeeds.ProposeAsync(database, seed, run, gone);
             await CommandSeeds.ProposeAsync(database, seed, run, seenAgain);
+            await CommandSeeds.SetDeletionsAsync(database, run, await CommandSeeds.DeletionsSectionAsync(database, "not-seen", pending: 2));
 
             var confirm = await _runner.RunAsync(new ConfirmDeletionCommand { RunId = run, DecidedBy = Admin }, seed.DepartmentId);
 
@@ -72,6 +73,8 @@ public sealed class DeletionCommandTests(RagDatabaseFixture database) : Database
                 SELECT string_agg("Outcome" || ':' || "Reason", ',') FROM content."RunItems" WHERE "RunId" = $1 AND "DocumentId" = $2
                 """, run, gone)).ShouldBe("deleted:not-seen");
             (await StateAsync(run)).ShouldBe(RunStates.Running);
+            // The report's deletions section is written again with the decisions (connectors design §5.5).
+            (await CommandSeeds.DeletionsAsync(database, run)).ShouldBe(await CommandSeeds.DeletionsSectionAsync(database, "not-seen", confirmed: 1, dropped: 1));
 
             await CommandSeeds.Finalizer(database).FinalizeAsync(TestContext.Current.CancellationToken);
             (await EngineKit.RunAsync(database, run))!.ShouldBe(new RunCounters(RunStates.Succeeded, 0, 0, 0, 1, 0, 0));
@@ -98,6 +101,7 @@ public sealed class DeletionCommandTests(RagDatabaseFixture database) : Database
             var second = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}", lastSeenAt: finished.AddDays(-3));
             await CommandSeeds.ProposeAsync(database, seed, run, first);
             await CommandSeeds.ProposeAsync(database, seed, run, second);
+            await CommandSeeds.SetDeletionsAsync(database, run, await CommandSeeds.DeletionsSectionAsync(database, "not-seen", pending: 2));
             var succeeded = await CommandSeeds.RunAsync(database, seed, RunStates.Succeeded, finished);
 
             (await _runner.RunAsync(new RejectDeletionCommand { RunId = Guid.NewGuid(), DecidedBy = Admin }, seed.DepartmentId)).Result
@@ -116,6 +120,8 @@ public sealed class DeletionCommandTests(RagDatabaseFixture database) : Database
             (await HeldByAsync(seed.SourceId)).ShouldBe($"{Admin},{Admin}");
             (await DeletedAsync(first)).ShouldBeFalse();
             (await StateAsync(run)).ShouldBe(RunStates.Degraded);
+            (await CommandSeeds.DeletionsAsync(database, run)).ShouldBe(await CommandSeeds.DeletionsSectionAsync(database, "not-seen", rejected: 2));
+            (await CommandSeeds.DeletionsAsync(database, succeeded)).ShouldBeNull("a refused decision writes no section");
 
             (await _runner.RunAsync(new RejectDeletionCommand { RunId = run, DecidedBy = "someone-else" }, seed.DepartmentId)).Result
                 .ShouldBe(new JobResult.FatalError(DeletionRows.NotAwaiting));
@@ -137,6 +143,8 @@ public sealed class DeletionCommandTests(RagDatabaseFixture database) : Database
             var run = await CommandSeeds.RunAsync(database, seed, RunStates.AwaitingDeletionConfirmation, finished);
             var document = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}", lastSeenAt: finished.AddDays(-3));
             await CommandSeeds.ProposeAsync(database, seed, run, document);
+            var pending = await CommandSeeds.DeletionsSectionAsync(database, "not-seen", pending: 1);
+            await CommandSeeds.SetDeletionsAsync(database, run, pending);
             var job = await _runner.LeaseAsync(new ConfirmDeletionCommand { RunId = run, DecidedBy = Admin }, seed.DepartmentId, seed.Classification);
             await _runner.StealLeaseAsync(job.Id);
 
@@ -145,6 +153,7 @@ public sealed class DeletionCommandTests(RagDatabaseFixture database) : Database
             (await DeletedAsync(document)).ShouldBeFalse();
             (await DecisionAsync(run, document)).ShouldBe(ProposalDecisionsText.Pending);
             (await StateAsync(run)).ShouldBe(RunStates.AwaitingDeletionConfirmation);
+            (await CommandSeeds.DeletionsAsync(database, run)).ShouldBe(pending);
         }
         finally
         {
