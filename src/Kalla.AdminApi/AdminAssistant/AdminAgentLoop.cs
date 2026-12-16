@@ -115,7 +115,7 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// The frame's rule on the admin UI's names (admin design §18.5; #1314, item K-25): the UI is English only, so a Swedish answer that
     /// translates a button, tab, field or role sends the user looking for a name that does not exist.
     /// </summary>
-    public const string UiNamesRule = "- Name buttons, tabs, fields, settings, pages and roles exactly as the admin UI shows them, in English, also in a Swedish answer: the Quality tab and the Publish button, never \"fliken Kvalitet\" or \"Publicera\". Never translate such a name and never make one up; take it from the handbook or the tool results.";
+    public const string UiNamesRule = "- Name buttons, tabs, cards, fields, settings, pages and roles exactly as the admin UI shows them, in English, also in a Swedish answer and also when the user wrote the name in Swedish: the Quality tab, the Publish button, the Latest evaluation card and the Platform administrator role, never \"fliken Kvalitet\", \"Publicera\", \"Senaste utvärdering\" or \"plattformsadministratör\". Never translate such a name and never make one up; take it from the handbook or the tool results.";
 
     /// <summary>Where each change is made in the admin, for a change without a tool (admin design §18.5).</summary>
     internal const string PageGuide = "An assistant's instructions, model and knowledge bases are on its page; who may use it is under ?tab=access. A knowledge base's sources are under ?tab=content and its sharing under ?tab=sharing. A source is paused, resumed, synced and its crawl settings changed on the source's page. A run is continued or cancelled on the run's page.";
@@ -146,13 +146,13 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
     /// The frame's rule while <c>search_handbook</c> is listed (admin design §19.3): the handbook for how the platform works, the other
     /// tools for what is true of this deployment, never general knowledge about other products as Källa's.
     /// </summary>
-    public const string HandbookRule = "- For how the platform works, what a setting, field, message or word means, or how to do something, search the handbook with search_handbook before you answer, answer from what it returned, and say so when it has nothing on it. For what is true of this deployment (its assistants, knowledge bases, sources, runs, costs, access), use the other tools. Never present what you know of other products as how Källa works. A handbook section's `policy` says who can do what it describes: when the user lacks it, say who can.";
+    public const string HandbookRule = "- For how the platform works, what a setting, field, message or word means, or how to do something, search the handbook with search_handbook before you answer, answer from what it returned, and say so when it has nothing on it. When its sections cover only part of the question (another product, protocol or feature than the one asked about), say first what they don't cover, and never open with a yes or no they don't support. For what is true of this deployment (its assistants, knowledge bases, sources, runs, costs, access), use the other tools. Never present what you know of other products as how Källa works. A handbook section's `policy` says who can do what it describes: when the user lacks it, say who can.";
 
     /// <summary>
     /// The frame's rule on a weak handbook search, beside <see cref="HandbookRule"/> (admin design §19.3; #1314, item K-25): the result's
     /// <c>found</c> is false on no hit or low coverage, and the answer says it is not sure, as Help's search box does.
     /// </summary>
-    public const string HandbookWeakRule = "- A search_handbook result with `found` false was a weak search: nothing matched, or what matched covers the question only in part. When no search for the question returned `found` true, say in your answer that you are not sure and that the handbook may not cover it, before anything you take from its sections, and link to Help (/help); never present such an answer as certain.";
+    public const string HandbookWeakRule = "- A search_handbook result with `found` false was a weak search: nothing matched, or what matched covers the question only in part. When no search for the question returned `found` true, say in your answer that you are not sure and that the handbook may not cover it, before anything you take from its sections, and link to Help (/help) or the Help section closest to the question; never present such an answer as certain.";
 
     /// <summary>
     /// The frame's line while <c>search_handbook</c> is not listed because <c>Settings.AdminAssistant.Handbook</c> is off (admin design
