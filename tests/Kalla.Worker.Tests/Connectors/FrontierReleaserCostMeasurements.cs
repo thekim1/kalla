@@ -19,9 +19,9 @@ namespace Kalla.Worker.Tests.Connectors;
 /// schema: two running crawl runs with 13,700 claims over six hosts (3,500 URLs claimed by both), a cancelled run's 300
 /// claims, three other sources' 10,000 idle claims, 26 weeks of past runs and a week of terminal jobs. The crawl is then
 /// played to its end, one round a simulated second: the releaser ticks (measured), then the fetch jobs due in that second
-/// run as the engine's would (<see cref="RunDueJobsAsync"/>): a request serves only its own claim, at most the host's rate of
-/// requests a second, and a shared URL's other claim waits for the releaser's orphan pass and its job 30 s later (connectors
-/// design §6.2 step 4), which the response then serves. At about 10 %, 50 % and 90 % served, the tables are analyzed and the
+/// run as the engine's would (<see cref="RunDueJobsAsync"/>): one job serves every released claim of its URL, with at most one
+/// request, at most the host's rate of requests a second, and the response serves a shared URL's other claims in the same job
+/// (connectors design §6.2 step 4). At about 10 %, 50 % and 90 % served, the tables are analyzed and the
 /// four queries explained (<c>EXPLAIN (ANALYZE, BUFFERS)</c>, five times, warm). Explicit, so it runs only on request
 /// (about four minutes):
 /// <c>dotnet test --project tests/Kalla.Worker.Tests -- --filter-class "*FrontierReleaserCostMeasurements" --explicit only
@@ -353,11 +353,12 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
     }
 
     /// <summary>
-    /// One second of fetch jobs, as the engine runs them (EngineStore's <c>FrontierSql</c> and <c>FrontierIdleSql</c>): each queued
-    /// <c>fetch</c> job is due <c>AvailableAt − EnqueuedAt</c> whole seconds after the round that first saw it. A due job whose URL
-    /// got a response since its claim was admitted is served from it, without a request; any other sends the request, at most
-    /// the host's rate a second (the slot), and serves only its own claim: the frontier row's lease ends, and another run's
-    /// released claim of the URL is left to the releaser's orphan pass. Returns the jobs that ran.
+    /// One second of fetch jobs, as the engine runs them (ContentJobHandlers' one job per URL, EngineStore's <c>FrontierSql</c>
+    /// and <c>FrontierIdleSql</c>): each queued <c>fetch</c> job is due <c>AvailableAt − EnqueuedAt</c> whole seconds after the
+    /// round that first saw it, and serves every released claim of its URL under a running run (connectors design §6.2 step 4).
+    /// When the URL got a response since each of those claims was admitted, they are all served from it, without a request;
+    /// otherwise one request, at most the host's rate a second (the slot), serves the job's own claim, and the response then
+    /// serves the others (<c>fetch.shared</c>). Returns the jobs that ran.
     /// </summary>
     private async Task<int> RunDueJobsAsync(int round)
     {
@@ -366,11 +367,13 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
         await connection.OpenAsync(Ct);
         await using (var read = new NpgsqlCommand("""
             SELECT j."Id", j."Classification", (j."Payload" ->> 'sourceId')::uuid, (j."Payload" ->> 'runId')::uuid, decode(j."Payload" ->> 'urlHash', 'hex'), f."Host",
-                   j."Payload" ->> 'giveUp' IS NOT NULL OR coalesce(f."LastFetchedAt" >= c."ClaimedAt", false),
+                   j."Payload" ->> 'giveUp' IS NOT NULL
+                   OR NOT EXISTS (SELECT 1 FROM content."CrawlClaims" o JOIN content."Runs" r ON r."Id" = o."RunId" AND r."State" = 'running'
+                                  WHERE o."Classification" = j."Classification" AND o."UrlHash" = f."UrlHash" AND o."State" = 'released'
+                                    AND NOT coalesce(f."LastFetchedAt" >= o."ClaimedAt", false)),
                    extract(epoch FROM j."AvailableAt" - j."EnqueuedAt")::float8
             FROM content."Jobs" j
             JOIN content."CrawlFrontier" f ON f."Classification" = j."Classification" AND f."UrlHash" = decode(j."Payload" ->> 'urlHash', 'hex')
-            LEFT JOIN content."CrawlClaims" c ON c."Classification" = j."Classification" AND c."UrlHash" = f."UrlHash" AND c."SourceId" = (j."Payload" ->> 'sourceId')::uuid
             WHERE j."Class" = 'fetch' AND j."State" = 'queued'
             ORDER BY j."AvailableAt"
             """, connection))
@@ -415,29 +418,34 @@ public sealed class FrontierReleaserCostMeasurements(RagDatabaseFixture database
             }
 
             _hosts[job.Host] = stat;
+            // The URL's released claims under running runs, as ContentJobHandlers reads them; the CTE's updates are not visible to
+            // the statement's other parts, so the frontier's check leaves out the sources served here.
             await using var command = new NpgsqlCommand(job.Answered
                 ? """
                   WITH c AS (
                       UPDATE content."CrawlClaims" SET "State" = 'idle',
                              "SharedRunId" = (SELECT "LastRunId" FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = $3)
-                       WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
-                      RETURNING "UrlHash"),
+                       WHERE "Classification" = $1 AND "UrlHash" = $3 AND "State" = 'released'
+                         AND "RunId" IN (SELECT "Id" FROM content."Runs" WHERE "State" = 'running')
+                      RETURNING "UrlHash", "SourceId"),
                   f AS (
                       UPDATE content."CrawlFrontier" f SET "State" = 'idle'
-                      FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash" AND f."State" = 'pending'
+                      WHERE f."Classification" = $1 AND f."UrlHash" = $3 AND f."State" = 'pending'
                         AND NOT EXISTS (SELECT 1 FROM content."CrawlClaims" o
-                                        WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."SourceId" <> $2 AND o."State" <> 'idle'))
+                                        WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."State" <> 'idle'
+                                          AND o."SourceId" NOT IN (SELECT "SourceId" FROM c)))
                   UPDATE content."Jobs" SET "State" = 'succeeded', "Attempts" = 1, "CompletedAt" = now() WHERE "Id" = $5
                   """
                 : """
                   WITH c AS (
-                      UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = NULL
-                       WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+                      UPDATE content."CrawlClaims" SET "State" = 'idle', "SharedRunId" = CASE WHEN "SourceId" = $2 AND "RunId" = $4 THEN NULL ELSE $4 END
+                       WHERE "Classification" = $1 AND "UrlHash" = $3 AND "State" = 'released'
+                         AND "RunId" IN (SELECT "Id" FROM content."Runs" WHERE "State" = 'running')
                       RETURNING "UrlHash"),
                   f AS (
                       UPDATE content."CrawlFrontier" f SET "State" = 'idle', "NextFetchAt" = NULL, "LeaseRunId" = NULL, "LastFetchedAt" = now(),
                              "LastStatus" = 200, "LastRunId" = $4
-                      FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash")
+                      WHERE f."Classification" = $1 AND f."UrlHash" = $3)
                   UPDATE content."Jobs" SET "State" = 'succeeded', "Attempts" = 1, "CompletedAt" = now() WHERE "Id" = $5
                   """, connection)
             {
