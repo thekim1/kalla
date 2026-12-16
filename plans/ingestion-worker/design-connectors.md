@@ -594,17 +594,25 @@ RETURNING "UrlHash";
    (step 2). The job takes the URL's **request lease** (`State` `released`, `LeaseRunId`, `NextFetchAt` the lease's end;
    a lease past its end may be taken over), sends the request, writes the raw blob once under its content hash
    (`raw/{level}/{contentHash}`; write-once, so an existing key is not written again) and records the response on the
-   frontier row (`LastRunId` its run). It serves its own claim: upsert of **that source's** document (`LastSeenAt`,
-   `LastRunId`), run item, and new claims from the links under that source's scope and depth. Each other released claim
-   of the URL gets its own `fetch` job once that one has ended (on any tick the releaser's orphan pass enqueues one job
-   per URL whose released claims have none, due in 30 s), and the response since its claim serves it (step 2); a job
-   that meets a lease in flight goes back to the queue (`fetch.shared_wait`) without an attempt. A document whose
-   content hash changed gets a new execution and its pipeline; parse output and embeddings are cached by content and
-   text hash (6a §8), so every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
+   frontier row (`LastRunId` its run). It serves **every released claim of the URL under a running run**: first the
+   claim the job names (the order is in *The URL as found* below), then the others by depth and `ClaimedAt`, each with
+   an upsert of **that source's** document (`LastSeenAt`, `LastRunId`), run item, and new claims from the links under
+   that source's scope and depth, committed while the job holds its lease. A later claim is answered by the response
+   where step 2 allows, else by a request of its own. A claim the job cannot serve (its source paused or deleted, its
+   run without a pipeline version) is passed over and stays released. A job that meets a lease in flight goes back to
+   the queue (`fetch.shared_wait`) without an attempt; when a claim has to wait otherwise, the job's retries and
+   attempts follow `ContentJobHandlers`. The releaser's **orphan pass** enqueues a job for a URL whose released claims
+   of running runs have none (unless they are all a paused or deleted source's): due in 30 s, or at once as a
+   **give-up** when a `fetch` job of the URL failed for good under a run that is still running and holds a released
+   claim of it (`CrawlSql.FetchFailedForGood`). The give-up job fetches nothing and ends each claim it serves as a
+   failed item (`fetch.abandoned`); should it fail for good too, the orphan pass ends the claims without an item. A
+   document whose content hash changed gets a new execution and its pipeline; parse output and embeddings are cached by
+   content and text hash (6a §8), so every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a
+   §2.3).
 5. Outcome per served run: the real one for that source's document (`added`, `updated`, `unchanged`, …); a run item
-   that is `unchanged` because another run's request served it has the reason `fetch.shared` (unless the sitemap's
-   `lastmod` skipped it, which takes precedence); an added or updated one carries no reason. The claim's `SharedRunId`
-   names the run whose request served it.
+   served by another run's request has the reason `fetch.shared`: an `unchanged` one unless the sitemap's `lastmod`
+   skipped it (which takes precedence), an added or updated one unless a personal-data reason or a swap-back names it
+   first. The claim's `SharedRunId` names the run whose request served it.
 
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
 
@@ -614,8 +622,10 @@ keeps the path form as `FetchUrl`: the request goes to it, and a source's scope 
 an id-only URL has no path to match a scope against. It is the source's, **on the claim**: a path form is how one
 source found the page, and another source's form may lie outside this source's scope. The claims upsert writes it as
 it writes `RemovalCheck` (the latest form found wins; an admission without one keeps the stored one). The one request
-goes to the `FetchUrl` of the open claim it serves first (lowest depth, then earliest `ClaimedAt`), else to the
-canonical URL; every form of one identity names the same page.
+goes to the `FetchUrl` of the claim it serves first, else to the canonical URL; every form of one identity names the
+same page. On a release tick the releaser names that claim: a run that may fetch now before one outside its night
+window, then a manual run, then the lowest depth and the earliest `ClaimedAt`. A job enqueued again for released claims
+(the orphan pass, a run's fetch phase) names one of them.
 
 **Removal checks** (user, 2026-11-29, #1135). A removal check (§5.4) is one source's run asking whether a URL that
 left its sitemap still exists, so in the shared frontier it lives on the source's **claim**, not on the frontier row
