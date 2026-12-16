@@ -48,11 +48,12 @@ public sealed class RunStore(JobDatabase database)
 
     /// <summary>
     /// Each document's or identity's latest outcome in run <c>$1</c> (superseded items left out): the basis of the run's
-    /// counters, for the finalizer and for a cancelled run alike.
+    /// counters, for the finalizer and for a cancelled run alike, and of the report's <c>failures</c> and <c>summary</c>
+    /// (<see cref="RunItemReport"/>).
     /// </summary>
     internal const string LatestOutcomesCte = """
         latest AS (
-            SELECT DISTINCT ON (coalesce("DocumentId"::text, "Identity")) "Outcome"
+            SELECT DISTINCT ON (coalesce("DocumentId"::text, "Identity")) "Id", "DocumentId", "Identity", "Outcome", "Reason"
             FROM content."RunItems"
             WHERE "RunId" = $1 AND "Outcome" <> 'superseded'
             ORDER BY coalesce("DocumentId"::text, "Identity"), "CreatedAt" DESC, "Id" DESC)

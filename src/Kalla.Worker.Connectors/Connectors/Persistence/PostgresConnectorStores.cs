@@ -132,7 +132,13 @@ public interface IDeletionProposalStore
     /// <summary>Upserts by (<c>RunId</c>, <c>DocumentId</c>): a repeated reconcile or decision writes the same row.</summary>
     Task WriteAsync(IReadOnlyList<DeletionProposal> proposals, CancellationToken cancellationToken);
 
+    /// <summary>As <see cref="WriteAsync(IReadOnlyList{DeletionProposal}, CancellationToken)"/>, in the caller's transaction.</summary>
+    Task WriteAsync(IReadOnlyList<DeletionProposal> proposals, NpgsqlTransaction transaction, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<DeletionProposal>> ListAsync(Guid runId, CancellationToken cancellationToken);
+
+    /// <summary>As <see cref="ListAsync(Guid, CancellationToken)"/>, in the caller's transaction.</summary>
+    Task<IReadOnlyList<DeletionProposal>> ListAsync(Guid runId, NpgsqlTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>The run of the source whose proposal still waits for a decision (one per source, §13.3), or null.</summary>
     Task<Guid?> WaitingRunAsync(Guid sourceId, CancellationToken cancellationToken);
@@ -165,7 +171,23 @@ internal sealed class PostgresDeletionProposalStore(JobDatabase database) : IDel
         }
 
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(UpsertSql, connection)
+        await UpsertAsync(proposals, connection, null, cancellationToken);
+    }
+
+    public async Task WriteAsync(IReadOnlyList<DeletionProposal> proposals, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(proposals);
+        ArgumentNullException.ThrowIfNull(transaction);
+        if (proposals.Count > 0)
+        {
+            await UpsertAsync(proposals, transaction.Connection!, transaction, cancellationToken);
+        }
+    }
+
+    private static async Task UpsertAsync(IReadOnlyList<DeletionProposal> proposals, NpgsqlConnection connection, NpgsqlTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(UpsertSql, connection, transaction)
         {
             Parameters =
             {
@@ -182,7 +204,19 @@ internal sealed class PostgresDeletionProposalStore(JobDatabase database) : IDel
     public async Task<IReadOnlyList<DeletionProposal>> ListAsync(Guid runId, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(ListSql, connection) { Parameters = { Db.P(runId) } };
+        return await ListAsync(runId, connection, null, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<DeletionProposal>> ListAsync(Guid runId, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        return ListAsync(runId, transaction.Connection!, transaction, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<DeletionProposal>> ListAsync(Guid runId, NpgsqlConnection connection, NpgsqlTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(ListSql, connection, transaction) { Parameters = { Db.P(runId) } };
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var proposals = new List<DeletionProposal>();
         while (await reader.ReadAsync(cancellationToken))

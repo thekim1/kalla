@@ -1929,13 +1929,27 @@ export const RUN_STATE_LABEL: Record<string, string> = {
 
 export const RUN_PAGE = {
   added: 'New',
+  /** The report's broken links (connectors design §5.5): `failed` 404s of addresses that never had a document. */
+  brokenLinks: 'Broken links: linked addresses that never had a page (404)',
   complete: 'The whole website was gone through.',
   deleted: 'Removed',
+  deletionDropped: 'Dropped',
+  deletionKept: 'Kept by decision',
+  /** A deletion reason's `applied` and `confirmed` proposals. */
+  deletionRemoved: 'Removed',
+  deletionSuperseded: 'Replaced by a later run',
+  deletionWaiting: 'Waiting',
+  deletions: 'Deletions',
   document: 'Document',
+  example: 'Example',
+  examples: 'Examples',
   failed: 'Failed',
+  failures: 'Failures by reason',
   incomplete: 'The website was not gone through completely:',
   items: 'Documents in the run',
   keptFromLastGood: 'Kept from their last good content',
+  /** The report's `summary.lastmodSkipped` (connectors design §5.5). */
+  lastmodSkipped: (n: string) => `Pages not requested because the sitemap said they had not changed since they were last fetched: ${n}`,
   more: 'Show more',
   noItems: 'No documents to show.',
   /** A run whose report says `malwareScan: "off"` (admin design §5.5.7, #535). */
@@ -1944,13 +1958,17 @@ export const RUN_PAGE = {
   outcome: 'Outcome',
   politeness: 'Websites fetched with their own politeness',
   reason: 'Reason',
+  /** Under the reason filter: the list holds every item with the reason, so it can have more rows than the card counts. */
+  reasonFilterNote: 'Every item with this reason, earlier attempts and removals included.',
   render: 'Pages fetched with a browser',
   renderFailures: 'Render failures',
   rendered: 'Rendered',
   renderedEmpty: 'Rendered with no main text',
   robotsIgnored: (reason: string) => `robots.txt ignored: ${reason}`,
   seeds: (resolved: number, all: number) => `${resolved} of ${all} start addresses answered`,
+  showReasonItems: 'Show the items with this reason',
   title: 'Run',
+  traps: 'Traps',
   unchanged: 'Unchanged',
   updated: 'Changed',
 } as const
