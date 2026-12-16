@@ -62,6 +62,8 @@ internal sealed partial class SyncJobHandler(
         SELECT EXISTS (SELECT 1 FROM content."Runs" WHERE "SourceId" = $1 AND "State" = 'running' AND "Id" <> $2)
         """;
 
+    private const string LockRunSql = """SELECT 1 FROM content."Runs" WHERE "Id" = $1 FOR UPDATE""";
+
     private const string DegradeSql = """
         UPDATE content."Runs" SET "State" = 'degraded' WHERE "Id" = $1 AND "State" = 'awaiting-deletion-confirmation'
         """;
@@ -185,8 +187,9 @@ internal sealed partial class SyncJobHandler(
     /// the identities the complete listing no longer has (<c>removed-from-list</c>, after a URL list's identity change
     /// <c>identity-changed</c> (<see cref="SettingsCandidates.UrlList"/>), <c>upload.deleted</c>, all exempt), or for
     /// a crawl the documents a complete traversal did not reach (<c>not-seen</c>); the guard decides; an older waiting
-    /// proposal of the source is superseded; applied deletions are soft deletes with a <c>deleted</c> run item; a crawl's
-    /// report sections and the run's phase <c>done</c> commit with the job's completion.
+    /// proposal of the source is superseded (its run's <c>deletions</c> section rewritten); applied deletions are soft deletes
+    /// with a <c>deleted</c> run item; a crawl's report sections, the run's <c>deletions</c> section (connectors design §5.5)
+    /// and the run's phase <c>done</c> commit with the job's completion.
     /// </summary>
     private async Task<JobResult> ReconcileAsync(SourceContext source, RunRow run, LeasedJob job, CancellationToken cancellationToken)
     {
@@ -196,13 +199,13 @@ internal sealed partial class SyncJobHandler(
         var explicitGone = await ExplicitAsync(run.Id, cancellationToken);
         List<DeletionCandidate> candidates;
         bool emptyListing;
-        string? report = null;
+        string? crawlReport = null;
         if (source.Type == SourceTypes.Crawl)
         {
             var crawl = await crawls.PrepareReconcileAsync(source, run, all, explicitGone, cancellationToken);
             candidates = [.. crawl.Candidates];
             emptyListing = crawl.EmptyListing;
-            report = crawl.Report;
+            crawlReport = crawl.Report;
         }
         else
         {
@@ -229,11 +232,24 @@ internal sealed partial class SyncJobHandler(
 
         if (await proposals.WaitingRunAsync(source.SourceId, cancellationToken) is { } waiting && waiting != run.Id)
         {
-            var superseded = DeletionProposalLifecycle.Supersede(await proposals.ListAsync(waiting, cancellationToken), now);
-            await proposals.WriteAsync(superseded.Proposals, cancellationToken);
-            await using var connection = await database.OpenAsync(cancellationToken);
-            await using var degrade = new NpgsqlCommand(DegradeSql, connection) { Parameters = { Db.P(waiting) } };
-            await degrade.ExecuteNonQueryAsync(cancellationToken);
+            // One transaction, the older run's row locked first as the confirm and reject commands lock it: its proposals are read,
+            // superseded and written, the run degrades and its deletions section is rewritten together, so a decision taken in
+            // between is never overwritten and a crash leaves either all of it or none.
+            await using var supersede = await EngineCommit.BeginAsync(database, cancellationToken);
+            await using (var lockRun = new NpgsqlCommand(LockRunSql, supersede.Connection, supersede.Transaction) { Parameters = { Db.P(waiting) } })
+            {
+                await lockRun.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            var superseded = DeletionProposalLifecycle.Supersede(await proposals.ListAsync(waiting, supersede.Transaction, cancellationToken), now);
+            await proposals.WriteAsync(superseded.Proposals, supersede.Transaction, cancellationToken);
+            await using (var degrade = new NpgsqlCommand(DegradeSql, supersede.Connection, supersede.Transaction) { Parameters = { Db.P(waiting) } })
+            {
+                await degrade.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await DeletionReport.WriteAsync(waiting, superseded.Proposals, supersede.Transaction, cancellationToken);
+            await supersede.CommitAsync(cancellationToken);
         }
 
         var outcome = DeletionProposalLifecycle.Reconcile(run.Id, source.SourceId, source.Classification, decision, now);
@@ -255,11 +271,12 @@ internal sealed partial class SyncJobHandler(
             }, cancellationToken);
         }
 
-        if (report is not null)
+        if (crawlReport is not null)
         {
-            await RunStore.AddReportAsync(run.Id, report, commit.Transaction, cancellationToken);
+            await RunStore.AddReportAsync(run.Id, crawlReport, commit.Transaction, cancellationToken);
         }
 
+        await DeletionReport.WriteAsync(run.Id, outcome.Proposals, commit.Transaction, cancellationToken);
         await runs.SetPhaseAsync(run.Id, RunPhases.Done, commit.Transaction, cancellationToken);
         if (!await commit.CompleteJobAsync(queue, job, null, cancellationToken))
         {
@@ -267,8 +284,9 @@ internal sealed partial class SyncJobHandler(
         }
 
         await commit.CommitAsync(cancellationToken);
-        if (report is not null)
+        if (crawlReport is not null)
         {
+            // Only a crawl's report has a completeness section; a URL list's or an upload's holds its deletions alone.
             await crawls.RecordIncompleteRunsAsync(cancellationToken);
         }
 

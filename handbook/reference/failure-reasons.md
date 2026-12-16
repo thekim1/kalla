@@ -397,6 +397,10 @@ The failure reason `http.soft_404` is shown as “The website answers this addre
 
 The failure reason `http.unexpected` is shown as “The website answered in an unexpected way.”
 
+## identity-changed
+
+The failure reason `identity-changed` is shown as “The rules for which addresses count as the same page changed, so the document’s address is no longer used.”
+
 ## identity.folded
 
 The failure reason `identity.folded` is shown as “The page is the same as another address on the website and is kept under that address.”
@@ -404,6 +408,10 @@ The failure reason `identity.folded` is shown as “The page is the same as anot
 ## job.exception
 
 The failure reason `job.exception` is shown as “An unexpected error stopped the job. Contact the platform team if it happens again.”
+
+## level-changed
+
+The failure reason `level-changed` is shown as “The source’s information class changed: the document is removed at the old class and fetched again at the new one.”
 
 ## net.body
 
@@ -428,6 +436,10 @@ The failure reason `node.fatal` is shown as “A processing step failed. Contact
 ## node.transient
 
 The failure reason `node.transient` is shown as “A processing step failed for now. It is tried again later.”
+
+## not-seen
+
+The failure reason `not-seen` is shown as “A complete run of the website no longer reached the page.”
 
 ## pages.within_limit
 
@@ -496,6 +508,10 @@ The failure reason `parser.unsupported_format` is shown as “This file format c
 ## parser.worker_crashed
 
 The failure reason `parser.worker_crashed` is shown as “The document reader stopped while reading the file.”
+
+## persistent-failure
+
+The failure reason `persistent-failure` is shown as “The page has failed in several runs in a row and has not been reached for a long time.”
 
 ## pii.flagged
 
@@ -589,6 +605,10 @@ The failure reason `redirect.limit` is shown as “The address redirects too man
 
 The failure reason `redirect.out_of_scope` is shown as “The address redirects for now to a page outside the source, often a sign-in page, and is skipped.”
 
+## removed-from-list
+
+The failure reason `removed-from-list` is shown as “The address is no longer in the source’s address list.”
+
 ## render.bad_selector
 
 The failure reason `render.bad_selector` is shown as “The browser does not accept the value of "Content is ready when this element has text" as a CSS selector, for example #content or main article (without < >). The last content found is kept; correct the setting and run again.”
@@ -680,6 +700,10 @@ The failure reason `run.unknown` is shown as “The run does not exist.”
 ## sample.too_small
 
 The failure reason `sample.too_small` is shown as “Too few pages had a sitemap date to judge whether the dates can be trusted.”
+
+## scope-narrowed
+
+The failure reason `scope-narrowed` is shown as “The source’s settings changed and the address is no longer within its scope.”
 
 ## scope.excluded
 

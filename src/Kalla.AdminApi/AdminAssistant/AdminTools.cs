@@ -113,7 +113,7 @@ public sealed partial class AdminToolRegistry
             """,
             ListRunsAsync),
         AdminTool.Of("get_run",
-            "One run of the user's sources by id: its state and counts, its source and knowledge base, whether it can be continued, and its crawl report (traversal and completeness, removal checks, failures by reason, politeness, rendering) as JSON text, cut at 8,000 characters. Why a run failed or finished with remarks is in the report: `verdict` names the failure, `completeness.reasons` and the failures by reason say what went wrong. The run's id comes from list_sources (`lastRun`), list_runs or get_overview.",
+            "One run of the user's sources by id: its state and counts, its source and knowledge base, whether it can be continued, and its report as JSON text, cut at 8,000 characters: for a crawl the traversal and completeness, removal checks, failures by reason (counts only; broken links apart), traps, politeness and rendering, and for every source type the deletions per reason and decision. Why a run failed or finished with remarks is in the report: `verdict` names the failure, `completeness.reasons` and the failures by reason say what went wrong. The run's id comes from list_sources (`lastRun`), list_runs or get_overview.",
             """
             {
               "type": "object",
