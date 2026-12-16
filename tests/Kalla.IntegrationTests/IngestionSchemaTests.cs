@@ -191,6 +191,25 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
+    public async Task A_urls_failed_fetch_jobs_are_found_through_their_own_index_not_a_scan_of_the_jobs()
+    {
+        var definition = await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT indexdef FROM pg_indexes WHERE schemaname = 'content' AND indexname = 'IX_Jobs_DedupKey_Failed'
+            """);
+        definition.ShouldContain("(\"DedupKey\")");
+        definition.ShouldContain("'failed'");
+        definition.ShouldContain("'dead'");
+
+        // The lookup's shape (CrawlSql.FetchFailedForGood): a URL's fetch jobs that ended failed or dead. With sequential scans
+        // off, only an index on the terminal jobs' key can serve it; IX_Jobs_DedupKey holds queued and running jobs only.
+        var plan = await ExplainAsync(Worker, ["enable_seqscan"], """
+            SELECT 1 FROM content."Jobs" j
+            WHERE j."DedupKey" = 'fetch:public:' || encode('\x01'::bytea, 'hex') AND j."State" IN ('failed', 'dead')
+            """);
+        plan.ShouldContain("IX_Jobs_DedupKey_Failed");
+    }
+
+    [Fact]
     public async Task Chunks_get_a_weighted_search_vector_for_children_only_and_keyword_search_uses_the_partial_gin_index()
     {
         await using var db = TestPostgres.Context(database.Connection(Admin));

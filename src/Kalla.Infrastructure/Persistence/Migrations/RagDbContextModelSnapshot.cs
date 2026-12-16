@@ -3067,6 +3067,9 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"State\" IN ('queued','running')");
 
+                    b.HasIndex(new[] { "DedupKey" }, "IX_Jobs_DedupKey_Failed")
+                        .HasFilter("\"State\" IN ('failed','dead')");
+
                     b.HasIndex(new[] { "LeaseUntil" }, "IX_Jobs_Leases")
                         .HasFilter("\"State\" = 'running'");
 
