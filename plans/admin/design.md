@@ -2740,10 +2740,10 @@ Under `/api/admin-assistant`, policy `Read`, behind the antiforgery check as eve
   the model is told for themselves only. No right depends on it.
 - An item of `messages[]` is `{ role, content }` with `role` `user` or `assistant`. `pageContext.route` is the path
   without the query. `tab` is the tab the page shows, its first (default) tab included, which leaves no `tab` in the
-  address: `useTabQuery` registers it with the page context, as a page registers its object's name (#1314, #1542; items
-  K-25, K-41). No query value is sent. The server uses it for one thing, the order of the handbook files the frame names
-  (§19.3): a value for which the handbook bundle lists no file of that page is ignored, and so is every value while the
-  handbook search is off. It is not shown in the context chip.
+  address: `PageHeader` registers its `helpTab`, the tab *Help* opens (§19.4), with the page context, as a page
+  registers its object's name (#1314, #1542; items K-25, K-41). No query value is sent. The server uses it for one
+  thing, the order of the handbook files the frame names (§19.3): a value for which the handbook bundle lists no file of
+  that page is ignored, and so is every value while the handbook search is off. It is not shown in the context chip.
 
 **Events:**
 

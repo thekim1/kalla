@@ -170,9 +170,9 @@ new counters in the traversal and stay later in §5.5; the site profile's number
 ### Issue triage (user, 2026-12-15)
 
 Three issues thekim1 opened while building K-25, K-38 and K-39, put to the user on 2026-12-15, each answered with the
-recommended option. #1542: the admin assistant's page context sends the tab the page shows, registered by
-`useTabQuery`, so a page's default tab is sent too (admin §18.2); K-41, after K-25. #1540: SA-13 is marked done on the
-support-assistant case page, and items no longer name a case-page line as their result (*Taking an item*, step 3).
+recommended option. #1542: the admin assistant's page context sends the tab the page shows, registered by `PageHeader`
+from its `helpTab`, so a page's default tab is sent too (admin §18.2); K-41, after K-25. #1540: SA-13 is marked done on
+the support-assistant case page, and items no longer name a case-page line as their result (*Taking an item*, step 3).
 #1535 (a failed seed counted twice) is fixed on a `fix/` branch without an item.
 
 ### Held
