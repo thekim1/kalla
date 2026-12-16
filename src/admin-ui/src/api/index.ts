@@ -265,7 +265,8 @@ export const api = {
     /** Queues `cancel-run` (409 run_not_active once the run has ended); the run is `cancelled` when that job succeeds. */
     cancel: (id: string) => http.post<{ jobId: string; runId: string }>(`/api/runs/${id}/cancel`),
     continue: (id: string) => http.post<SyncStarted>(`/api/runs/${id}/continue`),
-    items: (id: string, query: { outcome?: string; after?: number; limit?: number } = {}) =>
+    /** `reason`: every item of the run with that reason, earlier attempts included (the report card's link, connectors design §5.5). */
+    items: (id: string, query: { outcome?: string; reason?: string; after?: number; limit?: number } = {}) =>
       http.get<KeysetPage<RunItem, number>>(`/api/runs/${id}/items`, query),
   },
   assistantTemplates: {

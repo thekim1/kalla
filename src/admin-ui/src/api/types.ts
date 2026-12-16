@@ -1189,9 +1189,38 @@ export interface RenderReport {
   keptFromLastGood: number
 }
 
+/** An outcome and reason of the report's `failures` (worker `FailureReasonEntry`): the exact count and up to 10 example identities. */
+export interface FailureReasonEntry {
+  /** `failed`, `blocked`, `too-large`, `unsupported`, `encrypted` or `malware`. */
+  outcome: string
+  reason: string | null
+  count: number
+  examples: string[]
+}
+
+/**
+ * The report's `failures` (connectors design §5.5): the run's latest items that failed, per outcome and reason (most
+ * first), and the broken links apart (`failed` `http.404` items of a URL that never had a document).
+ */
+export interface FailuresReport {
+  byReason: FailureReasonEntry[]
+  brokenLinks: { count: number; examples: string[] }
+}
+
+/** A deletion reason's proposals of the run per decision (worker `DeletionDecisionCounts`). */
+export interface DeletionDecisionCounts {
+  pending: number
+  applied: number
+  confirmed: number
+  rejected: number
+  dropped: number
+  superseded: number
+}
+
 /**
  * A crawl run's report (worker `CrawlSourceRunner`): completeness, the verdict, removal checks, demote counts, non-default
- * politeness and, for a `browser` source, the renderer counts.
+ * politeness, for a `browser` source the renderer counts, and the failures by reason, traps and summary (connectors design
+ * §5.5). Any source type's run with deletion proposals has `deletions`.
  */
 export interface CrawlReport {
   completeness?: { complete: boolean; reasons: string[]; seeds: number; seedsResolved: number; seedsFailed: number; incremental: boolean }
@@ -1202,6 +1231,14 @@ export interface CrawlReport {
   malwareScan?: 'off' | string
   /** A continue run (#804): the run it went on from and the pages taken over (still open, failed), dropped by scope or depth, admitted. */
   continued?: { from: string; open: number; failed: number; dropped: number; admitted: number }
+  /** On a crawl's `sync` or `continue` reconcile. */
+  failures?: FailuresReport
+  /** By trap kind (`trap.calendar`, …): the URLs it turned away and one of them; only when the run met a trap. */
+  traps?: Record<string, { count: number; example: string }>
+  /** On a crawl's reconcile: the pages not requested because their sitemap `lastmod` had not moved. */
+  summary?: { lastmodSkipped: number }
+  /** By deletion reason: the run's proposals per decision; only when the run has proposals. */
+  deletions?: Record<string, DeletionDecisionCounts>
   [section: string]: unknown
 }
 

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -853,6 +854,55 @@ public sealed class AdminToolRegistryTests(AdminDatabaseFixture database, AdminT
 
         // A run without a report has none.
         (await CallAsync(user, "get_run", $$"""{ "id": "{{seed.OlderRun}}" }""")).Result.Content.GetProperty("report").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Get_run_leaves_the_failures_example_urls_out_and_keeps_their_counts_and_the_other_sections()
+    {
+        var seed = await SeedAsync();
+        var user = User(RagRoles.Viewer, seed.Code);
+        var examples = string.Join(", ", Enumerable.Range(1, 10).Select(i => $"\"https://www.umea.se/fel/{i}\""));
+        var run = new Run
+        {
+            SourceId = seed.Source, Classification = Classification.Public, Kind = "sync", Trigger = "manual", State = RunStates.AwaitingDeletionConfirmation,
+            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-30), FinishedAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+            Report = $$"""
+                {
+                  "failures": {
+                    "byReason": [
+                      { "outcome": "failed", "reason": "http.403", "count": 14, "examples": [{{examples}}] },
+                      { "outcome": "blocked", "reason": "egress.blocked", "count": 1, "examples": ["https://www.umea.se/fel/intern"] }
+                    ],
+                    "brokenLinks": { "count": 12, "examples": [{{examples}}] }
+                  },
+                  "traps": { "calendar": { "count": 7, "example": "https://www.umea.se/kalender?d=1" } },
+                  "summary": { "lastmodSkipped": 4 },
+                  "deletions": { "http.404": { "pending": 3, "applied": 0, "confirmed": 0, "rejected": 0, "dropped": 0, "superseded": 0 } }
+                }
+                """,
+        };
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            db.Runs.Add(run);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var outcome = await CallAsync(user, "get_run", $$"""{ "id": "{{run.Id}}" }""");
+
+        outcome.Succeeded.ShouldBeTrue();
+        var text = outcome.Result.Content.GetProperty("report").GetString()!;
+        text.ShouldNotContain("/fel/");
+        var report = JsonNode.Parse(text)!;
+        var stored = JsonNode.Parse(run.Report)!;
+        var failures = report["failures"]!;
+        failures["byReason"]!.AsArray().Select(e => (e!["outcome"]!.GetValue<string>(), e["reason"]!.GetValue<string>(), e["count"]!.GetValue<int>(),
+            e.AsObject().ContainsKey("examples"))).ShouldBe([("failed", "http.403", 14, false), ("blocked", "egress.blocked", 1, false)]);
+        failures["brokenLinks"]!["count"]!.GetValue<int>().ShouldBe(12);
+        failures["brokenLinks"]!.AsObject().ContainsKey("examples").ShouldBeFalse();
+        foreach (var section in new[] { "traps", "summary", "deletions" })
+        {
+            JsonNode.DeepEquals(report[section], stored[section]).ShouldBeTrue(section);
+        }
     }
 
     [Fact]
