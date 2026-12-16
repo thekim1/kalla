@@ -594,11 +594,15 @@ RETURNING "UrlHash";
    (step 2). The job takes the URL's **request lease** (`State` `released`, `LeaseRunId`, `NextFetchAt` the lease's end;
    a lease past its end may be taken over), sends the request, writes the raw blob once under its content hash
    (`raw/{level}/{contentHash}`; write-once, so an existing key is not written again) and records the response on the
-   frontier row (`LastRunId` its run). It serves its own claim: upsert of **that source's** document (`LastSeenAt`,
-   `LastRunId`), run item, and new claims from the links under that source's scope and depth. Each other released claim
-   of the URL gets its own `fetch` job once that one has ended (on any tick the releaser's orphan pass enqueues one job
-   per URL whose released claims have none, due in 30 s), and the response since its claim serves it (step 2); a job
-   that meets a lease in flight goes back to the queue (`fetch.shared_wait`) without an attempt. A document whose
+   frontier row (`LastRunId` its run). It serves **every released claim of the URL under a running run**, the job's
+   own claim first: for each, an upsert of **that source's** document (`LastSeenAt`, `LastRunId`), run item, and new
+   claims from the links under that source's scope and depth, each committed while the job holds its lease. The first
+   claim served sends the request, unless the frontier's last response answers it (step 2), and that response then
+   serves the others; a claim whose source is paused or whose run ended is passed over, and the next one leads. A job
+   that meets a lease in flight goes back to the queue (`fetch.shared_wait`) without an attempt. The releaser's orphan
+   pass enqueues a job, due in 30 s, only for a URL whose released claims have none (an enqueue that was lost, or a job
+   that ended with a claim still released). A URL whose `fetch` job failed for good is not fetched again: its one job
+   fetches nothing and ends each running run's claim as a failed item (`fetch.abandoned`). A document whose
    content hash changed gets a new execution and its pipeline; parse output and embeddings are cached by content and
    text hash (6a §8), so every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
 5. Outcome per served run: the real one for that source's document (`added`, `updated`, `unchanged`, …); a run item
