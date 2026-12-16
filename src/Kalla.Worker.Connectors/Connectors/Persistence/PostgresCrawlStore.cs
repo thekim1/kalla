@@ -195,6 +195,12 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         RETURNING c."Classification", c."UrlHash", c."SourceId", c."RunId", c."Depth", c."ClaimedAt", urls.removal, urls.manual, urls.depth, urls.claimed
         """;
 
+    // The URL's shared frontier row, locked before the claim in a completion (CompleteAsync): admission and a redirect target
+    // upsert the frontier row before the claim, so every transaction that writes both takes them in that order (#1545).
+    private const string LockFrontierSql = """
+        SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = $2 FOR UPDATE
+        """;
+
     // A claim done for its run without a response: the frontier stops waiting when no claim is open any more.
     private const string IdleSql = """
         WITH c AS (
@@ -614,9 +620,18 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
     {
         ArgumentNullException.ThrowIfNull(run);
         await using var connection = await database.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var frontier = new NpgsqlCommand(LockFrontierSql, connection, transaction)
+        {
+            Parameters = { Db.P(run.Classification), Db.P(Db.Bytes(urlHash)) },
+        })
+        {
+            await frontier.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using var command = facts is null
-            ? new NpgsqlCommand(IdleSql, connection) { Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)) } }
-            : new NpgsqlCommand(CompleteSql, connection)
+            ? new NpgsqlCommand(IdleSql, connection, transaction) { Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)) } }
+            : new NpgsqlCommand(CompleteSql, connection, transaction)
             {
                 Parameters =
                 {
@@ -626,6 +641,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                 },
             };
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task RecordTargetAsync(CrawlRunKey run, FrontierAdmission target, FrontierFacts facts, CancellationToken cancellationToken)
