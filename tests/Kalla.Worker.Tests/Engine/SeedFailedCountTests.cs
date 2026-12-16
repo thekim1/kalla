@@ -82,12 +82,12 @@ public sealed class SeedFailedCountTests(RagDatabaseFixture database) : Database
         await using var first = await EngineCommit.BeginAsync(database.Database(RagDatabase.Worker), Ct);
         await first.CompleteFrontierAsync(Completion(keepFacts: true), Ct);
 
-        // The second job read the claim as released too; its commit waits on the first's lock of the URL's frontier row, which
-        // every commit takes before the claim (#1545).
+        // The second job read the claim as released too; its commit waits on the first's locks, which every commit takes before
+        // the claim (the crawl run's row for a failed seed, then the URL's frontier row; #1545).
         var second = CompleteAsync(keepFacts: true);
         await Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<long>(database.Connection(null), """
             SELECT count(*) FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%CrawlFrontier%FOR UPDATE%'
+            WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%'
             """) == 1);
         second.IsCompleted.ShouldBeFalse();
 

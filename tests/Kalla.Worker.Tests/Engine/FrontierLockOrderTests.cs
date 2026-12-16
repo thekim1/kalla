@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Kalla.Domain.Entities;
 using Kalla.TestKit;
 using Kalla.Worker.Connectors.Crawl;
@@ -28,7 +26,7 @@ public sealed class FrontierLockOrderTests(RagDatabaseFixture database) : Databa
     private SourceSeed _seed = null!;
     private Guid _run;
 
-    private byte[] UrlHash => SHA256.HashData(Encoding.UTF8.GetBytes(_url));
+    private byte[] UrlHash => Convert.FromHexString(Admission().UrlHash);
 
     public override async ValueTask InitializeAsync()
     {
@@ -71,6 +69,8 @@ public sealed class FrontierLockOrderTests(RagDatabaseFixture database) : Databa
         });
 
         (await ClaimStateAsync()).ShouldBe("idle");
+        (await Sql.ScalarAsync<int>(database.Connection(null), """SELECT "SeedsFailed" FROM content."CrawlRuns" WHERE "RunId" = $1""", _run))
+            .ShouldBe(seedFailed ? 1 : 0, "the commit that waited still ends the claim and counts its seed");
     }
 
     [Theory]
@@ -86,6 +86,36 @@ public sealed class FrontierLockOrderTests(RagDatabaseFixture database) : Databa
 
         (await ClaimStateAsync()).ShouldBe("idle");
     }
+
+    [Fact]
+    public async Task A_listing_that_marks_a_url_listed_takes_its_frontier_row_before_the_claim()
+    {
+        // The claim is the source's earlier run's, served; the frontier's last response produced the source's live document. A new
+        // run lists the URL with a sitemap lastmod, so the listing writes the claim and the frontier row's SitemapLastMod.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."CrawlClaims" SET "State" = 'idle' WHERE "Classification" = $1 AND "UrlHash" = $2 AND "SourceId" = $3
+            """, _seed.Classification, UrlHash, _seed.SourceId);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."CrawlFrontier" SET "State" = 'idle', "LastFetchedAt" = now(), "LastStatus" = 200, "ContentHash" = '\x01'
+            WHERE "Classification" = $1 AND "UrlHash" = $2
+            """, _seed.Classification, UrlHash);
+        await Sql.ExecuteAsync(database.Connection(null), """
+            INSERT INTO content."Documents" ("Id", "SourceId", "Classification", "IdentityKind", "CanonicalIdentity", "IdentityHash", "ContentHash",
+                                             "ContentHashVersion", "ConsecutiveFailures", "FirstSeenAt", "LastSeenAt")
+            VALUES ($1, $2, $3, 'url', $4, $5, '\x01', 1, 0, now(), now())
+            """, Guid.CreateVersion7(), _seed.SourceId, _seed.Classification, _url, UrlHash);
+        var store = new PostgresCrawlStore(database.Database(RagDatabase.Worker), TimeProvider.System);
+        var next = new CrawlRunKey(_seed.SourceId, _seed.Classification, Guid.CreateVersion7());
+        IReadOnlySet<string>? listed = null;
+
+        // A commit of the URL holds its frontier row first and then writes the claim, as the engine's commit does.
+        await AgainstAdmissionAsync(async () =>
+            listed = await store.MarkListedAsync(next, [Admission() with { SitemapLastMod = DateTimeOffset.UtcNow.AddDays(-1) }], Ct));
+
+        listed.ShouldNotBeNull().ShouldContain(Convert.ToHexStringLower(UrlHash));
+    }
+
+    private FrontierAdmission Admission() => new(_url, "www.example.org", 0, false);
 
     /// <summary>
     /// Runs <paramref name="complete"/> while a transaction of the test's own holds the URL's frontier row, as admission and a

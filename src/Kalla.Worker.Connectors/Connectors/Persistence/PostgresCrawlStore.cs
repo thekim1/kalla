@@ -93,6 +93,12 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         SELECT "UrlHash" FROM m
         """;
 
+    // The frontier rows MarkListedSql may update (the URLs listed with a lastmod), locked first and in hash order, as admission
+    // upserts them: its claims come after, so it takes the rows in the order every other transaction does (#1545).
+    private const string LockListedFrontierSql = """
+        SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = ANY($2) ORDER BY "UrlHash" FOR UPDATE
+        """;
+
     private const string LeftSitemapSql = $"""
         SELECT {RowColumns} FROM content."CrawlClaims" c {JoinFrontier}
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."State" = 'idle' AND c."RunId" IS DISTINCT FROM $3 AND c."Listed"
@@ -418,7 +424,18 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         }
 
         await using var connection = await database.OpenAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(MarkListedSql, connection)
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var dated = distinct.Where(u => u.SitemapLastMod is not null).Select(u => u.UrlHash).Order(StringComparer.Ordinal).ToList();
+        if (dated.Count > 0)
+        {
+            await using var frontier = new NpgsqlCommand(LockListedFrontierSql, connection, transaction)
+            {
+                Parameters = { Db.P(run.Classification), Db.P(dated.Select(Db.Bytes).ToArray()) },
+            };
+            await frontier.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using var command = new NpgsqlCommand(MarkListedSql, connection, transaction)
         {
             Parameters =
             {
@@ -427,12 +444,15 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                 Db.P(distinct.Select(u => u.StoredFetchUrl).ToArray()),
             },
         };
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            listed.Add(Db.Hex(reader.GetFieldValue<byte[]>(0)));
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                listed.Add(Db.Hex(reader.GetFieldValue<byte[]>(0)));
+            }
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return listed;
     }
 
