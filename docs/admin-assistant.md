@@ -198,8 +198,9 @@ shortcut of its own.
 - **Escape** closes it, docked or as a drawer. The conversation and anything typed are still there when it is opened
   again.
 - The page you are on goes with the question as context, shown above the input (*Context: Support (assistant)*);
-  remove it with the cross to ask without it. When the address names a tab (`?tab=…`), the tab goes with it, and with
-  the handbook search on the assistant looks in that tab's handbook page first; nothing else from the address is sent.
+  remove it with the cross to ask without it. When the address names a tab (`?tab=…`), the tab goes with it: with
+  the handbook search on, the assistant gets that tab's handbook page first and is told to search for the tab's subject
+  first (the search itself still covers the whole handbook); nothing else from the address is sent.
   The suggested questions in an empty panel depend on the page.
 - Buttons, tabs, cards, fields and roles are named as the admin shows them, in English, also in a Swedish answer and
   when the question names them in Swedish.
