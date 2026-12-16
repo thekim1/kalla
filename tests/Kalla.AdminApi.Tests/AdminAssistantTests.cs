@@ -240,6 +240,8 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
         rules.ShouldContain("You have at most 8 tool calls for one question");
         rules.ShouldContain("never build one from an id");
         rules.ShouldContain("use at most two tool calls");
+        // The admin UI's names as written, in English, also in a Swedish answer (#1314).
+        rules.ShouldContain(AdminAgentLoop.UiNamesRule);
 
         // Two tool steps (get_overview, list_assistants), each answered in the next request; then the text answer.
         var tools = Messages(calls[2]).Where(m => m.GetProperty("role").GetString() == "tool").Select(m => m.GetProperty("content").GetString()!).ToList();

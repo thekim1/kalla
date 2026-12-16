@@ -59,4 +59,28 @@ public sealed class HandbookSearchUnitTests
         HandbookPages.Of("/costs", files).ShouldBeEmpty();
         HandbookPages.Of("/setup", files).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void The_open_tabs_file_comes_first_and_a_tab_without_a_listed_file_is_ignored()
+    {
+        // admin design §18.2, §19.3 (#1314): the page context's tab orders the files; nothing but a listed file is named.
+        string[] files = ["pages/assistants.md", "pages/assistant-build.md", "pages/assistant-access.md", "pages/assistant-test-panel.md", "pages/collection-topics.md",
+            "pages/collection-quality.md", "pages/collection-overview.md", "pages/platform-settings.md"];
+        HandbookPages.Of("/collections/x", files, "topics").ShouldBe(["pages/collection-topics.md", "pages/collection-overview.md", "pages/collection-quality.md"]);
+        HandbookPages.TabFile("/collections/x", files, "topics").ShouldBe("pages/collection-topics.md");
+        HandbookPages.Of("/collections/x", files, "quality").ShouldBe(["pages/collection-quality.md", "pages/collection-overview.md", "pages/collection-topics.md"]);
+        HandbookPages.Of("/assistants/x", files, "test-panel")[0].ShouldBe("pages/assistant-test-panel.md");
+
+        foreach (var tab in new[] { null, "", "sharing", "Topics", "../collection-topics", "topics.md", "topics/x" })
+        {
+            HandbookPages.TabFile("/collections/x", files, tab).ShouldBeNull(tab);
+            HandbookPages.Of("/collections/x", files, tab).ShouldBe(["pages/collection-overview.md", "pages/collection-quality.md", "pages/collection-topics.md"], tab);
+        }
+
+        // A page of one file, and a path without a page file: the tab changes nothing.
+        HandbookPages.TabFile("/assistants", files, "build").ShouldBeNull();
+        HandbookPages.Of("/assistants", files, "build").ShouldBe(["pages/assistants.md"]);
+        HandbookPages.Of("/costs", files, "keys").ShouldBeEmpty();
+        HandbookPages.TabFile("/setup", files, "x").ShouldBeNull();
+    }
 }

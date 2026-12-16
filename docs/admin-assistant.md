@@ -50,10 +50,12 @@ Thirteen read tools. Twelve are each the same as a page of the admin UI:
 The thirteenth, `search_handbook`, searches the handbook, Källa's own documentation (these pages among them), for how
 the platform works, what a setting or a word means, or how to do something. Every role can use it, since it is
 documentation and not data; each section it finds says who can do what it describes, and its link opens the section on
-the *Help* page. It is there while *Search the handbook* is on, which it is by default (*Switching it on*, below), once
-the handbook has been indexed. While it is not there, the assistant says so when asked how the platform works: that the
-search is switched off and where to switch it on, or that the handbook cannot be searched yet, and that the pages are
-in *Help*.
+the *Help* page. When a search finds nothing, or nothing that fully answers the question, the answer says it is not sure
+and links to *Help* or the closest section; when what it found covers only part of the question, the answer says first
+what it does not cover. The search is there while *Search the handbook* is on, which it is by default (*Switching it on*,
+below), once the handbook has been indexed. While it is not there, the assistant says so when asked how the platform
+works: that the search is switched off and where to switch it on, or that the handbook cannot be searched yet, and that
+the pages are in *Help*.
 
 Nothing else: not documents, evaluations, feedback, the audit log or the settings. Your own roles and departments are
 not a lookup; the assistant is told them with every question.
@@ -196,7 +198,12 @@ shortcut of its own.
 - **Escape** closes it, docked or as a drawer. The conversation and anything typed are still there when it is opened
   again.
 - The page you are on goes with the question as context, shown above the input (*Context: Support (assistant)*);
-  remove it with the cross to ask without it. The suggested questions in an empty panel depend on the page.
+  remove it with the cross to ask without it. When the address names a tab (`?tab=…`), the tab goes with it: with
+  the handbook search on, the assistant gets that tab's handbook page first and is told to search for the tab's subject
+  first (the search itself still covers the whole handbook); nothing else from the address is sent.
+  The suggested questions in an empty panel depend on the page.
+- Buttons, tabs, cards, fields and roles are named as the admin shows them, in English, also in a Swedish answer and
+  when the question names them in Swedish.
 - While it works, one line says what it is checking; then *Checked 2 items* lists each lookup with links to what it
   read.
 - The caption under each answer shows the model, where it ran (*EU* or *On-prem*), the tokens and the cost, marked

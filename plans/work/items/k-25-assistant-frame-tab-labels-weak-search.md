@@ -1,13 +1,13 @@
 ---
 id: K-25
-status: ready
+status: done
 order: 550
 waits-on: []
 area: admin
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-25 The admin assistant knows the page's tab, names the UI as it is written, and says when a search was weak (#1314)
+# K-25 The admin assistant knows the page's tab, names the UI as it is written, and says when a search was weak (#1314) (#1541)
 
 - **Do:** three findings of the run against real models (to-verify #194; #1314 points 1, 2 and 4), now in front of users
   since the handbook search is on by default:
