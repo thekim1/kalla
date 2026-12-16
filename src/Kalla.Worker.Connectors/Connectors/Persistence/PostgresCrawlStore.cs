@@ -93,8 +93,9 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         SELECT "UrlHash" FROM m
         """;
 
-    // The frontier rows MarkListedSql may update (the URLs listed with a lastmod), locked first and in hash order, as admission
-    // upserts them: its claims come after, so it takes the rows in the order every other transaction does (#1545).
+    // The listed URLs' frontier rows, locked first and in hash order, as admission upserts them: MarkListedSql then writes their
+    // claims (and the dated ones' frontier rows), so it holds each URL's frontier row before its claim, as every transaction that
+    // writes a claim does (#1545).
     private const string LockListedFrontierSql = """
         SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = ANY($2) ORDER BY "UrlHash" FOR UPDATE
         """;
@@ -425,13 +426,11 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
 
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        var dated = distinct.Where(u => u.SitemapLastMod is not null).Select(u => u.UrlHash).Order(StringComparer.Ordinal).ToList();
-        if (dated.Count > 0)
+        await using (var frontier = new NpgsqlCommand(LockListedFrontierSql, connection, transaction)
         {
-            await using var frontier = new NpgsqlCommand(LockListedFrontierSql, connection, transaction)
-            {
-                Parameters = { Db.P(run.Classification), Db.P(dated.Select(Db.Bytes).ToArray()) },
-            };
+            Parameters = { Db.P(run.Classification), Db.P(distinct.Select(u => Db.Bytes(u.UrlHash)).ToArray()) },
+        })
+        {
             await frontier.ExecuteNonQueryAsync(cancellationToken);
         }
 
