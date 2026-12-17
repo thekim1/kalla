@@ -614,6 +614,11 @@ RETURNING "UrlHash";
    skipped it (which takes precedence), an added or updated one unless a personal-data reason or a swap-back names it
    first. The claim's `SharedRunId` names the run whose request served it.
 
+**Lock order** (#1545). Every transaction that writes more than one of a run's crawl row (`CrawlRuns`), frontier rows
+and claims takes them in that order: the crawl run, then the frontier rows in `UrlHash` order, then the claims.
+Admission, a redirect target's record, a listing that marks URLs listed again, the engine's terminal commit and the
+store's completions all do, so no two of them wait on each other.
+
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
 
 **The URL as found** (`FetchUrl`, #228; placed 2026-11-30 on a question in #1135). Where a site profile's

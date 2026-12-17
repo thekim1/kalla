@@ -567,6 +567,8 @@ CREATE INDEX "IX_Jobs_Ready" ON content."Jobs" ("Class", "DepartmentId", "Priori
 CREATE INDEX "IX_Jobs_Leases" ON content."Jobs" ("LeaseUntil") WHERE "State" = 'running';
 CREATE UNIQUE INDEX "IX_Jobs_DedupKey" ON content."Jobs" ("DedupKey") WHERE "State" IN ('queued','running');
 CREATE INDEX "IX_Jobs_Terminal" ON content."Jobs" ("CompletedAt") WHERE "State" IN ('succeeded','failed','dead','cancelled');
+CREATE INDEX "IX_Jobs_DedupKey_Failed" ON content."Jobs" ("DedupKey")
+    WHERE "State" IN ('failed','dead');   -- a URL's fetch that failed for good (#1529)
 CREATE INDEX "IX_Jobs_RunId" ON content."Jobs" ("RunId") WHERE "State" IN ('queued','running');   -- open jobs of a run (cancel, progress)
 ```
 
