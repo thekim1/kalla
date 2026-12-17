@@ -734,18 +734,21 @@ public sealed partial class AdminAssistantTests(AdminDatabaseFixture database, A
         var many = "aa-" + Code();
         using var scope = host.Factory.Services.CreateScope();
         var conversations = scope.ServiceProvider.GetRequiredService<AdminAssistantConversations>();
+        var first = await conversations.CreateAsync("s", many, "Eu", now.AddHours(8), Ct);
         var oldest = await conversations.CreateAsync("s", many, "Eu", now.AddHours(8), Ct);
-        // Set back by an hour, so it is the oldest whatever the wall clock does during the loop (the test clock is the system
-        // clock plus an offset, and the system clock can step back, #1552).
-        await db.AdminAssistantConversations.Where(c => c.Id == oldest.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.CreatedAt, oldest.CreatedAt.AddHours(-1)), Ct);
-        for (var i = 0; i < AdminAssistantConversations.MaxPerSubject; i++)
+        // The second row is set back by an hour, so it is the oldest whatever the wall clock does during the loop (the test clock
+        // is the system clock plus an offset, and the system clock can step back, #1552). The first row keeps the smallest Id,
+        // so an eviction by Id instead of CreatedAt would take it and fail.
+        (await db.AdminAssistantConversations.Where(c => c.Id == oldest.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.CreatedAt, first.CreatedAt.AddHours(-1)), Ct)).ShouldBe(1);
+        for (var i = 0; i < AdminAssistantConversations.MaxPerSubject - 1; i++)
         {
             await conversations.CreateAsync("s", many, "Eu", now.AddHours(8), Ct);
         }
 
         (await db.AdminAssistantConversations.CountAsync(c => c.Actor == many, Ct)).ShouldBe(AdminAssistantConversations.MaxPerSubject);
         (await db.AdminAssistantConversations.CountAsync(c => c.Id == oldest.Id, Ct)).ShouldBe(0);
+        (await db.AdminAssistantConversations.CountAsync(c => c.Id == first.Id, Ct)).ShouldBe(1);
     }
 
     // ---- Injection and telemetry -------------------------------------------------------------------------------------------
