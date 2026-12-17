@@ -1,3 +1,5 @@
+extern alias worker;
+
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -188,6 +190,26 @@ public sealed class IngestionSchemaTests(RagDatabaseFixture database)
             ORDER BY ("Embedding"::halfvec(3)) <=> '[1,1,0]'::halfvec(3) LIMIT 10
             """);
         plan.ShouldContain(name);
+    }
+
+    [Fact]
+    public async Task A_urls_failed_fetch_jobs_are_found_through_their_own_index_not_a_scan_of_the_jobs()
+    {
+        var definition = await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT indexdef FROM pg_indexes WHERE schemaname = 'content' AND indexname = 'IX_Jobs_DedupKey_Failed'
+            """);
+        definition.ShouldContain("(\"DedupKey\")");
+        definition.ShouldContain("'failed'");
+        definition.ShouldContain("'dead'");
+
+        // The lookup itself (CrawlSql.FetchFailedForGood, a claim's URL's fetch jobs that ended failed or dead), as the releaser's
+        // orphan pass and a run's fetch phase run it per claim. With sequential scans off, only an index on the terminal jobs' key
+        // can serve it; IX_Jobs_DedupKey holds queued and running jobs only.
+        var plan = await ExplainAsync(Worker, ["enable_seqscan"], $"""
+            SELECT c."UrlHash" FROM content."CrawlClaims" c
+            WHERE EXISTS (SELECT 1 FROM content."Jobs" j WHERE {(worker::Kalla.Worker.Connectors.Persistence.CrawlSql.FetchFailedForGood)})
+            """);
+        plan.ShouldContain("IX_Jobs_DedupKey_Failed");
     }
 
     [Fact]

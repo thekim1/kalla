@@ -357,6 +357,8 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
             e.HasIndex(x => x.LeaseUntil, "IX_Jobs_Leases").HasFilter("\"State\" = 'running'");
             e.HasIndex(x => x.DedupKey, "IX_Jobs_DedupKey").IsUnique().HasFilter("\"State\" IN ('queued','running')");
             e.HasIndex(x => x.CompletedAt, "IX_Jobs_Terminal").HasFilter("\"State\" IN ('succeeded','failed','dead','cancelled')");
+            // A URL's fetch that failed for good (CrawlSql.FetchFailedForGood), looked up per orphan and per released claim (#1529).
+            e.HasIndex(x => x.DedupKey, "IX_Jobs_DedupKey_Failed").HasFilter("\"State\" IN ('failed','dead')");
             e.HasIndex(x => x.RunId, "IX_Jobs_RunId").HasFilter("\"State\" IN ('queued','running')");
 
             // data-model §4.1: vacuum the hot queue early.
