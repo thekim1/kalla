@@ -142,7 +142,7 @@ public sealed class FetchPathTests : IAsyncLifetime
         var scanner = new ScriptedScanner(ScanResult.Clean);
         await using var path = _site.Fetch(scanner);
         async Task<FetchOutcome> Fetch(string pathAndQuery) =>
-            await path.Connector.FetchAsync(Context(), Item(_site.Url(pathAndQuery)), TestContext.Current.CancellationToken);
+            await FetchAsync(path, _site.Url(pathAndQuery));
 
         // A PDF as application/octet-stream behind a download script: the bytes say PDF, and it is scanned like any file.
         var pdf = (await Fetch("/getfile.aspx?id=7")).ShouldBeOfType<FetchOutcome.Content>();
@@ -280,11 +280,11 @@ public sealed class FetchPathTests : IAsyncLifetime
         var scanner = new ScriptedScanner(ScanResult.Clean);
         await using var path = _site.Fetch(scanner);
 
-        var pdf = (await path.Connector.FetchAsync(Context(), Item(_site.Url("/file.pdf")), TestContext.Current.CancellationToken)).ShouldBeOfType<FetchOutcome.Content>();
+        var pdf = (await FetchAsync(path, _site.Url("/file.pdf"))).ShouldBeOfType<FetchOutcome.Content>();
         scanner.Scans.ShouldBe(1);
         pdf.Raw.ContentHash.ShouldBe(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(PdfBytes)));
 
-        (await path.Connector.FetchAsync(Context(), Item(_site.Url("/page")), TestContext.Current.CancellationToken)).ShouldBeOfType<FetchOutcome.Content>();
+        (await FetchAsync(path, _site.Url("/page"))).ShouldBeOfType<FetchOutcome.Content>();
         scanner.Scans.ShouldBe(1);
     }
 
@@ -294,7 +294,7 @@ public sealed class FetchPathTests : IAsyncLifetime
         await using var path = _site.Fetch(new EicarOnlyScanner());
         var sourceId = Guid.NewGuid();
 
-        var outcome = (await path.Connector.FetchAsync(Context(sourceId), Item(_site.Url("/eicar.pdf")), TestContext.Current.CancellationToken))
+        var outcome = (await FetchAsync(path, _site.Url("/eicar.pdf"), Context(sourceId)))
             .ShouldBeOfType<FetchOutcome.Quarantined>();
 
         outcome.Signature.ShouldBe(EicarOnlyScanner.Signature);
@@ -310,7 +310,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     {
         await using var path = _site.Fetch(new ScriptedScanner(new ScanResult.Unavailable(reason, countsAttempt)));
 
-        var outcome = await path.Connector.FetchAsync(Context(), Item(_site.Url("/file.pdf")), TestContext.Current.CancellationToken);
+        var outcome = await FetchAsync(path, _site.Url("/file.pdf"));
 
         outcome.ShouldBe(new FetchOutcome.Transient(reason, RawContentWriter.ScanRetry, countsAttempt));
         Directory.EnumerateFiles(path.BlobRoot.FullName, "*", SearchOption.AllDirectories).ShouldBeEmpty();
@@ -321,7 +321,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     {
         await using var path = _site.Fetch(new ScriptedScanner(new ScanResult.TooLarge()));
 
-        (await path.Connector.FetchAsync(Context(), Item(_site.Url("/file.pdf")), TestContext.Current.CancellationToken))
+        (await FetchAsync(path, _site.Url("/file.pdf")))
             .ShouldBe(new FetchOutcome.Refused(RunItemOutcome.TooLarge, "clamav.limit"));
     }
 
@@ -351,7 +351,7 @@ public sealed class FetchPathTests : IAsyncLifetime
     {
         await using var path = _site.Fetch(allowedPrivateRanges: null);
 
-        (await path.Connector.FetchAsync(Context(), Item(_site.Url("/page")), TestContext.Current.CancellationToken))
+        (await FetchAsync(path, _site.Url("/page")))
             .ShouldBe(new FetchOutcome.Refused(RunItemOutcome.Blocked, "egress.private_address"));
         _site.Requests.ContainsKey("/page").ShouldBeFalse();
     }
@@ -410,11 +410,15 @@ public sealed class FetchPathTests : IAsyncLifetime
     /// The connector's outcome for <paramref name="url"/>. A robots.txt read as unreachable under load disallows every page
     /// (#1200); when that, not a rule, made the outcome, the test fails here and names the cause.
     /// </summary>
-    private async Task<FetchOutcome> FetchAsync(Uri url, Validators? stored = null, bool revalidate = false)
+    private Task<FetchOutcome> FetchAsync(Uri url, Validators? stored = null, bool revalidate = false) =>
+        FetchAsync(_path, url, Context(revalidate: revalidate), stored);
+
+    /// <summary>As above, through <paramref name="path"/> (a test's own scanner or limits) and its robots cache.</summary>
+    private static async Task<FetchOutcome> FetchAsync(FetchPath path, Uri url, FetchContext? context = null, Validators? stored = null)
     {
-        var outcome = await _path.Connector.FetchAsync(Context(revalidate: revalidate), Item(url, stored), TestContext.Current.CancellationToken);
+        var outcome = await path.Connector.FetchAsync(context ?? Context(), Item(url, stored), TestContext.Current.CancellationToken);
         if (outcome is FetchOutcome.Skipped { Reason: "robots.disallow" } or FetchOutcome.Refused { Reason: "robots.disallow" }
-            && await _path.Robots.GetAsync(url, TestContext.Current.CancellationToken) is { Status: RobotsStatus.Unreachable } robots)
+            && await path.Robots.GetAsync(url, TestContext.Current.CancellationToken) is { Status: RobotsStatus.Unreachable } robots)
         {
             throw new InvalidOperationException($"robots.txt of {url.Authority} was read as unreachable ({robots.UnreachableCause}), not as a rule (#1200)");
         }
