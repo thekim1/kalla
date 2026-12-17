@@ -1,9 +1,10 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`); `main` is ahead by the items and fixes of 2026-12-13 to 17. Branch
-`main`, remote `origin` = https://github.com/thekim1/kalla. Lasting knowledge is not kept here: how we work, lessons,
-known gaps, how-tos and the dated watch list are in [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
+release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`; `main` is on Fors `v0.15.1` since #1532); `main` is ahead by the
+items and fixes of 2026-12-13 to 17. Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
+knowledge is not kept here: how we work, lessons, known gaps, how-tos and the dated watch list are in
+[`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
 ## How work runs
 
@@ -42,12 +43,15 @@ known gaps, how-tos and the dated watch list are in [`plans/work/main-handbook.m
 
 - **Since `v0.14.1`, `main` has** the items K-22, K-23, K-24, K-25, K-27, K-28, K-29, K-30, K-36, K-37, K-38, K-39 and
   K-40, and these fixes:
+  - #1532: Fors 0.15.1, the Portainer stack pins its images;
+  - #1498 (#1493), #1518 (#1509), #1534 (K-28's change note), and the flaky-test fixes #1499 to #1503 (#1472, #1340,
+    #1451, #1456, #1438);
   - #1544: a failed seed counts once (#1535);
   - #1531: `tests/spikes/` left out of the backend filter;
   - #1546: semver 7.8.6 in the admin UI;
   - the Dependabot groups of 2026-12-14 to 16.
 - **The main session of 2026-12-14 to 17:**
-  - #1527 and #1530: K-40's design and its review.
+  - #1527 and #1530: K-40's design and its implementation.
   - #1543 (design): K-41, the page context's default tab; SA-13 done.
   - #1548 and #1549: **#1528's slowdown was the measurement's, not the engine's.** The engine serves every released
     claim of a URL in one `fetch` job (`ContentJobHandlers.UrlAsync`, A-51). K-28's simulation followed connectors §6.2
@@ -65,7 +69,8 @@ known gaps, how-tos and the dated watch list are in [`plans/work/main-handbook.m
     handover.
 - **Reviewed for thekim1:**
   - K-25 (#1541): approved and merged, with the done-when met in part; #1551 carries the rest.
-  - #1554 (#1552's test): reviewed, nothing blocking, approved; thekim1 merges.
+  - #1554 (#1552's test): reviewed, nothing blocking, approved; thekim1 then pushed a commit for both review points
+    (2026-12-17), which dismissed the approval: it needs a second review and the user's word again.
   - Checked and commented: #1551, #1552, #1555.
 - **Decided by the user, 2026-12-16 and 17** (four alternatives each; the recommended option every time):
   - #1528: the design text and the simulation fixed, no item, and #1528 closed;
@@ -83,22 +88,27 @@ known gaps, how-tos and the dated watch list are in [`plans/work/main-handbook.m
 
 1. **The queue** is thekim1's unless the user says otherwise (`python3 -I scripts/plan-entries.py queue`). Ready: K-21,
    K-1, K-26, K-31, K-32, K-33, K-41. K-34 and K-35 wait on K-33.
-2. **Review thekim1's pull requests and issues as they come:**
+2. **Open at the end of this session:**
+   - #1557 (#1200's diagnosis): after its repeats and `verify-local.sh`, out of draft, then the user's approval;
+   - #1558 (this handover and the design lines): the user's approval;
+   - #1554 (thekim1): a second review of its new commit, then the user's approval;
+   - #1529: #1553 is merged; ask the user to close it.
+3. **Review thekim1's pull requests and issues as they come:**
    - a fresh-context review of each against the code, and a second review of the commits that fix the first's findings;
    - the approval on `main` only on the user's word, asked by PR number.
-3. **#1551** (the handbook search doesn't rank the open tab's file) is a design question for §18.2 and §19.3. Put it to
+4. **#1551** (the handbook search doesn't rank the open tab's file) is a design question for §18.2 and §19.3. Put it to
    the user as four alternatives; the checked options are in the issue's last comment. Recommended: reorder in
    `search_handbook` only (fetch up to `MaxLimit`, put the tab's file first, cut to `limit`).
-4. **The two older orderings above:** ask the user whether they get an issue or an item.
-5. **Flaky, open:**
+5. **The two older orderings above:** ask the user whether they get an issue or an item.
+6. **Flaky, open:**
    - #1200 (robots.txt read as a disallow under load; #1557 makes its next failure name the cause), #1409, #1455 (K-21),
-     #1506, #1524, #1547 (admin-ui Vitest timeouts beside the backend job) and #1555 (a repeat's Ryuk container lost;
-     record `docker events` when it happens again);
+     #1506, #1524, #1547 (admin-ui Vitest timeouts beside the backend job), #1552 (fixed by #1554) and #1555 (a repeat's
+     Ryuk container lost; record `docker events` when it happens again);
    - the rule: a hand re-run, the run added to its issue, an item only when one keeps failing.
-6. **On 2026-12-27:** check `aspnet:10.0.16-noble-chiseled-extra`'s digest (`docker buildx imagetools inspect …`). If
+7. **On 2026-12-27:** check `aspnet:10.0.16-noble-chiseled-extra`'s digest (`docker buildx imagetools inspect …`). If
    Microsoft rebuilt it, re-pin and drop the five CVE-2026-136270 lines in `scripts/audit/image-scan-exceptions.txt`; if
    not, renew them to 2027-01-31 (user, 2026-12-13).
-7. **Lessons of this session:**
+8. **Lessons of this session:**
    - **Check a measurement's model against the code, not the design text.** #1528's 7× slowdown came from a simulation
      built from a wrong design sentence; the engine was right, and a test already asserted it.
    - **A design paragraph about edge cases:** each review round of §6.2 step 4 found new ones. State the main behaviour
@@ -150,4 +160,4 @@ known gaps, how-tos and the dated watch list are in [`plans/work/main-handbook.m
 - **Measuring the releaser:** `FrontierReleaserCostMeasurements` (explicit) now plays one job per URL as the engine does
   and takes about a minute; `KALLA_MEASURE_REPORT=<file>` keeps the report.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
-  (clone of `thekim1/fors`; v0.15.0 released 2026-12-11).
+  (clone of `thekim1/fors`; v0.15.1 released 2026-12-14).

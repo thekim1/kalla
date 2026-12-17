@@ -565,8 +565,8 @@ window (§6.5) hold across all sources and previews.
 
 Every source that claims a URL is served by one request.
 
-1. A source admits a URL by upserting its claim; the statement returns only claims new to this run, so a URL is
-   admitted once per run and the page counter stays exact:
+1. A source admits a URL by upserting its claim, after the URL's frontier row (*Lock order*, below); the statement
+   returns only claims new to this run, so a URL is admitted once per run and the page counter stays exact:
 
 ```sql
 INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf", "ClaimedAt")
@@ -614,12 +614,13 @@ RETURNING "UrlHash";
    skipped it (which takes precedence), an added or updated one unless a personal-data reason or a swap-back names it
    first. The claim's `SharedRunId` names the run whose request served it.
 
-**Lock order** (#1545). Every transaction that writes more than one of a run's crawl row (`CrawlRuns`), frontier rows
-and claims takes them in that order: the crawl run, then the frontier rows in `UrlHash` order, then the claims.
-Admission, a redirect target's record, a listing that marks URLs listed again, the engine's terminal commit and the
-store's completions all do, so no two of them wait on each other.
-
 Two departments crawling umea.se on the default Saturday schedule therefore cause one request per page (plan §9).
+
+**Lock order** (#1545). Every transaction that writes more than one of a run's crawl row (`CrawlRuns`), the shared
+frontier rows and the claims takes them in that order: the crawl run, then the frontier rows in `UrlHash` order, then
+the claims. Admission, a redirect target's record, a listing that marks URLs listed again, the engine's terminal commit
+and the store's completions all do, so none of them deadlocks with another. A statement that writes claims alone (the
+releaser's `ReleaseHostSql`) is outside this order.
 
 **The URL as found** (`FetchUrl`, #228; placed 2026-11-30 on a question in #1135). Where a site profile's
 identity rule makes the canonical URL differ from the URL a page was found under (an id-only identity), the frontier
