@@ -138,7 +138,8 @@ public sealed class RobotsCache(HttpFetcher fetcher, ICrawlPolicySource policy, 
     private static string Cause(HttpFetchResult result) => result switch
     {
         HttpFetchResult.Status status => $"http.{(int)status.Code}",
-        HttpFetchResult.Error error => error.Reason,
+        HttpFetchResult.Error error => error.Detail is null ? error.Reason : $"{error.Reason} ({error.Detail})",
+        HttpFetchResult.Challenge => "http.challenge",
         HttpFetchResult.Refused refused => refused.Reason,
         HttpFetchResult.Skipped skipped => skipped.Reason,
         _ => result.GetType().Name,

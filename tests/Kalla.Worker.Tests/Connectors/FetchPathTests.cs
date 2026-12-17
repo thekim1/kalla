@@ -191,11 +191,6 @@ public sealed class FetchPathTests : IAsyncLifetime
     [Fact]
     public async Task An_https_page_redirecting_to_http_is_a_downgrade()
     {
-        // The HTTPS host's robots.txt first: under load it has been read as unreachable, which disallows the page before its
-        // redirect is followed (#1200). Its cause then names what happened.
-        var robots = await _path.Robots.GetAsync(_site.SecureUrl("/downgrade"), TestContext.Current.CancellationToken);
-        robots.Status.ShouldBe(RobotsStatus.Ok, $"robots.txt of the HTTPS host was read as unreachable: {robots.UnreachableCause}");
-
         (await FetchAsync(_site.SecureUrl("/downgrade"))).ShouldBe(new FetchOutcome.Refused(RunItemOutcome.Blocked, "redirect.downgrade"));
     }
 
@@ -411,8 +406,21 @@ public sealed class FetchPathTests : IAsyncLifetime
     private static WorkItem Item(Uri url, Validators? stored = null) =>
         new(IdentityKind.Url, UrlCanonicalizer.Canonicalize(url.AbsoluteUri).Value!, url, 0, new WorkHints(stored));
 
-    private async Task<FetchOutcome> FetchAsync(Uri url, Validators? stored = null, bool revalidate = false) =>
-        await _path.Connector.FetchAsync(Context(revalidate: revalidate), Item(url, stored), TestContext.Current.CancellationToken);
+    /// <summary>
+    /// The connector's outcome for <paramref name="url"/>. A robots.txt read as unreachable under load disallows every page
+    /// (#1200); when that, not a rule, made the outcome, the test fails here and names the cause.
+    /// </summary>
+    private async Task<FetchOutcome> FetchAsync(Uri url, Validators? stored = null, bool revalidate = false)
+    {
+        var outcome = await _path.Connector.FetchAsync(Context(revalidate: revalidate), Item(url, stored), TestContext.Current.CancellationToken);
+        if (outcome is FetchOutcome.Skipped { Reason: "robots.disallow" } or FetchOutcome.Refused { Reason: "robots.disallow" }
+            && await _path.Robots.GetAsync(url, TestContext.Current.CancellationToken) is { Status: RobotsStatus.Unreachable } robots)
+        {
+            throw new InvalidOperationException($"robots.txt of {url.Authority} was read as unreachable ({robots.UnreachableCause}), not as a rule (#1200)");
+        }
+
+        return outcome;
+    }
 
     private static string Describe(FetchOutcome outcome) => outcome switch
     {

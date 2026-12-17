@@ -81,7 +81,11 @@ public abstract record HttpFetchResult
     internal sealed record OutOfScope(Uri Target, bool Permanent) : HttpFetchResult;
 
     /// <summary>A network or protocol failure: <c>net.*</c>, <c>tls.*</c>, <c>redirect.*</c>.</summary>
-    internal sealed record Error(string Reason, bool Transient) : HttpFetchResult;
+    internal sealed record Error(string Reason, bool Transient) : HttpFetchResult
+    {
+        /// <summary>What lies behind a vague reason (<c>net.connect</c>): the request error and the innermost exception's type, for diagnosis only (#1200).</summary>
+        public string? Detail { get; init; }
+    }
 
     /// <summary>
     /// A bot challenge or WAF block on a 200 or 403 (§5.3, <c>http.challenge</c>): transient, the host backs off as on a 429
@@ -443,9 +447,15 @@ public sealed class HttpFetcher
             }
         }
 
+        Exception innermost = e;
+        while (innermost.InnerException is { } next)
+        {
+            innermost = next;
+        }
+
         return e.HttpRequestError == HttpRequestError.NameResolutionError
             ? new HttpFetchResult.Error("net.dns", Transient: true)
-            : new HttpFetchResult.Error("net.connect", Transient: true);
+            : new HttpFetchResult.Error("net.connect", Transient: true) { Detail = $"{e.HttpRequestError}, {innermost.GetType().Name}" };
     }
 
     /// <summary>The response's validators as sent; a 304 without them keeps the ones that were sent.</summary>
