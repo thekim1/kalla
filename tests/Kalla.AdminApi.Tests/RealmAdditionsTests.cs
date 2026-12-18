@@ -74,6 +74,11 @@ public sealed class RealmImport(AdminKeycloak keycloak, IReadOnlyList<string> re
 
     private async Task<(long ExitCode, string Output)> RunJobAsync(IReadOnlyDictionary<string, string>? overrides)
     {
+        if (overrides?.ContainsKey("FORS_KEYCLOAK_REALM") == true)
+        {
+            throw new ArgumentException("The realm is this import's own (Realm); an override would import into another.", nameof(overrides));
+        }
+
         var builder = new ContainerBuilder(ConfigCliImage)
             .WithNetwork(keycloak.Network)
             .WithEnvironment("KEYCLOAK_URL", $"http://keycloak:{AdminKeycloak.Port}")
@@ -255,8 +260,14 @@ public sealed class RealmAdditionsFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await Import.DisposeAsync();
-        await Database.DisposeAsync();
+        try
+        {
+            await Import.DisposeAsync();
+        }
+        finally
+        {
+            await Database.DisposeAsync();
+        }
     }
 
     /// <summary>The admin API against the realm on the admin UI's local origin (a redirect URI of the local file).</summary>

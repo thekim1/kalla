@@ -26,6 +26,7 @@ public sealed class AdminKeycloak : IAsyncLifetime
     private readonly SemaphoreSlim _imports = new(1, 1);
     private INetwork? _network;
     private IContainer? _keycloak;
+    private Exception? _failed;
 
     public string AdminPassword { get; } = TestSecrets.RandomHex(16);
     public string ImportSecret { get; } = TestSecrets.RandomHex();
@@ -48,12 +49,20 @@ public sealed class AdminKeycloak : IAsyncLifetime
         }
     }
 
-    /// <summary>Starts Keycloak on the first call; later calls wait for that start. A failed start is tried again by the next caller.</summary>
+    /// <summary>
+    /// Starts Keycloak on the first call; later calls wait for that start. A failed start fails every later caller at once
+    /// with the same cause, rather than each class waiting out the five-minute start again.
+    /// </summary>
     public async Task<AdminKeycloak> StartedAsync()
     {
         await _start.WaitAsync();
         try
         {
+            if (_failed is not null)
+            {
+                throw new InvalidOperationException("The test process's Keycloak failed to start; see the first failure.", _failed);
+            }
+
             if (_keycloak is null)
             {
                 var network = new NetworkBuilder().Build();
@@ -82,8 +91,9 @@ public sealed class AdminKeycloak : IAsyncLifetime
                 {
                     await ContainerLog.StartAsync(keycloak, "Keycloak");
                 }
-                catch
+                catch (Exception e)
                 {
+                    _failed = e;
                     await keycloak.DisposeAsync();
                     await network.DisposeAsync();
                     throw;
