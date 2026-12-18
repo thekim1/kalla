@@ -584,8 +584,8 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task A_completion_by_an_earlier_run_leaves_the_claim_a_later_run_admitted_open()
     {
-        // The releaser's give-up completes a claim with the run it read it under; the source's next run may have admitted the URL
-        // since. As the engine's commit, a completion ends only the claim of its own run.
+        // The releaser's give-up completes a claim with the run it read it under; the source's next run may have admitted
+        // the URL since. As the engine's commit, a completion ends only the claim of its own run.
         var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var first = await StartRunAsync(store, 100);
         var url = Admission("https://www.umea.se/" + Guid.NewGuid().ToString("N"), 0);
@@ -594,13 +594,19 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         await store.StartAsync(new CrawlRunRecord { RunId = second.RunId, Classification = second.Classification, SourceId = second.SourceId, MaxPages = 100, MaxDepth = 10 }, Ct);
         (await store.AdmitAsync(second, [url], Ct)).Admitted.Count.ShouldBe(1);
 
+        async Task<string> FrontierStateAsync() => await Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT "State" FROM content."CrawlFrontier" WHERE "Classification" = 'public' AND "UrlHash" = decode($1, 'hex')
+            """, url.UrlHash);
+
         await store.CompleteAsync(first, url.UrlHash, null, Ct);
         await store.CompleteAsync(first, url.UrlHash, new FrontierFacts(DateTimeOffset.UtcNow, 200, null, null, new string('c', 64), null), Ct);
 
         var row = (await store.GetAsync(second.SourceId, second.Classification, url.UrlHash, Ct))!;
         (row.RunId, row.State, row.LastStatus, row.ContentHash).ShouldBe(((Guid?)second.RunId, FrontierState.Pending, (short?)null, (string?)null));
+        (await FrontierStateAsync()).ShouldBe("pending", "the frontier row waits for the second run's claim");
         await store.CompleteAsync(second, url.UrlHash, null, Ct);
         (await store.GetAsync(second.SourceId, second.Classification, url.UrlHash, Ct))!.State.ShouldBe(FrontierState.Idle);
+        (await FrontierStateAsync()).ShouldBe("idle");
     }
 
     [Fact]
