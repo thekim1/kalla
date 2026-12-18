@@ -50,8 +50,8 @@ public sealed class AdminKeycloak : IAsyncLifetime
     }
 
     /// <summary>
-    /// Starts Keycloak on the first call; later calls wait for that start. A failed start fails every later caller at once
-    /// with the same cause, rather than each class waiting out the five-minute start again.
+    /// Starts Keycloak on the first call; later calls wait for that start. A Keycloak that does not come up fails every later
+    /// caller at once with the same cause, rather than each class waiting out the five-minute start again.
     /// </summary>
     public async Task<AdminKeycloak> StartedAsync()
     {
