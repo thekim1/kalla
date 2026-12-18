@@ -26,6 +26,12 @@ public sealed record RobotsEntry(RobotsTxt Rules, RobotsStatus Status, DateTimeO
     /// nothing, but its <c>Sitemap:</c> lines and <c>Crawl-delay</c> are still read. Set per answer, never cached.
     /// </summary>
     public bool Ignored { get; init; }
+
+    /// <summary>
+    /// Why an unreachable robots.txt was read so (<c>http.&lt;code&gt;</c>, the fetch's error reason, or the kind of answer); null
+    /// otherwise. It changes nothing the entry decides; it says what happened (#1200).
+    /// </summary>
+    public string? UnreachableCause { get; init; }
 }
 
 /// <summary>
@@ -125,7 +131,17 @@ public sealed class RobotsCache(HttpFetcher fetcher, ICrawlPolicySource policy, 
             case HttpFetchResult.Status { Code: var code } when (int)code is >= 400 and < 500 && code != HttpStatusCode.TooManyRequests:
                 return new(RobotsTxt.AllowAll, RobotsStatus.Missing, now);
             default:
-                return new(RobotsTxt.DisallowAll, RobotsStatus.Unreachable, now);
+                return new(RobotsTxt.DisallowAll, RobotsStatus.Unreachable, now) { UnreachableCause = Cause(result) };
         }
     }
+
+    private static string Cause(HttpFetchResult result) => result switch
+    {
+        HttpFetchResult.Status status => $"http.{(int)status.Code}",
+        HttpFetchResult.Error error => error.Detail is null ? error.Reason : $"{error.Reason} ({error.Detail})",
+        HttpFetchResult.Challenge => "http.challenge",
+        HttpFetchResult.Refused refused => refused.Reason,
+        HttpFetchResult.Skipped skipped => skipped.Reason,
+        _ => result.GetType().Name,
+    };
 }
