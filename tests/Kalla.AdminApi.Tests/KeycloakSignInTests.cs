@@ -8,8 +8,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Kalla.Domain.Entities;
@@ -20,10 +18,10 @@ using Kalla.AdminApi.Security;
 namespace Kalla.AdminApi.Tests;
 
 /// <summary>
-/// The bundled realm (<c>dev/keycloak/fors-realm.json</c>) in a Keycloak container, the admin API on Postgres, and the
-/// mirror filled as the org sync fills it from the FakeGateway catalogue.
+/// The bundled realm (<c>dev/keycloak/fors-realm.json</c>) in the test process's Keycloak (<see cref="AdminKeycloak"/>),
+/// the admin API on Postgres, and the mirror filled as the org sync fills it from the FakeGateway catalogue.
 /// </summary>
-public sealed class KeycloakFixture : IAsyncLifetime
+public sealed class KeycloakFixture(AdminKeycloak keycloak) : IAsyncLifetime
 {
     /// <summary>
     /// The shared Keycloak's version (the gateway's <c>deploy/keycloak/Dockerfile</c>, identity design §11.2), pinned by
@@ -31,45 +29,20 @@ public sealed class KeycloakFixture : IAsyncLifetime
     /// </summary>
     public const string Image = "quay.io/keycloak/keycloak:26.8.1-1@sha256:a78d6b79572168cb25886b80a8b5b8d4ed4390743e3eecb810538683e209dd6b";
 
-    private const int Port = 8080;
-
-    private readonly IContainer _keycloak;
-
-    public KeycloakFixture()
-    {
-        var realm = TestPostgres.RepositoryFile(Path.Combine("dev", "keycloak", "fors-realm.json"));
-        _keycloak = new ContainerBuilder(Image)
-            .WithTestJvm()
-            .WithCommand("start-dev", "--import-realm")
-            .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
-            .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", TestSecrets.RandomHex(16))
-            .WithEnvironment("KALLA_OIDC_CLIENT_SECRET", OidcClientSecret)
-            .WithEnvironment("KALLA_DEV_USER_PASSWORD", UserPassword)
-            .WithEnvironment("KALLA_API_CLIENT_SECRET", ApiClientSecret)
-            .WithEnvironment("KALLA_OWUI_CLIENT_SECRET", OwuiClientSecret)
-            .WithEnvironment("KALLA_TOOLS_CLIENT_SECRET", TestSecrets.RandomHex())
-            .WithResourceMapping(new FileInfo(realm), "/opt/keycloak/data/import/")
-            .WithPortBinding(Port, true)
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(
-                request => request.ForPort(Port).ForPath("/realms/fors/.well-known/openid-configuration"),
-                wait => wait.WithTimeout(TimeSpan.FromMinutes(5))))
-            .Build();
-    }
-
     public RagDatabase Database { get; } = new();
-    public string OidcClientSecret { get; } = TestSecrets.RandomHex();
-    public string UserPassword { get; } = TestSecrets.RandomHex(16);
-    public string ApiClientSecret { get; } = TestSecrets.RandomHex();
+    public string OidcClientSecret => keycloak.OidcClientSecret;
+    public string UserPassword => keycloak.UserPassword;
+    public string ApiClientSecret => keycloak.ApiClientSecret;
 
     /// <summary>The secret of the realm's Open WebUI client <c>open-webui-dev</c> (the setup wizard's Open WebUI test, M-20 S5).</summary>
-    public string OwuiClientSecret { get; } = TestSecrets.RandomHex();
+    public string OwuiClientSecret => keycloak.OwuiClientSecret;
 
     /// <summary>The realm's issuer as the test process reaches it.</summary>
-    public string Authority => $"http://{_keycloak.Hostname}:{_keycloak.GetMappedPublicPort(Port)}/realms/fors";
+    public string Authority => $"{keycloak.BaseUrl}/realms/fors";
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(Database.InitializeAsync().AsTask(), ContainerLog.StartAsync(_keycloak, "Keycloak"));
+        await Task.WhenAll(Database.InitializeAsync().AsTask(), keycloak.StartedAsync());
         await using var db = TestPostgres.Context(Database.Connection(RagDatabase.Admin));
         db.Departments.AddRange(FakeCatalog.Departments.Select(d => new Department
         {
@@ -79,11 +52,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _keycloak.DisposeAsync();
-        await Database.DisposeAsync();
-    }
+    public async ValueTask DisposeAsync() => await Database.DisposeAsync();
 
     /// <summary>The admin API against the realm, on the admin UI's origin (a redirect URI of <c>kalla-admin</c>).</summary>
     public WebApplicationFactory<Program> Factory() => AdminTestHosts.New().WithWebHostBuilder(web =>

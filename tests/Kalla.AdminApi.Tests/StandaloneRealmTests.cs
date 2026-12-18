@@ -8,13 +8,13 @@ namespace Kalla.AdminApi.Tests;
 /// <summary>
 /// The standalone variant (Decisions "Identity providers: AD and Entra ID through Keycloak, Källa standalone later"):
 /// <c>deploy/keycloak/standalone/10-rag-realm.json</c> in place of the gateway's base file, then the same
-/// <c>rag-additions.json</c>, imported with keycloak-config-cli into an empty 26.8.1 Keycloak.
+/// <c>rag-additions.json</c>, imported with keycloak-config-cli into a realm of its own in the test process's 26.8.1 Keycloak.
 /// </summary>
 public sealed class StandaloneRealmFixture : IAsyncLifetime
 {
-    public StandaloneRealmFixture()
+    public StandaloneRealmFixture(AdminKeycloak keycloak)
     {
-        Import = new RealmImport(
+        Import = new RealmImport(keycloak,
             [Path.Combine("deploy", "keycloak", "standalone", "10-rag-realm.json")],
             [Path.Combine("deploy", "keycloak", "rag-additions.json")],
             new Dictionary<string, string>

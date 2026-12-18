@@ -13,7 +13,7 @@ namespace Kalla.AdminApi.Tests;
 /// <c>no-delete</c>, so <c>kalla-tools</c> gets a token for <c>kalla-mcp-kommun</c> with that client as its only audience
 /// and <c>Tools.Invoke</c> in <c>roles</c>.
 /// </summary>
-public sealed partial class ToolRealmAdditionsTests : IAsyncLifetime
+public sealed partial class ToolRealmAdditionsTests(AdminKeycloak keycloak) : IAsyncLifetime
 {
     private static readonly string[] Additions =
     [
@@ -21,11 +21,10 @@ public sealed partial class ToolRealmAdditionsTests : IAsyncLifetime
     ];
 
     private readonly string _toolsSecret = TestSecrets.RandomHex();
-    private readonly RealmImport _import = new([Path.Combine("tests", "Kalla.AdminApi.Tests", "Keycloak", "10-gateway.json")], Additions,
+    private readonly RealmImport _import = new(keycloak, [Path.Combine("tests", "Kalla.AdminApi.Tests", "Keycloak", "10-gateway.json")], Additions,
         new Dictionary<string, string>
         {
             ["GATEWAY_CLIENT_SECRET"] = TestSecrets.RandomHex(),
-            ["FORS_KEYCLOAK_REALM"] = "fors",
             ["KALLA_ADMIN_PUBLIC_HOST"] = "rag-admin.example.invalid",
             ["KALLA_OPENWEBUI_HOST"] = "chat.example.invalid",
             ["KALLA_OIDC_CLIENT_SECRET"] = TestSecrets.RandomHex(),
