@@ -208,7 +208,10 @@ public class RagDatabase : IAsyncDisposable
             """);
     }
 
-    /// <summary>How long a started container may take to accept a connection through its mapped port.</summary>
+    /// <summary>
+    /// How long a failed connect to a started container is tried again. The last attempt may run one connect timeout past it,
+    /// so a start that never connects fails after at most about twice <see cref="ConnectTimeoutSeconds"/>.
+    /// </summary>
     private static readonly TimeSpan ReachableWithin = TimeSpan.FromSeconds(ConnectTimeoutSeconds);
 
     /// <summary>
