@@ -574,7 +574,6 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
         var left = await store.LeftSitemapAsync(second, Ct);
         left.Select(r => r.Url).ShouldBe([urls[2]]);
         var checks = await store.AdmitAsync(second, [.. left.Select(r => new FrontierAdmission(r.Url, r.Host, 0, false, RemovalCheck: true))], Ct);
-        await store.ClearListedAsync(second, [.. checks.Admitted.Select(r => r.UrlHash)], Ct);
 
         var check = (await store.GetAsync(second.SourceId, "public", checks.Admitted.Single().UrlHash, Ct))!;
         (check.Depth, check.State, check.Listed, check.RemovalCheck).ShouldBe(((short)0, FrontierState.Pending, false, true));
