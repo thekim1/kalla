@@ -151,28 +151,38 @@ public sealed class DispatcherTests(RagDatabaseFixture database) : DatabaseTest(
         // #1577: the lane's dequeue has committed its lease but not yet returned when the stop begins. The stop waits for
         // the lane to register the job, then releases it; before, it found no job and left this one running for the reaper.
         var stuck = new BlockingCommand();
-        var worker = await WorkerHost.StartAsync(database, s =>
+        await using var worker = await WorkerHost.StartAsync(database, s =>
         {
             s.AddSingleton<ICommandHandler>(stuck);
             s.AddSingleton<IJobQueue>(sp => new HeldDequeueQueue(new PostgresJobQueue(sp.GetRequiredService<JobDatabase>(), sp.GetRequiredService<JobWakeUps>())));
         }, new Dictionary<string, string?> { ["Worker:StopGraceSeconds"] = "1" });
         var queue = (HeldDequeueQueue)worker.Services.GetRequiredService<IJobQueue>();
-        var job = await EnqueueAsync(database, Command(BlockingCommand.KindName));
-        (await queue.Held.WaitAsync(TimeSpan.FromSeconds(10), Ct)).ShouldBe(job);
+        try
+        {
+            var job = await EnqueueAsync(database, Command(BlockingCommand.KindName));
+            (await queue.Held.WaitAsync(TimeSpan.FromSeconds(10), Ct)).ShouldBe(job);
 
-        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = worker.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => stopping.TrySetResult());
-        var stop = worker.StopAsync();
-        await stopping.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
-        await Task.Delay(500, Ct); // the dispatcher's stop reaches its read of the running jobs
-        queue.Release();
-        await stop;
+            var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = worker.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => stopping.TrySetResult());
+            var stop = worker.StopAsync();
+            await stopping.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            // Only for catching a regression: the old stop read the running jobs (none) within this time, so the job was
+            // abandoned. The fixed stop waits for the lane however long this is.
+            await Task.Delay(500, Ct);
+            queue.Release();
+            await stop;
 
-        var row = await Sql.JobAsync(database.Connection(null), job);
-        row.State.ShouldBe(JobStates.Queued);
-        row.Attempts.ShouldBe((short)0);
-        row.Reclaims.ShouldBe((short)0);
-        row.LastError.ShouldBe(JobDispatcher.ShutdownReason);
+            var row = await Sql.JobAsync(database.Connection(null), job);
+            row.State.ShouldBe(JobStates.Queued);
+            row.Attempts.ShouldBe((short)0);
+            row.Reclaims.ShouldBe((short)0);
+            row.LastError.ShouldBe(JobDispatcher.ShutdownReason);
+        }
+        finally
+        {
+            // A failure before the stop must not leave the dequeue held: the host's stop and dispose would wait for it.
+            queue.Release();
+        }
     }
 
     [Fact]
