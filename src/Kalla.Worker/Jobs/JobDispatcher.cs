@@ -136,7 +136,7 @@ public sealed partial class JobDispatcher(
         await _dispatching.CancelAsync();
         if (_lanes is { } lanes)
         {
-            // Each lane ends at its next wait once dispatching is cancelled, after registering what it dequeued.
+            // Once dispatching is cancelled, a lane finishes the dequeue it is in, registers what that leased, and ends.
             await lanes.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
@@ -240,6 +240,8 @@ public sealed partial class JobDispatcher(
                          .ThenBy(d => d.DepartmentId)
                          .ToList())
             {
+                // A stopping lane leases nothing more: the job would only wait out the stop's grace and be released (#1577).
+                cancellationToken.ThrowIfCancellationRequested();
                 // Not cancellable: a dequeue cancelled after its commit would strand a leased job until the reaper.
                 var job = await queue.DequeueAsync(new DequeueRequest(policy.Class, department.DepartmentId, identity.InstanceId, policy.Lease), CancellationToken.None);
                 if (job is not null)
