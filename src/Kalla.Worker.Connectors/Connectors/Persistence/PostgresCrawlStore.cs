@@ -208,20 +208,26 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         SELECT 1 FROM content."CrawlFrontier" WHERE "Classification" = $1 AND "UrlHash" = $2 FOR UPDATE
         """;
 
-    // A claim done for its run without a response: the frontier stops waiting when no claim is open any more.
+    // A claim done for its run without a response: the frontier stops waiting when no claim is open any more. Only the claim of
+    // that run, as in the engine's commit: the source's next run may have admitted the URL again since (the releaser's give-up).
     private const string IdleSql = """
         WITH c AS (
-            UPDATE content."CrawlClaims" SET "State" = 'idle' WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 RETURNING "UrlHash")
+            UPDATE content."CrawlClaims" SET "State" = 'idle'
+             WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $4
+            RETURNING "UrlHash")
         UPDATE content."CrawlFrontier" f SET "State" = 'idle'
         FROM c WHERE f."Classification" = $1 AND f."UrlHash" = c."UrlHash" AND f."State" = 'pending'
           AND NOT EXISTS (SELECT 1 FROM content."CrawlClaims" o
                           WHERE o."Classification" = $1 AND o."UrlHash" = $3 AND o."SourceId" <> $2 AND o."State" <> 'idle')
         """;
 
-    // A response: the claim is served, the frontier row takes the facts with the requesting run and its request lease ends.
+    // A response: the claim is served, the frontier row takes the facts with the requesting run and its request lease ends. Only
+    // the claim of that run, as in IdleSql: a claim the source's next run admitted since stays open, and so does the frontier row.
     private const string CompleteSql = """
         WITH c AS (
-            UPDATE content."CrawlClaims" SET "State" = 'idle' WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 RETURNING "UrlHash")
+            UPDATE content."CrawlClaims" SET "State" = 'idle'
+             WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = $3 AND "RunId" = $10
+            RETURNING "UrlHash")
         UPDATE content."CrawlFrontier" f
            SET "State" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN 'released' ELSE 'idle' END,
                "NextFetchAt" = CASE WHEN f."State" = 'released' AND f."LeaseRunId" IS DISTINCT FROM $10 THEN f."NextFetchAt" END,
@@ -649,7 +655,10 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         }
 
         await using var command = facts is null
-            ? new NpgsqlCommand(IdleSql, connection, transaction) { Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)) } }
+            ? new NpgsqlCommand(IdleSql, connection, transaction)
+            {
+                Parameters = { Db.P(run.Classification), Db.P(run.SourceId), Db.P(Db.Bytes(urlHash)), Db.P(run.RunId) },
+            }
             : new NpgsqlCommand(CompleteSql, connection, transaction)
             {
                 Parameters =
