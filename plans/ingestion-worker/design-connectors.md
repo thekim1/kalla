@@ -373,17 +373,17 @@ counter with an example pattern in the report.
   is below `open + failed` when `maxPages` was reached). The admin offers Continue only on the source's latest crawl
   run, once it ended and not while it waits for a deletion decision, and only when it left an open row or a failed page
   (admin design §4.5, `POST /api/runs/{id}/continue`).
-- **Removal check**: a URL that **leaves the sitemap** (the listing clears the frontier row's `SitemapLastMod`, which
-  was set before) is re-requested by `HEAD`, then `GET` if `HEAD` is refused (405/501), in the run whose **complete
-  listing** finds the departure: the next incremental run, or the next full traversal for a source without
-  incremental runs (full traversals run the check too). A sitemap entry that never had a `lastmod` never triggers one.
-  404 or 410 makes it `Gone` (a deletion candidate in any run, above); a 200 counts as reached in that run and keeps
-  the document until the next complete traversal that does not reach it (`not-seen`). Other outcomes follow §4. In a
-  full traversal a live answer to the `HEAD` is followed by the normal GET, and `HEAD` and GET share one host slot. A
-  removal check is a frontier row at depth 0 with `CrawlFrontier.RemovalCheck`; seed counts, failed seeds and
-  `SeedsFailed` leave it out, and removal checks are released first. A redirect target recorded from a removal check
-  carries the flag, and `MarkListed` clears the flag when the URL returns to the sitemap. In the shared frontier of P2
-the flag and the listing mark are the source's, on its claim (§6.2, *Removal checks*).
+- **Removal check**: a URL that **leaves the sitemap** (the source's last complete listing held it with a `lastmod`: its
+  claim's `Listed`) is re-requested by `HEAD`, then `GET` if `HEAD` is refused (405/501), in the run whose **complete
+  listing** finds the departure: the next incremental run, or the next full traversal for a source without incremental
+  runs (full traversals run the check too). A sitemap entry that never had a `lastmod` never triggers one. 404 or 410
+  makes it `Gone` (a deletion candidate in any run, above); a 200 counts as reached in that run and keeps the document
+  until the next complete traversal that does not reach it (`not-seen`). Other outcomes follow §4. In a full traversal a
+  live answer to the `HEAD` is followed by the normal GET, and `HEAD` and GET share one host slot. A removal check is
+  the source's claim at depth 0 with `CrawlClaims.RemovalCheck`, admitted with its `Listed` cleared in the same upsert
+  (§6.2, *Removal checks*); seed counts, failed seeds and `SeedsFailed` leave it out, and removal checks are released
+  first. A redirect target recorded from a removal check carries the flag, and `MarkListed` clears the flag when the URL
+  returns to the sitemap.
 - **`lastmod` is measured before it is trusted**: a host's `lastmodReliable` (§5.6) is set only after a sample of
   **500 random sitemap URLs** has been fetched and their noise-normalised content hashes compared with their `lastmod`
   over time ([`../to-verify.md`](../to-verify.md) #170). The sample **passes** when at most 2 % of its URLs, re-fetched
