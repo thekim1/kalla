@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -341,12 +342,14 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : Database
         // The recall before the rebuild is the approximate index's own (0.98 on a CI run, #896); the floor of 1.01 rebuilds at any value.
         result.Recall.ShouldNotBeNull();
         result.Recall.Value.ShouldBeInRange(0.0, 1.0);
-        (result with { Recall = null }).ShouldBe(new CheckHnswIndexResult { Scopes = 1, Queries = 5, Recall = null, Rebuilt = true, RecallAfter = 1.0 });
+        // The rebuilt index is a new random graph too (#1569): its recall is healthy, not necessarily 1.
+        result.RecallAfter.ShouldNotBeNull().ShouldBeInRange(HnswHealthSettings.DefaultRecallFloor, 1.0);
+        (result with { Recall = null, RecallAfter = null }).ShouldBe(new CheckHnswIndexResult { Scopes = 1, Queries = 5, Recall = null, Rebuilt = true, RecallAfter = null });
         var audit = await Sql.ScalarAsync<string>(database.Connection(null), """
             SELECT concat_ws('|', "Actor", "Action", "EntityType", "Service", "Details" ->> 'index', "Details" ->> 'trigger', "Details" ->> 'recallAfter')
             FROM audit."AuditLog" WHERE "EntityId" = $1
             """, profile.ToString("D"));
-        audit.ShouldBe($"system:worker|hnsw-reindex|embeddingprofile|kalla-worker|{HnswIndexHealth.IndexName(profile)}|nightly|1");
+        audit.ShouldBe($"system:worker|hnsw-reindex|embeddingprofile|kalla-worker|{HnswIndexHealth.IndexName(profile)}|nightly|{result.RecallAfter.Value.ToString(CultureInfo.InvariantCulture)}");
         (await FileNodeAsync(profile)).ShouldNotBe(before, "REINDEX writes the index anew");
         (await Sql.ScalarAsync<bool>(database.Connection(null), """
             SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass($1)
@@ -502,9 +505,10 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : Database
     private static (int Scopes, int Queries) Sampled(HnswRecall recall) => (recall.Scopes, recall.Queries);
 
     /// <summary>
-    /// A healthy index's recall: at the floor or above, not exactly 1. pgvector draws each node's HNSW level from an
-    /// unseeded random state, so the graph differs per build, and a search over a small one can miss a neighbour now and
-    /// then (#1569: 179 of 180).
+    /// A healthy index's recall: at the floor or above, not exactly 1. pgvector draws each node's HNSW level from
+    /// Postgres's global random state, seeded per backend and out of a test's reach, and the test's embeddings change per
+    /// run too (seeded from the collection id), so the graph differs per build and a search over a small one can miss a
+    /// neighbour now and then (#1569: 179 of 180).
     /// </summary>
     private static void HighRecall(HnswRecall recall) =>
         recall.Recall.ShouldNotBeNull().ShouldBeInRange(HnswHealthSettings.DefaultRecallFloor, 1.0);
