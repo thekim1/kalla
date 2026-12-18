@@ -37,7 +37,7 @@ namespace Kalla.Api.Tests;
 /// built by hand: a public collection with a web page and an upload, an unpublished collection, a sensitive one, an
 /// assistant over the public and the unpublished collection, and the clients <c>rag-internal</c> and Open WebUI.
 /// </summary>
-public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
+public sealed class KnowledgeFixture(ApiPostgres container) : RagDatabase(container), IAsyncLifetime
 {
     public const int Dimensions = 1024;
 

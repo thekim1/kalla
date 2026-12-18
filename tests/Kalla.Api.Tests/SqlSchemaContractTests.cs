@@ -89,4 +89,4 @@ public sealed class SqlSchemaContractTests(SqlContractDatabase database) : IClas
 }
 
 /// <summary>A migrated ragdb of its own for the schema contract.</summary>
-public sealed class SqlContractDatabase : RagDatabase, IAsyncLifetime;
+public sealed class SqlContractDatabase(ApiPostgres container) : RagDatabase(container), IAsyncLifetime;
