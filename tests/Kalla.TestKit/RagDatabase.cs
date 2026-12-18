@@ -209,19 +209,21 @@ public class RagDatabase : IAsyncDisposable
     }
 
     /// <summary>How long a started container may take to accept a connection through its mapped port.</summary>
-    public static readonly TimeSpan ReachableWithin = TimeSpan.FromSeconds(ConnectTimeoutSeconds);
+    private static readonly TimeSpan ReachableWithin = TimeSpan.FromSeconds(ConnectTimeoutSeconds);
 
     /// <summary>
     /// Returns once the server accepts a connection from this process through the container's mapped port. Testcontainers'
     /// readiness check runs <c>pg_isready</c> inside the container, so it doesn't prove that the port is reachable from the
     /// host, and a refused connect fails at once instead of waiting for the connect timeout (#1524, #1559). It connects to
     /// the <c>postgres</c> database, which exists before init.sql creates ragdb, and waits only on a connect that didn't
-    /// reach the server or a server still starting (57P03); any other answer from the server is an error at once.
+    /// reach the server or a server still starting (57P03); any other answer from the server is an error at once. Each
+    /// attempt keeps the full connect timeout: a refused connect returns at once anyway, and under load a connect that
+    /// reaches the server can take longer than 15 s (#1456).
     /// </summary>
     private async Task WaitUntilReachableAsync()
     {
         var waited = Stopwatch.StartNew(); // monotonic: the wall clock can step (#1552)
-        var connection = new NpgsqlConnectionStringBuilder(Connection(null, pooling: false)) { Database = "postgres", Timeout = 5 }.ConnectionString;
+        var connection = new NpgsqlConnectionStringBuilder(Connection(null, pooling: false)) { Database = "postgres" }.ConnectionString;
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -238,8 +240,8 @@ public class RagDatabase : IAsyncDisposable
     }
 
     /// <summary>
-    /// Runs the container's start; when it fails, the error carries the container's log, so a failure under load names its
-    /// cause (the server stopped, restarted or never listened) without a second run.
+    /// Runs the container's start, init.sql and the migrations; when they fail, the error carries the container's log, so a
+    /// failure under load names its cause (the server stopped, restarted or never listened) without a second run.
     /// </summary>
     private async Task WithContainerLogAsync(Func<Task> start)
     {
@@ -247,7 +249,7 @@ public class RagDatabase : IAsyncDisposable
         {
             await start();
         }
-        catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
         {
             string log;
             try
@@ -262,7 +264,7 @@ public class RagDatabase : IAsyncDisposable
                 log = $"(the container's log could not be read: {logError.GetType().Name}: {logError.Message})";
             }
 
-            throw new InvalidOperationException($"The test database's container failed to start ({e.GetType().Name}: {e.Message}). Its log:\n{log}", e);
+            throw new InvalidOperationException($"The test database failed to start, run init.sql or migrate ({e.GetType().Name}: {e.Message}). The container's log:\n{log}", e);
         }
     }
 
