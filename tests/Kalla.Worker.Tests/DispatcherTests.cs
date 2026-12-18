@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,6 +7,7 @@ using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Config;
+using Kalla.Infrastructure.Jobs;
 using Kalla.TestKit;
 using Kalla.Worker.Commands;
 using Kalla.Worker.Jobs;
@@ -144,6 +146,46 @@ public sealed class DispatcherTests(RagDatabaseFixture database) : DatabaseTest(
     }
 
     [Fact]
+    public async Task A_job_leased_while_the_stop_begins_is_released_not_abandoned()
+    {
+        // #1577: the lane's dequeue has committed its lease but not yet returned when the stop begins. The stop waits for
+        // the lane to register the job, then releases it; before, it found no job and left this one running for the reaper.
+        var stuck = new BlockingCommand();
+        await using var worker = await WorkerHost.StartAsync(database, s =>
+        {
+            s.AddSingleton<ICommandHandler>(stuck);
+            s.AddSingleton<IJobQueue>(sp => new HeldDequeueQueue(new PostgresJobQueue(sp.GetRequiredService<JobDatabase>(), sp.GetRequiredService<JobWakeUps>())));
+        }, new Dictionary<string, string?> { ["Worker:StopGraceSeconds"] = "1" });
+        var queue = (HeldDequeueQueue)worker.Services.GetRequiredService<IJobQueue>();
+        try
+        {
+            var job = await EnqueueAsync(database, Command(BlockingCommand.KindName));
+            (await queue.Held.WaitAsync(TimeSpan.FromSeconds(10), Ct)).ShouldBe(job);
+
+            var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = worker.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => stopping.TrySetResult());
+            var stop = worker.StopAsync();
+            await stopping.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            // Only for catching a regression: the old stop read the running jobs (none) within this time, so the job was
+            // abandoned. The fixed stop waits for the lane however long this is.
+            await Task.Delay(500, Ct);
+            queue.Release();
+            await stop;
+
+            var row = await Sql.JobAsync(database.Connection(null), job);
+            row.State.ShouldBe(JobStates.Queued);
+            row.Attempts.ShouldBe((short)0);
+            row.Reclaims.ShouldBe((short)0);
+            row.LastError.ShouldBe(JobDispatcher.ShutdownReason);
+        }
+        finally
+        {
+            // A failure before the stop must not leave the dequeue held: the host's stop and dispose would wait for it.
+            queue.Release();
+        }
+    }
+
+    [Fact]
     public async Task A_stop_after_the_host_was_disposed_does_nothing()
     {
         // A WebApplicationFactory stops the host while Program's RunAsync stops and disposes it: on a busy machine the
@@ -237,4 +279,53 @@ public sealed class DispatcherTests(RagDatabaseFixture database) : DatabaseTest(
         peak.ShouldBeGreaterThanOrEqualTo(WorkerExtensions.DefaultMaxPoolSize / 2, "the load should have used the pool");
         TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"peak worker connections {peak} of cap {cap}"));
     }
+}
+
+/// <summary>
+/// The Postgres queue, with its first dequeue that leases a job held after the lease is committed, until
+/// <see cref="Release"/>: the job is leased while the lane has not yet started or registered it.
+/// </summary>
+internal sealed class HeldDequeueQueue(IJobQueue inner) : IJobQueue
+{
+    private readonly TaskCompletionSource<Guid> _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _holding;
+
+    /// <summary>The id of the job whose dequeue is held.</summary>
+    public Task<Guid> Held => _held.Task;
+
+    public void Release() => _release.TrySetResult();
+
+    public async Task<LeasedJob?> DequeueAsync(DequeueRequest request, CancellationToken cancellationToken)
+    {
+        var job = await inner.DequeueAsync(request, cancellationToken);
+        if (job is not null && Interlocked.Exchange(ref _holding, 1) == 0)
+        {
+            _held.TrySetResult(job.Id);
+            await _release.Task;
+        }
+
+        return job;
+    }
+
+    public Task<IReadOnlySet<Guid>> EnqueueAsync(IReadOnlyList<JobRequest> jobs, DbTransaction? transaction, CancellationToken cancellationToken) =>
+        inner.EnqueueAsync(jobs, transaction, cancellationToken);
+
+    public Task<ReadyDepartments> ReadyDepartmentsAsync(string jobClass, CancellationToken cancellationToken) =>
+        inner.ReadyDepartmentsAsync(jobClass, cancellationToken);
+
+    public Task<IReadOnlySet<JobLeaseId>> HeartbeatAsync(Guid owner, IReadOnlyList<JobLease> running, CancellationToken cancellationToken) =>
+        inner.HeartbeatAsync(owner, running, cancellationToken);
+
+    public Task<bool> CompleteAsync(LeasedJob job, string? resultJson, DbTransaction? transaction, CancellationToken cancellationToken) =>
+        inner.CompleteAsync(job, resultJson, transaction, cancellationToken);
+
+    public Task<string?> FailAsync(LeasedJob job, string error, bool fatal, TimeSpan? retryAfter, CancellationToken cancellationToken) =>
+        inner.FailAsync(job, error, fatal, retryAfter, cancellationToken);
+
+    public Task<bool> ReleaseAsync(LeasedJob job, string reason, TimeSpan delay, CancellationToken cancellationToken) =>
+        inner.ReleaseAsync(job, reason, delay, cancellationToken);
+
+    public Task<int> CancelRunAsync(Guid runId, string reason, Guid? exceptJobId, CancellationToken cancellationToken) =>
+        inner.CancelRunAsync(runId, reason, exceptJobId, cancellationToken);
 }
