@@ -54,7 +54,7 @@ public sealed class McpKeycloakFixture : IAsyncLifetime
     /// <summary>The realm's issuer as the test process reaches it (the tokens' <c>iss</c>).</summary>
     public string Authority => $"http://{_keycloak.Hostname}:{_keycloak.GetMappedPublicPort(Port)}/realms/fors";
 
-    public ValueTask InitializeAsync() => new(_keycloak.StartAsync());
+    public ValueTask InitializeAsync() => new(ContainerLog.StartAsync(_keycloak, "Keycloak"));
 
     public ValueTask DisposeAsync() => _keycloak.DisposeAsync();
 }
