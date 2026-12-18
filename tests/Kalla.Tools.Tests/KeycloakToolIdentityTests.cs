@@ -44,7 +44,7 @@ public sealed class DevRealmFixture : IAsyncLifetime
 
     public string Authority => $"http://{_keycloak.Hostname}:{_keycloak.GetMappedPublicPort(Port)}/realms/fors";
 
-    public async ValueTask InitializeAsync() => await _keycloak.StartAsync();
+    public async ValueTask InitializeAsync() => await ContainerLog.StartAsync(_keycloak, "Keycloak");
 
     public async ValueTask DisposeAsync() => await _keycloak.DisposeAsync();
 }
