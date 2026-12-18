@@ -584,8 +584,8 @@ public sealed class ConnectorStoreTests(RagDatabaseFixture database) : DatabaseT
     [Fact]
     public async Task A_completion_by_an_earlier_run_leaves_the_claim_a_later_run_admitted_open()
     {
-        // The releaser's give-up completes a claim with the run it read it under; the source's next run may have admitted
-        // the URL since. As the engine's commit, a completion ends only the claim of its own run.
+        // The releaser's give-up completes a claim with the run it read it under; the source's next run may have
+        // admitted the URL since. As the engine's commit, a completion ends only the claim of its own run.
         var store = new PostgresCrawlStore(Worker, TimeProvider.System);
         var first = await StartRunAsync(store, 100);
         var url = Admission("https://www.umea.se/" + Guid.NewGuid().ToString("N"), 0);
