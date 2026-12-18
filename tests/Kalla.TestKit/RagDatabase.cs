@@ -28,6 +28,7 @@ public class RagDatabase : IAsyncDisposable
     private static readonly string?[] Roles = [null, Migrator, Api, Admin, Worker];
     private readonly PostgreSqlContainer _postgres;
     private readonly bool _templates;
+    private readonly bool _sharedByManyClasses;
 
     /// <summary>The database whose container this one shares, or null when it owns its container (and is ragdb).</summary>
     private readonly RagDatabase? _container;
@@ -44,8 +45,31 @@ public class RagDatabase : IAsyncDisposable
     /// of the databases on this container (<see cref="RagDatabase(RagDatabase)"/>).
     /// </summary>
     protected RagDatabase(bool templates)
+        : this(templates, sharedByManyClasses: false)
     {
+    }
+
+    /// <summary>
+    /// With <paramref name="sharedByManyClasses"/> as well, the container is the one of many test classes that run in parallel,
+    /// each with a database of its own (<see cref="RagDatabase(RagDatabase)"/>). The roles' connection limits and the server's
+    /// <c>max_connections</c> count every database of the container, so they are lifted here: <see cref="SharedMaxConnections"/>
+    /// and no role limit. A test of the limits keeps a container of its own (#1559). Without the limits, a connection a test
+    /// host leaks no longer fails at the role's limit on this container: the limits themselves are tested on containers of
+    /// their own (Kalla.IntegrationTests).
+    /// </summary>
+    protected RagDatabase(bool templates, bool sharedByManyClasses)
+    {
+        if (sharedByManyClasses && !templates)
+        {
+            throw new ArgumentException("A container shared by many classes hands out databases from its templates.", nameof(sharedByManyClasses));
+        }
+
         var builder = TestPostgres.Builder();
+        if (sharedByManyClasses)
+        {
+            builder = builder.WithCommand("-c", $"max_connections={SharedMaxConnections}");
+        }
+
         foreach (var name in SecretFiles)
         {
             builder = builder.WithResourceMapping(Encoding.UTF8.GetBytes(Password + "\n"), $"/run/postgres-secrets/{name}_password");
@@ -53,7 +77,11 @@ public class RagDatabase : IAsyncDisposable
 
         _postgres = builder.Build();
         _templates = templates;
+        _sharedByManyClasses = sharedByManyClasses;
     }
+
+    /// <summary>The server's <c>max_connections</c> on a container shared by many classes (production: 100).</summary>
+    public const int SharedMaxConnections = 500;
 
     /// <summary>
     /// A database of its own on <paramref name="container"/>'s container, which keeps templates: <see cref="InitializeAsync"/>
@@ -116,6 +144,14 @@ public class RagDatabase : IAsyncDisposable
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"init.sql failed ({result.ExitCode}): {result.Stderr}");
+        }
+
+        if (_sharedByManyClasses)
+        {
+            foreach (var role in Roles.OfType<string>())
+            {
+                await ExecuteAsync(Connection(null, pooling: false), $"ALTER ROLE {role} CONNECTION LIMIT -1");
+            }
         }
 
         if (_templates)
