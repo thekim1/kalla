@@ -202,7 +202,9 @@ jobs:
   backend:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-    runs-on: [self-hosted, linux, x64]
+    # Only the runner with the kalla-backend label takes this job, so the host never runs two at once: one needs about
+    # 12 GB of the host's 11 GB, and the two runners share the host (#1559; docs/develop/ci-runner.md).
+    runs-on: [self-hosted, linux, x64, kalla-backend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Prune old unused Docker networks
