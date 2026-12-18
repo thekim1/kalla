@@ -290,19 +290,7 @@ public class RagDatabase : IAsyncDisposable
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
         {
-            string log;
-            try
-            {
-                var (stdout, stderr) = await _postgres.GetLogsAsync(timestampsEnabled: true);
-                // Each line starts with Docker's timestamp: sorted, stdout (initdb) and stderr (the server's log) interleave.
-                log = string.Join('\n', (stdout + "\n" + stderr).Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Order(StringComparer.Ordinal).TakeLast(40));
-            }
-            catch (Exception logError) when (logError is not OutOfMemoryException)
-            {
-                log = $"(the container's log could not be read: {logError.GetType().Name}: {logError.Message})";
-            }
-
+            var log = await ContainerLog.TailAsync(_postgres);
             throw new InvalidOperationException($"The test database failed to start, run init.sql or migrate ({e.GetType().Name}: {e.Message}). The container's log:\n{log}", e);
         }
     }

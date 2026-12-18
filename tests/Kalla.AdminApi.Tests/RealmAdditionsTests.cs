@@ -78,7 +78,7 @@ public sealed class RealmImport(IReadOnlyList<string> realmFiles, IReadOnlyList<
                 request => request.ForPort(Port).ForPath("/realms/master/.well-known/openid-configuration"),
                 wait => wait.WithTimeout(TimeSpan.FromMinutes(5))))
             .Build();
-        await _keycloak.StartAsync();
+        await ContainerLog.StartAsync(_keycloak, "Keycloak");
     }
 
     /// <summary>One run of the import job (<c>docker compose run --rm realm-import</c>); <paramref name="overrides"/> changes its settings.</summary>

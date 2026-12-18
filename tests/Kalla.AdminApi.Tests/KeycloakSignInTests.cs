@@ -69,7 +69,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(Database.InitializeAsync().AsTask(), _keycloak.StartAsync());
+        await Task.WhenAll(Database.InitializeAsync().AsTask(), ContainerLog.StartAsync(_keycloak, "Keycloak"));
         await using var db = TestPostgres.Context(Database.Connection(RagDatabase.Admin));
         db.Departments.AddRange(FakeCatalog.Departments.Select(d => new Department
         {

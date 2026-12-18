@@ -81,7 +81,18 @@ public abstract record HttpFetchResult
     internal sealed record OutOfScope(Uri Target, bool Permanent) : HttpFetchResult;
 
     /// <summary>A network or protocol failure: <c>net.*</c>, <c>tls.*</c>, <c>redirect.*</c>.</summary>
-    internal sealed record Error(string Reason, bool Transient) : HttpFetchResult;
+    internal sealed record Error(string Reason, bool Transient) : HttpFetchResult
+    {
+        /// <summary>
+        /// What lies behind a connection or TLS failure (the request error, the innermost exception's type and a socket error),
+        /// for diagnosis only (#1200): it is not part of equality, and no outcome, metric or stored reason reads it.
+        /// </summary>
+        public string? Detail { get; init; }
+
+        public bool Equals(Error? other) => other is not null && Reason == other.Reason && Transient == other.Transient;
+
+        public override int GetHashCode() => HashCode.Combine(Reason, Transient);
+    }
 
     /// <summary>
     /// A bot challenge or WAF block on a 200 or 403 (§5.3, <c>http.challenge</c>): transient, the host backs off as on a 429
@@ -437,7 +448,8 @@ public sealed class HttpFetcher
                 case EgressBlockedException blocked:
                     return new HttpFetchResult.Refused(RunItemOutcome.Blocked, "egress." + blocked.Decision.Reason);
                 case AuthenticationException:
-                    return new HttpFetchResult.Error("tls.invalid_certificate", Transient: false);
+                    // A handshake the server closed under load ends here too, not only a certificate refused: Detail tells them apart.
+                    return new HttpFetchResult.Error("tls.invalid_certificate", Transient: false) { Detail = DetailOf(e) };
                 case SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain }:
                     return new HttpFetchResult.Error("net.dns", Transient: true);
             }
@@ -445,7 +457,24 @@ public sealed class HttpFetcher
 
         return e.HttpRequestError == HttpRequestError.NameResolutionError
             ? new HttpFetchResult.Error("net.dns", Transient: true)
-            : new HttpFetchResult.Error("net.connect", Transient: true);
+            : new HttpFetchResult.Error("net.connect", Transient: true) { Detail = DetailOf(e) };
+    }
+
+    /// <summary>The request error, the innermost exception's type and the socket error when there is one (#1200).</summary>
+    private static string DetailOf(HttpRequestException e)
+    {
+        Exception innermost = e;
+        SocketError? socket = null;
+        for (Exception? inner = e; inner is not null; inner = inner.InnerException)
+        {
+            innermost = inner;
+            if (inner is SocketException s)
+            {
+                socket = s.SocketErrorCode;
+            }
+        }
+
+        return socket is { } code ? $"{e.HttpRequestError}, {innermost.GetType().Name}, {code}" : $"{e.HttpRequestError}, {innermost.GetType().Name}";
     }
 
     /// <summary>The response's validators as sent; a 304 without them keeps the ones that were sent.</summary>
