@@ -375,7 +375,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
         ]);
         builder.AddGatewayClient(GatewayQueryEmbedder.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway ?? db.Gateway.Server.CreateHandler());
         builder.Services.UseGatewayCredentialCeiling();
-        // Made by the container, so disposing the host closes its connections (the api role has a connection limit).
+        // Made by the container, so disposing the host closes its connections: they would otherwise stay open on the shared container.
         builder.Services.AddSingleton(_ => RetrievalDataSource.Create(db.Connection(RagDatabase.Api)));
         var host = builder.Build();
         var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
