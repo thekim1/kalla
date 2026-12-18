@@ -94,7 +94,8 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : Database
         var assistant = await AssistantAsync([.. seeds.Select(s => (s.CollectionId, Array.Empty<string>()))]);
         var recall = await Health().MeasureAsync(profile, Dimensions, settings, Ct);
 
-        Numbers(recall).ShouldBe((1, 18, 1.0), "the linked scope has 18 chunks, every one a query (sample 20)");
+        Sampled(recall).ShouldBe((1, 18), "the linked scope has 18 chunks, every one a query (sample 20)");
+        HighRecall(recall);
         var worst = recall.Worst.ShouldNotBeNull();
         worst.Scope.CollectionIds.ShouldBe([.. seeds.Select(s => s.CollectionId)], ignoreOrder: true);
         worst.Scope.TopicLinks.ShouldBeEmpty();
@@ -153,7 +154,8 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : Database
         // collections (16) or by the topic's chunks (12, B-10).
         var recall = await Health().MeasureAsync(profile, Dimensions, EveryCollection with { ExactScanMaxChunks = 11 }, Ct);
 
-        Numbers(recall).ShouldBe((1, 12, 1.0));
+        Sampled(recall).ShouldBe((1, 12));
+        HighRecall(recall);
         var scope = recall.Worst.ShouldNotBeNull().Scope;
         scope.TopicLinks.ShouldBe([(topical.CollectionId, "bygglov")]);
         scope.Assistants.ShouldBe([assistant]);
@@ -179,7 +181,8 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : Database
 
         scopes.Select(s => (s.CollectionIds.Single(), s.TopicLinks.Count)).ShouldBe([(large.CollectionId, 0)]);
         var recall = await Health().MeasureAsync(profile, Dimensions, settings, Ct);
-        Numbers(recall).ShouldBe((1, 10, 1.0));
+        Sampled(recall).ShouldBe((1, 10));
+        HighRecall(recall);
     }
 
     [Fact]
@@ -495,6 +498,16 @@ public sealed class HnswIndexHealthTests(RagDatabaseFixture database) : Database
         logs is null ? NullLogger<HnswIndexHealth>.Instance : new LoggerFactory([new FakeLoggerProvider(logs)]).CreateLogger<HnswIndexHealth>());
 
     private static (int Scopes, int Queries, double? Recall) Numbers(HnswRecall recall) => (recall.Scopes, recall.Queries, recall.Recall);
+
+    private static (int Scopes, int Queries) Sampled(HnswRecall recall) => (recall.Scopes, recall.Queries);
+
+    /// <summary>
+    /// A healthy index's recall: at the floor or above, not exactly 1. pgvector draws each node's HNSW level from an
+    /// unseeded random state, so the graph differs per build, and a search over a small one can miss a neighbour now and
+    /// then (#1569: 179 of 180).
+    /// </summary>
+    private static void HighRecall(HnswRecall recall) =>
+        recall.Recall.ShouldNotBeNull().ShouldBeInRange(HnswHealthSettings.DefaultRecallFloor, 1.0);
 
     /// <summary>An active assistant whose published version links <paramref name="links"/> (collection, topics); returns its id.</summary>
     private async Task<Guid> AssistantAsync(IReadOnlyList<(Guid CollectionId, string[] Tags)> links)
