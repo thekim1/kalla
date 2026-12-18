@@ -267,10 +267,11 @@ public interface ICrawlFrontierStore
         int max, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The claim is done for the run (<c>idle</c>). With <paramref name="facts"/> (a request was made) the frontier row takes the
-    /// response's facts with the run, and its request lease ends (<c>idle</c>); null keeps the last response's facts (an
-    /// abandoned fetch, or a claim served without a request), and the frontier goes <c>idle</c> from <c>pending</c> when no
-    /// other claim is open.
+    /// The claim is done for the run (<c>idle</c>); a claim the source's next run has admitted since is left open, with
+    /// the frontier row. With <paramref name="facts"/> (a request was made) the frontier row takes the response's facts
+    /// with the run, and its request lease ends (<c>idle</c>); null keeps the last response's facts (an abandoned
+    /// fetch, or a claim served without a request), and the frontier goes <c>idle</c> from <c>pending</c> when no other
+    /// claim is open.
     /// </summary>
     Task CompleteAsync(CrawlRunKey run, string urlHash, FrontierFacts? facts, CancellationToken cancellationToken);
 

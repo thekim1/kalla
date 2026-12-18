@@ -6,8 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Containers;
-using DotNet.Testcontainers.Networks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Kalla.Domain.Entities;
@@ -17,15 +15,15 @@ using FakeCatalog = fakegateway::Kalla.FakeGateway.FakeCatalog;
 namespace Kalla.AdminApi.Tests;
 
 /// <summary>
-/// A Keycloak container (<see cref="KeycloakFixture.Image"/>, the shared Keycloak's 26.8.1) and keycloak-config-cli
-/// runs against it, as the gateway's <c>deploy/keycloak</c> project applies realm files (identity design §11.2,
+/// A realm of its own in the test process's Keycloak (<see cref="AdminKeycloak"/>, the shared Keycloak's 26.8.1, #1559),
+/// named by <c>FORS_KEYCLOAK_REALM</c> as the gateway's files allow, and keycloak-config-cli runs against it, as the gateway's <c>deploy/keycloak</c> project applies realm files (identity design §11.2,
 /// thekim1/fors#70): the same image and digest, sign-in as the bootstrap service account
 /// <c>fors-realm-import</c> by client credentials with its secret from a Spring config tree, <c>realm/*.json</c> then
 /// <c>additions/*.json</c> in name order, <c>$(env:...)</c> substitution, and every resource type <c>no-delete</c>.
 /// The placeholder values are the job's environment, as <c>FORS_KEYCLOAK_IMPORT_ENV</c>'s file makes them.
 /// </summary>
-public sealed class RealmImport(IReadOnlyList<string> realmFiles, IReadOnlyList<string> additionFiles, IReadOnlyDictionary<string, string> values)
-    : IAsyncDisposable
+public sealed class RealmImport(AdminKeycloak keycloak, IReadOnlyList<string> realmFiles, IReadOnlyList<string> additionFiles,
+    IReadOnlyDictionary<string, string> values) : IAsyncDisposable
 {
     /// <summary>The gateway's <c>realm-import</c> image (deploy/keycloak/compose.yaml), pinned by the same digest.</summary>
     public const string ConfigCliImage =
@@ -51,55 +49,52 @@ public sealed class RealmImport(IReadOnlyList<string> realmFiles, IReadOnlyList<
         ["IMPORT_MANAGED_CLIENTSCOPEMAPPING"] = "no-delete",
     };
 
-    private const int Port = 8080;
-    private const string ImportClientId = "fors-realm-import";
-    private readonly string _adminPassword = TestSecrets.RandomHex(16);
-    private readonly string _importSecret = TestSecrets.RandomHex();
-    private readonly INetwork _network = new NetworkBuilder().Build();
-    private IContainer? _keycloak;
+    private readonly Dictionary<string, string> _values = new(values)
+    {
+        ["FORS_KEYCLOAK_REALM"] = $"fors-{TestSecrets.RandomHex(4)}",
+    };
 
-    public string BaseUrl => $"http://{_keycloak!.Hostname}:{_keycloak.GetMappedPublicPort(Port)}";
-    public string Authority => $"{BaseUrl}/realms/fors";
+    private bool _started;
+
+    /// <summary>This import's realm: its own on the shared Keycloak, so the classes that import can run side by side.</summary>
+    public string Realm => _values["FORS_KEYCLOAK_REALM"];
+
+    public string BaseUrl => keycloak.BaseUrl;
+    public string Authority => $"{BaseUrl}/realms/{Realm}";
 
     public async Task StartAsync()
     {
-        await _network.CreateAsync();
-        _keycloak = new ContainerBuilder(KeycloakFixture.Image)
-            .WithTestJvm()
-            .WithNetwork(_network)
-            .WithNetworkAliases("keycloak")
-            .WithCommand("start-dev")
-            .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
-            .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", _adminPassword)
-            .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_ID", ImportClientId)
-            .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_SECRET", _importSecret)
-            .WithPortBinding(Port, true)
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(
-                request => request.ForPort(Port).ForPath("/realms/master/.well-known/openid-configuration"),
-                wait => wait.WithTimeout(TimeSpan.FromMinutes(5))))
-            .Build();
-        await _keycloak.StartAsync();
+        await keycloak.StartedAsync();
+        _started = true;
     }
 
     /// <summary>One run of the import job (<c>docker compose run --rm realm-import</c>); <paramref name="overrides"/> changes its settings.</summary>
-    public async Task<(long ExitCode, string Output)> RunAsync(IReadOnlyDictionary<string, string>? overrides = null)
+    public Task<(long ExitCode, string Output)> RunAsync(IReadOnlyDictionary<string, string>? overrides = null) =>
+        keycloak.ImportAsync(() => RunJobAsync(overrides));
+
+    private async Task<(long ExitCode, string Output)> RunJobAsync(IReadOnlyDictionary<string, string>? overrides)
     {
+        if (overrides?.ContainsKey("FORS_KEYCLOAK_REALM") == true)
+        {
+            throw new ArgumentException("The realm is this import's own (Realm); an override would import into another.", nameof(overrides));
+        }
+
         var builder = new ContainerBuilder(ConfigCliImage)
-            .WithNetwork(_network)
-            .WithEnvironment("KEYCLOAK_URL", $"http://keycloak:{Port}")
+            .WithNetwork(keycloak.Network)
+            .WithEnvironment("KEYCLOAK_URL", $"http://keycloak:{AdminKeycloak.Port}")
             .WithEnvironment("KEYCLOAK_GRANTTYPE", "client_credentials")
-            .WithEnvironment("KEYCLOAK_CLIENTID", ImportClientId)
+            .WithEnvironment("KEYCLOAK_CLIENTID", AdminKeycloak.ImportClientId)
             .WithEnvironment("KEYCLOAK_AVAILABILITYCHECK_ENABLED", "true")
             .WithEnvironment("KEYCLOAK_AVAILABILITYCHECK_TIMEOUT", "120s")
             .WithEnvironment("SPRING_CONFIG_IMPORT", "configtree:/run/import-secrets/config/")
-            .WithResourceMapping(Encoding.UTF8.GetBytes(_importSecret), "/run/import-secrets/config/keycloak.client-secret");
-        foreach (var (key, value) in ImportSettings.Concat(values))
+            .WithResourceMapping(Encoding.UTF8.GetBytes(keycloak.ImportSecret), "/run/import-secrets/config/keycloak.client-secret");
+        foreach (var (key, value) in ImportSettings.Concat(_values))
         {
             builder = builder.WithEnvironment(key, overrides?.GetValueOrDefault(key) ?? value);
         }
 
         // An override may also add a value the job did not have (a placeholder given only on a later run).
-        foreach (var (key, value) in overrides?.Where(o => !ImportSettings.ContainsKey(o.Key) && !values.ContainsKey(o.Key)) ?? [])
+        foreach (var (key, value) in overrides?.Where(o => !ImportSettings.ContainsKey(o.Key) && !_values.ContainsKey(o.Key)) ?? [])
         {
             builder = builder.WithEnvironment(key, value);
         }
@@ -121,17 +116,17 @@ public sealed class RealmImport(IReadOnlyList<string> realmFiles, IReadOnlyList<
         return (exitCode, stdout + stderr);
     }
 
-    /// <summary>An admin REST client for realm <c>fors</c> (the bootstrap admin of <c>master</c>).</summary>
+    /// <summary>An admin REST client for this import's realm (the bootstrap admin of <c>master</c>).</summary>
     public async Task<HttpClient> AdminAsync()
     {
         using var anonymous = new HttpClient();
         using var response = await anonymous.PostAsync($"{BaseUrl}/realms/master/protocol/openid-connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["grant_type"] = "password", ["client_id"] = "admin-cli", ["username"] = "admin", ["password"] = _adminPassword,
+            ["grant_type"] = "password", ["client_id"] = "admin-cli", ["username"] = "admin", ["password"] = keycloak.AdminPassword,
         }));
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var admin = new HttpClient { BaseAddress = new Uri($"{BaseUrl}/admin/realms/fors/") };
+        var admin = new HttpClient { BaseAddress = new Uri($"{BaseUrl}/admin/realms/{Realm}/") };
         admin.DefaultRequestHeaders.Authorization = new("Bearer", json.RootElement.GetProperty("access_token").GetString());
         return admin;
     }
@@ -180,14 +175,20 @@ public sealed class RealmImport(IReadOnlyList<string> realmFiles, IReadOnlyList<
         return JsonDocument.Parse(await admin.GetStringAsync($"clients/{client}/evaluate-scopes/generate-example-access-token?scope=openid&userId={userId}"));
     }
 
+    /// <summary>Deletes this import's realm, so the shared Keycloak holds only the realms of classes still running.</summary>
     public async ValueTask DisposeAsync()
     {
-        if (_keycloak is not null)
+        if (!_started)
         {
-            await _keycloak.DisposeAsync();
+            return;
         }
 
-        await _network.DisposeAsync();
+        using var admin = await AdminAsync();
+        using var deleted = await admin.DeleteAsync(""); // the realm itself; 404 when no import created it
+        if (deleted.StatusCode is not (HttpStatusCode.NoContent or HttpStatusCode.NotFound))
+        {
+            throw new InvalidOperationException($"Deleting realm {Realm} answered {(int)deleted.StatusCode}: {await deleted.Content.ReadAsStringAsync()}");
+        }
     }
 }
 
@@ -208,12 +209,11 @@ public sealed class RealmAdditionsFixture : IAsyncLifetime
         Path.Combine("deploy", "keycloak", "examples", "site-groups.json"),
     ];
 
-    public RealmAdditionsFixture()
+    public RealmAdditionsFixture(AdminKeycloak keycloak)
     {
-        Import = new RealmImport([Path.Combine("tests", "Kalla.AdminApi.Tests", "Keycloak", "10-gateway.json")], Additions, new Dictionary<string, string>
+        Import = new RealmImport(keycloak, [Path.Combine("tests", "Kalla.AdminApi.Tests", "Keycloak", "10-gateway.json")], Additions, new Dictionary<string, string>
         {
             ["GATEWAY_CLIENT_SECRET"] = TestSecrets.RandomHex(),
-            ["FORS_KEYCLOAK_REALM"] = "fors",
             ["KALLA_ADMIN_PUBLIC_HOST"] = "rag-admin.example.invalid",
             ["KALLA_OPENWEBUI_HOST"] = "chat.example.invalid",
             ["KALLA_OIDC_CLIENT_SECRET"] = OidcClientSecret,
@@ -222,6 +222,7 @@ public sealed class RealmAdditionsFixture : IAsyncLifetime
     }
 
     public RealmImport Import { get; }
+
     public RagDatabase Database { get; } = new();
     public string OidcClientSecret { get; } = TestSecrets.RandomHex();
 
@@ -259,8 +260,14 @@ public sealed class RealmAdditionsFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await Import.DisposeAsync();
-        await Database.DisposeAsync();
+        try
+        {
+            await Import.DisposeAsync();
+        }
+        finally
+        {
+            await Database.DisposeAsync();
+        }
     }
 
     /// <summary>The admin API against the realm on the admin UI's local origin (a redirect URI of the local file).</summary>
