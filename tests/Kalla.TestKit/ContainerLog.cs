@@ -39,10 +39,13 @@ public static class ContainerLog
         {
             await container.StartAsync();
         }
-        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
+        // An OperationCanceledException is wrapped too: no caller passes a token, so one here is a wait strategy's own
+        // HTTP timeout (Testcontainers' HttpWaitStrategy), the case the log is for.
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
-            throw new InvalidOperationException(
-                $"{what} failed to start ({e.GetType().Name}: {e.Message}). The container's log:\n{await TailAsync(container, lines)}", e);
+            // A container that exited during the wait: Testcontainers' message already holds its whole log.
+            var log = e is ContainerNotRunningException ? "(in the message above)" : await TailAsync(container, lines);
+            throw new InvalidOperationException($"{what} failed to start ({e.GetType().Name}: {e.Message}). The container's log:\n{log}", e);
         }
     }
 }
