@@ -39,14 +39,15 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 - **One of the session's pull requests runs the heavy CI at a time** (a draft runs only the guard job).
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 
-## State (2026-12-18)
+## State (2026-12-18, 15:30)
 
 - **Since `v0.14.1`, `main` has** the items K-22, K-23, K-24, K-25, K-27, K-28, K-29, K-30, K-36, K-37, K-38, K-39 and
   K-40, and these fixes:
   - #1532: Fors 0.15.1, the Portainer stack pins its images;
   - #1498 (#1493), #1518 (#1509), #1534 (K-28's change note), and the flaky-test fixes #1499 to #1503;
   - #1531, #1544 (#1535), #1546, and the Dependabot groups of 2026-12-14 to 16;
-  - thekim1's #1554 (#1552) and #1560 to #1562 (#1559, the backend suite's memory; #1524 closed).
+  - thekim1's #1554 (#1552), #1560 to #1562 and #1566 (#1559, the backend suite's memory; #1524 closed), and #1568
+    (#1565: the worker's libatomic1 from Launchpad, `~24.04.2`; the archive pool had dropped the pinned build).
 - **The main session of 2026-12-14 to 18, merged:**
   - #1527 and #1530: K-40's design and its implementation. #1543 (design): K-41, SA-13 done.
   - #1548 and #1549: **#1528's slowdown was the measurement's, not the engine's.** The engine serves every released
@@ -57,45 +58,38 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
     claims, in the engine's commit, the store's completion and the listing.
   - #1553: `IX_Jobs_DedupKey_Failed` for the lookup of a URL's failed fetch (#1529, closed), with a migration.
   - #1556 (design): K-41 ready, `roadmap.html` up to date.
-- **Reviewed for thekim1:** K-25 (#1541) and #1554 approved and merged; #1551, #1552, #1555 checked and commented.
+  - #1567: **the `ClearListed` fold.** A removal check's admission clears the claim's `Listed` in its own upsert
+    (`AdmitSql`); `ClearListedSql`/`ClearListedAsync` are gone, so no statement writes a run's claims alone beside
+    the releaser's `ReleaseHostSql`. Connectors §5.4's removal-check paragraph is brought to the claims model in #1558.
+- **Reviewed for thekim1:** K-25 (#1541), #1554 and #1568 approved and merged; #1564 reviewed (no findings,
+  commented), not yet approved; #1551, #1552, #1555 and #1563 checked and commented.
 - **Decided by the user** (four alternatives each; the recommended option every time):
   - 2026-12-16: #1528 (the design text and the simulation fixed, closed), #1529 (a partial index), #1545 (frontier
     first);
   - 2026-12-17: #1541 approved with the partly met done-when; #1200 diagnosed first on a `fix/` branch (#1557); #1554
     and #1558 approved; #1529 closed;
-  - 2026-12-18: **fold `ClearListedSql` into admission** (below), on a `fix/` branch by the main session.
+  - 2026-12-18: **fold `ClearListedSql` into admission** (#1567, merged); #1565 fixed by a dated snapshot URL, then
+    thekim1's #1568 (Launchpad, `~24.04.2`) taken instead of the main session's #1570 (closed); **#1551: reorder in
+    `search_handbook`** (fetch up to `MaxLimit`, the open tab's file first, cut to `limit`); **`IdleSql`/`CompleteSql`
+    get a `RunId` filter** on a `fix/` branch (#1572); #1567 approved.
 
 ## Open at the end of this session (do these first)
 
-1. **The `ClearListed` fold** (user, 2026-12-18; not started). Branch `fix/clear-listed-in-admission` (or
-   `fix/1558-…`). Why: `ClearListedSql` runs right after the removal checks are admitted (`CrawlTraversal.cs` :242),
-   when those claims are the running run's pending claims, and `ReleaseHostSql` (removal checks first) can lock the same
-   claims in another order: a claims-only deadlock. The fix:
-   - `AdmitSql`'s `DO UPDATE`: `"Listed" = CASE WHEN EXCLUDED."RemovalCheck" THEN false ELSE
-     content."CrawlClaims"."Listed" OR EXCLUDED."Listed" END` (the insert path already writes `false`; a removal-check
-     admission has no `lastmod`);
-   - remove `ClearListedSql`, `ClearListedAsync` (`PostgresCrawlStore`, `ICrawlFrontierStore` in `CrawlStores.cs`,
-     the call in `CrawlTraversal`, the in-memory store in `tests/Kalla.Worker.Tests/Connectors/CrawlTestKit.cs` :243);
-   - `ConnectorStoreTests` :577 calls `ClearListedAsync`; :681 checks `NOT "Listed"` after a removal check, which must
-     still hold without the call; the in-memory store's admission must clear `Listed` the same way;
-   - check the design: connectors §6.2 *Removal checks* (lines ~630–640) says a listing "clears" `Listed`, which stays
-     true; add nothing unless a sentence names the separate step;
-   - premise behind it: a source runs one run at a time (`SyncJobHandler.OtherRunAsync`), so admission's takeovers
-     never meet the releaser; `ClearListedSql` is the only multi-row claims-only writer beside `ReleaseHostSql`.
-   Then review, 10 repeats of the changed classes, `verify-local.sh`, and the user's approval.
-2. **#1558** (this handover and the design lines): thekim1 requested changes on the *Lock order* sentence ("none of
-   them deadlocks"); the answer on the thread names the `ClearListed` pair and the fold. After the fold merges, ask
-   thekim1 to re-review, and the user for a new approval (this handover's push dismissed the earlier one), then merge.
-3. **#1557** (#1200's diagnosis, draft): an unreachable robots.txt keeps its cause (`RobotsEntry.UnreachableCause`,
-   `HttpFetchResult.Error.Detail` for `net.connect` and TLS, not part of equality), and every `FetchPathTests` fetch
-   fails with the cause when robots.txt was unreachable. Two reviews done, findings fixed; 10 of 10 repeats at
-   78ebad2f. Still to do: `verify-local.sh` (never completed), out of draft, the user's approval. When #1200 fails
-   again, its message names the cause; fix by cause.
-4. **thekim1's new issue #1563** (flaky `ClientEndpointsTests.Lowering_a_clients_ceiling_below_an_offered_assistan…`)
-   is not checked yet. #1559 (backend memory) has merged fixes (#1560 to #1562): don't review merged PRs.
-5. **`IdleSql`/`CompleteSql` don't filter on `RunId`** (found by #1550's review): the releaser's give-up can idle a
-   claim a newer run re-admitted in between. Ask the user whether it gets an issue or a fix. (The earlier "two running
-   runs of one source" deadlock is not reachable: one run per source.)
+1. **#1558** (this handover and the design lines): thekim1 requested changes on the *Lock order* sentence ("none of
+   them deadlocks"); it holds now that #1567 has merged. Asked thekim1 to re-review; then the user's approval (each
+   push dismisses the earlier one), then merge.
+2. **#1557** (#1200's diagnosis): out of draft, CI green, `verify-local.sh` run (one flaky failure, #1571, passed 3 of
+   3 alone). Waits for the user's approval. When #1200 fails again its message names the cause: fix by cause.
+3. **#1572** (`IdleSql`/`CompleteSql` filter on the caller's run; the releaser's give-up could idle a claim the
+   source's next run had admitted): reviewed, 10 of 10 repeats, `verify-local.sh` green; draft while #1557 is in CI.
+   Then out of draft, CI, the user's approval.
+4. **#1551's item:** a design branch writes it (the user chose the reorder in `search_handbook`), with admin §18.2 and
+   §19.3, `roadmap.md` and `roadmap.html`; comment the item on #1551.
+5. **#1564** (thekim1, the `kalla-backend` runner label): reviewed, no findings. Its run's `renderer` failure was #1565,
+   fixed by #1568: it needs `main` merged or a re-run, then the user's approval.
+6. **#1565** stays open for one follow-up asked of thekim1: the version in the cached .deb's file name, so a cached
+   `~24.04.1` (same size, newer than the server's `Last-Modified`) isn't skipped and then refused by the hash check.
+7. **#1569** (thekim1, flaky `HnswIndexHealthTests`: recall asserted as exactly 1.0) is not checked yet.
 
 ## Next
 
@@ -104,16 +98,13 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 2. **Review thekim1's pull requests and issues as they come:** a fresh-context review of each against the code, and a
    second review of the commits that fix the first's findings; the approval on `main` only on the user's word, asked by
    PR number. Before merging, re-read the PR's review state: a push or a change request since the question changes it.
-3. **#1551** (the handbook search doesn't rank the open tab's file) is a design question for §18.2 and §19.3: four
-   alternatives to the user; the checked options are in the issue's last comment. Recommended: reorder in
-   `search_handbook` only (fetch up to `MaxLimit`, the tab's file first, cut to `limit`).
-4. **Flaky, open:** #1200 (#1557), #1409, #1455 (K-21), #1506, #1547, #1555 (record `docker events` when it happens
-   again; thekim1 agreed), #1563. The rule: a hand re-run, the run added to its issue, an item only when one keeps
-   failing.
-5. **On 2026-12-27:** check `aspnet:10.0.16-noble-chiseled-extra`'s digest (`docker buildx imagetools inspect …`). If
+3. **Flaky, open:** #1200 (#1557), #1409, #1455 (K-21), #1506, #1547, #1555 (record `docker events` when it happens
+   again; thekim1 agreed), #1563 (four causes ruled out; proposed: the probe names the lock holder), #1569, #1571. The
+   rule: a hand re-run, the run added to its issue, an item only when one keeps failing.
+4. **On 2026-12-27:** check `aspnet:10.0.16-noble-chiseled-extra`'s digest (`docker buildx imagetools inspect …`). If
    Microsoft rebuilt it, re-pin and drop the five CVE-2026-136270 lines in `scripts/audit/image-scan-exceptions.txt`; if
    not, renew them to 2027-01-31 (user, 2026-12-13).
-6. **Lessons of this session:**
+5. **Lessons of this session:**
    - **Check a measurement's model against the code, not the design text** (#1528).
    - **Check a reviewer's scenario too:** thekim1's admission-vs-releaser deadlock couldn't happen (one run per source),
      but the check found a real one next to it.
@@ -122,6 +113,10 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
      background run by its script id (`running()`), then check `ps` before starting another.
    - **No force push** (an amend slipped through once). **Read the lines a rewrap touches** before committing.
    - **Questions can wait hours:** re-check `main`, the PR's head and its review state before acting on the answer.
+   - **Look for an open PR before writing a fix for a broken `main`:** thekim1's #1568 and the session's #1570 fixed
+     #1565 eleven minutes apart.
+   - **A REPL script's chained second command doesn't run once the script has returned:** await a sequence of heavy
+     runs inside one script with a long timeout.
 
 ## Waiting on the user
 
@@ -158,9 +153,8 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   `docker build --target test src/parser`; move `src/parser/.venv` aside before `verify-local.sh`.
 - **Subagents:** they can't run git writes here (the coordinator commits); a report waits while their own background
   command runs; tell them to leave nothing running.
-- **Worktrees now:** `../rag-design-1216` (#1558) and `../rag-1200-robots-reason` (#1557) are open; `../rag-1528-sim`,
-  `../rag-design-1528`, `../rag-1545-lock-order`, `../rag-1529-failed-index` and `../rag-k41-ready` are merged and can
-  go (`git worktree remove`). `../rag-dryrun` is not ours.
+- **Worktrees now:** `../rag-design-1216` (#1558), `../rag-1200-robots-reason` (#1557) and `../rag-claim-run-filter`
+  (#1572) are open; the merged ones are removed. `../rag-dryrun` is not ours.
 - **Measuring the releaser:** `FrontierReleaserCostMeasurements` (explicit) now plays one job per URL as the engine does
   and takes about a minute; `KALLA_MEASURE_REPORT=<file>` keeps the report.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
