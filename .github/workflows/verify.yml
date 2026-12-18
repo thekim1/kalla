@@ -1,14 +1,14 @@
 name: Verify
-# Every job runs on the self-hosted runner (labels self-hosted, linux, x64; GitHub-hosted minutes are used up). Every
-# pull request is checked on the merge with its base (pull_request) on open, on each push, on reopening and when it
-# leaves draft; a newer push cancels the older run of the same pull request. Big items (AGENTS.md, "Big items";
-# plans/proposals/big-item-prs.md C1, C2): the heavy jobs run only on a pull request to main that is not a
-# draft. A draft, and a pull request to another branch (a part of a big item, which targets its primary), run only the
-# guard job; the heavy jobs then skip, and a job skipped by its `if` reports success, so skipped jobs on a draft or a
-# part are no verification. main's ruleset requires six checks of this workflow: the guard job, backend, admin-ui,
-# deploy-checks, images and renderer. Nothing runs on a push to main; main or any branch can be verified from the
-# Actions tab (workflow_dispatch: every job, or with the input base=main only what the branch changed since main, C5),
-# and release.yml calls this workflow in full.
+# Every job runs on the self-hosted runner (labels self-hosted, linux, x64, and the backend job also kalla-backend;
+# GitHub-hosted minutes are used up). Every pull request is checked on the merge with its base (pull_request) on open,
+# on each push, on reopening and when it leaves draft; a newer push cancels the older run of the same pull request. Big
+# items (AGENTS.md, "Big items"; plans/proposals/big-item-prs.md C1, C2): the heavy jobs run only on a pull request to
+# main that is not a draft. A draft, and a pull request to another branch (a part of a big item, which targets its
+# primary), run only the guard job; the heavy jobs then skip, and a job skipped by its `if` reports success, so skipped
+# jobs on a draft or a part are no verification. main's ruleset requires six checks of this workflow: the guard job,
+# backend, admin-ui, deploy-checks, images and renderer. Nothing runs on a push to main; main or any branch can be
+# verified from the Actions tab (workflow_dispatch: every job, or with the input base=main only what the branch changed
+# since main, C5), and release.yml calls this workflow in full.
 # Jobs: changes with the ownership (Stage 0) and doc-refs (plans/archive/doc-restructure.md) guards, backend (Stage 0;
 # with the evaluation smoke, P1 item 17), images (P0 checklist #5), renderer
 # (connectors design §8.3), deploy-checks (P0 checklist #14), admin-ui (P0 checklist #3,
@@ -202,7 +202,9 @@ jobs:
   backend:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-    runs-on: [self-hosted, linux, x64]
+    # Only the runner with the kalla-backend label takes this job, so the host never runs two at once: one needs about
+    # 12 GB of the host's 11 GB, and the two runners share the host (#1559; docs/develop/ci-runner.md).
+    runs-on: [self-hosted, linux, x64, kalla-backend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Prune old unused Docker networks

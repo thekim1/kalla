@@ -16,6 +16,14 @@ If you do dispatch it, run it **alone**: only when no other workflow is running 
 With `verify.yml`'s backend and renderer jobs on the other runner at the same time, the admin UI's requests failed in
 the browser ("The server cannot be reached") although the same commit passed alone.
 
+**One backend job at a time.** `verify.yml`'s `backend` job runs every test project at once, with their containers,
+and needs about 12 GB: more than the host has. It runs only on a runner with the custom label `kalla-backend`, which only
+`ume-rag` has, so a second backend job waits for the first instead of running beside it. `ume-rag` still takes any other
+job, so a backend job also waits while it runs one, and while it is offline. To move the label, add it to the other
+runner before removing it from `ume-rag`, so that no job waits for a label no runner has (Settings → Actions → Runners,
+or `gh api -X POST repos/<owner>/<repo>/actions/runners/<id>/labels --input -` with `{"labels":["kalla-backend"]}`,
+then `gh api -X DELETE repos/<owner>/<repo>/actions/runners/<id>/labels/kalla-backend`).
+
 ## Working with the workflows
 
 - **Before a push, run what CI would run for your change** with `scripts/ci/verify-local.sh` (from anywhere in the
