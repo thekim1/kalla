@@ -49,8 +49,8 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
 
     // The claims upsert of §6.2 step 1: only claims new to the run come back. FetchUrl: the latest path form found wins; an
     // admission without one keeps the stored one (#228). Listed: a sitemap entry with a lastmod lists the URL for the source; a
-    // removal check (the URL left the source's sitemap) clears it in the same upsert, so no later claims-only write meets the
-    // releaser's (#1558).
+    // removal check (the URL left the source's sitemap) clears it in this upsert, so no later write of the claims alone
+    // meets the releaser's (#1545).
     private const string AdmitSql = $"""
         WITH c AS (
             INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf", "Listed", "RemovalCheck", "FetchUrl",
@@ -377,7 +377,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                 {
                     Db.P(run.Classification), Db.P(run.SourceId), Db.P(run.RunId), Db.P(hashes), Db.P(take.Select(u => u.Depth).ToArray()),
                     Db.P(take.Select(u => u.Leaf).ToArray()), Db.P(take.Select(u => u.RemovalCheck).ToArray()), Db.P(take.Select(u => u.StoredFetchUrl).ToArray()),
-                    Db.P(time.GetUtcNow().ToUniversalTime()), Db.P(take.Select(u => u.SitemapLastMod is not null).ToArray()),
+                    Db.P(time.GetUtcNow().ToUniversalTime()), Db.P(take.Select(u => u.SitemapLastMod is not null && !u.RemovalCheck).ToArray()),
                 },
             })
             await using (var reader = await admit.ExecuteReaderAsync(cancellationToken))

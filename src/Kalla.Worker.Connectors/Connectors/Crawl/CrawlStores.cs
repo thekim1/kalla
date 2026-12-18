@@ -212,11 +212,11 @@ public interface ICrawlFrontierStore
     /// <summary>
     /// Upserts the URLs for the run: the frontier row is inserted when absent (its sitemap <c>lastmod</c> refreshed when
     /// given) and goes <c>pending</c> from <c>idle</c>; the source's claim not yet of this run becomes <c>pending</c> with the
-    /// run, depth, leaf and removal-check flag, <c>Listed</c> when a sitemap <c>lastmod</c> is given (cleared for a removal
-    /// check: the URL left the source's sitemap), and the <c>FetchUrl</c>
-    /// when given (the latest path form found wins, an admission without one keeps the stored one); a claim already of this
-    /// run is left as it is (§6.2 step 1). Of several URLs with one
-    /// identity in a call, the first with a path form is admitted (else the first). New rows
+    /// run, depth, leaf and removal-check flag, <c>Listed</c> when a sitemap <c>lastmod</c> is given (always
+    /// cleared for a removal check: the URL left the source's sitemap), and the <c>FetchUrl</c> when given (the
+    /// latest path form found wins, an admission without one keeps the stored one); a claim already of this run is
+    /// left as it is (§6.2 step 1). Of several URLs with one identity in a call, the first with a path form is
+    /// admitted (else the first). New rows
     /// are admitted in order while <c>CrawlRuns.Admitted</c> is below <c>MaxPages</c>, which counts them (depth 0 also
     /// counts <c>Seeds</c>, a removal check does not); the first refused one sets <c>LimitHit</c>.
     /// </summary>
