@@ -65,6 +65,7 @@ public sealed class RealmImport(IReadOnlyList<string> realmFiles, IReadOnlyList<
     {
         await _network.CreateAsync();
         _keycloak = new ContainerBuilder(KeycloakFixture.Image)
+            .WithTestJvm()
             .WithNetwork(_network)
             .WithNetworkAliases("keycloak")
             .WithCommand("start-dev")

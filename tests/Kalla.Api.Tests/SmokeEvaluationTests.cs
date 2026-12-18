@@ -17,9 +17,9 @@ using FakeContent = fakegateway::Kalla.FakeGateway.FakeContent;
 namespace Kalla.Api.Tests;
 
 /// <summary>A knowledge database of its own with the smoke collection seeded once (<see cref="SmokeSet"/>).</summary>
-public sealed class SmokeFixture : IAsyncLifetime
+public sealed class SmokeFixture(ApiPostgres container) : IAsyncLifetime
 {
-    public KnowledgeFixture Db { get; } = new();
+    public KnowledgeFixture Db { get; } = new(container);
 
     public SmokeSeed Seed { get; private set; } = null!;
 

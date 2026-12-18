@@ -37,7 +37,7 @@ namespace Kalla.Api.Tests;
 /// built by hand: a public collection with a web page and an upload, an unpublished collection, a sensitive one, an
 /// assistant over the public and the unpublished collection, and the clients <c>rag-internal</c> and Open WebUI.
 /// </summary>
-public sealed class KnowledgeFixture : RagDatabase, IAsyncLifetime
+public sealed class KnowledgeFixture(ApiPostgres container) : RagDatabase(container), IAsyncLifetime
 {
     public const int Dimensions = 1024;
 
@@ -375,7 +375,7 @@ public sealed class KnowledgeServiceTests(KnowledgeFixture db) : IClassFixture<K
         ]);
         builder.AddGatewayClient(GatewayQueryEmbedder.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gateway ?? db.Gateway.Server.CreateHandler());
         builder.Services.UseGatewayCredentialCeiling();
-        // Made by the container, so disposing the host closes its connections (the api role has a connection limit).
+        // Made by the container, so disposing the host closes its connections: they would otherwise stay open on the shared container.
         builder.Services.AddSingleton(_ => RetrievalDataSource.Create(db.Connection(RagDatabase.Api)));
         var host = builder.Build();
         var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
