@@ -189,7 +189,7 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
                 claim = new ClaimEntry
                 {
                     RunId = run.RunId, Depth = url.Depth, Leaf = url.Leaf, RemovalCheck = url.RemovalCheck, State = FrontierState.Pending, ClaimedAt = now,
-                    Listed = (claim?.Listed ?? false) || url.SitemapLastMod is not null, FetchUrl = url.StoredFetchUrl ?? claim?.FetchUrl, Order = ++_order,
+                    Listed = !url.RemovalCheck && ((claim?.Listed ?? false) || url.SitemapLastMod is not null), FetchUrl = url.StoredFetchUrl ?? claim?.FetchUrl, Order = ++_order,
                     DocumentHash = claim?.DocumentHash,
                 };
                 _claims[key] = claim;
@@ -237,20 +237,6 @@ internal sealed class InMemoryCrawlStore(TimeProvider? time = null) : ICrawlFron
                 .Select(kv => Compose(kv.Key, kv.Value))
                 .OrderBy(r => r.Url, StringComparer.Ordinal)];
             return Task.FromResult(rows);
-        }
-    }
-
-    public Task ClearListedAsync(CrawlRunKey run, IReadOnlyList<string> urlHashes, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            foreach (var hash in urlHashes)
-            {
-                var key = (run.SourceId, run.Classification, hash);
-                _claims[key] = _claims[key] with { Listed = false };
-            }
-
-            return Task.CompletedTask;
         }
     }
 
