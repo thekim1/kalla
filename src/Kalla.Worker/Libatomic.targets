@@ -8,13 +8,15 @@
 
     On a linux-x64 publish this target downloads Ubuntu noble's libatomic1 (the gcc-14 build of the base image's
     release), checks its SHA-256 against the value below (the archive's Packages index), and publishes the library next
-    to the driver. The image sets LD_LIBRARY_PATH to that directory (Kalla.Worker.csproj). Update the version, URL and
+    to the driver. The image sets LD_LIBRARY_PATH to that directory (Kalla.Worker.csproj). The URL is a dated
+    snapshot.ubuntu.com one, as images/renderer's packages are: archive.ubuntu.com keeps only the current build of
+    noble-updates, so a pinned file there is gone once Ubuntu publishes the next (#1565). Update the version, URL and
     hash together. Licence: GPL-3.0-or-later WITH GCC-exception-3.1 (the GCC Runtime Library Exception), which allows
     shipping it with the image.
   -->
   <PropertyGroup>
     <KallaLibatomicVersion>14.2.0-4ubuntu2~24.04.1</KallaLibatomicVersion>
-    <KallaLibatomicUrl>http://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb</KallaLibatomicUrl>
+    <KallaLibatomicUrl>https://snapshot.ubuntu.com/ubuntu/20261209T000000Z/pool/main/g/gcc-14/libatomic1_14.2.0-4ubuntu2~24.04.1_amd64.deb</KallaLibatomicUrl>
     <KallaLibatomicSha256>fe49cbbc7be753528380c724a8eef5f1e31dffa9221f692c5069048d81c7449d</KallaLibatomicSha256>
     <KallaLibatomicDir>$(BaseIntermediateOutputPath)libatomic/</KallaLibatomicDir>
     <KallaPlaywrightNodeDir>.playwright/node/linux-x64/</KallaPlaywrightNodeDir>
