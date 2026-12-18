@@ -33,6 +33,7 @@ public sealed class McpKeycloakFixture : IAsyncLifetime
     public McpKeycloakFixture()
     {
         _keycloak = new ContainerBuilder(Image)
+            .WithTestJvm()
             .WithCommand("start-dev", "--import-realm")
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", TestSecrets.RandomHex(16))
