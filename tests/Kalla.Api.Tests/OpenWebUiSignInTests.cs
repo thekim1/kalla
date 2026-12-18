@@ -29,7 +29,7 @@ namespace Kalla.Api.Tests;
 /// to the deployment's own Open WebUI client only, the version that follows every value, and kalla-api's read-only Data Protection,
 /// which unprotects what kalla-admin's registration protected and creates no keys.
 /// </summary>
-public sealed class OpenWebUiSignInTests(KnowledgeFixture db) : IClassFixture<KnowledgeFixture>
+public sealed class OpenWebUiSignInTests(KnowledgeFixture db, ApiPostgres postgres) : IClassFixture<KnowledgeFixture>
 {
     private const string Route = OpenWebUiSignInEndpoints.Path;
     private const string Secret = "owui-client-secret-3a9f71";
@@ -319,7 +319,7 @@ public sealed class OpenWebUiSignInTests(KnowledgeFixture db) : IClassFixture<Kn
         }
 
         // On an empty ring kalla-api can protect nothing and writes no key.
-        await using var empty = new RagDatabase();
+        await using var empty = new RagDatabase(postgres);
         await empty.InitializeAsync();
         using (var api = DataProtectionHost(empty.Connection(RagDatabase.Api), readOnly: true))
         {

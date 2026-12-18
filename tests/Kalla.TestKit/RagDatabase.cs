@@ -53,7 +53,9 @@ public class RagDatabase : IAsyncDisposable
     /// With <paramref name="sharedByManyClasses"/> as well, the container is the one of many test classes that run in parallel,
     /// each with a database of its own (<see cref="RagDatabase(RagDatabase)"/>). The roles' connection limits and the server's
     /// <c>max_connections</c> count every database of the container, so they are lifted here: <see cref="SharedMaxConnections"/>
-    /// and no role limit. A test of the limits keeps a container of its own (#1559).
+    /// and no role limit. A test of the limits keeps a container of its own (#1559). Without the limits, a connection a test
+    /// host leaks no longer fails at the role's limit on this container: the limits themselves are tested on containers of
+    /// their own (Kalla.IntegrationTests).
     /// </summary>
     protected RagDatabase(bool templates, bool sharedByManyClasses)
     {
