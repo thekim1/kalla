@@ -69,6 +69,9 @@ public sealed partial class JobDispatcher(
     // Keyed by execution (job id and lease number, engine design §7.5): a job reclaimed while it still runs here may run here
     // again, and the first execution's end must not drop the second's task, which a graceful stop waits for.
     private readonly ConcurrentDictionary<JobLeaseId, Task> _jobs = new();
+    // The lane loops, once started: a stop waits for them before it reads _jobs, since a lane registers a job only after
+    // starting it, and a dequeue in flight when the stop begins registers its job after that (#1577).
+    private volatile Task? _lanes;
     private volatile bool _disposed;
 
     /// <summary>The executions whose tasks a graceful stop waits for, by job id and lease number.</summary>
@@ -93,7 +96,15 @@ public sealed partial class JobDispatcher(
         await identity.Registered.WaitAsync(stoppingToken);
         using var dispatching = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, _dispatching.Token);
         LogStarted(logger, string.Join(", ", lanes.Select(l => $"{l.Policy.Class}×{l.Concurrency}")));
-        await Task.WhenAll(lanes.Select(lane => RunLaneAsync(lane, dispatching.Token, stoppingToken)));
+        // The lanes start only once _lanes is set, so a stop either sees them or comes before any job is leased.
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _lanes = Task.WhenAll(lanes.Select(async lane =>
+        {
+            await start.Task;
+            await RunLaneAsync(lane, dispatching.Token, stoppingToken);
+        }));
+        start.SetResult();
+        await _lanes;
     }
 
     /// <remarks>
@@ -123,6 +134,12 @@ public sealed partial class JobDispatcher(
     private async Task StopDispatchingAsync(CancellationToken cancellationToken)
     {
         await _dispatching.CancelAsync();
+        if (_lanes is { } lanes)
+        {
+            // Each lane ends at its next wait once dispatching is cancelled, after registering what it dequeued.
+            await lanes.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+
         var all = Task.WhenAll(_jobs.Values);
         if (!all.IsCompleted)
         {
