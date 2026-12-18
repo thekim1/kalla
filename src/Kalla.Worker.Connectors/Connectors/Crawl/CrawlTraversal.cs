@@ -239,7 +239,6 @@ public sealed class CrawlTraversal(
 
         var admitted = await frontier.AdmitAsync(context.Run, [.. left.Select(r => new FrontierAdmission(r.Url, r.Host, 0, r.Leaf, RemovalCheck: true, FetchUrl: r.FetchUrl))],
             cancellationToken);
-        await frontier.ClearListedAsync(context.Run, [.. admitted.Admitted.Select(r => r.UrlHash)], cancellationToken);
         return admitted.Admitted.Count;
     }
 

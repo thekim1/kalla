@@ -48,7 +48,9 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         """;
 
     // The claims upsert of §6.2 step 1: only claims new to the run come back. FetchUrl: the latest path form found wins; an
-    // admission without one keeps the stored one (#228). Listed: a sitemap entry with a lastmod lists the URL for the source.
+    // admission without one keeps the stored one (#228). Listed: a sitemap entry with a lastmod lists the URL for the source; a
+    // removal check (the URL left the source's sitemap) clears it in the same upsert, so no later claims-only write meets the
+    // releaser's (#1558).
     private const string AdmitSql = $"""
         WITH c AS (
             INSERT INTO content."CrawlClaims" ("Classification", "UrlHash", "SourceId", "RunId", "Depth", "Leaf", "Listed", "RemovalCheck", "FetchUrl",
@@ -58,7 +60,7 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
                  AS u(h, depth, leaf, removal, fetch_url, listed)
             ON CONFLICT ("Classification", "UrlHash", "SourceId") DO UPDATE
                SET "RunId" = EXCLUDED."RunId", "Depth" = EXCLUDED."Depth", "Leaf" = EXCLUDED."Leaf", "RemovalCheck" = EXCLUDED."RemovalCheck",
-                   "Listed" = content."CrawlClaims"."Listed" OR EXCLUDED."Listed", "State" = 'pending', "SharedRunId" = NULL, "ClaimedAt" = EXCLUDED."ClaimedAt",
+                   "Listed" = CASE WHEN EXCLUDED."RemovalCheck" THEN false ELSE content."CrawlClaims"."Listed" OR EXCLUDED."Listed" END, "State" = 'pending', "SharedRunId" = NULL, "ClaimedAt" = EXCLUDED."ClaimedAt",
                    "FetchUrl" = coalesce(EXCLUDED."FetchUrl", content."CrawlClaims"."FetchUrl")
              WHERE content."CrawlClaims"."RunId" IS DISTINCT FROM EXCLUDED."RunId"
             RETURNING *)
@@ -104,11 +106,6 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         SELECT {RowColumns} FROM content."CrawlClaims" c {JoinFrontier}
         WHERE c."Classification" = $1 AND c."SourceId" = $2 AND c."State" = 'idle' AND c."RunId" IS DISTINCT FROM $3 AND c."Listed"
         ORDER BY f."Url"
-        """;
-
-    private const string ClearListedSql = """
-        UPDATE content."CrawlClaims" SET "Listed" = false
-        WHERE "Classification" = $1 AND "SourceId" = $2 AND "UrlHash" = ANY($3)
         """;
 
     private const string GetSql = $"""
@@ -468,18 +465,6 @@ internal sealed class PostgresCrawlStore(JobDatabase database, TimeProvider time
         }
 
         return rows;
-    }
-
-    public async Task ClearListedAsync(CrawlRunKey run, IReadOnlyList<string> urlHashes, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        ArgumentNullException.ThrowIfNull(urlHashes);
-        if (urlHashes.Count == 0)
-        {
-            return;
-        }
-
-        await ExecuteAsync(ClearListedSql, cancellationToken, Db.P(run.Classification), Db.P(run.SourceId), Db.P(urlHashes.Select(Db.Bytes).ToArray()));
     }
 
     public async Task<FrontierRow?> GetAsync(Guid sourceId, string classification, string urlHash, CancellationToken cancellationToken)
