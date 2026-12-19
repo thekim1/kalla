@@ -227,7 +227,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 
 ## Debian packages
 
-From Debian main (trixie) at snapshot `20261209T000000Z` and the `python:3.12.16-slim-trixie` base. Each package's licences are in `/usr/share/doc/<package>/copyright`; they include GPL-2.0/GPL-3.0 tools (bash, coreutils, ...), LGPL libraries (glibc, glib, pango, cairo, gnutls, ...), `libjbig0` (GPL-2.0-or-later, through libtiff6, Leptonica and Tesseract) and LibreOffice with its libraries (MPL-2.0, EPL, CPL-1.0, GPL and LGPL; see LibreOffice).
+From Debian main (trixie) at snapshot `20261216T000000Z` and the `python:3.12.16-slim-trixie` base. Each package's licences are in `/usr/share/doc/<package>/copyright`; they include GPL-2.0/GPL-3.0 tools (bash, coreutils, ...), LGPL libraries (glibc, glib, pango, cairo, gnutls, ...), `libjbig0` (GPL-2.0-or-later, through libtiff6, Leptonica and Tesseract) and LibreOffice with its libraries (MPL-2.0, EPL, CPL-1.0, GPL and LGPL; see LibreOffice).
 
 | Package | Version |
 |---|---|
@@ -476,7 +476,7 @@ From Debian main (trixie) at snapshot `20261209T000000Z` and the `python:3.12.16
 | libzstd1 | 1.5.7+dfsg-1+deb13u1 |
 | libzxcvbn0 | 2.5+dfsg-2+b2 |
 | login | 1:4.16.0-2+really2.41.5-0+deb13u1 |
-| login.defs | 1:4.17.4-2+deb13u1 |
+| login.defs | 1:4.17.5-0+deb13u1 |
 | mawk | 1.3.4.20250131-1 |
 | mount | 2.41.5-0+deb13u1 |
 | ncurses-base | 6.5+20250216-2 |
@@ -484,7 +484,7 @@ From Debian main (trixie) at snapshot `20261209T000000Z` and the `python:3.12.16
 | netbase | 6.5 |
 | openssl | 3.5.10-1~deb13u1 |
 | openssl-provider-legacy | 3.5.10-1~deb13u1 |
-| passwd | 1:4.17.4-2+deb13u1 |
+| passwd | 1:4.17.5-0+deb13u1 |
 | perl-base | 5.40.1-6+deb13u1 |
 | pinentry-curses | 1.3.1-2 |
 | procps | 2:4.0.4-9 |
@@ -511,7 +511,7 @@ From Debian main (trixie) at snapshot `20261209T000000Z` and the `python:3.12.16
 The GPL, LGPL, MPL, EPL and CPL components of this image (the Debian packages above, among them LibreOffice and its
 libraries; the libraries bundled in the Python wheels; `certifi` and `tqdm`) are distributed unmodified. Their
 complete corresponding source is available from the upstream projects named above and, for the Debian packages,
-from `https://snapshot.debian.org/archive/debian/20261209T000000Z` and
-`https://snapshot.debian.org/archive/debian-security/20261209T000000Z`. For three years after we distribute an image,
+from `https://snapshot.debian.org/archive/debian/20261216T000000Z` and
+`https://snapshot.debian.org/archive/debian-security/20261216T000000Z`. For three years after we distribute an image,
 Umeå kommun provides that source on request, on a medium customarily used for software interchange, for no more than
 the cost of making the copy.
