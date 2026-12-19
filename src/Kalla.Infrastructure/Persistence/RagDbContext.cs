@@ -34,6 +34,7 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<AdminAssistantConversation> AdminAssistantConversations => Set<AdminAssistantConversation>();
     public DbSet<PendingAdminAction> PendingAdminActions => Set<PendingAdminAction>();
     public DbSet<HandbookSearchDay> HandbookSearchDays => Set<HandbookSearchDay>();
+    public DbSet<ServiceInstance> ServiceInstances => Set<ServiceInstance>();
     public DbSet<SetupSession> SetupSessions => Set<SetupSession>();
     public DbSet<SetupTest> SetupTests => Set<SetupTest>();
     public DbSet<Department> Departments => Set<Department>();
@@ -296,6 +297,20 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
         {
             e.ToTable("HandbookSearchDays", ConfigSchema);
             e.HasKey(x => x.Day);
+        });
+
+        // The health page's heartbeats (K-1): every service writes its own row (a row rule on "Role", in the migration), no outbox
+        // trigger (a heartbeat bumps no config version); the retention step deletes rows silent for 24 hours.
+        modelBuilder.Entity<ServiceInstance>(e =>
+        {
+            e.ToTable("ServiceInstances", ConfigSchema);
+            e.HasKey(x => x.InstanceId);
+            e.Property(x => x.InstanceId).ValueGeneratedNever();
+            e.Property(x => x.Role).HasMaxLength(63);
+            e.Property(x => x.Slot).HasMaxLength(200);
+            e.Property(x => x.BuildVersion).HasMaxLength(200);
+            e.Property(x => x.Checks).HasColumnType("jsonb");
+            e.HasIndex(x => x.LastHeartbeatAt);
         });
 
         // Setup mode (identity design §19): short-lived rows without the outbox trigger, so deleting them bumps no config version.

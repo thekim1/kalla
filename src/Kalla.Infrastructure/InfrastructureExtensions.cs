@@ -14,6 +14,7 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.Infrastructure.Keys;
 using Kalla.Infrastructure.Security;
 using Kalla.Infrastructure.Persistence;
+using Kalla.ServiceDefaults;
 
 namespace Kalla.Infrastructure;
 
@@ -106,6 +107,25 @@ public static class InfrastructureExtensions
             builder.Services.Insert(0, ServiceDescriptor.Singleton<IHostedService, SchemaAdmissionService>());
         }
 
+        return builder;
+    }
+
+    /// <summary>
+    /// The health page's heartbeat (K-1): every 30 s this service's readiness checks go to its own row of
+    /// <c>config."ServiceInstances"</c> (<see cref="ServiceInstanceHeartbeat"/>), as
+    /// <paramref name="role"/>, the database role it connects as (<see cref="ServiceRoles"/>). Call after
+    /// <see cref="AddRagDatabase"/>.
+    /// </summary>
+    public static IHostApplicationBuilder AddRagServiceInstance(this IHostApplicationBuilder builder, string role)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (!ServiceRoles.All.Contains(role, StringComparer.Ordinal))
+        {
+            throw new ArgumentException($"'{role}' is not a service role.", nameof(role));
+        }
+
+        builder.Services.TryAddSingleton<IServiceInstanceStore, ServiceInstanceStore>();
+        builder.AddServiceInstanceHeartbeat(role);
         return builder;
     }
 

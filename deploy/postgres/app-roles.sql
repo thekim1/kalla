@@ -46,6 +46,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON config."AdminAssistantConversations" TO 
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."PendingAdminActions" TO kalla_admin;
 -- The handbook searches per day (admin design §19.3; data-model §1.2): counts only, only kalla-admin.
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."HandbookSearchDays" TO kalla_admin;
+-- The health page's heartbeats (Platform → Health): every service upserts its own row every 30 s; the migration's row
+-- rule (row level security on "Role") keeps each role to its own rows and lets only kalla-admin read them all. No role
+-- deletes: the config retention step removes rows silent for 24 hours.
+GRANT SELECT, INSERT, UPDATE ON config."ServiceInstances" TO kalla_api, kalla_admin, kalla_worker;
 -- Setup mode (identity design §19): the setup sessions and test sign-ins, only kalla-admin; they hold the candidate values.
 GRANT SELECT, INSERT, UPDATE, DELETE ON config."SetupSessions", config."SetupTests" TO kalla_admin;
 -- Ingestion config (data-model §1.2): the admin manages it; the worker reads all of it; the api reads what retrieval

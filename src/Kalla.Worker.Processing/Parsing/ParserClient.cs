@@ -28,6 +28,7 @@ public sealed class ParserClient(HttpClient http, JsonSerializerOptions? json = 
     private static readonly Uri InspectPath = new("v1/inspect", UriKind.Relative);
     private static readonly Uri NerPath = new("v1/ner", UriKind.Relative);
     private static readonly Uri InfoPath = new("v1/info", UriKind.Relative);
+    private static readonly Uri ReadyPath = new("health/ready", UriKind.Relative);
 
     private readonly JsonSerializerOptions _json = json ?? ParserJson.Create();
 
@@ -122,6 +123,16 @@ public sealed class ParserClient(HttpClient http, JsonSerializerOptions? json = 
 
         return await response.Content.ReadFromJsonAsync<ParserNerResult>(_json, cancellationToken)
             ?? throw new InvalidDataException("The parser's /v1/ner answer is empty.");
+    }
+
+    /// <summary>
+    /// Whether the parser's <c>/health/ready</c> answers 200: every slot passed its warm-up self-test and one is warm or cold
+    /// (parser <c>health.py</c>). Throws <see cref="HttpRequestException"/> when the parser cannot be reached.
+    /// </summary>
+    public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(ReadyPath, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        return response.StatusCode == HttpStatusCode.OK;
     }
 
     public async Task<ParserInfo> GetInfoAsync(CancellationToken cancellationToken) =>

@@ -92,7 +92,7 @@ public static class ConnectorExtensions
                 "or set ClamAv:Mode = off to store files without a malware scan.");
         }
 
-        builder.Services.AddHealthChecks().AddCheck<ClamAvHealthCheck>("clamav");
+        builder.Services.AddHealthChecks().AddCheck<ClamAvHealthCheck>("clamav").AddCheck<RendererHealthCheck>("renderer");
         return builder;
     }
 }
