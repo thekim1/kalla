@@ -15,8 +15,8 @@ FROM pgvector/pgvector:0.8.7-pg17-trixie@sha256:89947206f52eac3a9df9b663df7e7698
 # 2.41-12+deb13u4, CVE-2026-19499 and -5435 (trixie's deb13u5) and CVE-2026-136270 and -84243, fixed in
 # trixie-security's deb13u6; openssl 3.5.7-1~deb13u3, CVE-2026-107493 and eight more, fixed in trixie-security's
 # 3.5.10-1~deb13u1 (the scan of 0.13.0); shadow's login.defs and passwd 1:4.17.4-2, CVE-2026-150246, fixed in
-# trixie-security's 1:4.17.5-0+deb13u1 (the scan of 0.14.1, #1594). Nothing else of the base is upgraded. Each line goes when a newer base has the
-# fix.
+# trixie-security's 1:4.17.5-0+deb13u1 (the scan of 0.14.1, #1594). Nothing else of the base is upgraded. Each line goes
+# when a newer base has the fix.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends pgbackrest=2.59.3-1.pgdg13+1 \
         zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \

@@ -59,5 +59,6 @@ playwright-core@X.Y.Z`, then check the `integrity`) and the worker's `Microsoft.
 exact version, then run `test.sh`. **Security updates** between Playwright releases: move `UBUNTU_SNAPSHOT` to a newer
 snapshot of Ubuntu's archive (one that has the fixes the image scan names). Node comes only with the base: a Node
 security release (`nodejs.org/dist/index.json`, `"security": true`) is taken with the first Playwright image that
-carries it, and `NODE_VERSION` moves with the base (a base with another Node fails the build). A new Chromium may need the seccomp profile refreshed from Moby's
-default (`github.com/moby/profiles`, `seccomp/default.json`) with the same added rule.
+carries it, and `NODE_VERSION` moves with the base (a base with another Node fails the build). A new Chromium may need
+the seccomp profile refreshed from Moby's default (`github.com/moby/profiles`, `seccomp/default.json`) with the same
+added rule.
