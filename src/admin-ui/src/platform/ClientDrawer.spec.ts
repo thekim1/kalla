@@ -137,6 +137,24 @@ describe('An app\'s drawer (admin design §5.9, §5.9.1)', () => {
     wrapper.unmount()
   })
 
+  it('opens no key form for an app managed by the deployment, from its row or from All keys, as the API refuses every change (#1271 point 18)', async () => {
+    vi.spyOn(api.clients, 'get').mockResolvedValue({ ...client, kind: 'open-webui', isManagedByDeployment: true })
+    const wrapper = mount(ClientDrawer, {
+      props: { open: true, clientId: client.id, keyId: 'k1' }, attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    await flushPromises()
+    expect(wrapper.find('#client-key-name').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(L.keys.editTitle('Webb key'))
+    const row = wrapper.get('[data-test=client-keys] tbody tr')
+    expect(row.text()).toContain('Webb key')
+    expect(row.find('button').exists()).toBe(false) // the name is not a button that opens a form
+    await row.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('#client-key-name').exists()).toBe(false)
+    expect(wrapper.find('[data-test=key-form]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('shows a revealed secret once and opens the key form in place for a new key', async () => {
     vi.spyOn(api.clients, 'get').mockResolvedValue(client)
     vi.spyOn(api.keys, 'reveal').mockResolvedValue({ secret: 'kalla-sk-shown' })

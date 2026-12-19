@@ -97,7 +97,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   retention_outside_policy: 'The information class {level} allows history {modes} and at most {maxDays} days.',
   retrieval_settings_invalid: 'The search setting {field} must be {expected}.',
   run_not_active: 'The run has already ended ({state}).',
-  run_not_continuable: 'Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.',
+  run_not_continuable: 'Only the latest crawl run that ended with pages left or failed can be continued. Use Fetch now.',
   same_approver: 'The two approvals must come from two different people. Ask someone else to give the other one.',
   search_unavailable: 'The search could not run right now. Try again in a moment.',
   serve_breaks_assistants: 'Assistants that use the skill would break with this version. See the list.',

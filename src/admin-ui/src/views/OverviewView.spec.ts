@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { routerKey } from 'vue-router'
 import { api } from '@/api'
 import type { AttentionItem, CollectionSetup, Overview } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -133,6 +134,14 @@ describe('Overview: your access (P0 checklist #9)', () => {
     expect(card.text()).toContain(OVERVIEW.profileText)
     expect(card.get('[data-test=create-profile]').text()).toContain(OVERVIEW.profileAction)
     expect(wrapper.find('[data-test=empty]').exists()).toBe(true)
+
+    // It opens the Models page on its Embedding tab, where the profiles are (#1271 point 9).
+    const push = vi.fn()
+    const routed = mount(OverviewView, { global: { stubs: { RouterLink: true }, provide: { [routerKey as symbol]: { push } } } })
+    await flushPromises()
+    await routed.get('[data-test=create-profile]').trigger('click')
+    expect(push).toHaveBeenCalledWith({ name: 'platform-models', query: { tab: 'embedding' } })
+    routed.unmount()
 
     overview.mockResolvedValue(overviewOf({ hasCollections: false }))
     const done = mount(OverviewView, { global: { stubs: { RouterLink: true } } })

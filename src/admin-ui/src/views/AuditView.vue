@@ -20,6 +20,7 @@ import { useKeysetList } from '@/composables/useKeysetList'
 import { usePageWide } from '@/composables/usePageWide'
 import { IS_DAY, ONE_OF, useQueryFilters } from '@/composables/useQueryFilters'
 import { SETTINGS_SECTIONS, type SettingsSectionName } from '@/platform/settingsPage'
+import { useAuthStore } from '@/stores/auth'
 import { actorText, formatDateTime } from '@/utils/format'
 import { AUDIT, AUDIT_EVENTS, AUDIT_OBJECT_TYPES, FILTERS, PAGE, PLATFORM } from '@/utils/labels'
 import { PERIODS, periodRange } from '@/utils/period'
@@ -28,10 +29,12 @@ import { problemMessage } from '@/utils/problem'
 // Audit log (admin design §9.1): the audit log newest first by keyset, filtered by period, actor, event, type of object,
 // object and service; the detail shows the stored before/after snapshot as JSON text (the diff viewer is P2). Entries are
 // readable: the event in plain words (the code as its title), the object by name, linked to its page while it exists.
-// Manage: department admins see their departments' entries (the API scopes them). Each read emits 6007 server-side.
+// Manage: department admins see their departments' entries (the API scopes them), a platform admin every entry, and the
+// lead says which. Each read emits 6007 server-side.
 // The filters are one row of chips kept in the address (§5.12 *Filters*): the period, *Who*, *Type of object* and *Origin*
 // (the pages or the admin assistant, §18.14, also shown beside the actor); the event, the service and the object id are
 // under *More filters*.
+const auth = useAuthStore()
 /** The origin filter's values, as the API takes them. */
 const ORIGIN_FILTERS: readonly AuditOriginFilter[] = ['pages', 'admin-assistant']
 const originOptions: SelectOption[] = ORIGIN_FILTERS.map((value) => ({ value, label: AUDIT.originOptions[value] ?? value }))
@@ -173,7 +176,7 @@ onMounted(() => entries.reload())
 </script>
 
 <template>
-  <PageHeader :title="PAGE.audit.title" :description="AUDIT.lead" />
+  <PageHeader :title="PAGE.audit.title" :description="AUDIT.lead(auth.isPlatformAdmin)" />
   <!-- One row of chips (admin design §5.12 Filters), kept in the address; Event, Service and the object under More filters. -->
   <form class="mb-6 grid gap-3" role="search" :aria-label="AUDIT.filters" @submit.prevent="entries.reload()">
     <div ref="filterRow" class="flex flex-wrap items-center gap-2" data-test="filters">

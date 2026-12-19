@@ -87,6 +87,23 @@ describe('Feedback (admin design §8.1)', () => {
     expect(wrapper.get('[data-test=totals]').text()).not.toContain('—')
   })
 
+  it.each([
+    ['rag-platform-admin', true],
+    ['rag-viewer', true],
+    ['rag-department-admin', false],
+    ['rag-reviewer', false],
+  ])('to %s, says who marks ratings handled only where it cannot mark itself (#1271 point 25)', async (role, says) => {
+    signIn([role])
+    vi.spyOn(api.feedback, 'list').mockResolvedValue({ items: [item()], next: null })
+    vi.spyOn(api.feedback, 'summary').mockResolvedValue({ lastUsedOn: null, totals: { answers: 0, notFound: 0, thumbsUp: 0, thumbsDown: 0 }, imports: [] })
+    vi.spyOn(api.assistants, 'list').mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 200 } as never)
+    const wrapper = mount(FeedbackView)
+    await flushPromises()
+    expect(wrapper.find('[data-test=who-marks]').exists()).toBe(says)
+    if (says) expect(wrapper.get('[data-test=who-marks]').text()).toBe(FEEDBACK.whoMarks)
+    expect(wrapper.find('[data-test=mark]').exists()).toBe(!says)
+  })
+
   it('says that feedback comes from Open WebUI while the deployment runs it', async () => {
     signIn(['rag-viewer'])
     vi.spyOn(api.feedback, 'list').mockResolvedValue({ items: [], next: null })
@@ -181,7 +198,7 @@ describe('Feedback (admin design §8.1)', () => {
       const wrapper = mount(FeedbackView, { attachTo: document.body })
       await flushPromises()
       const chips = wrapper.findAll('[data-test=chip-select]')
-      expect(chips).toHaveLength(6)
+      expect(chips).toHaveLength(5)
       for (const c of chips) expect(wrapper.find(`label[for="${c.attributes('id')}"]`).exists()).toBe(true)
       const rating = wrapper.get('[data-test="chip-Rating"]')
       expect(rating.get('label').text()).toBe('Rating:')
@@ -228,18 +245,45 @@ describe('Feedback (admin design §8.1)', () => {
       wrapper.unmount()
     })
 
-    it('filters by whether a rating has a comment, never showing the comment (§8.1; #1051)', async () => {
+    it('has no Comment filter, as no comment is stored, and sends none for one in an old address (#1271 point 7)', async () => {
       signIn(['rag-viewer'])
+      route.query = { comment: 'with' }
       const { list } = mocks()
       const wrapper = mount(FeedbackView)
       await flushPromises()
-      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ hasComment: undefined }))
-      await wrapper.get('[data-test="chip-Comment"] select').setValue('with')
+      expect(wrapper.find('[data-test="chip-Comment"]').exists()).toBe(false)
+      expect(list.mock.lastCall![0]).not.toHaveProperty('hasComment')
+    })
+
+    it('offers every outcome an answer can end in, answers from general knowledge too, and names it in its row (#1271 point 12)', async () => {
+      signIn(['rag-viewer'])
+      const { list } = mocks()
+      list.mockResolvedValue({ items: [item({ outcome: 'answered-general', coverage: 'low' })], next: null })
+      const wrapper = mount(FeedbackView)
       await flushPromises()
-      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ hasComment: true }))
-      await wrapper.get('[data-test="chip-Comment"] select').setValue('without')
+      const outcome = wrapper.get('[data-test="chip-Answer"] select')
+      expect(outcome.findAll('option').map((o) => o.attributes('value'))).toEqual(
+        ['', 'answered', 'answered-general', 'not-found', 'unavailable', 'refused', 'error', 'cancelled'])
+      expect(wrapper.get('tbody').text()).toContain('Answered from general knowledge')
+      expect(wrapper.get('tbody').text()).not.toContain('answered-general')
+      await outcome.setValue('answered-general')
       await flushPromises()
-      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ hasComment: false }))
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'answered-general' }))
+    })
+
+    it('offers only the states the page sets in State: Open, All states and Handled (#1271 point 12)', async () => {
+      signIn(['rag-department-admin'])
+      route.query = { state: 'dismissed' }
+      const { list } = mocks()
+      list.mockResolvedValue({ items: [item({ reviewState: 'dismissed' })], next: null })
+      const wrapper = mount(FeedbackView)
+      await flushPromises()
+      const state = wrapper.get('[data-test="chip-State"] select')
+      expect(state.findAll('option').map((o) => o.text())).toEqual([FEEDBACK.states.open, FEEDBACK.allStates, FEEDBACK.states.reviewed])
+      // An address that names Dismissed reads as the default; a rating set Dismissed through the API still reads its state.
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'open' }))
+      expect(wrapper.get('tbody').text()).toContain(FEEDBACK.states.dismissed)
+      expect(wrapper.get('[data-test=reopen]').text()).toBe(FEEDBACK.reopen)
     })
 
     it('sends nothing the API refuses for a bad value in the address: the defaults instead (#1051)', async () => {

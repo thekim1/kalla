@@ -419,7 +419,7 @@
     {
       "code": "run_not_continuable",
       "status": 409,
-      "message": "Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now."
+      "message": "Only the latest crawl run that ended with pages left or failed can be continued. Use Fetch now."
     },
     {
       "code": "same_approver",

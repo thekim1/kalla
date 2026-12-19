@@ -63,12 +63,18 @@ const query = computed<CostReportQuery>(() => ({
   departmentId: filters.departmentId || undefined,
   kind: (filters.kind || undefined) as CostReportQuery['kind'],
 }))
-/** Day rows cover at most 400 days on the server (period_too_long), so a longer range downloads by month. */
-const csvByMonthOnly = computed(() => {
+/**
+ * The CSV's granularities the server takes for the range (CostPeriod.Of, period_too_long): by day at most 400 days, by
+ * month at most 36 calendar months. A longer range offers neither, as the on-screen report is refused too (#1271).
+ */
+const csvGranularities = computed<CostGranularity[]>(() => {
   const { from, to } = range.value
-  if (!from || !to) return false
-  return (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > 400
+  if (!from || !to) return ['day', 'month']
+  const months = (Number(to.slice(0, 4)) * 12 + Number(to.slice(5, 7))) - (Number(from.slice(0, 4)) * 12 + Number(from.slice(5, 7))) + 1
+  if (months > 36) return []
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > 400 ? ['month'] : ['day', 'month']
 })
+const csvNote = computed(() => (csvGranularities.value.length === 0 ? COSTS.csvTooLong : csvGranularities.value.length === 1 ? COSTS.csvMonthOnly : null))
 const csvUrl = (granularity: CostGranularity) => api.costs.csvUrl({ ...query.value, granularity })
 /** The objects the report lists, for the count at the end of the filter row. */
 const objectCount = computed(() => groups.value.reduce((n, d) => n + d.objects.length, 0))
@@ -132,10 +138,10 @@ onMounted(async () => {
 <template>
   <PageHeader :title="PAGE.costs.title" :description="PAGE.costs.description">
     <!-- Export in the header (§5.12 Filters): the CSV with the filters below, by day or by month. -->
-    <span class="flex flex-wrap items-center gap-2" role="group" :aria-label="COSTS.export" data-test="costs-export">
+    <span v-if="csvGranularities.length" class="flex flex-wrap items-center gap-2" role="group" :aria-label="COSTS.export" data-test="costs-export">
       <span class="text-small font-medium text-fg-2" aria-hidden="true">{{ COSTS.export }}</span>
       <a
-        v-if="!csvByMonthOnly" :href="csvUrl('day')" class="btn h-ctl bg-surface px-3 text-fg shadow-inset-strong hover:bg-surface-2" download
+        v-if="csvGranularities.includes('day')" :href="csvUrl('day')" class="btn h-ctl bg-surface px-3 text-fg shadow-inset-strong hover:bg-surface-2" download
         :aria-label="COSTS.exportBy(COSTS.byDay)" data-test="costs-csv-day"
       >{{ COSTS.byDay }}</a>
       <a
@@ -144,7 +150,7 @@ onMounted(async () => {
       >{{ COSTS.byMonth }}</a>
     </span>
   </PageHeader>
-  <p v-if="csvByMonthOnly" class="-mt-4 mb-4 text-small text-fg-2" data-test="costs-csv-month-only">{{ COSTS.csvMonthOnly }}</p>
+  <p v-if="csvNote" class="-mt-4 mb-4 text-small text-fg-2" data-test="costs-csv-note">{{ csvNote }}</p>
 
   <!-- One row of chips (admin design §5.12 Filters), kept in the address; the count at its end, politely announced. -->
   <form ref="filterRow" class="mb-6 flex flex-wrap items-center gap-2" role="search" :aria-label="COSTS.filters" data-test="filters" @submit.prevent="load()">

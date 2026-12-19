@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { api } from '@/api'
 import type { AuditSummary } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
+import { bffUser } from '@/test/fixtures'
 import { AUDIT, AUDIT_EVENTS, AUDIT_OBJECT_TYPES, PLATFORM, FILTERS } from '@/utils/labels'
 import AuditView from './AuditView.vue'
 
@@ -24,6 +26,23 @@ afterEach(() => {
 })
 
 describe('Granskningslogg (admin design §9.1)', () => {
+  it.each([
+    ['rag-platform-admin', 'Who changed what, and when. You see every event.'],
+    ['rag-department-admin', 'Who changed what, and when. You see the events of your departments.'],
+  ])('says in the lead which events %s sees, and gives services as the Service hint\'s example (#1271 points 16, 17)', async (role, lead) => {
+    const auth = useAuthStore()
+    auth.user = bffUser({ roles: [role] })
+    auth.status = 'authenticated'
+    vi.spyOn(api.audit, 'list').mockResolvedValue({ items: [], next: null })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.get('header').text()).toContain(lead)
+    expect(AUDIT.lead(role === 'rag-platform-admin')).toBe(lead)
+    expect(wrapper.get('[data-test=more-filters]').text()).toContain('For example kalla-admin or kalla-worker')
+    expect(AUDIT.serviceHint).not.toContain('system:')
+    wrapper.unmount()
+  })
+
   it('lists entries newest first, filters by period and event, pages by keyset and shows the snapshot as JSON text', async () => {
     vi.useFakeTimers()
     const list = vi.spyOn(api.audit, 'list').mockImplementation(async (q) =>

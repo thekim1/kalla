@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import raw from '../../../../contracts/admin/v1/error-codes.json?raw'
 import { SETUP_COMPLETE_REASONS, SETUP_TEST_REASONS } from '@/setup/setupValues'
-import { SOURCE } from './labels'
+import { SOURCE, SOURCE_PAGE } from './labels'
 import {
   EMBEDDING_TEST_MESSAGES,
   ERROR_MESSAGES,
@@ -29,6 +29,12 @@ describe('error messages', () => {
   it('uses the same placeholders as the contract message', () => {
     const names = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
     for (const { code, message } of contract.codes) expect(names(ERROR_MESSAGES[code]!), code).toEqual(names(message))
+  })
+
+  it('names the source page\'s button as it reads, Fetch now, where a message sends the reader to it (#1271 point 8)', () => {
+    expect(ERROR_MESSAGES.run_not_continuable).toContain(`Use ${SOURCE_PAGE.syncNow}.`)
+    expect(contract.codes.find((c) => c.code === 'run_not_continuable')!.message).toContain(`Use ${SOURCE_PAGE.syncNow}.`)
+    for (const text of [...Object.values(ERROR_MESSAGES), ...contract.codes.map((c) => c.message)]) expect(text).not.toContain('Sync now')
   })
 
   it('fills placeholders and drops missing ones', () => {

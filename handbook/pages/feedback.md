@@ -47,14 +47,15 @@ and what it can do.
 | *Skill editor* | No *Feedback* entry in the menu; the page's address shows *No access*. |
 
 On a phone, *Feedback* is in the bar at the bottom of the screen for the four roles that open the page. For the roles
-that cannot mark, the column with *Mark as handled* is not shown. [Roles and policies](../reference/roles-and-policies.md)
+that cannot mark, the column with *Mark as handled* is not shown, and a line under the filters says "Department
+administrators and reviewers mark ratings as handled." [Roles and policies](../reference/roles-and-policies.md)
 lists the policies behind each role: marking is its own policy, which the *Platform administrator* role does not hold.
 
 ## What is on it
 
 The *Feedback* page shows, from the top: the tiles *Answers* and *Ratings*, the card *Import from Open WebUI* when the
 platform imports from Open WebUI, one row of filters with the number of ratings at its end, a line about what is not
-stored, and the table of ratings, newest first. Each part has a section below.
+stored, for the roles that cannot mark a line naming who can, and the table of ratings, newest first. Each part has a section below.
 
 ### Answers
 
@@ -109,30 +110,23 @@ reason the platform does not know shows as *Other*.
 ### Answer
 
 *Answer*, a filter and a column on the *Feedback* page, is how the rated answer ended. The filter offers *All answers*,
-the default, *Answered*, *Found nothing*, *Unavailable*, *Refused*, *Error* and *Cancelled*; there is no choice for
-answers from general knowledge. The column shows the same words, and under them how well the knowledge bases covered
+the default, *Answered*, *Answered from general knowledge*, *Found nothing*, *Unavailable*, *Refused*, *Error* and
+*Cancelled*. The column shows the same words, and under them how well the knowledge bases covered
 the question: *Covered*, *Low coverage*, *Coverage unknown*, or *No search* when the answer was given without searching.
 A thumbs down on *Found nothing* usually means the knowledge bases lack the subject.
-
-### Comment
-
-*Comment*, a filter on the *Feedback* page, chooses ratings by whether a comment is stored with them: *With or without*,
-the default, *Has a comment* or *No comment*. The platform does not store comments today, so *Has a comment* shows no
-ratings and *No comment* shows them all. A comment someone writes in Open WebUI stays in Open WebUI. The page never
-shows what a comment says.
 
 ### State
 
 *State*, a filter and a column on the *Feedback* page, is how far a rating has been followed up. The filter shows
-*Open* ratings by default; it also offers *All states*, *Handled* and *Dismissed*. The column shows each rating's state
-as a badge. A new rating is *Open*; *Mark as handled* makes it *Handled* and *Open again* makes it *Open*. The page
-itself has no button that sets *Dismissed*.
+*Open* ratings by default; it also offers *All states* and *Handled*. The column shows each rating's state as a badge.
+A new rating is *Open*; *Mark as handled* makes it *Handled* and *Open again* makes it *Open*. A rating set *Dismissed*
+through the admin API shows that badge under *All states*; the page itself sets only *Open* and *Handled*.
 
 ### Clear filters
 
 *Clear filters*, at the end of the filter row on the *Feedback* page, appears only while a filter differs from its
 default, the document filter included. It sets every filter back: *Last 30 days*, *All assistants*, *All ratings*,
-*All answers*, *With or without* and *Open*, and drops the document filter. The page shows those ratings at once, the
+*All answers* and *Open*, and drops the document filter. The page shows those ratings at once, the
 button disappears, and the first filter has the focus. Every role that opens the page may use it.
 
 ### The number of ratings
@@ -224,7 +218,8 @@ The questions below are the ones people ask about the *Feedback* page.
 
 *Mark as handled* on the *Feedback* page is shown only to the *Department administrator* and *Reviewer* roles. The
 *Platform administrator* and *Read access* roles read the ratings but cannot mark them: following up feedback is kept
-with the departments, and the platform administrator's role does not include it. Ask a department administrator or a
+with the departments, and the platform administrator's role does not include it. The line "Department administrators
+and reviewers mark ratings as handled." under the filters says so on the page. Ask a department administrator or a
 reviewer of the assistant's department to mark the ratings, or to have the role given to you.
 
 ### Why do the tiles not match the table?
@@ -241,12 +236,11 @@ line "The last 4 imports failed, so no ratings arrive." means the platform canno
 platform team checks the Open WebUI address and admin key. A high count under "could not be matched" means ratings
 arrived that could not be tied to an answer. Without Open WebUI, ratings come only from apps that send them.
 
-### Why does Has a comment show nothing?
+### Where are the comments?
 
-*Has a comment* in the *Comment* filter of the *Feedback* page shows no ratings because the platform does not store
-comments today. A rating arrives with its thumbs, its score and its reason, and a comment written with it is not kept. A
-comment written in Open WebUI stays in Open WebUI, where the people who run Open WebUI can read it. The filter is there
-for when comments are stored.
+The *Feedback* page has no comments, and no filter for them, because the platform does not store comments today. A
+rating arrives with its thumbs, its score and its reason, and a comment written with it is not kept. A comment written
+in Open WebUI stays in Open WebUI, where the people who run Open WebUI can read it.
 
 ## Related
 

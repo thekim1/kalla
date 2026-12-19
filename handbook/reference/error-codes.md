@@ -431,7 +431,7 @@ The error code `run_not_active` comes with HTTP status 409. The admin UI shows �
 
 ## run_not_continuable
 
-The error code `run_not_continuable` comes with HTTP status 409. The admin UI shows “Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.” The admin API's own text is “Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.”
+The error code `run_not_continuable` comes with HTTP status 409. The admin UI shows “Only the latest crawl run that ended with pages left or failed can be continued. Use Fetch now.” The admin API's own text is “Only the latest crawl run that ended with pages left or failed can be continued. Use Fetch now.”
 
 ## same_approver
 
