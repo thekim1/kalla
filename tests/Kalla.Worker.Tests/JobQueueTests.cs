@@ -116,6 +116,11 @@ public sealed class JobQueueTests(RagDatabaseFixture database) : DatabaseTest(da
         var department = Guid.NewGuid();
         var queue = database.Queue(RagDatabase.Worker);
         await queue.EnqueueAsync([.. Enumerable.Range(0, 40).Select(_ => Job(department))], null, Ct);
+        // Ready whatever the database's clock does next: a step back would leave jobs not yet available, and a consumer
+        // stops at its first empty dequeue (#1574).
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "AvailableAt" = "AvailableAt" - interval '1 minute' WHERE "DepartmentId" = $1
+            """, department);
 
         var leased = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
         {
