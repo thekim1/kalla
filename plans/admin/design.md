@@ -3440,7 +3440,7 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   setting on but the search unavailable (no embedding profile on the handbook, or no live content yet): the handbook
   cannot be searched on this deployment yet, and the pages are in Help. In both cases the assistant says so when asked
   how the platform works, instead of answering from knowledge-base metadata.
-- **Cost.** One embedding call for the query (and the reranker when the profile has one), counted against the turn's
+- **Cost.** One embedding call for the query (no reranker, as built below), counted against the turn's
   cost limit (§18.4). No chat model call.
 - **Every page for every role.** It is documentation, not data. Each result carries the page's `policy`, so the
   assistant can say "a department admin does that" instead of describing a button the user cannot see.
@@ -3451,8 +3451,9 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   file (§18.2), the tool searches for 10 sections (`MaxLimit`) whatever `limit` it was given, moves that file's
   sections to the front (each group keeps its rank order), and returns the first `limit`. Without such a tab it
   searches for `limit`. Still one search and one embedding call, counted once. `found` is unchanged, as the coverage
-  comes from the best candidate, not from how many are returned. Help's search box has no page context and keeps the
-  query's order. The retrieval core has no per-document boost and gets none.
+  comes from the candidate lists before the cut. One document gives at most `MaxChunksPerDocument` sections (3).
+  Help's search box has no page context and keeps the query's order. The retrieval core has no per-document boost and
+  gets none.
 - **The frame** (§18.5) adds: for how the platform works, what a setting or a word means, or how to do something,
   search the handbook before answering, and say so when it has nothing; for what is true of this deployment, the
   other tools; never general knowledge about other products presented as Källa's. With a page context the frame

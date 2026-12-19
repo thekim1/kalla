@@ -179,7 +179,8 @@ the support-assistant case page, and items no longer name a case-page line as th
 
 #1551, from K-25's run against real models: `search_handbook` returned the open tab's file but often not first. The user
 chose the smallest of four options: the tool alone reorders, searching for `MaxLimit` sections, putting the tab's file
-first and cutting to `limit` (admin §18.2, §19.3). Help's search and the retrieval core stay as they are. One item, K-42.
+first and cutting to `limit` (admin §18.2, §19.3). Help's search and the retrieval core stay as they are. One item,
+K-42.
 
 ### Held
 
