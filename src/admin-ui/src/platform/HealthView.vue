@@ -4,6 +4,7 @@ import { api } from '@/api'
 import type { HealthCheck, HealthPart, HealthState, PlatformHealth } from '@/api/types'
 import AsyncState from '@/components/ui/AsyncState.vue'
 import DataTable, { type Column } from '@/components/ui/DataTable.vue'
+import InlineError from '@/components/ui/InlineError.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SummaryTile from '@/components/ui/SummaryTile.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -95,6 +96,8 @@ function lastSeen(at: string | null): string {
     :empty="!!health.data.value && parts.length === 0" :empty-text="L.empty" @retry="load"
   >
     <div v-if="health.data.value" class="grid gap-6">
+      <!-- A read that failed after a good one: the table below is the last answer, and says when it was checked. -->
+      <InlineError v-if="health.error.value" tone="warn" :message="L.stale(formatDateTime(health.data.value.checkedAt, true))" data-test="stale" />
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" data-test="tiles">
         <SummaryTile
           :title="L.tileState"
@@ -112,33 +115,15 @@ function lastSeen(at: string | null): string {
       </div>
 
       <DataTable :columns="columns" :rows="parts" :row-key="(p) => p.id" :caption="L.list">
+        <!-- The row header is the part's name and its line only; the checks are in State and the instances in Instances, so a
+             screen reader does not read them again with every cell of the row. -->
         <template #cell-part="{ row }">
           <span class="font-medium" :data-test="`part-${row.id}`">{{ title(row) }}</span>
           <span v-if="subtitle(row)" class="block text-small text-fg-2">{{ subtitle(row) }}</span>
           <RouterLink
             v-if="row.kind === 'tool_server' && row.details.toolServerId"
-            :to="{ name: 'tool-server', params: { id: row.details.toolServerId } }" class="block text-small"
+            :to="{ name: 'tool-server', params: { id: row.details.toolServerId } }" class="inline-flex min-h-6 items-center text-small max-md:min-h-11"
           >{{ L.openToolServer }}</RouterLink>
-          <ul v-if="row.checks.length && row.kind !== 'dependency'" class="mt-1 grid gap-0.5 text-small text-fg-2" :data-test="`checks-${row.id}`">
-            <li v-for="check in row.checks" :key="check.name">{{ checkLine(check) }}</li>
-          </ul>
-          <ul v-else-if="row.kind === 'dependency' && row.state !== 'healthy'" class="mt-1 grid gap-0.5 text-small text-fg-2" :data-test="`checks-${row.id}`">
-            <li v-for="(check, i) in row.checks" :key="i">{{ checkLine(check) }}</li>
-          </ul>
-          <details v-if="row.instances.length" class="mt-1 text-small" :data-test="`instances-${row.id}`">
-            <summary class="min-h-6 cursor-pointer text-fg-2">{{ L.instancesTitle(row.instances.length) }}</summary>
-            <ul class="mt-1 grid gap-2">
-              <li v-for="instance in row.instances" :key="instance.instanceId" class="border-l-2 border-border pl-3">
-                <span class="font-mono">{{ L.instance(shortId(instance.instanceId)) }}</span>
-                · <span>{{ instance.slot }}</span> · <span class="font-mono">{{ instance.buildVersion }}</span>
-                <span class="ml-1"><UiBadge :tone="tone(instance.replaced ? { state: instance.state, attention: false } : instance)" :label="L.states[instance.state] ?? instance.state" /></span>
-                <span v-if="instance.starting" class="ml-1 text-fg-2">{{ L.starting }}</span>
-                <span v-if="instance.replaced" class="block text-fg-2">{{ L.replaced }}</span>
-                <span class="block text-fg-2">{{ L.started(formatDateTime(instance.startedAt)) }} · {{ L.heartbeat(lastSeen(instance.lastHeartbeatAt)) }}</span>
-                <span v-if="instance.checks.length" class="block text-fg-2">{{ L.checks }}: {{ instance.checks.map(checkLine).join('; ') }}</span>
-              </li>
-            </ul>
-          </details>
         </template>
         <template #cell-state="{ row }">
           <span class="inline-flex flex-wrap gap-1">
@@ -146,6 +131,9 @@ function lastSeen(at: string | null): string {
             <UiBadge v-if="row.versionMismatch" tone="warn" :label="L.versionMismatch" :data-test="`mismatch-${row.id}`" />
           </span>
           <span v-if="row.replaced" class="block text-small text-fg-2">{{ L.replaced }}</span>
+          <ul v-if="row.checks.length && (row.kind !== 'dependency' || row.state !== 'healthy')" class="mt-1 grid gap-0.5 text-small text-fg-2" :data-test="`checks-${row.id}`">
+            <li v-for="(check, i) in row.checks" :key="i">{{ checkLine(check) }}</li>
+          </ul>
         </template>
         <template #cell-version="{ row }">
           <span v-if="row.version" class="font-mono text-small" :data-test="`version-${row.id}`">{{ row.version }}</span>
@@ -155,6 +143,19 @@ function lastSeen(at: string | null): string {
         <template #cell-instances="{ row }">
           <span v-if="row.kind === 'service'" class="tabular">{{ L.instancesCount(row.liveInstances, row.instances.length) }}</span>
           <span v-else class="text-fg-3">{{ DASH }}</span>
+          <details v-if="row.instances.length" class="mt-1 text-small" :data-test="`instances-${row.id}`">
+            <summary class="flex min-h-6 cursor-pointer items-center text-fg-2 max-md:min-h-11">{{ L.instancesTitle(row.instances.length) }}</summary>
+            <ul class="mt-1 grid gap-2">
+              <li v-for="instance in row.instances" :key="instance.instanceId" class="border-l-2 border-border pl-3">
+                <span class="font-mono">{{ L.instanceLine(shortId(instance.instanceId), instance.slot, instance.buildVersion) }}</span>
+                <span class="ml-1"><UiBadge :tone="tone(instance.replaced ? { state: instance.state, attention: false } : instance)" :label="L.states[instance.state] ?? instance.state" /></span>
+                <span v-if="instance.starting" class="ml-1 text-fg-2">{{ L.starting }}</span>
+                <span v-if="instance.replaced" class="block text-fg-2">{{ L.replaced }}</span>
+                <span class="block text-fg-2">{{ L.instanceTimes(formatDateTime(instance.startedAt), lastSeen(instance.lastHeartbeatAt)) }}</span>
+                <span v-if="instance.checks.length" class="block text-fg-2">{{ L.instanceChecks(instance.checks.map(checkLine)) }}</span>
+              </li>
+            </ul>
+          </details>
         </template>
         <template #cell-lastSeen="{ row }">
           <span class="tabular text-fg-2" :title="row.lastSeenAt ? formatDateTime(row.lastSeenAt, true) : undefined">{{ lastSeen(row.lastSeenAt) }}</span>

@@ -79,7 +79,7 @@ public static class SetupEndpoints
             await HealthAsync(admin, organisation.Status, models.Status, ct), await SecretExpiryAsync(admin, signIn, openWebUi, ct),
             DeploymentNotices(admin, configuration),
             await AttentionList.ComputeAsync(admin, organisation.Status, models.Status, configuration, ct,
-                admin.IsPlatformAdmin && health is not null ? await health.ReadAsync(ct) : null));
+                admin.IsPlatformAdmin && health is not null ? await health.ReadOrNullAsync(ct) : null));
     }
 
     private sealed record CollectionRef(Guid Id, string Name, DateTimeOffset? PublishedAt, Guid? DepartmentId);

@@ -69,21 +69,20 @@ busy; the table keeps the last answer until the new one arrives.
 The *Part* column of the *Health* page names the part: a service's slot such as `kalla-api-b`, a worker's name, the
 dependency (`parser`, `renderer`, `clamav`), `kalla-mcp-kommun`, *Database* or *AI gateway*. A line under the name says
 more where there is more to say: the service a slot belongs to, how many running workers report a dependency, the
-database's Postgres version and any migrations not applied, or whether the last read of the gateway failed. The checks
-that are not healthy are listed by name, state and their own short text. *Instances* under a service opens the list of
-its processes, each with its short id, version, start, last heartbeat, state and checks. For the tool server, *Open the
-tool server* goes to its page.
+database's Postgres version and any migrations not applied, or whether the last read of the gateway failed. For the tool
+server, *Open the tool server* goes to its page.
 
 ### State
 
 The *State* column of the *Health* page shows one of four states. *Healthy* means every check of the part passes.
 *Degraded* means it works with a problem, such as a parser still warming up, migrations not applied, or a tool server
 not checked yet since the admin service started. *Unhealthy* means a check fails. *Silent* means the part has sent no
-report for 2 minutes. A part that started less than a minute ago shows *Starting* on its instance, and a failing check
+report for 2 minutes. Under the state, the checks that are not healthy are listed by name, state and their own short
+text. A part that started less than a minute ago shows *Starting* on its instance, and a failing check
 then counts as *Degraded*, because its first report often comes before it has finished starting. A silent part whose
 service has a newer instance running shows *Replaced by a newer instance*: it stays on the page, in grey, until the
 nightly clean-up removes it 24 hours later. Only an unhealthy part, and a silent one that nothing replaced, are coloured
-red and raise the item on *Home*.
+red and raise the item on *Home*; the AI gateway's failures come as the organisation sync's own item instead.
 
 ### Version mismatch
 
@@ -103,7 +102,8 @@ version, as the parser, the renderer and the virus scanner do not.
 
 The *Instances* column of the *Health* page counts the running processes of a service, and how many are gone, such as
 "1 running, 1 gone" after a restart. Gone instances stay listed until the nightly clean-up, 24 hours after their last
-report. The column shows a dash for parts that are not services of the platform.
+report. Under the count, *Instances* opens the list of the processes, each with its short id, slot, version, start, last
+heartbeat, state and checks. The column shows a dash for parts that are not services of the platform.
 
 ### Last seen
 
@@ -132,7 +132,7 @@ The tasks below are done on the *Health* page and need the *Platform administrat
 ### Find out why Home says a part needs attention
 
 1. Select *Show* on the item under *Needs attention* on *Home*. The *Health* page opens.
-2. Find the red row. The checks under its name say what fails.
+2. Find the red row. The checks under its state say what fails.
 3. For a *Silent* part, check on the host whether the service runs.
 
 ## When something looks wrong

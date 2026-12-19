@@ -126,14 +126,13 @@ public sealed class PlatformHealthEndpointTests(AdminDatabaseFixture database, A
 
         var item = (await ItemsAsync(admin)).Single();
         item.GetProperty("objectType").GetString().ShouldBe(AttentionObjects.Health);
-        item.GetProperty("objectName").GetString().ShouldBe("kalla-worker");
+        item.GetProperty("objectName").GetString()!.ShouldStartWith("kalla-worker (");
         item.GetProperty("details").GetProperty("state").GetString().ShouldBe(HealthStates.Silent);
         (await ItemsAsync(department)).ShouldBeEmpty();
 
-        // A newer worker replaced it: the gone one stays on the page, silent, and Home no longer names it (the test host has no
-        // gateway, whose part is unhealthy and may still raise the item).
+        // A newer worker replaced it: the gone one stays on the page, silent, and Home has nothing.
         await BeatAsync(ServiceRoles.Worker, "kalla-worker", "1.0.1", 0);
         await ExecuteAsync("""UPDATE config."ServiceInstances" SET "StartedAt" = now() WHERE "BuildVersion" = '1.0.1'""");
-        (await ItemsAsync(admin)).ShouldAllBe(i => !i.GetProperty("details").GetProperty("names").GetString()!.Contains("kalla-worker"));
+        (await ItemsAsync(admin)).ShouldBeEmpty();
     }
 }

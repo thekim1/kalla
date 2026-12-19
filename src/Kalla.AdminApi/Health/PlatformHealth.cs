@@ -103,15 +103,18 @@ public sealed record ToolServerFacts(Guid Id, string State, DateTimeOffset? Last
 /// degraded: the first heartbeat often comes before the <c>config</c> check is confirmed.</item>
 /// <item>A service part is kalla-api or kalla-admin per slot, and each worker instance. Its state is the worst of its live
 /// instances, or <i>silent</i> when none is live. A silent part is <i>replaced</i> when a live instance of the same service
-/// started at or after its last heartbeat (a restart, a rolling update, a pod with a new name): it stays on the page until the
+/// started after it did (a restart, a rolling update, a pod with a new name): it stays on the page until the
 /// nightly purge, 24 hours on, but raises nothing on Home.</item>
 /// <item><i>Version mismatch</i>: the live instances of one service report more than one version; flagged on each of its parts.
 /// Silent instances do not count, so an update leaves no mismatch once the old instances stop.</item>
-/// <item>A dependency's state is the worst its live workers report; with no live worker reporting it, <i>silent</i>, without
-/// Home's item (the worker's own row raises it).</item>
+/// <item>A dependency's state is the worst its live workers report (an unhealthy report of a starting worker as degraded); with
+/// no live worker reporting it, <i>silent</i>, without Home's item (the worker's own row raises it).</item>
+/// <item>The gateway's part follows kalla-admin's context reads and raises no item of its own: the organisation sync's
+/// <c>sync_failing</c> does. A tool server that is not active is degraded at most.</item>
 /// </list>
 /// </summary>
-public sealed class PlatformHealth(RagDbContext db, OrganisationSync organisation, GatewayFeatures features, DefinitionDriftMonitor monitor)
+public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync organisation, GatewayFeatures features, DefinitionDriftMonitor monitor,
+    ILogger<PlatformHealth> logger)
 {
     /// <summary>No heartbeat for this long: silent (4 missed heartbeats at the 30-second interval).</summary>
     public static readonly TimeSpan SilentAfter = TimeSpan.FromMinutes(2);
@@ -151,6 +154,26 @@ public sealed class PlatformHealth(RagDbContext db, OrganisationSync organisatio
             .Select(s => new ToolServerFacts(s.Id, s.State, s.LastDiscoveredAt, monitor.LastCheck(s.Id))).ToList();
         return Build(clock.Now, rows, database, gateway, servers);
     }
+
+    /// <summary>
+    /// <see cref="ReadAsync"/> for Home's item: a read that fails leaves the item out instead of failing Home (and the admin
+    /// assistant's <c>get_overview</c>); logged with the exception's type only.
+    /// </summary>
+    public async Task<PlatformHealthDto?> ReadOrNullAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await ReadAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            LogReadFailed(logger, e.GetType().Name);
+            return null;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Platform health could not be read for Home ({Error}); Home shows no health item")]
+    private static partial void LogReadFailed(ILogger logger, string error);
 
     /// <summary>Whether a tool server's address is the platform's own <c>kalla-mcp-kommun</c> (its host, or a host under it).</summary>
     public static bool IsMcpKommun(string url) =>
@@ -217,8 +240,13 @@ public sealed class PlatformHealth(RagDbContext db, OrganisationSync organisatio
         }
     }
 
-    private static bool ReplacedBy(IEnumerable<Judged> live, string role, DateTimeOffset lastHeartbeat) =>
-        live.Any(l => l.Row.Role == role && l.Row.StartedAt >= lastHeartbeat);
+    /// <summary>
+    /// A live instance of the same service started after the silent one did: a newer generation (a restart, an update, a pod
+    /// with a new name). Compared start with start, not with the last heartbeat: a rolling update starts the new pod before the
+    /// old one stops, and the old one keeps beating while it drains. Both are the services' own clocks.
+    /// </summary>
+    private static bool ReplacedBy(IEnumerable<Judged> live, string role, DateTimeOffset startedAt) =>
+        live.Any(l => l.Row.Role == role && l.Row.StartedAt > startedAt);
 
     private static HealthPartDto ServicePart(string role, string key, List<Judged> group, List<Judged> live, IReadOnlyList<string> roleVersions)
     {
@@ -227,11 +255,11 @@ public sealed class PlatformHealth(RagDbContext db, OrganisationSync organisatio
         var alive = ordered.Where(i => !i.Silent).ToList();
         var lastSeen = ordered[0].Row.LastHeartbeatAt;
         var state = alive.Count > 0 ? HealthStates.Worst(alive.Select(i => i.State)) : HealthStates.Silent;
-        var replaced = alive.Count == 0 && ReplacedBy(live, role, lastSeen);
+        var replaced = alive.Count == 0 && ReplacedBy(live, role, ordered.Max(i => i.Row.StartedAt));
         var ownVersions = alive.Select(i => i.Row.BuildVersion).Distinct(StringComparer.Ordinal).ToList();
         var version = ownVersions.Count == 1 ? ownVersions[0] : alive.Count == 0 ? ordered[0].Row.BuildVersion : null;
         var instances = ordered.Select(i => new HealthInstanceDto(i.Row.InstanceId, i.Row.Slot, i.Row.BuildVersion, i.Row.StartedAt, i.Row.LastHeartbeatAt, i.State,
-            i.Starting, i.Silent && ReplacedBy(live, role, i.Row.LastHeartbeatAt), i.Checks)).ToList();
+            i.Starting, i.Silent && ReplacedBy(live, role, i.Row.StartedAt), i.Checks)).ToList();
         // The checks that make the state: of the live instances, the worst report of each check that is not healthy.
         var checks = alive.SelectMany(i => i.Checks)
             .Where(c => role != ServiceRoles.Worker || !DependencyChecks.Contains(c.Name, StringComparer.Ordinal))
@@ -257,7 +285,10 @@ public sealed class PlatformHealth(RagDbContext db, OrganisationSync organisatio
             }
 
             var alive = reports.Where(r => !r.Worker.Silent).ToList();
-            var state = alive.Count > 0 ? HealthStates.Worst(alive.Select(r => r.Check.Status)) : HealthStates.Silent;
+            // A worker just started reports its dependencies before they have warmed up (ClamAV's signatures, the parser): degraded.
+            var state = alive.Count > 0
+                ? HealthStates.Worst(alive.Select(r => r.Worker.Starting && HealthStates.Rank(r.Check.Status) == 2 ? HealthStates.Degraded : r.Check.Status))
+                : HealthStates.Silent;
             var shown = alive.Count > 0 ? alive : reports;
             var checks = shown.Select(r => r.Check).GroupBy(c => (c.Status, c.Description)).Select(g => g.First())
                 .OrderByDescending(c => HealthStates.Rank(c.Status)).ToList();
@@ -290,7 +321,8 @@ public sealed class PlatformHealth(RagDbContext db, OrganisationSync organisatio
             lastSeen = server.LastDiscoveredAt;
         }
 
-        if (server.State != ToolServerStates.Active && state == HealthStates.Healthy)
+        // A server that is not active is not polled: its last result may be old, so it is degraded at most, either way.
+        if (server.State != ToolServerStates.Active)
         {
             state = HealthStates.Degraded;
         }
@@ -319,10 +351,13 @@ public sealed class PlatformHealth(RagDbContext db, OrganisationSync organisatio
             ["configured"] = gateway.Configured ? "true" : "false",
             ["failures"] = gateway.ConsecutiveFailures.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
-        var state = !gateway.Configured || gateway.ConsecutiveFailures >= OrganisationSync.FailuresBeforeDegraded ? HealthStates.Unhealthy
+        // Not configured yet (before the bootstrap writes the key) is degraded, not unhealthy. Home's item is the organisation sync's
+        // own (sync_failing, at the same 3 failures), so the gateway part raises none of its own.
+        var state = !gateway.Configured ? HealthStates.Degraded
+            : gateway.ConsecutiveFailures >= OrganisationSync.FailuresBeforeDegraded ? HealthStates.Unhealthy
             : gateway.ConsecutiveFailures > 0 || gateway.LastSuccessAt is null ? HealthStates.Degraded
             : HealthStates.Healthy;
-        return new HealthPartDto("gateway:gateway", HealthPartKinds.Gateway, "gateway", "gateway", state, state == HealthStates.Unhealthy, false, gateway.Version,
+        return new HealthPartDto("gateway:gateway", HealthPartKinds.Gateway, "gateway", "gateway", state, false, false, gateway.Version,
             gateway.Version is null ? [] : [gateway.Version], false, gateway.LastSuccessAt, 0, [], [], details);
     }
 

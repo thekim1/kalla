@@ -62,11 +62,26 @@ public sealed class PlatformHealthRulesTests
         old.Instances.Single().Replaced.ShouldBeTrue();
         AttentionList.HealthItems(health).ShouldBeEmpty();
 
-        // One that was already running before the gone one went quiet is no replacement.
-        var older = Row(ServiceRoles.Worker, "kalla-worker", "1.0.0", TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(30), ("config", "healthy"));
+        // One that was already running before the gone one started is no replacement.
+        var older = Row(ServiceRoles.Worker, "kalla-worker", "1.0.0", TimeSpan.FromSeconds(10), TimeSpan.FromHours(2), ("config", "healthy"));
         var stillMissing = Build(gone, older).Parts.Single(p => p.Id == $"kalla_worker:{gone.InstanceId}");
         stillMissing.Replaced.ShouldBeFalse();
         stillMissing.Attention.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_pod_that_drained_after_its_successor_started_is_replaced()
+    {
+        // A rolling update starts the new pod first; the old one keeps beating while it drains, past the new one's start.
+        var successor = Row(ServiceRoles.Api, "kalla-api-7c9f-new", "1.1.0", TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(6), ("config", "healthy"));
+        var drained = Row(ServiceRoles.Api, "kalla-api-7c9f-old", "1.0.0", TimeSpan.FromMinutes(3), TimeSpan.FromDays(1), ("config", "healthy"));
+        var health = Build(successor, drained);
+
+        var old = Part(health, "kalla-api", "kalla-api-7c9f-old");
+        old.State.ShouldBe(HealthStates.Silent);
+        old.Replaced.ShouldBeTrue();
+        old.Attention.ShouldBeFalse();
+        AttentionList.HealthItems(health).ShouldBeEmpty();
     }
 
     [Fact]
@@ -165,6 +180,11 @@ public sealed class PlatformHealthRulesTests
         clamav.Attention.ShouldBeTrue();
         clamav.Details["reporting"].ShouldBe("1");
 
+        // A worker that has just started reports an unhealthy dependency as degraded: ClamAV loads its signatures.
+        var starting = Row(ServiceRoles.Worker, "kalla-worker", "1.0.0", TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(20), ("clamav", "unhealthy"));
+        Part(Build(starting), "clamav", "clamav").State.ShouldBe(HealthStates.Degraded);
+        Part(Build(starting), "clamav", "clamav").Attention.ShouldBeFalse();
+
         // No live worker reports them: silent, and the worker's own row is what raises Home's item.
         worker.LastHeartbeatAt = Now.AddMinutes(-3);
         var gone = Build(worker);
@@ -207,13 +227,13 @@ public sealed class PlatformHealthRulesTests
     [InlineData(true, 0, false, HealthStates.Degraded)]
     [InlineData(true, 2, true, HealthStates.Degraded)]
     [InlineData(true, 3, true, HealthStates.Unhealthy)]
-    [InlineData(false, 0, false, HealthStates.Unhealthy)]
-    public void The_gateway_follows_kalla_admins_context_reads(bool configured, int failures, bool everRead, string state)
+    [InlineData(false, 0, false, HealthStates.Degraded)]
+    public void The_gateway_follows_kalla_admins_context_reads_and_leaves_Homes_item_to_the_sync(bool configured, int failures, bool everRead, string state)
     {
         var gateway = new GatewayFacts(configured, null, Now, everRead ? Now.AddMinutes(-2) : null, failures);
         var part = PlatformHealth.Build(Now, [], Database, gateway, []).Parts.Single(p => p.Kind == HealthPartKinds.Gateway);
         part.State.ShouldBe(state);
-        part.Attention.ShouldBe(state == HealthStates.Unhealthy);
+        part.Attention.ShouldBeFalse();
     }
 
     [Fact]
@@ -233,6 +253,8 @@ public sealed class PlatformHealthRulesTests
         failed.Details["reason"].ShouldBe("unreachable");
         failed.LastSeenAt.ShouldBe(Now.AddMinutes(-20));
         Of(Facts(new ToolServerLastCheck(true, null, Now, Now), ToolServerStates.Disabled)).State.ShouldBe(HealthStates.Degraded);
+        // A disabled server is not polled again, so an old failure does not keep it unhealthy.
+        Of(Facts(new ToolServerLastCheck(false, "unreachable", Now, null), ToolServerStates.Disabled)).Attention.ShouldBeFalse();
     }
 
     [Theory]
@@ -258,7 +280,7 @@ public sealed class PlatformHealthRulesTests
         item.ObjectName.ShouldBe("kalla-api (kalla-api-b)");
         item.Details["parts"].ShouldBe("2");
         item.Details["state"].ShouldBe(HealthStates.Unhealthy);
-        item.Details["names"].ShouldBe("kalla-api (kalla-api-b), kalla-worker");
+        item.Details["names"].ShouldBe($"kalla-api (kalla-api-b), kalla-worker ({health.Parts.Single(p => p.Service == "kalla-worker").Instances[0].InstanceId.ToString()[^8..]})");
         item.Since.ShouldBe(Now.AddMinutes(-3));
         AttentionList.HealthItems(null).ShouldBeEmpty();
         AttentionList.HealthItems(Build(Row(ServiceRoles.Api, "kalla-api", "1.0.0", TimeSpan.FromSeconds(3), null, ("config", "healthy")))).ShouldBeEmpty();

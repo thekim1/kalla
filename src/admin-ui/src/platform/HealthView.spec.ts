@@ -98,11 +98,23 @@ describe('Platform → Health (K-1; proposal health-page, The design 2)', () => 
     const { wrapper } = await mounted()
     const instances = wrapper.get('[data-test="instances-kalla_api:kalla-api-b"]')
     expect(instances.find('summary').text()).toBe(HEALTH.instancesTitle(1))
-    expect(instances.text()).toContain(HEALTH.instance('0000abcd'))
+    expect(instances.text()).toContain(HEALTH.instanceLine('0000abcd', 'kalla-api-b', '1.1.0'))
     expect(instances.text()).toContain('config: Unhealthy. The configuration is not confirmed.')
     const link = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text() === HEALTH.openToolServer)!
     expect(link.props('to')).toEqual({ name: 'tool-server', params: { id: 't1' } })
     expect(rowOf(wrapper, 'tool_server:t1').textContent).toContain(HEALTH.toolServer({ checked: 'false' }))
+  })
+
+  it('says so when a read fails after a good one, and keeps the last answer', async () => {
+    vi.useFakeTimers()
+    const { wrapper, read } = await mounted()
+    expect(wrapper.find('[data-test="stale"]').exists()).toBe(false)
+    read.mockRejectedValue(new Error('down'))
+    await vi.advanceTimersByTimeAsync(30_000)
+    await flushPromises()
+    expect(wrapper.get('[data-test="stale"]').text()).toContain('The page could not be read again.')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(health.parts.length)
+    wrapper.unmount()
   })
 
   it('says all is working when nothing needs attention, and reads again every 30 seconds', async () => {

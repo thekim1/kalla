@@ -479,34 +479,51 @@ export const ATTENTION = {
 
 /** Platform → Health (proposal health-page; K-1): every deployed part, its state and its version. */
 export const HEALTH = {
-  lead: 'Each service reports in every 30 seconds. A part that has sent nothing for 2 minutes is silent.',
-  refresh: 'Refresh',
-  list: 'Parts of the platform',
-  part: 'Part',
-  state: 'State',
-  version: 'Version',
-  instances: 'Instances',
-  lastSeen: 'Last seen',
-  states: { healthy: 'Healthy', degraded: 'Degraded', unhealthy: 'Unhealthy', silent: 'Silent' } as Record<string, string>,
-  replaced: 'Replaced by a newer instance',
-  starting: 'Starting',
-  versionMismatch: 'Version mismatch',
-  versionMismatchHint: (versions: string[]) => `The running instances report different versions: ${versions.join(', ')}`,
-  /** The names of the parts that are not a service of their own name. */
-  names: { gateway: 'AI gateway', postgres: 'Database' } as Record<string, string>,
-  /** One line under a part's name, by kind. */
-  kinds: {
-    dependency: 'As the workers report it',
-    tool_server: 'The platform’s tool server',
-  } as Record<string, string>,
+  allHealthy: 'All working',
+  checkLine: (name: string, state: string, description: string | null) => `${name}: ${state}${description ? `. ${description}` : ''}`,
+  checkedAt: (at: string) => `Checked ${at}`,
   database: (d: Record<string, string>) =>
     `Postgres ${d.serverVersion ?? ''}${d.pending && d.pending !== '0' ? `, ${d.pending} migrations not applied` : ''}${d.unknown && d.unknown !== '0' ? `, ${d.unknown} migrations newer than the admin service` : ''}`,
+  empty: 'No part has reported in yet.',
   gateway: (d: Record<string, string>) =>
     d.configured === 'false'
       ? 'No AI gateway is configured'
       : d.failures && d.failures !== '0'
         ? `The last ${d.failures} reads of the gateway failed`
         : 'Last seen is the admin service’s last read of the gateway',
+  instanceChecks: (lines: string[]) => `Checks: ${lines.join('; ')}`,
+  instanceLine: (id: string, slot: string, version: string) => `Instance ${id} · ${slot} · ${version}`,
+  instanceTimes: (started: string, heartbeat: string) => `Started ${started} · Last heartbeat ${heartbeat}`,
+  instances: 'Instances',
+  instancesCount: (live: number, total: number) => (total > live ? `${live} running, ${total - live} gone` : `${live} running`),
+  instancesTitle: (count: number) => (count === 1 ? 'Instance' : `Instances (${count})`),
+  /** One line under a part's name, by kind. */
+  kinds: {
+    dependency: 'As the workers report it',
+    tool_server: 'The platform’s tool server',
+  } as Record<string, string>,
+  lastSeen: 'Last seen',
+  lead: 'Each service reports in every 30 seconds. A part that has sent nothing for 2 minutes is silent.',
+  list: 'Parts of the platform',
+  /** The names of the parts that are not a service of their own name. */
+  names: { gateway: 'AI gateway', postgres: 'Database' } as Record<string, string>,
+  needAttention: (n: number, total: number) => `${n} of ${total} need attention`,
+  never: 'Never',
+  noVersion: 'Not reported',
+  openToolServer: 'Open the tool server',
+  outside: 'Open WebUI and the proxy are not on this page. The host’s monitoring watches them.',
+  part: 'Part',
+  partsCount: (total: number) => `${total} parts`,
+  refresh: 'Refresh',
+  replaced: 'Replaced by a newer instance',
+  reporting: (n: number) => (n === 1 ? 'Reported by 1 running worker' : `Reported by ${n} running workers`),
+  schema: (migration: string) => `Database schema ${migration}`,
+  stale: (at: string) => `The page could not be read again. It shows the parts as they were at ${at}.`,
+  starting: 'Starting',
+  state: 'State',
+  states: { healthy: 'Healthy', degraded: 'Degraded', unhealthy: 'Unhealthy', silent: 'Silent' } as Record<string, string>,
+  tileState: 'State',
+  tileVersion: 'Version',
   toolServer: (d: Record<string, string>) =>
     d.checked === 'false'
       ? 'Not checked since the admin service started. It is checked every 15 minutes, or now with Test connection on its page.'
@@ -515,26 +532,9 @@ export const HEALTH = {
         : d.serverState && d.serverState !== 'active'
           ? `The server is ${d.serverState}`
           : 'Last seen is the last check that reached it',
-  reporting: (n: number) => (n === 1 ? 'Reported by 1 running worker' : `Reported by ${n} running workers`),
-  instancesCount: (live: number, total: number) => (total > live ? `${live} running, ${total - live} gone` : `${live} running`),
-  instancesTitle: (count: number) => (count === 1 ? 'Instance' : `Instances (${count})`),
-  instance: (id: string) => `Instance ${id}`,
-  started: (at: string) => `Started ${at}`,
-  heartbeat: (at: string) => `Last heartbeat ${at}`,
-  checks: 'Checks',
-  checkLine: (name: string, state: string, description: string | null) => `${name}: ${state}${description ? `. ${description}` : ''}`,
-  never: 'Never',
-  noVersion: 'Not reported',
-  openToolServer: 'Open the tool server',
-  outside: 'Open WebUI and the proxy are not on this page. The host’s monitoring watches them.',
-  checkedAt: (at: string) => `Checked ${at}`,
-  tileState: 'State',
-  allHealthy: 'All working',
-  needAttention: (n: number, total: number) => `${n} of ${total} need attention`,
-  partsCount: (total: number) => `${total} parts`,
-  tileVersion: 'Version',
-  schema: (migration: string) => `Database schema ${migration}`,
-  empty: 'No part has reported in yet.',
+  version: 'Version',
+  versionMismatch: 'Version mismatch',
+  versionMismatchHint: (versions: string[]) => `The running instances report different versions: ${versions.join(', ')}`,
 } as const
 
 /** V32's platform model settings by the names the Settings page shows them under. */

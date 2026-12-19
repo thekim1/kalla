@@ -698,7 +698,6 @@ public static class AttentionList
         ];
     }
 
-    /// <summary>The organisation and model syncs, each failing <see cref="SyncFailures"/> times in a row or more.</summary>
     /// <summary>The most part names Home's health item lists.</summary>
     public const int HealthNames = 5;
 
@@ -714,11 +713,16 @@ public static class AttentionList
             yield break;
         }
 
-        static string Named(HealthPartDto p) => p.Service == p.Name ? p.Name : $"{p.Service} ({p.Name})";
+        // A worker is a part per instance, and workers often share a slot name: its instance's short id tells them apart.
+        static string Named(HealthPartDto p) =>
+            p.Kind == HealthPartKinds.Service && p.Instances.Count > 0 && p.Id.StartsWith("kalla_worker:", StringComparison.Ordinal)
+                ? $"{p.Name} ({p.Instances[0].InstanceId.ToString()[^8..]})"
+                : p.Service == p.Name ? p.Name : $"{p.Service} ({p.Name})";
         yield return new AttentionItem(AttentionKinds.PlatformHealth, AttentionObjects.Health, null, Named(parts[0]), null, parts.Min(p => p.LastSeenAt),
             Details(("parts", parts.Count), ("state", parts[0].State), ("names", string.Join(", ", parts.Take(HealthNames).Select(Named)))));
     }
 
+    /// <summary>The organisation and model syncs, each failing <see cref="SyncFailures"/> times in a row or more.</summary>
     public static IEnumerable<AttentionItem> Syncs(OrgSyncStatus organisation, GatewayModelSyncStatus models)
     {
         if (organisation.Enabled && organisation.ConsecutiveFailures >= SyncFailures)
