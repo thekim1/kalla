@@ -356,6 +356,7 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
         var codes = (await Json(response)).GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()).ToList();
         codes.ShouldContain(AdminErrorCodes.GatewayUnavailable.Code);
         codes.ShouldContain(AdminErrorCodes.AssistantContactMissing.Code);
+        codes.ShouldNotContain(AdminErrorCodes.GatewayKeyModel.Code);
     }
 
     [Fact]
@@ -403,7 +404,8 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
         var (id, detail) = await AssistantAsync(admin, seed);
         var draft = await admin.GetFromJsonAsync<JsonElement>($"/api/assistants/{id}/draft", Ct);
-        draft.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()).ShouldContain(AdminErrorCodes.GatewayKeyRequired.Code);
+        // Once, whether only V39's warnings name it or the check as the key does too (#1260).
+        draft.GetProperty("warnings").EnumerateArray().Count(w => w.GetProperty("code").GetString() == AdminErrorCodes.GatewayKeyRequired.Code).ShouldBe(1);
 
         using var publish = await admin.PostAsJsonAsync($"/api/assistants/{id}/publish", new
         {

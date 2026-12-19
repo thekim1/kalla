@@ -151,9 +151,12 @@ public static class AssistantDrafts
         {
             rules = await AssistantRules.CheckAsync(admin, assistant, draft, audience, ct, publishing: true, asKey: asKey);
         }
-        catch (ApiFaultException fault) when (asKey is not null && GatewayFaultOf(fault) is { } problem)
+        catch (ApiFaultException fault) when (asKey is not null && GatewayFaultOf(fault, draft.GatewayModel) is { } problem)
         {
-            rules = [.. await AssistantRules.CheckAsync(admin, assistant, draft, audience, ct, publishing: true), problem];
+            // Without the gateway the key's model part would come from the mirror, which publish never uses once it checks as the
+            // key: that part is left out, so the list names no refusal publish would not give.
+            var mirrored = await AssistantRules.CheckAsync(admin, assistant, draft, audience, ct, publishing: true);
+            rules = [.. mirrored.Where(r => r.Code != AdminErrorCodes.GatewayKeyModel), problem];
         }
 
         // V39's warnings; gateway_key_required only once when the check as the key already names it.
@@ -162,10 +165,17 @@ public static class AssistantDrafts
     }
 
     /// <summary>The gateway's fault of the check as the key as a problem of the list, or null for any other fault.</summary>
-    private static RuleProblem? GatewayFaultOf(ApiFaultException fault)
+    /// <remarks>The check as the key names no model; the message names the draft's answer model.</remarks>
+    private static RuleProblem? GatewayFaultOf(ApiFaultException fault, string? model)
     {
         var code = fault.Extensions?.TryGetValue("code", out var c) == true ? c as string : null;
-        var parameters = fault.Extensions?.TryGetValue("params", out var p) == true ? p as IReadOnlyDictionary<string, string> : null;
+        var given = fault.Extensions?.TryGetValue("params", out var p) == true ? p as IReadOnlyDictionary<string, string> : null;
+        var parameters = given is null ? null : new Dictionary<string, string>(given);
+        if (parameters is not null && string.IsNullOrEmpty(parameters.GetValueOrDefault("model")))
+        {
+            parameters["model"] = model ?? "";
+        }
+
         return code == AdminErrorCodes.GatewayUnavailable.Code ? new RuleProblem(AdminErrorCodes.GatewayUnavailable, parameters, [])
             : code == AdminErrorCodes.GatewayKeyMissing.Code ? new RuleProblem(AdminErrorCodes.GatewayKeyMissing, parameters, [])
             : null;

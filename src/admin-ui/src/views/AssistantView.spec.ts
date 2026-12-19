@@ -1535,6 +1535,20 @@ describe('Assistant: what a role is offered, and the page\'s small faults (#1260
     }
   })
 
+  it('shows a viewer, who holds the feedback policy, the Use card', async () => {
+    signedInAs('rag-viewer')
+    mocks()
+    const summary = vi.spyOn(api.feedback, 'summary').mockResolvedValue({ totals: { answers: 3, notFound: 0, thumbsUp: 1, thumbsDown: 0 }, imports: [], lastUsedOn: null })
+    vi.spyOn(api.costs, 'assistant').mockResolvedValue({ rows: [], outcomes: [] } as never)
+    route.query = { tab: 'usage' }
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    expect(summary).toHaveBeenCalled()
+    expect(wrapper.find('[data-test=usage-card]').exists()).toBe(true)
+    expect(wrapper.find('[data-test=usage-no-access]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('names the assistant\'s own key when the model list is that key\'s', async () => {
     signedInAs('rag-department-admin')
     mocks()
