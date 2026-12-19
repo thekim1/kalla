@@ -124,6 +124,32 @@ public sealed class HandbookSearchDay
 }
 
 /// <summary>
+/// One running (or gone) instance of kalla-api, kalla-admin or a worker as the health page shows it (K-1; proposal health-page):
+/// the service writes its own row every 30 s with its readiness checks; the config retention step removes a row silent for
+/// 24 hours. <c>content."WorkerInstances"</c> stays the worker's lease table.
+/// </summary>
+public sealed class ServiceInstance
+{
+    /// <summary>A new v7 id per process start.</summary>
+    public Guid InstanceId { get; set; }
+
+    /// <summary>The database role the service connects as (<c>kalla_api</c>, <c>kalla_admin</c>, <c>kalla_worker</c>): the row rule's key.</summary>
+    public required string Role { get; set; }
+
+    /// <summary>The deployment's instance name (<c>OTEL_SERVICE_INSTANCE_ID</c>, e.g. <c>kalla-api-b</c>), else the host name.</summary>
+    public required string Slot { get; set; }
+
+    public required string BuildVersion { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>The database's clock at the last heartbeat.</summary>
+    public DateTimeOffset LastHeartbeatAt { get; set; }
+
+    /// <summary>The readiness checks (<c>jsonb</c>): <c>[{"name", "status", "description"}]</c>, no exception text.</summary>
+    public required string Checks { get; set; }
+}
+
+/// <summary>
 /// Mirror of a gateway department (data-model §2.1), synced from the gateway's <c>/v1/fors/context</c> (admin design §4.10).
 /// The id is the gateway's. <see cref="MemberGroups"/> are group-claim values that place a signed-in admin in this
 /// department (identity design §2.1): the context's <c>member_groups</c>, never edited in Källa.

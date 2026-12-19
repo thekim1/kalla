@@ -57,6 +57,9 @@ public static class EngineExtensions
             services.TryAddSingleton<INerClient>(sp => new ParserNerClient(sp.GetRequiredService<ParserClient>()));
         }
 
+        // The parser's state for the worker's readiness and the health page (K-1): degraded while it warms up or is gone.
+        services.AddHealthChecks().AddCheck<ParserHealthCheck>("parser");
+
         // Preview first (engine design §9.5): one gate over the parser's conversion slots, the parse class's concurrency in P1.
         services.TryAddSingleton<IParserSlotGate>(sp =>
             new ParserSlotGate(sp.GetRequiredService<IOptions<WorkerOptions>>().Value.ConcurrencyOf(Domain.Entities.JobClasses.Parse)));
