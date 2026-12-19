@@ -177,8 +177,13 @@ public sealed class OrganisationSyncTests(OrgSyncFixture database) : IClassFixtu
         }
 
         // A new instance holds no ETag yet: it reads the whole context and writes what differs. The run's audit entry is found
-        // by time, not by the latest version.
-        var started = DateTimeOffset.UtcNow;
+        // by its id after the first instance's (#1573: by time, a clock stepping back counted the first instance's entry too).
+        long before;
+        await using (var db = TestPostgres.Context(database.Connection(RagDatabase.Admin)))
+        {
+            before = await db.AuditLog.MaxAsync(a => (long?)a.Id, Ct) ?? 0;
+        }
+
         await using var admin = database.AdminApi(gateway);
         var sync = admin.Services.GetRequiredService<OrganisationSync>();
         for (var i = 0; i < 100 && sync.Status.LastSuccessAt is null; i++)
@@ -195,7 +200,7 @@ public sealed class OrganisationSyncTests(OrgSyncFixture database) : IClassFixtu
             (await db.Departments.SingleAsync(d => d.CostCenterCode == stray, Ct)).IsActive.ShouldBeFalse();
             (await db.GatewayKeys.SingleAsync(k => k.Id == ChatbotKey, Ct)).Usable.ShouldBeTrue();
             (await db.GatewayKeys.AnyAsync(k => k.Id == strayKey, Ct)).ShouldBeFalse();
-            (await db.AuditLog.Where(a => a.EntityType == "organisation" && a.Timestamp >= started).ToListAsync(Ct))
+            (await db.AuditLog.Where(a => a.EntityType == "organisation" && a.Id > before).ToListAsync(Ct))
                 .ShouldHaveSingleItem().Actor.ShouldBe(OrganisationSync.SystemActor);
         }
 
