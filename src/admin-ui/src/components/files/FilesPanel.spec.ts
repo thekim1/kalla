@@ -597,6 +597,40 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
   })
 })
 
+describe('Files: the #1271 faults (K-26)', () => {
+  it('shows a processing editor the first passages\' text, as the passages route allows the role (point 13)', async () => {
+    signedInAs('rag-pipeline-editor')
+    vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
+    vi.spyOn(api.sources, 'files').mockResolvedValue(page([{ ...slot('u1', 'a.pdf', 'indexed'), documentId: 'd1' }]))
+    vi.spyOn(api.documents, 'get').mockResolvedValue(detail({ id: 'd1', displayName: 'a.pdf', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 1 }] }))
+    const chunks = vi.spyOn(api.documents, 'chunks').mockResolvedValue({
+      documentId: 'd1', chunkSetId: 'cs', truncated: false,
+      chunks: [{ id: 'c1', ordinal: 1, headingPath: null, text: 'Semesterregler', tokenCount: 10, page: 1, pageEnd: 1, contentKind: 'text' }],
+    })
+    const wrapper = mount(FilesPanel, { props: { source, canEdit: false } })
+    await flushPromises()
+    await wrapper.get('[data-test=open-u1]').trigger('click')
+    await flushPromises()
+    expect(chunks).toHaveBeenCalledWith('d1')
+    expect(wrapper.findAll('[data-test=chunk]').map((c) => c.text())).toEqual(['Semesterregler'])
+    expect(wrapper.find('[data-test=detail-replace]').exists()).toBe(false) // still no editing
+  })
+
+  it('says there are no removed files under Show removed, not that there are no files (point 3)', async () => {
+    signedInAs('rag-platform-admin')
+    vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
+    vi.spyOn(api.sources, 'files').mockImplementation(async (_id, query) => (query?.deleted ? page([]) : page([slot('u1', 'taxa.pdf', 'indexed')])))
+    const wrapper = mount(FilesPanel, { props: { source, canEdit: true } })
+    await flushPromises()
+    await wrapper.get('[data-test=filter-failed]').trigger('click') // a state chip chosen before: hidden and not sent under Show removed
+    await flushPromises()
+    await wrapper.get('[data-test=show-deleted]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test=files-empty]').text()).toBe(FILES.noRemoved)
+    expect(FILES.noRemoved).not.toBe(FILES.empty)
+  })
+})
+
 describe('Files: a known name replaces by default (admin design §5.5.7 point 6, support case SA-11)', () => {
   const put = () => vi.spyOn(api.uploads, 'put').mockImplementation(async (_batch, n, _file, path, replaces) => ({
     n, uploadId: replaces ?? `new-${n}`, operation: replaces ? 'replace' : 'add', fileName: path, bytes: 1, sha256: '',

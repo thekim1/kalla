@@ -55,8 +55,11 @@ public static class RunEndpoints
 
                 if (!string.IsNullOrWhiteSpace(q))
                 {
+                    // An upload's item is found by its file name too, the name the page shows.
                     var pattern = Like.Contains(q.Trim());
-                    query = query.Where(i => EF.Functions.ILike(i.Identity, pattern, Like.EscapeCharacter));
+                    var named = admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == run.SourceId && EF.Functions.ILike(u.FileName, pattern, Like.EscapeCharacter))
+                        .Select(u => UploadIdentityPrefix + u.Id.ToString());
+                    query = query.Where(i => EF.Functions.ILike(i.Identity, pattern, Like.EscapeCharacter) || named.Contains(i.Identity));
                 }
 
                 if (after is { } last)
@@ -65,9 +68,10 @@ public static class RunEndpoints
                 }
 
                 var rows = await query.OrderBy(i => i.Id).Take(take + 1)
-                    .Select(i => new RunItemDto(i.Id, i.CreatedAt, i.DocumentId, i.Identity, i.Outcome, i.Reason, i.Strategy, i.DurationMs, i.CostUsd))
+                    .Select(i => new RunItemDto(i.Id, i.CreatedAt, i.DocumentId, i.Identity, null, i.Outcome, i.Reason, i.Strategy, i.DurationMs, i.CostUsd))
                     .ToListAsync(ct);
-                return KeysetPage.From(rows, take, i => i.Id);
+                var names = await UploadNamesAsync(admin, run.SourceId, rows.Select(i => i.Identity), ct);
+                return KeysetPage.From(rows.Select(i => names.TryGetValue(i.Identity, out var name) ? i with { Name = name } : i).ToList(), take, i => i.Id);
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListRunItems").WithSummary("A run's items (keyset; outcome, reason, q)");
 
@@ -114,6 +118,26 @@ public static class RunEndpoints
             .RequireAuthorization(AdminPolicies.Manage).WithName("RejectDeletions").WithSummary("Keep the proposed documents, held (V28; command reject-deletion)");
 
         return api;
+    }
+
+    /// <summary>The identity an upload's run item carries: this prefix and the upload's id (the worker's <c>UploadConnector.IdentityOf</c>).</summary>
+    private const string UploadIdentityPrefix = "upload:";
+
+    /// <summary>
+    /// The file names of the source's uploads among <paramref name="identities"/>, by identity (admin design §5.5.7: a file is
+    /// shown by its name, never its id). A removed upload keeps its name.
+    /// </summary>
+    private static async Task<Dictionary<string, string>> UploadNamesAsync(AdminContext admin, Guid sourceId, IEnumerable<string> identities, CancellationToken ct)
+    {
+        var ids = identities.Select(i => i.StartsWith(UploadIdentityPrefix, StringComparison.Ordinal) && Guid.TryParse(i.AsSpan(UploadIdentityPrefix.Length), out var id) ? id : (Guid?)null)
+            .OfType<Guid>().Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var uploads = await admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == sourceId && ids.Contains(u.Id)).Select(u => new { u.Id, u.FileName }).ToListAsync(ct);
+        return uploads.ToDictionary(u => UploadIdentityPrefix + u.Id.ToString("D"), u => u.FileName, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -320,7 +344,8 @@ public sealed record RunDto(RunSummary Run, Guid SourceId, Guid? PipelineVersion
     }
 }
 
-public sealed record RunItemDto(long Id, DateTimeOffset CreatedAt, Guid? DocumentId, string Identity, string Outcome, string? Reason, string? Strategy,
+/// <summary>A run's item; <see cref="Name"/>: an upload's file name (with its folder), null for any other item, which shows its <see cref="Identity"/>.</summary>
+public sealed record RunItemDto(long Id, DateTimeOffset CreatedAt, Guid? DocumentId, string Identity, string? Name, string Outcome, string? Reason, string? Strategy,
     int? DurationMs, decimal? CostUsd);
 
 public sealed record CancelStarted(Guid JobId, Guid RunId);

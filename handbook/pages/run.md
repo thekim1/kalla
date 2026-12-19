@@ -185,7 +185,7 @@ while *Only failed* is ticked, the card says "No documents to show."
 ### Document
 
 *Document*, a column of *Documents in the run*, shows what the row is about: the page's web address, or for an uploaded
-file the platform's own name for it, which starts with "upload:" and does not show the file's name.
+file its name, with the folder it was uploaded in.
 
 ### Outcome
 
@@ -231,10 +231,9 @@ that ended meanwhile gives [run_not_active](../reference/error-codes.md#run_not_
 *Continue*, in the header of the *Run* page, starts a new run that fetches the pages this run left open or failed, and
 follows their links, without starting again from the start addresses. It is shown to the *Platform administrator*,
 *Department administrator* and *Editor* roles, only on the latest run of a *Website* source, once that run has ended and
-left pages open or failed. The source's page then opens with the notice "The run is being continued.", or "A run of
-this source is already running or queued." when one was. A paused source gives
-[source_paused](../reference/error-codes.md#source_paused), and a run that can no longer be continued gives
-[run_not_continuable](../reference/error-codes.md#run_not_continuable).
+left pages open or failed, and not while the source is paused. The source's page then opens with the notice "The run is
+being continued.", or "A run of this source is already running or queued." when one was. A run that can no longer be
+continued gives [run_not_continuable](../reference/error-codes.md#run_not_continuable).
 
 ### Removal waiting for a decision
 
@@ -319,8 +318,8 @@ card *Removal waiting for a decision*. When the last crawls in a row were incomp
 *Continue* is shown only on the latest run of a *Website* source, after it has ended, and only when it left pages open
 or failed. It is not shown for an address list or uploaded files, on an older run once the source has run again, while
 the run is *Running* or *Waiting for a deletion decision*, or to the *Processing editor*, *Reviewer*, *Skill editor* and
-*Read access* roles. Use *Fetch now* on the source's page to start a whole new run instead. When the source is paused,
-*Continue* is still shown but answers "The source is paused. Resume it first.": resume the source on its page first.
+*Read access* roles. Use *Fetch now* on the source's page to start a whole new run instead. While the source is paused,
+*Continue* is not shown either: resume the source on its page first.
 
 ### Why does the run page say it no longer exists?
 

@@ -135,6 +135,29 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
+  it('says why the personal-data report does not apply: an internal knowledge base, or a public one whose source keeps such documents out (#1271 point 4)', async () => {
+    signedInAs('rag-viewer')
+    vi.spyOn(api.sources, 'get').mockResolvedValue(source)
+    vi.spyOn(api.collections, 'get').mockResolvedValue({ id: 'c1', name: 'Bygga och bo' } as never)
+    vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+    const report = vi.spyOn(api.sources, 'piiReport')
+      .mockResolvedValueOnce({ applies: false, piiMode: 'hold', collectionClassification: 'public', documents: [], truncated: false })
+      .mockResolvedValueOnce({ applies: false, piiMode: 'report', collectionClassification: 'internal', documents: [], truncated: false })
+    const onPublic = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    expect(onPublic.get('[data-test=pii-not-applies]').text()).toBe(
+      'Applies only when the source\'s setting “If a document may contain personal data” is “Make it searchable and show it in the report (personal identity numbers are always kept out)”.',
+    )
+    expect(onPublic.text()).not.toContain(SOURCE_PAGE.piiNotApplies)
+    onPublic.unmount()
+
+    const onInternal = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    expect(onInternal.get('[data-test=pii-not-applies]').text()).toBe(SOURCE_PAGE.piiNotApplies)
+    expect(report).toHaveBeenCalledTimes(2)
+    onInternal.unmount()
+  })
+
   it('puts the kept documents and the quarantine in one card, Held and quarantined (admin design §5.7)', async () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)

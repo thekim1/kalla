@@ -66,7 +66,8 @@ there are questions.
 
 ### Create test questions
 
-*Create test questions*, or *Create more*, in the *Test questions* card, opens the dialog *Create more test questions?*.
+*Create test questions*, or *Create more*, in the *Test questions* card, opens the dialog *Create test questions?*, or
+*Create more test questions?* once generated questions exist.
 It says how many new questions are needed to reach the target and about how many calls to the language model that takes,
 with the estimated tokens and cost (or that the model's price is unknown) and the model. When there are enough it says
 nothing needs to be created, and the dialog's button is greyed out. Confirming shows "The test questions are being
@@ -75,7 +76,7 @@ created. It may take a while." A missing model gives
 
 ### Cancel
 
-*Cancel*, in the dialog *Create more test questions?* and in the question dialogs of the *Quality* tab, closes the dialog
+*Cancel*, in the dialog *Create test questions?* (or *Create more test questions?*) and in the question dialogs of the *Quality* tab, closes the dialog
 without creating or saving anything.
 
 ### Run evaluation

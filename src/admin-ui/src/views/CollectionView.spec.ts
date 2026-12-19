@@ -90,6 +90,22 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     expect(wrapper.text()).not.toContain('Altan')
   })
 
+  it('says no document has personal data when the filter finds none, not that no document has arrived (#1271 point 2)', async () => {
+    signedInAs('rag-viewer')
+    vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+    vi.spyOn(api.collections, 'sources').mockResolvedValue([])
+    vi.spyOn(api.documents, 'list').mockImplementation(async (q) => ({ items: q.pii === 'flagged' ? [] : [document({})], next: null }))
+    route.query = { tab: 'documents' }
+
+    const wrapper = mount(CollectionView, { props: { id: 'c1' } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Altan')
+    await wrapper.get('#collection-panel-documents input[type=checkbox]').setValue(true)
+    await flushPromises()
+    expect(wrapper.text()).toContain(COLLECTION.noPiiDocuments)
+    expect(wrapper.text()).not.toContain(COLLECTION.noDocuments)
+  })
+
   it('loads the documents when opened on the Documents tab (a link or a reload)', async () => {
     signedInAs('rag-editor')
     route.query = { tab: 'documents' }
@@ -565,8 +581,8 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       expect(wrapper.find('#files-source').exists()).toBe(false) // one upload source: no picker
     })
 
-    it('picks the upload source with a select when there are several, and links the folder hint to Topics', async () => {
-      signedInAs('rag-editor')
+    it('picks the upload source with a select when there are several, and links the folder hint to Topics for whoever sets topics', async () => {
+      signedInAs('rag-department-admin')
       route.query = { tab: 'files' }
       vi.spyOn(api.collections, 'get').mockResolvedValue(base)
       vi.spyOn(api.collections, 'sources').mockResolvedValue([upload('s2', 'Files'), upload('s3', 'Blanketter')])
@@ -585,6 +601,21 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       await wrapper.get('[data-test=topics-link]').trigger('click')
       await flushPromises()
       expect(wrapper.get('[role=tab][aria-selected=true]').text()).toBe('Topics')
+    })
+
+    it('gives an editor the upload area without the link to topic rules, which only processing editors set (#1271 point 13)', async () => {
+      signedInAs('rag-editor')
+      route.query = { tab: 'content' }
+      vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+      vi.spyOn(api.collections, 'sources').mockResolvedValue([upload('s2', 'Files')])
+      vi.spyOn(api.sources, 'get').mockResolvedValue(full('s2', 'Files'))
+      mockFiles()
+
+      const wrapper = mount(CollectionView, { props: { id: 'c1' } })
+      await flushPromises()
+      expect(wrapper.find('[data-test=drop-zone]').exists()).toBe(true)
+      expect(wrapper.get('[data-test=folder-hint]').text()).toContain('HR/**')
+      expect(wrapper.find('[data-test=topics-link]').exists()).toBe(false)
     })
 
     it('says so without an upload source; Add files on Content creates one and shows its file list', async () => {

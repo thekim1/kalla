@@ -56,8 +56,7 @@ knowledge base without documents says "No documents yet. They arrive when a sour
 
 *Only documents with personal data*, at the top of the *Documents* tab, narrows the list to the documents flagged for
 personal data. It is off by default, and on when the tab was opened from a personal-data item on *Home*. With the filter on
-and no flagged document, the list shows the same empty text as a knowledge base without documents, "No documents yet.
-They arrive when a source has been fetched.": that means only that no document is flagged.
+and no flagged document, the list says "No documents with personal data."
 
 ### Document
 
