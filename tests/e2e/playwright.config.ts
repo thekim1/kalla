@@ -18,6 +18,8 @@ export default defineConfig({
     { name: 'openwebui', testMatch: /openwebui\.spec\.ts/, dependencies: ['pilot'] },
     // Uploads into a knowledge base of files it creates itself (admin design §5.5.7, replace by name: B-83).
     { name: 'upload', testMatch: /upload\.spec\.ts/, testIgnore: /email-upload\.spec\.ts/ },
+    // Platform → Health (K-1): every service reports in on the running stack; needs nothing before it.
+    { name: 'health', testMatch: /health\.spec\.ts/ },
     // An uploaded e-mail and its attachments (B-104). After the accessibility project: its PDF attachment is a parser
     // document on the platform's shared files pipeline, which the publish-plan check (B-102) expects to hold Markdown only.
     { name: 'email', testMatch: /email-upload\.spec\.ts/, dependencies: ['accessibility'] },

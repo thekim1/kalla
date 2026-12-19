@@ -1,13 +1,13 @@
 ---
 id: K-1
-status: ready
+status: done
 order: 600
 waits-on: []
 area: admin
 wave: "Health page (user, 2026-12-04; #1366)"
 ---
 
-# K-1 Platform → Health: every deployed part, its state and its version (#1366)
+# K-1 Platform → Health: every deployed part, its state and its version (#1366) (#1586)
 
 - **Do:** build [`../../proposals/health-page.md`](../../proposals/health-page.md), *The design* 1 to 5. A big item
   ([`../../proposals/big-item-prs.md`](../../proposals/big-item-prs.md); `AGENTS.md` *Big items*): a draft primary

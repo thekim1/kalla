@@ -65,7 +65,7 @@ describe('search', () => {
 
   it('lists only pages without a query', () => {
     expect(filterEntries(entries, '').map((e) => e.id)).toEqual([
-      'overview', 'collections', 'assistants', 'skills', 'tool-servers', 'feedback', 'costs', 'map', 'platform-clients', 'platform-models', 'platform-settings', 'organisation', 'audit',
+      'overview', 'collections', 'assistants', 'skills', 'tool-servers', 'feedback', 'costs', 'map', 'platform-clients', 'platform-models', 'platform-health', 'platform-settings', 'organisation', 'audit',
     ])
   })
 
@@ -74,7 +74,7 @@ describe('search', () => {
       ['Home', true, ['Home']],
       ['Build', false, ['Knowledge bases', 'Assistants', 'Skills', 'Tool servers']],
       ['Follow-up', false, ['Feedback', 'Costs', 'Map']],
-      ['Administration', false, ['Apps and keys', 'Models', 'Settings', 'Organisation', 'Audit log']],
+      ['Administration', false, ['Apps and keys', 'Models', 'Health', 'Settings', 'Organisation', 'Audit log']],
     ])
     expect(navGroups[0]!.items[0]!.badge).toBe('attention')
     expect(filterEntries(entries, 'responsible').map((e) => e.id)).toEqual(['map'])
@@ -90,8 +90,9 @@ describe('search', () => {
     }
     expect(groupsFor(['rag-platform-admin'])).toEqual([
       ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants', 'Skills', 'Tool servers']], ['Follow-up', ['Feedback', 'Costs', 'Map']],
-      ['Administration', ['Apps and keys', 'Models', 'Settings', 'Organisation', 'Audit log']],
+      ['Administration', ['Apps and keys', 'Models', 'Health', 'Settings', 'Organisation', 'Audit log']],
     ])
+    // A department admin has no Health (K-1, platform admins only) and no other platform page.
     expect(groupsFor(['rag-department-admin'])).toEqual([
       ['Home', ['Home']], ['Build', ['Knowledge bases', 'Assistants', 'Skills', 'Tool servers']], ['Follow-up', ['Feedback', 'Costs', 'Map']],
       ['Administration', ['Organisation', 'Audit log']],

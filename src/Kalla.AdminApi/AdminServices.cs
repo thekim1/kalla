@@ -147,6 +147,7 @@ public static class AdminServices
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton<ConfigLockMetrics>();
         builder.Services.AddScoped<AdminContext>();
+        builder.Services.AddScoped<Health.PlatformHealth>();
     }
 
     // The gateway's API beside the client in AddAdminHostedServices: models, keys, usage, branding, embedding profiles.
