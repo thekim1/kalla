@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -63,6 +64,31 @@ public sealed class ServiceInstancesTests(RagDatabaseFixture database)
         second.StartedAt.ShouldBe(first.StartedAt);
         (await Sql.ScalarAsync<long>(database.Connection(null),
             $"""SELECT count(*) FROM config."ServiceInstances" WHERE "InstanceId" = '{identity.InstanceId}'""")).ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_description_is_kept_on_one_line_and_cut_short_and_the_slot_names_the_deployments_instance()
+    {
+        var report = new HealthReport(new Dictionary<string, HealthReportEntry>
+        {
+            ["long"] = new(HealthStatus.Degraded, new string('a', 298) + "😀 and more", TimeSpan.Zero, null, null),
+            ["lines"] = new(HealthStatus.Healthy, "first\nsecond\u001b[31m", TimeSpan.Zero, null, null),
+            ["slow"] = new(HealthStatus.Unhealthy, "A timeout occurred while running check.", TimeSpan.Zero, new OperationCanceledException(Secret), null),
+        }, TimeSpan.Zero);
+
+        var checks = ServiceInstanceHeartbeat.ChecksOf(report).ToDictionary(c => c.Name);
+
+        checks["long"].Description.ShouldBe(new string('a', 298) + "…"); // not half of the surrogate pair
+        checks["lines"].Description.ShouldBe("first second [31m");
+        checks["slow"].ShouldBe(new ServiceCheck("slow", "unhealthy", "The check timed out."));
+
+        ServiceInstanceIdentity.SlotFrom(Configuration(("OTEL_SERVICE_INSTANCE_ID", "kalla-api-b"), ("OTEL_SERVICE_NAME", "kalla-api"))).ShouldBe("kalla-api-b");
+        ServiceInstanceIdentity.SlotFrom(Configuration(("OTEL_SERVICE_INSTANCE_ID", " "), ("OTEL_SERVICE_NAME", "kalla-api"))).ShouldBe("kalla-api");
+        ServiceInstanceIdentity.SlotFrom(Configuration()).ShouldBe(Environment.MachineName);
+
+        static IConfiguration Configuration(params (string Key, string? Value)[] values) =>
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
     }
 
     [Fact]

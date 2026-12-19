@@ -136,7 +136,7 @@ public sealed class ServiceInstance
     /// <summary>The database role the service connects as (<c>kalla_api</c>, <c>kalla_admin</c>, <c>kalla_worker</c>): the row rule's key.</summary>
     public required string Role { get; set; }
 
-    /// <summary>The deployment's instance name (<c>OTEL_SERVICE_INSTANCE_ID</c>, e.g. <c>kalla-api-b</c>), else the host name.</summary>
+    /// <summary>The deployment's instance name (<c>OTEL_SERVICE_INSTANCE_ID</c>, e.g. <c>kalla-api-b</c>), else <c>OTEL_SERVICE_NAME</c>, else the host name.</summary>
     public required string Slot { get; set; }
 
     public required string BuildVersion { get; set; }

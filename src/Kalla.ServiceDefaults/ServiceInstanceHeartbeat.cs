@@ -28,7 +28,7 @@ public interface IServiceInstanceStore
 /// <summary>
 /// This process as the health page knows it: a new v7 id per start, the service's database role, its slot (the deployment's
 /// <c>OTEL_SERVICE_INSTANCE_ID</c>: <c>kalla-api</c> or <c>kalla-api-b</c> with compose.rolling.yaml, the pod's name in
-/// Kubernetes; else the host name, which is the container's), its build and when it started.
+/// Kubernetes; else <c>OTEL_SERVICE_NAME</c>, else the host name), its build and when it started.
 /// </summary>
 public sealed class ServiceInstanceIdentity(string role, string slot, string buildVersion, DateTimeOffset startedAt)
 {
@@ -47,11 +47,23 @@ public sealed class ServiceInstanceIdentity(string role, string slot, string bui
         ?? Assembly.GetEntryAssembly()?.GetName().Version?.ToString()
         ?? "unknown";
 
-    /// <summary>The slot from configuration: <c>OTEL_SERVICE_INSTANCE_ID</c> when set, else the host name.</summary>
+    /// <summary>
+    /// The slot from configuration: <c>OTEL_SERVICE_INSTANCE_ID</c> when set (compose.rolling.yaml's <c>kalla-api-b</c>, a pod's
+    /// name), else <c>OTEL_SERVICE_NAME</c> (the one slot of a stack without the rolling overlay: <c>kalla-api</c>), else the host
+    /// name, not a container id that changes with every recreate unless nothing else is known.
+    /// </summary>
     public static string SlotFrom(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return configuration["OTEL_SERVICE_INSTANCE_ID"] is { Length: > 0 } slot && !string.IsNullOrWhiteSpace(slot) ? slot.Trim() : Environment.MachineName;
+        foreach (var key in (string[])["OTEL_SERVICE_INSTANCE_ID", "OTEL_SERVICE_NAME"])
+        {
+            if (!string.IsNullOrWhiteSpace(configuration[key]))
+            {
+                return configuration[key]!.Trim();
+            }
+        }
+
+        return Environment.MachineName;
     }
 
     private static string Cut(string value) => value.Length <= MaxLength ? value : value[..MaxLength];
@@ -100,8 +112,9 @@ public sealed partial class ServiceInstanceHeartbeat(
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            // The exception's type only: a database error's message can name the host.
-            LogBeatFailed(logger, ex.GetType().Name, identity.InstanceId);
+            // The exception's type and SQL state only: a database error's message can name the host.
+            LogBeatFailed(logger, ex is System.Data.Common.DbException { SqlState: { } state } ? $"{ex.GetType().Name} (SQL state {state})" : ex.GetType().Name,
+                identity.InstanceId);
         }
     }
 
@@ -160,7 +173,19 @@ public sealed partial class ServiceInstanceHeartbeat(
         }
 
         var text = string.Concat(entry.Description.Select(c => char.IsControl(c) ? ' ' : c)).Trim();
-        return text.Length <= MaxDescriptionLength ? text : text[..(MaxDescriptionLength - 1)] + "…";
+        if (text.Length <= MaxDescriptionLength)
+        {
+            return text;
+        }
+
+        // Never half a surrogate pair: jsonb would refuse it.
+        var cut = MaxDescriptionLength - 1;
+        if (char.IsHighSurrogate(text[cut - 1]))
+        {
+            cut--;
+        }
+
+        return text[..cut] + "…";
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The health heartbeat of instance {InstanceId} was not written ({Error}); the next one tries again")]
@@ -178,6 +203,11 @@ public static class ServiceInstanceHeartbeatExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(role);
         var slot = ServiceInstanceIdentity.SlotFrom(builder.Configuration);
+        if (builder.Services.Any(d => d.ServiceType == typeof(ServiceInstanceIdentity)))
+        {
+            return builder; // registered already: one heartbeat per process
+        }
+
         builder.Services.AddSingleton(sp => new ServiceInstanceIdentity(role, slot, ServiceInstanceIdentity.EntryBuildVersion(),
             (sp.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow()));
         builder.Services.AddHostedService(sp => ActivatorUtilities.CreateInstance<ServiceInstanceHeartbeat>(sp, sp.GetService<TimeProvider>() ?? TimeProvider.System));
