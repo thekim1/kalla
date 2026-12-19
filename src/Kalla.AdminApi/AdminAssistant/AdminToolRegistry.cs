@@ -641,6 +641,7 @@ public static class AdminRoutes
     public const string Costs = "/costs";
     public const string Feedback = "/feedback";
     public const string PlatformModels = "/plattform/gateway-models";
+    public const string PlatformHealth = "/plattform/health";
 
     public static string Assistant(Guid id, string? tab = null) => WithTab($"/assistants/{id:D}", tab);
 

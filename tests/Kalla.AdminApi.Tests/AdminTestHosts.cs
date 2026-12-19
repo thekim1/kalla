@@ -21,7 +21,7 @@ namespace Kalla.AdminApi.Tests;
 /// drain (the <c>shutdown</c> readiness check and the <c>Connection: close</c> of a stopping host) and the tool hub's audit
 /// writer (it writes the audit rows the tool tests read and starts no work of its own). The admin has no config version
 /// monitor (it applies no outbox). The background services of <c>AdminServices.cs</c> (<see cref="Background"/>) run only
-/// when a test names them: each starts work of its own on the collection's database (a sync, a queue's loop, a run left
+/// when a test names them, and so does the health page's heartbeat (<c>Kalla.ServiceDefaults</c>, K-1): each starts work of its own on the collection's database (a sync, a queue's loop, a run left
 /// unfinished, a timer).
 /// </summary>
 public static class AdminTestHosts
@@ -31,6 +31,7 @@ public static class AdminTestHosts
     [
         typeof(OrganisationSync), typeof(GatewayModelSync), typeof(AssistantTestRunner), typeof(SkillGateRunner), typeof(AnswerEvaluationService),
         typeof(RetentionService), typeof(PublishReportLinker), typeof(DefinitionDriftMonitor), typeof(HandbookSync),
+        typeof(Kalla.ServiceDefaults.ServiceInstanceHeartbeat), // the health page's heartbeat (K-1): a timer writing the shared database
     ];
 
     /// <summary>The admin API with no background service but those in <paramref name="background"/>; the services themselves stay for the endpoints.</summary>

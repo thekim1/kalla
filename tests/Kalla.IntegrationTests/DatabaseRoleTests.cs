@@ -69,23 +69,26 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
             .Select(t => "config." + t)];
         string[] toolAudit = ["audit.ToolCallEvents", "audit.ToolDefinitionObservations"];
 
+        // The health page's heartbeats (K-1): every role upserts its own row (the row rule is ServiceInstancesTests'), none deletes.
+        string[] heartbeats = ["config.ServiceInstances"];
+
         // config.Sources and content.Documents are column grants for the api (below), so they are not table privileges.
         (await PrivilegesAsync(Api, "SELECT")).ShouldBe([.. configRead, .. keys, "config.KeyLastUse", .. retrievalConfig, .. shares, .. apiServingConfig, .. gatewayKeys, "content.ChunkSets", "content.Chunks",
-            "content.KeywordStatistics", .. chat, .. skillsAndTools], ignoreOrder: true); // the keyword stop list's statistics (#499)
-        (await PrivilegesAsync(Api, "INSERT")).ShouldBe(["config.KeyLastUse", "audit.AuditLog", .. chat, .. toolAudit], ignoreOrder: true);
-        (await PrivilegesAsync(Api, "UPDATE")).ShouldBe(["config.KeyLastUse", .. chat], ignoreOrder: true);
+            "content.KeywordStatistics", .. chat, .. skillsAndTools, .. heartbeats], ignoreOrder: true); // the keyword stop list's statistics (#499)
+        (await PrivilegesAsync(Api, "INSERT")).ShouldBe(["config.KeyLastUse", "audit.AuditLog", .. chat, .. toolAudit, .. heartbeats], ignoreOrder: true);
+        (await PrivilegesAsync(Api, "UPDATE")).ShouldBe(["config.KeyLastUse", .. chat, .. heartbeats], ignoreOrder: true);
         (await PrivilegesAsync(Api, "DELETE")).ShouldBe(chat, ignoreOrder: true);
 
         (await PrivilegesAsync(Admin, "SELECT")).ShouldBe([.. all, "config.PublishedAssistantVersions"], ignoreOrder: true); // explain access (identity §4.9)
-        (await PrivilegesAsync(Admin, "INSERT")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", "config.PendingAdminActions", "config.HandbookSearchDays", "config.DataProtectionKeys", "content.Jobs", "content.BlobTombstones", .. evaluationWrites, "audit.AuditLog", .. assistantUsage, .. skillsAndTools, .. toolAudit], ignoreOrder: true);
-        (await PrivilegesAsync(Admin, "UPDATE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", "config.PendingAdminActions", "config.HandbookSearchDays", "config.ConfigVersion", .. evaluationWrites, .. assistantUsage, .. skillsAndTools], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "INSERT")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", "config.PendingAdminActions", "config.HandbookSearchDays", "config.DataProtectionKeys", "content.Jobs", "content.BlobTombstones", .. evaluationWrites, "audit.AuditLog", .. assistantUsage, .. skillsAndTools, .. toolAudit, .. heartbeats], ignoreOrder: true);
+        (await PrivilegesAsync(Admin, "UPDATE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", "config.PendingAdminActions", "config.HandbookSearchDays", "config.ConfigVersion", .. evaluationWrites, .. assistantUsage, .. skillsAndTools, .. heartbeats], ignoreOrder: true);
         (await PrivilegesAsync(Admin, "DELETE")).ShouldBe([.. keys, .. organisation, .. gatewayKeys, .. ingestionConfig, .. shares, .. servingConfig, .. setup, "config.AdminSessions", "config.AdminAssistantConversations", "config.PendingAdminActions", "config.HandbookSearchDays", .. skillsAndTools], ignoreOrder: true);
 
         // The worker also reads the model mirror (the evaluation's residency checks, #130).
-        (await PrivilegesAsync(Worker, "SELECT")).ShouldBe([.. configRead, .. ingestionConfig, .. workerTables, .. ingestionContent, .. servingContent, "config.GatewayModels", .. collectionUsage],
+        (await PrivilegesAsync(Worker, "SELECT")).ShouldBe([.. configRead, .. ingestionConfig, .. workerTables, .. ingestionContent, .. servingContent, "config.GatewayModels", .. collectionUsage, .. heartbeats],
             ignoreOrder: true);
-        (await PrivilegesAsync(Worker, "INSERT")).ShouldBe([.. workerTables, .. ingestionContent, .. servingContent, "audit.AuditLog", .. collectionUsage], ignoreOrder: true);
-        (await PrivilegesAsync(Worker, "UPDATE")).ShouldBe([.. workerTables, .. ingestionContent, .. servingContent, .. collectionUsage], ignoreOrder: true);
+        (await PrivilegesAsync(Worker, "INSERT")).ShouldBe([.. workerTables, .. ingestionContent, .. servingContent, "audit.AuditLog", .. collectionUsage, .. heartbeats], ignoreOrder: true);
+        (await PrivilegesAsync(Worker, "UPDATE")).ShouldBe([.. workerTables, .. ingestionContent, .. servingContent, .. collectionUsage, .. heartbeats], ignoreOrder: true);
         (await PrivilegesAsync(Worker, "DELETE")).ShouldBe([.. workerTables, .. ingestionContent, .. servingContent, .. collectionUsage], ignoreOrder: true);
 
         // Column grants exist only where data-model §1.2 lists columns: the api's reads of Sources and Documents.

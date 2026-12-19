@@ -108,3 +108,7 @@ The *Needs attention* item `tool_drift` reads “The tool {tool} is no longer li
 ## tool_approvals
 
 The *Needs attention* item `tool_approvals` reads “1 tool definition waits for your approval on {name}: {tools}” or “{definitions} tool definitions wait for your approval on {name}: {tools}”. It is raised for: a tool server's definitions waiting for an approval the caller can give.
+
+## platform_health
+
+The *Needs attention* item `platform_health` reads “{name} has sent no heartbeat for 2 minutes” or “{name} is unhealthy” or “{parts} parts of the platform are unhealthy or silent: {names}”. It is raised for: a part of the platform unhealthy, or silent for 2 minutes and not replaced by a newer instance (Platform → Health); platform admins.

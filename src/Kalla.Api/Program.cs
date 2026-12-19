@@ -24,6 +24,7 @@ builder.AddKallaWebDefaults(maxRequestBodySize: 16 * 1024, errors => errors.Titl
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 // One pool for EF, the config monitor and retrieval (data-model §1.1), with retrieval's auto-prepare (knowledge §6.6).
 builder.AddRagDatabase(data => Kalla.Retrieval.Postgres.RetrievalDataSource.Configure(data), admitAtStart: true);
+builder.AddRagServiceInstance(Kalla.Infrastructure.Persistence.ServiceRoles.Api);
 builder.AddRagConfigMonitor();
 builder.AddRagKeys();
 // Client addresses come only from the trusted proxies set in the admin UI (ClientAddressMiddleware, as the gateway's).

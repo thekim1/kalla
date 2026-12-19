@@ -76,6 +76,7 @@ import type {
   CollectionAudienceEntry,
   CollectionSetup,
   Overview,
+  PlatformHealth,
   CollectionCreate,
   CollectionSummary,
   Department,
@@ -471,6 +472,8 @@ export const api = {
     results: (runId: string) => http.get<EvaluationResult[]>(`/api/evaluation-runs/${runId}/results`),
   },
   overview: () => http.get<Overview>('/api/overview'),
+  /** Platform → Health (platform admins): every deployed part with its state and version. */
+  platformHealth: () => http.get<PlatformHealth>('/api/platform/health'),
   costs: {
     assistant: (id: string, query: CostQuery = {}) => http.get<AssistantCosts>(`/api/assistants/${id}/costs`, { ...query }),
     collection: (id: string, query: CostQuery = {}) => http.get<ObjectCosts>(`/api/collections/${id}/costs`, { ...query }),
