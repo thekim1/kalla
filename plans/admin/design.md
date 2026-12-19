@@ -2741,9 +2741,11 @@ Under `/api/admin-assistant`, policy `Read`, behind the antiforgery check as eve
 - An item of `messages[]` is `{ role, content }` with `role` `user` or `assistant`. `pageContext.route` is the path
   without the query. `tab` is the tab the page shows, its first (default) tab included, which leaves no `tab` in the
   address: `PageHeader` registers its `helpTab`, the tab *Help* opens (§19.4), with the page context, as a page
-  registers its object's name (#1314, #1542; items K-25, K-41). No query value is sent. The server uses it for one
-  thing, the order of the handbook files the frame names (§19.3): a value for which the handbook bundle lists no file of
-  that page is ignored, and so is every value while the handbook search is off. It is not shown in the context chip.
+  registers its object's name (#1314, #1542; items K-25, K-41). No query value is sent. The server uses it for two
+  things, both through that tab's handbook file (§19.3): the order of the handbook files the frame names, and the order
+  of `search_handbook`'s sections, the file's first (user, 2026-12-18; #1551, K-42). A value for which the handbook
+  bundle lists no file of that page is ignored, and so is every value while the handbook search is off. It is not
+  shown in the context chip.
 
 **Events:**
 
@@ -3438,13 +3440,20 @@ That is the baseline rules 1 to 3 and 7 have to beat.
   setting on but the search unavailable (no embedding profile on the handbook, or no live content yet): the handbook
   cannot be searched on this deployment yet, and the pages are in Help. In both cases the assistant says so when asked
   how the platform works, instead of answering from knowledge-base metadata.
-- **Cost.** One embedding call for the query (and the reranker when the profile has one), counted against the turn's
+- **Cost.** One embedding call for the query (no reranker, as built below), counted against the turn's
   cost limit (§18.4). No chat model call.
 - **Every page for every role.** It is documentation, not data. Each result carries the page's `policy`, so the
   assistant can say "a department admin does that" instead of describing a button the user cannot see.
 - **Trust.** Results go through `ResultNormaliser` and are wrapped `trust="untrusted"`, like every result (§18.5).
 - **Links.** `route` is `/help/<page>#<section>`, an admin route that the result gave, so the link guard (§18.9)
   lets it through.
+- **The open tab's file first** (user, 2026-12-18; #1551, K-42). When the turn's page context has a tab with a handbook
+  file (§18.2), the tool searches for 10 sections (`MaxLimit`) whatever `limit` it was given, moves that file's
+  sections to the front (each group keeps its rank order), and returns the first `limit`. Without such a tab it
+  searches for `limit`. Still one search and one embedding call, counted once. `found` is unchanged, as the coverage
+  comes from the candidate lists before the cut. One document gives at most `MaxChunksPerDocument` sections (3).
+  Help's search box has no page context and keeps the query's order. The retrieval core has no per-document boost and
+  gets none.
 - **The frame** (§18.5) adds: for how the platform works, what a setting or a word means, or how to do something,
   search the handbook before answering, and say so when it has nothing; for what is true of this deployment, the
   other tools; never general knowledge about other products presented as Källa's. With a page context the frame
