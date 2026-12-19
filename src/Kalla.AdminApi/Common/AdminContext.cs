@@ -64,6 +64,14 @@ public sealed class AdminContext(RagDbContext db, IJobQueue jobs, TimeProvider t
     public RagDbContext Db { get; } = db;
     public DateTimeOffset Now => time.GetUtcNow();
 
+    /// <summary>
+    /// The database's clock (<c>clock_timestamp()</c>), in the current transaction. The times that order a tool's definitions,
+    /// approvals and drift observations come from this one clock, not each replica's own, which can differ (#1578). It can
+    /// still step back (NTP, a VM's clock): a write that must come after an earlier row checks that row too.
+    /// </summary>
+    public async Task<DateTimeOffset> DatabaseNowAsync(CancellationToken ct) =>
+        await Db.Database.SqlQueryRaw<DateTimeOffset>("""SELECT clock_timestamp() AS "Value" """).SingleAsync(ct);
+
     private HttpContext Http => http.HttpContext
         ?? throw new InvalidOperationException("AdminContext is only available while handling an HTTP request.");
 

@@ -25,7 +25,7 @@ internal sealed class HubHarness : IAsyncDisposable
         _loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(new FakeLoggerProvider(Logs)));
         Guard = new HostedEndpointGuard(Microsoft.Extensions.Options.Options.Create(Options), dns ?? new SystemToolDnsResolver());
         Refusals = new ToolRefusals(_loggers, Time);
-        Verifier = new DefinitionVerifier(Disabled, Observations, _loggers, Time);
+        Verifier = new DefinitionVerifier(Disabled, Observations, _loggers);
         Pool = new McpClientPool(Microsoft.Extensions.Options.Options.Create(Options), Guard, resolver, Refusals, Disabled, Verifier, _loggers, Time);
     }
 
