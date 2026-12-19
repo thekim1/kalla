@@ -57,7 +57,7 @@ public sealed class ToolCatalogDatabaseTests(ToolCatalogDatabaseTests.Fixture da
         await using var data = NpgsqlDataSource.Create(_database.Connection(RagDatabase.Api));
 
         await new NpgsqlToolObservationWriter(data).WriteAsync(new ToolObservation(server, tool, new string('n', 200), ToolObservationKinds.Changed,
-            [9, 9], """{"name":"calculate_fee"}""", DateTimeOffset.UtcNow), TestContext.Current.CancellationToken);
+            [9, 9], """{"name":"calculate_fee"}"""), TestContext.Current.CancellationToken);
 
         await using var db = TestPostgres.Context(_database.Connection(RagDatabase.Admin));
         var row = await db.ToolDefinitionObservations.SingleAsync(o => o.ToolServerId == server, TestContext.Current.CancellationToken);

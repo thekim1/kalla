@@ -33,7 +33,7 @@ public sealed record VerificationResult(
 /// Pages of <c>tools/list</c> are followed up to 500 tools, then <c>too_many_tools</c>.
 /// </summary>
 public sealed partial class DefinitionVerifier(
-    ToolDisableList disabled, IToolObservationWriter observations, ILoggerFactory loggers, TimeProvider time, ToolMetrics? metrics = null)
+    ToolDisableList disabled, IToolObservationWriter observations, ILoggerFactory loggers, ToolMetrics? metrics = null)
 {
     /// <summary>The most tools a server may list (tools design §4.2).</summary>
     public const int MaxTools = 500;
@@ -170,7 +170,7 @@ public sealed partial class DefinitionVerifier(
             pinnedHash is null ? null : Convert.ToHexStringLower(pinnedHash), observedHash is null ? null : Convert.ToHexStringLower(observedHash));
         try
         {
-            await observations.WriteAsync(new ToolObservation(server.Id, toolId, toolName, kind, observedHash, definition, time.GetUtcNow()), cancellationToken);
+            await observations.WriteAsync(new ToolObservation(server.Id, toolId, toolName, kind, observedHash, definition), cancellationToken);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
