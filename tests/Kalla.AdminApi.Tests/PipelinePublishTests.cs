@@ -200,7 +200,9 @@ public sealed class PipelinePublishTests(AdminDatabaseFixture database, AdminHos
         (await admin.PostAsJsonAsync($"/api/pipelines/{copyId}/rollback", new { versionId = first.Id, version = copyVersion }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await db.PipelineVersions.AsNoTracking().Where(v => v.PipelineId == copyId).OrderBy(v => v.Number).Select(v => v.State).ToListAsync(Ct))
             .ShouldBe([PipelineVersionStates.Published, PipelineVersionStates.Superseded]);
-        (await TriggersAsync()).ShouldBe(["publish", "rollback"]);
+        // Both, in either order: EnqueuedAt is the database's clock, which can step back between the two (#1579). The audit
+        // log's ids below show that the publish came first.
+        (await TriggersAsync()).ShouldBe(["publish", "rollback"], ignoreOrder: true);
         (await db.AuditLog.AsNoTracking().Where(a => a.EntityType == "pipeline" && a.EntityId == copyId.ToString()).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct))
             .ShouldBe(["plan", "plan", "publish", "rollback"]);
     }

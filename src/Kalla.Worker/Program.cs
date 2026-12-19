@@ -12,6 +12,7 @@ builder.AddDeploymentSecrets();
 builder.DefaultWorkerPoolSize();
 builder.AddServiceDefaults();
 builder.AddRagDatabase(admitAtStart: true);
+builder.AddRagServiceInstance(Kalla.Infrastructure.Persistence.ServiceRoles.Worker);
 builder.AddRagConfigMonitor();
 builder.AddRagWorker();
 builder.AddRagEngine();

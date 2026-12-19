@@ -5,6 +5,7 @@ using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Documents;
 using Kalla.AdminApi.Gateway;
 using Kalla.AdminApi.Handbook;
+using Kalla.AdminApi.Health;
 using Kalla.AdminApi.Home;
 using Kalla.AdminApi.Keys;
 using Kalla.AdminApi.Organisation;
@@ -54,6 +55,7 @@ public static class AdminEndpoints
         api.MapOrganisation();
         api.MapPiiReport();
         api.MapPipelines();
+        api.MapPlatformHealth();
         api.MapPreviews();
         api.MapPromptTexts();
         api.MapRuns();

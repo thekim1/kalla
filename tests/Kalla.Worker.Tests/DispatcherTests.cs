@@ -223,6 +223,12 @@ public sealed class DispatcherTests(RagDatabaseFixture database) : DatabaseTest(
         Guid[] busyJobs = [.. await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => EnqueueAsync(database, Command(BlockingCommand.KindName, busy))))];
         await Task.Delay(50, Ct);
         Guid[] quietJobs = [await EnqueueAsync(database, Command(BlockingCommand.KindName, quiet)), await EnqueueAsync(database, Command(BlockingCommand.KindName, quiet))];
+        // Ready whatever the database's clock does next: it can step back (#1575), which would leave the quiet jobs not yet
+        // available and give the busy department both slots. The busy jobs stay the older ones.
+        await Sql.ExecuteAsync(database.Connection(null), """
+            UPDATE content."Jobs" SET "AvailableAt" = "AvailableAt" - CASE WHEN "Id" = ANY($1) THEN interval '2 minutes' ELSE interval '1 minute' END
+            WHERE "Id" = ANY($1) OR "Id" = ANY($2)
+            """, busyJobs, quietJobs);
         await using var worker = await WorkerHost.StartAsync(database, s => s.AddSingleton<ICommandHandler>(gate),
             new Dictionary<string, string?> { ["Worker:Concurrency:command"] = "2" });
 

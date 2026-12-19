@@ -52,6 +52,13 @@ public sealed record DriftCheckResult(
     bool InstructionsChanged, DateTimeOffset CheckedAt);
 
 /// <summary>
+/// A server's last connection as this kalla-admin instance saw it (Platform → Health): the last drift poll's or connection
+/// test's outcome, its reason when it failed (<see cref="ToolServerProbe.ReasonOf"/>), when it ran, and when one last reached
+/// the server. Kept in memory only: none before the first poll or test since the service started.
+/// </summary>
+public sealed record ToolServerLastCheck(bool Ok, string? Reason, DateTimeOffset CheckedAt, DateTimeOffset? LastOkAt);
+
+/// <summary>
 /// The drift leader of tools design §4.4, in kalla-admin. It re-lists every active tool server every
 /// <c>Tools:DriftCheckInterval</c> (15 minutes, jittered), and a server with an approved pre-registration every
 /// <c>Tools:PreRegisteredCheckInterval</c> (30 s) until the pre-registered definitions are observed or 24 hours pass; each
@@ -86,8 +93,17 @@ public sealed partial class DefinitionDriftMonitor(
     private static readonly TimeSpan ObservationWindow = TimeSpan.FromHours(24);
 
     private readonly Dictionary<Guid, DateTimeOffset> _nextDue = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, ToolServerLastCheck> _lastChecks = new();
     private readonly SemaphoreSlim _wake = new(0);
     private readonly SemaphoreSlim _tick = new(1, 1);
+
+    /// <summary>The last drift poll or connection test of <paramref name="serverId"/> since this service started (Platform → Health); null before the first.</summary>
+    public ToolServerLastCheck? LastCheck(Guid serverId) => _lastChecks.GetValueOrDefault(serverId);
+
+    /// <summary>Records a poll's or a connection test's outcome for <see cref="LastCheck"/>.</summary>
+    public void RecordCheck(Guid serverId, bool ok, string? reason, DateTimeOffset at) =>
+        _lastChecks.AddOrUpdate(serverId, _ => new ToolServerLastCheck(ok, ok ? null : reason, at, ok ? at : null),
+            (_, previous) => new ToolServerLastCheck(ok, ok ? null : reason, at, ok ? at : previous.LastOkAt));
 
     /// <summary>Starts the next tick now (an approved pre-registration need not wait for the cadence).</summary>
     public void Wake()
@@ -243,9 +259,11 @@ public sealed partial class DefinitionDriftMonitor(
         {
             var reason = ToolServerProbe.ReasonOf(e);
             LogCheckFailed(logger, serverId, reason);
+            RecordCheck(serverId, false, reason, time.GetUtcNow());
             return new DriftCheckResult(serverId, false, reason, 0, [], [], [], false, time.GetUtcNow());
         }
 
+        RecordCheck(serverId, true, null, time.GetUtcNow());
         var listed = verification.Listed.GroupBy(t => t.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var repins = new List<(Guid Tool, Guid? From, byte[] Hash)>();
         foreach (var toolId in verification.AwaitingRepin)

@@ -49,6 +49,9 @@ export function attentionLink(item: AttentionItem): RouteLocationRaw | null {
     case 'tool_approvals':
       // The tool server's page, where the definitions are reviewed and approved (B-98).
       return item.objectId ? { name: 'tool-server', params: { id: item.objectId } } : null
+    case 'platform_health':
+      // Platform → Health, where each part's checks and instances are (K-1).
+      return { name: 'platform-health' }
     case 'site_profile_proposal':
       // The site profiles under Settings, where the proposal is approved or rejected (B-101).
       return { name: 'platform-settings', params: { section: 'site-profiles' } }

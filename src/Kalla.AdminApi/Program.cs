@@ -32,6 +32,7 @@ builder.AddKallaWebDefaults(maxRequestBodySize: 1024 * 1024, errors =>
     errors.Translators.Add(AdminDatabaseFaults.Translate);
 });
 builder.AddRagDatabase(admitAtStart: true);
+builder.AddRagServiceInstance(Kalla.Infrastructure.Persistence.ServiceRoles.Admin);
 // Admin actions enqueue worker jobs in their own transaction (H4, #28); the admin registers no rag_jobs listener.
 builder.AddRagJobQueue();
 // Upload batches (admin design §4.5): staged under tmp/, promoted to uploads/ at commit (BlobStore:Root).
