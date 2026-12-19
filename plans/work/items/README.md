@@ -175,6 +175,13 @@ from its `helpTab`, so a page's default tab is sent too (admin §18.2); K-41, af
 the support-assistant case page, and items no longer name a case-page line as their result (*Taking an item*, step 3).
 #1535 (a failed seed counted twice) is fixed on a `fix/` branch without an item.
 
+### Issue triage (user, 2026-12-18)
+
+#1551, from K-25's run against real models: `search_handbook` returned the open tab's file but often not first. The user
+chose the smallest of four options: the tool alone reorders, searching for `MaxLimit` sections, putting the tab's file
+first and cutting to `limit` (admin §18.2, §19.3). Help's search and the retrieval core stay as they are. One item,
+K-42.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.
