@@ -4,9 +4,9 @@
 #   docker build -t kalla/renderer:dev images/renderer
 # Test: images/renderer/test.sh.
 
-# Playwright 1.65.1 on Ubuntu 24.04 (built 2026-11-13), the same exact version as the worker's Microsoft.Playwright
+# Playwright 1.66.1 on Ubuntu 24.04 (built 2026-12-18), the same exact version as the worker's Microsoft.Playwright
 # NuGet. It ships the browsers and their system libraries but no Playwright package.
-FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 AS build
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS build
 
 WORKDIR /srv/renderer
 # playwright-core from the lockfile (integrity-checked by npm ci), installed here so nothing is downloaded at start:
@@ -17,18 +17,18 @@ RUN npm ci --ignore-scripts --no-audit --no-fund && rm -rf /root/.npm /tmp/*
 # snapshot of Ubuntu's archive in place of the base's ubuntu.sources. The live archive would make the step's result
 # depend on the build date while its cache key does not: a release built from a cached layer ships whatever the archive
 # held when the layer was first built (#1463). With a date the layer is the same content whether cached or not, and
-# moving the date is the security update. Node, the renderer's only runtime, comes from the base's NodeSource source,
-# which has no snapshot: it is pinned to an exact version instead (NODEJS_VERSION, an apt preference, checked after the
-# upgrade), so the layer is just as fixed, and moving the pin is Node's update (26.15.0: Node's security release of
-# 2026-12-07). 20261209T000000Z: the first daily snapshot with libc6 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2
-# (noble-security, 2026-12-08), the High fixes from the image scan of 0.14.0; newer than 7 days, which the 7-day rule
+# moving the date is the security update. Node, the renderer's only runtime, is the base's own: from 1.66 the Playwright
+# image installs Node's official build in /usr/local (no NodeSource source, so apt cannot move it), so a Node security
+# update is a new Playwright base. NODE_VERSION is checked so a base with another Node fails the build instead of
+# shipping it unseen: v26.15.1 (Node's security release of 2026-12-07 is 26.15.0). 20261209T000000Z: the first daily
+# snapshot with libc6 2.39-0ubuntu8.13 and dbus 1.14.10-4ubuntu4.2 (noble-security, 2026-12-08), the High fixes from the
+# image scan of 0.14.0; 20261217T000000Z: the first with shadow's login and passwd 1:4.13+dfsg1-4ubuntu3.4
+# (noble-security, 2026-12-16; CVE-2026-150246, the scan of 0.14.1, #1594). Newer than 7 days, which the 7-day rule
 # allows during development (Decisions table "7-day rule in development"). npm and yarn go afterwards: only node runs,
 # and npm's bundled packages (undici, brace-expansion) carry their own advisories.
-ARG UBUNTU_SNAPSHOT=20261209T000000Z
-ARG NODEJS_VERSION=26.15.0-1nodesource1
+ARG UBUNTU_SNAPSHOT=20261217T000000Z
+ARG NODE_VERSION=v26.15.1
 RUN rm -f /etc/apt/sources.list.d/ubuntu.sources \
-    && printf '%s\n' "Package: nodejs" "Pin: version ${NODEJS_VERSION}" "Pin-Priority: 1001" \
-        > /etc/apt/preferences.d/nodejs \
     && printf '%s\n' \
         "Types: deb" \
         "URIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}" \
@@ -38,9 +38,10 @@ RUN rm -f /etc/apt/sources.list.d/ubuntu.sources \
         > /etc/apt/sources.list.d/snapshot.sources \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
-    && test "$(dpkg-query -W -f='${Version}' nodejs)" = "${NODEJS_VERSION}" \
+    && test "$(node -v)" = "${NODE_VERSION}" \
     && apt-get clean && rm -rf /var/lib/apt/lists/* /var/log/apt /var/log/dpkg.log /tmp/* \
-    && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/yarn /usr/bin/npm /usr/bin/npx /usr/bin/yarn /usr/bin/yarnpkg
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/yarn \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 # Only Chromium's headless shell is launched (headless: true): Firefox, WebKit and full Chromium go (about 1 GB). The
 # base leaves /ms-playwright world-writable; read-only for everyone but root here.
 RUN rm -rf /ms-playwright/firefox-* /ms-playwright/webkit-* /ms-playwright/chromium-[0-9]* \
