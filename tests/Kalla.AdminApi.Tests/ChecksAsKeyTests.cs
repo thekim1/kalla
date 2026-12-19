@@ -284,6 +284,81 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
     }
 
     [Fact]
+    public async Task The_drafts_problem_list_names_the_embedding_residency_refusal_before_publish()
+    {
+        // V39 (user 2026-12-13, #1260 point 7): the draft's problem list runs publish's check as the key, so the refusal that
+        // publish gives shows under Fix this before you publish, also for a key that was set before the draft changed.
+        var seed = await SeedAsync();
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            var profile = await db.Collections.Where(c => c.Id == seed.Collection).Select(c => c.EmbeddingProfileId).SingleAsync(Ct);
+            await db.EmbeddingProfiles.Where(p => p.Id == profile).ExecuteUpdateAsync(u => u.SetProperty(p => p.GatewayModel, "bge-m3"), Ct);
+            if (!await db.GatewayModels.AnyAsync(m => m.Name == "bge-m3", Ct))
+            {
+                db.GatewayModels.Add(new GatewayModel { Name = "bge-m3", ModelKind = GatewayModelModelKinds.Embedding, Residencies = ["OnPrem"], Source = GatewayModelSources.Manual });
+            }
+
+            await db.GatewayModels.Where(m => m.Name == "bge-m3")
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.ModelKind, GatewayModelModelKinds.Embedding).SetProperty(m => m.Residencies, new[] { "OnPrem" }), Ct);
+            await db.GatewayKeys.Where(k => k.Id == EuOnly).ExecuteDeleteAsync(Ct);
+            var team = await db.GatewayKeys.Where(k => k.Id == Full).Select(k => k.TeamId).SingleAsync(Ct);
+            db.GatewayKeys.Add(new GatewayKey
+            {
+                Id = EuOnly, Name = "Checks Eu only", TeamId = team, DepartmentId = seed.Department, Status = "Active", OwnerActive = true, Usable = true,
+                AllowedModels = [AnswerModel, "bge-m3"], AllowedResidencies = ["Eu"], PiiPolicy = "Off", ContentGuardPolicy = "Off", SyncedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var factory = await SharedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        var (id, _) = await AssistantAsync(admin, seed);
+        // The key set before the knowledge base's model mattered, as a key the mirror allowed (Edit assistant does not see it again).
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            await db.Assistants.Where(a => a.Id == id).ExecuteUpdateAsync(u => u.SetProperty(a => a.GatewayKeyId, EuOnly), Ct);
+        }
+
+        var draft = await admin.GetFromJsonAsync<JsonElement>($"/api/assistants/{id}/draft", Ct);
+        var problem = draft.GetProperty("warnings").EnumerateArray().Single(w => w.GetProperty("code").GetString() == AdminErrorCodes.GatewayKeyEmbeddingResidency.Code);
+        problem.GetProperty("params").GetProperty("model").GetString().ShouldBe("bge-m3");
+        problem.GetProperty("params").GetProperty("keyResidencies").GetString().ShouldBe("Eu");
+        draft.GetProperty("warnings").EnumerateArray().Count(w => w.GetProperty("code").GetString() == AdminErrorCodes.GatewayKeyRequired.Code).ShouldBe(0);
+
+        // Publish refuses with the same problem: the list named no refusal publish would not give.
+        var detail = await admin.GetFromJsonAsync<JsonElement>($"/api/assistants/{id}", Ct);
+        using var publish = await admin.PostAsJsonAsync($"/api/assistants/{id}/publish", new
+        {
+            version = detail.GetProperty("version").GetString(), draftVersion = draft.GetProperty("version").GetString(),
+        }, Ct);
+        publish.StatusCode.ShouldBe(HttpStatusCode.Conflict, await publish.Content.ReadAsStringAsync(Ct));
+        (await Json(publish)).GetProperty("problems").EnumerateArray().Select(p => p.GetProperty("code").GetString())
+            .ShouldContain(AdminErrorCodes.GatewayKeyEmbeddingResidency.Code);
+    }
+
+    [Fact]
+    public async Task The_drafts_problem_list_says_gateway_unavailable_when_the_check_as_the_key_gets_no_answer_and_keeps_the_other_rules()
+    {
+        var seed = await SeedAsync();
+        await using var gateway = Gateway(dropEcho: true);
+        await using var factory = await AdminAsync(database, gateway);
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        var (id, _) = await AssistantAsync(admin, seed);
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            await db.Assistants.Where(a => a.Id == id)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.GatewayKeyId, Full).SetProperty(a => a.ContactName, (string?)null), Ct);
+        }
+
+        // The draft still reads (200), with the gateway's problem and the other rules' (here V34's missing contact).
+        using var response = await admin.GetAsync($"/api/assistants/{id}/draft", Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var codes = (await Json(response)).GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()).ToList();
+        codes.ShouldContain(AdminErrorCodes.GatewayUnavailable.Code);
+        codes.ShouldContain(AdminErrorCodes.AssistantContactMissing.Code);
+    }
+
+    [Fact]
     public async Task The_class_hosts_wait_the_test_list_time_out_for_the_model_checks()
     {
         // #1115: V39's check answered gateway_unavailable once, on a runner 94 % busy, when its GET /v1/models outlasted the 5 s

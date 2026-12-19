@@ -51,7 +51,7 @@ describe('Test questions (admin design §7.4, B-57)', () => {
     wrapper.unmount()
   })
 
-  it('runs the questions on the chosen version and keeps or restores after a publish', async () => {
+  it('runs the questions on the chosen version and restores after a publish', async () => {
     const start = vi.spyOn(api.assistantTests, 'run').mockResolvedValue({ ...run, id: 'r3', finishedAt: null })
     const restore = vi.spyOn(api.assistants, 'restore').mockResolvedValue({ ...assistant, publishedVersion: 3 } as Assistant)
     const wrapper = await open()
@@ -68,8 +68,14 @@ describe('Test questions (admin design §7.4, B-57)', () => {
     expect(restore).toHaveBeenCalledWith('a1', 1, 'a5', false)
     expect(wrapper.emitted('restored')?.[0]?.[0]).toMatchObject({ publishedVersion: 3 })
 
-    await wrapper.get('[data-test=test-keep]').trigger('click')
-    expect(wrapper.find('[data-test=test-decide]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('offers only Restore after a publish: no Keep that a reload would undo (#1260)', async () => {
+    const wrapper = await open()
+    expect(wrapper.find('[data-test=test-restore]').exists()).toBe(true)
+    expect(wrapper.find('[data-test=test-keep]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=test-decide]').text()).not.toContain('Keep')
     wrapper.unmount()
   })
 

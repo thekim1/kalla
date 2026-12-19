@@ -16,7 +16,8 @@ import { problemMessage } from '@/utils/problem'
 import TestQuestionDrawer from './TestQuestionDrawer.vue'
 
 // Test questions (admin design §7.4, B-57): the assistant's set, Run test questions, and the latest run as the §7.2 card with
-// the changed questions and the judge's reasons; after a publish, Keep or Restore the previous version.
+// the changed questions and the judge's reasons; after a publish, Restore the previous version. There is no Keep: doing nothing
+// keeps the version, and a Keep that stored nothing came back after a reload (§7.4; user, 2026-12-13, #1260).
 const props = defineProps<{ assistant: Assistant; canEdit: boolean; collections: { id: string; name: string }[] }>()
 const emit = defineEmits<{ (e: 'restored', assistant: Assistant): void; (e: 'count', n: number): void }>()
 const ui = useUiStore()
@@ -29,7 +30,6 @@ const editing = ref<TestQuestion | null>(null)
 const drawerOpen = ref(false)
 const deleting = ref<TestQuestion | null>(null)
 const restoring = ref(false)
-const kept = ref<string | null>(null)
 const target = ref<'Draft' | 'Published'>(props.assistant.draft ? 'Draft' : 'Published')
 const starting = ref(false)
 const initial = ref('')
@@ -43,7 +43,7 @@ const changed = computed(() => report.value?.results.filter((r) => r.change) ?? 
 // After a publish: the latest run is on the published version and has one to compare with.
 const decide = computed(() => {
   const run = latest.value
-  return run && run.finishedAt && run.version === props.assistant.publishedVersion && run.comparedVersion !== null && kept.value !== run.id
+  return run && run.finishedAt && run.version === props.assistant.publishedVersion && run.comparedVersion !== null
     ? run
     : null
 })
@@ -141,7 +141,6 @@ defineExpose({ load })
           <p class="text-small text-fg-3">{{ L.ranOn(latest.version, formatDateTime(latest.finishedAt ?? latest.startedAt)) }}</p>
         </template>
         <div v-if="decide && canEdit" class="mt-3 flex flex-wrap gap-2" data-test="test-decide">
-          <UiButton data-test="test-keep" @click="kept = decide.id">{{ L.keep }}</UiButton>
           <UiButton data-test="test-restore" @click="restoring = true">{{ L.restorePrevious(decide.comparedVersion!) }}</UiButton>
         </div>
         <details v-if="changed.length" open class="mt-4" data-test="test-changed">

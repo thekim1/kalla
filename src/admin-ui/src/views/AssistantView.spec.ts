@@ -6,7 +6,7 @@ import type { Assistant, AssistantDraft, ClientSummary, SkillSummary, SkillVersi
 import { collectionSummary } from '@/test/fixtures'
 import { button, openMenu, signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TOOLS, MODEL_AVAILABILITY, UNSAVED } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TOOLS, MODEL_AVAILABILITY, UNSAVED, USAGE } from '@/utils/labels'
 import AssistantView from './AssistantView.vue'
 
 // `?tab=` through a route the tests set; tab changes go to router.replace.
@@ -1404,6 +1404,150 @@ describe('Assistant: tools on Build (B-98; tools design §5.1 layer 2, §6.5)', 
     await flushPromises()
     expect(save.mock.calls[0]![1].tools).toEqual([{ toolId: 't1' }])
     expect(limits).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('Assistant: what a role is offered, and the page\'s small faults (#1260)', () => {
+  const draftControls = [
+    '#assistant-prompt', '#assistant-model', '#assistant-top-k', '#assistant-rerank', '[data-test=condense] input', '#assistant-history',
+    '[data-test=use-model-output] input', '[data-test=use-model-context] input', '#assistant-temperature', '#assistant-language',
+    '#assistant-general-knowledge-off',
+  ]
+  const disabled = (wrapper: VueWrapper, selector: string) => (wrapper.get(selector).element as HTMLInputElement).disabled
+
+  it('shows a viewer the draft with every field disabled, and the test panel with Test disabled and why (points 1 and 2)', async () => {
+    signedInAs('rag-viewer')
+    mocks()
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    for (const selector of draftControls) expect(disabled(wrapper, selector), selector).toBe(true)
+    expect(wrapper.find('[data-test=add-knowledge]').exists()).toBe(false)
+    await wrapper.get('#assistant-question').setValue('Behöver jag bygglov?')
+    const ask = wrapper.get('[data-test=ask]')
+    // UiButton stays focusable (aria-disabled), with the reason beside it.
+    expect(ask.attributes('aria-disabled')).toBe('true')
+    expect(disabled(wrapper, '#assistant-question')).toBe(true)
+    expect(disabled(wrapper, '#assistant-test-general-knowledge')).toBe(true)
+    const note = wrapper.get('[data-test=test-needs-edit]')
+    expect(note.text()).toBe(ASSISTANT.testNeedsEdit)
+    expect(ask.attributes('aria-describedby')).toBe(note.attributes('id'))
+    wrapper.unmount()
+  })
+
+  it('lets an editor change the draft and test it, and a skill editor test a draft it cannot change (§3.3: R + test)', async () => {
+    for (const [role, edits] of [['rag-editor', true], ['rag-skill-editor', false]] as const) {
+      signedInAs(role)
+      mocks()
+      const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+      await flushPromises()
+      // Rerank stays disabled for every role while the platform has no rerank model (B-16).
+      for (const selector of draftControls.filter((c) => c !== '#assistant-rerank')) expect(disabled(wrapper, selector), `${role} ${selector}`).toBe(!edits)
+      await wrapper.get('#assistant-question').setValue('Behöver jag bygglov?')
+      expect(wrapper.get('[data-test=ask]').attributes('aria-disabled'), role).toBeUndefined()
+      expect(wrapper.find('[data-test=test-needs-edit]').exists()).toBe(false)
+      wrapper.unmount()
+    }
+  })
+
+  it('shows the Draft badge alone before the first publish, and Published: version n after it (point 5)', async () => {
+    signedInAs('rag-viewer')
+    mocks()
+    let wrapper = mount(AssistantView, { props: { id: 'a1' } })
+    await flushPromises()
+    expect(wrapper.get('[data-test=draft-only]').text()).toBe(ASSISTANT.draftOnly)
+    expect(wrapper.find('[data-test=published]').exists()).toBe(false)
+    wrapper.unmount()
+
+    vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, publishedVersion: 2 })
+    wrapper = mount(AssistantView, { props: { id: 'a1' } })
+    await flushPromises()
+    expect(wrapper.find('[data-test=draft-only]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=published]').text()).toBe(ASSISTANT.publishedVersion(2))
+    wrapper.unmount()
+  })
+
+  it('offers a platform admin under Shared with us only what is shared with the assistant\'s department (point 8)', async () => {
+    signedInAs('rag-platform-admin')
+    mocks()
+    // The caller's list holds every department's knowledge bases; the department's holds its own and what is shared with it.
+    const list = vi.spyOn(api.collections, 'list').mockImplementation(async (query = {}) => query.departmentId
+      ? { total: 2, items: [collectionSummary(), collectionSummary({ id: 'c2', slug: 'annan', name: 'Annan förvaltning', departmentId: 'd2', departmentName: 'Annan' })] }
+      : { total: 3, items: [
+          collectionSummary(),
+          collectionSummary({ id: 'c2', slug: 'annan', name: 'Annan förvaltning', departmentId: 'd2', departmentName: 'Annan' }),
+          collectionSummary({ id: 'c3', slug: 'egen', name: 'Inte delad', departmentId: 'd3', departmentName: 'Tredje' }),
+        ] })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    expect(list).toHaveBeenCalledWith({ pageSize: 200, view: 'all', departmentId: 'd1' })
+    await wrapper.get('[data-test=add-knowledge]').trigger('click')
+    await flushPromises()
+    document.body.querySelector<HTMLButtonElement>('[role=tab][id$=-picker-tab-shared]')!.click()
+    await flushPromises()
+    const picker = () => document.body.querySelector('[data-test=picker]')!.textContent!
+    expect(picker()).toContain('Annan förvaltning')
+    expect(picker()).not.toContain('Inte delad')
+    document.body.querySelector<HTMLButtonElement>('[role=tab][id$=-picker-tab-all]')!.click()
+    await flushPromises()
+    expect(picker()).not.toContain('Inte delad')
+    wrapper.unmount()
+  })
+
+  it('names a link the department can no longer use from the caller\'s list, not by its id', async () => {
+    signedInAs('rag-platform-admin')
+    mocks()
+    vi.spyOn(api.assistants, 'draft').mockResolvedValue({ ...draft, collectionLinks: [{ collectionId: 'c3', tags: [] }] })
+    vi.spyOn(api.collections, 'list').mockImplementation(async (query = {}) => query.departmentId
+      ? { total: 1, items: [collectionSummary()] }
+      : { total: 2, items: [collectionSummary(), collectionSummary({ id: 'c3', slug: 'egen', name: 'Inte delad', departmentId: 'd3', departmentName: 'Tredje' })] })
+    const wrapper = mount(AssistantView, { props: { id: 'a1' } })
+    await flushPromises()
+    expect(wrapper.get('[data-test=link-c3]').text()).toContain('Inte delad')
+    wrapper.unmount()
+  })
+
+  it('reads the apps without admin-console, the test panel\'s own client (point 9)', async () => {
+    signedInAs('rag-department-admin')
+    mocks()
+    const clients = vi.spyOn(api.clients, 'list')
+    const wrapper = mount(AssistantView, { props: { id: 'a1' } })
+    await flushPromises()
+    expect(clients).toHaveBeenCalledWith({ apps: true })
+    expect(clients).not.toHaveBeenCalledWith()
+    wrapper.unmount()
+  })
+
+  it('does not ask a role without the feedback policy for the Use card\'s figures, and says who sees them', async () => {
+    for (const role of ['rag-editor', 'rag-pipeline-editor', 'rag-skill-editor']) {
+      signedInAs(role)
+      mocks()
+      const summary = vi.spyOn(api.feedback, 'summary').mockClear()
+      vi.spyOn(api.costs, 'assistant').mockResolvedValue({ rows: [], outcomes: [] } as never)
+      route.query = { tab: 'usage' }
+      const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+      await flushPromises()
+      expect(summary, role).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-test=usage-card]').exists()).toBe(false)
+      expect(wrapper.get('[data-test=usage-no-access]').text()).toBe(USAGE.noAccess)
+      expect(wrapper.find('[data-test=cost-card]').exists()).toBe(true)
+      wrapper.unmount()
+    }
+  })
+
+  it('names the assistant\'s own key when the model list is that key\'s', async () => {
+    signedInAs('rag-department-admin')
+    mocks()
+    vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, gatewayKeyId: 'g1' } as Assistant)
+    vi.spyOn(api.gateway, 'models').mockResolvedValue([
+      { name: 'fors/chat-eu', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: true },
+      { name: 'claude-opus-5-5', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: false },
+    ])
+    const wrapper = mount(AssistantView, { props: { id: 'a1' } })
+    await flushPromises()
+    const options = [...wrapper.get<HTMLSelectElement>('#assistant-model').element.options].map((o) => o.text)
+    expect(options).toContain(`claude-opus-5-5 — ${MODEL_AVAILABILITY.notAvailableToKey}`)
+    expect(options).not.toContain(`claude-opus-5-5 — ${MODEL_AVAILABILITY.notAvailable}`)
     wrapper.unmount()
   })
 })
