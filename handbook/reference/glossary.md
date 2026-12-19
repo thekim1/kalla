@@ -93,6 +93,7 @@ The admin UI's pages are in its side menu. Each row is one page, by the name the
 | *Knowledge bases* | The content the assistants search |
 | *Apps and keys* | The apps that use the platform, their keys and the assistants they offer |
 | *Models* | The AI gateway’s models, their limits and the embedding profiles |
+| *Health* | Each part of the platform, whether it works and which version it runs |
 | *Settings* | How the platform answers, fetches and keeps content |
 | *Assistants* | The assistants that answer in the apps that use the platform |
 | *Skills* | Know-how and tools that assistants use, versioned and served |

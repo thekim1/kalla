@@ -90,3 +90,27 @@ describe('the backup items (admin design §5.5.1, #1134)', () => {
     expect(wrapper.find('[data-test=attention-link]').exists()).toBe(false)
   })
 })
+
+describe('the platform health item (K-1; proposal health-page, The design 3)', () => {
+  const health = (details: Record<string, string>, name = 'kalla-worker'): AttentionItem => ({
+    kind: 'platform_health', objectType: 'health', objectId: null, objectName: name, departmentId: null, since: '2026-12-19T10:00:00Z', details,
+  })
+
+  it('names the silent or unhealthy part, or counts them, and links to Platform → Health', () => {
+    const k = ATTENTION.kinds
+    expect(k.platform_health!({ parts: '1', state: 'silent', names: 'kalla-worker' }, 'kalla-worker')).toBe('kalla-worker has sent no heartbeat for 2 minutes')
+    expect(k.platform_health!({ parts: '1', state: 'unhealthy', names: 'clamav' }, 'clamav')).toBe('clamav is unhealthy')
+    expect(k.platform_health!({ parts: '2', state: 'unhealthy', names: 'kalla-api (kalla-api-b), kalla-worker' }, 'kalla-api (kalla-api-b)'))
+      .toBe('2 parts of the platform are unhealthy or silent: kalla-api (kalla-api-b), kalla-worker')
+    expect(attentionLink(health({ parts: '1', state: 'silent' }))).toEqual({ name: 'platform-health' })
+  })
+
+  it('shows the item on Home with a link to the page', () => {
+    const wrapper = mount(NeedsAttention, {
+      props: { items: [health({ parts: '1', state: 'silent', names: 'kalla-worker' })] },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    expect(wrapper.get('[data-test=attention-item]').text()).toContain('kalla-worker has sent no heartbeat for 2 minutes')
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'platform-health' })
+  })
+})

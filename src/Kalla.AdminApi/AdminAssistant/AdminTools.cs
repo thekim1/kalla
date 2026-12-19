@@ -226,7 +226,7 @@ public sealed partial class AdminToolRegistry
     private static async Task<AdminToolResult> GetOverviewAsync(AdminToolCall call, CancellationToken ct)
     {
         var overview = await SetupEndpoints.OverviewAsync(call.Admin, call.Service<OrganisationSync>(), call.Service<GatewayModelSync>(), call.Service<SignInSettings>(),
-            call.Service<OpenWebUiSignInSettings>(), call.Service<IConfiguration>(), ct);
+            call.Service<OpenWebUiSignInSettings>(), call.Service<IConfiguration>(), ct, call.Service<Health.PlatformHealth>());
         var limit = call.Limit;
         var attention = Rows([.. overview.Attention.Select(OverviewAttention.Of)], limit);
         var setup = Rows([.. overview.Setup.Select(OverviewSetup.Of)], limit);
@@ -316,6 +316,7 @@ public sealed partial class AdminToolRegistry
         AttentionKinds.SiteProfileProposal => "A re-learned site profile for the host failed its check (pages that would lose text or end empty) and waits for a platform admin to approve or reject version details.version under Settings, Site profiles.",
         AttentionKinds.BackupStatusStale or AttentionKinds.BackupStanza or AttentionKinds.BackupWalBehind or AttentionKinds.BackupOld =>
             "The database backups need an operator's attention; the kind says what (the status cannot be read or is stale, the stanza, the WAL archive is behind, the last backup is old).",
+        AttentionKinds.PlatformHealth => "details.parts parts of the platform are unhealthy, or silent (no heartbeat for 2 minutes and no newer instance of the same service): details.names; the first is details.state. Platform, Health shows each part's checks.",
         _ => "An item of Home's Needs attention list.",
     };
 
@@ -338,6 +339,7 @@ public sealed partial class AdminToolRegistry
             AttentionKinds.DocumentDownvoted => id is { } x ? AdminRoutes.Collection(x, "overview") : null,
             AttentionKinds.GatewayKey => id is not { } x ? null : item.ObjectType == AttentionObjects.Assistant ? AdminRoutes.Assistant(x) : AdminRoutes.Collection(x),
             AttentionKinds.FeedbackImportFailing => AdminRoutes.Feedback,
+            AttentionKinds.PlatformHealth => AdminRoutes.PlatformHealth,
             AttentionKinds.SyncFailing => item.ObjectName == "models" ? AdminRoutes.PlatformModels : AdminRoutes.Organisation,
             AttentionKinds.PlatformModel => AdminRoutes.PlatformSettings(item.ObjectName switch
             {

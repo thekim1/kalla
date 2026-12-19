@@ -183,6 +183,7 @@ public sealed class ToolServerService(AdminContext admin, HostedEndpointGuard gu
         try
         {
             var listing = await probe.ListAsync(Entry(server), ct);
+            monitor.RecordCheck(id, true, null, admin.Now);
             if (DriftSeen(registry, id, listing))
             {
                 // What the drift leader would do with this listing, at once (tools design §4.4).
@@ -201,7 +202,9 @@ public sealed class ToolServerService(AdminContext admin, HostedEndpointGuard gu
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return new ToolServerTestDto(false, ToolServerProbe.ReasonOf(e), null, null, [], false);
+            var reason = ToolServerProbe.ReasonOf(e);
+            monitor.RecordCheck(id, false, reason, admin.Now);
+            return new ToolServerTestDto(false, reason, null, null, [], false);
         }
     }
 

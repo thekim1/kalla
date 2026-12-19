@@ -2017,12 +2017,69 @@ export interface OverviewHealth {
 /** One Needs-attention item (admin design §5.5.1): its kind, the object it is about and the figures its text names. */
 export interface AttentionItem {
   kind: string
-  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync' | 'backup' | 'tool_server' | 'site_profile'
+  objectType: 'collection' | 'source' | 'assistant' | 'client' | 'pipeline' | 'setting' | 'sync' | 'backup' | 'tool_server' | 'site_profile' | 'health'
   objectId: string | null
   objectName: string
   departmentId: string | null
   since: IsoDateTime | null
   details: Record<string, string>
+}
+
+/** A part's or an instance's state on Platform → Health: silent after 2 minutes without a heartbeat. */
+export type HealthState = 'healthy' | 'degraded' | 'unhealthy' | 'silent'
+
+/** What a row of Platform → Health is. */
+export type HealthPartKind = 'service' | 'dependency' | 'database' | 'gateway' | 'tool_server'
+
+/** One readiness check as the service wrote it (`status`: healthy, degraded or unhealthy). */
+export interface HealthCheck {
+  name: string
+  status: string
+  description: string | null
+}
+
+/** One process of a service part; `replaced`: silent, and a newer instance of the service runs. */
+export interface HealthInstance {
+  instanceId: string
+  slot: string
+  buildVersion: string
+  startedAt: IsoDateTime
+  lastHeartbeatAt: IsoDateTime
+  state: HealthState
+  starting: boolean
+  replaced: boolean
+  checks: HealthCheck[]
+}
+
+/**
+ * One row of Platform → Health. `service` is the deployed service (kalla-api, parser, postgres, gateway, …), `name` the row's
+ * own (a slot, a worker's host). `attention`: unhealthy, or silent and not replaced. `details` by kind: `serverVersion`,
+ * `pending`, `unknown` (database); `configured`, `failures` (gateway); `toolServerId`, `serverState`, `checked`, `reason`
+ * (tool server); `reporting` (dependency).
+ */
+export interface HealthPart {
+  id: string
+  kind: HealthPartKind
+  service: string
+  name: string
+  state: HealthState
+  attention: boolean
+  replaced: boolean
+  version: string | null
+  versions: string[]
+  versionMismatch: boolean
+  lastSeenAt: IsoDateTime | null
+  liveInstances: number
+  instances: HealthInstance[]
+  checks: HealthCheck[]
+  details: Record<string, string>
+}
+
+/** `GET /api/platform/health` (platform admins): the parts, judged at `checkedAt` (the database's clock). */
+export interface PlatformHealth {
+  checkedAt: IsoDateTime
+  silentAfterSeconds: number
+  parts: HealthPart[]
 }
 
 /** `GET /api/overview`: Home (admin design §5.5.1): Live, Health, whether any collection is in scope, and the checklists not done yet. */

@@ -356,6 +356,7 @@ export const NAV_KEYWORDS = {
   collections: ['knowledge base', 'source', 'website', 'files', 'documents', 'personal data'],
   costs: ['cost', 'money', 'usd', 'tokens', 'budget', 'csv', 'charging', 'estimate'],
   feedback: ['feedback', 'thumbs', 'rating', 'reason', 'open webui', 'import'],
+  health: ['status', 'version', 'heartbeat', 'silent', 'worker', 'parser', 'clamav', 'database', 'gateway', 'operations'],
   map: ['map', 'responsible', 'contact', 'who uses', 'shared', 'channel', 'department'],
   models: ['gateway models', 'embedding profiles', 'canary', 'context window', 'model limits'],
   organisation: ['department', 'team', 'cost centre', 'sync', 'gateway', 'member groups', 'groups', 'sharing', 'shared', 'municipality'],
@@ -372,6 +373,7 @@ export const PAGE = {
   collections: { title: 'Knowledge bases', description: 'The content the assistants search' },
   appsAndKeys: { title: 'Apps and keys', description: 'The apps that use the platform, their keys and the assistants they offer' },
   models: { title: 'Models', description: 'The AI gateway’s models, their limits and the embedding profiles' },
+  health: { title: 'Health', description: 'Each part of the platform, whether it works and which version it runs' },
   settings: { title: 'Settings', description: 'How the platform answers, fetches and keeps content' },
   assistants: { title: 'Assistants', description: 'The assistants that answer in the apps that use the platform' },
   skills: { title: 'Skills', description: 'Know-how and tools that assistants use, versioned and served' },
@@ -463,11 +465,76 @@ export const ATTENTION = {
         : `The tool ${d.tool ?? ''} of ${name} changed its definition unexpectedly and is turned off until two people approve it again`,
     tool_approvals: (d: Record<string, string>, name: string) =>
       `${d.definitions === '1' ? '1 tool definition waits' : `${d.definitions ?? '?'} tool definitions wait`} for your approval on ${name}: ${d.tools ?? ''}`,
+    /** Platform → Health's parts that are unhealthy, or silent and not replaced (K-1), platform admins only. */
+    platform_health: (d: Record<string, string>, name: string) =>
+      d.parts === '1'
+        ? `${name} ${d.state === 'silent' ? 'has sent no heartbeat for 2 minutes' : 'is unhealthy'}`
+        : `${d.parts ?? '?'} parts of the platform are unhealthy or silent: ${d.names ?? name}`,
   } as Record<string, (details: Record<string, string>, name: string) => string>,
   open: 'Show',
   review: 'Review',
   title: (count: number) => `Needs attention (${count})`,
   unknown: (name: string) => `${name} needs attention`,
+} as const
+
+/** Platform → Health (proposal health-page; K-1): every deployed part, its state and its version. */
+export const HEALTH = {
+  lead: 'Each service reports in every 30 seconds. A part that has sent nothing for 2 minutes is silent.',
+  refresh: 'Refresh',
+  list: 'Parts of the platform',
+  part: 'Part',
+  state: 'State',
+  version: 'Version',
+  instances: 'Instances',
+  lastSeen: 'Last seen',
+  states: { healthy: 'Healthy', degraded: 'Degraded', unhealthy: 'Unhealthy', silent: 'Silent' } as Record<string, string>,
+  replaced: 'Replaced by a newer instance',
+  starting: 'Starting',
+  versionMismatch: 'Version mismatch',
+  versionMismatchHint: (versions: string[]) => `The running instances report different versions: ${versions.join(', ')}`,
+  /** The names of the parts that are not a service of their own name. */
+  names: { gateway: 'AI gateway', postgres: 'Database' } as Record<string, string>,
+  /** One line under a part's name, by kind. */
+  kinds: {
+    dependency: 'As the workers report it',
+    tool_server: 'The platform’s tool server',
+  } as Record<string, string>,
+  database: (d: Record<string, string>) =>
+    `Postgres ${d.serverVersion ?? ''}${d.pending && d.pending !== '0' ? `, ${d.pending} migrations not applied` : ''}${d.unknown && d.unknown !== '0' ? `, ${d.unknown} migrations newer than the admin service` : ''}`,
+  gateway: (d: Record<string, string>) =>
+    d.configured === 'false'
+      ? 'No AI gateway is configured'
+      : d.failures && d.failures !== '0'
+        ? `The last ${d.failures} reads of the gateway failed`
+        : 'Last seen is the admin service’s last read of the gateway',
+  toolServer: (d: Record<string, string>) =>
+    d.checked === 'false'
+      ? 'Not checked since the admin service started. It is checked every 15 minutes, or now with Test connection on its page.'
+      : d.reason
+        ? `The last check failed: ${d.reason}`
+        : d.serverState && d.serverState !== 'active'
+          ? `The server is ${d.serverState}`
+          : 'Last seen is the last check that reached it',
+  reporting: (n: number) => (n === 1 ? 'Reported by 1 running worker' : `Reported by ${n} running workers`),
+  instancesCount: (live: number, total: number) => (total > live ? `${live} running, ${total - live} gone` : `${live} running`),
+  instancesTitle: (count: number) => (count === 1 ? 'Instance' : `Instances (${count})`),
+  instance: (id: string) => `Instance ${id}`,
+  started: (at: string) => `Started ${at}`,
+  heartbeat: (at: string) => `Last heartbeat ${at}`,
+  checks: 'Checks',
+  checkLine: (name: string, state: string, description: string | null) => `${name}: ${state}${description ? `. ${description}` : ''}`,
+  never: 'Never',
+  noVersion: 'Not reported',
+  openToolServer: 'Open the tool server',
+  outside: 'Open WebUI and the proxy are not on this page. The host’s monitoring watches them.',
+  checkedAt: (at: string) => `Checked ${at}`,
+  tileState: 'State',
+  allHealthy: 'All working',
+  needAttention: (n: number, total: number) => `${n} of ${total} need attention`,
+  partsCount: (total: number) => `${total} parts`,
+  tileVersion: 'Version',
+  schema: (migration: string) => `Database schema ${migration}`,
+  empty: 'No part has reported in yet.',
 } as const
 
 /** V32's platform model settings by the names the Settings page shows them under. */

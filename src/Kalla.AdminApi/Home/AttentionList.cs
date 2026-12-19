@@ -9,6 +9,7 @@ using Kalla.AdminApi.Assistants;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
 using Kalla.AdminApi.Gateway;
+using Kalla.AdminApi.Health;
 using Kalla.AdminApi.Organisation;
 using Kalla.AdminApi.Pipelines;
 using Kalla.AdminApi.Reports;
@@ -88,6 +89,9 @@ public static class AttentionKinds
 
     /// <summary>A tool server's definitions waiting for an approval the caller can give (tools design §4.5; B-98).</summary>
     public const string ToolApprovals = "tool_approvals";
+
+    /// <summary>A part of the platform unhealthy, or silent for 2 minutes and not replaced by a newer instance (Platform → Health); platform admins.</summary>
+    public const string PlatformHealth = "platform_health";
 }
 
 /// <summary>What an <see cref="AttentionItem"/> is about; the admin UI links each to its page.</summary>
@@ -103,6 +107,7 @@ public static class AttentionObjects
     public const string Backup = "backup";
     public const string SiteProfile = "site_profile";
     public const string ToolServer = "tool_server";
+    public const string Health = "health";
 }
 
 /// <summary>
@@ -150,8 +155,12 @@ public static class AttentionList
     /// <summary>How long <b>Keep</b> keeps <see cref="AttentionKinds.AssistantUnused"/> from being raised again.</summary>
     public static readonly TimeSpan UnusedKeep = TimeSpan.FromDays(90);
 
+    /// <summary>
+    /// The caller's items. <paramref name="health"/> is Platform → Health's read for a platform admin (null for anyone else, or when
+    /// it could not be read): its parts that need attention are one item.
+    /// </summary>
     public static async Task<IReadOnlyList<AttentionItem>> ComputeAsync(AdminContext admin, OrgSyncStatus organisation, GatewayModelSyncStatus models,
-        IConfiguration configuration, CancellationToken ct)
+        IConfiguration configuration, CancellationToken ct, PlatformHealthDto? health = null)
     {
         ArgumentNullException.ThrowIfNull(admin);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -178,6 +187,7 @@ public static class AttentionList
             items.AddRange(await PlatformModelsAsync(admin, ct));
             items.AddRange(await SiteProfileProposalsAsync(admin, ct));
             items.AddRange(await BackupStatus.ItemsAsync(configuration, admin.Now, ct));
+            items.AddRange(HealthItems(health));
         }
 
         return items;
@@ -689,6 +699,26 @@ public static class AttentionList
     }
 
     /// <summary>The organisation and model syncs, each failing <see cref="SyncFailures"/> times in a row or more.</summary>
+    /// <summary>The most part names Home's health item lists.</summary>
+    public const int HealthNames = 5;
+
+    /// <summary>
+    /// Platform → Health's parts that need attention (unhealthy, or silent and not replaced) as one item: the first part's name,
+    /// its state, the count, and up to <see cref="HealthNames"/> names; since the oldest last heartbeat among them.
+    /// </summary>
+    public static IEnumerable<AttentionItem> HealthItems(PlatformHealthDto? health)
+    {
+        var parts = health?.Parts.Where(p => p.Attention).ToList() ?? [];
+        if (parts.Count == 0)
+        {
+            yield break;
+        }
+
+        static string Named(HealthPartDto p) => p.Service == p.Name ? p.Name : $"{p.Service} ({p.Name})";
+        yield return new AttentionItem(AttentionKinds.PlatformHealth, AttentionObjects.Health, null, Named(parts[0]), null, parts.Min(p => p.LastSeenAt),
+            Details(("parts", parts.Count), ("state", parts[0].State), ("names", string.Join(", ", parts.Take(HealthNames).Select(Named)))));
+    }
+
     public static IEnumerable<AttentionItem> Syncs(OrgSyncStatus organisation, GatewayModelSyncStatus models)
     {
         if (organisation.Enabled && organisation.ConsecutiveFailures >= SyncFailures)
