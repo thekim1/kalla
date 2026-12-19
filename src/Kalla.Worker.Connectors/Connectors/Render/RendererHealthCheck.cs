@@ -32,7 +32,7 @@ internal sealed class RendererHealthCheck(IOptions<RenderOptions> options) : IHe
         using var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
         try
         {
-            await socket.ConnectAsync(endpoint.Host, endpoint.Port, timeout.Token);
+            await socket.ConnectAsync(endpoint.IdnHost, endpoint.Port, timeout.Token);
             return HealthCheckResult.Healthy(Reachable);
         }
         catch (Exception e) when (e is SocketException or IOException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))

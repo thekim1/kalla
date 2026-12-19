@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Egress;
@@ -92,7 +93,7 @@ public static class ConnectorExtensions
                 "or set ClamAv:Mode = off to store files without a malware scan.");
         }
 
-        builder.Services.AddHealthChecks().AddCheck<ClamAvHealthCheck>("clamav").AddCheck<RendererHealthCheck>("renderer");
+        builder.Services.AddHealthChecks().AddCheck<ClamAvHealthCheck>("clamav").AddCheck<RendererHealthCheck>("renderer", failureStatus: HealthStatus.Degraded);
         return builder;
     }
 }

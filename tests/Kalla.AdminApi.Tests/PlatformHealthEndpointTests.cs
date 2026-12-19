@@ -101,7 +101,7 @@ public sealed class PlatformHealthEndpointTests(AdminDatabaseFixture database, A
     [Fact]
     public async Task A_service_without_a_heartbeat_for_two_minutes_is_silent_by_the_databases_clock()
     {
-        var live = await BeatAsync(ServiceRoles.Worker, "worker-live", "1.0.0", 115);
+        var live = await BeatAsync(ServiceRoles.Worker, "worker-live", "1.0.0", 60);
         var gone = await BeatAsync(ServiceRoles.Worker, "worker-gone", "1.0.0", 125);
         using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.PlatformAdmin);
 

@@ -85,6 +85,23 @@ public sealed class PlatformHealthRulesTests
     }
 
     [Fact]
+    public void A_fixed_slot_that_dies_long_after_the_other_slot_started_needs_attention()
+    {
+        // The compose rolling overlay updates kalla-api first and kalla-api-b second, so b is always the newer. When
+        // kalla-api stops days later, b is no replacement for it.
+        var b = Row(ServiceRoles.Api, "kalla-api-b", "1.1.0", TimeSpan.FromSeconds(5), TimeSpan.FromDays(2), ("config", "healthy"));
+        var dead = Row(ServiceRoles.Api, "kalla-api", "1.1.0", TimeSpan.FromMinutes(3), TimeSpan.FromDays(2) + TimeSpan.FromMinutes(1), ("config", "healthy"));
+        var health = Build(b, dead);
+
+        var part = Part(health, "kalla-api", "kalla-api");
+        part.State.ShouldBe(HealthStates.Silent);
+        part.Replaced.ShouldBeFalse();
+        part.Attention.ShouldBeTrue();
+        part.Instances.Single().Replaced.ShouldBeFalse();
+        AttentionList.HealthItems(health).ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void A_restart_folds_into_its_slot_and_a_day_old_row_still_shows_until_the_purge()
     {
         var restarted = Row(ServiceRoles.Admin, "kalla-admin", "1.0.0", TimeSpan.FromHours(23), TimeSpan.FromHours(30), ("config", "healthy"));

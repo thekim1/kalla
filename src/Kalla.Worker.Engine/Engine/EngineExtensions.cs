@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Kalla.Worker.Connectors.Crawl;
 using Kalla.Worker.Connectors.Http;
@@ -58,7 +59,7 @@ public static class EngineExtensions
         }
 
         // The parser's state for the worker's readiness and the health page (K-1): degraded while it warms up or is gone.
-        services.AddHealthChecks().AddCheck<ParserHealthCheck>("parser");
+        services.AddHealthChecks().AddCheck<ParserHealthCheck>("parser", failureStatus: HealthStatus.Degraded);
 
         // Preview first (engine design §9.5): one gate over the parser's conversion slots, the parse class's concurrency in P1.
         services.TryAddSingleton<IParserSlotGate>(sp =>

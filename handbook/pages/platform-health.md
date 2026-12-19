@@ -80,8 +80,10 @@ not checked yet since the admin service started. *Unhealthy* means a check fails
 report for 2 minutes. Under the state, the checks that are not healthy are listed by name, state and their own short
 text. A part that started less than a minute ago shows *Starting* on its instance, and a failing check
 then counts as *Degraded*, because its first report often comes before it has finished starting. A silent part whose
-service has a newer instance running shows *Replaced by a newer instance*: it stays on the page, in grey, until the
-nightly clean-up removes it 24 hours later. Only an unhealthy part, and a silent one that nothing replaced, are coloured
+service started a newer instance around the time it stopped (up to 10 minutes before its last report, as during an
+update) shows *Replaced by a newer instance*: it stays on the page, in grey, until the nightly clean-up removes it 24
+hours later. An instance that was already running long before is no replacement, so a second copy of the service that
+keeps running does not hide one that stopped. Only an unhealthy part, and a silent one that nothing replaced, are coloured
 red and raise the item on *Home*; the AI gateway's failures come as the organisation sync's own item instead.
 
 ### Version mismatch

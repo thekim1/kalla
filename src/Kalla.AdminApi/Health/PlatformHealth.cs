@@ -122,6 +122,9 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
     /// <summary>After a start, an unhealthy check counts as degraded this long.</summary>
     public static readonly TimeSpan StartingGrace = TimeSpan.FromSeconds(60);
 
+    /// <summary>How long before a silent instance's last heartbeat its replacement may have started (a drain is 330 s at most).</summary>
+    public static readonly TimeSpan ReplacementWindow = TimeSpan.FromMinutes(10);
+
     /// <summary>The host a registered <c>kalla-mcp-kommun</c>'s address names (docs/tools.md: <c>https://kalla-mcp-kommun:8443/mcp</c>).</summary>
     public const string McpKommun = "kalla-mcp-kommun";
 
@@ -241,12 +244,16 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
     }
 
     /// <summary>
-    /// A live instance of the same service started after the silent one did: a newer generation (a restart, an update, a pod
-    /// with a new name). Compared start with start, not with the last heartbeat: a rolling update starts the new pod before the
-    /// old one stops, and the old one keeps beating while it drains. Both are the services' own clocks.
+    /// A live instance of the same service started after the silent one did, and no earlier than
+    /// <see cref="ReplacementWindow"/> before its last heartbeat: a newer generation (a restart, an update, a pod with a new
+    /// name). Start is compared with start because a rolling update starts the new pod before the old one stops, and the old
+    /// one keeps beating while it drains (330 s at most). The window keeps an instance that was already running long before
+    /// the silent one stopped from counting as its replacement: with fixed slots (`kalla-api` and `kalla-api-b`) the slot
+    /// updated last is always the newer, and a slot that dies days later must still raise Home's item. Both are the
+    /// services' own clocks.
     /// </summary>
-    private static bool ReplacedBy(IEnumerable<Judged> live, string role, DateTimeOffset startedAt) =>
-        live.Any(l => l.Row.Role == role && l.Row.StartedAt > startedAt);
+    private static bool ReplacedBy(IEnumerable<Judged> live, string role, DateTimeOffset startedAt, DateTimeOffset lastHeartbeatAt) =>
+        live.Any(l => l.Row.Role == role && l.Row.StartedAt > startedAt && l.Row.StartedAt >= lastHeartbeatAt - ReplacementWindow);
 
     private static HealthPartDto ServicePart(string role, string key, List<Judged> group, List<Judged> live, IReadOnlyList<string> roleVersions)
     {
@@ -255,11 +262,11 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
         var alive = ordered.Where(i => !i.Silent).ToList();
         var lastSeen = ordered[0].Row.LastHeartbeatAt;
         var state = alive.Count > 0 ? HealthStates.Worst(alive.Select(i => i.State)) : HealthStates.Silent;
-        var replaced = alive.Count == 0 && ReplacedBy(live, role, ordered.Max(i => i.Row.StartedAt));
+        var replaced = alive.Count == 0 && ReplacedBy(live, role, ordered.Max(i => i.Row.StartedAt), lastSeen);
         var ownVersions = alive.Select(i => i.Row.BuildVersion).Distinct(StringComparer.Ordinal).ToList();
         var version = ownVersions.Count == 1 ? ownVersions[0] : alive.Count == 0 ? ordered[0].Row.BuildVersion : null;
         var instances = ordered.Select(i => new HealthInstanceDto(i.Row.InstanceId, i.Row.Slot, i.Row.BuildVersion, i.Row.StartedAt, i.Row.LastHeartbeatAt, i.State,
-            i.Starting, i.Silent && ReplacedBy(live, role, i.Row.StartedAt), i.Checks)).ToList();
+            i.Starting, i.Silent && ReplacedBy(live, role, i.Row.StartedAt, i.Row.LastHeartbeatAt), i.Checks)).ToList();
         // The checks that make the state: of the live instances, the worst report of each check that is not healthy.
         var checks = alive.SelectMany(i => i.Checks)
             .Where(c => role != ServiceRoles.Worker || !DependencyChecks.Contains(c.Name, StringComparer.Ordinal))
