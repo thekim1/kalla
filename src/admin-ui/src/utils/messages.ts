@@ -47,7 +47,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   gateway_key_missing: 'No AI gateway key is set up for {ceiling}, so {model} cannot be checked there. Contact the platform administrator.',
   gateway_key_model: 'The AI gateway key {key} does not allow every model this uses.',
   gateway_key_model_residency: 'The AI gateway key {key} reaches {model} only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).',
-  gateway_key_required: 'No AI gateway key is chosen. Choose one under Edit details: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.',
+  gateway_key_required: 'No AI gateway key is chosen. Choose one under Edit name and contact: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.',
   gateway_key_residency: 'The AI gateway key {key} allows no residency within {ceiling}. Choose a key that may run at this information class.',
   gateway_key_system_prompt: 'The AI gateway key {key} adds its team’s system prompt to every call, which changes the assistant’s prompts.',
   gateway_unavailable: 'The AI gateway could not be reached to check the model. Try again.',

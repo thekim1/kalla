@@ -38,9 +38,9 @@ role and what it sees on the tab.
 | *Department administrator* | The *Use* card and the *Cost* card. |
 | *Reviewer* | The *Use* card and the *Cost* card. |
 | *Read access* | The *Use* card and the *Cost* card. |
-| *Editor* | The *Cost* card; the admin API refuses the *Use* card's figures. |
-| *Processing editor* | The *Cost* card; the admin API refuses the *Use* card's figures. |
-| *Skill editor* | The *Cost* card; the admin API refuses the *Use* card's figures. |
+| *Editor* | The *Cost* card, and a line in place of the *Use* card. |
+| *Processing editor* | The *Cost* card, and a line in place of the *Use* card. |
+| *Skill editor* | The *Cost* card, and a line in place of the *Use* card. |
 
 Nothing on the tab can be changed: it only shows figures. [Roles and policies](../reference/roles-and-policies.md) lists
 the policies behind each role.
@@ -115,12 +115,12 @@ Reading an assistant's cost on the *Usage* tab shows where the money went, by st
 
 The questions below are the ones people ask about the *Usage* tab.
 
-### Why does the Use card show an error?
+### Why is there no Use card?
 
 The *Use* card on the *Usage* tab reads the same figures as the *Feedback* page, and the admin API gives them only to
 the *Platform administrator*, *Department administrator*, *Reviewer* and *Read access* roles. The *Editor*,
-*Processing editor* and *Skill editor* roles are refused them, so their *Use* card cannot show figures; the *Cost* card
-under it works for every role.
+*Processing editor* and *Skill editor* roles see, in its place, "Questions, not found and ratings are shown to the roles
+that read feedback."; the *Cost* card under it works for every role.
 
 ### Why does Questions differ from Questions, 7 days on the list?
 

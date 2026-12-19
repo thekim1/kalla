@@ -185,7 +185,7 @@ The cross-rules that answer with `gateway_key_model_residency`: [V39](v-rules.md
 
 ## gateway_key_required
 
-The error code `gateway_key_required` comes with HTTP status 409. The admin UI shows “No AI gateway key is chosen. Choose one under Edit details: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.” The admin API's own text is “No AI gateway key is chosen: the assistant can't be published without one, and until then its calls are charged to the platform's owner team.”
+The error code `gateway_key_required` comes with HTTP status 409. The admin UI shows “No AI gateway key is chosen. Choose one under Edit name and contact: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.” The admin API's own text is “No AI gateway key is chosen: the assistant can't be published without one, and until then its calls are charged to the platform's owner team.”
 
 The cross-rules that answer with `gateway_key_required`: [V39](v-rules.md#v39-gateway-key).
 

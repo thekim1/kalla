@@ -5,6 +5,7 @@ using Kalla.Domain.Entities;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Common;
 using Kalla.AdminApi.Gateway;
+using Kalla.ServiceDefaults;
 
 namespace Kalla.AdminApi.Assistants;
 
@@ -134,9 +135,49 @@ public static class AssistantDrafts
         };
     }
 
-    internal static async Task<IReadOnlyList<RuleProblem>> WarningsAsync(AdminContext admin, Assistant assistant, AssistantVersion draft, CancellationToken ct) =>
-    [
-        .. await AssistantRules.CheckAsync(admin, assistant, draft, await AssistantQueries.AudienceClientsAsync(admin, assistant.Id, ct), ct, publishing: true),
-        .. await GatewayKeyRules.WarningsAsync(admin, assistant.GatewayKeyId, ct), // V39's warnings: no key, a key with a system prompt
-    ];
+    /// <summary>
+    /// The draft's problem list: every V-rule publish checks, and V39's warnings (no key, a key with a system prompt). With
+    /// <paramref name="asKey"/> the key is checked as publish checks it (V39, user 2026-12-13): as the key at the gateway, so
+    /// <c>gateway_key_embedding_residency</c> and the other refusals of the key show before <i>Publish</i>. A gateway that does
+    /// not answer that check is one more problem (<c>gateway_unavailable</c>, or <c>gateway_key_missing</c>), and the other
+    /// rules are listed without it.
+    /// </summary>
+    internal static async Task<IReadOnlyList<RuleProblem>> WarningsAsync(AdminContext admin, Assistant assistant, AssistantVersion draft, CancellationToken ct,
+        GatewayModelCheck? asKey = null)
+    {
+        var audience = await AssistantQueries.AudienceClientsAsync(admin, assistant.Id, ct);
+        IReadOnlyList<RuleProblem> rules;
+        try
+        {
+            rules = await AssistantRules.CheckAsync(admin, assistant, draft, audience, ct, publishing: true, asKey: asKey);
+        }
+        catch (ApiFaultException fault) when (asKey is not null && GatewayFaultOf(fault, draft.GatewayModel) is { } problem)
+        {
+            // Without the gateway the key's model part would come from the mirror, which publish never uses once it checks as the
+            // key: that part is left out, so the list names no refusal publish would not give.
+            var mirrored = await AssistantRules.CheckAsync(admin, assistant, draft, audience, ct, publishing: true);
+            rules = [.. mirrored.Where(r => r.Code != AdminErrorCodes.GatewayKeyModel), problem];
+        }
+
+        // V39's warnings; gateway_key_required only once when the check as the key already names it.
+        var warnings = await GatewayKeyRules.WarningsAsync(admin, assistant.GatewayKeyId, ct);
+        return [.. rules, .. warnings.Where(w => !rules.Any(r => r.Code == w.Code))];
+    }
+
+    /// <summary>The gateway's fault of the check as the key as a problem of the list, or null for any other fault.</summary>
+    /// <remarks>The check as the key names no model; the message names the draft's answer model.</remarks>
+    private static RuleProblem? GatewayFaultOf(ApiFaultException fault, string? model)
+    {
+        var code = fault.Extensions?.TryGetValue("code", out var c) == true ? c as string : null;
+        var given = fault.Extensions?.TryGetValue("params", out var p) == true ? p as IReadOnlyDictionary<string, string> : null;
+        var parameters = given is null ? null : new Dictionary<string, string>(given);
+        if (parameters is not null && string.IsNullOrEmpty(parameters.GetValueOrDefault("model")))
+        {
+            parameters["model"] = model ?? "";
+        }
+
+        return code == AdminErrorCodes.GatewayUnavailable.Code ? new RuleProblem(AdminErrorCodes.GatewayUnavailable, parameters, [])
+            : code == AdminErrorCodes.GatewayKeyMissing.Code ? new RuleProblem(AdminErrorCodes.GatewayKeyMissing, parameters, [])
+            : null;
+    }
 }

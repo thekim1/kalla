@@ -441,6 +441,42 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         kind.GetProperty("errorCodes").GetProperty("kind")[0].GetProperty("code").GetString().ShouldBe(AdminErrorCodes.ClientManagedByDeployment.Code);
     }
 
+    [Fact]
+    public async Task The_apps_leave_out_admin_console_and_the_clients_page_lists_it()
+    {
+        // #1260 point 9: admin-console is the test panel's own client, which no assistant is offered to; the clients page keeps it.
+        var code = "C" + Random.Shared.Next(100_000, 999_999);
+        Guid console, app;
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            // At most one managed client per kind and name in a database (kalla-migrate's row): this test reuses it, or makes it.
+            var row = await db.Clients.SingleOrDefaultAsync(c => c.Kind == ClientKinds.Internal && c.Name == Client.AdminConsoleName && c.IsManagedByDeployment, Ct);
+            if (row is null)
+            {
+                row = new Client
+                {
+                    Name = Client.AdminConsoleName, Kind = ClientKinds.Internal, ClassificationCeiling = Classification.Sensitive, IsManagedByDeployment = true,
+                    UpdatedAt = DateTimeOffset.UtcNow,
+                };
+                db.Clients.Add(row);
+            }
+
+            var other = new Client { Name = "Intranät " + code, Kind = ClientKinds.Internal, ClassificationCeiling = Classification.Internal, UpdatedAt = DateTimeOffset.UtcNow };
+            db.Clients.Add(other);
+            await db.SaveChangesAsync(Ct);
+            (console, app) = (row.Id, other.Id);
+        }
+
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
+        List<Guid> Ids(JsonElement[] rows) => [.. rows.Select(r => r.GetProperty("id").GetGuid())];
+        var all = Ids((await admin.GetFromJsonAsync<JsonElement[]>("/api/clients", Ct))!);
+        all.ShouldContain(console);
+        all.ShouldContain(app);
+        var apps = Ids((await admin.GetFromJsonAsync<JsonElement[]>("/api/clients?apps=true", Ct))!);
+        apps.ShouldNotContain(console);
+        apps.ShouldContain(app);
+    }
+
     private const string Listed = "fors/chat-eu"; // the FakeGateway serves it at Eu
 
     /// <summary>

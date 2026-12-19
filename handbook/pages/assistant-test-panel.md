@@ -40,9 +40,9 @@ others the admin API refuses the question. Each row of the table is one role and
 | *Department administrator* | Asks questions and saves a question as a test question. |
 | *Editor* | Asks questions and saves a question as a test question. |
 | *Skill editor* | Asks questions; cannot save a test question. |
-| *Processing editor* | Sees the panel; the question is refused. |
-| *Reviewer* | Sees the panel; the question is refused. |
-| *Read access* | Sees the panel; the question is refused with "You do not have permission to do that." |
+| *Processing editor* | Sees the panel with its form and *Test* greyed out. |
+| *Reviewer* | Sees the panel with its form and *Test* greyed out. |
+| *Read access* | Sees the panel with its form and *Test* greyed out. |
 
 Each person may ask at most 20 test questions a minute. [Roles and policies](../reference/roles-and-policies.md) lists
 the policies behind each role.
@@ -84,7 +84,9 @@ such an app would get. To test a looser level, change *General knowledge* in the
 
 ### Test
 
-*Test*, in the test panel, sends the question and waits for the answer. It is greyed out while *Question* is empty. The
+*Test*, in the test panel, sends the question and waits for the answer. It is greyed out while *Question* is empty, and
+for a role that may not test, with the line "Only a role that may edit assistants or skills can ask a test question."
+under it. The
 answer then appears under the form; for people who use a screen reader the panel also announces "The answer is ready",
 with the outcome.
 
@@ -173,7 +175,7 @@ choose one under the advanced settings on the *Build* tab. The messages of
 [test_budget_exceeded](../reference/error-codes.md#test_budget_exceeded) give the reason, such as a gateway key that
 cannot be used or a budget that is used up; [test_answer_failed](../reference/error-codes.md#test_answer_failed) means
 the model could not answer, and trying again may work. The *Processing editor*, *Reviewer* and *Read access* roles may
-not ask the panel at all.
+not ask the panel at all, so its form is greyed out for them.
 
 ## Related
 
