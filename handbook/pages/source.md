@@ -313,8 +313,8 @@ files are being processed again." It is shown to the roles that may upload while
 
 ### Show removed
 
-*Show removed*, in the *Files* card of an upload source's page, switches the list to the removed files and back. Every role
-sees it; only a *Platform administrator* can restore.
+*Show removed*, in the *Files* card of an upload source's page, switches the list to the removed files and back; with no
+removed file it says "No removed files." Every role sees it; only a *Platform administrator* can restore.
 
 ### Restore
 
@@ -331,8 +331,10 @@ that list. It is shown while the list has more.
 
 *Personal data*, a card of the *Source* page, reports the source's documents flagged by the personal-data check. It lists
 documents only for a source in a *Public* knowledge base whose setting is *Make it searchable and show it in the report (personal identity numbers are always kept out)*;
-otherwise it says "Applies only to public knowledge bases.", also for a source in a *Public* knowledge base that keeps
-flagged documents out of the search; such documents are found on the *Documents* tab instead. With nothing flagged it
+otherwise it says "Applies only to public knowledge bases.", and for a source in a *Public* knowledge base that keeps
+flagged documents out of the search it names the setting and the choice it needs: "Applies only when the source's
+setting “If a document may contain personal data” is “Make it searchable and show it in the report (personal identity
+numbers are always kept out)”." Such documents are found on the *Documents* tab instead. With nothing flagged it
 says "No documents with personal data." With documents it is folded, titled with the counts, as in "Personal data (50
 documents, 4 flagged)", flagged documents first.
 

@@ -76,6 +76,11 @@ const chips = computed(() => [
 ])
 const editing = computed(() => props.canEdit && !showDeleted.value)
 const allSelected = computed(() => files.value.length > 0 && files.value.every((f) => selected.value.includes(f.id)))
+/** What an empty list says: a search or a state chip finds nothing; under Show removed, no removed file (the chips are hidden and not sent). */
+const emptyText = computed(() => {
+  if (showDeleted.value) return q.value ? FILES.noMatches : FILES.noRemoved
+  return q.value || state.value ? FILES.noMatches : FILES.empty
+})
 
 /**
  * The list from the top, the next page (`more`), or the rows already shown again (`refresh`, #709): page by page from
@@ -289,7 +294,7 @@ defineExpose({ upload })
     </div>
     <CheckField v-if="editing && files.length" :model-value="allSelected" :label="FILES.selectAll" class="mb-2" data-test="select-all" @update:model-value="toggleAll" />
 
-    <p v-if="loaded && files.length === 0" class="text-fg-2" data-test="files-empty">{{ q || state ? FILES.noMatches : FILES.empty }}</p>
+    <p v-if="loaded && files.length === 0" class="text-fg-2" data-test="files-empty">{{ emptyText }}</p>
     <FileRows
       v-else v-model:selected="selected" :files="files" :grouped="sort === 'name'" :can-edit="canEdit" :show-deleted="showDeleted" :can-restore="canRestore"
       :collection-id="source.collectionId" @open="open" @replace="replace" @restore="restoring = $event" @delete="confirmRemove([$event.id])"

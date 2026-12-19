@@ -41,6 +41,7 @@ describe('Access over MCP on the Sharing tab (knowledge design §4.2)', () => {
     const options = wrapper.findAll('#mcp-access-client option').filter((o) => o.attributes('value'))
     expect(options.map((o) => o.text())).toEqual(['Copilot (up to Internal)', 'Publik agent (up to Public)'])
     expect(options[1]!.attributes('disabled')).toBeDefined()
+    expect(api.clients.list).toHaveBeenCalledWith({ apps: true }) // the apps, without the test panel's admin-console
 
     await wrapper.get('#mcp-access-client').setValue('mcp1')
     await wrapper.get('[data-test=mcp-access-add-client]').trigger('click')

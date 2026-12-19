@@ -514,6 +514,68 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
     }
 
     [Fact]
+    public async Task An_upload_run_s_items_carry_the_file_name_and_are_found_by_it()
+    {
+        var (collection, code) = await CollectionAsync();
+        await using (var setup = TestPostgres.Context(database.Connection(null)))
+        {
+            // An upload source takes the platform's files processing.
+            if (!await setup.Pipelines.AnyAsync(p => p.DepartmentId == null && p.TemplateId == "files" && p.PublishedVersionId != null, Ct))
+            {
+                var pipeline = new Pipeline { Name = "files", TemplateId = "files", UpdatedAt = DateTimeOffset.UtcNow };
+                var version = new PipelineVersion { PipelineId = pipeline.Id, Number = 1, State = PipelineVersionStates.Published, Definition = "{}", PublishedAt = DateTimeOffset.UtcNow };
+                setup.Pipelines.Add(pipeline);
+                setup.PipelineVersions.Add(version);
+                await setup.SaveChangesAsync(Ct);
+                pipeline.PublishedVersionId = version.Id;
+                await setup.SaveChangesAsync(Ct);
+            }
+        }
+
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
+        using var created = await admin.PostAsJsonAsync($"/api/collections/{collection}/sources",
+            new { type = "upload", name = "Dokument", classification = "internal", settings = new { } }, Ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
+        var id = (await Json(created)).GetProperty("id").GetGuid();
+        using var other = await admin.PostAsJsonAsync($"/api/collections/{collection}/sources",
+            new { type = "upload", name = "Annat", classification = "internal", settings = new { } }, Ct);
+        var otherId = (await Json(other)).GetProperty("id").GetGuid();
+
+        // An upload's item carries upload:<id>; the page shows the file's name (the issue's Document column).
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var now = DateTimeOffset.UtcNow;
+        var upload = new Upload
+        {
+            SourceId = id, Classification = "internal", BatchId = Guid.CreateVersion7(), FileName = "HR/Semesterregler.pdf", Bytes = 10,
+            Sha256 = new byte[32], State = UploadStates.Indexed, UploadedBy = "test", UploadedAt = now,
+        };
+        var foreign = new Upload
+        {
+            SourceId = otherId, Classification = "internal", BatchId = Guid.CreateVersion7(), FileName = "Annan.pdf", Bytes = 10,
+            Sha256 = new byte[32], State = UploadStates.Indexed, UploadedBy = "test", UploadedAt = now,
+        };
+        db.Uploads.AddRange(upload, foreign);
+        var run = new Run { SourceId = id, Classification = "internal", Kind = RunKinds.Sync, Trigger = RunTriggers.Upload, State = RunStates.Succeeded, StartedAt = now, FinishedAt = now };
+        db.Runs.Add(run);
+        await db.SaveChangesAsync(Ct);
+        db.RunItems.AddRange(
+            new RunItem { RunId = run.Id, CreatedAt = now, Classification = "internal", Identity = $"upload:{upload.Id:D}", Outcome = "added" },
+            new RunItem { RunId = run.Id, CreatedAt = now, Classification = "internal", Identity = $"upload:{upload.Id:D}#att/1", Outcome = "added" },
+            new RunItem { RunId = run.Id, CreatedAt = now, Classification = "internal", Identity = $"upload:{foreign.Id:D}", Outcome = "failed", Reason = "upload.gone" });
+        await db.SaveChangesAsync(Ct);
+
+        var items = (await admin.GetFromJsonAsync<JsonElement>($"/api/runs/{run.Id}/items", Ct)).GetProperty("items");
+        items.EnumerateArray().Select(i => (i.GetProperty("identity").GetString(), i.GetProperty("name").GetString()))
+            .ShouldBe([($"upload:{upload.Id:D}", "HR/Semesterregler.pdf"), ($"upload:{upload.Id:D}#att/1", "HR/Semesterregler.pdf"), ($"upload:{foreign.Id:D}", null)],
+                "an attachment carries its e-mail's name; another source's upload is not named");
+        var found = (await admin.GetFromJsonAsync<JsonElement>($"/api/runs/{run.Id}/items?q=semester", Ct)).GetProperty("items");
+        found.EnumerateArray().Select(i => i.GetProperty("identity").GetString()).ShouldBe([$"upload:{upload.Id:D}", $"upload:{upload.Id:D}#att/1"],
+            "the search finds an upload and its attachments by the file name");
+        (await admin.GetFromJsonAsync<JsonElement>($"/api/runs/{run.Id}/items?q=annan", Ct)).GetProperty("items").GetArrayLength()
+            .ShouldBe(0, "another source's file name finds nothing");
+    }
+
+    [Fact]
     public async Task Continue_is_offered_on_the_latest_crawl_run_that_left_pages_and_enqueues_a_continue_sync()
     {
         var (collection, code) = await CollectionAsync();
@@ -552,6 +614,17 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
         await db.Sources.Where(s => s.Id == id).ExecuteUpdateAsync(u => u.SetProperty(s => s.Type, SourceTypes.Crawl), Ct);
         (await CanContinueAsync(latest.Id)).ShouldBeTrue();
         (await CanContinueAsync(old.Id)).ShouldBeFalse("only the latest run can be continued");
+        // A paused source is not offered Continue, which the API refuses with source_paused (admin design §5.5.3).
+        await db.Sources.Where(s => s.Id == id).ExecuteUpdateAsync(u => u.SetProperty(s => s.State, SourceStates.Paused), Ct);
+        (await CanContinueAsync(latest.Id)).ShouldBeFalse("a paused source is not offered Continue");
+        using (var paused = await admin.PostAsync($"/api/runs/{latest.Id}/continue", null, Ct))
+        {
+            paused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await Json(paused)).GetProperty("code").GetString().ShouldBe("source_paused");
+        }
+
+        await db.Sources.Where(s => s.Id == id).ExecuteUpdateAsync(u => u.SetProperty(s => s.State, SourceStates.Active), Ct);
+        (await CanContinueAsync(latest.Id)).ShouldBeTrue("resumed, the run can be continued again");
         using (var refused = await admin.PostAsync($"/api/runs/{old.Id}/continue", null, Ct))
         {
             refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);

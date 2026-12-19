@@ -165,7 +165,7 @@ async function save(): Promise<void> {
 onMounted(async () => {
   const [names, list] = await Promise.all([
     api.organisation.departmentNames().catch(() => []),
-    props.canManage ? api.clients.list().catch(() => []) : Promise.resolve([]),
+    props.canManage ? api.clients.list({ apps: true }).catch(() => []) : Promise.resolve([]),
   ])
   departments.value = names
   clients.value = list
