@@ -98,7 +98,8 @@ function lastSeen(at: string | null): string {
     <div v-if="health.data.value" class="grid gap-6">
       <!-- A read that failed after a good one: the table below is the last answer, and says when it was checked. -->
       <InlineError v-if="health.error.value" tone="warn" :message="L.stale(formatDateTime(health.data.value.checkedAt, true))" data-test="stale" />
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" data-test="tiles">
+      <!-- Build versions are long and unbroken (0.15.0+<commit>): they wrap anywhere rather than widen the page on a phone. -->
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0 [&>*]:[overflow-wrap:anywhere]" data-test="tiles">
         <SummaryTile
           :title="L.tileState"
           :value="attention.length === 0 ? L.allHealthy : L.needAttention(attention.length, parts.length)"
@@ -136,14 +137,14 @@ function lastSeen(at: string | null): string {
           </ul>
         </template>
         <template #cell-version="{ row }">
-          <span v-if="row.version" class="font-mono text-small" :data-test="`version-${row.id}`">{{ row.version }}</span>
+          <span v-if="row.version" class="font-mono text-small [overflow-wrap:anywhere]" :data-test="`version-${row.id}`">{{ row.version }}</span>
           <span v-else-if="!row.versionMismatch" class="text-fg-3">{{ L.noVersion }}</span>
-          <span v-if="row.versionMismatch" class="block text-small text-fg-2">{{ L.versionMismatchHint(row.versions) }}</span>
+          <span v-if="row.versionMismatch" class="block text-small text-fg-2 [overflow-wrap:anywhere]">{{ L.versionMismatchHint(row.versions) }}</span>
         </template>
         <template #cell-instances="{ row }">
           <span v-if="row.kind === 'service'" class="tabular">{{ L.instancesCount(row.liveInstances, row.instances.length) }}</span>
           <span v-else class="text-fg-3">{{ DASH }}</span>
-          <details v-if="row.instances.length" class="mt-1 text-small" :data-test="`instances-${row.id}`">
+          <details v-if="row.instances.length" class="mt-1 min-w-0 text-small [overflow-wrap:anywhere]" :data-test="`instances-${row.id}`">
             <summary class="flex min-h-6 cursor-pointer items-center text-fg-2 max-md:min-h-11">{{ L.instancesTitle(row.instances.length) }}</summary>
             <ul class="mt-1 grid gap-2">
               <li v-for="instance in row.instances" :key="instance.instanceId" class="border-l-2 border-border pl-3">
