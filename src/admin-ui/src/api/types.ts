@@ -1259,6 +1259,8 @@ export interface RunItem {
   createdAt: IsoDateTime
   documentId: string | null
   identity: string
+  /** An upload's file name (with its folder); null for any other item, which shows its identity. */
+  name: string | null
   outcome: string
   reason: string | null
   strategy: string | null

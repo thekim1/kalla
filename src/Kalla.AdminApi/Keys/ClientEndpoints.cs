@@ -36,21 +36,29 @@ public static class ClientEndpoints
                         : null))
             .RequireAuthorization(AdminPolicies.Admin).WithName("GetClientConnection").WithSummary("How an app reaches kalla-api: its public address, or null when unset");
 
-        // Pickers show name, kind and level; the clients page also the number of active keys and their last use.
-        clients.MapGet("", async (AdminContext admin, CancellationToken ct) =>
+        // Pickers show name, kind and level; the clients page also the number of active keys and their last use. apps=true leaves
+        // out admin-console, the test panel's own client (admin design §4.9): an assistant is not offered to it, so the Access
+        // tab and Check access do not list it (#1260); the clients page lists it, as its settings are a platform admin's.
+        clients.MapGet("", async (bool? apps, AdminContext admin, CancellationToken ct) =>
             {
                 var now = admin.Now;
                 var keys = admin.Db.Keys;
                 var uses = admin.Db.KeyLastUse;
+                var rows = admin.Db.Clients.AsNoTracking();
+                if (apps == true)
+                {
+                    rows = rows.Where(c => !(c.Kind == ClientKinds.Internal && c.Name == Client.AdminConsoleName && c.IsManagedByDeployment));
+                }
+
                 // The Active branch of ApiKey.GetStatus: not revoked, enabled, not expired, not in a rotation's grace period.
-                return await admin.Db.Clients.AsNoTracking().OrderBy(c => c.Name)
+                return await rows.OrderBy(c => c.Name)
                     .Select(c => new ClientSummary(c.Id, c.Name, c.Kind, c.ClassificationCeiling, c.IsEnabled, c.PortalUrl, c.IsManagedByDeployment,
                         keys.Count(k => k.ClientId == c.Id && (k.RevokedAt == null || k.RevokedAt > now) && k.IsEnabled && (k.ExpiresAt == null || k.ExpiresAt > now)
                             && k.GraceUntil == null),
                         uses.Where(u => keys.Any(k => k.Id == u.KeyId && k.ClientId == c.Id)).Max(u => (DateTimeOffset?)u.LastUsedAt)))
                     .ToListAsync(ct);
             })
-            .RequireAuthorization(AdminPolicies.Read).WithName("ListClients").WithSummary("Registered clients (picker fields and active keys)");
+            .RequireAuthorization(AdminPolicies.Read).WithName("ListClients").WithSummary("Registered clients (picker fields and active keys); apps=true without the test panel's admin-console");
 
         clients.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
             await admin.Db.Clients.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) is { } client

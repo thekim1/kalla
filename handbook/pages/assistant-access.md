@@ -62,7 +62,8 @@ after *Save changes*, not while you tick.
 ### Apps that offer the assistant
 
 *Apps that offer the assistant*, on the *Access* tab, has one checkbox per app of the platform; the assistant is offered
-in the ticked ones. Its hint says "Users see the assistant in the apps you choose." An app can show an assistant only up
+in the ticked ones. The test panel's own client, `admin-console`, is not an app and is not listed, here or in *Check
+access*. Its hint says "Users see the assistant in the apps you choose." An app can show an assistant only up
 to its own information class ([audience_above_ceiling](../reference/error-codes.md#audience_above_ceiling)), and an
 assistant with the class *Sensitive* may be refused in an app that saves chat history
 ([client_stores_history](../reference/error-codes.md#client_stores_history)). For a published assistant, saving also

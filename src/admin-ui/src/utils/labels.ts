@@ -763,6 +763,8 @@ export const COLLECTION = {
   noContact: 'No contact yet',
   noDocuments: 'No documents yet. They arrive when a source has been fetched.',
   noFilesSource: 'This knowledge base has no files source yet. Add files creates it.',
+  /** The Documents tab's empty text while *Only documents with personal data* is ticked (#1271). */
+  noPiiDocuments: 'No documents with personal data.',
   noSources: 'Add a source, for example a website or files.',
   notLive: 'Not searchable',
   notUsed: 'No assistant uses the knowledge base yet.',
@@ -1222,8 +1224,6 @@ export const PUBLICATION = {
   documents: (n: string) => `${n} documents`,
   estimatedCost: 'Estimated cost',
   evaluating: 'The test questions are running.',
-  keep: 'Keep',
-  keptHint: 'The change is kept.',
   lead: (pipeline: string, draft: number) => `Processing ${pipeline}, version ${draft}`,
   nothingToDo: 'No document needs new work.',
   openRun: 'Show run',
@@ -1248,6 +1248,8 @@ export const PUBLICATION = {
   rolledBack: 'Restored',
   rolledBackDone: (n: number) => `Version ${n} is published again.`,
   rolledBackHint: 'The change has been restored. A newer version now applies.',
+  /** Beside Restore: doing nothing keeps the publication, so there is no Keep (admin design §6.6 step 5). */
+  staysHint: 'The change stays published unless you restore the version before it.',
   superseded: 'Replaced by a newer plan',
   supersededHint: 'There is a newer plan for the same processing. Open that one instead.',
   /** A conservative estimate in minutes: `~25 min`, `~1 h`, `~1 h 25 min`. */
@@ -1351,6 +1353,8 @@ export const FILES = {
   moreFiles: (n: number) => `and ${formatNumber(n)} more`,
   name: 'File',
   noMatches: 'No files match.',
+  /** Show removed with no removed file to restore (#1271). */
+  noRemoved: 'No removed files.',
   /** A file the malware scan did not check (admin design §5.5.7; the deployment runs with the scan off, #535). */
   notScanned: 'Not scanned for malware',
   /** Said once in the summary instead of on each row (admin design §5.5.7 point 4, §5.12 rule 5). */
@@ -1962,6 +1966,9 @@ export const SOURCE_PAGE = {
   piiLive: 'Searchable',
   piiNone: 'No documents with personal data.',
   piiNotApplies: 'Applies only to public knowledge bases.',
+  /** A public knowledge base's source that keeps such documents out of the search (#1271 point 4). */
+  piiNotAppliesMode:
+    `Applies only when the source's setting “${SOURCE.piiMode}” is “${SOURCE.piiModes.report}”.`,
   /** The folded report's summary (admin design §5.5.3), e.g. "Personal data (50 documents, 4 flagged)". */
   piiSummary: (documents: number, flagged: number) =>
     `Personal data (${formatNumber(documents)} ${documents === 1 ? 'document' : 'documents'}, ${formatNumber(flagged)} flagged)`,
@@ -1996,6 +2003,8 @@ export const RUN_STATE_LABEL: Record<string, string> = {
 
 export const RUN_PAGE = {
   added: 'New',
+  /** After an e-mail's file name, for its attachment's row in Documents in the run. */
+  attachmentSuffix: (n: number) => `, attachment ${n}`,
   /** The report's broken links (connectors design §5.5): `failed` 404s of addresses that never had a document. */
   brokenLinks: 'Broken links: linked addresses that never had a page (404)',
   complete: 'The whole website was gone through.',
@@ -2165,7 +2174,6 @@ export const ASSISTANT_TESTS = {
   expectedDocumentHint: 'Pick a knowledge base, then search the document by its title.',
   expectedPhrase: 'A phrase the answer should contain (optional)',
   expectedPhraseHint: 'Upper and lower case do not matter.',
-  keep: 'Keep',
   knowledgeBase: 'Knowledge base',
   lead: 'Questions the assistant should answer in a certain way. They run after every publish, and when you run them. The result is advice: nothing is blocked.',
   noDocument: 'No document',
@@ -2302,6 +2310,8 @@ export const ASSISTANT = {
     published: (n: number) => `Saving starts a draft from version ${n}; version ${n} stays live until you publish.`,
     changed: (n: number) => `Draft changed since version ${n}.`,
   },
+  /** The header's badge before the first publish (admin design §5.5.4 Badges: `[Draft]` alone). */
+  draftOnly: 'Draft',
   draftSaved: 'The draft has been saved.',
   gateway: (model: string, residency: string, ms: string) => `${model} · ${RESIDENCY_LABEL[residency] ?? residency} · ${ms} ms`,
   generalKnowledge: 'General knowledge',
@@ -2401,6 +2411,8 @@ export const ASSISTANT = {
   testGeneralKnowledgeHint: 'An app may ask for a stricter level per chat, never a looser one. Choose one to test it.',
   testGeneralKnowledgeOwn: (level: string) => `The assistant’s level (${level})`,
   testGeneralKnowledgeRan: (level: string) => `General knowledge: ${level}`,
+  /** Under the test panel's disabled *Test* for a role that may not test (the route needs Edit or EditSkills, #1260). */
+  testNeedsEdit: 'Only a role that may edit assistants or skills can ask a test question.',
   /** The test panel beside the draft; folded under it below 1,280 px and a sheet on a phone (§5.5.4 *Build*). */
   testPanelTitle: 'Test',
   testsSavedDraft: 'Tests the saved draft. Save to try your changes.',
@@ -2506,6 +2518,8 @@ export const EVALUATION = {
   forecastTopUp: 'Out-of-date questions that are found are replaced too, so there may be more.',
   generate: 'Create more',
   generateFirst: 'Create test questions',
+  /** The dialog's title before the first test questions, matching its button Create test questions (#1271 point 5). */
+  generateFirstTitle: 'Create test questions?',
   generateTitle: 'Create more test questions?',
   generatedLayer: 'Generated questions (regression)',
   generating: 'The test questions are being created. It may take a while.',
@@ -2944,6 +2958,8 @@ export const UNSAVED = {
 export const USAGE = {
   lastUsed: (date: string) => `Last used ${date}.`,
   neverUsed: 'Not used yet.',
+  /** In place of the Use card for a role without the feedback policy, which its figures need (#1260). */
+  noAccess: 'Questions, not found and ratings are shown to the roles that read feedback.',
   notFound: 'Not found',
   questions: 'Questions',
   ratings: 'Ratings',
@@ -3078,6 +3094,8 @@ export const GATEWAY_KEY = {
 /** The model pickers' availability flag (#447): models the platform's key may use at the ceiling. */
 export const MODEL_AVAILABILITY = {
   notAvailable: 'Not available to this platform’s key',
+  /** An assistant with its own AI gateway key: the list is that key's (B-43, #1260). */
+  notAvailableToKey: 'Not available to the assistant’s AI gateway key',
   notListed: 'Not among the gateway’s models of this kind',
   unknown: 'Availability unknown: the AI gateway could not be asked, so every model can be chosen. Publishing checks it.',
   /** The platform settings' pickers (#466): V32 checks the model when the section is saved, not at a publish. */

@@ -31,9 +31,10 @@ public static class CollectionEndpoints
         ArgumentNullException.ThrowIfNull(api);
         var collections = api.MapGroup("/collections").WithTags("Collections");
 
-        collections.MapGet("", ([AsParameters] PageQuery page, string? view, AdminContext admin, CancellationToken ct) => ListAsync(admin, page, view, ct))
+        collections.MapGet("", ([AsParameters] PageQuery page, string? view, Guid? departmentId, AdminContext admin, CancellationToken ct) =>
+                ListAsync(admin, page, view, ct, departmentId))
             .RequireAuthorization(AdminPolicies.Read).WithName("ListCollections")
-            .WithSummary("Collections of the caller's departments (view=mine), those shared with them (shared) or both (all)");
+            .WithSummary("Collections of the caller's departments (view=mine), those shared with them (shared) or both (all); with departmentId, of that one department in scope");
 
         collections.MapGet("/{id:guid}", async (Guid id, AdminContext admin, CancellationToken ct) =>
             {
@@ -216,16 +217,24 @@ public static class CollectionEndpoints
     /// <summary>
     /// A page of the collections by name, <c>q</c> matching the name or the slug: the caller's departments' (<c>view=mine</c>,
     /// the default), those shared with them (<c>shared</c>) or both (<c>all</c>). The query of <c>GET /api/collections</c> and of
-    /// the admin assistant's <c>list_collections</c> (admin design §18.3).
+    /// the admin assistant's <c>list_collections</c> (admin design §18.3). With <paramref name="departmentId"/>, one of the caller's
+    /// departments, the views are that department's instead: its own collections, those shared with it, or both: what an assistant of
+    /// it may link (V11), the knowledge base picker's <i>Ours</i>, <i>Shared with us</i> and <i>All</i> (admin design §5.5.4, #1260).
     /// </summary>
-    internal static async Task<PageDto<CollectionSummary>> ListAsync(AdminContext admin, PageQuery page, string? view, CancellationToken ct)
+    internal static async Task<PageDto<CollectionSummary>> ListAsync(AdminContext admin, PageQuery page, string? view, CancellationToken ct, Guid? departmentId = null)
     {
-        var departments = admin.Departments().Select(d => d.Id);
+        if (departmentId is { } scoped && !await admin.Departments().AnyAsync(d => d.Id == scoped, ct))
+        {
+            throw AdminFaults.Field("departmentId", AdminErrorCodes.NotInScope);
+        }
+
+        var departments = departmentId is { } one ? admin.Db.Departments.Where(d => d.Id == one).Select(d => d.Id) : admin.Departments().Select(d => d.Id);
+        var own = departmentId is { } owner ? Readable(admin).Where(c => c.DepartmentId == owner) : Readable(admin);
         var query = (view ?? "mine") switch
         {
-            "mine" => Readable(admin),
+            "mine" => own,
             "shared" => CollectionSharing.SharedWith(admin.Db, departments),
-            "all" => CollectionSharing.Visible(admin),
+            "all" => departmentId is null ? CollectionSharing.Visible(admin) : own.Union(CollectionSharing.SharedWith(admin.Db, departments)),
             _ => throw AdminFaults.Field("view", AdminErrorCodes.InvalidValue),
         };
         if (!string.IsNullOrWhiteSpace(page.Q))

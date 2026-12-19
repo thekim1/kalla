@@ -43,4 +43,25 @@ public sealed class PublishPlanBuildTests
         (plan.Documents, plan.RekeyedOnly, plan.EstimatedMinutes).ShouldBe((4, 4, 0));
         plan.Sources.ShouldBe([new PublishPlanSource { SourceId = A, Documents = 4 }, new PublishPlanSource { SourceId = B, Documents = 0 }]);
     }
+
+    [Fact]
+    public void The_cost_prices_the_embedding_tokens_of_the_groups_that_embed_at_each_source_s_price()
+    {
+        var plan = PublishPlan.Build(Version,
+        [
+            new PlanCohort(A, "html", "chunk", 10, 10, 2_000_000, 0.02m),
+            new PlanCohort(B, "parser", "parse", 2, 30, 500_000, 0.13m),
+            new PlanCohort(B, "html", "index", 5, 5, 4_000_000, 0.13m),
+            new PlanCohort(A, "text", null, 7, 7, 9_000_000, 0.02m),
+        ]);
+
+        plan.EstimatedCostUsd.ShouldBe((2_000_000 * 0.02m + 500_000 * 0.13m) / 1_000_000m,
+            "a group after embed and the re-keyed documents embed nothing; parser pages cost nothing");
+    }
+
+    [Fact]
+    public void A_model_without_a_price_costs_nothing()
+    {
+        PublishPlan.Build(Version, [new PlanCohort(A, "html", "chunk", 10, 10, 2_000_000)]).EstimatedCostUsd.ShouldBe(0m);
+    }
 }

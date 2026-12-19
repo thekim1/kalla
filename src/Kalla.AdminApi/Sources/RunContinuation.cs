@@ -12,8 +12,8 @@ namespace Kalla.AdminApi.Sources;
 /// <summary>
 /// Continue on a crawl run (#804; the user's answers of 2026-11-17): a <c>continue</c> run that takes over what the run left,
 /// its open frontier rows and its failed pages, with link discovery (the worker's <c>SourceReruns.ContinueAsync</c>). Only the
-/// source's latest run can be continued, once it ended (not while it waits for a deletion decision), and only when it left
-/// something to continue: else the editor gets Sync now only.
+/// source's latest run can be continued, once it ended (not while it waits for a deletion decision), while the source is not
+/// paused, and only when it left something to continue: else the editor gets Fetch now only.
 /// </summary>
 public static class RunContinuation
 {
@@ -30,8 +30,9 @@ public static class RunContinuation
             return false;
         }
 
-        var source = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == run.SourceId).Select(s => new { s.Type, s.DeletedAt }).SingleOrDefaultAsync(ct);
-        if (source is not { Type: SourceTypes.Crawl, DeletedAt: null })
+        // A paused source is not offered Continue (admin design §5.5.3): the API refuses it with source_paused.
+        var source = await admin.Db.Sources.AsNoTracking().Where(s => s.Id == run.SourceId).Select(s => new { s.Type, s.State, s.DeletedAt }).SingleOrDefaultAsync(ct);
+        if (source is not { Type: SourceTypes.Crawl, DeletedAt: null } || source.State == SourceStates.Paused)
         {
             return false;
         }

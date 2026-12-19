@@ -56,6 +56,12 @@ Where to read them (each view shows the gateway part and the estimate apart):
 - **Costs** (department and platform admins): any period by day (at most 400 days) or month (at most 36 months), per
   department, assistant or knowledge base and step, highest cost first, and **Download CSV**.
 
+Before a cost is spent, a processing change's *Publication* page shows an **Estimated cost** under its plan: the
+embedding tokens the reprocessing sends, priced at the input price the model list mirrors for each knowledge base's
+embedding model (per million tokens). Reading pages runs on-prem and adds nothing, and so does a model without a price
+in the model list. It is a forecast, never counted in the figures above; the reprocessing's real
+cost lands in the knowledge base's *Cost* card as *Indexing*.
+
 The CSV is one row per period, department, object, step and client, `;`-separated, UTF-8 with a BOM, costs with a
 decimal comma as the gateway's own export:
 

@@ -248,6 +248,6 @@ Cross-rule V39, “Gateway key”, is checked on: object save (key, level, audie
 - [`gateway_key_model`](error-codes.md#gateway_key_model) (HTTP 409): “The AI gateway key {key} does not allow every model this uses.”
 - [`gateway_key_model_residency`](error-codes.md#gateway_key_model_residency) (HTTP 409): “The AI gateway key {key} reaches {model} only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).”
 - [`gateway_key_embedding_residency`](error-codes.md#gateway_key_embedding_residency) (HTTP 409): “The AI gateway key {key} reaches {model}, the knowledge base’s embedding model, only at {modelResidencies}, which the key does not allow (it allows {keyResidencies}).”
-- [`gateway_key_required`](error-codes.md#gateway_key_required) (HTTP 409): “No AI gateway key is chosen. Choose one under Edit details: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.”
+- [`gateway_key_required`](error-codes.md#gateway_key_required) (HTTP 409): “No AI gateway key is chosen. Choose one under Edit name and contact: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.”
 - [`gateway_key_system_prompt`](error-codes.md#gateway_key_system_prompt) (HTTP 409): “The AI gateway key {key} adds its team’s system prompt to every call, which changes the assistant’s prompts.”
 - [`gateway_unavailable`](error-codes.md#gateway_unavailable) (HTTP 503): “The AI gateway could not be reached to check the model. Try again.”

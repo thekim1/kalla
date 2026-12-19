@@ -205,6 +205,8 @@ async function togglePause(): Promise<void> {
   try {
     source.data.value = paused.value ? await api.sources.resume(current.id, current.version) : await api.sources.pause(current.id, current.version)
     ui.notify(paused.value ? SOURCE_PAGE.pausedNotice : SOURCE_PAGE.resumed)
+    // The API offers Continue only on a source that is not paused: ask again after a pause or resume.
+    await loadContinuable()
   } catch (e) {
     if (isApiError(e) && e.problem?.code === 'concurrent_change') {
       await source.run(() => api.sources.get(props.id))
@@ -347,7 +349,10 @@ async function reloadPii(): Promise<void> {
         </DataTable>
       </UiCard>
       <UiCard v-else :title="SOURCE_PAGE.pii" class="mb-6">
-        <p v-if="pii && !pii.applies" class="text-fg-2">{{ SOURCE_PAGE.piiNotApplies }}</p>
+        <!-- The report applies to a public knowledge base's source that makes such documents searchable (piiMode report). -->
+        <p v-if="pii && !pii.applies" class="text-fg-2" data-test="pii-not-applies">
+          {{ pii.collectionClassification === 'public' ? SOURCE_PAGE.piiNotAppliesMode : SOURCE_PAGE.piiNotApplies }}
+        </p>
         <p v-else-if="pii" class="text-fg-2">{{ SOURCE_PAGE.piiNone }}</p>
       </UiCard>
 

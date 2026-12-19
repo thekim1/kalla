@@ -62,6 +62,11 @@ const deletionColumns: Column[] = [
   { key: 'dropped', label: RUN_PAGE.deletionDropped, align: 'right' },
   { key: 'superseded', label: RUN_PAGE.deletionSuperseded, align: 'right' },
 ]
+/** An e-mail attachment's item (`upload:<id>#att/<n>`): its ordinal, shown after the e-mail's file name. */
+function attachmentOrdinal(identity: string): number | null {
+  const match = /#att\/(\d+)$/.exec(identity)
+  return match ? Number(match[1]) : null
+}
 const summary = computed(() => run.data.value?.run)
 /** The five counts in a row from 768 px of room (the viewport less a docked admin assistant panel), two by two below. */
 const countsInRow = usePageWide(768)
@@ -311,7 +316,11 @@ onMounted(load)
       <p v-if="reasonFilter" class="-mt-2 mb-4 text-small text-fg-2">{{ RUN_PAGE.reasonFilterNote }}</p>
       <AsyncState :loading="runItems.loading.value && runItems.items.value.length === 0" :error="runItems.error.value" :empty="runItems.items.value.length === 0" :empty-text="RUN_PAGE.noItems" @retry="runItems.reload()">
         <DataTable :columns="columns" :rows="runItems.items.value" :row-key="(i) => String(i.id)" :caption="RUN_PAGE.items">
-          <template #cell-identity="{ row }"><span class="break-all font-mono text-small">{{ row.identity }}</span></template>
+          <template #cell-identity="{ row }">
+            <!-- An upload's item by its file name, never its id (admin design §5.5.7); any other by its address. -->
+            <span v-if="row.name" class="break-all" data-test="item-name"><span lang="sv">{{ row.name }}</span><template v-if="attachmentOrdinal(row.identity)">{{ RUN_PAGE.attachmentSuffix(attachmentOrdinal(row.identity)!) }}</template></span>
+            <span v-else class="break-all font-mono text-small">{{ row.identity }}</span>
+          </template>
           <template #cell-outcome="{ row }">{{ RUN_OUTCOME_LABEL[row.outcome] ?? row.outcome }}</template>
           <template #cell-reason="{ row }"><span v-if="row.reason">{{ jobMessage(row.reason) }}</span></template>
         </DataTable>
