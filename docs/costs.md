@@ -54,7 +54,9 @@ Where to read them (each view shows the gateway part and the estimate apart):
 - **Knowledge base → Overview → Cost**: the last 30 days, split into *Indexing* (`embed`) and *Evaluation* (the other
   steps). Only the owning department sees it; a department the knowledge base is shared with does not.
 - **Costs** (department and platform admins): any period by day (at most 400 days) or month (at most 36 months), per
-  department, assistant or knowledge base and step, highest cost first, and **Download CSV**.
+  department, assistant or knowledge base and step, highest cost first. **Export** in the page's header downloads the
+  CSV with the page's filters, *By day* or *By month*; over 400 days only *By month* is offered, and over 36 months
+  neither.
 
 Before a cost is spent, a processing change's *Publication* page shows an **Estimated cost** under its plan: the
 embedding tokens the reprocessing sends, priced at the input price the model list mirrors for each knowledge base's

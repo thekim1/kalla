@@ -46,6 +46,9 @@ for them. Each row of the table is one role and what it sees.
 | *Skill editor* | No menu entry; the address shows *No access*. |
 | *Read access* | No menu entry; the address shows *No access*. |
 
+The line under the page's title says which: "Who changed what, and when. You see every event." for a
+*Platform administrator*, and "… You see the events of your departments." for a *Department administrator*.
+
 A *Department administrator* does not see events that belong to no department, such as changes to apps, settings or
 models and the organisation fetch, so their list can be empty while a platform administrator's is not. Every read of the
 audit log is itself logged as a security event
@@ -104,9 +107,9 @@ event shows its code.
 
 *Service*, under *More filters* on the *Audit log* page, limits the list to the events written by one part of the
 platform, typed exactly as the events show it: "kalla-admin" for changes made in the admin UI and by the admin's own
-jobs, "kalla-worker" for the processing and retention jobs. The table shows the service under the *Who* of each event.
-To find the retention job's events, type "system:retention" in *Who*; the field's hint gives that name as its example,
-but it is the job's *Who*, not its service.
+jobs, "kalla-worker" for the processing and retention jobs. The field's hint gives those two as its example. The table
+shows the service under the *Who* of each event. To find the retention job's events, type "system:retention" in *Who*:
+that is the job's *Who*, not its service.
 
 ### Object id
 

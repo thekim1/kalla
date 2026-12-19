@@ -23,7 +23,9 @@ import { problemMessage } from '@/utils/problem'
 // Feedback (admin design §8.1, chat design §14.4): ratings of the department's assistants without content (no
 // question, answer or comment): rating, reason category, assistant and version, client, outcome, coverage, cited
 // documents; totals for the period and import health per Open WebUI client. The page and its reads are the Feedback
-// policy's (§3.3; the route's FEEDBACK_ROLES); FeedbackComments holders mark items handled.
+// policy's (§3.3; the route's FEEDBACK_ROLES); FeedbackComments holders mark items handled, and a role without it reads
+// who can (#1271). No comment is stored (§8), so the page has no comment filter; the State filter offers only the states
+// the page sets, Open and Handled (a rating set Dismissed through the API shows under All states).
 // Without Open WebUI (`/bff/user` `openWebUi.enabled` false) nothing is imported: no import block, and the empty text
 // names the API's feedback endpoint; feedback already stored still shows.
 // `?documentId=` (Show the ratings on a knowledge base's Feedback on documents, §8.8): only the ratings whose answer cited
@@ -33,11 +35,11 @@ const auth = useAuthStore()
 const summary = ref<FeedbackSummary | null>(null)
 const assistants = ref<AssistantSummary[]>([])
 const { filters, active, clear } = useQueryFilters({
-  period: '30d', from: '', to: '', assistant: '', rating: '', outcome: '', comment: '', state: 'open', documentId: '',
+  period: '30d', from: '', to: '', assistant: '', rating: '', outcome: '', state: 'open', documentId: '',
 }, {
   // A value outside a key's set reads as its default, so nothing the API would refuse is sent (#1051).
   period: ONE_OF(PERIODS), from: IS_DAY, to: IS_DAY, assistant: IS_ID, rating: ONE_OF(['up', 'down']),
-  outcome: ONE_OF(Object.keys(FEEDBACK.outcomes)), comment: ONE_OF(['with', 'without']), state: ONE_OF(['all', 'reviewed', 'dismissed']),
+  outcome: ONE_OF(Object.keys(FEEDBACK.outcomes)), state: ONE_OF(['all', 'reviewed']),
   documentId: IS_ID,
 })
 const filterRow = ref<HTMLElement | null>(null)
@@ -60,10 +62,8 @@ const columns = computed<Column[]>(() => [
 const assistantOptions = computed(() => assistants.value.map((a) => ({ value: a.id, label: a.name })))
 const ratingOptions = [{ value: 'up', label: FEEDBACK.up }, { value: 'down', label: FEEDBACK.down }]
 const outcomeOptions = Object.entries(FEEDBACK.outcomes).map(([value, label]) => ({ value, label }))
-// §8.1's *has comment*: the comment is never shown, only whether there is one.
-const commentOptions = [{ value: 'with', label: FEEDBACK.withComment }, { value: 'without', label: FEEDBACK.withoutComment }]
-// Open is the default; the chip's other choices are every state, Handled and Dismissed.
-const stateOptions = [{ value: 'all', label: FEEDBACK.allStates }, ...Object.entries(FEEDBACK.states).filter(([v]) => v !== 'open').map(([value, label]) => ({ value, label }))]
+// Open is the default; the chip's other choices are every state and Handled.
+const stateOptions = [{ value: 'all', label: FEEDBACK.allStates }, { value: 'reviewed', label: FEEDBACK.states.reviewed! }]
 
 function day(value: string, next = false): string | undefined {
   if (!value) return undefined
@@ -75,7 +75,7 @@ function day(value: string, next = false): string | undefined {
 
 const feedback = useKeysetList((after?: string) => api.feedback.list({
   from: day(range.value.from), to: day(range.value.to, true), assistantId: filters.assistant || undefined, rating: RATING_VALUE[filters.rating],
-  outcome: filters.outcome || undefined, hasComment: filters.comment ? filters.comment === 'with' : undefined,
+  outcome: filters.outcome || undefined,
   state: filters.state === 'all' ? undefined : filters.state || undefined,
   documentId: filters.documentId || undefined, after, limit: 50,
 }))
@@ -145,7 +145,6 @@ onMounted(async () => {
     <FilterChip v-model="filters.assistant" :label="FEEDBACK.assistant" :options="assistantOptions" :any="FEEDBACK.allAssistants" />
     <FilterChip v-model="filters.rating" :label="FEEDBACK.rating" :options="ratingOptions" :any="FEEDBACK.allRatings" />
     <FilterChip v-model="filters.outcome" :label="FEEDBACK.outcome" :options="outcomeOptions" :any="FEEDBACK.allOutcomes" />
-    <FilterChip v-model="filters.comment" :label="FEEDBACK.comment" :options="commentOptions" :any="FEEDBACK.anyComment" />
     <FilterChip v-model="filters.state" :label="FEEDBACK.state" :options="stateOptions" :any="FEEDBACK.states.open!" unset="open" />
     <UiButton v-if="active.length" size="sm" variant="quiet" class="max-md:h-11" data-test="clear-filters" @click="clear(filterRow)">{{ FILTERS.clear }}</UiButton>
     <p class="ml-auto text-small text-fg-2" aria-live="polite" data-test="filter-count">
@@ -157,6 +156,7 @@ onMounted(async () => {
     <UiButton size="sm" variant="quiet" data-test="clear-cited" @click="clearCited()">{{ FEEDBACK.clearCited }}</UiButton>
   </p>
   <p class="mb-4 text-small text-fg-2">{{ FEEDBACK.noContent }}</p>
+  <p v-if="!canMark" class="mb-4 text-small text-fg-2" data-test="who-marks">{{ FEEDBACK.whoMarks }}</p>
   <InlineError v-if="markError" :message="problemMessage(markError)" class="mb-4" />
 
   <AsyncState :loading="feedback.loading.value && feedback.items.value.length === 0" :error="feedback.error.value" :empty="feedback.items.value.length === 0" :empty-text="auth.openWebUiEnabled ? FEEDBACK.empty : FEEDBACK.emptyApi" @retry="load()">

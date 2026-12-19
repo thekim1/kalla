@@ -285,9 +285,8 @@ closes the form. *New key* is not shown for an app *Managed by the deployment*.
 
 A key's form opens in an app's drawer when a key's row is selected, titled "Key:" and its name. It has the key's *Name*,
 at most 200 characters, an *Enabled* switch that stops only this key, and the folded *Restrictions*, which open by
-themselves when the key has any. *Save* saves the key and *Cancel* closes the form. The form also opens for a key of an
-app *Managed by the deployment*, but saving it is refused
-([client_managed_by_deployment](../reference/error-codes.md#client_managed_by_deployment)).
+themselves when the key has any. *Save* saves the key and *Cancel* closes the form. A key of an app *Managed by the
+deployment* has no form: its row opens nothing, as such a key changes only with a new deployment.
 
 ### Restrictions
 

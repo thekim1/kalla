@@ -153,7 +153,7 @@ function showHidden(): void {
     <!-- Get started: the embedding profile's first-run step first while it applies, then the checklists. -->
     <UiCard v-if="overview.data.value.needsEmbeddingProfile" :title="OVERVIEW.profileTitle" class="mb-6" data-test="needs-profile">
       <p class="mb-4">{{ OVERVIEW.profileText }}</p>
-      <UiButton variant="primary" icon="add" data-test="create-profile" @click="router.push({ name: 'platform-models' })">{{ OVERVIEW.profileAction }}</UiButton>
+      <UiButton variant="primary" icon="add" data-test="create-profile" @click="router.push({ name: 'platform-models', query: { tab: 'embedding' } })">{{ OVERVIEW.profileAction }}</UiButton>
     </UiCard>
     <UiCard v-if="!overview.data.value.hasCollections" :title="SETUP.title" class="mb-6" data-test="empty">
       <p class="mb-4">{{ SETUP.empty }}</p>

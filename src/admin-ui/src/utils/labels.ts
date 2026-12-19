@@ -2678,7 +2678,8 @@ export const AUDIT = {
   entityType: 'Type of object',
   filters: 'Filter the audit log',
   from: 'From',
-  lead: 'Who changed what, and when. You see the events of your departments.',
+  /** The platform admin sees every event, a department admin only its departments' (#1271 point 16). */
+  lead: (everyEvent: boolean) => `Who changed what, and when. ${everyEvent ? 'You see every event.' : 'You see the events of your departments.'}`,
   more: 'Show more',
   moreFilters: 'More filters',
   noSnapshot: 'The event has no stored before and after.',
@@ -2694,7 +2695,8 @@ export const AUDIT = {
   requestId: 'Request id',
   roles: 'Roles',
   service: 'Service',
-  serviceHint: 'For example system:retention',
+  /** The services that write events: the admin API and the worker (#1271 point 17; a job's actor, system:…, is a Who). */
+  serviceHint: 'For example kalla-admin or kalla-worker',
   /** The filter row's count (admin design §5.12 *Filters*). */
   shown: (n: number, more: boolean) => `${n} ${n === 1 ? 'event' : 'events'}${more ? ' shown, more below' : ''}`,
   snapshot: 'Before and after',
@@ -2824,15 +2826,12 @@ export const FEEDBACK = {
   allRatings: 'All ratings',
   allStates: 'All states',
   answers: 'Answers',
-  anyComment: 'With or without',
   assistant: 'Assistant',
   caption: 'Feedback, newest first',
   cited: 'Cited documents',
   /** The cited-document filter (§8.1), set from Feedback on documents (§8.8). */
   citedFilter: (title: string | null) => (title === null ? 'Only ratings of answers that cited the selected document' : `Only ratings of answers that cited ${title}`),
   clearCited: 'Show all documents',
-  /** §8.1's has-comment filter: whether a comment is stored, never what it says. */
-  comment: 'Comment',
   coverage: { ok: 'Covered', low: 'Low coverage', unknown: 'Coverage unknown', skipped: 'No search' } as Record<string, string>,
   down: 'Thumbs down',
   empty: 'No feedback yet. It arrives when users give a thumbs up or down in Open WebUI.',
@@ -2854,8 +2853,10 @@ export const FEEDBACK = {
   /** The Answers tile's sub-line, e.g. "12 not found (6 %)"; no share without answers. */
   notFound: (count: string, share: string | null) => (share === null ? `${count} not found` : `${count} not found (${share})`),
   outcome: 'Answer',
+  /** `Messages.Outcome`'s values (#1271: answered-general too). */
   outcomes: {
     answered: 'Answered',
+    'answered-general': 'Answered from general knowledge',
     'not-found': 'Found nothing',
     unavailable: 'Unavailable',
     refused: 'Refused',
@@ -2895,8 +2896,8 @@ export const FEEDBACK = {
   untitled: 'Untitled document',
   up: 'Thumbs up',
   version: (n: number) => `version ${n}`,
-  withComment: 'Has a comment',
-  withoutComment: 'No comment',
+  /** For a role without the FeedbackComments policy (the user, 2026-12-02, #1271 point 25). */
+  whoMarks: 'Department administrators and reviewers mark ratings as handled.',
 } as const
 
 /** Explain access (Check access) on the assistant's Access tab (admin design §4.5, identity design §4.9). */
@@ -3269,6 +3270,8 @@ export const COSTS = {
   cost: 'Cost',
   costPerTurn: 'Cost per turn',
   csvMonthOnly: 'Ranges over 400 days download by month.',
+  /** Over 36 calendar months neither granularity can be exported (period_too_long). */
+  csvTooLong: 'Ranges over 36 months cannot be exported.',
   deleted: (id: string) => `${id} (deleted)`,
   department: 'Department',
   departmentTotal: (department: string) => `Total for ${department}`,
