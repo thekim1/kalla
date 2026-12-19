@@ -9,6 +9,7 @@
   "AdminApi.Collections.EvaluationEndpoints.DocumentGoneAsync#1": ["Value text"],
   "AdminApi.Collections.EvaluationEndpoints.EditAsync#1": ["Value integer"],
   "AdminApi.Collections.TopicSuggestions.SectionsAsync#1": ["Prefix text", "Hosts text[]", "Documents integer", "Title text"],
+  "AdminApi.Common.AdminContext.DatabaseNowAsync#1": ["Value timestamp with time zone"],
   "AdminApi.Common.MirrorSync.WriteAsync#1": ["Value boolean"],
   "AdminApi.Gateway.EmbeddingCanaryCheck.LastAsync#1": ["Value uuid"],
   "AdminApi.Gateway.EmbeddingCanaryCheck.RunAsync#1": ["Id uuid", "Embedding real[]"],

@@ -295,7 +295,7 @@ public sealed class ToolServerService(AdminContext admin, HostedEndpointGuard gu
 
                 if (existing is null)
                 {
-                    existing = NewDefinition(tool.Id, listed, admin.Now);
+                    existing = NewDefinition(tool.Id, listed, await CaptureTimeAsync(tool.Id, attempt));
                     admin.Db.ToolDefinitions.Add(existing);
                 }
                 else if (ToolDefinitionRules.IsSuperseded(existing, pinned))
@@ -555,11 +555,13 @@ public sealed class ToolServerService(AdminContext admin, HostedEndpointGuard gu
 
         var reaching = await ToolDependants.ReachingAsync(admin, [tool.Id], ct);
         var problems = await ToolDependants.ProblemsAsync(admin, reaching, ct);
+        // The database's clock, as the drift observations it is compared with (DefinitionDriftMonitor, #1578).
+        var approvedAt = await admin.DatabaseNowAsync(ct);
         admin.Db.ToolApprovals.Add(new ToolApproval
         {
-            ToolDefinitionId = id, ApproverKind = request.ApproverKind, Approver = admin.Actor, Comment = request.Comment?.Trim(), ApprovedAt = admin.Now,
+            ToolDefinitionId = id, ApproverKind = request.ApproverKind, Approver = admin.Actor, Comment = request.Comment?.Trim(), ApprovedAt = approvedAt,
         });
-        approvals.Add(new ToolApproval { ToolDefinitionId = id, ApproverKind = request.ApproverKind, Approver = admin.Actor, ApprovedAt = admin.Now });
+        approvals.Add(new ToolApproval { ToolDefinitionId = id, ApproverKind = request.ApproverKind, Approver = admin.Actor, ApprovedAt = approvedAt });
         var action = "approve";
         object after = new { definitionId = id, approverKind = request.ApproverKind };
         if (!definition.PreRegistered && ToolDefinitionRules.Entry(definition, approvals).IsApproved && tool.PinnedDefinitionId != id)
@@ -681,14 +683,14 @@ public sealed class ToolServerService(AdminContext admin, HostedEndpointGuard gu
                 };
                 admin.Db.Tools.Add(tool);
                 await admin.Db.SaveChangesAsync(ct);
-                admin.Db.ToolDefinitions.Add(NewDefinition(tool.Id, definition, admin.Now));
+                admin.Db.ToolDefinitions.Add(NewDefinition(tool.Id, definition, await admin.DatabaseNowAsync(ct))); // the tool's first
                 addedTools.Add(listed.Name);
                 continue;
             }
 
             if (!hashes.Any(h => h.ToolId == tool.Id && h.DefinitionHash.AsSpan().SequenceEqual(listed.Hash)))
             {
-                var definition = NewDefinition(tool.Id, Parse(listed), admin.Now);
+                var definition = NewDefinition(tool.Id, Parse(listed), await CaptureTimeAsync(tool.Id, ct));
                 definition.ObservationId = await admin.Db.ToolDefinitionObservations.AsNoTracking()
                     .Where(o => o.ToolId == tool.Id && o.ObservedHash == listed.Hash).OrderByDescending(o => o.Id).Select(o => (long?)o.Id).FirstOrDefaultAsync(ct);
                 admin.Db.ToolDefinitions.Add(definition);
@@ -995,12 +997,25 @@ public sealed class ToolServerService(AdminContext admin, HostedEndpointGuard gu
         return new ParsedDefinition(Text("title"), Text("description"), Raw("inputSchema") ?? "{}", Raw("outputSchema"), Raw("annotations"), listed.Hash);
     }
 
-    private static ToolDefinition NewDefinition(Guid toolId, ListedTool listed, DateTimeOffset now) => NewDefinition(toolId, Parse(listed), now);
+    /// <summary>
+    /// When a new definition of <paramref name="toolId"/> is captured: the database's clock (<see cref="AdminContext.DatabaseNowAsync"/>),
+    /// one for every replica, and after the tool's newest definition even when that clock has stepped back, since
+    /// <see cref="ToolDefinitionRules.IsSuperseded"/> orders a tool's definitions by it (#1578). Called under the config lock.
+    /// </summary>
+    private async Task<DateTimeOffset> CaptureTimeAsync(Guid toolId, CancellationToken ct)
+    {
+        var now = await admin.DatabaseNowAsync(ct);
+        var newest = await admin.Db.ToolDefinitions.Where(d => d.ToolId == toolId).MaxAsync(d => (DateTimeOffset?)d.CapturedAt, ct);
+        // One microsecond, the resolution of timestamptz.
+        return newest is { } n && n >= now ? n.AddTicks(TimeSpan.TicksPerMicrosecond) : now;
+    }
 
-    private static ToolDefinition NewDefinition(Guid toolId, ParsedDefinition definition, DateTimeOffset now) => new()
+    private static ToolDefinition NewDefinition(Guid toolId, ListedTool listed, DateTimeOffset capturedAt) => NewDefinition(toolId, Parse(listed), capturedAt);
+
+    private static ToolDefinition NewDefinition(Guid toolId, ParsedDefinition definition, DateTimeOffset capturedAt) => new()
     {
         ToolId = toolId, DefinitionHash = definition.Hash, Title = Texts.Cut(definition.Title, Tool.MaxTitle), Description = definition.Description,
-        InputSchema = definition.InputSchema, OutputSchema = definition.OutputSchema, Annotations = definition.Annotations, CapturedAt = now,
+        InputSchema = definition.InputSchema, OutputSchema = definition.OutputSchema, Annotations = definition.Annotations, CapturedAt = capturedAt,
     };
 
     /// <summary>The server as the hub connects to it.</summary>
