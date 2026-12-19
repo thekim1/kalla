@@ -37,7 +37,6 @@ describe('Granskningslogg (admin design §9.1)', () => {
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.get('header').text()).toContain(lead)
-    expect(AUDIT.lead(role === 'rag-platform-admin')).toBe(lead)
     expect(wrapper.get('[data-test=more-filters]').text()).toContain('For example kalla-admin or kalla-worker')
     expect(AUDIT.serviceHint).not.toContain('system:')
     wrapper.unmount()

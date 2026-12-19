@@ -55,7 +55,8 @@ lists the policies behind each role: marking is its own policy, which the *Platf
 
 The *Feedback* page shows, from the top: the tiles *Answers* and *Ratings*, the card *Import from Open WebUI* when the
 platform imports from Open WebUI, one row of filters with the number of ratings at its end, a line about what is not
-stored, for the roles that cannot mark a line naming who can, and the table of ratings, newest first. Each part has a section below.
+stored, and the table of ratings, newest first. Each part has a section below. For the roles that cannot mark, a line
+under the one about what is not stored names who can.
 
 ### Answers
 

@@ -102,6 +102,7 @@ describe('Feedback (admin design §8.1)', () => {
     expect(wrapper.find('[data-test=who-marks]').exists()).toBe(says)
     if (says) expect(wrapper.get('[data-test=who-marks]').text()).toBe(FEEDBACK.whoMarks)
     expect(wrapper.find('[data-test=mark]').exists()).toBe(!says)
+    wrapper.unmount()
   })
 
   it('says that feedback comes from Open WebUI while the deployment runs it', async () => {

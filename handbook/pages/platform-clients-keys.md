@@ -22,8 +22,8 @@ revoked in their app's drawer on the *Apps* tab; the *All keys* tab is the overv
 
 Selecting a key's row opens the drawer of the key's app with that key's form already open, so a key found here can be
 changed at once. A key of an app *Managed by the deployment* opens its app's drawer without a form, as such a key
-changes only with a new deployment. The page's address names the tab (it ends in "?tab=keys"), so a link or a reload opens *All keys*
-again. A key's secret is never shown on this tab.
+changes only with a new deployment. The page's address names the tab (it ends in "?tab=keys"), so a link or a reload
+opens *All keys* again. A key's secret is never shown on this tab.
 
 ## Who sees it
 
