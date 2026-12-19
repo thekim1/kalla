@@ -281,6 +281,24 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
+  it('asks again whether the latest run can be continued after Resume: the API offers Continue only once the source is active (#1271 point 10)', async () => {
+    signedInAs('rag-editor')
+    vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, state: 'paused', nextRunAt: null })
+    vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [run({ state: 'failed' })], next: null })
+    vi.spyOn(api.sources, 'piiReport').mockResolvedValue(null as never)
+    const read = vi.spyOn(api.runs, 'get').mockResolvedValue({ canContinue: false } as never)
+    vi.spyOn(api.sources, 'resume').mockResolvedValue({ ...source, state: 'active' })
+    const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ContinueRunButton' }).exists()).toBe(false)
+
+    read.mockResolvedValue({ canContinue: true } as never)
+    await wrapper.get('[data-test=resume]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ContinueRunButton' }).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('shows the built-in handbook’s source read-only even to a platform admin: no upload, no delete, the note why (§19.1)', async () => {
     signedInAs('rag-platform-admin')
     vi.spyOn(api.sources, 'get').mockResolvedValue({ ...source, type: 'upload', name: 'Handbook', settings: {}, scheduleInForce: null, nextRunAt: null, builtIn: true })

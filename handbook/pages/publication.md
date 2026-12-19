@@ -100,8 +100,8 @@ faster.
 
 *Estimated cost*, in the *Plan* card of the *Publication* page, is about what the reprocessing's model calls cost, in
 US dollars: the *Embedding tokens* priced at each knowledge base's embedding model's price per token from the AI gateway's
-model list. Reading pages runs on the municipality's own servers and costs nothing here. A model without a price in that
-list adds nothing, so a model run on the municipality's own servers shows 0,00 US$. What the reprocessing really cost
+model list. Reading pages runs on the municipality's own servers and costs nothing here, and a model without a price in
+that list adds nothing. What the reprocessing really cost
 shows afterwards in the *Cost* card on the knowledge base's *Overview* tab.
 
 ### Pages to read

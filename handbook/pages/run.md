@@ -185,7 +185,8 @@ while *Only failed* is ticked, the card says "No documents to show."
 ### Document
 
 *Document*, a column of *Documents in the run*, shows what the row is about: the page's web address, or for an uploaded
-file its name, with the folder it was uploaded in.
+file its name, with the folder it was uploaded in; an e-mail's attachment shows the e-mail's file name followed by
+", attachment" and its number.
 
 ### Outcome
 

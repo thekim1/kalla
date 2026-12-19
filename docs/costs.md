@@ -58,8 +58,8 @@ Where to read them (each view shows the gateway part and the estimate apart):
 
 Before a cost is spent, a processing change's *Publication* page shows an **Estimated cost** under its plan: the
 embedding tokens the reprocessing sends, priced at the input price the model list mirrors for each knowledge base's
-embedding model (per million tokens). Reading pages runs on-prem and adds nothing, and so does a model without a price,
-so an on-prem embedding model shows 0. It is a forecast, never counted in the figures above; the reprocessing's real
+embedding model (per million tokens). Reading pages runs on-prem and adds nothing, and so does a model without a price
+in the model list. It is a forecast, never counted in the figures above; the reprocessing's real
 cost lands in the knowledge base's *Cost* card as *Indexing*.
 
 The CSV is one row per period, department, object, step and client, `;`-separated, UTF-8 with a BOM, costs with a

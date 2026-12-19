@@ -517,10 +517,25 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
     public async Task An_upload_run_s_items_carry_the_file_name_and_are_found_by_it()
     {
         var (collection, code) = await CollectionAsync();
+        await using (var setup = TestPostgres.Context(database.Connection(null)))
+        {
+            // An upload source takes the platform's files processing.
+            if (!await setup.Pipelines.AnyAsync(p => p.DepartmentId == null && p.TemplateId == "files" && p.PublishedVersionId != null, Ct))
+            {
+                var pipeline = new Pipeline { Name = "files", TemplateId = "files", UpdatedAt = DateTimeOffset.UtcNow };
+                var version = new PipelineVersion { PipelineId = pipeline.Id, Number = 1, State = PipelineVersionStates.Published, Definition = "{}", PublishedAt = DateTimeOffset.UtcNow };
+                setup.Pipelines.Add(pipeline);
+                setup.PipelineVersions.Add(version);
+                await setup.SaveChangesAsync(Ct);
+                pipeline.PublishedVersionId = version.Id;
+                await setup.SaveChangesAsync(Ct);
+            }
+        }
+
         using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, code);
         using var created = await admin.PostAsJsonAsync($"/api/collections/{collection}/sources",
             new { type = "upload", name = "Dokument", classification = "internal", settings = new { } }, Ct);
-        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
         var id = (await Json(created)).GetProperty("id").GetGuid();
         using var other = await admin.PostAsJsonAsync($"/api/collections/{collection}/sources",
             new { type = "upload", name = "Annat", classification = "internal", settings = new { } }, Ct);
@@ -545,14 +560,17 @@ public sealed class SourceEndpointsTests(AdminDatabaseFixture database, AdminHos
         await db.SaveChangesAsync(Ct);
         db.RunItems.AddRange(
             new RunItem { RunId = run.Id, CreatedAt = now, Classification = "internal", Identity = $"upload:{upload.Id:D}", Outcome = "added" },
+            new RunItem { RunId = run.Id, CreatedAt = now, Classification = "internal", Identity = $"upload:{upload.Id:D}#att/1", Outcome = "added" },
             new RunItem { RunId = run.Id, CreatedAt = now, Classification = "internal", Identity = $"upload:{foreign.Id:D}", Outcome = "failed", Reason = "upload.gone" });
         await db.SaveChangesAsync(Ct);
 
         var items = (await admin.GetFromJsonAsync<JsonElement>($"/api/runs/{run.Id}/items", Ct)).GetProperty("items");
         items.EnumerateArray().Select(i => (i.GetProperty("identity").GetString(), i.GetProperty("name").GetString()))
-            .ShouldBe([($"upload:{upload.Id:D}", "HR/Semesterregler.pdf"), ($"upload:{foreign.Id:D}", null)], "another source's upload is not named");
+            .ShouldBe([($"upload:{upload.Id:D}", "HR/Semesterregler.pdf"), ($"upload:{upload.Id:D}#att/1", "HR/Semesterregler.pdf"), ($"upload:{foreign.Id:D}", null)],
+                "an attachment carries its e-mail's name; another source's upload is not named");
         var found = (await admin.GetFromJsonAsync<JsonElement>($"/api/runs/{run.Id}/items?q=semester", Ct)).GetProperty("items");
-        found.EnumerateArray().Select(i => i.GetProperty("name").GetString()).ShouldBe(["HR/Semesterregler.pdf"], "the search finds an upload by its file name");
+        found.EnumerateArray().Select(i => i.GetProperty("identity").GetString()).ShouldBe([$"upload:{upload.Id:D}", $"upload:{upload.Id:D}#att/1"],
+            "the search finds an upload and its attachments by the file name");
         (await admin.GetFromJsonAsync<JsonElement>($"/api/runs/{run.Id}/items?q=annan", Ct)).GetProperty("items").GetArrayLength()
             .ShouldBe(0, "another source's file name finds nothing");
     }

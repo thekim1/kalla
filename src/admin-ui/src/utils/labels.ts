@@ -2003,6 +2003,8 @@ export const RUN_STATE_LABEL: Record<string, string> = {
 
 export const RUN_PAGE = {
   added: 'New',
+  /** After an e-mail's file name, for its attachment's row in Documents in the run. */
+  attachmentSuffix: (n: number) => `, attachment ${n}`,
   /** The report's broken links (connectors design §5.5): `failed` 404s of addresses that never had a document. */
   brokenLinks: 'Broken links: linked addresses that never had a page (404)',
   complete: 'The whole website was gone through.',

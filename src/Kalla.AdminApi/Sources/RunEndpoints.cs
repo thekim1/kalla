@@ -59,7 +59,9 @@ public static class RunEndpoints
                     var pattern = Like.Contains(q.Trim());
                     var named = admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == run.SourceId && EF.Functions.ILike(u.FileName, pattern, Like.EscapeCharacter))
                         .Select(u => UploadIdentityPrefix + u.Id.ToString());
-                    query = query.Where(i => EF.Functions.ILike(i.Identity, pattern, Like.EscapeCharacter) || named.Contains(i.Identity));
+                    // An e-mail's attachment carries its upload's identity and #att/<n>.
+                    query = query.Where(i => EF.Functions.ILike(i.Identity, pattern, Like.EscapeCharacter)
+                        || named.Any(n => i.Identity == n || i.Identity.StartsWith(n + AttachmentSuffix)));
                 }
 
                 if (after is { } last)
@@ -123,21 +125,38 @@ public static class RunEndpoints
     /// <summary>The identity an upload's run item carries: this prefix and the upload's id (the worker's <c>UploadConnector.IdentityOf</c>).</summary>
     private const string UploadIdentityPrefix = "upload:";
 
+    /// <summary>What an e-mail attachment's identity adds to its upload's (the worker's <c>AttachmentChildren.Identity</c>).</summary>
+    private const string AttachmentSuffix = "#att/";
+
     /// <summary>
     /// The file names of the source's uploads among <paramref name="identities"/>, by identity (admin design §5.5.7: a file is
-    /// shown by its name, never its id). A removed upload keeps its name.
+    /// shown by its name, never its id); an e-mail attachment's item gets its e-mail's file name, the page adds which
+    /// attachment. A removed upload keeps its name.
     /// </summary>
     private static async Task<Dictionary<string, string>> UploadNamesAsync(AdminContext admin, Guid sourceId, IEnumerable<string> identities, CancellationToken ct)
     {
-        var ids = identities.Select(i => i.StartsWith(UploadIdentityPrefix, StringComparison.Ordinal) && Guid.TryParse(i.AsSpan(UploadIdentityPrefix.Length), out var id) ? id : (Guid?)null)
-            .OfType<Guid>().Distinct().ToList();
-        if (ids.Count == 0)
+        var byIdentity = identities.Distinct(StringComparer.Ordinal).Select(i => (Identity: i, Upload: UploadOf(i))).Where(x => x.Upload is not null).ToList();
+        if (byIdentity.Count == 0)
         {
             return [];
         }
 
-        var uploads = await admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == sourceId && ids.Contains(u.Id)).Select(u => new { u.Id, u.FileName }).ToListAsync(ct);
-        return uploads.ToDictionary(u => UploadIdentityPrefix + u.Id.ToString("D"), u => u.FileName, StringComparer.Ordinal);
+        var ids = byIdentity.Select(x => x.Upload!.Value).Distinct().ToList();
+        var uploads = await admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == sourceId && ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FileName, ct);
+        return byIdentity.Where(x => uploads.ContainsKey(x.Upload!.Value)).ToDictionary(x => x.Identity, x => uploads[x.Upload!.Value], StringComparer.Ordinal);
+
+        // upload:<id>, or an attachment's upload:<id>#att/<n>: the upload's id.
+        static Guid? UploadOf(string identity)
+        {
+            if (!identity.StartsWith(UploadIdentityPrefix, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var rest = identity.AsSpan(UploadIdentityPrefix.Length);
+            var hash = rest.IndexOf(AttachmentSuffix, StringComparison.Ordinal);
+            return Guid.TryParse(hash < 0 ? rest : rest[..hash], out var id) ? id : null;
+        }
     }
 
     /// <summary>
@@ -344,7 +363,10 @@ public sealed record RunDto(RunSummary Run, Guid SourceId, Guid? PipelineVersion
     }
 }
 
-/// <summary>A run's item; <see cref="Name"/>: an upload's file name (with its folder), null for any other item, which shows its <see cref="Identity"/>.</summary>
+/// <summary>
+/// A run's item; <see cref="Name"/>: an upload's file name (with its folder), for an e-mail attachment its e-mail's; null for
+/// any other item, which shows its <see cref="Identity"/>.
+/// </summary>
 public sealed record RunItemDto(long Id, DateTimeOffset CreatedAt, Guid? DocumentId, string Identity, string? Name, string Outcome, string? Reason, string? Strategy,
     int? DurationMs, decimal? CostUsd);
 
