@@ -66,8 +66,8 @@ public sealed class AdminContext(RagDbContext db, IJobQueue jobs, TimeProvider t
 
     /// <summary>
     /// The database's clock (<c>clock_timestamp()</c>), in the current transaction. The times that order a tool's definitions,
-    /// approvals and drift observations come from this one clock, not each replica's own, which can differ (tools design §4.5,
-    /// #1578). It can still step back (NTP, a VM's clock): a write that must come after an earlier row checks that row too.
+    /// approvals and drift observations come from this one clock, not each replica's own, which can differ (#1578). It can
+    /// still step back (NTP, a VM's clock): a write that must come after an earlier row checks that row too.
     /// </summary>
     public async Task<DateTimeOffset> DatabaseNowAsync(CancellationToken ct) =>
         await Db.Database.SqlQueryRaw<DateTimeOffset>("""SELECT clock_timestamp() AS "Value" """).SingleAsync(ct);
