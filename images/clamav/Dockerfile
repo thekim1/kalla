@@ -13,11 +13,13 @@
 FROM clamav/clamav-debian:1.4.7_base@sha256:c9168ec9245cae859134dc354bc67cbbdf9a7c891fbcb6efa9be52156b753c01
 
 # Base packages with a High fix the tag's last build (2026-12-07) doesn't have yet, from the image scan (audit.yml):
-# glibc 2.41-12+deb13u5, CVE-2026-136270 and -84243, fixed in trixie-security's deb13u6. Nothing else of the base is
-# upgraded. The step goes when a rebuild of the tag has the fix.
+# glibc 2.41-12+deb13u5, CVE-2026-136270 and -84243, fixed in trixie-security's deb13u6; shadow's login.defs and
+# passwd 1:4.17.4-2, CVE-2026-150246, fixed in trixie-security's 1:4.17.5-0+deb13u1 (the scan of 0.14.1, #1594; the
+# tag's build of 2026-12-16 has neither fix, so the pin stays). Nothing else of the base is upgraded. The step goes when
+# a rebuild of the tag has the fixes.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
-        libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 \
+        libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --chmod=0644 clamd.conf freshclam.conf /etc/clamav/

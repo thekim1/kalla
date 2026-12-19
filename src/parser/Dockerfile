@@ -40,10 +40,11 @@ FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453
 # LibreOffice (no GUI: Writer, Calc, Impress) converts legacy Word, Excel, PowerPoint and RTF to OOXML before Docling
 # reads them (ume_parser/legacy.py). 20261209T000000Z: the first midnight snapshot with glibc 2.41-12+deb13u6
 # (trixie-security, 2026-12-08), and with openssl 3.5.10-1~deb13u1 (2026-12-04) and dbus 1.16.6-0+deb13u1, the High
-# fixes the image scan asked for; newer than 7 days, which the 7-day rule allows during development (Decisions table
+# fixes the image scan asked for; 20261216T000000Z: the first with shadow's login.defs and passwd 1:4.17.5-0+deb13u1
+# (trixie-security, 2026-12-15; CVE-2026-150246, the scan of 0.14.1, #1594). Newer than 7 days, which the 7-day rule allows during development (Decisions table
 # "7-day rule in development"). trixie-security carries LibreOffice 26.8.3 in place of 25.2.3 since 2026-11-30, so its
 # pins follow.
-ARG DEBIAN_SNAPSHOT=20261209T000000Z
+ARG DEBIAN_SNAPSHOT=20261216T000000Z
 RUN rm -f /etc/apt/sources.list.d/debian.sources \
     && printf '%s\n' \
         "Types: deb" \
