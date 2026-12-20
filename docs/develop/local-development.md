@@ -337,7 +337,7 @@ commit `contracts/parser/v1/`; CI fails when they differ.
 `scripts/dev/seed_url_list.py` gives a local stack a public URL-list source without the admin UI, in the local
 database only. It creates a department (`Pilot (dev seed)`), a public, published knowledge base (`pilot-public`) on
 the embedding profile you name, and a URL-list source (`Pilot URL list`) with `piiMode: report`, then queues a sync
-as *Sync now* does. A re-run finds the same rows and replaces the URL list. It refuses any database host but
+as *Fetch now* does. A re-run finds the same rows and replaces the URL list. It refuses any database host but
 `localhost`, `127.0.0.1` or `::1`. The SQL is `scripts/dev/seed-url-list.sql`; `DevSeedScriptTests` runs the same
 file against the test database.
 
