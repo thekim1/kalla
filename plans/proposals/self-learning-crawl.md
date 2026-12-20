@@ -49,10 +49,10 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
   rollback (`toVersion`), approve and reject (`SiteProfileEndpoints.cs:37-180`). Home's attention item
   `site_profile_proposal` (`AttentionList.cs:189`, `:689-701`). *Settings → Site profiles* shows the check, the changes
   and the sample pages.
-- Each live chunk set records the version that extracted it (`ChunkSets.SiteProfileVersionId`, `ChunkSetSwap.cs:82`,
-  `:144`). A newly applied version re-processes the host's HTML from stored raw content without fetching; a change to
-  `excludedTypes`, `identityRule` or `ignoreQueryParams` runs a full `sync` instead (`SiteProfileCommands.cs:32-97`).
-  The nightly drift sweep is the backstop.
+- Each document and its live chunk set record the version that extracted it (`Documents.SiteProfileVersionId`,
+  `ChunkSetSwap.cs:82`, `:144`). A newly applied version re-processes the host's HTML from stored raw content without
+  fetching; a change to `excludedTypes`, `identityRule` or `ignoreQueryParams` runs a full `sync` instead
+  (`SiteProfileCommands.cs:32-97`). The nightly drift sweep is the backstop.
 
 ### Parse rules and observations (processing §3.5)
 
@@ -77,13 +77,20 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
    shows the learned profile's before/after; the code learns only at the first sync (`CrawlOptions.cs:25`: "the admin's
    preview path is not affected"). For a host without a profile the preview's *After* is the detected preset
    (`PreviewSegment.cs:356-380`). To-verify #160 cannot pass as written.
-2. **The guardrail does not look at identity or scope.** The check measures text only. A re-learning whose identity
-   check gets fewer than two answers (time budget, failed fetches) drops the verified rule
-   (`SiteProfileLearning.cs:218-221`), passes the text checks and is applied; `ChangesCrawl` then runs a full `sync`
-   whose reconcile removes the identities the new rules no longer produce, exempt from the deletion guard
-   (`LearnedSiteProfiles.cs:183-190`; `SiteProfileCommands.cs:62-68`; connectors §12.3). The noise parameters found by
-   two re-fetches can differ between learnings in the same way. On umea.se, with its node-id identity rule, this is the
-   one path where learning re-keys documents without a person seeing it.
+2. **A re-learning can replace the hand-checked profile, and the guardrail does not look at identity or scope.** Nothing
+   filters re-learning by origin (`SiteProfileRelearnTriggers.cs:60-64`; `LearnedSiteProfiles.cs:61-64`), so umea.se's
+   `manual` profile is re-learned after a drop like a learned one. Learning cannot derive five of its seven
+   `ignoreQueryParams` (`state`, `profiling`, `contactPage`, `contactUserId`, `addToCart`, taken from robots.txt;
+   `contracts/site-profiles/v1/www.umea.se.profile.json`; the canonicaliser drops only `sv.*` and `open.*` of them,
+   `UrlCanonicalizer.cs:127`; #137's result records the difference). So a re-learned umea.se version always differs from
+   the applied one, passes the text-only check and is applied over the hand-checked one, and `ChangesCrawl` starts a
+   full `sync` of every crawl source on the host (`LearnedSiteProfiles.cs:191`; `SiteProfileCommands.cs:66`).
+   Separately, an identity check that gets fewer than two answers (time budget, failed fetches) drops the verified
+   node-id rule (`SiteProfileLearning.cs:218-221`). The effect is churn rather than silent loss: without the rule, full
+   paths become identities of their own beside the node-id ones, and the old documents leave as `not-seen`, through the
+   deletion guard; when a later learning restores the rule or the parameters, the identities it no longer produces leave
+   as `identity-changed`, exempt from the guard (`SettingsCandidates.cs:14-17`). Nobody sees any of it before it
+   happens.
 3. **No floor on the sample.** Only an empty sample fails (`SiteProfileLearning.cs:100-110`). A host without a sitemap
    is learned from its start URL alone, where boilerplate and link blocks need two pages (`SiteProfileLearner.cs:433`,
    `:455`). The design's 30–50 is a target, not a floor.
@@ -98,9 +105,10 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
    (`SiteProfileRelearnTriggers.cs:31-43`), the 10 % loss (`SiteProfileSample.cs:58`), the learner's nine
    (`SiteProfileLearner.cs:49-67`), the sampling's four (`SiteProfileLearning.cs:48-54`), the week
    (`LearnedSiteProfiles.cs:31`). The trigger's comment calls its thresholds "tuned" (`:25-26`); they were checked on
-   one host's 17 pages and two synthetic redesigns that move the empty-root rate only. On the corpus the boilerplate
-   share moves from 0.4543 to 0.4546 and the median yield not at all, so no test sees the boilerplate or the yield
-   trigger fire on real pages, and none tests a threshold's edge or a partial redesign.
+   one host's 17 pages and two synthetic redesigns: one moves the empty-root rate only, the other also the boilerplate
+   share (0.4543 to 0.7346) and the yield by 12 % (`results-to-v0.14.0.md` line 11). The tests assert only `emptyRoot`
+   (`SiteProfileRelearnCheckTests.cs:54`, `SiteProfileRelearnTriggerTests.cs:55`); none tests a threshold's edge, the
+   yield trigger, or a partial redesign.
 7. **Not learned:** `lastmodReliable` (by design: set by hand from the 500-URL sample, A-L8; `LastmodSample.Propose` in
    `CrawlFreshness.cs:184-248` is written and not called), an identity rule for a host other than Sitevision, and dates
    not written `YYYY-MM-DD` ("15 januari 2026").
@@ -110,18 +118,29 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
    - `DocumentType` and `Strategy` are cut to 30 characters (`ParseObservations.cs:33-34`): every OOXML type reads
      `application/vnd.openxmlformats`, every ODF type `application/vnd.oasis.opendocu`, and an HTML strategy loses its
      profile version.
-   - `reprocess-document` writes none (`ReprocessDocumentHandler.cs:163-167`); `PostgresParseObservationStore` is
-     registered and never called.
+   - `reprocess-document` writes none for a document it embeds itself, HTML and text
+     (`ReprocessDocumentHandler.cs:163-167`; a parser-route file goes through the parse job, which does);
+     `PostgresParseObservationStore` is registered and never called.
    - The index on (`Domain`, `PathPattern`, `DocumentType`) has no `Classification`, and rules are per level.
 9. **Parse rules have no admin surface.** No admin endpoint or page; the commands can only be queued as raw `Jobs` rows
    (`src/Kalla.AdminApi/Common/CommandJobs.cs:14-20`). The built-in rules are not the seeded rows §3.5 describes. A rule
    cannot be previewed before it is saved: `stage-preview` uses the active catalog (`PreviewSegment.cs:217`).
-10. **Stale design text:** Decisions "Site profiles" ("Nothing is learned and applied automatically"), §5.6's opening
-    paragraph, admin design §4.5 ("In P1 every profile is `manual`"), and `roadmap.md` lines 160-164, which list
-    learning, re-learning and the shared frontier as later work.
+10. **Design text that no longer reads as current:** Decisions "Site profiles" describes P1 ("In P1 profiles are manual
+    … Nothing is learned and applied automatically") and says nothing of the guardrail, the proposals or re-learning,
+    though learning is on by default (`CrawlOptions.cs:27`); the same holds for §5.6's opening paragraph and admin
+    design §4.5 ("In P1 every profile is `manual`"). Admin design lines 826, 1064 and 2188-2190 and connectors §5.6 have
+    the preview learn (finding 1). The support-assistant case (`plans/cases/support-assistant/02-knowledge-base.md`
+    lines 71-75) still says learned profiles are P2. `roadmap.md` lines 160-164 list learning and re-learning among the
+    later waves' open items.
 11. **Test data:** the umea.se corpus is 20 HTML pages and one PDF from one capture (2026-10-31), one template family;
     the other site fixtures are nine synthetic pages. No WordPress or Episerver pages, one real PDF, no PDF with tables.
     No browser test approves, rejects or rolls back a profile.
+12. **Only a crawl source's start-URL hosts are learned** (`CrawlSourceRunner.cs:261`): hosts in `extraHosts`, hosts
+    reached by links and the hosts of URL lists never get a learned profile, and re-learning runs only after a crawl's
+    `sync` or `continue` run (`Runs.cs:425`).
+13. **A failed first learning is repeated at every sync.** `no_sample` writes no `SiteProfiles` row
+    (`SiteProfileLearning.cs:100-110`), and the trigger asks only whether a row exists (`CrawlSourceRunner.cs:142-144`),
+    so each later sync enqueues the learning and its fetches again.
 
 ## Outside sources (background, not binding)
 
@@ -150,11 +169,14 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
 
 - **Where:** there is no test host yet (`roadmap.md` lines 73 and 80). A local crawl works: a `crawl` source with
   `MaxPages` 300 on a database with no umea.se profile learns one at its first sync (no seed writes a profile; the pilot
-  set-up's manual profile would, so it is skipped). Precedent: A-19 crawled e.umea.se locally, 200 pages, with the
-  user's approval (`results-to-v0.14.0.md` line 25).
-- **How fast:** umea.se is in no deployment's `MunicipalHosts`, so it gets the external defaults: 1 request a second,
-  one connection, robots.txt respected (`HostBudgetPolicy.cs:74-77`). 300 pages take 5 to 6 minutes, the learning about
-  60 more fetches.
+  set-up's manual profile would, so it is skipped). Precedent: A-19 crawled e.umea.se locally (`maxPages` 200, 137 pages
+  added), with the user's approval (`results-to-v0.14.0.md` line 25).
+- **How fast:** no seed or default puts umea.se in `Settings.Crawl.MunicipalHosts` (a run-time setting,
+  `PlatformCrawlSettings.cs:58`), so it gets the external defaults: 1 request a second, one connection, robots.txt
+  respected (`HostBudgetPolicy.cs:74-77`). The learning shares that budget with the sync that started it: its 50 fetches
+  take about 100 s against the 105 s cut-off, and the identity check comes after them, so at 1 request a second #137 may
+  end with the rule unverified (an estimate, not measured). A-19 ran its host as `municipal` (10 requests a second); the
+  same here makes 300 pages a minute's work and leaves the check its time.
 - **#137** (learning on umea.se gives the Sitevision profile): its live part settles: the learned profile field by field
   against the hand-checked preset, and the count of sampled pages that fell to `body`.
 - **#160** (the preview's before/after within 2 minutes): not as written (finding 1). The learning job's own time is a
@@ -163,21 +185,24 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
   300 live pages; a second crawl a week later is the no-change control (no drop expected). Tuning needs a real redesign,
   or old captures of the same pages (the Internet Archive's, say) as a stand-in.
 - **#170** (the 500-URL `lastmod` sample): no; it is A-L1's and A-L8's, two fetches at least 7 days apart.
-- **What it needs from you:** the go-ahead for a crawl of at most 300 umea.se pages from this machine at the default
-  politeness. The User-Agent names an about page that does not exist yet (U1, which A-L1 waits on), and A-L4 holds the
-  full crawl until your go-ahead; say whether the web editors should hear of it first.
+- **What it needs from you:** the go-ahead for a crawl of at most 300 umea.se pages from this machine, with umea.se as a
+  municipal host. The User-Agent names an about page that does not exist yet (U1, which A-L1 waits on), and A-L4 holds
+  the full crawl until your go-ahead; say whether the web editors should hear of it first.
 
 ## Options
 
 ### 1. Close the learning's own gaps (findings 1 to 4)
 
-- **What:** a re-learning that changes `identityRule`, `ignoreQueryParams` or `excludedTypes` is never applied
-  automatically, only proposed; an identity check that gets fewer than two answers keeps the applied rule instead of
-  dropping it. A floor on the sample (for example 10 HTML pages; below it the learning fails and the host keeps the
-  preset or its applied version). The report's `siteProfiles` gets the re-learning's outcome when it finishes. The
-  source preview either learns (without storing; the first sync learns and stores) or the design says learning happens
-  at the first sync only and #160 is reworded.
-- **Cost:** M, worker only, plus a line in §5.6 and §5.5. **Risk:** low; it makes learning more careful.
+- **What:** a re-learning never replaces a `manual` version automatically (it proposes); fields learning cannot derive
+  are kept from the applied version; a re-learning that changes `identityRule`, `ignoreQueryParams` or `excludedTypes`
+  is never applied automatically, only proposed; an identity check that gets fewer than two answers keeps the applied
+  rule instead of dropping it. A floor on the sample (for example 10 HTML pages; below it the learning fails and the
+  host keeps the preset or its applied version). The report's `siteProfiles` gets the re-learning's outcome when it
+  finishes. A failed first learning leaves a row that waits a week like a re-learning (finding 13). The source preview
+  either learns (without storing; the first sync learns and stores) or the design says learning happens at the first
+  sync only and #160 is reworded.
+- **Cost:** M, worker only, plus lines in §5.6 and §5.5. **Risk:** low; it makes learning more careful. Finding 12
+  (hosts other than the start URLs') is left as it is: every planned source names its host in its start URL.
 - **Needs:** nothing from people, apart from the choice for the preview.
 
 ### 2. Make learning visible (finding 5)
@@ -227,19 +252,23 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
 
 - **What:** Episerver/Optimizely and WordPress fingerprints and presets: candidate roots, the platform's identity rule
   (WordPress `?p=<id>`, Episerver `/link/<guid>.aspx`, both to be checked) and its noise parameters.
-- **Premise:** every host the plans name is umea.se or e.umea.se (A-L1, the pilot); no source on another CMS is planned.
-  The learner already finds a root from landmarks without a preset. A preset's real gain would be the identity rule,
-  which today is only ever learned for Sitevision.
+- **Premise:** the hosts the plans crawl are umea.se and e.umea.se (A-L1, the pilot); the support-assistant case adds
+  the intranet, `intranat.umea.se` (`chat-api/design.md:256`), on a CMS not yet known (`06-gaps.md` line 114: "if the
+  intranet is SharePoint", which would be a connector of its own, not the crawl). The learner already finds a root from
+  landmarks without a preset. A preset's real gain would be the identity rule, which today is only ever learned for
+  Sitevision.
 - **Cost:** M per preset, with fixtures. **Risk:** low, but the work serves hosts no one crawls yet.
-- **Needs:** a real source on that CMS to check against.
+- **Needs:** a real source on that CMS to check against; the intranet's CMS is the first to find out.
 
 ### 7. Signals from use
 
-- **a. Boilerplate the sample missed:** chunk text repeated on many of a host's documents is boilerplate the profile did
-  not catch, found over the whole host rather than 30–50 pages. Premise: `Chunks.TextHash` hashes the chunk with its
-  prefix (title and headings, `Chunker.cs:126`, `:139`), so equal blocks on two pages hash differently; this needs a
-  hash of the body alone. Used as a fourth re-learning signal and a line in the run report; any change still goes
-  through the guardrail. **Cost:** M. **Risk:** low; deterministic.
+- **a. Boilerplate the sample missed:** text repeated on many of a host's documents is boilerplate the profile did not
+  catch, found over the whole host rather than 30–50 pages. Premise, half right: `Chunks.TextHash` hashes the chunk with
+  its prefix (title and headings, `Chunker.cs:127`, `:139`), so equal text on two pages hashes differently, though
+  `Chunks.Text` holds the body and a body hash can be computed in SQL. But a boilerplate block is packed into a chunk
+  with page text, so repeats rarely line up at the chunk level; blocks of the stored extraction are the unit to count,
+  and where they are kept is to be checked. Used as a fourth re-learning signal and a line in the run report; any change
+  still goes through the guardrail. **Cost:** M to L. **Risk:** low; deterministic.
 - **b. Retrieval:** `RetrievalStats` shows chunks retrieved often and never cited, and documents never retrieved. This
   says something about content, not extraction; a report for the editors, not a learning signal. **Cost:** S to M.
 - **c. Downvotes:** they rate answers, not extraction ("a downvote says the document was cited in a bad answer, not that
@@ -254,7 +283,8 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
 
 ## Recommendation and order
 
-1. **Option 1** first: it removes the one path where learning re-keys documents unseen, before the pilot crawl runs.
+1. **Option 1** first: before the pilot crawl, so the first drop on umea.se proposes instead of replacing the
+   hand-checked profile and re-keying documents unseen.
 2. **Option 3**, then **option 2**: cheap, and they make what learning does readable by people and by later proposals.
 3. **Option 5's harness and the local live check** (#137, a first #159) once you give the go-ahead.
 4. **Option 4a** (the parse-rule page); **4b** after the pilot crawl's observations exist, as a design question then.
