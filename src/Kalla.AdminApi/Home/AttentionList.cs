@@ -8,6 +8,7 @@ using Kalla.Pipelines.Definitions;
 using Kalla.AdminApi.Assistants;
 using Kalla.AdminApi.Collections;
 using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Documents;
 using Kalla.AdminApi.Gateway;
 using Kalla.AdminApi.Health;
 using Kalla.AdminApi.Organisation;
@@ -30,7 +31,7 @@ public static class AttentionKinds
     /// <summary>The nightly recall@10 5 points below its median of the last 28 days (processing §14.8).</summary>
     public const string RecallBelowMedian = "recall_below_median";
 
-    /// <summary>Documents flagged for personal data in a <c>public</c> knowledge base.</summary>
+    /// <summary>Documents flagged for personal data in a <c>public</c> knowledge base with no current decision (processing §9.5).</summary>
     public const string PersonalDataPublic = "personal_data_public";
 
     /// <summary>A source whose latest run finished with remarks.</summary>
@@ -278,16 +279,17 @@ public static class AttentionList
         return items;
     }
 
-    /// <summary>Documents with a flagged, not cleared chunk set (held, or the live one) in each <c>public</c> knowledge base in scope.</summary>
+    /// <summary>
+    /// Documents not reviewed (a flagged set, held or the live one, and no current decision; the report's <c>notReviewed</c>
+    /// rule, processing §9.5) in each <c>public</c> knowledge base in scope.
+    /// </summary>
     private static async Task<List<AttentionItem>> PersonalDataPublicAsync(AdminContext admin, CancellationToken ct)
     {
         var db = admin.Db;
-        var rows = await (from d in db.Documents.AsNoTracking()
+        var rows = await (from d in PiiReportEndpoints.NeedsReview(db.Documents.AsNoTracking(), db.ChunkSets)
                           join src in db.Sources.AsNoTracking() on d.SourceId equals src.Id
                           join c in CollectionEndpoints.Scoped(admin).AsNoTracking() on src.CollectionId equals c.Id
-                          where c.Classification == Classification.Public && d.DeletedAt == null && d.PiiClearedAt == null
-                                && db.ChunkSets.Any(cs => cs.DocumentId == d.Id && cs.PiiFlagged
-                                                          && (cs.State == ChunkSetStates.Held || (cs.State == ChunkSetStates.Live && cs.Id == d.LiveChunkSetId)))
+                          where c.Classification == Classification.Public && d.DeletedAt == null
                           group d by new { c.Id, c.Name, c.DepartmentId } into g
                           select new { g.Key.Id, g.Key.Name, g.Key.DepartmentId, Count = g.Count() }).ToListAsync(ct);
         return [.. rows.Select(r => new AttentionItem(AttentionKinds.PersonalDataPublic, AttentionObjects.Collection, r.Id, r.Name, r.DepartmentId, null, Details(("documents", r.Count))))];

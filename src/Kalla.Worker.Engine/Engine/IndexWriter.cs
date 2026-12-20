@@ -101,7 +101,12 @@ public sealed class IndexWriter(JobDatabase database)
 
     private const string ReKeyDocumentSql = """UPDATE content."Documents" SET "PipelineVersionId" = $2 WHERE "LiveChunkSetId" = $1""";
 
-    private const string PiiFlaggedSql = """UPDATE content."ChunkSets" SET "PiiFlaggedAt" = coalesce("PiiFlaggedAt", $2) WHERE "Id" = $1""";
+    // A re-flag reopens the review (processing design §9.5): the document's approve or false positive is cleared, a reject stays.
+    private const string PiiFlaggedSql = """
+        WITH s AS (UPDATE content."ChunkSets" SET "PiiFlaggedAt" = coalesce("PiiFlaggedAt", $2) WHERE "Id" = $1 RETURNING "DocumentId")
+        UPDATE content."Documents" d SET "PiiDecision" = NULL, "PiiFalsePositiveTypes" = NULL
+        FROM s WHERE d."Id" = s."DocumentId" AND d."PiiDecision" IN ('approved', 'false_positive')
+        """;
 
     private const string SweepSql = """
         DELETE FROM content."ChunkSets" WHERE "Id" IN (
@@ -366,8 +371,12 @@ public sealed class IndexWriter(JobDatabase database)
     }
 
     /// <summary>
-    /// The set's <c>PiiFlaggedAt</c> (processing design §9.5, #175) inside the caller's transaction: <paramref name="at"/>, the
-    /// time of the event 5103 that follows, unless the set already has one (a re-flag keeps the first time).
+    /// A transition to flagged (processing design §9.5, #175) inside the caller's transaction: the set's <c>PiiFlaggedAt</c> =
+    /// <paramref name="at"/>, the time of the event 5103 that follows, unless the set already has one (a re-flag keeps the
+    /// first time); and the review reopens: the document's <c>PiiDecision</c> and <c>PiiFalsePositiveTypes</c> are cleared
+    /// when the decision is <c>approved</c> or <c>false_positive</c> (a <c>rejected</c> one stays). Every caller calls it
+    /// only when the set is flagged above the document's clearance (<c>PiiLifecycle.Flags</c>): the swap, the clear and
+    /// sweep paths of <c>PiiLifecycle</c>, the pending sweep included.
     /// </summary>
     public static Task MarkPiiFlaggedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid chunkSetId, DateTimeOffset at,
         CancellationToken cancellationToken) =>

@@ -11,7 +11,7 @@ namespace Kalla.AdminApi.Documents;
 /// <summary>
 /// Documents (admin design §4.5 "Documents", P1b item 9): the list by keyset, a document with its chunk sets, PII state
 /// and run items of 90 days, the live set's chunks, and the decisions as <c>command</c> jobs: <c>clear-pii-flag</c>
-/// (reason ≥ 10, V26) and <c>reprocess-document</c>. Also a source's documents kept by a deletion decision
+/// (reason ≥ 10, V26, with the verdict; audited <c>pii.clear</c>) and <c>reprocess-document</c>. Also a source's documents kept by a deletion decision
 /// (<c>Documents.HeldAt</c>, connectors §13.3) and <c>release-hold</c>. A document is in scope when its source is.
 /// </summary>
 public static class DocumentEndpoints
@@ -77,7 +77,8 @@ public static class DocumentEndpoints
                         d.PiiClearedAt != null,
                         admin.Db.ChunkSets.Any(cs => cs.DocumentId == d.Id && cs.PiiFlagged && cs.State == ChunkSetStates.Held),
                         d.HeldAt != null, d.LiveChunkSetId != null, d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
-                        d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId && p.SourceId == d.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault()))
+                        d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId && p.SourceId == d.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault(),
+                        d.PiiDecision))
                     .ToListAsync(ct);
                 return KeysetPage.From(rows, take, d => d.Id);
             })
@@ -104,7 +105,8 @@ public static class DocumentEndpoints
                     document.ParseOutcome, document.PipelineVersionId, document.SiteProfileVersionId, document.LiveChunkSetId,
                     live is null ? null : PiiState.Of(live), document.PiiClearedAt, document.PiiClearedBy, document.HeldAt, document.HeldBy,
                     document.SourceModifiedAt, document.FetchedAt, document.FirstSeenAt, document.LastSeenAt,
-                    [.. sets.Select(ChunkSetDto.Of)], items, document.ParentDocumentId, parentTitle, document.AttachmentOrdinal, document.Depth, attachments);
+                    [.. sets.Select(ChunkSetDto.Of)], items, document.ParentDocumentId, parentTitle, document.AttachmentOrdinal, document.Depth, attachments,
+                    document.PiiDecision, document.PiiDecidedAt, document.PiiDecidedBy, document.PiiFalsePositiveTypes);
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("GetDocument")
             .WithSummary("A document: its chunk sets (pipeline and site-profile version), PII state, run items of 90 days, its e-mail and its attachments");
@@ -130,24 +132,27 @@ public static class DocumentEndpoints
                 await admin.WriteAsync(async attempt =>
                 {
                     var reason = Reasons.Check(request.Reason, Reasons.PiiClearMin);
+                    var verdict = request.Verdict ?? throw AdminFaults.Field("verdict", AdminErrorCodes.InvalidValue);
                     var document = await ScopedAsync(admin, id, attempt);
-                    var flagged = await admin.Db.ChunkSets.AsNoTracking().AnyAsync(cs => cs.DocumentId == id && cs.PiiFlagged
-                        && (cs.State == ChunkSetStates.Held || (cs.State == ChunkSetStates.Live && cs.Id == document.LiveChunkSetId)), attempt);
-                    if (!flagged)
+                    var flagged = await admin.Db.ChunkSets.AsNoTracking().Where(cs => cs.DocumentId == id && cs.PiiFlagged
+                        && (cs.State == ChunkSetStates.Held || (cs.State == ChunkSetStates.Live && cs.Id == document.LiveChunkSetId)))
+                        .Select(cs => cs.PiiCounts).ToListAsync(attempt);
+                    if (flagged.Count == 0)
                     {
                         throw AdminFaults.Of(AdminErrorCodes.PiiNotFlagged);
                     }
 
+                    var types = FalsePositiveTypes(verdict, request.FalsePositiveTypes, flagged);
                     var (department, _) = await DepartmentAsync(admin, document.SourceId, attempt);
-                    var job = CommandJobs.ClearPiiFlagJob(document.Id, admin.Actor, department, document.Classification);
-                    return new AdminChange<CommandStarted>(new CommandStarted(job.Id), "pii-clear", AuditEntityTypes.Document, document.Id, null,
-                        new { jobId = job.Id })
+                    var job = CommandJobs.ClearPiiFlagJob(document.Id, admin.Actor, verdict, types, department, document.Classification);
+                    return new AdminChange<CommandStarted>(new CommandStarted(job.Id), PiiClearAction, AuditEntityTypes.Document, document.Id, null,
+                        new { jobId = job.Id, verdict, falsePositiveTypes = types })
                     {
                         DepartmentId = department, Classification = document.Classification, Reason = reason, Jobs = [job],
                     };
                 }, ct))
             .RequireAuthorization(AdminPolicies.Manage).WithName("ClearPiiFlag")
-            .WithSummary("Release a PII-flagged document (reason ≥ 10; command clear-pii-flag)");
+            .WithSummary("Clear a PII-flagged document: approved, or false_positive with the fired types that were wrong (reason ≥ 10; command clear-pii-flag)");
 
         documents.MapPost("/{id:guid}/reprocess", async (Guid id, ReprocessRequest request, AdminContext admin, CancellationToken ct) =>
                 await admin.WriteAsync(async attempt =>
@@ -202,6 +207,28 @@ public static class DocumentEndpoints
         return api;
     }
 
+    /// <summary>The audit action of a clear (6001 <c>pii.clear</c>, processing design §9.5), with the verdict in its details.</summary>
+    public const string PiiClearAction = "pii.clear";
+
+    /// <summary>
+    /// A false positive's wrong types (processing design §9.5): at least one, each a type that fired on one of the document's
+    /// flagged sets (<paramref name="flaggedCounts"/>, their <c>PiiCounts</c>), in <see cref="Kalla.Pipelines.Processing.PiiTypes"/>
+    /// order; else <c>pii_false_positive_types</c>. An approve names none (null).
+    /// </summary>
+    internal static IReadOnlyList<string>? FalsePositiveTypes(string verdict, IReadOnlyList<string>? requested, IReadOnlyList<string?> flaggedCounts)
+    {
+        if (verdict != PiiDecisions.FalsePositive)
+        {
+            return requested is { Count: > 0 } ? throw AdminFaults.Field("falsePositiveTypes", AdminErrorCodes.PiiFalsePositiveTypes) : null;
+        }
+
+        var fired = flaggedCounts.SelectMany(json => { PiiReportEndpoints.Counts(json, out _, out var types); return types; }).ToHashSet(StringComparer.Ordinal);
+        var wanted = (requested ?? []).ToHashSet(StringComparer.Ordinal);
+        return wanted.Count == 0 || !wanted.IsSubsetOf(fired)
+            ? throw AdminFaults.Field("falsePositiveTypes", AdminErrorCodes.PiiFalsePositiveTypes)
+            : [.. Kalla.Pipelines.Processing.PiiTypes.All.Where(wanted.Contains)];
+    }
+
     /// <summary>A live document of a source in the caller's scope of change (never the handbook's), or 404.</summary>
     private static Task<Document> ScopedAsync(AdminContext admin, Guid id, CancellationToken ct) => DocumentOfAsync(SourceEndpoints.Scoped(admin), admin, id, ct);
 
@@ -236,11 +263,13 @@ public static class PiiFilters
 /// A document in a list. <see cref="PiiHeld"/>: a flagged chunk set is held for personal data now, also after an earlier
 /// clearance (a later version flagged again, processing §9.5), so it can be cleared again. An e-mail's attachment (connectors
 /// design §10) names its e-mail: <see cref="ParentDocumentId"/> and <see cref="ParentTitle"/> (the e-mail's subject, else its
-/// file name), which the list shows as "Attachment of <i>subject</i>".
+/// file name), which the list shows as "Attachment of <i>subject</i>". <see cref="PiiDecision"/>: the review's current decision
+/// (<c>Documents.PiiDecision</c>, processing §9.5), null before any and after a re-flag reopened it.
 /// </summary>
 public sealed record DocumentSummary(
     Guid Id, Guid SourceId, string? Title, string? Url, string? DisplayName, string? MediaType, string? ParseOutcome, bool PiiFlagged, bool PiiCleared, bool PiiHeld,
-    bool Held, bool Live, DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset LastSeenAt, Guid? ParentDocumentId, string? ParentTitle);
+    bool Held, bool Live, DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset LastSeenAt, Guid? ParentDocumentId, string? ParentTitle,
+    string? PiiDecision);
 
 /// <summary>A chunk set's PII state: flagged, counts per type, fired rules and the fired types (numbers and type names only, never values).</summary>
 public sealed record PiiState(bool Flagged, DateTimeOffset? FlaggedAt, IReadOnlyDictionary<string, int> Counts, int RulesFired, IReadOnlyList<string> TypesFired)
@@ -270,6 +299,7 @@ public sealed record DocumentRunItem(Guid RunId, long ItemId, DateTimeOffset At,
 /// <summary>
 /// A document's page. For an e-mail's attachment (connectors design §10) also its e-mail (<see cref="ParentDocumentId"/>,
 /// <see cref="ParentTitle"/>), its place in it and its depth; for an e-mail its <see cref="Attachments"/>, in their order.
+/// The review's decision (processing §9.5): <see cref="PiiDecision"/> with who and when, and a false positive's wrong types.
 /// </summary>
 public sealed record DocumentDetail(
     Guid Id, Guid SourceId, string Classification, string IdentityKind, string CanonicalIdentity, string? Title, string? Url, string? DisplayName,
@@ -277,7 +307,8 @@ public sealed record DocumentDetail(
     Guid? LiveChunkSetId, PiiState? LivePii, DateTimeOffset? PiiClearedAt, string? PiiClearedBy, DateTimeOffset? HeldAt, string? HeldBy,
     DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt,
     IReadOnlyList<ChunkSetDto> ChunkSets, IReadOnlyList<DocumentRunItem> RunItems, Guid? ParentDocumentId, string? ParentTitle, short? AttachmentOrdinal,
-    short Depth, IReadOnlyList<DocumentAttachment> Attachments);
+    short Depth, IReadOnlyList<DocumentAttachment> Attachments, string? PiiDecision, DateTimeOffset? PiiDecidedAt, string? PiiDecidedBy,
+    IReadOnlyList<string>? PiiFalsePositiveTypes);
 
 /// <summary>
 /// An e-mail's attachment as its e-mail's page and the Files list show it (connectors design §10): the child document, its
@@ -359,11 +390,22 @@ public sealed record HeldDocument(Guid Id, string? Title, string? Url, string? D
 /// <summary>The command job a decision started.</summary>
 public sealed record CommandStarted(Guid JobId);
 
-/// <summary>V26: why a flagged document may be served (≥ 10 characters after trimming, audited; <see cref="Reasons"/>).</summary>
+/// <summary>
+/// V26: a decision that clears a flagged document (processing design §9.5): why it may be served (≥ 10 characters after
+/// trimming, audited; <see cref="Reasons"/>), the <see cref="Verdict"/>, and for a false positive the fired types that were wrong.
+/// </summary>
 public sealed record PiiClearRequest : AdminRequest
 {
     [MaxLength(500)]
     public string? Reason { get; init; }
+
+    /// <summary><c>approved</c> or <c>false_positive</c> (<see cref="PiiDecisions"/>); a reject is its own command.</summary>
+    [AllowedValues(null, PiiDecisions.Approved, PiiDecisions.FalsePositive)]
+    public string? Verdict { get; init; }
+
+    /// <summary>For <c>false_positive</c>: at least one of the fired types that was wrong; none for <c>approved</c>.</summary>
+    [MaxLength(6)]
+    public IReadOnlyList<string>? FalsePositiveTypes { get; init; }
 }
 
 /// <summary>V26's free-text reasons (admin design §4.6): trimmed, at least a minimum length, else <c>reason_too_short</c>.</summary>

@@ -332,6 +332,11 @@
       "message": "The period is too long: at most 400 days by day, or 36 months by month."
     },
     {
+      "code": "pii_false_positive_types",
+      "status": 400,
+      "message": "Tick at least one of the types that were found, and only those."
+    },
+    {
       "code": "pii_not_flagged",
       "status": 409,
       "message": "The document is not flagged for personal data."

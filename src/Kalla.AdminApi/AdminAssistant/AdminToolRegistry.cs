@@ -292,6 +292,12 @@ public sealed class AdminToolCall(HttpContext http, AdminContext admin, JsonElem
 
     public JsonElement Arguments { get; } = arguments;
 
+    /// <summary>
+    /// The open tab's handbook file of the turn's page context (<see cref="Handbook.HandbookPages.TabFile"/>, admin design §18.2), which
+    /// <c>search_handbook</c> puts first (§19.3); null without one, while the handbook search is off, and outside a turn. No other tool reads it.
+    /// </summary>
+    public string? HandbookTab { get; init; }
+
     /// <summary>The <c>limit</c> argument, <see cref="AdminToolRegistry.DefaultLimit"/> when it is missing.</summary>
     public int Limit => Number("limit") ?? AdminToolRegistry.DefaultLimit;
 
@@ -361,9 +367,11 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AdminToolC
     /// <paramref name="arguments"/> fail its schema (missing arguments count as <c>{}</c>) or the route's query refuses them with
     /// its 400, <see cref="AdminToolOutcome.NotFound"/>
     /// when the object is outside the user's scope, else the tool's result. The handler's <see cref="AdminContext"/> and services
-    /// come from <paramref name="services"/> (a scope of the caller's request), else from the request's own.
+    /// come from <paramref name="services"/> (a scope of the caller's request), else from the request's own. <paramref name="handbookTab"/>
+    /// is the turn's open tab's handbook file, given to the handler as <see cref="AdminToolCall.HandbookTab"/>.
     /// </summary>
-    public async Task<AdminToolOutcome> CallAsync(HttpContext http, string name, JsonElement arguments, CancellationToken ct, IServiceProvider? services = null)
+    public async Task<AdminToolOutcome> CallAsync(HttpContext http, string name, JsonElement arguments, CancellationToken ct, IServiceProvider? services = null,
+        string? handbookTab = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         services ??= http.RequestServices;
@@ -383,7 +391,10 @@ public sealed partial class AdminToolRegistry(AdminToolPolicy policy, AdminToolC
         var json = services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
         try
         {
-            return new AdminToolOutcome(null, await tool.Handler(new AdminToolCall(http, services.GetRequiredService<AdminContext>(), instance, json, services), ct));
+            return new AdminToolOutcome(null, await tool.Handler(new AdminToolCall(http, services.GetRequiredService<AdminContext>(), instance, json, services)
+            {
+                HandbookTab = handbookTab,
+            }, ct));
         }
         catch (ApiFaultException e) when (e.Status == StatusCodes.Status404NotFound)
         {

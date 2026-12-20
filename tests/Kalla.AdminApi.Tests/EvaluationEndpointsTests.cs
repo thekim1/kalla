@@ -110,7 +110,10 @@ public sealed class EvaluationEndpointsTests(AdminDatabaseFixture database, Admi
         }
 
         await using var db = TestPostgres.Context(database.Connection(null));
-        var command = await db.Jobs.AsNoTracking().Where(j => j.Class == JobClasses.Command && j.DepartmentId == seed.Department).OrderBy(j => j.EnqueuedAt).FirstAsync(Ct);
+        // The create by its action, not as the oldest: EnqueuedAt is the database's clock, which can step back between the
+        // create and the edits (#1580).
+        var commands = await db.Jobs.AsNoTracking().Where(j => j.Class == JobClasses.Command && j.DepartmentId == seed.Department).ToListAsync(Ct);
+        var command = commands.Single(j => JsonDocument.Parse(j.Payload).RootElement.GetProperty("action").GetString() == "create");
         using (var payload = JsonDocument.Parse(command.Payload))
         {
             (payload.RootElement.GetProperty("kind").GetString(), payload.RootElement.GetProperty("action").GetString(), payload.RootElement.GetProperty("collectionId").GetGuid())

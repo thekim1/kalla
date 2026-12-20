@@ -345,6 +345,10 @@ The error code `not_system_owner` comes with HTTP status 403. The admin UI shows
 
 The error code `period_too_long` comes with HTTP status 400. The admin UI shows “The period is too long: at most 400 days by day, or 36 months by month.” The admin API's own text is “The period is too long: at most 400 days by day, or 36 months by month.”
 
+## pii_false_positive_types
+
+The error code `pii_false_positive_types` comes with HTTP status 400. The admin UI shows “Tick at least one of the types that were found, and only those.” The admin API's own text is “Tick at least one of the types that were found, and only those.”
+
 ## pii_not_flagged
 
 The error code `pii_not_flagged` comes with HTTP status 409. The admin UI shows “The document is not flagged for personal data.” The admin API's own text is “The document is not flagged for personal data.”

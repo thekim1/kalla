@@ -7,6 +7,7 @@ using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Security;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Json;
+using Kalla.Pipelines.Processing;
 using Kalla.TestKit;
 using Kalla.Worker.Engine;
 using Kalla.Worker.Processing;
@@ -20,7 +21,8 @@ namespace Kalla.Worker.Tests.Engine;
 /// 2026-11-01) in a running worker: with <c>report</c> in a <c>public</c> collection, a page with an external e-mail address
 /// and a phone number goes <c>live</c> and is served, flagged on its set, reported in its run item and by event 5103; a page
 /// with a personnummer is still held and <c>clear-pii-flag</c> releases it; a NER-pending set goes live and the drift sweep
-/// that later checks its names does not hold it.
+/// that later checks its names does not hold it. A re-flag above the decided counts reopens the review, through the swap
+/// (held under <c>hold</c>, live under <c>report</c>) and through the pending sweep (processing §9.5).
 /// </summary>
 [Collection(RagDatabaseGroup2.Name)]
 public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
@@ -71,7 +73,7 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
             (await FlaggedAtAsync(pnr)).ShouldBe("flagged", "a held set has no LiveAt yet");
 
             var clear = new JobRequest(JobClasses.Command, seed.DepartmentId, seed.Classification,
-                ContractJson.Serialize(new ClearPiiFlagCommand { DocumentId = pnr, DecidedBy = "admin-oid" }));
+                ContractJson.Serialize(new ClearPiiFlagCommand { DocumentId = pnr, DecidedBy = "admin-oid", Verdict = PiiDecisions.Approved }));
             (await database.Queue(RagDatabase.Admin).EnqueueAsync([clear], null, Ct)).ShouldContain(clear.Id);
             await Commands.WaitForStateAsync(database, clear.Id, JobStates.Succeeded);
 
@@ -81,6 +83,61 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
         finally
         {
             await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task A_re_flag_above_the_decided_counts_reopens_the_review_held_in_hold_mode_and_live_in_report_mode()
+    {
+        // Round 1: one personnummer on the hold source's page, one external e-mail address on the report source's page. Both are
+        // decided; round 2 raises each count by one, so the swap re-flags both and the review reopens (processing §9.5).
+        var round = 1;
+        await using var site = await EngineKit.SiteAsync((name, _) => Task.FromResult(EngineKit.Html(EngineKit.Page($"beslut {name} {_marker}", (name, round) switch
+        {
+            ("pnr", 1) => "Sökande: Tolvan Tolvansson, personnummer 19121212-1212.",
+            ("pnr", _) => "Sökande: Tolvan Tolvansson, personnummer 19121212-1212, och Nils Nilsson, personnummer 20000101-0008.",
+            ("contact", 1) => "Frågor besvaras av anna.svensson@gmail.com.",
+            ("contact", _) => "Frågor besvaras av anna.svensson@gmail.com eller erik.berg@outlook.com.",
+            _ => string.Empty,
+        }))));
+        var hold = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/pnr")], Classification.Public);
+        var report = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/contact")], Classification.Public);
+        await ReportAsync(report);
+        await EngineKit.PauseOtherSourcesAsync(database, hold, report);
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
+        try
+        {
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, hold))).Added.ShouldBe(1);
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, report))).Added.ShouldBe(1);
+            var pnr = await DocumentAsync(hold, "/p/pnr");
+            var contact = await DocumentAsync(report, "/p/contact");
+            (await StateAsync(pnr)).ShouldBe(ChunkSetStates.Held);
+            (await StateAsync(contact)).ShouldBe(ChunkSetStates.Live, "report mode: an external e-mail address does not hold");
+
+            await ClearAsync(hold, new ClearPiiFlagCommand { DocumentId = pnr, DecidedBy = "admin-oid", Verdict = PiiDecisions.Approved });
+            await ClearAsync(report, new ClearPiiFlagCommand
+            {
+                DocumentId = contact, DecidedBy = "admin-oid", Verdict = PiiDecisions.FalsePositive, FalsePositiveTypes = [PiiTypes.EmailExternal],
+            });
+            (await StateAsync(pnr)).ShouldBe(ChunkSetStates.Live, "the approve released the held set");
+            (await DecisionAsync(pnr)).ShouldBe("approved|-|admin-oid");
+            (await DecisionAsync(contact)).ShouldBe("false_positive|emailExternal|admin-oid");
+
+            round = 2;
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, hold))).Updated.ShouldBe(1);
+            (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, report))).Updated.ShouldBe(1);
+
+            (await StateAsync(pnr)).ShouldBe(ChunkSetStates.Held, "two personnummer are above the approved one");
+            (await DecisionAsync(pnr)).ShouldBe("-|-|admin-oid", "the re-flag reopened the approve; who decided last stays");
+            (await StateAsync(contact)).ShouldBe(ChunkSetStates.Live, "report mode: the re-flagged set goes live");
+            (await ServedChunksAsync(contact)).ShouldBeGreaterThan(0);
+            (await DecisionAsync(contact)).ShouldBe("-|-|admin-oid", "the re-flag reopened the false positive and cleared its types");
+            FlaggedEvents(contact).Count().ShouldBe(2, "flagged in round 1 and again (Reflag) in round 2");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, hold);
+            await EngineKit.PauseAsync(database, report);
         }
     }
 
@@ -116,8 +173,15 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
             (await ServedChunksAsync(document)).ShouldBeGreaterThan(0);
             (await ReasonAsync(await LastRunAsync(seed), "/p/list")).ShouldBeNull();
 
+            // An approve of an earlier version with no names: the sweep's flag is above it and reopens the review (§9.5).
+            await Sql.ExecuteAsync(database.Connection(null), """
+                UPDATE content."Documents" SET "PiiClearedAt" = now(), "PiiClearedBy" = 'admin-oid', "PiiClearedCounts" = '{}'::jsonb,
+                    "PiiDecision" = 'approved', "PiiDecidedAt" = now(), "PiiDecidedBy" = 'admin-oid'
+                WHERE "Id" = $1
+                """, document);
             var sweep = worker.Services.GetRequiredService<DriftSweep>();
             (await sweep.RunAsync(Ct)).PendingSettled.ShouldBe(0, "NER still down: the set stays pending");
+            (await DecisionAsync(document)).ShouldBe("approved|-|admin-oid");
             (await StateAsync(document)).ShouldBe(ChunkSetStates.Live);
             (await FlaggedAtAsync(document)).ShouldBe("never flagged");
 
@@ -131,6 +195,7 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
             (await StateAsync(document)).ShouldBe(ChunkSetStates.Live, "names never hold in report mode, not even after the sweep");
             (await ServedChunksAsync(document)).ShouldBeGreaterThan(0);
             FlaggedEvents(document).ShouldHaveSingleItem().Message.ShouldContain("name=5");
+            (await DecisionAsync(document)).ShouldBe("-|-|admin-oid", "the pending sweep's flag reopened the approve");
             (await FlaggedAtAsync(document)).ShouldBe("flagged at the swap", "the sweep stamps PiiFlaggedAt with the time of its state change");
         }
         finally
@@ -138,6 +203,21 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
             await EngineKit.PauseAsync(database, seed);
         }
     }
+
+    /// <summary>Runs a <c>clear-pii-flag</c> command through the worker, as the admin's endpoint enqueues it.</summary>
+    private async Task ClearAsync(SourceSeed seed, ClearPiiFlagCommand command)
+    {
+        var clear = new JobRequest(JobClasses.Command, seed.DepartmentId, seed.Classification, ContractJson.Serialize(command));
+        (await database.Queue(RagDatabase.Admin).EnqueueAsync([clear], null, Ct)).ShouldContain(clear.Id);
+        await Commands.WaitForStateAsync(database, clear.Id, JobStates.Succeeded);
+    }
+
+    /// <summary>The document's decision, its false-positive types and who decided (<c>-</c> for null).</summary>
+    private Task<string> DecisionAsync(Guid document) =>
+        Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT coalesce("PiiDecision", '-') || '|' || coalesce(array_to_string("PiiFalsePositiveTypes", ','), '-') || '|' || coalesce("PiiDecidedBy", '-')
+            FROM content."Documents" WHERE "Id" = $1
+            """, document);
 
     /// <summary>Sets <c>piiMode: report</c> on the source, as the admin's settings form would.</summary>
     private Task ReportAsync(SourceSeed seed) =>

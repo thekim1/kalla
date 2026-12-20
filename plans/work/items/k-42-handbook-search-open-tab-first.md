@@ -1,13 +1,13 @@
 ---
 id: K-42
-status: ready
+status: done
 order: 760
 waits-on: []
 area: admin
 wave: "Issue triage (user, 2026-12-18)"
 ---
 
-# K-42 `search_handbook` puts the open tab's file first (#1551)
+# K-42 `search_handbook` puts the open tab's file first (#1551) (#1623)
 
 - **Do:** admin §18.2 and §19.3 (user, 2026-12-18): with a page context whose tab has a handbook file, the admin
   assistant's `search_handbook` puts that file's sections first. Today `HandbookSearch` ranks by the query alone, and
