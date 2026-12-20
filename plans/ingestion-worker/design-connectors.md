@@ -605,10 +605,13 @@ RETURNING "UrlHash";
    of running runs have none (unless they are all a paused or deleted source's): due in 30 s, or at once as a
    **give-up** when a `fetch` job of the URL failed for good under a run that is still running and holds a released
    claim of it (`CrawlSql.FetchFailedForGood`). The give-up job fetches nothing and ends each claim it serves as a
-   failed item (`fetch.abandoned`); should it fail for good too, the orphan pass ends the claims without an item. A
-   document whose content hash changed gets a new execution and its pipeline; parse output and embeddings are cached by
-   content and text hash (6a §8), so every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a
-   §2.3).
+   failed item (`fetch.abandoned`); should it fail for good too, the orphan pass ends the claims without an item.
+   **Any** URL fetch job applies the same rule as it starts, once, before it serves a claim (#1584): a run's fetch phase
+   or a release can enqueue a job in the moment the URL's previous job dies, which the queue's dedup no longer blocks.
+   Such a job writes the give-up into its own payload while it holds its lease, so a retry or another worker serves the
+   rest the same way, and then fetches nothing, as the releaser's give-up job. A document whose content hash changed
+   gets a new execution and its pipeline; parse output and embeddings are cached by content and text hash (6a §8), so
+   every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
 5. Outcome per served run: the real one for that source's document (`added`, `updated`, `unchanged`, …); a run item
    served by another run's request has the reason `fetch.shared`: an `unchanged` one unless the sitemap's `lastmod`
    skipped it (which takes precedence), an added or updated one unless a personal-data reason or a swap-back names it
