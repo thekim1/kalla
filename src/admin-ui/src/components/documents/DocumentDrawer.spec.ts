@@ -8,9 +8,9 @@ import DocumentDrawer from './DocumentDrawer.vue'
 
 const detail = (overrides: Partial<DocumentDetail>): DocumentDetail => ({
   id: 'mail', sourceId: 's1', identityKind: 'upload', title: 'Kallelse till sammanträde', url: null, displayName: 'Kallelse.eml', mediaType: 'message/rfc822',
-  parseOutcome: 'ok', fetchedAt: '2026-12-03T09:00:00Z', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 2 }],
+  parseOutcome: 'ok', fetchedAt: '2026-12-03T09:00:00Z', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 2, pii: { flagged: false, typesFired: [] } }],
   runItems: [{ runId: 'r1', itemId: 1, at: '2026-12-03T09:00:00Z', outcome: 'added', reason: null }], parentDocumentId: null, parentTitle: null,
-  attachmentOrdinal: null, depth: 0, attachments: [], ...overrides,
+  attachmentOrdinal: null, depth: 0, attachments: [], piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, ...overrides,
 })
 const attachment = (id: string, displayName: string, outcome: string | null, reason: string | null = null): DocumentAttachment => ({
   id, ordinal: Number(id.slice(1)), displayName, mediaType: null, live: outcome === 'added', outcome, reason, outcomeAt: null,

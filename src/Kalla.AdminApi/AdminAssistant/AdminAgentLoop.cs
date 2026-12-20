@@ -239,6 +239,7 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
             var paths = manifest?.Files.Select(f => f.Path).ToList();
             handbook = paths is null ? [] : HandbookPages.Of(turn.PageRoute!, paths, turn.PageTab);
             handbookTab = paths is null ? null : HandbookPages.TabFile(turn.PageRoute!, paths, turn.PageTab);
+            state.HandbookTab = handbookTab;
         }
 
         // §19.3: while search_handbook is not listed, the frame says why, so the model doesn't answer from metadata instead.
@@ -400,7 +401,7 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
                 await gate.WaitAsync(ct);
                 try
                 {
-                    call.Outcome = await CallAsync(state.Turn.Http, call, ct);
+                    call.Outcome = await CallAsync(state, call, ct);
                 }
                 finally
                 {
@@ -469,8 +470,11 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         }
     }
 
-    /// <summary>One call through the registry as the user, in a scope of its own (its own database context, so calls can run at once).</summary>
-    private async Task<AdminToolOutcome> CallAsync(HttpContext http, PlannedCall call, CancellationToken ct)
+    /// <summary>
+    /// One call through the registry as the user, in a scope of its own (its own database context, so calls can run at once), with the
+    /// turn's open tab's handbook file (§19.3).
+    /// </summary>
+    private async Task<AdminToolOutcome> CallAsync(TurnState state, PlannedCall call, CancellationToken ct)
     {
         using var span = Source.StartActivity("admin_assistant.tool");
         var registered = catalog.Find(call.Name) is not null ? call.Name : UnknownTool;
@@ -480,7 +484,8 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         {
             await using var scope = scopes.CreateAsyncScope();
             using var arguments = JsonDocument.Parse(call.Call.Arguments);
-            outcome = await scope.ServiceProvider.GetRequiredService<AdminToolRegistry>().CallAsync(http, call.Name, arguments.RootElement, ct, scope.ServiceProvider);
+            outcome = await scope.ServiceProvider.GetRequiredService<AdminToolRegistry>().CallAsync(state.Turn.Http, call.Name, arguments.RootElement, ct, scope.ServiceProvider,
+                state.HandbookTab);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -770,6 +775,9 @@ public sealed partial class AdminAgentLoop(GatewayChatClient gateway, GatewayCei
         public long InputTokens { get; set; }
         public long OutputTokens { get; set; }
         public int ResultChars { get; set; }
+
+        /// <summary>The page context's open tab's handbook file (§18.2, §19.3), which <c>search_handbook</c> puts first; null without one.</summary>
+        public string? HandbookTab { get; set; }
 
         /// <summary>A tool result of this turn had reserved tags neutralised (5014): no write call is previewed (§18.11).</summary>
         public bool TagsNeutralised { get; set; }

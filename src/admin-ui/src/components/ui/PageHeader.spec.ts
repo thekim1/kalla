@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
 import { createMemoryHistory } from 'vue-router'
+import { useAssistantContext } from '@/composables/useAssistantContext'
 import { createAppRouter } from '@/router'
 import { openMenu, signedInAs } from '@/test/helpers'
 import { MENU } from '@/utils/labels'
@@ -63,5 +65,32 @@ describe('the page header\'s ⋯ menu with Help (admin design §19.4, §5.12 rul
     expect(await menuKeys(wrapper)).toEqual(['edit', 'delete'])
     wrapper.unmount()
     expect(mount(PageHeader, { props: { title: 'Demo' } }).find('[data-test=menu-button]').exists()).toBe(false)
+  })
+})
+
+/** The page context as the app shell reads it, beside the header. */
+let context!: ReturnType<typeof useAssistantContext>['context']
+const Shell = defineComponent({ setup: () => { context = useAssistantContext().context; return () => h('div') } })
+
+describe('the page header registers the tab it shows with the admin assistant\'s page context (admin design §18.2)', () => {
+  it('sends helpTab, the first tab with no tab in the address too, follows a change and drops it on unmount', async () => {
+    const { wrapper, router } = await at('/assistants/a1', { helpTab: 'build' })
+    const shell = mount(Shell, { global: { plugins: [router] } })
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    expect(context.value).toEqual({ route: '/assistants/a1', tab: 'build', entityType: 'assistant', entityId: 'a1' })
+    await wrapper.setProps({ helpTab: 'quality' })
+    await flushPromises()
+    expect(context.value.tab).toBe('quality')
+    wrapper.unmount()
+    expect(context.value).toEqual({ route: '/assistants/a1', entityType: 'assistant', entityId: 'a1' })
+    shell.unmount()
+  })
+
+  it('sends no tab from a header without one', async () => {
+    const { wrapper, router } = await at('/costs?tab=keys')
+    const shell = mount(Shell, { global: { plugins: [router] } })
+    expect(context.value).toEqual({ route: '/costs' })
+    wrapper.unmount()
+    shell.unmount()
   })
 })

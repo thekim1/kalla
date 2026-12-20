@@ -125,6 +125,21 @@ public sealed class HandbookSearch(RagDbContext db, AdminRetrieval retrieval, IC
         return new HandbookSearchResult(hits, hits.Count == 0 || run.Search.Coverage.Status == CoverageStatus.Low, cost, estimated);
     }
 
+    /// <summary>
+    /// <paramref name="hits"/> with the sections of <paramref name="tabFile"/> (the open tab's handbook file, <see cref="HandbookPages.TabFile"/>)
+    /// first, each group in its rank order, cut to <paramref name="limit"/> (admin design §19.3; #1551): <c>search_handbook</c> searches for
+    /// <see cref="MaxLimit"/> sections when the turn has a tab file and calls this after <see cref="SearchAsync"/>. Without a tab file, or
+    /// with none of its sections among the hits, the order is the query's. Help's search box has no page context and does not call it.
+    /// </summary>
+    public static IReadOnlyList<HandbookSearchHit> TabFirst(IReadOnlyList<HandbookSearchHit> hits, string? tabFile, int limit)
+    {
+        ArgumentNullException.ThrowIfNull(hits);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        IEnumerable<HandbookSearchHit> ordered = tabFile is null ? hits
+            : hits.Where(h => string.Equals(h.Page, tabFile, StringComparison.Ordinal)).Concat(hits.Where(h => !string.Equals(h.Page, tabFile, StringComparison.Ordinal)));
+        return [.. ordered.Take(limit)];
+    }
+
     /// <summary>A page's Help address without a section: <c>/help/</c> and its bundle path without <c>.md</c>.</summary>
     public static string HelpRoute(string page)
     {

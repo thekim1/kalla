@@ -197,6 +197,12 @@ internal static class IngestionContentModel
                 ClassificationCheck(t, "Documents");
                 ValuesCheck(t, "Documents", "IdentityKind", IdentityKinds.All);
                 ValuesCheck(t, "Documents", "FetchMode", FetchModes.All);
+                ValuesCheck(t, "Documents", "PiiDecision", PiiDecisions.All);
+                // A false positive names at least one wrong type; no other decision names any (processing design §9.5).
+                t.HasCheckConstraint("CK_Documents_PiiFalsePositiveTypes", $"""
+                    ("PiiDecision" IS NOT DISTINCT FROM '{PiiDecisions.FalsePositive}' AND coalesce(cardinality("PiiFalsePositiveTypes"), 0) > 0)
+                    OR ("PiiDecision" IS DISTINCT FROM '{PiiDecisions.FalsePositive}' AND "PiiFalsePositiveTypes" IS NULL)
+                    """);
                 // An e-mail's attachment (connectors design §10): parent, ordinal and a depth of 1 or 2 set together, and
                 // only for the attachment kind; every other document has none of them and depth 0.
                 t.HasCheckConstraint("CK_Documents_Attachment", $"""
@@ -216,6 +222,9 @@ internal static class IngestionContentModel
             e.Property(x => x.ParseOutcome).HasMaxLength(30);
             e.Property(x => x.PiiClearedBy).HasMaxLength(200);
             e.Property(x => x.PiiClearedCounts).HasColumnType("jsonb");
+            e.Property(x => x.PiiDecision).HasMaxLength(20);
+            e.Property(x => x.PiiDecidedBy).HasMaxLength(200);
+            e.Property(x => x.PiiFalsePositiveTypes).HasColumnType("text[]");
             e.Property(x => x.HeldBy).HasMaxLength(200);
             e.Property(x => x.ConsecutiveFailures).HasDefaultValue((short)0);
             e.HasIndex(x => new { x.SourceId, x.IdentityKind, x.IdentityHash }).IsUnique();

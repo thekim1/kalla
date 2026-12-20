@@ -1,13 +1,13 @@
 ---
 id: K-41
-status: ready
+status: done
 order: 750
 waits-on: [K-25]
 area: admin
 wave: "Issue triage (user, 2026-12-15)"
 ---
 
-# K-41 The admin assistant's page context sends the tab shown, the default one too (#1542)
+# K-41 The admin assistant's page context sends the tab shown, the default one too (#1542) (#1620)
 
 - **Do:** admin §18.2 (user, 2026-12-15): the page context's `tab` is the tab the page shows, not the address's `tab`
   query value. `useTabQuery` leaves a page's first tab out of the address, so today an assistant's *Build*, a knowledge

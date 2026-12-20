@@ -4,7 +4,8 @@ namespace Kalla.AdminApi.Tests;
 
 /// <summary>
 /// The handbook search's pure parts (admin design §19.3): a section's text cut at 2,000 characters, a page's Help address, and the
-/// handbook page of an admin route as <c>scripts/handbook/check.py</c> names page files (<c>pages/&lt;route&gt;.md</c>, or one per tab).
+/// handbook page of an admin route as <c>scripts/handbook/check.py</c> names page files (<c>pages/&lt;route&gt;.md</c>, or one per tab), and
+/// <c>search_handbook</c>'s reorder of a search's sections, the open tab's file's first (§19.3, #1551).
 /// </summary>
 public sealed class HandbookSearchUnitTests
 {
@@ -82,5 +83,41 @@ public sealed class HandbookSearchUnitTests
         HandbookPages.Of("/assistants", files, "build").ShouldBe(["pages/assistants.md"]);
         HandbookPages.Of("/costs", files, "keys").ShouldBeEmpty();
         HandbookPages.TabFile("/setup", files, "x").ShouldBeNull();
+    }
+
+    private static HandbookSearchHit Hit(string page, int n) => new("T", page, $"{page} {n}", $"/help/{page}#{n}", "text", null, "1.0.0");
+
+    [Fact]
+    public void The_tabs_sections_come_first_in_their_rank_order_then_the_rest_in_theirs_cut_to_the_limit()
+    {
+        const string Tab = "pages/collection-quality.md";
+        HandbookSearchHit[] hits =
+        [
+            Hit("pages/collection-overview.md", 1), Hit(Tab, 2), Hit("reference/glossary.md", 3), Hit(Tab, 4), Hit("pages/collection-overview.md", 5), Hit(Tab, 6),
+        ];
+        var before = hits.ToArray();
+
+        HandbookSearch.TabFirst(hits, Tab, HandbookSearch.MaxLimit).ShouldBe([hits[1], hits[3], hits[5], hits[0], hits[2], hits[4]]);
+        HandbookSearch.TabFirst(hits, Tab, 4).ShouldBe([hits[1], hits[3], hits[5], hits[0]]);
+        // limit 1 with the tab's section ranked second: that section alone.
+        HandbookSearch.TabFirst(hits, Tab, 1).ShouldBe([hits[1]]);
+        HandbookSearch.TabFirst(hits, Tab, 2).ShouldBe([hits[1], hits[3]]);
+        // The input is left as it was.
+        hits.ShouldBe(before);
+        // A file name is matched exactly.
+        HandbookSearch.TabFirst(hits, "pages/collection-Quality.md", 3).ShouldBe([hits[0], hits[1], hits[2]]);
+    }
+
+    [Fact]
+    public void Without_a_tab_file_or_any_of_its_sections_the_order_is_the_querys()
+    {
+        HandbookSearchHit[] hits = [Hit("pages/collection-overview.md", 1), Hit("reference/glossary.md", 2), Hit("pages/collection-topics.md", 3)];
+
+        HandbookSearch.TabFirst(hits, null, HandbookSearch.DefaultLimit).ShouldBe(hits);
+        HandbookSearch.TabFirst(hits, "pages/collection-quality.md", HandbookSearch.DefaultLimit).ShouldBe(hits);
+        // A search for the most sections with the tab's file among none of them is still cut to the limit, in the query's order.
+        HandbookSearch.TabFirst(hits, "pages/collection-quality.md", 2).ShouldBe([hits[0], hits[1]]);
+        HandbookSearch.TabFirst([], "pages/collection-quality.md", 1).ShouldBeEmpty();
+        Should.Throw<ArgumentOutOfRangeException>(() => HandbookSearch.TabFirst(hits, null, 0));
     }
 }
