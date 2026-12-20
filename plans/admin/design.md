@@ -1171,6 +1171,7 @@ item with another entry is added to the list by the work that entry names, and i
 | A document cited in 3 or more downvoted answers in the last 7 Europe/Stockholm days, today included (`DocumentDailyFeedback`, §8.8), not raised for a deleted document: an item about the knowledge base, for its owning department, that names the document in its details and links to the knowledge base's Overview, where its *Feedback on documents* card is | *Feedback on documents* (§8.8) |
 | A published assistant without a message in 90 days (`AssistantDailyTotals`; published ≥ 90 days ago), with **Archive** (`…/archive`) and **Keep** (`…/keep`: not raised again while `UnusedKeptUntil` is ahead, 90 days) (simplification pass §15) | P2 wave 2 |
 | Backups, for platform admins: no pgBackRest stanza, the WAL archive behind (`rag_backup_wal_archive_age_seconds` over 5 minutes, or waiting `.ready` segments), or no full backup in 26 hours; read from the backup status `deploy/doctor.sh` reads (`backup.prom`); not raised when the deployment runs without backups on purpose (the doctor's opt-out) (user, 2026-11-26, #1101) | the backup status reader (stream b) |
+| *Platform → Health*, for platform admins: a part that needs attention (§5.10) | the list |
 | Site-profile proposals (platform admins; weakness review §1) | site-profile learning (a later wave) |
 | Tool drift and pending approvals | tools (a later wave) |
 
@@ -1949,7 +1950,8 @@ page reads again every 30 seconds while it is open and changes nothing; it polls
   the part is *degraded* until the first poll (the drift poll spreads its first round over 15 minutes) or test.
 - **Clocks.** `LastHeartbeatAt` is the database's clock, and the page judges *silent* by the database's clock at its
   read, so silence needs no agreement between hosts. `StartedAt` is the service's own clock: the 60-second start
-  grace and the replacement window compare it with the database's, so a skew between the two shifts both by its size.
+  grace and the replacement window compare it with the database's, so a skew between the two shifts both by its size,
+  and *replaced* compares two instances' `StartedAt`, each on its own host's clock.
 
 **Settings** is one page: the sections in a list on the left (a *Section* picker above the form on phones), the chosen
 section's form on the page, not in a drawer. The address names the section (`/plattform/settings/chat`); without one

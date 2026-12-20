@@ -921,9 +921,9 @@ document.getElementById("stages").innerHTML = [
   `<div class="stage"><h3>Then: umea.se pilot</h3><ol start="0">${DATA.pilot.map(t =>
      `<li>${code(t[1])}${st(t[2])}</li>`).join("")}</ol></div>`,
   `<div class="stage now"><h3>Meanwhile: P2 code</h3><p style="margin:0;font-size:13px">Waves 1–6 released
-     (to ${esc(last[0])}). Open: ${open.length} items: K-1, the health page, the rest of the issue triage of
-     2026-12-12 (K-21 to K-30: faults and flaky tests first), the triage proposals of 2026-12-13 (K-31 to K-35: monitoring,
-     the Portainer restore, the personal-data review), the held A-55 and the live checks.</p></div>`,
+     (to ${esc(last[0])}). Open: ${open.length} items: K-21 (a flaky accessibility case), the Portainer restore and the
+     personal-data review (K-32 to K-35), the page context's tab and the handbook search (K-41, K-42), the audit and
+     quarantine retention (K-43), the admin follow-ups (K-44), the held A-55 and the live checks.</p></div>`,
   `<div class="stage"><h3>Later: P2 themes, P3</h3><ul>${DATA.later.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`,
 ].join("");
 

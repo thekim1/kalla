@@ -34,14 +34,15 @@ wave: "Issue triage (user, 2026-12-20)"
     320 px. `specs/accessibility.spec.ts` checks the source page at those widths too.
 - **Paths:** `src/Kalla.AdminApi/` (`Gateway/GatewayEndpoints.cs`, where `GatewayModelAvailability` is,
   `Assistants/AssistantDrafts.cs`, `Assistants/AssistantAudiences.cs`, `Settings/DataProtectionEndpoints.cs`);
-  `src/Kalla.Worker.Evaluation/Preview/PublishPlan.cs`; `src/admin-ui/src/` (`views/AssistantView.vue`,
-  `components/sources/PipelineCard.vue`, the source page's Runs card, the publish dialog, `utils/labels.ts`,
+  `src/Kalla.Worker.Evaluation/Preview/PublishPlan.cs` and `src/Kalla.Pipelines/Jobs/PreviewPayloads.cs` (the
+  unknown-price flag); `src/admin-ui/src/` (`views/AssistantView.vue`, `components/sources/PipelineCard.vue`,
+  `views/SourceView.vue` (the Runs card), `components/sources/PublishPlanTable.vue`, `utils/labels.ts`,
   `utils/messages.ts`, `api/types.ts`); `handbook/pages/assistant-build.md`; `tests/e2e/specs/accessibility.spec.ts`;
   the tests of each.
-- **Done when:** for each point, a test that fails before the change and passes after it (backend or Vitest), or the
-  pull request's note why the point did not hold. The first-load cause is named, with its fix or its issue. The
-  browser tests (`pilot`, `accessibility`) pass locally, the source page at 390 and 320 px included. The changed test
-  classes pass 10 repeats.
+- **Done when:** for each point, a test that fails before the change and passes after it (backend or Vitest; #1597's in
+  the browser test below), or the pull request's note why the point did not hold. The first-load cause is named, with
+  its fix or its issue. The browser tests (`pilot`, `accessibility`) pass locally, the source page at 390 and 320 px
+  included. The changed test classes pass 10 repeats.
 - **Waits on:** nothing.
 - **Read:** #1605, #1602, #1597; admin design §5 (the pages named) and §10.1 (accessibility); K-26's pull request
   (#1592) for the context.
