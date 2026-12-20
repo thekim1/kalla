@@ -218,7 +218,7 @@ that is no longer a proposal is refused with
 
 *Processing*, under *Content*, governs runs: *Failure share for degraded*, the share of failed documents above
 which a run counts as degraded (default 0.05); *Spread of scheduled runs (minutes)*, which keeps scheduled runs from
-starting at once (default 90); *Preview budget (USD)*; and when sources without their own schedule are fetched:
+starting at once (default 90); *Preview budget (USD)*, saved but not applied yet; and when sources without their own schedule are fetched:
 *Schedule for URL lists* and *Schedule for website crawls*, as cron expressions. *Other schedules*, under *Advanced:
 edit as JSON*, holds the schedules of any other source type. A schedule that is not a valid cron expression is refused under its field. The people
 who own sources notice a change at the next scheduled run. The fields are listed in
@@ -227,9 +227,9 @@ who own sources notice a change at the next scheduled run. The fields are listed
 ### Evaluation
 
 *Evaluation*, under *Content*, governs test questions and their grading: *Model for test questions*, *Judge model*,
-*Most test questions per knowledge base* (1 to 10,000, default 100), and *Run the nightly answer evaluation*.
+*Most generated test questions per knowledge base* (1 to 10,000, default 100; questions people add do not count), and *Run the nightly answer evaluation*.
 *Model for test questions* must run on the organisation's own servers or in the EU; while it is empty, no test
-questions are created. *Judge model* grades the test questions and the nightly answers; empty uses the model for test
+questions are generated (people can still add their own). *Judge model* grades the test questions and the nightly answers; empty uses the model for test
 questions. While the switch is on, *Questions per assistant and night* (1 to 100) says how many test questions each published assistant whose knowledge bases have test questions
 answers each night, each checked by the judge model; both calls are charged to the assistant's AI gateway key. Off, no
 assistant gets a nightly run; on again starts at 100. The models are checked as in *Chat*. Departments notice a change
@@ -261,10 +261,12 @@ documents to review. It applies to documents processed after the save. A count m
 
 ### Retention
 
-*Retention*, under *Data protection*, governs how long records are kept: *Audit log kept (days)* (90 to 3,650 days,
-default 730; empty keeps it for ever), *Deleted files kept (days)* before they are purged (default 35 days, the length
-of the database backups), and *Quarantined files kept (days)*, files held back by the malware scan (default 30 days). Shortening a period removes older records at the next clean-up and cannot be
-undone. The fields are listed in [Platform settings](../reference/settings.md#retention-settings).
+*Retention*, under *Data protection*, governs how long records are kept. *Deleted files kept (days)* is how long a
+deleted file waits before it is purged (default 35 days, the length of the database backups); shortening it purges
+older files at the next clean-up, which cannot be undone. *Audit log kept (days)* (90 to 3,650 days, default 730; empty
+keeps it for ever) and *Quarantined files kept (days)*, for files held back by the malware scan (default 30 days), are
+saved but not applied yet, as their hints say: the audit log is not cleaned up today, and a quarantined file is kept
+30 days whatever the setting says. The fields are listed in [Platform settings](../reference/settings.md#retention-settings).
 
 ### Deletion guard
 

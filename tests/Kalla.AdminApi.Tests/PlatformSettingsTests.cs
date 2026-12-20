@@ -84,6 +84,12 @@ public sealed class PlatformSettingsTests(AdminDatabaseFixture database, AdminHo
             response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, $"{path} {JsonSerializer.Serialize(body)}");
         }
 
+        // The refusal names the fields as the Settings page labels them (#1271 point 24).
+        using (var crossed = await admin.PutAsJsonAsync("/api/settings/deletion-guard", new { percent = 20, minCount = 50, maxCount = 5, version }, Ct))
+        {
+            (await crossed.Content.ReadAsStringAsync(Ct)).ShouldContain("Most documents must not be below Fewest documents.");
+        }
+
         var saved = await Json(await admin.PutAsJsonAsync("/api/settings/network", new { trustedProxies = new[] { " 10.20.0.0/16 ", "192.0.2.10/32" }, version }, Ct));
         saved.GetProperty("trustedProxies").EnumerateArray().Select(p => p.GetString()).ShouldBe(["10.20.0.0/16", "192.0.2.10"]);
 

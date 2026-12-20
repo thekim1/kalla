@@ -314,7 +314,7 @@ public sealed record DeletionGuardSettingsRequest : SettingsRequest, IValidatabl
     {
         if (MaxCount < MinCount)
         {
-            yield return new ValidationResult("The maximum count must not be below the minimum.", [nameof(MaxCount)]);
+            yield return new ValidationResult("Most documents must not be below Fewest documents.", [nameof(MaxCount)]);
         }
     }
 }
@@ -327,7 +327,7 @@ public sealed record EvaluationSettings(string? EvaluationModel, string? Evaluat
 
 public sealed record EvaluationSettingsRequest : SettingsRequest
 {
-    /// <summary>The language model that writes test questions, on own servers or in the EU; empty: none are created.</summary>
+    /// <summary>The language model that writes test questions, on own servers or in the EU; empty: none are generated.</summary>
     [MaxLength(200)]
     public string? EvaluationModel { get; init; }
 

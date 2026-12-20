@@ -27,7 +27,7 @@ The *Retention* section of *Settings* is for platform administrators. How long t
 
 ## Retention: Audit log kept (days)
 
-*Audit log kept (days)* (`auditRetentionDays`) is a field of the *Retention* section of *Settings*. How long audit log entries are kept, 90 to 3,650 days. Empty: kept for ever. Allowed: from 90 to 3,650. Default: 730.
+*Audit log kept (days)* (`auditRetentionDays`) is a field of the *Retention* section of *Settings*. How long audit log entries are to be kept, 90 to 3,650 days. Empty: for ever. Saved but not applied yet: the audit log is not cleaned up today. Allowed: from 90 to 3,650. Default: 730.
 
 ## Retention: Deleted files kept (days)
 
@@ -35,7 +35,7 @@ The *Retention* section of *Settings* is for platform administrators. How long t
 
 ## Retention: Quarantined files kept (days)
 
-*Quarantined files kept (days)* (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. How long a file held back by the malware scan is kept, 1 to 3,650 days. Allowed: from 1 to 3,650. Default: 30.
+*Quarantined files kept (days)* (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. How long a file held back by the malware scan is to be kept, 1 to 3,650 days. Saved but not applied yet: such a file is kept 30 days. Allowed: from 1 to 3,650. Default: 30.
 
 ## Deletion guard settings
 
@@ -59,19 +59,19 @@ The *Website fetching* section of *Settings* is for platform administrators. How
 
 ## Evaluation settings
 
-The *Evaluation* section of *Settings* is for platform administrators. The models and limits of test questions and their grading. Its fields: Model for test questions; Judge model; Most test questions per knowledge base; Nightly answer evaluation.
+The *Evaluation* section of *Settings* is for platform administrators. The models and limits of test questions and their grading. Its fields: Model for test questions; Judge model; Most generated test questions per knowledge base; Nightly answer evaluation.
 
 ## Evaluation: Model for test questions
 
-*Model for test questions* (`evaluationModel`) is a field of the *Evaluation* section of *Settings*. The language model that writes the test questions from a knowledge base’s documents. It must run on the organisation’s own servers or in the EU. Empty: no test questions are created. Allowed: at most 200 characters.
+*Model for test questions* (`evaluationModel`) is a field of the *Evaluation* section of *Settings*. The language model that writes the test questions from a knowledge base’s documents. It must run on the organisation’s own servers or in the EU. Empty: no test questions are generated. Allowed: at most 200 characters.
 
 ## Evaluation: Judge model
 
 *Judge model* (`evaluationJudgeModel`) is a field of the *Evaluation* section of *Settings*. The language model that grades the test questions and the nightly answers. Empty: the model for test questions. Allowed: at most 200 characters.
 
-## Evaluation: Most test questions per knowledge base
+## Evaluation: Most generated test questions per knowledge base
 
-*Most test questions per knowledge base* (`evaluationMaxQuestions`) is a field of the *Evaluation* section of *Settings*. The most test questions a knowledge base gets, 1 to 10,000. Allowed: from 1 to 10,000. Default: 100.
+*Most generated test questions per knowledge base* (`evaluationMaxQuestions`) is a field of the *Evaluation* section of *Settings*. The most test questions generated for one knowledge base, 1 to 10,000. Questions people add do not count. Allowed: from 1 to 10,000. Default: 100.
 
 ## Evaluation: Nightly answer evaluation
 
@@ -185,7 +185,7 @@ The *Processing* section of *Settings* is for platform administrators. When a ru
 
 ## Processing: Preview budget (USD)
 
-*Preview budget (USD)* (`previewMaxUsd`) is a field of the *Processing* section of *Settings*. The most a preview may cost, in US dollars. 0 to 1,000. Allowed: from 0 to 1,000. Default: 0.5.
+*Preview budget (USD)* (`previewMaxUsd`) is a field of the *Processing* section of *Settings*. The most a preview is to cost, in US dollars, 0 to 1,000. Saved but not applied yet. Allowed: from 0 to 1,000. Default: 0.5.
 
 ## Processing: Schedule for URL lists
 

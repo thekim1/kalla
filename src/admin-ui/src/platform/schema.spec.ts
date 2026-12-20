@@ -125,4 +125,3 @@ describe('the Settings sections\' labels and hints (#1271 points 22 and 24)', ()
     expect(fieldsOf(settings, schema)[2]!.help).toContain('in the EU')
   })
 })
-

@@ -25,4 +25,3 @@ describe('Settings page sections (admin design §5.10)', () => {
     expect(d.retention).toMatch(/audit log/)
   })
 })
-
