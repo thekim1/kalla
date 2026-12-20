@@ -80,8 +80,8 @@ public sealed partial class DefinitionDriftMonitor(
     /// <summary>The audit actor of the leader's own changes.</summary>
     public const string SystemActor = "system:tool-drift";
 
-    /// <summary>Advisory lock key of the leader's writes ("RAG0" + 0x14).</summary>
-    public const long LockKey = 0x5241_4730_0014;
+    /// <summary>Advisory lock key of the leader's writes ("RAG0" + 0x17; 0x14 is the handbook sync's, #1613).</summary>
+    public const long LockKey = 0x5241_4730_0017;
 
     /// <summary>The leader's per-server lock: <c>hashtextextended(serverId, LeaderKey)</c> ("RAG0" + 0x15), one instance checks a server at a time.</summary>
     public const long LeaderKey = 0x5241_4730_0015;
