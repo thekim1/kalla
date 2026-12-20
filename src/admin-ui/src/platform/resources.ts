@@ -1,7 +1,7 @@
 import { http } from '@/api/client'
 import type { GatewayContextInfo, OrgSyncStatus } from '@/api/types'
 import { formatDateTime, formatNumber, formatRatio } from '@/utils/format'
-import { PLATFORM } from '@/utils/labels'
+import { LEVEL_LABEL, PLATFORM, RESIDENCY_LABEL } from '@/utils/labels'
 import type { ModelField } from './modelFields'
 
 /**
@@ -71,6 +71,8 @@ export interface PlatformResource {
   /** Linked in the page header when the gateway's admin URL is known. */
   gatewayPage?: GatewayPage
   create?: Operation
+  /** The create drawer's title ("New site profile"); set with `create`. */
+  createTitle?: string
   update?: Operation
   /** Whether a row takes `update`; every row when absent. A row that does not opens its details alone. */
   editable?: (row: Row) => boolean
@@ -191,6 +193,16 @@ export async function listRows(resource: PlatformResource): Promise<Row[]> {
 
 const L = PLATFORM.resources
 
+/** A coded value in its words from `names`; one without a name is shown as written. */
+function named(names: Record<string, string>, value: unknown): unknown {
+  return typeof value === 'string' ? (names[value] ?? value) : value
+}
+
+/** A list of coded values, each in its words. */
+function namedList(names: Record<string, string>, value: unknown): unknown {
+  return Array.isArray(value) ? value.map((v) => named(names, v)) : named(names, value)
+}
+
 export const platformResources: PlatformResource[] = [
   {
     id: 'data-protection',
@@ -199,8 +211,8 @@ export const platformResources: PlatformResource[] = [
     list: '/api/data-protection',
     key: 'classification',
     columns: [
-      { key: 'classification', label: PLATFORM.columns.level },
-      { key: 'defaultHistoryMode', label: PLATFORM.columns.historyMode },
+      { key: 'classification', label: PLATFORM.columns.level, value: (row) => named(LEVEL_LABEL, row.classification) },
+      { key: 'defaultHistoryMode', label: PLATFORM.columns.historyMode, value: (row) => named(PLATFORM.dataProtection.historyModes, row.defaultHistoryMode) },
       { key: 'retentionDefaultDays', label: PLATFORM.columns.retentionDays },
       { key: 'encryptionRequired', label: PLATFORM.columns.encryption },
     ],
@@ -228,6 +240,7 @@ export const platformResources: PlatformResource[] = [
     // A re-learned version that failed its check waits for a platform admin (connectors design §5.6; B-101).
     details: siteProfileProposalDetails,
     create: { method: 'post', path: '/api/site-profiles' },
+    createTitle: L.siteProfiles.createTitle,
     update: { method: 'put', path: '/api/site-profiles/{id}' },
     // An edit is a new version on top of the applied one (admin design §4.5): the version's profile, the number as base.
     load: async (row) => {
@@ -267,6 +280,7 @@ export const platformResources: PlatformResource[] = [
       { key: 'isActive', label: PLATFORM.columns.enabled },
     ],
     create: { method: 'post', path: '/api/assistant-templates' },
+    createTitle: L.assistantTemplates.createTitle,
     update: { method: 'put', path: '/api/assistant-templates/{id}' },
     remove: { path: '/api/assistant-templates/{id}', deleteNote: L.assistantTemplates.deleteNote },
   },
@@ -278,9 +292,9 @@ export const platformResources: PlatformResource[] = [
     key: 'name',
     columns: [
       { key: 'name', label: PLATFORM.columns.name },
-      { key: 'kind', label: PLATFORM.columns.kind },
-      { key: 'residencies', label: PLATFORM.columns.residencies },
-      { key: 'source', label: PLATFORM.columns.source },
+      { key: 'kind', label: PLATFORM.columns.kind, value: (row) => named(PLATFORM.gatewayModels.kinds, row.kind) },
+      { key: 'residencies', label: PLATFORM.columns.residencies, value: (row) => namedList(RESIDENCY_LABEL, row.residencies) },
+      { key: 'source', label: PLATFORM.columns.source, value: (row) => named(PLATFORM.gatewayModels.sources, row.source) },
       { key: 'contextWindow', label: PLATFORM.fields.contextWindow! },
       { key: 'maxOutputTokens', label: PLATFORM.fields.maxOutputTokens! },
       { key: 'limitsSource', label: PLATFORM.gatewayModels.limitsSource, value: (row) => PLATFORM.gatewayModels.limitsSources[String(row.limitsSource)] },

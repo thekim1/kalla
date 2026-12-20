@@ -282,11 +282,11 @@ public sealed record RetentionSettings(int? AuditRetentionDays, int BlobPurgeDel
 
 public sealed record RetentionSettingsRequest : SettingsRequest
 {
-    /// <summary>Null keeps the audit log for ever; otherwise 90–3,650 days.</summary>
+    /// <summary>How long audit log entries are kept, 90 to 3,650 days; empty keeps them for ever.</summary>
     [Range(90, 3650)]
     public int? AuditRetentionDays { get; init; }
 
-    /// <summary>= the Postgres backup retention (data-model §9).</summary>
+    /// <summary>How long a deleted file is kept before it is purged: as long as the database backups are kept.</summary>
     [Range(1, 3650)]
     public int BlobPurgeDelayDays { get; init; } = 35;
 
@@ -327,7 +327,7 @@ public sealed record EvaluationSettings(string? EvaluationModel, string? Evaluat
 
 public sealed record EvaluationSettingsRequest : SettingsRequest
 {
-    /// <summary>The gateway's on-prem model for generated test questions (P1b O1); null until chosen.</summary>
+    /// <summary>The language model that writes test questions, on own servers or in the EU; empty: none are created.</summary>
     [MaxLength(200)]
     public string? EvaluationModel { get; init; }
 

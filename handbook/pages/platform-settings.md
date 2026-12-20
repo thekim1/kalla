@@ -85,16 +85,17 @@ yet; the settings with fields above are not repeated there. In *Chat* it holds, 
 instructions that a new assistant starts from, and in *Website fetching* everything except the host politeness, such as
 the ports the crawler may use.
 
-The admin API checks the content when the section is saved. Text that is not JSON is refused before the save with "Det
-här är inte giltig JSON." under the field, and the fold opens to show it. Change JSON only when you know the setting's
+The admin API checks the content when the section is saved. Text that is not JSON is refused before the save with "This
+is not valid JSON." under the field, and the fold opens to show it. Change JSON only when you know the setting's
 name and meaning; a misspelt name is kept but does nothing.
 
 ### Lists in a section
 
 *Assistant templates*, *Site profiles* and *Data protection* are lists, not forms. Selecting a row opens it in a side
 panel with its fields, *Save* and *Cancel*, and a *Close* button (×); a row that has an ID shows it under *ID* with
-*Copy*. *Create*, above the list of *Assistant templates* and *Site profiles*, opens an empty panel titled "New:" with
-the list's name, and its *Create* button saves the new row. A saved row shows "Saved". A value the admin API refuses
+*Copy*. *Create*, above the list of *Assistant templates* and *Site profiles*, opens an empty panel titled "New assistant
+template" or "New site profile", and its *Create* button saves the new row. An empty field the row needs is refused
+before the save with "Fill in this field." under it. A saved row shows "Saved". A value the admin API refuses
 shows its message under the field, such as the message of [invalid_value](../reference/error-codes.md#invalid_value).
 
 ### Chat
@@ -196,7 +197,7 @@ robots.txt needs a reason. Values above the deployment's limits are refused with
 *Site profiles*, under *Content*, lists how the pages of particular websites are read: which part of a page is content,
 what is noise and what identifies a page, with *Host*, *Preset*, *Version*, *Made by* (*Learned*, *Edited by hand* or
 *Preset*), *Applies since* and *Proposal*. A new profile's panel
-asks for *Host*, "Level" (the information class), "Preset ID" and the profile as JSON. Saving a changed profile makes a new version, and *Restore
+asks for *Host*, *Information class*, *Preset* and *Profile*, the profile as JSON. Saving a changed profile makes a new version, and *Restore
 to version* puts an earlier one back. A change affects the next fetch of every source on that website. A profile the
 admin API cannot read is refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
 
@@ -215,29 +216,32 @@ that is no longer a proposal is refused with
 
 ### Processing
 
-*Processing*, under *Content*, governs runs: the share of failed documents above which a run counts as degraded
-(default 0.05), the spread in minutes that keeps scheduled runs from starting at once (default 90), the preview budget
-in USD, and when sources without their own schedule are fetched: *Schedule for URL lists* and *Schedule for website
-crawls*, as cron expressions. A schedule that is not a valid cron expression is refused under its field. The people
+*Processing*, under *Content*, governs runs: *Failure share for degraded*, the share of failed documents above
+which a run counts as degraded (default 0.05); *Spread of scheduled runs (minutes)*, which keeps scheduled runs from
+starting at once (default 90); *Preview budget (USD)*; and when sources without their own schedule are fetched:
+*Schedule for URL lists* and *Schedule for website crawls*, as cron expressions. *Other schedules*, under *Advanced:
+edit as JSON*, holds the schedules of any other source type. A schedule that is not a valid cron expression is refused under its field. The people
 who own sources notice a change at the next scheduled run. The fields are listed in
 [Platform settings](../reference/settings.md#processing-settings).
 
 ### Evaluation
 
 *Evaluation*, under *Content*, governs test questions and their grading: *Model for test questions*, *Judge model*,
-"Evaluation max questions" (1 to 10,000, default 100), and *Run the nightly answer evaluation*. While that switch is on, *Questions per assistant and
-night* (1 to 100) says how many test questions each published assistant whose knowledge bases have test questions
+*Most test questions per knowledge base* (1 to 10,000, default 100), and *Run the nightly answer evaluation*.
+*Model for test questions* must run on the organisation's own servers or in the EU; while it is empty, no test
+questions are created. *Judge model* grades the test questions and the nightly answers; empty uses the model for test
+questions. While the switch is on, *Questions per assistant and night* (1 to 100) says how many test questions each published assistant whose knowledge bases have test questions
 answers each night, each checked by the judge model; both calls are charged to the assistant's AI gateway key. Off, no
 assistant gets a nightly run; on again starts at 100. The models are checked as in *Chat*. Departments notice a change
 on their assistants' *Quality* tab and in their costs.
 
 ### Data protection
 
-*Data protection*, under *Data protection*, lists the three information classes (public, internal, sensitive) with
-their chat history, retention in days and whether encryption is required. A class's panel holds its allowed history
-modes, the default history mode, the default and longest retention (1 to 90 days), whether encryption is required,
-whether a review needs a second approver, whether only apps without history may offer its assistants, and the name of
-its file encryption key. A change applies to every assistant of that class and the people who chat with them.
+*Data protection*, under *Data protection*, lists the three information classes (*Public*, *Internal*,
+*Sensitive*) with their chat history (*Not saved*), retention in days and whether encryption is required. A class's
+panel, titled with the class's name, holds *Allowed history modes*, *Default history mode*, *Default retention (days)*
+and *Longest retention (days)* (1 to 90 days), *Encryption required*, *Review needs a second approver*, *Only apps
+without history* (only apps that store no chat history may offer its assistants) and *File encryption key name*. A change applies to every assistant of that class and the people who chat with them.
 
 The rules are checked on *Save*: the only history mode today is `none`; the default mode must be one of the allowed
 ones; encryption is required above public; the default retention may not exceed the longest; and a class above public
@@ -257,22 +261,22 @@ documents to review. It applies to documents processed after the save. A count m
 
 ### Retention
 
-*Retention*, under *Data protection*, governs how long records are kept: the audit log (90 to 3,650 days, default 730;
-empty keeps it for ever), deleted files before they are purged (default 35 days, the length of the database backups),
-and quarantined files (default 30 days). Shortening a period removes older records at the next clean-up and cannot be
+*Retention*, under *Data protection*, governs how long records are kept: *Audit log kept (days)* (90 to 3,650 days,
+default 730; empty keeps it for ever), *Deleted files kept (days)* before they are purged (default 35 days, the length
+of the database backups), and *Quarantined files kept (days)*, files held back by the malware scan (default 30 days). Shortening a period removes older records at the next clean-up and cannot be
 undone. The fields are listed in [Platform settings](../reference/settings.md#retention-settings).
 
 ### Deletion guard
 
 *Deletion guard*, under *Data protection*, governs when a run that would remove documents stops and waits for a person:
-when at least the minimum count (default 5) and more than the percentage (default 20) of a source's documents would go,
-or more than the maximum count (default 500). The maximum may not be below the minimum. The owners of sources notice it
+when at least *Fewest documents* (default 5) and more than *Share of the documents (%)* (default 20) of a source's
+documents would go, or more than *Most documents* (default 500). *Most documents* may not be below *Fewest documents*. The owners of sources notice it
 as runs that wait for a decision. The fields are listed in
 [Platform settings](../reference/settings.md#deletion-guard-settings).
 
 ### Network
 
-*Network*, under *Platform*, holds the trusted proxies: the addresses or networks of the reverse proxies in front of the
+*Network*, under *Platform*, holds *Trusted proxies*: the addresses or networks of the reverse proxies in front of the
 admin service, one per line, at most 100. Only a request through one of them has its forwarded address believed, and
 that address is the one the audit log records. A network that covers every address is refused. A wrong entry makes the
 audit log record wrong addresses; it applies within half a minute.
