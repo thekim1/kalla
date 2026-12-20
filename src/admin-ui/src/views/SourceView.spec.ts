@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { api } from '@/api'
-import type { RunSummary, Source } from '@/api/types'
+import type { PiiReport, RunSummary, Source } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { useUiStore } from '@/stores/ui'
-import { SOURCE_PAGE } from '@/utils/labels'
+import { PII_DECISION, SOURCE_PAGE } from '@/utils/labels'
 import { bffUser } from '@/test/fixtures'
 import SourceView from './SourceView.vue'
 import { openMenu, signedInAs } from '@/test/helpers'
@@ -26,6 +26,13 @@ function run(overrides: Partial<RunSummary>): RunSummary {
     costUsd: 0, startedAt: '2026-11-01T01:12:00Z', finishedAt: '2026-11-01T01:20:00Z', ...overrides,
   }
 }
+
+type PiiRow = PiiReport['documents'][number]
+const piiRow = (overrides: Partial<PiiRow> & Pick<PiiRow, 'documentId' | 'title' | 'state'>): PiiRow => ({
+  url: null, displayName: null, previousVersionLive: false, counts: {}, rulesFired: 0, typesFired: [],
+  piiClearedAt: null, flagged: true, nerPending: false, piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiDecidedByName: null,
+  piiFalsePositiveTypes: null, ...overrides,
+})
 
 describe('Source (admin design §5.5.3; #278 slice 2)', () => {
   it('has the primary action of its type and state, Pause beside Fetch now, and Delete in the ⋯ menu (§5.5.3, §5.12 rule 1)', async () => {
@@ -64,11 +71,11 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     vi.spyOn(api.sources, 'piiReport').mockResolvedValue({
       applies: true, piiMode: 'hold', collectionClassification: 'public', truncated: false,
       documents: [
-        { documentId: 'e', title: 'Kontakt', url: null, displayName: null, state: 'live', previousVersionLive: false, counts: { phone: 4 }, rulesFired: 0, typesFired: [], piiClearedAt: null },
-        {
-          documentId: 'd', title: 'Protokoll', url: null, displayName: null, state: 'held', previousVersionLive: false,
-          counts: { personnummer: 1, email: 3, emailExternal: 2 }, rulesFired: 2, typesFired: ['emailExternal', 'personnummer'], piiClearedAt: null,
-        },
+        piiRow({
+          documentId: 'e', title: 'Kontakt', state: 'live', counts: { phone: 4 }, rulesFired: 0, typesFired: [], piiDecision: 'approved',
+          piiDecidedAt: '2026-11-23T09:00:00Z', piiDecidedBy: 'oid-anna', piiDecidedByName: 'Anna Berg',
+        }),
+        piiRow({ documentId: 'd', title: 'Protokoll', state: 'held', counts: { personnummer: 1, email: 3, emailExternal: 2 }, rulesFired: 2, typesFired: ['emailExternal', 'personnummer'] }),
       ],
     })
     const sync = vi.spyOn(api.sources, 'sync').mockResolvedValue({ jobId: 'j', runId: null, alreadyRunning: false, kind: 'sync' })
@@ -86,12 +93,12 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     // "3 failed" links to the run's page (admin design §5.5.3).
     expect(wrapper.get('[data-test=run-failed]').text()).toBe('3 failed')
     expect(wrapper.getComponent<typeof RouterLinkStub>('[data-test=run-failed]').props('to')).toEqual({ name: 'run', params: { id: 'r1' } })
-    // The personal-data report is a table folded by default, its summary counting the documents and the flagged ones,
-    // flagged documents first.
+    // The personal-data report is a table folded by default, its summary counting the documents and those not reviewed,
+    // not reviewed documents first (K-33).
     const report = wrapper.get('[data-test=pii]')
     expect(report.element.tagName).toBe('DETAILS')
     expect((report.element as HTMLDetailsElement).open).toBe(false)
-    expect(wrapper.get('[data-test=pii-summary]').text()).toBe('Personal data (2 documents, 1 flagged)')
+    expect(wrapper.get('[data-test=pii-summary]').text()).toBe('Personal data (2 documents, 1 not reviewed)')
     expect(report.findAll('[data-test=pii-document]').map((d) => d.text())).toEqual(['Protokoll', 'Kontakt'])
     expect(report.text()).toContain('Kept out of the search')
     // #217: the stored fired types and the counts, as type names and numbers (never values).
@@ -101,7 +108,11 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
       'Personal identity numbers: 1, Email addresses: 3, External email addresses: 2',
       'Phone numbers: 4',
     ])
-    // B-63: an editor (not Manage) gets no Show highlights or Clear.
+    // K-33: the Decision column, with who decided by name and when; a flagged document without one is Not reviewed.
+    expect(wrapper.get('[data-test=pii-not-reviewed-badge]').text()).toBe(SOURCE_PAGE.piiNotReviewed)
+    expect(wrapper.get('[data-test=pii-decision]').text()).toContain(PII_DECISION.approved)
+    expect(wrapper.get('[data-test=pii-decision]').text()).toContain('Anna Berg')
+    // B-63: an editor (not Manage) gets no Show highlights or decisions.
     expect(wrapper.find('[data-test=pii-clear]').exists()).toBe(false)
 
     await wrapper.get('[data-test=sync]').trigger('click')
@@ -135,26 +146,16 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
-  it('says why the personal-data report does not apply: an internal knowledge base, or a public one whose source keeps such documents out (#1271 point 4)', async () => {
+  it('says the personal-data report applies only to a public knowledge base, whatever the source keeps out (K-33)', async () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.collections, 'get').mockResolvedValue({ id: 'c1', name: 'Bygga och bo' } as never)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
-    const report = vi.spyOn(api.sources, 'piiReport')
-      .mockResolvedValueOnce({ applies: false, piiMode: 'hold', collectionClassification: 'public', documents: [], truncated: false })
+    vi.spyOn(api.sources, 'piiReport')
       .mockResolvedValueOnce({ applies: false, piiMode: 'report', collectionClassification: 'internal', documents: [], truncated: false })
-    const onPublic = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
-    await flushPromises()
-    expect(onPublic.get('[data-test=pii-not-applies]').text()).toBe(
-      'Applies only when the source\'s setting “If a document may contain personal data” is “Make it searchable and show it in the report (personal identity numbers are always kept out)”.',
-    )
-    expect(onPublic.text()).not.toContain(SOURCE_PAGE.piiNotApplies)
-    onPublic.unmount()
-
     const onInternal = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
     expect(onInternal.get('[data-test=pii-not-applies]').text()).toBe(SOURCE_PAGE.piiNotApplies)
-    expect(report).toHaveBeenCalledTimes(2)
     onInternal.unmount()
   })
 
@@ -172,26 +173,43 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
-  it('offers Manage the highlights and Clear on a flagged document, and shows a cleared one as cleared (B-63)', async () => {
+  it('offers Manage the highlights and the decisions on a document not reviewed, shows each decision, and filters Not reviewed (B-63, K-33)', async () => {
     signedInAs('rag-department-admin')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
-    vi.spyOn(api.sources, 'piiReport').mockResolvedValue({
-      applies: true, piiMode: 'report', collectionClassification: 'public', truncated: false,
+    const all = {
+      applies: true, piiMode: 'hold', collectionClassification: 'public' as const, truncated: false,
       documents: [
-        { documentId: 'd', title: 'Protokoll', url: null, displayName: null, state: 'held', previousVersionLive: false, counts: { personnummer: 1 }, rulesFired: 1,
-          typesFired: ['personnummer'], piiClearedAt: null },
-        { documentId: 'c', title: 'Kontakt', url: null, displayName: null, state: 'live', previousVersionLive: false, counts: { emailExternal: 1 }, rulesFired: 1,
-          typesFired: ['emailExternal'], piiClearedAt: '2026-11-23T09:00:00Z' },
-        // Cleared once, then a later version flagged and held again (processing §9.5): it can be cleared again (#963 review).
-        { documentId: 'r', title: 'Nyhet', url: null, displayName: null, state: 'held', previousVersionLive: true, counts: { personnummer: 2 }, rulesFired: 1,
-          typesFired: ['personnummer'], piiClearedAt: '2026-11-20T09:00:00Z' },
+        piiRow({ documentId: 'd', title: 'Protokoll', state: 'held', counts: { personnummer: 1 }, rulesFired: 1, typesFired: ['personnummer'] }),
+        piiRow({
+          documentId: 'c', title: 'Kontakt', state: 'live', counts: { emailExternal: 1 }, rulesFired: 1, typesFired: ['emailExternal'], piiClearedAt: '2026-11-23T09:00:00Z',
+          piiDecision: 'false_positive', piiDecidedAt: '2026-11-23T09:00:00Z', piiDecidedBy: 'oid-anna', piiFalsePositiveTypes: ['emailExternal'],
+        }),
+        // Cleared once, then a later version flagged above the decided counts: the review reopened (processing §9.5).
+        piiRow({ documentId: 'r', title: 'Nyhet', state: 'held', previousVersionLive: true, counts: { personnummer: 2 }, rulesFired: 1, typesFired: ['personnummer'],
+          piiClearedAt: '2026-11-20T09:00:00Z' }),
+        // Held while its names are checked: it waits for the worker, not for a person.
+        piiRow({ documentId: 'n', title: 'Lista', state: 'held', counts: {}, rulesFired: 0, typesFired: [], flagged: false, nerPending: true }),
       ],
-    })
+    }
+    const report = vi.spyOn(api.sources, 'piiReport').mockResolvedValueOnce(all)
+      .mockResolvedValueOnce({ ...all, documents: all.documents.filter((d) => d.flagged && !d.piiDecision) })
     const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
     await flushPromises()
-    expect(wrapper.findAll('[data-test=pii-clear]')).toHaveLength(2) // the held two; the cleared live one has none
-    expect(wrapper.findAll('[data-test=pii-cleared]')).toHaveLength(1) // not on the one held again
+    expect(wrapper.findAll('[data-test=pii-clear]')).toHaveLength(2) // the two not reviewed; not the decided one, not the one waiting for NER
+    expect(wrapper.findAll('[data-test=pii-false-positive]')).toHaveLength(2)
+    const decided = wrapper.get('[data-test=pii-decision]')
+    expect(decided.text()).toContain(PII_DECISION.false_positive)
+    expect(decided.text()).toContain('oid-anna') // no name in the audit log: the subject
+    expect(decided.text()).toContain(SOURCE_PAGE.piiFalsePositiveTypes(SOURCE_PAGE.piiTypes.emailExternal!))
+    expect(wrapper.findAll('[data-test=pii-not-reviewed-badge]')).toHaveLength(2)
+    expect(wrapper.get('[data-test=pii-ner-pending]').text()).toBe(SOURCE_PAGE.piiNerPending)
+    expect(wrapper.get('[data-test=pii-summary]').text()).toBe('Personal data (4 documents, 2 not reviewed)')
+
+    await wrapper.get('[data-test=pii-not-reviewed]').trigger('click')
+    await flushPromises()
+    expect(report).toHaveBeenLastCalledWith('s1', true)
+    expect(wrapper.findAll('[data-test=pii-document]').map((d) => d.text())).toEqual(['Protokoll', 'Nyhet'])
     wrapper.unmount()
   })
 

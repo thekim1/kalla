@@ -205,15 +205,19 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         var seed = await SeedAsync();
         var factory = host.Factory;
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
-        var reason = new { reason = "Kontaktuppgifterna är publicerade avsiktligt." };
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
+        using var stranger = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, "X" + seed.Code);
+        var reason = new { reason = "Kontaktuppgifterna är publicerade avsiktligt.", verdict = "approved" };
 
-        using (var short_ = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", new { reason = "  för kort " }, Ct))
+        using (var short_ = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", new { reason = "  för kort ", verdict = "approved" }, Ct))
         {
             short_.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
             var code = (await Json(short_)).GetProperty("errorCodes").GetProperty("reason")[0];
             (code.GetProperty("code").GetString(), code.GetProperty("params").GetProperty("min").GetString()).ShouldBe(("reason_too_short", "10"));
         }
 
+        (await editor.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", reason, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await stranger.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear", reason, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using (var clean = await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-clear", reason, Ct))
         {
             clean.StatusCode.ShouldBe(HttpStatusCode.Conflict);
@@ -226,10 +230,82 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         (await Json(cleared)).GetProperty("jobId").GetGuid().ShouldBe(job.Id);
         Valid<ClearPiiFlagCommand>(job);
         await using var db = TestPostgres.Context(database.Connection(null));
-        var audit = await db.AuditLog.AsNoTracking().SingleAsync(a => a.EntityType == "document" && a.EntityId == seed.Flagged.ToString() && a.Action == "pii-clear", Ct);
+        var audit = await db.AuditLog.AsNoTracking().SingleAsync(a => a.EntityType == "document" && a.EntityId == seed.Flagged.ToString() && a.Action == "pii.clear", Ct);
         audit.Reason.ShouldBe("Kontaktuppgifterna är publicerade avsiktligt.");
+        using (var details = JsonDocument.Parse(audit.Details!))
+        {
+            details.RootElement.GetProperty("after").GetProperty("verdict").GetString().ShouldBe("approved");
+        }
+
         using var payload = JsonDocument.Parse(job.Payload);
         payload.RootElement.GetProperty("decidedBy").GetString().ShouldBe(audit.Actor);
+        payload.RootElement.GetProperty("verdict").GetString().ShouldBe("approved");
+        payload.RootElement.TryGetProperty("falsePositiveTypes", out _).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"false_positive"}""", "pii_false_positive_types", "no types")]
+    [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"false_positive","falsePositiveTypes":[]}""", "pii_false_positive_types", "no types")]
+    [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"false_positive","falsePositiveTypes":["phone"]}""", "pii_false_positive_types",
+        "counted but did not fire")]
+    [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"false_positive","falsePositiveTypes":["emailExternal","address"]}""",
+        "pii_false_positive_types", "not a type")]
+    [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"approved","falsePositiveTypes":["emailExternal"]}""", "pii_false_positive_types",
+        "an approve names no types")]
+    [InlineData("""{"reason":"Det är inte personuppgifter."}""", "invalid_value", "no verdict")]
+    [InlineData("""{"reason":"Det är inte personuppgifter.","verdict":"rejected"}""", "invalid_value", "a reject is its own command")]
+    public async Task A_clear_is_refused_without_a_verdict_and_a_false_positive_without_its_fired_types(string body, string code, string why)
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+
+        using var refused = await admin.PostAsync($"/api/documents/{seed.Flagged}/pii-clear", new StringContent(body, Encoding.UTF8, "application/json"), Ct);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest, why);
+        (await refused.Content.ReadAsStringAsync(Ct)).ShouldContain(code, Case.Sensitive, why);
+        await using var db = TestPostgres.Context(database.Connection(RagDatabase.Admin));
+        (await db.Jobs.AsNoTracking().AnyAsync(j => j.DedupKey == $"pii-clear:{seed.Flagged}", Ct)).ShouldBeFalse(why);
+    }
+
+    [Fact]
+    public async Task A_false_positive_names_the_fired_types_that_were_wrong_and_the_list_and_page_show_the_decision()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+
+        using var cleared = await admin.PostAsJsonAsync($"/api/documents/{seed.Flagged}/pii-clear",
+            new { reason = "Adressen är kommunens funktionsbrevlåda.", verdict = "false_positive", falsePositiveTypes = new[] { "emailExternal" } }, Ct);
+
+        cleared.StatusCode.ShouldBe(HttpStatusCode.OK, await cleared.Content.ReadAsStringAsync(Ct));
+        var job = await JobAsync($"pii-clear:{seed.Flagged}");
+        Valid<ClearPiiFlagCommand>(job);
+        using (var payload = JsonDocument.Parse(job.Payload))
+        {
+            payload.RootElement.GetProperty("verdict").GetString().ShouldBe("false_positive");
+            payload.RootElement.GetProperty("falsePositiveTypes").EnumerateArray().Select(t => t.GetString()).ShouldBe(["emailExternal"]);
+        }
+
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var audit = await db.AuditLog.AsNoTracking().SingleAsync(a => a.EntityId == seed.Flagged.ToString() && a.Action == "pii.clear", Ct);
+        using (var details = JsonDocument.Parse(audit.Details!))
+        {
+            details.RootElement.GetProperty("after").GetProperty("verdict").GetString().ShouldBe("false_positive");
+            details.RootElement.GetProperty("after").GetProperty("falsePositiveTypes").EnumerateArray().Select(t => t.GetString()).ShouldBe(["emailExternal"]);
+        }
+
+        // The worker stores the decision (PiiClearCommandTests); here the API reads it back on the list and the page.
+        string[] wrong = ["emailExternal"];
+        var at = DateTimeOffset.UtcNow;
+        await db.Documents.Where(d => d.Id == seed.Flagged).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiDecision, PiiDecisions.FalsePositive)
+            .SetProperty(d => d.PiiDecidedAt, at).SetProperty(d => d.PiiDecidedBy, audit.Actor).SetProperty(d => d.PiiFalsePositiveTypes, wrong)
+            .SetProperty(d => d.PiiClearedAt, at), Ct);
+        var list = await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}&pii=flagged", Ct);
+        list.GetProperty("items").EnumerateArray().Single().GetProperty("piiDecision").GetString().ShouldBe("false_positive");
+        var page = await admin.GetFromJsonAsync<JsonElement>($"/api/documents/{seed.Flagged}", Ct);
+        (page.GetProperty("piiDecision").GetString(), page.GetProperty("piiDecidedBy").GetString()).ShouldBe(("false_positive", audit.Actor));
+        page.GetProperty("piiFalsePositiveTypes").EnumerateArray().Select(t => t.GetString()).ShouldBe(["emailExternal"]);
+        var clean = await admin.GetFromJsonAsync<JsonElement>($"/api/documents/{seed.Clean}", Ct);
+        clean.GetProperty("piiDecision").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]

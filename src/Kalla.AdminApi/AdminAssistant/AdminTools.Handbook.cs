@@ -14,6 +14,7 @@ namespace Kalla.AdminApi.AdminAssistant;
 /// knowledge base, unpublished ones too; this tool reads one <c>public</c> knowledge base of documentation, so every role's <c>Read</c>.
 /// Listed only while the search is available (<see cref="HandbookSearch.IsAvailableAsync"/>). Its embedding call's cost counts against
 /// the turn (<see cref="AdminToolResult.Cost"/>), and each search is counted (<see cref="HandbookSearchCounts"/>) and nothing else kept.
+/// With the page context's tab file (<see cref="AdminToolCall.HandbookTab"/>) that file's sections come first (§18.2, §19.3).
 /// </summary>
 public sealed partial class AdminToolRegistry
 {
@@ -41,17 +42,24 @@ public sealed partial class AdminToolRegistry
     [AdminTool(AdminPolicies.Read, "TestRetrieval")]
     private static async Task<AdminToolResult> SearchHandbookAsync(AdminToolCall call, CancellationToken ct)
     {
-        var result = await call.Service<HandbookSearch>().SearchAsync(call.Text("query")!, call.Number("limit") ?? HandbookSearch.DefaultLimit, ct);
+        // §19.3 (#1551): with the open tab's handbook file, one search for the most sections, that file's first, cut to `limit`.
+        var limit = call.Number("limit") ?? HandbookSearch.DefaultLimit;
+        var tab = call.HandbookTab;
+        var result = await call.Service<HandbookSearch>().SearchAsync(call.Text("query")!, tab is null ? limit : HandbookSearch.MaxLimit, ct);
+        var hits = HandbookSearch.TabFirst(result.Hits, tab, limit);
         await call.Service<HandbookSearchCounts>().AddAsync(!result.Missed, ct);
-        return new AdminToolResult(call.Content(new HandbookSearchContent(!result.Missed, result.Hits)), Classification.Public,
-            [.. result.Hits.DistinctBy(h => h.Route, StringComparer.Ordinal).Select(h => new AdminToolLink(h.Title == h.Section ? h.Title : $"{h.Title}: {h.Section}", h.Route))])
+        return new AdminToolResult(call.Content(new HandbookSearchContent(!result.Missed, hits)), Classification.Public,
+            [.. hits.DistinctBy(h => h.Route, StringComparer.Ordinal).Select(h => new AdminToolLink(h.Title == h.Section ? h.Title : $"{h.Title}: {h.Section}", h.Route))])
         {
             Cost = new AdminToolCost(result.CostUsd, result.CostEstimated),
         };
     }
 }
 
-/// <summary><c>search_handbook</c>'s content: whether the handbook had something (<see cref="Found"/>) and the sections in rank order.</summary>
+/// <summary>
+/// <c>search_handbook</c>'s content: whether the handbook had something (<see cref="Found"/>) and the sections, the open tab's file's
+/// first when the turn has one (<see cref="HandbookSearch.TabFirst"/>).
+/// </summary>
 public sealed record HandbookSearchContent(bool Found, IReadOnlyList<HandbookSearchHit> Items);
 
 /// <summary>

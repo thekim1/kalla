@@ -249,6 +249,12 @@ public static class AdminErrorCodes
     /// <summary>A cost report's period beyond 400 days by day or 36 months by month (admin design §8.6).</summary>
     public static AdminErrorCode PeriodTooLong { get; } = new("period_too_long", 400, "The period is too long: at most 400 days by day, or 36 months by month.");
 
+    /// <summary>
+    /// A false positive (processing design §9.5) that names no type, or a type that did not fire on the document's flagged set.
+    /// </summary>
+    public static AdminErrorCode PiiFalsePositiveTypes { get; } = new("pii_false_positive_types", 400,
+        "Tick at least one of the types that were found, and only those.");
+
     /// <summary>PII clear on a document with no flagged chunk set (nothing to release).</summary>
     public static AdminErrorCode PiiNotFlagged { get; } = new("pii_not_flagged", 409, "The document is not flagged for personal data.");
 
@@ -606,6 +612,7 @@ public static class AdminErrorCodes
         NotInScope,
         NotSystemOwner,
         PeriodTooLong,
+        PiiFalsePositiveTypes,
         PiiNotFlagged,
         PipelineParamsInvalid,
         PlatformRule,

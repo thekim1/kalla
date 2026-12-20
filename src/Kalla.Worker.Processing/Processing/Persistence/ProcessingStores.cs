@@ -233,7 +233,11 @@ public interface IChunkSetStore
     /// <summary>Rewrites the set's personal-data state (the sweep's re-run of <c>personal-data</c> for a <c>pending</c> set).</summary>
     Task UpdatePiiAsync(Guid chunkSetId, PiiCounts counts, bool flagged, CancellationToken cancellationToken);
 
-    /// <summary><c>PiiFlaggedAt</c> = <paramref name="at"/> unless the set was flagged before (the first flag time is kept, #175).</summary>
+    /// <summary>
+    /// A transition to flagged: <c>PiiFlaggedAt</c> = <paramref name="at"/> unless the set was flagged before (the first flag
+    /// time is kept, #175), and the document's review reopens (an approve or a false positive is cleared, a reject stays;
+    /// processing design §9.5).
+    /// </summary>
     Task MarkFlaggedAsync(Guid chunkSetId, DateTimeOffset at, CancellationToken cancellationToken);
 
     Task<PiiClearance?> GetClearanceAsync(Guid documentId, CancellationToken cancellationToken);

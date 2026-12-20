@@ -31,7 +31,7 @@ The *Needs attention* item `recall_below_median` reads “Search quality last ni
 
 ## personal_data_public
 
-The *Needs attention* item `personal_data_public` reads “1 document with personal data cannot be shown in the public knowledge base {name}” or “{documents} documents with personal data cannot be shown in the public knowledge base {name}”. It is raised for: documents flagged for personal data in a `public` knowledge base.
+The *Needs attention* item `personal_data_public` reads “1 document with personal data cannot be shown in the public knowledge base {name}” or “{documents} documents with personal data cannot be shown in the public knowledge base {name}”. It is raised for: documents flagged for personal data in a `public` knowledge base with no current decision.
 
 ## run_degraded
 

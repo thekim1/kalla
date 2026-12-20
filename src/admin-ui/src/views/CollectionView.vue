@@ -40,7 +40,7 @@ import CostCard from '@/components/costs/CostCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatDecimal, formatNumber, quietZero } from '@/utils/format'
-import { COLLECTION, COLLECTIONS, DELETE, DOCUMENT, EDIT_DRAWER, LEVEL_LABEL, MENU, MOVE_DEPARTMENT, PAGE, RUN_STATE_LABEL, SOURCE, SOURCE_TYPE_LABEL, UNSAVED } from '@/utils/labels'
+import { COLLECTION, COLLECTIONS, DELETE, DOCUMENT, EDIT_DRAWER, LEVEL_LABEL, MENU, MOVE_DEPARTMENT, PAGE, PII_DECISION, RUN_STATE_LABEL, SOURCE, SOURCE_TYPE_LABEL, UNSAVED } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { problemMessage } from '@/utils/problem'
 import PiiActions from '@/components/documents/PiiActions.vue'
@@ -103,6 +103,11 @@ function closeDocument(): void {
 const documentName = (row: DocumentSummary) => row.title ?? row.displayName ?? row.url ?? row.id
 /** The tab is kept in `?tab=` (the setup checklist links to them; a reload keeps it). */
 const tab = useTabQuery(TABS, ALIASES)
+/**
+ * The tab that shows: the address's tab when the page has it, else Overview (a shared knowledge base's `?tab=content`
+ * shows Overview), so *Help* and the admin assistant's page context name the tab on screen (admin design §18.2, §19.4).
+ */
+const shown = computed<Tab>(() => (tabs.value.some((t) => t.value === tab.value) ? tab.value : 'overview'))
 // A tab with unsaved changes (its form's save bar, admin design §5.12 *Saving*) asks before the tab changes.
 const unsaved = reactive({ sharing: false, search: false })
 const confirmTabChange = () => !(unsaved.sharing || unsaved.search) || window.confirm(UNSAVED.leave)
@@ -184,7 +189,8 @@ const canDelete = computed(() => auth.can('manage') && !builtIn.value)
 // B-63: a flagged document's highlights and Clear are Manage's (V26; the API checks the source's department).
 const canManage = computed(() => auth.can('manage') && !shared.value && !builtIn.value)
 /** A document whose personal-data actions apply: flagged and not cleared, or held again after a clearance (processing §9.5). */
-const needsPiiDecision = (row: DocumentSummary) => row.piiHeld || (row.piiFlagged && !row.piiCleared)
+/** Not reviewed (processing §9.5): a flagged set, held or live, with no current decision; Home counts the same rule. */
+const needsPiiDecision = (row: DocumentSummary) => row.piiFlagged && !row.piiDecision
 const deleting = ref(false)
 const headerMenu = computed<MenuItem[]>(() => [
   ...(canEdit.value ? [{ key: 'edit', label: MENU.editNameAndContact, icon: 'edit' }] : []),
@@ -373,12 +379,12 @@ onMounted(load)
   <AsyncState :loading="read.loading.value && !read.data.value" :error="read.error.value" @retry="load">
     <template v-if="shared">
       <PageBreadcrumb :items="[{ label: PAGE.collections.title, to: { name: 'collections' } }]" />
-      <PageHeader :title="shared.name" :description="shared.departmentName" :help-tab="tab">
+      <PageHeader :title="shared.name" :description="shared.departmentName" :help-tab="shown">
         <UiBadge :label="LEVEL_LABEL[shared.classification]" />
         <UiBadge tone="accent" :label="COLLECTIONS.shared" data-test="shared" />
       </PageHeader>
-      <UiTabs id="collection" :model-value="tab" :tabs="tabs" :label="COLLECTION.tabsLabel" class="mb-6" @update:model-value="switchTab" />
-      <div v-if="tab === 'topics'" id="collection-panel-topics" role="tabpanel" aria-labelledby="collection-tab-topics">
+      <UiTabs id="collection" :model-value="shown" :tabs="tabs" :label="COLLECTION.tabsLabel" class="mb-6" @update:model-value="switchTab" />
+      <div v-if="shown === 'topics'" id="collection-panel-topics" role="tabpanel" aria-labelledby="collection-tab-topics">
         <CollectionTopics :collection-id="shared.id" />
       </div>
       <div v-else id="collection-panel-overview" role="tabpanel" aria-labelledby="collection-tab-overview" class="grid gap-6">
@@ -604,7 +610,7 @@ onMounted(load)
               <span class="flex flex-wrap gap-1">
                 <UiBadge :tone="row.live ? 'ok' : 'neutral'" :label="row.live ? COLLECTION.live : COLLECTION.notLive" />
                 <UiBadge v-if="needsPiiDecision(row)" tone="warn" :label="COLLECTION.pii" data-test="pii" />
-                <UiBadge v-if="row.piiCleared && !row.piiHeld" tone="accent" :label="COLLECTION.piiCleared" />
+                <UiBadge v-if="row.piiDecision" tone="accent" :label="PII_DECISION[row.piiDecision] ?? row.piiDecision" data-test="pii-decision" />
                 <UiBadge v-if="row.held" tone="warn" :label="COLLECTION.held" />
               </span>
               <PiiActions

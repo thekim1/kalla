@@ -16,9 +16,11 @@ const summary = (overrides: Partial<UploadSummary> = {}): UploadSummary => ({
   total: 0, processing: 0, indexed: 0, failed: 0, bytes: 0, lastUploadAt: null, notScanned: 0, ...overrides,
 })
 const page = (items: UploadFile[], next: string | null = null) => ({ items, next })
+const clean = { flagged: false, typesFired: [] }
 const detail = (overrides: Partial<DocumentDetail>): DocumentDetail => ({
   id: 'd1', sourceId: 's1', identityKind: 'upload', title: null, url: null, displayName: null, mediaType: null, parseOutcome: 'ok', fetchedAt: null,
-  liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null, depth: 0, attachments: [], ...overrides,
+  liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null, depth: 0, attachments: [],
+  piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null, ...overrides,
 })
 
 function pick(wrapper: ReturnType<typeof mount>, test: string, files: File[]): Promise<void> {
@@ -532,7 +534,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([indexed, slot('u2', 'gammal.doc', 'malware', 'upload.archive')]))
     const document_ = detail({
       id: 'd1', title: 'Semester', displayName: 'HR/Policys/semester.pdf', mediaType: 'application/pdf', liveChunkSetId: 'cs2',
-      chunkSets: [{ id: 'cs1', state: 'superseded', chunkCount: 3 }, { id: 'cs2', state: 'live', chunkCount: 12 }],
+      chunkSets: [{ id: 'cs1', state: 'superseded', chunkCount: 3, pii: clean }, { id: 'cs2', state: 'live', chunkCount: 12, pii: clean }],
     })
     const get = vi.spyOn(api.documents, 'get').mockResolvedValue(document_)
     const chunk = (n: number) => ({ id: `c${n}`, ordinal: n, headingPath: n === 1 ? 'Semester > Ansökan' : null, text: `Text ${n}`, tokenCount: 10, page: 1, pageEnd: 1, contentKind: 'text' })
@@ -584,7 +586,7 @@ describe('Files (admin design §4.5, §5.5.7, connectors §9)', () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([{ ...slot('u1', 'a.pdf', 'indexed'), documentId: 'd1' }]))
-    vi.spyOn(api.documents, 'get').mockResolvedValue(detail({ id: 'd1', displayName: 'a.pdf', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 1 }] }))
+    vi.spyOn(api.documents, 'get').mockResolvedValue(detail({ id: 'd1', displayName: 'a.pdf', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 1, pii: clean }] }))
     const chunks = vi.spyOn(api.documents, 'chunks')
     const wrapper = mount(FilesPanel, { props: { source, canEdit: false } })
     await flushPromises()
@@ -602,7 +604,7 @@ describe('Files: the #1271 faults (K-26)', () => {
     signedInAs('rag-pipeline-editor')
     vi.spyOn(api.sources, 'filesSummary').mockResolvedValue(summary({ total: 1, indexed: 1 }))
     vi.spyOn(api.sources, 'files').mockResolvedValue(page([{ ...slot('u1', 'a.pdf', 'indexed'), documentId: 'd1' }]))
-    vi.spyOn(api.documents, 'get').mockResolvedValue(detail({ id: 'd1', displayName: 'a.pdf', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 1 }] }))
+    vi.spyOn(api.documents, 'get').mockResolvedValue(detail({ id: 'd1', displayName: 'a.pdf', liveChunkSetId: 'cs', chunkSets: [{ id: 'cs', state: 'live', chunkCount: 1, pii: clean }] }))
     const chunks = vi.spyOn(api.documents, 'chunks').mockResolvedValue({
       documentId: 'd1', chunkSetId: 'cs', truncated: false,
       chunks: [{ id: 'c1', ordinal: 1, headingPath: null, text: 'Semesterregler', tokenCount: 10, page: 1, pageEnd: 1, contentKind: 'text' }],

@@ -107,6 +107,7 @@ import type {
   PipelineSummary,
   PreviewOutput,
   PiiReport,
+  PiiVerdict,
   Run,
   RunItem,
   RunSummary,
@@ -242,7 +243,7 @@ export const api = {
     /** Deleted files back within the 14-day grace (platform admin; connectors §9.3): a batch that re-adds the slots. */
     restoreFiles: (id: string, uploadIds: string[]) =>
       http.post<{ batchId: string; jobId: string; entries: number }>(`/api/sources/${id}/files/restore`, { uploadIds }),
-    piiReport: (id: string) => http.get<PiiReport>(`/api/sources/${id}/pii-report`),
+    piiReport: (id: string, notReviewed = false) => http.get<PiiReport>(`/api/sources/${id}/pii-report${notReviewed ? '?notReviewed=true' : ''}`),
     preflight: (body: { collectionId: string; type: string; settings: Record<string, unknown> }) =>
       http.post<{ jobId: string }>('/api/sources/preflight', body),
   },
@@ -538,7 +539,11 @@ export const api = {
     chunks: (id: string) => http.get<DocumentChunks>(`/api/documents/${id}/chunks`),
     /** The personal-data highlights (a preview up to the personal-data stage, audited pii.view; B-63). */
     piiPreview: (id: string) => http.post<{ jobId: string }>(`/api/documents/${id}/pii-preview`),
-    /** Releases a flagged document (reason ≥ 10, V26; command clear-pii-flag). */
-    piiClear: (id: string, reason: string) => http.post<{ jobId: string }>(`/api/documents/${id}/pii-clear`, { reason }),
+    /**
+     * Clears a flagged document with a verdict (reason ≥ 10, V26; command clear-pii-flag): approved, or false_positive with
+     * the fired types that were wrong (processing §9.5).
+     */
+    piiClear: (id: string, reason: string, verdict: PiiVerdict, falsePositiveTypes?: string[]) =>
+      http.post<{ jobId: string }>(`/api/documents/${id}/pii-clear`, verdict === 'false_positive' ? { reason, verdict, falsePositiveTypes } : { reason, verdict }),
   },
 }

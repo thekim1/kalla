@@ -14,9 +14,31 @@
     },
     "decidedBy": {
       "type": "string",
-      "description": "The deciding admin's oid, written to Documents.PiiClearedBy.",
+      "description": "The deciding admin's oid, written to Documents.PiiClearedBy and PiiDecidedBy.",
       "minLength": 1,
       "maxLength": 200
+    },
+    "verdict": {
+      "type": "string",
+      "description": "The decision, written to Documents.PiiDecision: approved (the personal data may be shown) or false_positive (what was found is not personal data).",
+      "enum": [
+        "approved",
+        "false_positive"
+      ]
+    },
+    "falsePositiveTypes": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "pattern": "^(personnummer|samordningsnummer|email|emailExternal|phone|name)$"
+      },
+      "description": "For false_positive: the fired types that were wrong, at least one, written to Documents.PiiFalsePositiveTypes; absent for approved.",
+      "minItems": 1,
+      "maxItems": 6,
+      "uniqueItems": true
     },
     "minBuild": {
       "type": [
@@ -38,7 +60,51 @@
   "required": [
     "kind",
     "documentId",
-    "decidedBy"
+    "decidedBy",
+    "verdict"
   ],
-  "description": "Payload of the command clear-pii-flag (processing design §9.5): records the clearance on the document (Documents.PiiClearedAt, PiiClearedBy, PiiClearedCounts = the held set's PiiCounts) and releases its held set without re-processing. Dedup pii-clear:{documentId}."
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "false_positive"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "required": [
+          "falsePositiveTypes"
+        ],
+        "properties": {
+          "falsePositiveTypes": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "approved"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "falsePositiveTypes": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "description": "Payload of the command clear-pii-flag (processing design §9.5): records the decision (Documents.PiiDecision, PiiDecidedAt, PiiDecidedBy, PiiFalsePositiveTypes) and the clearance on the document (Documents.PiiClearedAt, PiiClearedBy, PiiClearedCounts = the held set's PiiCounts) and releases its held set without re-processing. Dedup pii-clear:{documentId}."
 }

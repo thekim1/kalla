@@ -13,7 +13,7 @@ async function open() {
   return wrapper
 }
 
-describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5.5.3, V26; B-63)', () => {
+describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5.5.3, V26; B-63, K-33)', () => {
   afterEach(() => {
     document.body.innerHTML = ''
   })
@@ -80,8 +80,58 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     document.body.querySelector<HTMLFormElement>('#pii-clear-form')!.dispatchEvent(new Event('submit'))
     await flushPromises()
     await flushPromises()
-    expect(clear).toHaveBeenCalledWith('d1', 'Kontaktcentrets nummer är publicerat avsiktligt.')
+    expect(clear).toHaveBeenCalledWith('d1', 'Kontaktcentrets nummer är publicerat avsiktligt.', 'approved', undefined)
     expect(wrapper.emitted('cleared')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('marks a false positive only with a reason and at least one ticked type, from the types that fired on the document (K-33)', async () => {
+    const clear = vi.spyOn(api.documents, 'piiClear').mockResolvedValue({ jobId: 'c1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue(job('c1', 'succeeded'))
+    // The Documents tab has no fired types: the dialog reads them from the document's flagged sets, held or the live one.
+    vi.spyOn(api.documents, 'get').mockResolvedValue({
+      id: 'd1', liveChunkSetId: 'live', chunkSets: [
+        { id: 'held', state: 'held', chunkCount: 2, pii: { flagged: true, typesFired: ['phone', 'personnummer'] } },
+        { id: 'live', state: 'live', chunkCount: 2, pii: { flagged: true, typesFired: ['name'] } },
+        { id: 'old', state: 'superseded', chunkCount: 2, pii: { flagged: true, typesFired: ['email'] } },
+      ],
+    } as never)
+    const wrapper = await open()
+    await wrapper.get('[data-test=pii-false-positive]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain(L.falsePositiveConsequence)
+    const boxes = [...document.body.querySelectorAll<HTMLInputElement>('[data-test=pii-types] input[type=checkbox]')]
+    expect(boxes.map((b) => b.closest('label')!.textContent!.trim())).toEqual(
+      [PREVIEW.piiTypes.personnummer, PREVIEW.piiTypes.phone, PREVIEW.piiTypes.name], // PiiTypes order; never a superseded set's
+    )
+
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-clear-reason')!
+    reason.value = 'Numren är diarienummer, inte personnummer.'
+    reason.dispatchEvent(new Event('input'))
+    const form = document.body.querySelector<HTMLFormElement>('#pii-clear-form')!
+    form.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(clear).not.toHaveBeenCalled()
+    expect(document.body.querySelector('[data-test=pii-types-error]')!.textContent).toContain(L.typesRequired)
+
+    boxes[2]!.click()
+    boxes[0]!.click()
+    await flushPromises()
+    form.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+    expect(clear).toHaveBeenCalledWith('d1', 'Numren är diarienummer, inte personnummer.', 'false_positive', ['personnummer', 'name'])
+    expect(wrapper.emitted('cleared')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('takes the fired types from the page when it has them (the report), without reading the document', async () => {
+    const get = vi.spyOn(api.documents, 'get')
+    const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt', typesFired: ['emailExternal'] }, attachTo: document.body })
+    await wrapper.get('[data-test=pii-false-positive]').trigger('click')
+    await flushPromises()
+    expect(get).not.toHaveBeenCalled()
+    expect(document.body.querySelector('[data-test=pii-type-emailExternal]')).not.toBeNull()
     wrapper.unmount()
   })
 
