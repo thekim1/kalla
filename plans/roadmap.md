@@ -88,19 +88,21 @@ the rest of wave 3's ingestion items (A-55) is held. **Flaky tests** (user, 2026
 [`proposals/flaky-tests.md`](proposals/flaky-tests.md)): K-13 to K-19 are done (the repeat commands, the measurement and
 the fixes by cause). **Postgres image reused** (user, 2026-12-12; #1469): K-20 is done (`v0.14.1`), a release keeps the
 previous `kalla/postgres` image when nothing it is built from changed, so a stack update no longer restarts the database
-for a release that does not change it. **Issue triage** (user, 2026-12-12): K-21 to K-29, of which K-21 and K-26 are
-still ready, the faults and flaky tests first (the B-97 accessibility case, the failed-start tests, a URL list's
+for a release that does not change it. **Issue triage** (user, 2026-12-12): K-21 to K-29, of which K-21 is still ready
+and K-26 is done, the faults and flaky tests first (the B-97 accessibility case, the failed-start tests, a URL list's
 given-up page, the assistant's Help link and frame), then the admin pages' faults as one big item (K-26), the rolling
 update of the profile services, the releaser's query cost, the docling evaluation, and the job lease number (K-30, its
-design lines in engine §7.5 and §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31), the
+design lines in engine §7.5 and §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31, done), the
 Portainer stack's tested backup and restore (K-32), the personal-data review's steps 2 to 4 (K-33 to K-35), the adaptive
 embedding limit's baseline per batch size (K-36), crawled pages counting towards persistent-failure (K-37, after K-30),
 `.markdown` uploads (K-38), a stale execution's failure-count reset and abandon fenced (K-39); the three admin-page
 points joined K-26. **Crawl run report** (user, 2026-12-14): the report's failures by reason, traps, `lastmod` skips and
 deletions, from what the run already stores, on the run page (K-40, done; connectors §5.5); exclusions, duplicates,
 short pages and noise stay later. **Issue triage** (user, 2026-12-15): the admin assistant's page context sends the
-page's default tab too (K-41, ready since K-25 merged). **Issue triage** (user, 2026-12-18): `search_handbook` puts
-the open tab's file first (K-42, #1551). Beside them, what is open without an input:
+page's default tab too (K-41, ready since K-25 merged). **Issue triage** (user, 2026-12-18): `search_handbook` puts the
+open tab's file first (K-42, #1551). **Issue triage** (user, 2026-12-20): the audit log's and quarantined files'
+retention applied, the preview budget off the page (K-43, #1601), and the admin follow-ups of K-26 (K-44). Beside them,
+what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
   row 96, the NVDA pass, which the user's team runs on Windows with [`work/nvda-pass.md`](work/nvda-pass.md) (user, 2026-11-22); row 110 needs no question to KB (user, 2026-11-21). The

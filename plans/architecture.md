@@ -39,7 +39,7 @@ flowchart LR
     end
 
     subgraph control_plane["Control plane zone"]
-        admin["kalla-admin<br/>BFF + admin UI (English), setup wizard<br/>config writer + outbox, test panel,<br/>test questions, nightly answer run,<br/>skills and skill gate, tool servers:<br/>discovery, approvals, drift (in-process hub)<br/>admin assistant (read tools, writes as cards, off)<br/>handbook sync and Help"]
+        admin["kalla-admin<br/>BFF + admin UI (English), setup wizard<br/>config writer + outbox, test panel,<br/>test questions, nightly answer run,<br/>skills and skill gate, tool servers:<br/>discovery, approvals, drift (in-process hub)<br/>admin assistant (read tools, writes as cards, off)<br/>handbook sync and Help, Platform → Health"]
     end
 
     subgraph ingestion_zone["Ingestion zone (rag-ingestion.slice with compose.hardened.yaml)"]
@@ -78,11 +78,11 @@ flowchart LR
     admin -- "test panel, test questions, answer run, skill gate,<br/>admin assistant, context and /v1/models sync,<br/>cost read-back (Integration API)" --> gateway
     worker -- "embeddings, LLM stages as the knowledge base's key<br/>OnPrem or Eu ceiling, never External" --> gateway
 
-    api --> pg
+    api -- "retrieval, chat writes,<br/>heartbeat every 30 s per slot" --> pg
     api -- "citation downloads (read-only)" --> blobs
-    admin -- "config + outbox (serialised writes), jobs" --> pg
+    admin -- "config + outbox (serialised writes), jobs,<br/>heartbeat every 30 s, reads every heartbeat" --> pg
     admin -- "uploads, handbook bundle files" --> blobs
-    worker -- "jobs, documents, chunk sets" --> pg
+    worker -- "jobs, documents, chunk sets, heartbeat every 30 s<br/>(checks include parser, renderer, ClamAV)" --> pg
     worker --> blobs
     api -. "shared rate limits, L2 query-embedding cache" .-> redis
 
@@ -122,6 +122,11 @@ split its job classes across instances, which no deployment does yet. In process
 query-embedding cache (`IRateLimitStore`, `ISharedCache`); admin sessions are in Postgres. The `x-fors-on-behalf-of`
 header and its echo check apply once the service's gateway context lists `act-as-key`; an object without a key runs as
 the service's credential key.
+
+**Heartbeats.** `kalla-api` (each slot), `kalla-admin` and each worker instance upsert their own row of
+`config."ServiceInstances"` at start and every 30 s with the results of their readiness checks; the worker's include
+the parser, the renderer and ClamAV, which only it reaches. `kalla-admin` reads every row for *Platform → Health* and
+Home's item (admin design §5.10; data-model §2.1); it polls no service across a network.
 
 **Later** (roadmap): the multi-host topology (P2: Redis, an S3-compatible object store in place of the `kalla-blobs`
 volume, a Postgres standby, Compose per host role; repo-and-deployment §6.4), Entra ID with Källa's own registrations

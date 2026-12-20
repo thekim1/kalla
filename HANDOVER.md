@@ -152,7 +152,9 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   `--project=upload`; `aspire stop`, remove the volume.
 - **Image checks locally:** Grype 0.121.3 is in the session scratchpad only; install it as `audit.yml` does (sha256
   checked). `python3 -I scripts/audit/audit.py grype <image>=<json>` gives the audit's verdict for one image.
-- **WSL's wall clock steps forward** about every 30 s: tests must not compare wall and monotonic clocks.
+- **The clocks step back:** WSL's wall clock 0.4 to 0.8 s and Docker Desktop's VM (the test Postgres) about 0.5 s,
+  about every 15 s (measured 2026-12-19). Tests must not order rows by a time two statements wrote or trust
+  `AvailableAt <= now()` right after an enqueue; order by ids, or move the time back (#1587, #1593).
 - **No dev stack runs.** Volumes kept: `kalla-dev-postgres`, `kalla-clamav-db`, `kalla-openwebui-data`,
   `kalla-m25-copy`. `docker system df` counts them as reclaimable because no stopped container references them: **never
   `docker volume prune`**.
@@ -160,8 +162,7 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   `docker build --target test src/parser`; move `src/parser/.venv` aside before `verify-local.sh`.
 - **Subagents:** they can't run git writes here (the coordinator commits); a report waits while their own background
   command runs; tell them to leave nothing running.
-- **Worktrees now:** `../rag-design-1216` (#1558) is open; `../rag-1200-robots-reason` (#1557, merged) can go. The
-  other merged ones are removed. `../rag-dryrun` is not ours.
+- **Worktrees now:** only the session's open branches; merged ones are removed. `../rag-dryrun` is not ours.
 - **Measuring the releaser:** `FrontierReleaserCostMeasurements` (explicit) now plays one job per URL as the engine does
   and takes about a minute; `KALLA_MEASURE_REPORT=<file>` keeps the report.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
