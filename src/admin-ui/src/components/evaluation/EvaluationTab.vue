@@ -159,7 +159,7 @@ onMounted(load)
     </div>
   </AsyncState>
 
-  <UiDialog :open="generateOpen" :title="EVALUATION.generateTitle" @update:open="generateOpen = $event">
+  <UiDialog :open="generateOpen" :title="hasGenerated ? EVALUATION.generateTitle : EVALUATION.generateFirstTitle" @update:open="generateOpen = $event">
     <div v-if="forecast" class="grid gap-2" data-test="forecast">
       <p v-if="forecast.needed > 0">{{ EVALUATION.forecast(forecast.needed, forecast.target, forecast.modelCalls) }}</p>
       <p v-else>{{ EVALUATION.forecastEnough(forecast.target) }}</p>

@@ -19,39 +19,39 @@ The *Network* section of *Settings* is for platform administrators. The reverse 
 
 ## Network: Trusted proxies
 
-Trusted proxies (`trustedProxies`) is a field of the *Network* section of *Settings*. Allowed: at most 100 entries. Default: empty.
+*Trusted proxies* (`trustedProxies`) is a field of the *Network* section of *Settings*. The addresses or networks (such as 10.0.0.0/8) of the reverse proxies in front of the admin, one per line, at most 100. Only a request through one of them has its forwarded client address believed, and the audit log records that address. Allowed: at most 100 entries. Default: empty.
 
 ## Retention settings
 
-The *Retention* section of *Settings* is for platform administrators. How long runs, reports and other records are kept. Its fields: Audit retention days; Blob purge delay days; Quarantine retention days.
+The *Retention* section of *Settings* is for platform administrators. How long the audit log, deleted files and quarantined files are kept. Its fields: Audit log kept (days); Deleted files kept (days); Quarantined files kept (days).
 
-## Retention: Audit retention days
+## Retention: Audit log kept (days)
 
-Audit retention days (`auditRetentionDays`) is a field of the *Retention* section of *Settings*. Null keeps the audit log for ever; otherwise 90–3,650 days. Allowed: from 90 to 3,650. Default: 730.
+*Audit log kept (days)* (`auditRetentionDays`) is a field of the *Retention* section of *Settings*. How long audit log entries are to be kept, 90 to 3,650 days. Empty: for ever. Saved but not applied yet: the audit log is not cleaned up today. Allowed: from 90 to 3,650. Default: 730.
 
-## Retention: Blob purge delay days
+## Retention: Deleted files kept (days)
 
-Blob purge delay days (`blobPurgeDelayDays`) is a field of the *Retention* section of *Settings*. Allowed: from 1 to 3,650. Default: 35.
+*Deleted files kept (days)* (`blobPurgeDelayDays`) is a field of the *Retention* section of *Settings*. How long a deleted file is kept before it is purged, 1 to 3,650 days. Keep it as long as the database backups are kept, so a restored backup still finds its files. Allowed: from 1 to 3,650. Default: 35.
 
-## Retention: Quarantine retention days
+## Retention: Quarantined files kept (days)
 
-Quarantine retention days (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. Allowed: from 1 to 3,650. Default: 30.
+*Quarantined files kept (days)* (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. How long a file held back by the malware scan is to be kept, 1 to 3,650 days. Saved but not applied yet: such a file is kept 30 days. Allowed: from 1 to 3,650. Default: 30.
 
 ## Deletion guard settings
 
-The *Deletion guard* section of *Settings* is for platform administrators. When a crawl that would remove many documents waits for a person to decide. Its fields: Percent; Min count; Max count.
+The *Deletion guard* section of *Settings* is for platform administrators. When a crawl that would remove many documents waits for a person to decide. Its fields: Share of the documents (%); Fewest documents; Most documents.
 
-## Deletion guard: Percent
+## Deletion guard: Share of the documents (%)
 
-Percent (`percent`) is a field of the *Deletion guard* section of *Settings*. Allowed: from 1 to 100. Default: 20.
+*Share of the documents (%)* (`percent`) is a field of the *Deletion guard* section of *Settings*. A run waits for a person when more than this share of a source’s documents would be removed, and at least the fewest documents below. From 1 to 100. Allowed: from 1 to 100. Default: 20.
 
-## Deletion guard: Min count
+## Deletion guard: Fewest documents
 
-Min count (`minCount`) is a field of the *Deletion guard* section of *Settings*. Allowed: at least 1. Default: 5.
+*Fewest documents* (`minCount`) is a field of the *Deletion guard* section of *Settings*. Fewer removed documents than this never make a run wait for the share above. Allowed: at least 1. Default: 5.
 
-## Deletion guard: Max count
+## Deletion guard: Most documents
 
-Max count (`maxCount`) is a field of the *Deletion guard* section of *Settings*. Allowed: at least 1. Default: 500.
+*Most documents* (`maxCount`) is a field of the *Deletion guard* section of *Settings*. A run that would remove more documents than this always waits, whatever the share. Not below the fewest. Allowed: at least 1. Default: 500.
 
 ## Website fetching settings
 
@@ -59,19 +59,19 @@ The *Website fetching* section of *Settings* is for platform administrators. How
 
 ## Evaluation settings
 
-The *Evaluation* section of *Settings* is for platform administrators. The models and limits of test questions and their grading. Its fields: Model for test questions; Judge model; Evaluation max questions; Nightly answer evaluation.
+The *Evaluation* section of *Settings* is for platform administrators. The models and limits of test questions and their grading. Its fields: Model for test questions; Judge model; Most generated test questions per knowledge base; Nightly answer evaluation.
 
 ## Evaluation: Model for test questions
 
-*Model for test questions* (`evaluationModel`) is a field of the *Evaluation* section of *Settings*. The gateway's on-prem model for generated test questions; null until chosen. Allowed: at most 200 characters.
+*Model for test questions* (`evaluationModel`) is a field of the *Evaluation* section of *Settings*. The language model that writes the test questions from a knowledge base’s documents. It must run on the organisation’s own servers or in the EU. Empty: no test questions are generated. Allowed: at most 200 characters.
 
 ## Evaluation: Judge model
 
-*Judge model* (`evaluationJudgeModel`) is a field of the *Evaluation* section of *Settings*. Allowed: at most 200 characters.
+*Judge model* (`evaluationJudgeModel`) is a field of the *Evaluation* section of *Settings*. The language model that grades the test questions and the nightly answers. Empty: the model for test questions. Allowed: at most 200 characters.
 
-## Evaluation: Evaluation max questions
+## Evaluation: Most generated test questions per knowledge base
 
-Evaluation max questions (`evaluationMaxQuestions`) is a field of the *Evaluation* section of *Settings*. Allowed: from 1 to 10,000. Default: 100.
+*Most generated test questions per knowledge base* (`evaluationMaxQuestions`) is a field of the *Evaluation* section of *Settings*. The most test questions generated for one knowledge base, 1 to 10,000. Questions people add do not count. Allowed: from 1 to 10,000. Default: 100.
 
 ## Evaluation: Nightly answer evaluation
 
@@ -173,19 +173,19 @@ The *Personal data* section of *Settings* is for platform administrators. What c
 
 ## Processing settings
 
-The *Processing* section of *Settings* is for platform administrators. How much processing runs at once, schedules and the preview budget. Its fields: Degraded failure ratio; Schedule jitter minutes; Preview max usd; Schedule for URL lists; Schedule for website crawls.
+The *Processing* section of *Settings* is for platform administrators. When a run counts as degraded, how scheduled runs are spread, when sources are fetched by default, and the preview budget. Its fields: Failure share for degraded; Spread of scheduled runs (minutes); Preview budget (USD); Schedule for URL lists; Schedule for website crawls.
 
-## Processing: Degraded failure ratio
+## Processing: Failure share for degraded
 
-Degraded failure ratio (`degradedFailureRatio`) is a field of the *Processing* section of *Settings*. Allowed: from 0 to 1. Default: 0.05.
+*Failure share for degraded* (`degradedFailureRatio`) is a field of the *Processing* section of *Settings*. A run counts as degraded when more than this share of its documents fail, 0 to 1 (0.05 is 5 %). Allowed: from 0 to 1. Default: 0.05.
 
-## Processing: Schedule jitter minutes
+## Processing: Spread of scheduled runs (minutes)
 
-Schedule jitter minutes (`scheduleJitterMinutes`) is a field of the *Processing* section of *Settings*. Allowed: from 0 to 1,440. Default: 90.
+*Spread of scheduled runs (minutes)* (`scheduleJitterMinutes`) is a field of the *Processing* section of *Settings*. Scheduled runs start spread over this many minutes after their time, so they do not all start at once. 0 to 1,440. Allowed: from 0 to 1,440. Default: 90.
 
-## Processing: Preview max usd
+## Processing: Preview budget (USD)
 
-Preview max usd (`previewMaxUsd`) is a field of the *Processing* section of *Settings*. Allowed: from 0 to 1,000. Default: 0.5.
+*Preview budget (USD)* (`previewMaxUsd`) is a field of the *Processing* section of *Settings*. The most a preview is to cost, in US dollars, 0 to 1,000. Saved but not applied yet. Allowed: from 0 to 1,000. Default: 0.5.
 
 ## Processing: Schedule for URL lists
 

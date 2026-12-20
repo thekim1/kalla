@@ -763,6 +763,8 @@ export const COLLECTION = {
   noContact: 'No contact yet',
   noDocuments: 'No documents yet. They arrive when a source has been fetched.',
   noFilesSource: 'This knowledge base has no files source yet. Add files creates it.',
+  /** The Documents tab's empty text while *Only documents with personal data* is ticked (#1271). */
+  noPiiDocuments: 'No documents with personal data.',
   noSources: 'Add a source, for example a website or files.',
   notLive: 'Not searchable',
   notUsed: 'No assistant uses the knowledge base yet.',
@@ -1222,8 +1224,6 @@ export const PUBLICATION = {
   documents: (n: string) => `${n} documents`,
   estimatedCost: 'Estimated cost',
   evaluating: 'The test questions are running.',
-  keep: 'Keep',
-  keptHint: 'The change is kept.',
   lead: (pipeline: string, draft: number) => `Processing ${pipeline}, version ${draft}`,
   nothingToDo: 'No document needs new work.',
   openRun: 'Show run',
@@ -1248,6 +1248,8 @@ export const PUBLICATION = {
   rolledBack: 'Restored',
   rolledBackDone: (n: number) => `Version ${n} is published again.`,
   rolledBackHint: 'The change has been restored. A newer version now applies.',
+  /** Beside Restore: doing nothing keeps the publication, so there is no Keep (admin design §6.6 step 5). */
+  staysHint: 'The change stays published unless you restore the version before it.',
   superseded: 'Replaced by a newer plan',
   supersededHint: 'There is a newer plan for the same processing. Open that one instead.',
   /** A conservative estimate in minutes: `~25 min`, `~1 h`, `~1 h 25 min`. */
@@ -1351,6 +1353,8 @@ export const FILES = {
   moreFiles: (n: number) => `and ${formatNumber(n)} more`,
   name: 'File',
   noMatches: 'No files match.',
+  /** Show removed with no removed file to restore (#1271). */
+  noRemoved: 'No removed files.',
   /** A file the malware scan did not check (admin design §5.5.7; the deployment runs with the scan off, #535). */
   notScanned: 'Not scanned for malware',
   /** Said once in the summary instead of on each row (admin design §5.5.7 point 4, §5.12 rule 5). */
@@ -1473,6 +1477,10 @@ export const PLATFORM = {
     sharing: 'Knowledge bases',
     client: 'Client',
   },
+  /** The Data protection list's values (admin design §5.10). */
+  dataProtection: {
+    historyModes: { none: 'Not saved' } as Record<string, string>,
+  },
   /** Hints under generic form fields, before the API schema's own description. */
   fieldHints: {
     evaluationAnswerQuestions:
@@ -1515,6 +1523,28 @@ export const PLATFORM = {
     rerankCandidates: 'How many merged results the reranker scores, 1–50. Empty: 20.',
     exactScanMaxChunks: 'A search over at most this many passages is exact instead of using the index. Empty: 10,000.',
     minHnswSelectivity: 'A larger search is still exact when it covers less than this share of the index. Empty: 0.002 (0.2 %).',
+    trustedProxies:
+      'The addresses or networks (such as 10.0.0.0/8) of the reverse proxies in front of the admin, one per line, at most 100. Only a request through one of them has its forwarded client address believed, and the audit log records that address.',
+    auditRetentionDays: 'How long audit log entries are to be kept, 90 to 3,650 days. Empty: for ever. Saved but not applied yet: the audit log is not cleaned up today.',
+    blobPurgeDelayDays:
+      'How long a deleted file is kept before it is purged, 1 to 3,650 days. Keep it as long as the database backups are kept, so a restored backup still finds its files.',
+    quarantineRetentionDays: 'How long a file held back by the malware scan is to be kept, 1 to 3,650 days. Saved but not applied yet: such a file is kept 30 days.',
+    percent: 'A run waits for a person when more than this share of a source’s documents would be removed, and at least the fewest documents below. From 1 to 100.',
+    minCount: 'Fewer removed documents than this never make a run wait for the share above.',
+    maxCount: 'A run that would remove more documents than this always waits, whatever the share. Not below the fewest.',
+    evaluationModel:
+      'The language model that writes the test questions from a knowledge base’s documents. It must run on the organisation’s own servers or in the EU. Empty: no test questions are generated.',
+    evaluationJudgeModel: 'The language model that grades the test questions and the nightly answers. Empty: the model for test questions.',
+    evaluationMaxQuestions: 'The most test questions generated for one knowledge base, 1 to 10,000. Questions people add do not count.',
+    degradedFailureRatio: 'A run counts as degraded when more than this share of its documents fail, 0 to 1 (0.05 is 5 %).',
+    scheduleJitterMinutes: 'Scheduled runs start spread over this many minutes after their time, so they do not all start at once. 0 to 1,440.',
+    previewMaxUsd: 'The most a preview is to cost, in US dollars, 0 to 1,000. Saved but not applied yet.',
+    allowedHistoryModes: 'One mode per line. Today the only mode is none: questions and answers are not saved.',
+    defaultHistoryMode: 'One of the allowed modes.',
+    retentionDefaultDays: 'From 1 to 90 days, at most the longest retention.',
+    retentionMaxDays: 'From 1 to 90 days.',
+    encryptionRequired: 'Required for every class above public.',
+    blobMasterKeyName: 'Required above public, such as rag-blob-internal. Empty for public.',
     'url-list': 'When a URL-list source without its own schedule is fetched, as a cron expression. Empty: 0 2 * * * (every night at 02:00).',
     crawl: 'When a website source without its own schedule is crawled, as a cron expression. Empty: 0 1 * * 6 (Saturdays at 01:00).',
   } as Record<string, string>,
@@ -1574,18 +1604,46 @@ export const PLATFORM = {
     rerankCandidates: 'Results to rerank',
     exactScanMaxChunks: 'Exact search up to, in passages',
     minHnswSelectivity: 'Exact search below this share of the index',
+    // Settings sections without JSON members (admin design §5.10).
+    trustedProxies: 'Trusted proxies',
+    auditRetentionDays: 'Audit log kept (days)',
+    blobPurgeDelayDays: 'Deleted files kept (days)',
+    quarantineRetentionDays: 'Quarantined files kept (days)',
+    percent: 'Share of the documents (%)',
+    minCount: 'Fewest documents',
+    maxCount: 'Most documents',
+    evaluationMaxQuestions: 'Most generated test questions per knowledge base',
+    degradedFailureRatio: 'Failure share for degraded',
+    scheduleJitterMinutes: 'Spread of scheduled runs (minutes)',
+    previewMaxUsd: 'Preview budget (USD)',
+    // The JSON of a section whose members have fields above, under Advanced: edit as JSON.
+    value: 'Other settings',
+    defaultSchedules: 'Other schedules',
+    // Data protection, one information class (admin design §5.10; V29).
+    allowedHistoryModes: 'Allowed history modes',
+    defaultHistoryMode: 'Default history mode',
+    retentionDefaultDays: 'Default retention (days)',
+    retentionMaxDays: 'Longest retention (days)',
+    encryptionRequired: 'Encryption required',
+    reviewSecondApprover: 'Review needs a second approver',
+    clientsWithoutHistoryOnly: 'Only apps without history',
+    blobMasterKeyName: 'File encryption key name',
+    // Site profiles (admin design §5.8).
+    host: 'Host',
+    level: 'Information class',
+    presetId: 'Preset',
+    profile: 'Profile',
+    toVersion: 'Version to restore',
     'url-list': 'Schedule for URL lists',
     crawl: 'Schedule for website crawls',
   } as Record<string, string>,
   form: {
     create: 'Create',
     save: 'Save',
-    createTitle: (what: string) => `New: ${what.toLowerCase()}`,
     saved: 'Saved',
     none: '(none)',
-    // Swedish until stream A's GenericForm.spec.ts asserts the label instead of the text (#319).
-    required: 'Fyll i fältet.',
-    invalidJson: 'Det här är inte giltig JSON.',
+    required: 'Fill in this field.',
+    invalidJson: 'This is not valid JSON.',
     invalidNumber: 'Enter a number.',
     invalidDate: 'Enter a date and time.',
     listHint: 'One value per line.',
@@ -1602,6 +1660,10 @@ export const PLATFORM = {
   gatewayModels: {
     limitsSource: 'Limits from',
     limitsSources: { catalog: 'AI gateway', manual: 'Manual' } as Record<string, string>,
+    /** The Type column: one model, or a name the gateway routes to more than one model. */
+    kinds: { model: 'Model', route: 'Route' } as Record<string, string>,
+    /** The Source column: a row from the gateway's model list, or one the platform keeps for a name the gateway does not list. */
+    sources: { catalog: 'AI gateway', manual: 'Manual' } as Record<string, string>,
     tabs: { label: 'Models and embedding', models: 'Models', embedding: 'Embedding' },
     showTest: 'Show test models',
     showTestHint: (count: number) => `${count} of the AI gateway’s models are the test gateway’s (fake-…).`,
@@ -1732,12 +1794,13 @@ export const PLATFORM = {
     },
     settings: { label: 'Settings', description: 'The platform’s settings per section' },
     dataProtection: { label: 'Data protection', description: 'History, retention and encryption per information class' },
-    siteProfiles: { label: 'Site profiles', description: 'How a website’s pages are read: content, noise and identity' },
+    siteProfiles: { label: 'Site profiles', description: 'How a website’s pages are read: content, noise and identity', createTitle: 'New site profile' },
     gatewayModels: { label: 'Models', description: 'The models from the AI gateway’s catalogue, the gateway’s status and the embedding profiles' },
     assistantTemplates: {
       label: 'Assistant templates',
       description: 'Starting points offered when an assistant is created: instructions, not-found texts and query steps',
       keywords: ['templates', 'presets', 'instructions'],
+      createTitle: 'New assistant template',
       deleteNote: 'Assistants created from it keep their copy.',
     },
   },
@@ -1962,6 +2025,9 @@ export const SOURCE_PAGE = {
   piiLive: 'Searchable',
   piiNone: 'No documents with personal data.',
   piiNotApplies: 'Applies only to public knowledge bases.',
+  /** A public knowledge base's source that keeps such documents out of the search (#1271 point 4). */
+  piiNotAppliesMode:
+    `Applies only when the source's setting “${SOURCE.piiMode}” is “${SOURCE.piiModes.report}”.`,
   /** The folded report's summary (admin design §5.5.3), e.g. "Personal data (50 documents, 4 flagged)". */
   piiSummary: (documents: number, flagged: number) =>
     `Personal data (${formatNumber(documents)} ${documents === 1 ? 'document' : 'documents'}, ${formatNumber(flagged)} flagged)`,
@@ -1996,6 +2062,8 @@ export const RUN_STATE_LABEL: Record<string, string> = {
 
 export const RUN_PAGE = {
   added: 'New',
+  /** After an e-mail's file name, for its attachment's row in Documents in the run. */
+  attachmentSuffix: (n: number) => `, attachment ${n}`,
   /** The report's broken links (connectors design §5.5): `failed` 404s of addresses that never had a document. */
   brokenLinks: 'Broken links: linked addresses that never had a page (404)',
   complete: 'The whole website was gone through.',
@@ -2165,7 +2233,6 @@ export const ASSISTANT_TESTS = {
   expectedDocumentHint: 'Pick a knowledge base, then search the document by its title.',
   expectedPhrase: 'A phrase the answer should contain (optional)',
   expectedPhraseHint: 'Upper and lower case do not matter.',
-  keep: 'Keep',
   knowledgeBase: 'Knowledge base',
   lead: 'Questions the assistant should answer in a certain way. They run after every publish, and when you run them. The result is advice: nothing is blocked.',
   noDocument: 'No document',
@@ -2302,6 +2369,8 @@ export const ASSISTANT = {
     published: (n: number) => `Saving starts a draft from version ${n}; version ${n} stays live until you publish.`,
     changed: (n: number) => `Draft changed since version ${n}.`,
   },
+  /** The header's badge before the first publish (admin design §5.5.4 Badges: `[Draft]` alone). */
+  draftOnly: 'Draft',
   draftSaved: 'The draft has been saved.',
   gateway: (model: string, residency: string, ms: string) => `${model} · ${RESIDENCY_LABEL[residency] ?? residency} · ${ms} ms`,
   generalKnowledge: 'General knowledge',
@@ -2401,6 +2470,8 @@ export const ASSISTANT = {
   testGeneralKnowledgeHint: 'An app may ask for a stricter level per chat, never a looser one. Choose one to test it.',
   testGeneralKnowledgeOwn: (level: string) => `The assistant’s level (${level})`,
   testGeneralKnowledgeRan: (level: string) => `General knowledge: ${level}`,
+  /** Under the test panel's disabled *Test* for a role that may not test (the route needs Edit or EditSkills, #1260). */
+  testNeedsEdit: 'Only a role that may edit assistants or skills can ask a test question.',
   /** The test panel beside the draft; folded under it below 1,280 px and a sheet on a phone (§5.5.4 *Build*). */
   testPanelTitle: 'Test',
   testsSavedDraft: 'Tests the saved draft. Save to try your changes.',
@@ -2506,6 +2577,8 @@ export const EVALUATION = {
   forecastTopUp: 'Out-of-date questions that are found are replaced too, so there may be more.',
   generate: 'Create more',
   generateFirst: 'Create test questions',
+  /** The dialog's title before the first test questions, matching its button Create test questions (#1271 point 5). */
+  generateFirstTitle: 'Create test questions?',
   generateTitle: 'Create more test questions?',
   generatedLayer: 'Generated questions (regression)',
   generating: 'The test questions are being created. It may take a while.',
@@ -2664,7 +2737,8 @@ export const AUDIT = {
   entityType: 'Type of object',
   filters: 'Filter the audit log',
   from: 'From',
-  lead: 'Who changed what, and when. You see the events of your departments.',
+  /** The platform admin sees every event, a department admin only its departments' (#1271 point 16). */
+  lead: (everyEvent: boolean) => `Who changed what, and when. ${everyEvent ? 'You see every event.' : 'You see the events of your departments.'}`,
   more: 'Show more',
   moreFilters: 'More filters',
   noSnapshot: 'The event has no stored before and after.',
@@ -2680,7 +2754,8 @@ export const AUDIT = {
   requestId: 'Request id',
   roles: 'Roles',
   service: 'Service',
-  serviceHint: 'For example system:retention',
+  /** The services that write events: the admin API and the worker (#1271 point 17; a job's actor, system:…, is a Who). */
+  serviceHint: 'For example kalla-admin or kalla-worker',
   /** The filter row's count (admin design §5.12 *Filters*). */
   shown: (n: number, more: boolean) => `${n} ${n === 1 ? 'event' : 'events'}${more ? ' shown, more below' : ''}`,
   snapshot: 'Before and after',
@@ -2810,15 +2885,12 @@ export const FEEDBACK = {
   allRatings: 'All ratings',
   allStates: 'All states',
   answers: 'Answers',
-  anyComment: 'With or without',
   assistant: 'Assistant',
   caption: 'Feedback, newest first',
   cited: 'Cited documents',
   /** The cited-document filter (§8.1), set from Feedback on documents (§8.8). */
   citedFilter: (title: string | null) => (title === null ? 'Only ratings of answers that cited the selected document' : `Only ratings of answers that cited ${title}`),
   clearCited: 'Show all documents',
-  /** §8.1's has-comment filter: whether a comment is stored, never what it says. */
-  comment: 'Comment',
   coverage: { ok: 'Covered', low: 'Low coverage', unknown: 'Coverage unknown', skipped: 'No search' } as Record<string, string>,
   down: 'Thumbs down',
   empty: 'No feedback yet. It arrives when users give a thumbs up or down in Open WebUI.',
@@ -2840,8 +2912,10 @@ export const FEEDBACK = {
   /** The Answers tile's sub-line, e.g. "12 not found (6 %)"; no share without answers. */
   notFound: (count: string, share: string | null) => (share === null ? `${count} not found` : `${count} not found (${share})`),
   outcome: 'Answer',
+  /** `Messages.Outcome`'s values (#1271: answered-general too). */
   outcomes: {
     answered: 'Answered',
+    'answered-general': 'Answered from general knowledge',
     'not-found': 'Found nothing',
     unavailable: 'Unavailable',
     refused: 'Refused',
@@ -2881,8 +2955,8 @@ export const FEEDBACK = {
   untitled: 'Untitled document',
   up: 'Thumbs up',
   version: (n: number) => `version ${n}`,
-  withComment: 'Has a comment',
-  withoutComment: 'No comment',
+  /** For a role without the FeedbackComments policy (the user, 2026-12-02, #1271 point 25). */
+  whoMarks: 'Department administrators and reviewers mark ratings as handled.',
 } as const
 
 /** Explain access (Check access) on the assistant's Access tab (admin design §4.5, identity design §4.9). */
@@ -2944,6 +3018,8 @@ export const UNSAVED = {
 export const USAGE = {
   lastUsed: (date: string) => `Last used ${date}.`,
   neverUsed: 'Not used yet.',
+  /** In place of the Use card for a role without the feedback policy, which its figures need (#1260). */
+  noAccess: 'Questions, not found and ratings are shown to the roles that read feedback.',
   notFound: 'Not found',
   questions: 'Questions',
   ratings: 'Ratings',
@@ -3078,6 +3154,8 @@ export const GATEWAY_KEY = {
 /** The model pickers' availability flag (#447): models the platform's key may use at the ceiling. */
 export const MODEL_AVAILABILITY = {
   notAvailable: 'Not available to this platform’s key',
+  /** An assistant with its own AI gateway key: the list is that key's (B-43, #1260). */
+  notAvailableToKey: 'Not available to the assistant’s AI gateway key',
   notListed: 'Not among the gateway’s models of this kind',
   unknown: 'Availability unknown: the AI gateway could not be asked, so every model can be chosen. Publishing checks it.',
   /** The platform settings' pickers (#466): V32 checks the model when the section is saved, not at a publish. */
@@ -3165,10 +3243,10 @@ export const SETTINGS_PAGE = {
     crawl: 'How hard each website may be fetched, and the other fetching settings.',
     'site-profiles': 'How a website’s pages are read: content, noise and identity.',
     'assistant-templates': 'The starting points offered when an assistant is created. An assistant keeps its copy when a template changes.',
-    worker: 'How much processing runs at once, schedules and the preview budget.',
+    worker: 'When a run counts as degraded, how scheduled runs are spread, when sources are fetched by default, and the preview budget.',
     pii: 'What counts as personal data in documents, and how sure the detection must be.',
     'data-protection': 'Chat history, retention and encryption for each information class.',
-    retention: 'How long runs, reports and other records are kept.',
+    retention: 'How long the audit log, deleted files and quarantined files are kept.',
     'deletion-guard': 'When a crawl that would remove many documents waits for a person to decide.',
     evaluation: 'The models and limits of test questions and their grading.',
     network: 'The reverse proxies in front of the admin whose forwarded client address is trusted.',
@@ -3251,6 +3329,8 @@ export const COSTS = {
   cost: 'Cost',
   costPerTurn: 'Cost per turn',
   csvMonthOnly: 'Ranges over 400 days download by month.',
+  /** Over 36 calendar months neither granularity can be exported (period_too_long). */
+  csvTooLong: 'Ranges over 36 months cannot be exported.',
   deleted: (id: string) => `${id} (deleted)`,
   department: 'Department',
   departmentTotal: (department: string) => `Total for ${department}`,

@@ -90,26 +90,27 @@ that still uses it is refused at its next publish with
 
 ### Type
 
-The *Type* column of the *Models* tab shows `model` for a single model and `route` for a name the AI gateway routes to
+The *Type* column of the *Models* tab shows *Model* for a single model and *Route* for a name the AI gateway routes to
 more than one model, for example one model on the organisation's own servers and a fallback in the EU. A route can be
 used wherever a model can. The column does not say whether a row is a language model, an embedding model or a rerank
 model: each picker offers only the kind it needs.
 
 ### Where it runs
 
-The *Where it runs* column of the *Models* tab lists where the model's calls may be answered: `OnPrem` (the
-organisation's own servers), `Eu` (data centres in the EU) or `External` (outside the EU). A route lists every place its
-models run. The platform's model settings and embedding profiles may use only a model that runs on the organisation's
+The *Where it runs* column of the *Models* tab lists where the model's calls may be answered: *Own servers* (the
+organisation's own servers), *EU* (data centres in the EU) or *Outside the EU*. A route lists every place its models
+run, such as "Own servers, EU". The platform's model settings and embedding profiles may use only a model that runs on the organisation's
 own servers or in the EU; a model that runs only outside the EU is marked *Not available to this platform’s key* in
 their pickers. An assistant's information class sets how far its own calls may go.
 
 ### Source
 
-The *Source* column of the *Models* tab says where the row came from: `catalog` for a row that comes from the AI
-gateway's model list, or `manual` for a row the platform keeps for a name the gateway does not list. A manual row never
+The *Source* column of the *Models* tab says where the row came from: *AI gateway* for a row that comes from the
+AI gateway's model list, or *Manual* for a row the platform keeps for a name the gateway does not list. A manual row never
 hides the gateway's: as soon as the gateway lists a model of the same name, the next read makes the row the gateway's,
-with the gateway's type, places, tool support and prices, and the column shows `catalog`. A manual row the gateway does
-not list stays as it is. A `catalog` row the gateway stops listing is removed, while a `manual` row is kept. The page
+with the gateway's type, places, tool support and prices, and the column shows *AI gateway*. A manual row the gateway
+does not list stays as it is. A row from the gateway that the gateway stops listing is removed, while a manual row is
+kept. The page
 cannot create a manual row.
 
 ### Context window and Longest output

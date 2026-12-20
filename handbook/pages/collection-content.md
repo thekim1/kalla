@@ -45,7 +45,7 @@ do on the tab.
 | *Skill editor* | Reads the sources and the file list; no upload area, no selection and no row menu. |
 | *Read access* | Reads the sources and the file list; no upload area, no selection and no row menu. |
 
-A file's passages, in its details, show their text only to the roles that may upload.
+A file's passages, in its details, show their text to the roles that may upload and to the *Processing editor*.
 [Roles and policies](../reference/roles-and-policies.md) lists the policies behind each role.
 
 ## What is on it
@@ -125,7 +125,8 @@ rows refresh every three seconds, and the refreshing stops when nothing is proce
 *Choose files* and *Choose folder* for picking them instead. It is shown to the *Platform administrator*,
 *Department administrator* and *Editor* roles. Folders are kept: each file is saved with its folder path, at most 10
 folder levels and 300 characters. A topic rule on the path, for example HR/**, tags the documents of a folder;
-*Set topic rules* opens the *Topics* tab. A file of a type that cannot be uploaded, an empty file, a file above the
+*Set topic rules*, shown to the *Platform administrator* and *Department administrator* roles (the *Processing editor*,
+who also sets topics, has no upload area), opens the *Topics* tab. A file of a type that cannot be uploaded, an empty file, a file above the
 limit or one with too long a path is listed as *Skipped* with the reason and never sent.
 
 ### Upload files
@@ -162,8 +163,9 @@ with a fixed file instead.
 ### Show removed
 
 *Show removed*, above the file list of the *Files* card, switches the list to the files removed from the source, with the
-date each was removed, and back again. While it is on, the upload area, the filters and the selection are hidden. Every
-role sees it. A *Platform administrator* can restore a removed file within 14 days.
+date each was removed, and back again. While it is on, the upload area, the filters and the selection are hidden, and a
+source with no removed file says "No removed files." Every role sees it. A *Platform administrator* can restore a removed
+file within 14 days.
 
 ### Restore
 
@@ -220,7 +222,7 @@ Fetching has started." shows. It is shown to the *Platform administrator*, *Depa
 A file's details, opened by selecting its name in the file list, show *Folder* ("No folder" for none), *Size*, *Type*,
 *Uploaded*, *Replaced* and *Removed* when they apply, *State* with any reason, and *Used by*: the assistants that use the
 knowledge base. For a searchable file, *Passages* counts the pieces of text the search uses and, for the roles that may
-upload, shows the first three. The roles that may upload also get *Replace* and *Remove* at the bottom.
+upload and the *Processing editor*, shows the first three. The roles that may upload also get *Replace* and *Remove* at the bottom.
 
 ### Show more
 

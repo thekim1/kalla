@@ -123,7 +123,24 @@ describe('Costs (admin design §8.6; B-41)', () => {
 
     expect(wrapper.find('[data-test=costs-csv-day]').exists()).toBe(false)
     expect(wrapper.find('[data-test=costs-csv-month]').exists()).toBe(true)
-    expect(wrapper.get('[data-test=costs-csv-month-only]').text()).toBe(COSTS.csvMonthOnly)
+    expect(wrapper.get('[data-test=costs-csv-note]').text()).toBe(COSTS.csvMonthOnly)
+  })
+
+  it('offers no export for a range over 36 calendar months, which the server refuses both ways, and says so (#1271)', async () => {
+    vi.spyOn(api.costs, 'report').mockResolvedValue(report([]))
+    vi.spyOn(api.organisation, 'departments').mockResolvedValue([] as never)
+    // 36 months exactly (January 2023 to December 2025) still downloads by month.
+    const last = await mountView('/costs?period=custom&from=2023-01-31&to=2025-12-01')
+    expect(last.find('[data-test=costs-csv-month]').exists()).toBe(true)
+    expect(last.get('[data-test=costs-csv-note]').text()).toBe(COSTS.csvMonthOnly)
+    last.unmount()
+
+    // 37 months: neither By day nor By month.
+    const wrapper = await mountView('/costs?period=custom&from=2023-01-31&to=2026-01-01')
+    expect(wrapper.find('[data-test=costs-export]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=costs-csv-day]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=costs-csv-month]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=costs-csv-note]').text()).toBe(COSTS.csvTooLong)
   })
 
   it('keeps the filters in the address, so a reload opens the same view, and Clear filters takes them out', async () => {

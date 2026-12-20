@@ -185,7 +185,7 @@ The cross-rules that answer with `gateway_key_model_residency`: [V39](v-rules.md
 
 ## gateway_key_required
 
-The error code `gateway_key_required` comes with HTTP status 409. The admin UI shows “No AI gateway key is chosen. Choose one under Edit details: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.” The admin API's own text is “No AI gateway key is chosen: the assistant can't be published without one, and until then its calls are charged to the platform's owner team.”
+The error code `gateway_key_required` comes with HTTP status 409. The admin UI shows “No AI gateway key is chosen. Choose one under Edit name and contact: the assistant can’t be published without one, and until then its calls are charged to the platform’s owner team.” The admin API's own text is “No AI gateway key is chosen: the assistant can't be published without one, and until then its calls are charged to the platform's owner team.”
 
 The cross-rules that answer with `gateway_key_required`: [V39](v-rules.md#v39-gateway-key).
 
@@ -431,7 +431,7 @@ The error code `run_not_active` comes with HTTP status 409. The admin UI shows �
 
 ## run_not_continuable
 
-The error code `run_not_continuable` comes with HTTP status 409. The admin UI shows “Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.” The admin API's own text is “Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.”
+The error code `run_not_continuable` comes with HTTP status 409. The admin UI shows “Only the latest crawl run that ended with pages left or failed can be continued. Use Fetch now.” The admin API's own text is “Only the latest crawl run that ended with pages left or failed can be continued. Use Fetch now.”
 
 ## same_approver
 

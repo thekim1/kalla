@@ -42,11 +42,21 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
         await using var site = await SiteAsync();
         var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
         await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, settings: NoEval);
+        var mirrored = true;
+        decimal? price = null;
         try
         {
             (await EngineKit.WaitForRunAsync(database, await EngineKit.SyncNowAsync(database, seed))).Added.ShouldBe(2);
             var draft = await DraftAsync(seed, """{"chunkTokens":200}""");
             var tokens = await LiveTokensAsync(seed);
+            // The source's embedding model is priced in the model mirror: the plan prices its embedding tokens at it.
+            mirrored = await Sql.ScalarAsync<bool>(database.Connection(null), """SELECT EXISTS (SELECT 1 FROM config."GatewayModels" WHERE "Name" = 'bge-m3')""");
+            price = await Sql.ScalarAsync<decimal?>(database.Connection(null), """SELECT "InputPerMillionUsd" FROM config."GatewayModels" WHERE "Name" = 'bge-m3'""");
+            await Sql.ExecuteAsync(database.Connection(null), """
+                INSERT INTO config."GatewayModels" ("Name", "Kind", "ModelKind", "Residencies", "Source", "SupportsTools", "SupportsToolsSource", "InputPerMillionUsd")
+                VALUES ('bge-m3', 'model', 'embedding', ARRAY['OnPrem'], 'manual', false, 'manual', 20)
+                ON CONFLICT ("Name") DO UPDATE SET "InputPerMillionUsd" = 20
+                """);
 
             var plan = await PlanAsync(seed, draft);
 
@@ -60,7 +70,7 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
                 FromStage = "chunk", Documents = 2, ParserPages = 0, EmbeddingTokens = (int)tokens, LlmTokens = 0, EstimatedMinutes = minutes,
             });
             (plan.ParserPages, plan.EmbeddingTokens, plan.LlmTokens, plan.EstimatedMinutes).ShouldBe((0, (int)tokens, 0, minutes));
-            plan.EstimatedCostUsd.ShouldBe(0m, "the worker has no price source");
+            plan.EstimatedCostUsd.ShouldBe(Math.Round(tokens * 20m / 1_000_000m, 6), "the embedding tokens at the embedding model's input price");
 
             var run = await PublishAndReprocessAsync(seed, draft);
             run.ShouldBe(new RunCounters(RunStates.Succeeded, 0, plan.Groups.Sum(g => g.Documents), plan.RekeyedOnly, 0, 0, 0));
@@ -71,6 +81,16 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
         finally
         {
             await EngineKit.PauseAsync(database, seed);
+            // The mirror's row as it was: its price put back, or the row removed when the test added it.
+            if (mirrored)
+            {
+                await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."GatewayModels" SET "InputPerMillionUsd" = $1 WHERE "Name" = 'bge-m3'""",
+                    price is { } p ? p : DBNull.Value);
+            }
+            else
+            {
+                await Sql.ExecuteAsync(database.Connection(null), """DELETE FROM config."GatewayModels" WHERE "Name" = 'bge-m3'""");
+            }
         }
     }
 

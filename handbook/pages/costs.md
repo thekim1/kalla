@@ -163,7 +163,8 @@ When the figures cannot be read, the page shows the error's message with *Try ag
 *Export*, in the header of the *Costs* page, downloads the costs as a CSV file with the page's filters: the same period,
 department and kind. *By day* gives one row per day, *By month* one row per calendar month. A period longer than 400
 days downloads by month only: *By day* is then hidden, with the line "Ranges over 400 days download by month." under the
-header.
+header. A period over 36 calendar months cannot be exported at all: *Export* is hidden, and the line reads "Ranges over
+36 months cannot be exported."
 
 The file has one row per period, department, assistant or knowledge base, step and app, separated by semicolons, with
 English column names: `period`, `department`, `kind`, `object`, `step`, `client`, `calls`, the token counts, `cost_usd`,
@@ -204,8 +205,8 @@ The questions below are the ones people ask about the *Costs* page.
 "The period is too long: at most 400 days by day, or 36 months by month." means the *Period* on the *Costs* page covers
 more than 36 calendar months ([period_too_long](../reference/error-codes.md#period_too_long)). The page reads the
 figures by month, and the stored daily figures go back about three years. Choose a later *From* date under *Custom…*,
-and the cards come back. *Export* has the same limits: *By day* is hidden over 400 days, and *By month* cannot download
-a period over 36 months either.
+and the cards come back. *Export* has the same limits: *By day* is hidden over 400 days, and over 36 months *Export* is
+hidden as well.
 
 ### Why do the costs differ from the AI gateway's?
 

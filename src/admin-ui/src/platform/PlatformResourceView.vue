@@ -14,7 +14,7 @@ import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
 import { useLoadable } from '@/stores/loadable'
 import { useUiStore } from '@/stores/ui'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, formatNumber } from '@/utils/format'
 import { gatewayHref } from '@/utils/gateway'
 import { COMMON, PLATFORM } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
@@ -100,7 +100,9 @@ function editable(row: Row): boolean {
 
 function rowTitle(row: Row): string {
   const r = resource.value!
-  return String(row[r.columns[0]!.key] ?? row[r.key])
+  // The first column as the list shows it (an information class by its name, not its code).
+  const first = r.columns[0]!
+  return String((first.value ? first.value(row) : row[first.key]) ?? row[r.key])
 }
 
 function cell(value: unknown): string {
@@ -108,6 +110,7 @@ function cell(value: unknown): string {
   if (typeof value === 'boolean') return value ? COMMON.yes : COMMON.no
   if (Array.isArray(value)) return value.join(', ')
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) return formatDateTime(value)
+  if (typeof value === 'number') return formatNumber(value)
   return String(value)
 }
 
@@ -149,7 +152,7 @@ async function show(title: string, submitLabel: string, operation: Operation, ro
 function create(): void {
   const r = resource.value!
   selected.value = null
-  void show(PLATFORM.form.createTitle(r.label), PLATFORM.form.create, r.create!, null, () => ({}))
+  void show(r.createTitle ?? r.label, PLATFORM.form.create, r.create!, null, () => ({}))
 }
 
 function edit(row: Row): void {

@@ -78,7 +78,7 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
   it('shows the counters, the crawl report in Swedish and the failed documents with their reason', async () => {
     vi.spyOn(api.runs, 'get').mockResolvedValue(run)
     const items = vi.spyOn(api.runs, 'items').mockResolvedValue({
-      items: [{ id: 1, createdAt: '', documentId: null, identity: 'https://www.umea.se/saknas', outcome: 'failed', reason: 'http.404', strategy: null, durationMs: 12, costUsd: null }],
+      items: [{ id: 1, createdAt: '', documentId: null, identity: 'https://www.umea.se/saknas', name: null, outcome: 'failed', reason: 'http.404', strategy: null, durationMs: 12, costUsd: null }],
       next: null,
     })
 
@@ -96,6 +96,26 @@ describe('Run (admin design §5.5.3; #278 slice 2)', () => {
     await wrapper.get('input[type=checkbox]').setValue(true)
     await flushPromises()
     expect(items).toHaveBeenLastCalledWith('r1', expect.objectContaining({ outcome: 'failed' }))
+  })
+
+  it('names an upload run\'s file by its name, not its upload:<id> identity (#1271 point 1)', async () => {
+    signedInAs('rag-viewer')
+    vi.spyOn(api.runs, 'get').mockResolvedValue({ ...run, report: null })
+    vi.spyOn(api.runs, 'items').mockResolvedValue({
+      items: [
+        { id: 1, createdAt: '', documentId: 'd1', identity: 'upload:0193a0e0-0000-7000-8000-000000000001', name: 'HR/Semesterregler.pdf', outcome: 'added', reason: null, strategy: null, durationMs: 12, costUsd: null },
+        { id: 3, createdAt: '', documentId: 'd2', identity: 'upload:0193a0e0-0000-7000-8000-000000000001#att/2', name: 'HR/Semesterregler.pdf', outcome: 'added', reason: null, strategy: null, durationMs: 12, costUsd: null },
+        { id: 2, createdAt: '', documentId: null, identity: 'https://www.umea.se/a', name: null, outcome: 'added', reason: null, strategy: null, durationMs: 12, costUsd: null },
+      ],
+      next: null,
+    })
+
+    const wrapper = mount(RunView, { props: { id: 'r1' }, global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-test=item-name]').map((n) => n.text())).toEqual(['HR/Semesterregler.pdf', 'HR/Semesterregler.pdf, attachment 2'])
+    expect(wrapper.text()).not.toContain('upload:0193a0e0')
+    expect(wrapper.text()).toContain('https://www.umea.se/a')
   })
 
   it('shows a running crawl’s progress, refreshes it and the documents with each poll, and stops when the run ends (#803)', async () => {

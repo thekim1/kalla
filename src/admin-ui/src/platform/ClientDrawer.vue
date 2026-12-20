@@ -27,7 +27,8 @@ import { clientForm, clientRequest, KEY_STATUS_TONE, newClientForm, RetentionDay
 // An app's drawer (admin design §5.9, §5.9.1): its facts, the edit form of its kind (the kind is fixed), the assistants
 // it offers (a checklist with a save of its own), its keys with Rotate, Show key, Revoke and New key in place and each
 // key's last use, and "How to connect" with the key that is on screen.
-// `keyId` opens that key's form once the drawer has loaded (a row of All keys).
+// `keyId` opens that key's form once the drawer has loaded (a row of All keys). An app managed by the deployment has no key
+// form: the API refuses every change to its keys (client_managed_by_deployment), so its rows open nothing (#1271 point 18).
 const props = defineProps<{ open: boolean; clientId: string | null; keyId?: string | null }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved'): void }>()
 
@@ -84,7 +85,7 @@ async function load(id: string): Promise<void> {
     form.value = clientForm(loaded)
     assistantIds.value = loaded.assistants.map((a) => a.id)
     const opened = props.keyId ? keys.value.find((k) => k.id === props.keyId) : undefined
-    if (opened) editKey(opened)
+    if (opened && !loaded.isManagedByDeployment) editKey(opened)
   } catch (e) {
     loadError.value = e
   } finally {
@@ -242,7 +243,7 @@ async function revoke(): Promise<void> {
           />
         </div>
         <DataTable
-          v-else :columns="keyColumns" :rows="keys" :row-key="(k) => k.id" :caption="L.keys.title" :empty-text="L.keys.empty" clickable
+          v-else :columns="keyColumns" :rows="keys" :row-key="(k) => k.id" :caption="L.keys.title" :empty-text="L.keys.empty" :clickable="!client.isManagedByDeployment"
           @row-click="editKey"
         >
           <!-- The prefix under the name: the drawer is too narrow for a column of its own beside the last use. -->

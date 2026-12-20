@@ -91,6 +91,10 @@ describe('Publication (admin design §6.6, §6.7)', () => {
     expect(report).toContain('Accuracy 0,78 · 86 questions')
     expect(report).toContain('Before: 0,72 · 4 better, 1 worse')
     expect(wrapper.find('[data-test=confirm]').exists()).toBe(false)
+    // No Keep: it stored nothing, and doing nothing keeps the publication (admin design §6.6 step 5; #1271 point 11).
+    expect(wrapper.find('[data-test=keep]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test=report] button').map((b) => b.text())).toEqual(['Restore'])
+    expect(wrapper.get('[data-test=stays]').text()).toBe('The change stays published unless you restore the version before it.')
 
     await wrapper.get('[data-test=rollback]').trigger('click')
     await flushPromises()

@@ -282,14 +282,18 @@ public sealed record RetentionSettings(int? AuditRetentionDays, int BlobPurgeDel
 
 public sealed record RetentionSettingsRequest : SettingsRequest
 {
-    /// <summary>Null keeps the audit log for ever; otherwise 90–3,650 days.</summary>
+    /// <summary>
+    /// How long audit log entries are to be kept, 90 to 3,650 days; empty keeps them for ever. Saved but not applied yet: the
+    /// audit log is not cleaned up today.
+    /// </summary>
     [Range(90, 3650)]
     public int? AuditRetentionDays { get; init; }
 
-    /// <summary>= the Postgres backup retention (data-model §9).</summary>
+    /// <summary>How long a deleted file is kept before it is purged: as long as the database backups are kept.</summary>
     [Range(1, 3650)]
     public int BlobPurgeDelayDays { get; init; } = 35;
 
+    /// <summary>How long a quarantined file is to be kept, 1 to 3,650 days. Saved but not applied yet.</summary>
     [Range(1, 3650)]
     public int QuarantineRetentionDays { get; init; } = 30;
 }
@@ -314,7 +318,7 @@ public sealed record DeletionGuardSettingsRequest : SettingsRequest, IValidatabl
     {
         if (MaxCount < MinCount)
         {
-            yield return new ValidationResult("The maximum count must not be below the minimum.", [nameof(MaxCount)]);
+            yield return new ValidationResult("Most documents must not be below Fewest documents.", [nameof(MaxCount)]);
         }
     }
 }
@@ -327,7 +331,7 @@ public sealed record EvaluationSettings(string? EvaluationModel, string? Evaluat
 
 public sealed record EvaluationSettingsRequest : SettingsRequest
 {
-    /// <summary>The gateway's on-prem model for generated test questions (P1b O1); null until chosen.</summary>
+    /// <summary>The language model that writes test questions, on own servers or in the EU; empty: none are generated.</summary>
     [MaxLength(200)]
     public string? EvaluationModel { get; init; }
 
@@ -450,6 +454,7 @@ public sealed record WorkerSettingsRequest : SettingsRequest, IValidatableObject
     [Range(0, 1440)]
     public int ScheduleJitterMinutes { get; init; } = 90;
 
+    /// <summary>The most a preview may cost, in US dollars. Saved but not applied yet.</summary>
     [Range(0.0, 1000.0)]
     public decimal PreviewMaxUsd { get; init; } = 0.50m;
 

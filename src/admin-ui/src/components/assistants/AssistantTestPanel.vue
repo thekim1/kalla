@@ -18,7 +18,8 @@ import type { AssistantTest } from './useAssistantTest'
  * the saved draft, and says so while the form has unsaved changes. Each answer is announced politely in a log
  * (§5.12's accessibility table).
  */
-const props = defineProps<{ test: AssistantTest; canEdit: boolean; unsaved?: boolean }>()
+// `canTest`: the route needs Edit or EditSkills; any other role sees the panel with its form disabled and says why (#1260).
+const props = defineProps<{ test: AssistantTest; canEdit: boolean; canTest: boolean; unsaved?: boolean }>()
 const emit = defineEmits<{ (e: 'save-question', question: string): void }>()
 const { question, level, levelOptions, result, busy, error, ask } = props.test
 const announcements = ref<string[]>([])
@@ -33,12 +34,20 @@ const cost = (usd: number) => (usd > 0 && usd < 0.00005 ? ASSISTANT.costBelow(fo
     <div role="log" aria-live="polite" class="sr-only" data-test="test-log"><p v-for="(a, i) in announcements" :key="i">{{ a }}</p></div>
     <p v-if="unsaved" class="text-small text-warn" data-test="test-unsaved">{{ ASSISTANT.testsSavedDraft }}</p>
     <form class="grid gap-3" @submit.prevent="ask">
-      <TextAreaField id="assistant-question" v-model="question" :label="ASSISTANT.question" :hint="ASSISTANT.askHint" :rows="2" />
+      <TextAreaField id="assistant-question" v-model="question" :label="ASSISTANT.question" :hint="ASSISTANT.askHint" :rows="2" :disabled="!canTest" />
       <SelectField id="assistant-test-general-knowledge"
         v-model="level" class="max-w-sm" :label="ASSISTANT.testGeneralKnowledge" :hint="ASSISTANT.testGeneralKnowledgeHint"
-        :options="levelOptions"
+        :options="levelOptions" :disabled="!canTest"
       />
-      <div><UiButton type="submit" variant="primary" :loading="busy" :disabled="!question.trim()" data-test="ask">{{ ASSISTANT.ask }}</UiButton></div>
+      <div>
+        <UiButton
+          type="submit" variant="primary" :loading="busy" :disabled="!canTest || !question.trim()"
+          :aria-describedby="canTest ? undefined : 'assistant-test-needs-edit'" data-test="ask"
+        >
+          {{ ASSISTANT.ask }}
+        </UiButton>
+        <p v-if="!canTest" id="assistant-test-needs-edit" class="mt-2 text-small text-fg-2" data-test="test-needs-edit">{{ ASSISTANT.testNeedsEdit }}</p>
+      </div>
     </form>
     <InlineError v-if="error" :message="problemMessage(error)" />
     <template v-if="result">

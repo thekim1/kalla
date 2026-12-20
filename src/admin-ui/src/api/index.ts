@@ -187,7 +187,9 @@ export const api = {
     map: (id: string) => http.get<DepartmentMap>(`/api/organisation/departments/${id}/map`),
   },
   collections: {
-    list: (query: { q?: string; page?: number; pageSize?: number; view?: CollectionView } = {}) => http.get<Page<CollectionSummary>>('/api/collections', query),
+    /** `departmentId`: the views relative to that department (one of the caller's), as the assistant's knowledge base picker needs. */
+    list: (query: { q?: string; page?: number; pageSize?: number; view?: CollectionView; departmentId?: string } = {}) =>
+      http.get<Page<CollectionSummary>>('/api/collections', query),
     get: (id: string) => http.get<CollectionRead>(`/api/collections/${id}`),
     topics: (id: string) => http.get<{ collectionId: string; topics: Topic[] }>(`/api/collections/${id}/topics`),
     /** Owning department only (404 for a department it is shared with); `under` needs `sourceId`. */
@@ -390,7 +392,8 @@ export const api = {
     get: (level: string) => http.get<DataProtectionPolicy>(`/api/data-protection/${level}`),
   },
   clients: {
-    list: () => http.get<ClientSummary[]>('/api/clients'),
+    /** `apps`: without `admin-console`, the test panel's own client, which no assistant is offered to (the Access tab, #1260). */
+    list: (query: { apps?: boolean } = {}) => http.get<ClientSummary[]>('/api/clients', query.apps ? { apps: 'true' } : {}),
     get: (id: string) => http.get<Client>(`/api/clients/${id}`),
     /** `firstKey` and `assistantIds`: a key and the assistants it offers, made with the client in one transaction (admin design §5.9, §5.9.1). */
     create: (body: ClientRequest & { firstKey: { name: string; teamId?: string | null } | null; assistantIds?: string[] }) =>
@@ -496,7 +499,7 @@ export const api = {
   },
   feedback: {
     list: (query: {
-      from?: string; to?: string; assistantId?: string; rating?: string; outcome?: string; hasComment?: boolean; state?: string; documentId?: string
+      from?: string; to?: string; assistantId?: string; rating?: string; outcome?: string; state?: string; documentId?: string
       after?: string; limit?: number
     }) => http.get<KeysetPage<FeedbackItem>>('/api/feedback', query),
     summary: (query: { from?: string; to?: string; assistantId?: string } = {}) => http.get<FeedbackSummary>('/api/feedback/summary', query),

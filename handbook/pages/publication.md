@@ -12,7 +12,7 @@ generated: false
 # Publication
 
 The *Publication* page in the admin UI shows the plan of one change to a processing, where it is confirmed, and the
-result after the sources have been processed again, with *Keep* and *Restore*.
+result after the sources have been processed again, with *Restore*.
 
 ## What it is for
 
@@ -98,10 +98,11 @@ faster.
 
 ### Estimated cost
 
-*Estimated cost*, in the *Plan* card of the *Publication* page, is meant to be what the reprocessing's model calls cost, in
-US dollars. The plan does not price the reprocessing yet, so it shows 0,00 US$ whatever the change; judge the size of a
-change by the table's *Documents*, *Pages to read* and *Time* instead. What the reprocessing really cost shows
-afterwards in the *Cost* card on the knowledge base's *Overview* tab.
+*Estimated cost*, in the *Plan* card of the *Publication* page, is about what the reprocessing's model calls cost, in
+US dollars: the *Embedding tokens* priced at each knowledge base's embedding model's price per token from the AI gateway's
+model list. Reading pages runs on the municipality's own servers and costs nothing here, and a model without a price in
+that list adds nothing. What the reprocessing really cost
+shows afterwards in the *Cost* card on the knowledge base's *Overview* tab.
 
 ### Pages to read
 
@@ -133,13 +134,6 @@ knowledge base "Accuracy" with the test questions' accuracy and their number, an
 the run compared with and how many questions got better and worse. "The test questions are running." means the result is
 not in yet. A knowledge base without test questions shows no accuracy.
 
-### Keep
-
-*Keep*, in the *Result* card of the *Publication* page, says that the change stays, and the card then shows "The change is
-kept." The change was already published, so *Keep* saves nothing: it only puts the decision away on the page you have
-open, and *Keep* and *Restore* show again when the page is opened anew. It is shown to the *Platform administrator*,
-*Department administrator* and *Processing editor* roles.
-
 ### Restore
 
 *Restore*, in the *Result* card of the *Publication* page, opens the dialog "Restore version …?" with the number of the
@@ -147,7 +141,8 @@ version before the change: "Version … is published again and the sources are p
 passages are taken back without reading the documents again." Confirming shows "Version … is published again." and the
 header shows *Restored*. It is shown to the *Platform administrator*, *Department administrator* and *Processing editor*
 roles when an earlier published version exists
-([version_not_rollbackable](../reference/error-codes.md#version_not_rollbackable)).
+([version_not_rollbackable](../reference/error-codes.md#version_not_rollbackable)). Beside it, "The change stays
+published unless you restore the version before it." Doing nothing keeps the change: there is nothing to confirm.
 
 ## What you can do here
 
@@ -189,8 +184,7 @@ fits. Open the source's *Edit processing* again, make the change on top of the c
 ### Why is there no Restore button?
 
 *Restore* is shown only to the roles that may edit processing, only after the change is published, and only when an
-earlier published version exists to go back to. After a restore, or after *Keep*, the buttons give way to a line saying
-so.
+earlier published version exists to go back to. After a restore, the button gives way to a line saying so.
 
 ## Related
 

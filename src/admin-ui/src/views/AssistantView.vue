@@ -57,7 +57,7 @@ import CostCard from '@/components/costs/CostCard.vue'
 import KeyBudgetStatus from '@/components/gateway/KeyBudgetStatus.vue'
 import KeyUnavailableBadge from '@/components/gateway/KeyUnavailableBadge.vue'
 import { actorText, formatDateTime, formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TESTS, ASSISTANT_TOOLS, CHANGED_ELSEWHERE, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TESTS, ASSISTANT_TOOLS, CHANGED_ELSEWHERE, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED, USAGE } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
@@ -86,6 +86,8 @@ const assistantCosts = (query: CostQuery) => api.costs.assistant(props.id, query
 const draft = ref<AssistantDraft | null>(null)
 const models = ref<GatewayModel[]>([])
 const collections = ref<CollectionSummary[]>([])
+/** The knowledge bases an assistant of its department may link (the picker's list). */
+const linkable = ref<CollectionSummary[]>([])
 /** The knowledge base list has been read (or failed): until then the draft's links show a busy line, not ids. */
 const collectionsLoaded = ref(false)
 const clients = ref<ClientSummary[]>([])
@@ -167,6 +169,10 @@ const retentionDays = ref('90')
 const retentionError = ref<string | undefined>(undefined)
 const error = ref<unknown>(null)
 const canEdit = computed(() => auth.can('edit'))
+/** The test panel's route needs Edit or EditSkills (§3.3: the skill editor tests too); other roles see it with Test disabled (#1260). */
+const canTest = computed(() => auth.can('edit-or-edit-skills'))
+/** The Usage tab's Use card reads the feedback summary, which needs the feedback policy (§3.4); other roles get a line instead. */
+const canReadFeedback = computed(() => auth.can('feedback'))
 // Change department (#811): platform admins only.
 const canMove = computed(() => auth.can('admin'))
 const moving = ref(false)
@@ -249,11 +255,13 @@ const rerankHint = computed(() => {
   return rerankers.value.length === 0 ? ASSISTANT.rerankNone : ASSISTANT.rerankHint
 })
 const rerankOf = (v: unknown): string => (v === 'chat' || v === 'gateway' ? v : '')
-// #447: a model the platform's key may not use at the assistant's ceiling is greyed out; unknown availability keeps every model choosable.
+// #447: a model the key may not use at the assistant's ceiling is greyed out; unknown availability keeps every model choosable.
+// The list is the assistant's own key's when it has one (B-43), else the platform's (#1260).
+const notAvailable = computed(() => (assistant.data.value?.gatewayKeyId ? MODEL_AVAILABILITY.notAvailableToKey : MODEL_AVAILABILITY.notAvailable))
 const modelOptions = computed(() => [
   { value: '', label: ASSISTANT.noModel },
   ...models.value.filter((m) => m.modelKind === 'chat').map((m) => ({
-    value: m.name, label: m.available === false ? `${m.name} — ${MODEL_AVAILABILITY.notAvailable}` : m.name, disabled: m.available === false,
+    value: m.name, label: m.available === false ? `${m.name} — ${notAvailable.value}` : m.name, disabled: m.available === false,
   })),
 ])
 const modelHint = computed(() => {
@@ -417,10 +425,15 @@ async function load(): Promise<void> {
   if (!a) return
   fillAccess(a)
   await fillFrom(a)
-  ;[models.value, collections.value, clients.value] = await Promise.all([
+  // The picker's knowledge bases are the assistant's department's and those shared with it (§5.5.4, V11; #1260), not the
+  // caller's: a platform admin reads every department's, which an assistant of another may not link. The names of the links
+  // come from the caller's list, so a link the department can no longer use still shows its name.
+  ;[models.value, collections.value, linkable.value, clients.value] = await Promise.all([
     api.gateway.models(a.classification, a.gatewayKeyId).catch(() => []),
     api.collections.list({ pageSize: 200, view: 'all' }).then((p) => p.items).catch(() => []),
-    api.clients.list().catch(() => []),
+    canEdit.value ? api.collections.list({ pageSize: 200, view: 'all', departmentId: a.departmentId }).then((p) => p.items).catch(() => []) : Promise.resolve([]),
+    // The apps an assistant can be offered to: without admin-console, the test panel's own client (#1260).
+    api.clients.list({ apps: true }).catch(() => []),
   ])
   collectionsLoaded.value = true
   // Opened on Versions or Access (a link or a reload): the tab watch fires only on a change.
@@ -644,6 +657,8 @@ watch(() => props.id, () => {
       <PageHeader :title="assistant.data.value.name" :menu="headerMenu" :help-tab="tab" @select="onHeaderMenu">
         <UiBadge :label="LEVEL_LABEL[assistant.data.value.classification]" />
         <UiBadge v-if="assistant.data.value.publishedVersion" tone="ok" :label="ASSISTANT.publishedVersion(assistant.data.value.publishedVersion)" data-test="published" />
+        <!-- §5.5.4 Badges: [Draft] alone before the first publish (#1260). -->
+        <UiBadge v-else :label="ASSISTANT.draftOnly" data-test="draft-only" />
         <UiBadge v-if="archived" tone="warn" :label="ASSISTANT.archived" data-test="archived" />
         <KeyUnavailableBadge :gateway-key-id="assistant.data.value.gatewayKeyId" :department-id="assistant.data.value.departmentId" />
         <UiBadge
@@ -696,8 +711,8 @@ watch(() => props.id, () => {
           <UiCard v-if="warnings.length" :title="ASSISTANT.warnings" data-test="warnings">
             <ul class="ml-5 list-disc text-warn"><li v-for="w in warnings" :key="w">{{ w }}</li></ul>
           </UiCard>
-          <TextAreaField id="assistant-prompt" v-model="prompt" :label="ASSISTANT.prompt" :hint="ASSISTANT.promptHint" :rows="8" />
-          <KnowledgeLinks v-model="links" :collections="collections" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" :loading="!collectionsLoaded" />
+          <TextAreaField id="assistant-prompt" v-model="prompt" :label="ASSISTANT.prompt" :hint="ASSISTANT.promptHint" :rows="8" :disabled="!canEdit" />
+          <KnowledgeLinks v-model="links" :collections="collections" :linkable="linkable" :department-id="assistant.data.value.departmentId" :disabled="!canEdit" :loading="!collectionsLoaded" />
           <SkillLinks
             v-model="skillLinks" :department-id="assistant.data.value.departmentId" :direct-tools="directTools" :disabled="!canEdit"
           />
@@ -729,35 +744,35 @@ watch(() => props.id, () => {
             <summary class="cursor-pointer font-medium">{{ ASSISTANT.advanced }}</summary>
             <div class="mt-4 grid gap-5">
               <p class="text-small text-fg-2">{{ ASSISTANT.advancedHint }}</p>
-              <SelectField id="assistant-model" v-model="model" class="max-w-sm" :label="ASSISTANT.model" :hint="modelHint" :options="modelOptions" data-test="model" />
-              <TextField id="assistant-top-k" v-model="advanced.topK" :label="ASSISTANT.topK" inputmode="numeric" short :error="advancedErrors.topK" />
+              <SelectField id="assistant-model" v-model="model" class="max-w-sm" :label="ASSISTANT.model" :hint="modelHint" :options="modelOptions" :disabled="!canEdit" data-test="model" />
+              <TextField id="assistant-top-k" v-model="advanced.topK" :label="ASSISTANT.topK" inputmode="numeric" short :error="advancedErrors.topK" :disabled="!canEdit" />
               <SelectField id="assistant-rerank"
                 v-model="advanced.rerank" class="max-w-sm" :label="ASSISTANT.rerank" :hint="rerankHint" :options="rerankOptions"
-                :disabled="rerankers.length === 0 && !advanced.rerank" data-test="rerank"
+                :disabled="!canEdit || (rerankers.length === 0 && !advanced.rerank)" data-test="rerank"
               />
-              <CheckField v-model="advanced.condense" :label="ASSISTANT.condense" data-test="condense" />
-              <TextField id="assistant-history" v-model="advanced.maxMessages" :label="ASSISTANT.historyMessages" inputmode="numeric" short :error="advancedErrors.maxMessages" />
+              <CheckField v-model="advanced.condense" :label="ASSISTANT.condense" :disabled="!canEdit" data-test="condense" />
+              <TextField id="assistant-history" v-model="advanced.maxMessages" :label="ASSISTANT.historyMessages" inputmode="numeric" short :error="advancedErrors.maxMessages" :disabled="!canEdit" />
               <fieldset class="grid gap-2" data-test="answer-length">
                 <legend class="font-medium">{{ ASSISTANT.maxOutputTokens }}</legend>
-                <CheckField v-model="advanced.useModelOutput" :label="ASSISTANT.useModelLimit" data-test="use-model-output" />
+                <CheckField v-model="advanced.useModelOutput" :label="ASSISTANT.useModelLimit" :disabled="!canEdit" data-test="use-model-output" />
                 <p class="text-small text-fg-3" data-test="model-output-limit">{{ limitHint(chosenModel?.maxOutputTokens) }}</p>
                 <p v-if="answerCeiling !== null" class="text-small text-fg-3" data-test="answer-ceiling">{{ ASSISTANT.answerCeiling(formatNumber(answerCeiling)) }}</p>
                 <TextField
                   v-if="!advanced.useModelOutput" id="assistant-max-tokens" v-model="advanced.maxOutputTokens" :label="ASSISTANT.maxOutputTokens"
-                  inputmode="numeric" short :error="advancedErrors.maxOutputTokens"
+                  inputmode="numeric" short :error="advancedErrors.maxOutputTokens" :disabled="!canEdit"
                 />
               </fieldset>
               <fieldset class="grid gap-2" data-test="context-size">
                 <legend class="font-medium">{{ ASSISTANT.contextTokens }}</legend>
-                <CheckField v-model="advanced.useModelContext" :label="ASSISTANT.useModelLimit" data-test="use-model-context" />
+                <CheckField v-model="advanced.useModelContext" :label="ASSISTANT.useModelLimit" :disabled="!canEdit" data-test="use-model-context" />
                 <p class="text-small text-fg-3" data-test="model-context-limit">{{ limitHint(chosenModel?.contextWindow) }}</p>
                 <TextField
                   v-if="!advanced.useModelContext" id="assistant-context-tokens" v-model="advanced.contextTokens" :label="ASSISTANT.contextTokens"
-                  inputmode="numeric" short :error="advancedErrors.contextTokens"
+                  inputmode="numeric" short :error="advancedErrors.contextTokens" :disabled="!canEdit"
                 />
               </fieldset>
-              <TextField id="assistant-temperature" v-model="advanced.temperature" :label="ASSISTANT.temperature" inputmode="decimal" short :error="advancedErrors.temperature" />
-              <SelectField id="assistant-language" v-model="advanced.language" class="max-w-sm" :label="ASSISTANT.language" :options="languageOptions" />
+              <TextField id="assistant-temperature" v-model="advanced.temperature" :label="ASSISTANT.temperature" inputmode="decimal" short :error="advancedErrors.temperature" :disabled="!canEdit" />
+              <SelectField id="assistant-language" v-model="advanced.language" class="max-w-sm" :label="ASSISTANT.language" :options="languageOptions" :disabled="!canEdit" />
             </div>
           </details>
           <SaveBar
@@ -770,17 +785,17 @@ watch(() => props.id, () => {
         </div>
         <template v-if="!phone">
           <UiCard v-if="wide" :title="ASSISTANT.testPanelTitle" class="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-auto" data-test="test-beside">
-            <AssistantTestPanel :test="tester" :can-edit="canEdit" :unsaved="draftDirty.dirty.value" @save-question="saveQuestion" />
+            <AssistantTestPanel :test="tester" :can-edit="canEdit" :can-test="canTest" :unsaved="draftDirty.dirty.value" @save-question="saveQuestion" />
           </UiCard>
           <details v-else class="material max-w-[680px] rounded-card p-5" data-test="try-draft">
             <summary class="cursor-pointer font-medium">{{ ASSISTANT.tryDraft }}</summary>
-            <div class="mt-4"><AssistantTestPanel :test="tester" :can-edit="canEdit" :unsaved="draftDirty.dirty.value" @save-question="saveQuestion" /></div>
+            <div class="mt-4"><AssistantTestPanel :test="tester" :can-edit="canEdit" :can-test="canTest" :unsaved="draftDirty.dirty.value" @save-question="saveQuestion" /></div>
           </details>
         </template>
         <UiDialog v-else :open="trying" :title="ASSISTANT.tryDraft" @update:open="trying = $event">
           <!-- Full height: the sheet is the panel's whole screen; the unsaved draft stays in the form behind it. -->
           <div class="min-h-[calc(100dvh-12rem)]" data-test="try-draft-sheet">
-            <AssistantTestPanel :test="tester" :can-edit="canEdit" :unsaved="draftDirty.dirty.value" @save-question="saveQuestion" />
+            <AssistantTestPanel :test="tester" :can-edit="canEdit" :can-test="canTest" :unsaved="draftDirty.dirty.value" @save-question="saveQuestion" />
           </div>
         </UiDialog>
       </div>
@@ -873,7 +888,8 @@ watch(() => props.id, () => {
 
       <!-- Usage (§5.5.4): the last use, the period's questions, not found and ratings, and the Cost card (§8.6). -->
       <div v-else id="assistant-panel-usage" role="tabpanel" aria-labelledby="assistant-tab-usage" class="grid max-w-3xl gap-5">
-        <AssistantUsageCard :assistant-id="props.id" />
+        <AssistantUsageCard v-if="canReadFeedback" :assistant-id="props.id" />
+        <p v-else class="text-fg-2" data-test="usage-no-access">{{ USAGE.noAccess }}</p>
         <CostCard kind="assistant" :source="assistantCosts" :gateway-key-id="assistant.data.value.gatewayKeyId" :department-id="assistant.data.value.departmentId" />
       </div>
       <ConfirmDialog

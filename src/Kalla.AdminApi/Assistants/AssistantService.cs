@@ -168,7 +168,7 @@ public sealed class AssistantService(AdminContext admin, GatewayModelCheck model
                 DepartmentId = copy.DepartmentId, Classification = copy.Classification, Reason = $"Copied from {origin} ({source.Id})",
             };
         }, ct);
-        return AssistantCopyDto.Of(await AssistantQueries.DetailAsync(admin, copy, ct), await AssistantDrafts.WarningsAsync(admin, copy, draft, ct), dropped);
+        return AssistantCopyDto.Of(await AssistantQueries.DetailAsync(admin, copy, ct), await AssistantDrafts.WarningsAsync(admin, copy, draft, ct, models), dropped);
     }
 
     public async Task<AssistantDto> UpdateAsync(Guid id, AssistantUpdateRequest request, CancellationToken ct)
@@ -227,13 +227,13 @@ public sealed class AssistantService(AdminContext admin, GatewayModelCheck model
     {
         var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
         var draft = assistant.DraftVersionId is { } d ? await admin.Db.AssistantVersions.AsNoTracking().SingleAsync(v => v.Id == d, ct) : throw AdminFaults.Of(AdminErrorCodes.NotFound);
-        return DraftDto.Of(draft, await AssistantDrafts.WarningsAsync(admin, assistant, draft, ct));
+        return DraftDto.Of(draft, await AssistantDrafts.WarningsAsync(admin, assistant, draft, ct, models));
     }
 
     public async Task<DraftDto> SaveDraftAsync(Guid id, DraftRequest request, CancellationToken ct)
     {
         var (assistant, draft) = await AssistantDrafts.SaveDraftAsync(admin, id, request, ct);
-        return DraftDto.Of(draft, await AssistantDrafts.WarningsAsync(admin, assistant, draft, ct));
+        return DraftDto.Of(draft, await AssistantDrafts.WarningsAsync(admin, assistant, draft, ct, models));
     }
 
     public async Task DiscardDraftAsync(Guid id, string? version, CancellationToken ct)
@@ -514,7 +514,7 @@ public sealed class AssistantService(AdminContext admin, GatewayModelCheck model
                 DepartmentId = assistant.DepartmentId, Classification = assistant.Classification,
             };
         }, ct);
-        return DraftDto.Of(draft, await AssistantDrafts.WarningsAsync(admin, assistant, draft, ct));
+        return DraftDto.Of(draft, await AssistantDrafts.WarningsAsync(admin, assistant, draft, ct, models));
     }
 
     public async Task<AssistantDto> SetRetentionAsync(Guid id, RetentionRequest request, CancellationToken ct)

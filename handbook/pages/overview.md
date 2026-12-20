@@ -105,8 +105,8 @@ indexes the content, and no knowledge base can be created without it."
 
 ### Create the embedding profile
 
-*Create the embedding profile*, in the card *Set up the platform*, opens the *Models* page, where the embedding profiles
-are on its *Embedding* tab. Only a *Platform administrator* sees it. Once a profile is active, the card is gone.
+*Create the embedding profile*, in the card *Set up the platform*, opens the *Models* page on its *Embedding* tab, where
+the embedding profiles are. Only a *Platform administrator* sees it. Once a profile is active, the card is gone.
 
 ### Get started
 
@@ -165,7 +165,7 @@ answer from its knowledge bases. A high number suggests content is missing.
 ### Thumbs down
 
 *Thumbs down*, a column of *Assistants in use*, counts the answers of the last 7 days that people rated with a thumbs
-down. The *Feedback* page shows the answers and their comments.
+down. The *Feedback* page shows each rating with its reason and the documents the answer cited.
 
 ### Cost
 

@@ -13,10 +13,16 @@ import { ASSISTANT, COMMON, LEVEL_LABEL } from '@/utils/labels'
 // it is shared, and its topics ("all topics", or the count, with the topics as chips); Limit to topics opens the topic
 // field ("Limit to topics (empty: all topics)", the knowledge base's topics as suggestions) and the row's ⋯ menu holds
 // Remove. Add knowledge base opens a picker with Ours, Shared with us and All, showing level, document count and topics.
-// "Ours" is the assistant's own department.
+// "Ours" is the assistant's own department, and "Shared with us" what other departments share with it (#1260).
 type View = 'mine' | 'shared' | 'all'
-/** `loading`: the knowledge bases are still being read, so the links can't be named yet (a busy line, not their ids). */
-const props = defineProps<{ modelValue: CollectionLink[]; collections: CollectionSummary[]; departmentId: string; disabled?: boolean; loading?: boolean }>()
+/**
+ * `collections` names the links; `linkable` is the picker's list: the knowledge bases an assistant of `departmentId` may link
+ * (its own and those shared with it, V11), read relative to that department, not the user's. `loading`: the knowledge bases are
+ * still being read, so the links can't be named yet (a busy line, not their ids).
+ */
+const props = defineProps<{
+  modelValue: CollectionLink[]; collections: CollectionSummary[]; linkable: CollectionSummary[]; departmentId: string; disabled?: boolean; loading?: boolean
+}>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: CollectionLink[]): void }>()
 const uid = useId()
 const picking = ref(false)
@@ -37,7 +43,7 @@ const views = [
 const byId = computed(() => new Map(props.collections.map((c) => [c.id, c])))
 const sharedIn = (c: CollectionSummary | undefined) => !!c && c.departmentId !== props.departmentId
 const candidates = computed(() =>
-  props.collections
+  props.linkable
     .filter((c) => !props.modelValue.some((l) => l.collectionId === c.id))
     .filter((c) => view.value === 'all' || (view.value === 'shared') === sharedIn(c)),
 )

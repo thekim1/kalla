@@ -222,6 +222,39 @@ public sealed class OrganisationSharingTests(AdminDatabaseFixture database, Admi
     }
 
     [Fact]
+    public async Task The_list_for_a_department_holds_its_own_and_what_is_shared_with_it_not_what_the_caller_may_read()
+    {
+        // #1260 point 8: the assistant's knowledge base picker reads relative to the assistant's department. A platform admin reads
+        // every department's knowledge bases, but Shared with us for an assistant of User holds only those shared with User.
+        var seed = await SeedAsync();
+        var factory = host.Factory;
+        using var owner = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.OwnerCode);
+        using var platform = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+        (await ShareAsync(owner, seed.Collection, CollectionSharingLevels.Selected, seed.Third)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var q = seed.OwnerCode[1..]; // both knowledge bases carry the seed's number in their names
+        async Task<List<Guid>> List(HttpClient client, string query) =>
+            Ids(await client.GetFromJsonAsync<JsonElement>($"/api/collections?q={q}&pageSize=200&{query}", Ct));
+
+        // The caller's view: a platform admin's own departments are all of them.
+        (await List(platform, "view=all")).ShouldBe([seed.Collection, seed.UserCollection], ignoreOrder: true);
+        // User's: its own, and nothing shared (the owner's is shared with Third only).
+        (await List(platform, $"view=shared&departmentId={seed.User}")).ShouldBeEmpty();
+        (await List(platform, $"view=mine&departmentId={seed.User}")).ShouldBe([seed.UserCollection]);
+        (await List(platform, $"view=all&departmentId={seed.User}")).ShouldBe([seed.UserCollection]);
+        // Third's: the owner's, shared with it.
+        (await List(platform, $"view=shared&departmentId={seed.Third}")).ShouldBe([seed.Collection]);
+        (await List(platform, $"view=all&departmentId={seed.Third}")).ShouldBe([seed.Collection]);
+        (await List(platform, $"view=mine&departmentId={seed.Owner}")).ShouldBe([seed.Collection]);
+
+        // Only one of the caller's departments: another is a field error, before anything is read.
+        using var user = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.UserCode);
+        (await List(user, $"view=all&departmentId={seed.User}")).ShouldBe([seed.UserCollection]);
+        using var other = await user.GetAsync($"/api/collections?view=all&departmentId={seed.Third}", Ct);
+        other.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await Json(other)).GetProperty("errorCodes").GetProperty("departmentId")[0].GetProperty("code").GetString().ShouldBe(AdminErrorCodes.NotInScope.Code);
+    }
+
+    [Fact]
     public async Task Narrowing_the_sharing_is_refused_while_another_departments_published_assistant_links_it_v35()
     {
         var seed = await SeedAsync();

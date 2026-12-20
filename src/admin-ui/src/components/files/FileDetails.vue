@@ -8,6 +8,7 @@ import InlineError from '@/components/ui/InlineError.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
+import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
 import { DOCUMENT, FILES } from '@/utils/labels'
 import { jobMessage } from '@/utils/messages'
@@ -17,7 +18,7 @@ import { baseName, folderOf, notScanned, sizeText, stateTone } from './files'
 
 // A file's details (admin design §5.5.7): name and folder, size, type, uploaded by and when, replaced when, state and
 // reason; for an indexed file its document's passages (the count from `/api/documents/{id}`, the first few from
-// `/chunks`, which needs Edit), loaded when the panel opens; the assistants that use the knowledge base when the page
+// `/chunks`, which an editor or a processing editor may read), loaded when the panel opens; the assistants that use the knowledge base when the page
 // has them (`usedBy`, the collection page's list). Replace and Remove for an editor. An e-mail lists its attachments (B-104;
 // connectors design §10): name, outcome and a link to each one's document page; they go with the e-mail.
 const props = defineProps<{ open: boolean; file: UploadFile | null; canEdit: boolean; usedBy?: string; collectionId: string }>()
@@ -29,6 +30,10 @@ const emit = defineEmits<{
 
 /** Passages shown with their text. */
 const FIRST_CHUNKS = 3
+
+const auth = useAuthStore()
+/** The passages' text, for whoever the passages route allows (Edit or EditPipelines); the others see the count only. */
+const canReadPassages = computed(() => auth.can('edit-or-edit-pipelines'))
 
 const chunkCount = ref<number | null>(null)
 const chunks = ref<DocumentChunk[]>([])
@@ -47,7 +52,7 @@ async function loadDocument(documentId: string): Promise<void> {
   try {
     const document = await api.documents.get(documentId)
     const live = document.chunkSets.find((s) => s.id === document.liveChunkSetId)
-    const first = props.canEdit ? (await api.documents.chunks(documentId)).chunks.slice(0, FIRST_CHUNKS) : []
+    const first = canReadPassages.value ? (await api.documents.chunks(documentId)).chunks.slice(0, FIRST_CHUNKS) : []
     if (mine !== request) return
     chunkCount.value = live?.chunkCount ?? 0
     chunks.value = first

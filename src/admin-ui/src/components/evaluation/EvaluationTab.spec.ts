@@ -109,6 +109,9 @@ describe('Test questions and quality (admin design §7.1, §7.2)', () => {
     expect(forecast).toContain('100 new questions are needed to reach 100')
     expect(forecast).toContain('320 calls')
     expect(forecast).toContain('Model: eval-model')
+    // Before the first generated questions the title matches the button, not "Create more" (#1271 point 5).
+    expect([...document.body.querySelectorAll('h2')].map((h) => h.textContent)).toContain('Create test questions?')
+    expect(document.body.textContent).not.toContain('Create more test questions?')
     dialogButton('Create test questions').click()
     await flushPromises()
     expect(generate).toHaveBeenCalledWith('c1')

@@ -162,6 +162,8 @@ const uploadOnly = computed(() => sources.data.value.length === 1 && sources.dat
 const collectionCosts = (query: CostQuery) => api.costs.collection(collection.data.value!.id, query)
 const canPublish = computed(() => auth.can('manage') && !builtIn.value)
 const canEdit = computed(() => auth.can('edit') && !builtIn.value)
+/** Topic rules are set by whoever may edit processing (admin design §5.5.2): only they get the upload area's link to them. */
+const canEditTopics = computed(() => auth.can('edit-pipelines') && !builtIn.value)
 const adding = ref(false)
 const uploadSources = computed(() => sources.data.value.filter((s) => s.type === 'upload'))
 const fileSourceId = ref('')
@@ -546,7 +548,7 @@ onMounted(load)
           >
             <FilesPanel
               v-if="fileSource.data.value && fileSource.data.value.id === fileSourceId" :key="fileSource.data.value.id" :source="fileSource.data.value"
-              :can-edit="canEdit" topics-link :used-by="usedBy" @topics="tab = 'topics'"
+              :can-edit="canEdit" :topics-link="canEditTopics" :used-by="usedBy" @topics="tab = 'topics'"
             />
           </AsyncState>
         </template>
@@ -577,7 +579,7 @@ onMounted(load)
         <CheckField v-model="onlyPii" :label="COLLECTION.onlyPii" class="mb-4" />
         <AsyncState
           :loading="documents.loading.value && documents.items.value.length === 0" :error="documents.error.value"
-          :empty="documents.items.value.length === 0" :empty-text="COLLECTION.noDocuments" @retry="documents.reload()"
+          :empty="documents.items.value.length === 0" :empty-text="onlyPii ? COLLECTION.noPiiDocuments : COLLECTION.noDocuments" @retry="documents.reload()"
         >
           <DataTable :columns="documentColumns" :rows="documents.items.value" :row-key="(d) => d.id" :caption="COLLECTION.documents">
             <template #cell-title="{ row }">

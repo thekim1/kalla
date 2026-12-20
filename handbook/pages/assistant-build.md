@@ -44,8 +44,8 @@ differs. Each row of the table is one role and what it can do on the tab.
 | *Reviewer* | Reads the draft; cannot save, publish, use the ⋯ menu or ask the test panel. |
 | *Read access* | Reads the draft; cannot save, publish, use the ⋯ menu or ask the test panel. |
 
-For a role that cannot save, the knowledge base buttons are hidden, the general-knowledge choice is greyed out, and no
-save bar appears, so nothing typed into the draft can be saved. [Roles and policies](../reference/roles-and-policies.md)
+For a role that cannot save, every field of the draft is greyed out, the general-knowledge choice and the advanced
+settings included, the knowledge base buttons are hidden, and no save bar appears. [Roles and policies](../reference/roles-and-policies.md)
 lists the policies behind each role.
 
 ## What is on it
@@ -62,7 +62,7 @@ has never been published. *Archived* means the assistant is hidden from every ap
 published version may answer from the language model's general knowledge. *Unavailable*, in red, with a reason beside
 it, means the assistant's AI gateway key cannot be used right now, so the apps get no answers from the assistant. While
 the assistant is published and not archived, an *Open in* button for each app that offers it and has a web address opens
-the assistant in that app. Before the first publish the header shows only the information class.
+the assistant in that app. Before the first publish the header shows the information class and *Draft*.
 
 ### Publish draft
 
@@ -90,7 +90,9 @@ number. While a draft exists it reads "Draft changed since version 3."
 ### Fix this before you publish
 
 *Fix this before you publish* is a card on the *Build* tab that lists what in the saved draft would stop or affect a
-publish, such as a missing model or a knowledge base above the assistant's information class. Each line is the message
+publish, such as a missing model, a knowledge base above the assistant's information class, or a model that the
+assistant's AI gateway key would not reach, checked with the AI gateway as a publish checks it. When the gateway does not
+answer that check, the card says so ([gateway_unavailable](../reference/error-codes.md#gateway_unavailable)). Each line is the message
 of an error code, with the names of the knowledge bases or apps it is about in brackets. The card appears after a save
 or when the page opens with such a draft, and the draft can still be saved while it shows. Each message's meaning is in
 [Error codes and messages](../reference/error-codes.md), and the rules behind them in
@@ -133,9 +135,10 @@ most 20 topics, each of lower case letters, digits and hyphens, at most 50 chara
 ### Add knowledge base
 
 *Add knowledge base*, on the *Build* tab, opens the side panel *Add a knowledge base*, with three tabs: *Ours* (the
-knowledge bases of the assistant's own department, not yours), *Shared with us* (knowledge bases of other departments)
-and *All*. A knowledge base of another department works only when it is shared with the assistant's department; one that
-is not gives the warning of [collection_not_shared](../reference/error-codes.md#collection_not_shared) after the save.
+knowledge bases of the assistant's own department, not yours), *Shared with us* (knowledge bases that other departments
+share with the assistant's department) and *All*. A knowledge base of another department that is not shared with the
+assistant's department is not offered; one linked earlier whose sharing has since ended gives the warning of
+[collection_not_shared](../reference/error-codes.md#collection_not_shared).
 Each knowledge base shows its owning department, information class, number of documents and topics, and *not published*
 when it is not published yet. *Add knowledge base* on a row adds it to the draft with all its topics. A knowledge base
 already in the draft is not offered.
@@ -208,7 +211,8 @@ saved until it is fixed. A value the admin API still refuses comes back as the w
 that writes the assistant's answers, among the chat models the AI gateway offers. *Choose a model* means none is chosen,
 and an assistant without a model can neither be tested nor published
 ([version_link_missing](../reference/error-codes.md#version_link_missing)). A model the platform's key may not use at
-the assistant's information class is greyed out, marked *Not available to this platform’s key*. When the gateway could
+the assistant's information class is greyed out, marked *Not available to the assistant’s AI gateway key* when the
+assistant has a key of its own, and *Not available to this platform’s key* when it has none. When the gateway could
 not be asked, every model can be chosen and the hint says so; publishing then checks the model
 ([model_residency](../reference/error-codes.md#model_residency),
 [model_not_listed](../reference/error-codes.md#model_not_listed)).
@@ -405,10 +409,9 @@ base ([version_link_missing](../reference/error-codes.md#version_link_missing)),
 information class ([assistant_below_collection](../reference/error-codes.md#assistant_below_collection)), and an app
 that may not show the assistant ([audience_above_ceiling](../reference/error-codes.md#audience_above_ceiling)). The
 description and the contact are changed with *Edit name and contact*; the rest on the *Build* tab and the *Access* tab.
-Lines under *Worth knowing* are notes that do not stop the publish. Some refusals are found only when *Publish* is
-pressed, such as a gateway key that does not allow the knowledge base's embedding model
-([gateway_key_embedding_residency](../reference/error-codes.md#gateway_key_embedding_residency)): the message then shows
-in the dialog, and the fix is another key under *Edit name and contact*.
+Lines under *Worth knowing* are notes that do not stop the publish. A gateway key that does not allow the knowledge
+base's embedding model ([gateway_key_embedding_residency](../reference/error-codes.md#gateway_key_embedding_residency))
+shows on the *Build* tab's card before the publish too; the fix is another key under *Edit name and contact*.
 
 ### Why does publishing ask about a draft based on an older version?
 

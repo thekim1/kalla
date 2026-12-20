@@ -24,8 +24,9 @@ import { runStateTone } from '@/utils/runs'
 
 // Publicering (admin design §6.6, §6.7; P1b item 11): the plan of a pipeline publication (the table of B-102: documents
 // by the step they start from, pages, tokens, time and cost; the sources and their collections), Bekräfta (409 when the pipeline changed since the plan), the re-processing of
-// each source, the evaluation report of each collection after it (publish-report), and Behåll / Återställ (rollback to
-// the version published before). Everything is read from the API; nothing here is stored.
+// each source, the evaluation report of each collection after it (publish-report), and Restore (rollback to the version
+// published before). Doing nothing keeps the publication, so the card offers no Keep (§6.6 step 5). Everything is read
+// from the API; nothing here is stored.
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -36,7 +37,6 @@ const runs = ref<Record<string, RunSummary | null>>({})
 const reports = ref<Record<string, { run: EvaluationRun; compared: EvaluationRun | null } | null>>({})
 const confirming = ref(false)
 const rollingBack = ref(false)
-const kept = ref(false)
 const canPublish = computed(() => auth.can('edit-pipelines'))
 
 const plan = computed(() => publication.data.value?.plan ?? null)
@@ -89,7 +89,7 @@ async function refresh(): Promise<void> {
 
 // Polls while something is still moving: the plan, the re-processing, the evaluation report (§4.7 delays). A failed
 // refresh ends the poll and shows its error.
-const moving = computed(() => planning.value || (published.value && !rolledBack.value && !kept.value && !(reprocessed.value && reported.value)))
+const moving = computed(() => planning.value || (published.value && !rolledBack.value && !(reprocessed.value && reported.value)))
 const poll = usePoll(async () => {
   await refresh()
   return !moving.value
@@ -176,10 +176,9 @@ onMounted(load)
             </div>
           </template>
           <p v-if="rolledBack" class="mt-2">{{ PUBLICATION.rolledBackHint }}</p>
-          <p v-else-if="kept" class="mt-2">{{ PUBLICATION.keptHint }}</p>
-          <div v-else-if="canPublish" class="mt-4 flex flex-wrap gap-2">
-            <UiButton variant="primary" data-test="keep" @click="kept = true">{{ PUBLICATION.keep }}</UiButton>
-            <UiButton v-if="previous" data-test="rollback" @click="rollingBack = true">{{ PUBLICATION.rollback }}</UiButton>
+          <div v-else-if="canPublish && previous" class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <UiButton data-test="rollback" @click="rollingBack = true">{{ PUBLICATION.rollback }}</UiButton>
+            <p class="text-small text-fg-2" data-test="stays">{{ PUBLICATION.staysHint }}</p>
           </div>
         </UiCard>
       </div>

@@ -308,7 +308,7 @@ public static class AdminErrorCodes
     /// for a deletion decision, or it left no open pages and no failed ones.
     /// </summary>
     public static AdminErrorCode RunNotContinuable { get; } = new("run_not_continuable", 409,
-        "Only the latest crawl run that ended with pages left or failed can be continued. Use Sync now.");
+        "Only the latest crawl run that ended with pages left or failed can be continued. Use Fetch now.");
 
     /// <summary>V22: a new or drifted definition needs its two approvals from two different people (tools design §4.5).</summary>
     public static AdminErrorCode SameApprover { get; } = new("same_approver", 409, "The two approvals must come from two different people.");
