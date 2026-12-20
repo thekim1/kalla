@@ -1002,10 +1002,14 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
 
             (await EngineKit.WaitForRunAsync(database, runId)).Added.ShouldBe(added, await ItemsAndJobsAsync(runId));
             (await FailedItemsAsync(runId)).ShouldBe([$"{site.Url("/p/b").AbsoluteUri} fetch.abandoned"]);
-            // The enqueued fetch gave the claim up, not a give-up job of the releaser's.
+            // The enqueued fetch gave the claim up itself and kept that in its payload; the releaser enqueued no give-up job.
             (await Sql.ScalarAsync<string>(database.Connection(null), """
                 SELECT "State" || ' ' || coalesce("Payload" ->> 'giveUp', '-') FROM content."Jobs" WHERE "Id" = $1
-                """, fetch)).ShouldBe("succeeded -");
+                """, fetch)).ShouldBe("succeeded fetch.abandoned");
+            (await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM content."Jobs"
+                WHERE "Class" = 'fetch' AND "RunId" = $1 AND "DedupKey" = (SELECT "DedupKey" FROM content."Jobs" WHERE "Id" = $2)
+                """, runId, fetch)).ShouldBe(2, "the dead job and the one that gave the claim up");
         }
         finally
         {
@@ -1043,7 +1047,7 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
                 """, url.AbsoluteUri);
             replaced = (job, requests);
             return job != Guid.Empty;
-        });
+        }, TimeSpan.FromSeconds(60));
         return replaced;
     }
 
