@@ -170,7 +170,7 @@ grep -q '^escrowed 18 files' "$work/escrow-joined.log" || fail "escrow-keys.sh w
 for f in fors-secrets/.pepper fors-certs/data-protection.pfx; do
   grep -q " $f\$" "$work/escrow-joined.log" || fail "the escrow set has no $f"
 done
-bash "$d/escrow-keys.sh" --project "$project" --verify "$work/escrow" | grep -q '^PASS' || fail "the set with the gateway's keys does not verify"
+grep -q '^PASS' <<< "$(bash "$d/escrow-keys.sh" --project "$project" --verify "$work/escrow")" || fail "the set with the gateway's keys does not verify"
 in_helper -v "${project}_fors-secrets:/s" "$helper" -c 'openssl rand -hex 48 > /s/.pepper'
 out="$(bash "$d/escrow-keys.sh" --project "$project" --verify "$work/escrow" 2>&1)" && fail "a rotated gateway pepper verified"
 grep -q '^FAIL fors-secrets/.pepper: differs' <<< "$out" || fail "a rotated gateway pepper: $out"

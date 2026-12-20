@@ -117,7 +117,7 @@ up() {
 psql_kalla() { dc exec -T kalla-postgres psql -X -q -t -A -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d ragdb "$@"; }
 # shellcheck disable=SC2016 # expanded by the container's shell
 psql_gateway() { dc exec -T postgres sh -c 'PGPASSWORD="$(cat /run/postgres-secrets/bootstrap_password)" exec psql -X -q -t -A -v ON_ERROR_STOP=1 -U postgres -d gatewaydb "$@"' psql "$@"; }
-helper="$(dc config --images | grep -m1 '/alpine/openssl@')"
+helper="$(grep -m1 '/alpine/openssl@' <<< "$(dc config --images)")"
 in_volume() { docker run --rm -i --network none --entrypoint /bin/sh "$@"; }
 
 dc down -v --remove-orphans >/dev/null 2>&1 || true
@@ -160,7 +160,7 @@ bash "$deploy/backup-stack.sh" --project "$project" --to "$work/backups" || fail
 backup="$(find "$work/backups" -mindepth 1 -maxdepth 1 -type d -name "kalla-backup-$project-*")"
 for f in MANIFEST SHA256SUMS ragdb.dump gatewaydb.dump uploads.tar; do [ -s "$backup/$f" ] || fail "the backup has no $f"; done
 grep -q "^image kalla-api .*@sha256:" "$backup/MANIFEST" || fail "the manifest names no pinned kalla-api image"
-tar -tf "$backup/uploads.tar" | grep -qx "$upload" || fail "uploads.tar does not hold the file"
+grep -qx "$upload" <<< "$(tar -tf "$backup/uploads.tar")" || fail "uploads.tar does not hold the file"
 ok "the backup holds both dumps, the uploads and a manifest ($(sed -n 's/^release: *//p' "$backup/MANIFEST"))"
 
 echo "== the stack and every volume removed"
@@ -217,12 +217,13 @@ status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --cacert "$work/
 ok "kalla-api /v1/models = 200 with Open WebUI's escrowed key"
 
 echo "== kalla-admin's organisation sync"
-synced() { docker logs --since "$restarted" "$(dc ps -q kalla-admin)" 2>&1 | grep -q 'Organisation sync wrote'; }
+admin_log() { docker logs --since "$restarted" "$(dc ps -q kalla-admin)" 2>&1; }
+synced() { grep -q 'Organisation sync wrote' <<< "$(admin_log)"; }
 wait_for "$wait_timeout" synced || fail "kalla-admin logged no 'Organisation sync wrote' after the restore"
-if docker logs --since "$restarted" "$(dc ps -q kalla-admin)" 2>&1 | grep -E 'Organisation sync (failed|degraded)'; then
+if grep -E 'Organisation sync (failed|degraded)' <<< "$(admin_log)"; then
   fail "kalla-admin's organisation sync failed after the restore"
 fi
-docker logs --since "$restarted" "$(dc ps -q kalla-admin)" 2>&1 | grep -m1 'Organisation sync wrote' | sed 's/^/  /'
+grep -m1 'Organisation sync wrote' <<< "$(admin_log)" | sed 's/^/  /'
 ready="$(curl -sS --max-time 15 --cacert "$work/ca.pem" "https://localhost:$admin_port/health/ready")"
 [ "$ready" = Healthy ] || fail "kalla-admin /health/ready answered '$ready', expected Healthy"
 ok "kalla-admin's organisation sync wrote the mirror after the restore, and /health/ready is Healthy"
