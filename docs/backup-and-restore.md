@@ -350,7 +350,7 @@ It does **not** hold:
 - **the keys**: they are in the escrow set (*Key escrow*), written with
   `escrow-keys.sh --project <stack>`, which also takes the gateway's pepper and Data Protection certificate. Keep the
   backups and the escrow set apart: together they open everything.
-- **fetched pages and parse outputs**: a restore processes every source again (below).
+- **fetched pages and parse outputs**: a restore processes every active source again (below).
 - **Open WebUI's data**: its chats and its users' settings. A restore loses them.
 - **files held in quarantine** for review: review them before a planned restore.
 

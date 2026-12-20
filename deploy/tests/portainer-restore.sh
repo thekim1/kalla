@@ -5,11 +5,18 @@
 #   1. escrows the keys (escrow-keys.sh --project: Källa's set and the gateway's two);
 #   2. changes a value in the seeded Settings row and adds a marker row (an audit entry) by SQL in kalla-postgres;
 #   3. writes a known file into kalla-blobs' rag/uploads/;
+#   3b. adds a default embedding profile, so kalla-admin builds the handbook's knowledge base (an active upload source
+#      with its files, uploaded the way an editor's are), and a collection with an active and a paused URL-list source,
+#      and waits until the handbook's first run has finished and no sync job or run is open;
 #   4. backs up (backup-stack.sh), removes the stack and every volume, restores the escrow set (restore-stack.sh
 #      --keys), deploys the stack again from the same file, and restores (restore-stack.sh --confirm);
 #
 # and checks that:
 #   - the Settings value and the marker row are back, and the file is byte-identical;
+#   - step 7 queued a reprocess of the upload source and a sync of the active URL-list source, and nothing for the
+#     paused one; the worker runs both jobs to the end and each run reaches a final state. The test gateway has no
+#     embedding model, so the reprocess fails each document at the gateway (after reading the restored upload, not on
+#     a missing or damaged blob); the URL-list's address does not resolve, so its run skips it and succeeds;
 #   - Källa's credential keys are the ones the backed-up gatewaydb issued (integration-secrets/Kalla/* written again
 #     from it, with the escrowed Data Protection certificate), and the gateway accepts each of them;
 #   - Open WebUI's escrowed key opens kalla-api's /v1/models (the escrowed pepper and the restored client);
@@ -155,6 +162,39 @@ keys_before="$(gateway_keys)" || fail "could not read the gateway's credential k
 [ -n "$keys_before" ] || fail "the gateway has no credential key of the integration Kalla"
 ok "Settings changed, marker row $marker added, a 64 KiB file in rag/$upload; the gateway's keys for Källa noted"
 
+echo "== 3b. sources: the handbook's upload source, an active and a paused URL-list source"
+active_list=00000000-0000-0000-0000-00000000a002
+paused_list=00000000-0000-0000-0000-00000000a003
+psql_kalla >/dev/null <<SQL || fail "could not add the embedding profile, the collection and the sources"
+INSERT INTO config."EmbeddingProfiles" ("Id", "Name", "GatewayModel", "Dimensions", "Distance", "MaxInputTokens", "IsDefault",
+                                        "State", "MaxResidency", "UpdatedAt")
+VALUES ('00000000-0000-0000-0000-0000000e0001', 'restore-test', 'restore-test-embedding', 8, 'cosine', 512, true, 'active', 'OnPrem', now());
+INSERT INTO config."Collections" ("Id", "Slug", "Name", "Classification", "EmbeddingProfileId", "RetrievalSettings", "UpdatedAt", "DepartmentId")
+SELECT '00000000-0000-0000-0000-0000000c0001', 'restore-test', 'Restore test', 'internal', '00000000-0000-0000-0000-0000000e0001', '{}', now(), "Id"
+FROM config."Departments" ORDER BY "Id" LIMIT 1;
+INSERT INTO config."Sources" ("Id", "CollectionId", "Type", "Name", "Classification", "Settings", "PipelineId", "State", "UpdatedAt")
+SELECT v.id::uuid, '00000000-0000-0000-0000-0000000c0001', 'url-list', v.name, 'internal', v.settings::jsonb, p."Id", v.state, now()
+FROM (VALUES ('$active_list', 'Pages', '{"urls":["https://restore-test.invalid/page"]}', 'active'),
+             ('$paused_list', 'Paused pages', '{"urls":["https://restore-test.invalid/paused"]}', 'paused')) v(id, name, settings, state)
+JOIN config."Pipelines" p ON p."Name" = 'url-list';
+SQL
+handbook_source() { psql_kalla -c "SELECT s.\"Id\" FROM config.\"Sources\" s JOIN config.\"Collections\" c ON c.\"Id\" = s.\"CollectionId\"
+  WHERE c.\"Kind\" = 'handbook' AND s.\"Type\" = 'upload' AND s.\"State\" = 'active' AND s.\"DeletedAt\" IS NULL"; }
+# Quiet: the handbook's files are documents, its first run has finished, and no sync job or run is open.
+quiet() {
+  local id; id="$(handbook_source)"; [ -n "$id" ] || return 1
+  [ "$(psql_kalla -c "SELECT (SELECT count(*) FROM content.\"Documents\" WHERE \"SourceId\" = '$id' AND \"DeletedAt\" IS NULL) > 0
+    AND EXISTS (SELECT 1 FROM content.\"Runs\" WHERE \"SourceId\" = '$id' AND \"State\" <> 'running')
+    AND NOT EXISTS (SELECT 1 FROM content.\"Runs\" WHERE \"State\" = 'running')
+    AND NOT EXISTS (SELECT 1 FROM content.\"Jobs\" WHERE \"Class\" = 'sync' AND \"State\" IN ('queued', 'running'))")" = t ]
+}
+wait_for "$wait_timeout" quiet || fail "kalla-admin built no handbook upload source, or its first run did not finish"
+upload_source="$(handbook_source)"
+documents="$(psql_kalla -c "SELECT count(*) FROM content.\"Documents\" WHERE \"SourceId\" = '$upload_source' AND \"DeletedAt\" IS NULL")"
+[ "$(psql_kalla -c "SELECT count(*) FROM content.\"Jobs\" WHERE \"DedupKey\" LIKE ANY (ARRAY['sync:$upload_source', 'sync:$active_list%', 'sync:$paused_list%'])")" = 0 ] \
+  || fail "a sync or reprocess of the test's sources is queued before the backup"
+ok "the handbook's upload source $upload_source holds $documents documents; URL-list sources $active_list (active) and $paused_list (paused)"
+
 echo "== 4. backup"
 bash "$deploy/backup-stack.sh" --project "$project" --to "$work/backups" || fail "backup-stack.sh failed"
 backup="$(find "$work/backups" -mindepth 1 -maxdepth 1 -type d -name "kalla-backup-$project-*")"
@@ -178,7 +218,9 @@ echo "== restore: preview, then 3.-7."
 bash "$deploy/restore-stack.sh" --project "$project" --from "$work/backups" > "$work/preview.log" || { cat "$work/preview.log"; fail "the preview failed"; }
 grep -q '^Preview, nothing changed' "$work/preview.log" || fail "the preview did not say it changed nothing"
 [ "$(psql_kalla -c 'SELECT "QuarantineRetentionDays" FROM config."Settings"')" != 123 ] || fail "the preview changed the database"
-bash "$deploy/restore-stack.sh" --project "$project" --from "$work/backups" --confirm || fail "restore-stack.sh --confirm failed"
+bash "$deploy/restore-stack.sh" --project "$project" --from "$work/backups" --confirm | tee "$work/restore.log" \
+  || fail "restore-stack.sh --confirm failed"
+grep -qx 'queued 1 reprocess and 1 sync jobs.*' "$work/restore.log" || fail "step 7 did not report one reprocess and one sync"
 # kalla-admin's log since the restore started it again, not before.
 restarted="$(docker inspect -f '{{.State.StartedAt}}' "$(dc ps -q kalla-admin)")"
 
@@ -191,6 +233,38 @@ cmp -s "$work/upload" "$work/upload.restored" || fail "the restored upload diffe
 [ "$(in_volume -v "${project}_kalla-blobs:/blobs:ro" "$helper" -c "stat -c %u:%g \"/blobs/rag/$upload\"")" = 1654:1654 ] \
   || fail "the restored upload is not the services' (1654:1654)"
 ok "the Settings value and the marker row are back; the upload is byte-identical and the services'"
+
+echo "== the reprocess and the sync step 7 queued"
+# One job per active source, by the key step 7 gives it; none for the paused source.
+job_of() { psql_kalla -c "SELECT \"Id\" || ' ' || (\"Payload\"->>'kind') FROM content.\"Jobs\" WHERE \"DedupKey\" = 'sync:$1'"; }
+reprocess="$(job_of "$upload_source")"; sync="$(job_of "$active_list")"
+[ "${reprocess#* }" = reprocess ] || fail "step 7 queued '$reprocess' for the upload source, expected one reprocess"
+[ "${sync#* }" = sync ] || fail "step 7 queued '$sync' for the active URL-list source, expected one sync"
+[ "$(psql_kalla -c "SELECT count(*) FROM content.\"Jobs\" WHERE \"DedupKey\" LIKE 'sync:$paused_list%'")" = 0 ] \
+  || fail "step 7 queued a job for the paused source"
+reprocess="${reprocess% *}"; sync="${sync% *}"
+# A job's first run has the job's id. Done: both jobs left the queue and both runs are final.
+finished() {
+  [ "$(psql_kalla -c "SELECT count(*) FROM content.\"Jobs\" j JOIN content.\"Runs\" r ON r.\"Id\" = j.\"Id\"
+    WHERE j.\"Id\" IN ('$reprocess', '$sync') AND j.\"State\" NOT IN ('queued', 'running') AND r.\"State\" <> 'running'")" = 2 ]
+}
+wait_for "$wait_timeout" finished || fail "the worker did not finish the reprocess and the sync: $(psql_kalla -c "SELECT string_agg(\"Id\" || ' ' || \"State\" || ' ' || coalesce(\"LastError\", ''), '; ') FROM content.\"Jobs\" WHERE \"Id\" IN ('$reprocess', '$sync')")"
+run_line() { psql_kalla -c "SELECT r.\"Kind\" || ' ' || r.\"State\" || ', job ' || j.\"State\" || ', items: ' ||
+  coalesce((SELECT string_agg(\"Outcome\" || coalesce(' ' || \"Reason\", '') || ' x' || n, ', ' ORDER BY \"Outcome\", \"Reason\")
+            FROM (SELECT \"Outcome\", \"Reason\", count(*) n FROM content.\"RunItems\" WHERE \"RunId\" = r.\"Id\" GROUP BY 1, 2) i), 'none')
+  FROM content.\"Runs\" r JOIN content.\"Jobs\" j ON j.\"Id\" = r.\"Id\" WHERE r.\"Id\" = '$1'"; }
+echo "  the upload source's reprocess: $(run_line "$reprocess")"
+echo "  the URL-list source's sync: $(run_line "$sync")"
+for job in "$reprocess" "$sync"; do
+  [ "$(psql_kalla -c "SELECT \"State\" FROM content.\"Jobs\" WHERE \"Id\" = '$job'")" = succeeded ] \
+    || fail "the worker gave up on job $job: $(run_line "$job")"
+done
+# The reprocess went through every restored document, and none failed for want of its upload.
+[ "$(psql_kalla -c "SELECT count(DISTINCT \"Identity\") FROM content.\"RunItems\" WHERE \"RunId\" = '$reprocess'")" = "$documents" ] \
+  || fail "the reprocess did not go through all $documents documents: $(run_line "$reprocess")"
+[ "$(psql_kalla -c "SELECT count(*) FROM content.\"RunItems\" WHERE \"RunId\" = '$reprocess' AND (\"Reason\" LIKE 'raw.%' OR \"Reason\" LIKE 'blob%')")" = 0 ] \
+  || fail "the reprocess could not read restored uploads: $(run_line "$reprocess")"
+ok "step 7 queued a reprocess of the upload source and a sync of the active URL-list source, none for the paused one; the worker finished both, each run is final"
 
 echo "== the gateway's credential keys"
 [ "$(gateway_keys)" = "$keys_before" ] || fail "the gateway's keys for Källa are not the backed-up ones"
