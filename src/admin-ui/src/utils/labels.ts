@@ -1165,9 +1165,9 @@ export const PREVIEW = {
 
 /** A flagged document's personal-data actions (admin design §4.5, §5.5.2, §5.5.3, V26; B-63). */
 export const PII_ACTIONS = {
-  approve: 'Approve',
   /** The decision column's hidden label in the report (screen readers). */
   actions: 'Decide',
+  approve: 'Approve',
   clearConsequence:
     'Approving says the personal data is real and may be shown. A version held back is released to the search at once, and later versions are covered too as long as no count rises. The reason is recorded in the audit log.',
   clearFailed: 'The decision could not be saved. Try again.',
@@ -2037,14 +2037,14 @@ export const SOURCE_PAGE = {
   pii: 'Personal data',
   piiCount: (type: string, count: string) => `${type}: ${count}`,
   piiCounts: 'Personal data found',
+  piiDecided: (by: string, at: string) => `${by}, ${at}`,
+  piiDecision: 'Decision',
   piiDocument: 'Document',
+  /** A false positive's wrong types, under its decision. */
+  piiFalsePositiveTypes: (types: string) => `Wrong: ${types}`,
   piiFlaggedFor: 'Flagged for',
   piiHeld: 'Kept out of the search',
   piiLive: 'Searchable',
-  piiDecided: (by: string, at: string) => `${by}, ${at}`,
-  piiDecision: 'Decision',
-  /** A false positive's wrong types, under its decision. */
-  piiFalsePositiveTypes: (types: string) => `Wrong: ${types}`,
   piiNerPending: 'Waiting for the name check',
   piiNone: 'No documents with personal data.',
   piiNoneNotReviewed: 'Every flagged document has a decision.',
