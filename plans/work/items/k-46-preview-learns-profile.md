@@ -1,6 +1,6 @@
 ---
 id: K-46
-status: ready
+status: waiting
 order: 800
 waits-on: [K-45]
 area: connectors
@@ -17,15 +17,22 @@ wave: "Self-learning crawl (user, 2026-12-20)"
     `SiteProfileLearning` and `SiteProfileLearner.Learn`, the identity check included) without its store, and extracts
     the *After* text with the learned profile: origin `learned`, no version id, and a flag that it is not stored.
     Nothing is written to `SiteProfiles` or `SiteProfileVersions`; the crawl's first `sync` learns again.
-  - The fetches go through the host budget with purpose `Preview`, as the learning job's do. The preview's own pages are
-    fetched first; the learning uses what is left of the 2-minute deadline less its 15 s margin. When it cannot reach
-    K-45's 10 pages in time, the *After* is the preset's, with the reason.
+  - The fetches go through the host budget with purpose `Preview`, as the learning job's do. `StagePreview` today
+    fetches and processes one document at a time in one loop; it fetches the preview's own pages first, then learns with
+    what is left of the 2-minute deadline less the 15 s margin and 30 s kept for the stages, then extracts and runs the
+    stages. When the learning cannot reach K-45's 10 pages in time, the *After* is the preset's, with the reason.
+  - The listing needs the source's sitemaps: the `stage-preview` payload carries them (an unsaved source's from the
+    drawer, a saved one's from its settings); without them the learning lists robots.txt, `/sitemap.xml` and
+    `/sitemap_index.xml` as the job does.
+  - With `Crawl:LearnSiteProfiles` off (`CrawlOptions.cs:27`) the preview does not learn either and shows the preset, as
+    today.
   - The preview panel (`src/admin-ui/src/components/sources/PreviewResult.vue`) says "Learned from N sampled pages;
     saved when the source first fetches" or why it fell back to the preset (texts in `labels.ts` and `messages.ts`).
 - **Paths:** `src/Kalla.Worker.Evaluation/Preview/**`, `src/Kalla.Pipelines/Jobs/PreviewPayloads.cs` and the preview's
   result contract in `contracts/jobs/v1/`, `src/Kalla.AdminApi/**` (only if the preview result's DTO needs the new
-  fields), `src/admin-ui/src/components/sources/**`, `src/admin-ui/src/utils/labels.ts`, `messages.ts`,
-  `handbook/pages/source.md` (regenerated), `tests/Kalla.Worker.Tests/**`, `plans/work/results/k-46-160-*.md`.
+  fields), `src/admin-ui/src/components/sources/**`, `src/admin-ui/src/api/types.ts` (`PreviewSiteProfile.origin` gains
+  `learned`, `:1085`), `src/admin-ui/src/utils/labels.ts`, `messages.ts`, `handbook/pages/source.md` (regenerated),
+  `tests/Kalla.Worker.Tests/**`, `plans/work/results/k-46-160-*.md`.
 - **Done when:**
   - a worker test on the umea fixture site with no profile: the preview's *After* equals the learned profile's
     extraction, no `SiteProfiles` row is written, and at the external 1 request a second the preview finishes inside 2

@@ -735,14 +735,14 @@ and `lastmod` reliability. HTML goes by the profile, PDFs by `/v1/inspect`. A ho
 from 30–50 sampled pages, deterministically and with no LLM: the source preview learns it to show its before/after and
 stores nothing, and the crawl's first sync learns it again and applies it at once. A run whose extraction quality drops
 queues a re-learning, at most weekly per host. A re-learned version applies itself only when its check on the sample
-passes, it replaces no `manual` version and it changes none of `identityRule`, `ignoreQueryParams` and `excludedTypes`;
-otherwise it is a proposal a platform admin approves or rejects. Platform admins edit a profile (a `manual` version, the
-umea.se Sitevision preset hand-checked) and roll back in one click. `lastmodReliable` is set by hand, only after a
-500-URL sample passes. Parse rules are built in or made by platform admins on a page of their own, with a preview of an
-unsaved rule; rule proposals from the parse observations are designed once the pilot crawl has stored real ones, and are
-never applied by themselves. Editors' read access to their hosts' profiles is later. Detail:
-`ingestion-worker/design-connectors.md` §5.6; `ingestion-worker/design-processing.md` §3.5;
-`proposals/self-learning-crawl.md`.
+passes, it replaces no `manual` version and it changes neither `identityRule` nor `ignoreQueryParams` (`excludedTypes`
+and `lastmodReliable` are kept from the applied version); otherwise it is a proposal a platform admin approves or
+rejects. Platform admins edit a profile (a `manual` version, the umea.se Sitevision preset hand-checked) and roll back
+in one click. `lastmodReliable` is set by hand, only after a 500-URL sample passes. Parse rules are built in or made by
+platform admins on a page of their own, with a preview of an unsaved rule; rule proposals from the parse observations
+are designed once the pilot crawl has stored real ones, and are never applied by themselves. Editors' read access to
+their hosts' profiles is later. Detail: `ingestion-worker/design-connectors.md` §5.6;
+`ingestion-worker/design-processing.md` §3.5; `proposals/self-learning-crawl.md`.
 
 *From:* log rows 55, 56, 62, 64, 119; decided by user, 2026-11-07; the re-learning's limits, the preview's learning and
 the parse-rule page by user, 2026-12-20.

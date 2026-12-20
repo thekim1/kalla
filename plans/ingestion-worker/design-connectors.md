@@ -503,16 +503,16 @@ to them), and the applied `identityRule` when the identity check is inconclusive
   **re-learned** profile for a host in use is applied automatically only when its check passes on the sample: no page
   loses more than 10 % of its main-text words, no page ends up empty, and the mean boilerplate share over the sampled
   pages does not rise (each version measured on its own root, no tolerance; user, 2026-12-13); and only when it replaces
-  no `manual` version and changes none of `identityRule`, `ignoreQueryParams` and `excludedTypes` (user, 2026-12-20).
-  Otherwise it is stored `proposed` for a platform admin, with the reasons (`check`, `manual`, `identity`, `scope`) in
-  its `Sample`. The loss counts only on pages whose main text came from the applied version's own root; a page that fell
-  back to a landmark or `body` counts only for the other two checks. Every application moves `AppliedVersionId` and is
-  written to the admin audit log. Applying any version supersedes the host's open proposals, and a newer proposal
-  supersedes an older one; approving a proposal that was checked against another version than the applied one fails with
-  `site_profile.version_conflict`. A platform admin's decisions are `command` jobs: `approve-site-profile` and
-  `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and `rollback-site-profile` (one click to
-  the previous version; an older one by its number). Each document records the version that extracted it
-  (`Documents.SiteProfileVersionId`).
+  no `manual` version and changes neither `identityRule` nor `ignoreQueryParams` (user, 2026-12-20; `excludedTypes` is
+  kept from the applied version, above). Otherwise it is stored `proposed` for a platform admin, with the reasons
+  (`check`, `manual`, `identity`) in its `Sample`. The loss counts only on pages whose main text came from the applied
+  version's own root; a page that fell back to a landmark or `body` counts only for the other two checks. Every
+  application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the host's
+  open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against another
+  version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are `command`
+  jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and
+  `rollback-site-profile` (one click to the previous version; an older one by its number). Each document records the
+  version that extracted it (`Documents.SiteProfileVersionId`).
 - **Re-learning** runs when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
   at least a threshold, e.g. after a CMS redesign; the thresholds are checked on the fixture corpus and tuned on the
   umea.se crawl, to-verify #159) and at most weekly per host. When a crawl's `sync` or `continue` run finishes, its HTML

@@ -1,6 +1,6 @@
 ---
 id: K-48
-status: ready
+status: waiting
 order: 820
 waits-on: [K-45]
 area: admin
@@ -20,8 +20,9 @@ wave: "Self-learning crawl (user, 2026-12-20)"
     Settings → Site profiles lists them, newest first, the run linked to its page.
   - **One-click rollback:** a migration adds `SiteProfiles.PreviousVersionId` (data-model), set wherever a version is
     applied (`SiteProfileRows.ApplyAsync`) to the one it replaces; `POST /api/site-profiles/{id}/rollback` without
-    `toVersion` goes to it (409 when there is none). The detail gets **Restore the previous version** (one click with a
-    confirmation naming the version) beside **Restore to version …**. Times are not used to order versions.
+    `toVersion` goes to it (409 when there is none; `SiteProfileRollbackRequest.ToVersion`, a required `[Range]` int
+    today, `SiteProfileEndpoints.cs:365-366`, becomes optional). The detail gets **Restore the previous version** (one
+    click with a confirmation naming the version) beside **Restore to version …**. Times are not used to order versions.
   - The handbook's run and site-profile pages say what the card and the history show
     (`python3 -I scripts/handbook/generate.py`). Texts in `labels.ts` and `messages.ts`.
 - **Paths:** `src/Kalla.Infrastructure/Persistence/**` (one migration),

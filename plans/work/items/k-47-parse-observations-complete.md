@@ -20,8 +20,8 @@ wave: "Self-learning crawl (user, 2026-12-20)"
     `ParsedDocument.ParseRule` (`ParserRoute.cs:116`, `:245`; `default@…` included, null for HTML and text), the
     parser's `build` from its result (`src/Kalla.Worker.Processing/Parsing/ParserContract.cs`), and `Metrics.tables`,
     the sum of the pages' `table_count`, which `ParserRoute` carries to the parsed pages (today dropped, `:425-432`).
-  - **`reprocess-document`** writes its row when it embeds inline (`ReprocessDocumentHandler.cs:163-167`), as the ingest
-    does.
+  - **`reprocess-document`** writes its row where its segment ends in the embed hand-off (the `Embed` case,
+    `ReprocessDocumentHandler.cs:163-167`, which sets the facts and enqueues the embed job), as `DocumentIngest` does.
   - **The unused store goes:** `PostgresParseObservationStore` and its registration
     (`PostgresProcessingStores.cs:243-262`, `EngineExtensions.cs:70`).
   - **The document page:** `GET /api/documents/{id}` returns the latest five observations, newest first (observed at,
@@ -33,6 +33,8 @@ wave: "Self-learning crawl (user, 2026-12-20)"
 - **Paths:** `src/Kalla.Infrastructure/Persistence/**` (one migration, `IngestionContentModel.cs`),
   `src/Kalla.Domain/Entities/IngestionEntities.cs`, `src/Kalla.Worker.Processing/Processing/Persistence/**`,
   `src/Kalla.Worker.Processing/Processing/Parse/ParserRoute.cs`,
+  `src/Kalla.Worker.Processing/Processing/ProcessingModel.cs` (`DocPage` carries the table count, `:88`), the
+  public-surface suppressions of the removed store (`src/Kalla.Worker.Processing/PublicSurface.cs:274`, `:290`),
   `src/Kalla.Worker.Processing/Parsing/ParserContract.cs`, `src/Kalla.Worker.Engine/Engine/DocumentIngest.cs`,
   `src/Kalla.Worker.Engine/Engine/EngineStore.cs`, `src/Kalla.Worker.Engine/Engine/EngineExtensions.cs`,
   `src/Kalla.Worker.Engine/Commands/ReprocessDocumentHandler.cs`, `src/Kalla.AdminApi/Documents/DocumentEndpoints.cs`,
