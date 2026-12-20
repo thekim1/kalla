@@ -93,6 +93,7 @@
   "Engine.EngineCommit.LockRunSql": ["?column? integer"],
   "Engine.EngineReleaseRuns.RunningSql": ["Id uuid", "SourceId uuid", "DepartmentId uuid", "Trigger character varying", "Type character varying", "Settings text"],
   "Engine.EngineSettings.ReadSql": ["DegradedFailureRatio numeric", "ScheduleJitterMinutes integer", "DefaultSchedules text", "BlobPurgeDelayDays integer", "PiiFlagRules text", "PiiOwnDomains text[]", "NerMinScore numeric", "DeletionGuardPercent smallint", "DeletionGuardMinCount integer", "DeletionGuardMaxCount integer"],
+  "Engine.FetchJobHandler.FailedForGoodSql": ["exists boolean"],
   "Engine.FetchJobHandler.LeaseHeldSql": ["?column? integer"],
   "Engine.FetchJobHandler.ReleasedClaimsSql": ["SourceId uuid", "RunId uuid"],
   "Engine.HnswCheckTriggers.NightlySql": ["profile uuid", "DepartmentId uuid", "Classification character varying"],
