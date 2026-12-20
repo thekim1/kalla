@@ -19,20 +19,23 @@
     <KallaLibatomicUrl>https://launchpad.net/ubuntu/+archive/primary/+files/libatomic1_$(KallaLibatomicVersion)_amd64.deb</KallaLibatomicUrl>
     <KallaLibatomicSha256>a03c174318368723a3fe1d0425af58f823e87faf8a34570f098c18314317adf3</KallaLibatomicSha256>
     <KallaLibatomicDir>$(BaseIntermediateOutputPath)libatomic/</KallaLibatomicDir>
+    <!-- The version in the cached file's name: a cached older .deb (same size, newer than the server's Last-Modified) is
+         otherwise kept by SkipUnchangedFiles and then refused by the hash check (#1565). -->
+    <KallaLibatomicDeb>libatomic1_$(KallaLibatomicVersion)_amd64.deb</KallaLibatomicDeb>
     <KallaPlaywrightNodeDir>.playwright/node/linux-x64/</KallaPlaywrightNodeDir>
   </PropertyGroup>
 
   <Target Name="KallaPublishLibatomic" BeforeTargets="ComputeResolvedFilesToPublishList"
           Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
-    <DownloadFile SourceUrl="$(KallaLibatomicUrl)" DestinationFolder="$(KallaLibatomicDir)" DestinationFileName="libatomic1.deb"
+    <DownloadFile SourceUrl="$(KallaLibatomicUrl)" DestinationFolder="$(KallaLibatomicDir)" DestinationFileName="$(KallaLibatomicDeb)"
                   SkipUnchangedFiles="true" Retries="3" />
-    <GetFileHash Files="$(KallaLibatomicDir)libatomic1.deb" Algorithm="SHA256">
+    <GetFileHash Files="$(KallaLibatomicDir)$(KallaLibatomicDeb)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_KallaLibatomicHash" />
     </GetFileHash>
     <Error Condition="'$(_KallaLibatomicHash.ToLowerInvariant())' != '$(KallaLibatomicSha256)'"
            Text="libatomic1 $(KallaLibatomicVersion): SHA-256 $(_KallaLibatomicHash) is not the pinned $(KallaLibatomicSha256)" />
     <!-- A .deb is an ar archive; its data member is a zstd tarball (ar and tar with zstd are on the Linux build hosts). -->
-    <Exec Command="ar p libatomic1.deb data.tar.zst | tar --zstd -x -f - ./usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0"
+    <Exec Command="ar p $(KallaLibatomicDeb) data.tar.zst | tar --zstd -x -f - ./usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0"
           WorkingDirectory="$(KallaLibatomicDir)" />
     <ItemGroup>
       <ResolvedFileToPublish Include="$(KallaLibatomicDir)usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0"
