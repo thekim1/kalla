@@ -66,6 +66,37 @@ public sealed partial class AdminAssistantTests
     }
 
     [Fact]
+    public async Task Help_search_keeps_the_querys_order_as_it_has_no_page_input()
+    {
+        // admin design §19.3 (#1551, K-42): only search_handbook puts the open tab's file first. Help's request has no page context, so
+        // a page value in its body changes nothing.
+        var query = $"why is publish greyed out {Code()}";
+        await PrepareAsync(EuModel, "Eu");
+        var seed = await SeedHandbookAsync(query);
+        try
+        {
+            await AddAccessSectionAsync(seed, query);
+            await SetHandbookAsync(on: true);
+            using var viewer = await UserAsync(RagRoles.Viewer);
+            typeof(HandbookSearchRequest).GetProperties().Select(p => p.Name).ShouldBe(["Q", "Limit"], ignoreOrder: true);
+            var pageContext = new { route = "/assistants/" + Guid.NewGuid(), tab = "access" };
+            foreach (var body in new object[] { new { q = query, limit = 1 }, new { q = query, limit = 1, pageContext }, new { q = query, limit = 1, tab = "access" } })
+            {
+                var (status, found) = await HelpSearchAsync(viewer, body);
+                status.ShouldBe(HttpStatusCode.OK);
+                found.GetProperty("hits").EnumerateArray().Select(h => h.GetProperty("route").GetString()).ShouldBe([BuildSection], JsonSerializer.Serialize(body));
+            }
+
+            (await HelpSearchAsync(viewer, new { q = query, pageContext })).Body.GetProperty("hits").EnumerateArray().Select(h => h.GetProperty("route").GetString())
+                .ShouldBe([BuildSection, AccessSection, GlossarySection]);
+        }
+        finally
+        {
+            await RemoveHandbookAsync(seed);
+        }
+    }
+
+    [Fact]
     public async Task Help_search_is_not_found_while_the_search_is_unavailable_and_the_index_says_so()
     {
         await PrepareAsync(EuModel, "Eu");
