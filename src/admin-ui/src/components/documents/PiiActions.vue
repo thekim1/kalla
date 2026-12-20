@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api'
-import type { PreviewChunks, PreviewPii } from '@/api/types'
+import type { PiiVerdict, PreviewChunks, PreviewPii } from '@/api/types'
 import { useJobPoll } from '@/composables/useJobPoll'
+import AppIcon from '@/components/ui/AppIcon.vue'
+import CheckField from '@/components/ui/CheckField.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import TextAreaField from '@/components/ui/TextAreaField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -12,10 +14,12 @@ import { useUiStore } from '@/stores/ui'
 import { COMMON, PII_ACTIONS as L, PREVIEW } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
 
-// A flagged document's personal-data actions (admin design §4.5, §5.5.2, §5.5.3, V26; B-63), for Manage holders of the
-// source's department: Show highlights (the pii-preview job's spans over the chunks' text, the wait while it runs) and Clear
-// with a reason of at least 10 characters (the held set is released, later sets covered while no count rises, processing §9.5).
-const props = defineProps<{ documentId: string; title: string }>()
+// A flagged document's personal-data actions (admin design §4.5, §5.5.2, §5.5.3, V26; B-63, K-33), for Manage holders of
+// the source's department: Show highlights (the pii-preview job's spans over the chunks' text, the wait while it runs) and
+// two decisions, each with its reason dialog of at least 10 characters (processing §9.5): Approve (the held set is released,
+// later sets covered while no count rises) and False positive (as approve, with the fired types that were wrong ticked,
+// at least one). The fired types come from `typesFired` when the page has them (the report), else from the document.
+const props = defineProps<{ documentId: string; title: string; typesFired?: string[] }>()
 const emit = defineEmits<{ (e: 'cleared'): void }>()
 const ui = useUiStore()
 
@@ -30,8 +34,15 @@ const spans = ref<NonNullable<PreviewPii['spans']>>([])
 const outputError = ref(false)
 
 const clearOpen = ref(false)
+const verdict = ref<PiiVerdict>('approved')
 const reason = ref('')
 const reasonError = ref<string | null>(null)
+/** The fired types a false positive picks from, and those ticked. */
+const fired = ref<string[]>([])
+const firedLoading = ref(false)
+const firedError = ref<unknown>(null)
+const wrong = ref<string[]>([])
+const typesError = ref<string | null>(null)
 const clearError = ref<unknown>(null)
 /** Our own text about the clearance's outcome (its job failed, or its state could not be read). */
 const clearNotice = ref<string | null>(null)
@@ -93,25 +104,57 @@ watch(() => highlights.job.value?.state, async (state) => {
   }
 })
 
-function openClear(): void {
+const falsePositive = computed(() => verdict.value === 'false_positive')
+
+/** The types that fired on the document's flagged sets: held, or the live one (the API checks the same). */
+async function loadFired(): Promise<void> {
+  if (props.typesFired) {
+    fired.value = [...props.typesFired]
+    return
+  }
+  firedLoading.value = true
+  firedError.value = null
+  try {
+    const d = await api.documents.get(props.documentId)
+    const types = new Set(d.chunkSets
+      .filter((s) => s.pii.flagged && (s.state === 'held' || s.id === d.liveChunkSetId))
+      .flatMap((s) => s.pii.typesFired))
+    fired.value = Object.keys(PREVIEW.piiTypes).filter((t) => types.has(t))
+  } catch (e) {
+    firedError.value = e
+  } finally {
+    firedLoading.value = false
+  }
+}
+
+function openClear(kind: PiiVerdict): void {
+  verdict.value = kind
   reason.value = ''
   reasonError.value = null
+  typesError.value = null
+  wrong.value = []
   clearError.value = null
   clearNotice.value = null
   clearOpen.value = true
+  if (kind === 'false_positive') void loadFired()
+}
+
+function tick(type: string, on: boolean): void {
+  wrong.value = on ? [...wrong.value, type] : wrong.value.filter((t) => t !== type)
 }
 
 async function clear(): Promise<void> {
-  if (reason.value.trim().length < MIN_REASON) {
-    reasonError.value = L.reasonTooShort
-    return
-  }
-  reasonError.value = null
+  const shortReason = reason.value.trim().length < MIN_REASON
+  const noTypes = falsePositive.value && wrong.value.length === 0
+  reasonError.value = shortReason ? L.reasonTooShort : null
+  typesError.value = noTypes ? L.typesRequired : null
+  if (shortReason || noTypes) return
   clearError.value = null
   clearNotice.value = null
   sending.value = true
   try {
-    const { jobId } = await api.documents.piiClear(props.documentId, reason.value.trim())
+    const types = falsePositive.value ? fired.value.filter((t) => wrong.value.includes(t)) : undefined
+    const { jobId } = await api.documents.piiClear(props.documentId, reason.value.trim(), verdict.value, types)
     clearing.start(jobId)
   } catch (e) {
     clearError.value = e
@@ -123,7 +166,7 @@ async function clear(): Promise<void> {
 watch(() => clearing.job.value?.state, (state) => {
   if (state !== 'succeeded') return
   clearOpen.value = false
-  ui.notify(L.cleared)
+  ui.notify(falsePositive.value ? L.markedFalsePositive : L.cleared)
   emit('cleared')
 })
 
@@ -136,7 +179,8 @@ watch(() => clearing.failed.value, (failed) => {
 <template>
   <span class="flex flex-wrap gap-1">
     <UiButton size="sm" data-test="pii-highlights" @click="showHighlights">{{ L.showHighlights }}</UiButton>
-    <UiButton size="sm" data-test="pii-clear" @click="openClear">{{ L.clear }}</UiButton>
+    <UiButton size="sm" data-test="pii-clear" @click="openClear('approved')">{{ L.approve }}</UiButton>
+    <UiButton size="sm" data-test="pii-false-positive" @click="openClear('false_positive')">{{ L.falsePositive }}</UiButton>
   </span>
 
   <UiDrawer v-model:open="highlightsOpen" :title="L.highlightsTitle(title)" wide>
@@ -158,16 +202,38 @@ watch(() => clearing.failed.value, (failed) => {
     </ol>
   </UiDrawer>
 
-  <UiDialog :open="clearOpen" :title="L.clearTitle(title)" tone="neutral" @update:open="clearOpen = $event">
-    <template #description>{{ L.clearConsequence }}</template>
+  <UiDialog
+    :open="clearOpen" :title="falsePositive ? L.falsePositiveTitle(title) : L.clearTitle(title)" tone="neutral" @update:open="clearOpen = $event"
+  >
+    <template #description>{{ falsePositive ? L.falsePositiveConsequence : L.clearConsequence }}</template>
     <form id="pii-clear-form" class="grid gap-3" novalidate @submit.prevent="clear">
-      <TextAreaField id="pii-clear-reason" v-model="reason" :label="L.reason" :hint="L.reasonHint" :rows="3" :error="reasonError" />
+      <fieldset v-if="falsePositive" class="m-0 grid gap-1 border-0 p-0" :aria-describedby="typesError ? 'pii-types-error' : undefined" data-test="pii-types">
+        <legend class="mb-1 p-0 font-medium">{{ L.typesLegend }}</legend>
+        <p v-if="firedLoading" class="text-small text-fg-2" role="status">{{ L.typesLoading }}</p>
+        <InlineError v-else-if="firedError" :message="problemMessage(firedError)" />
+        <p v-else-if="!fired.length" class="text-small text-fg-2">{{ L.typesNone }}</p>
+        <template v-else>
+          <CheckField
+            v-for="t in fired" :key="t" :label="typeName(t)" :model-value="wrong.includes(t)" :data-test="`pii-type-${t}`"
+            @update:model-value="tick(t, $event)"
+          />
+        </template>
+        <span v-if="typesError" id="pii-types-error" class="flex items-start gap-1 text-small text-danger" data-test="pii-types-error">
+          <AppIcon name="error" :size="16" filled class="mt-px" />{{ typesError }}
+        </span>
+      </fieldset>
+      <TextAreaField
+        id="pii-clear-reason" v-model="reason" :label="falsePositive ? L.falsePositiveReason : L.reason"
+        :hint="falsePositive ? L.falsePositiveReasonHint : L.reasonHint" :rows="3" :error="reasonError"
+      />
       <p v-if="clearing.polling.value" role="status">{{ L.clearing }}</p>
       <InlineError v-if="clearNotice || clearError" :message="clearNotice ?? problemMessage(clearError)" data-test="pii-clear-error" />
     </form>
     <template #actions>
       <UiButton @click="clearOpen = false">{{ COMMON.cancel }}</UiButton>
-      <UiButton variant="primary" type="submit" form="pii-clear-form" :loading="sending || clearing.polling.value" data-test="pii-clear-confirm">{{ L.clear }}</UiButton>
+      <UiButton variant="primary" type="submit" form="pii-clear-form" :loading="sending || clearing.polling.value" data-test="pii-clear-confirm">
+        {{ falsePositive ? L.falsePositive : L.approve }}
+      </UiButton>
     </template>
   </UiDialog>
 </template>

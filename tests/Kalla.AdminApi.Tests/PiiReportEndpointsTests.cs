@@ -7,21 +7,24 @@ using Microsoft.EntityFrameworkCore;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
+using Kalla.Pipelines.Processing;
 using Kalla.TestKit;
 using Kalla.AdminApi.Documents;
 
 namespace Kalla.AdminApi.Tests;
 
 /// <summary>
-/// The web editors' report (issue #175): held and flagged-but-live documents of a <c>piiMode: report</c> source in a
-/// <c>public</c> collection, with counts per type (numbers only) and the last <c>pii.flagged</c> run item.
+/// The web editors' report (issue #175; processing §9.5): held and flagged-but-live documents of every source in a
+/// <c>public</c> collection, <c>hold</c> and <c>report</c> alike, with counts per type (numbers only), the decision and the
+/// last <c>pii.flagged</c> run item; <c>notReviewed</c> keeps those waiting for a person.
 /// </summary>
 [Collection(AdminDatabaseGroup3.Name)]
 public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed record Seed(string Code, Guid ReportSource, Guid HoldSource, Guid Flagged, Guid Clean, Guid Held, Guid FlagRun);
+    private sealed record Seed(string Code, Guid ReportSource, Guid HoldSource, Guid Flagged, Guid Clean, Guid Held, Guid FlagRun, Guid HoldLive, Guid HoldHeld,
+        Guid HoldNer, Guid Internal);
 
     private async Task<Seed> SeedAsync()
     {
@@ -47,7 +50,17 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
         };
         var report = NewSource("report");
         var hold = NewSource("hold");
-        db.AddRange(department, profile, collection, pipeline, version, report, hold);
+        var internalCollection = new Collection
+        {
+            Slug = "pii-int-" + code.ToLowerInvariant(), Name = "Intranät " + code, DepartmentId = department.Id, Classification = Classification.Internal,
+            EmbeddingProfileId = profile.Id, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        var internalSource = new Source
+        {
+            CollectionId = internalCollection.Id, Type = SourceTypes.UrlList, Name = "intern", Classification = Classification.Internal, PipelineId = pipeline.Id,
+            Settings = $$"""{"urls":["https://intra.umea.se/{{code}}"]}""", UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.AddRange(department, profile, collection, pipeline, version, report, hold, internalCollection, internalSource);
         await db.SaveChangesAsync(Ct);
 
         Document NewDocument(Source source, string path) => new()
@@ -65,7 +78,9 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
         var cleanDoc = NewDocument(report, "taxor");
         var heldDoc = NewDocument(report, "personal");
         var holdDoc = NewDocument(hold, "kontakt");
-        db.AddRange(flaggedDoc, cleanDoc, heldDoc, holdDoc);
+        var holdHeldDoc = NewDocument(hold, "ansokan");
+        var holdNerDoc = NewDocument(hold, "lista");
+        db.AddRange(flaggedDoc, cleanDoc, heldDoc, holdDoc, holdHeldDoc, holdNerDoc);
         await db.SaveChangesAsync(Ct);
         const string Counts = """{"personnummer":0,"samordningsnummer":0,"email":3,"emailExternal":2,"phone":1,"name":0,"ner":"skipped","rules":1,"typesFired":["emailExternal"]}""";
         var flaggedSet = NewSet(flaggedDoc, ChunkSetStates.Live, true, Counts);
@@ -74,8 +89,13 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
         var holdSet = NewSet(holdDoc, ChunkSetStates.Live, true, Counts);
         // taxor's next version came back flagged and held; its clean older version stays live.
         var cleanNextHeld = NewSet(cleanDoc, ChunkSetStates.Held, true, """{"personnummer":1,"rules":1,"typesFired":["personnummer"]}""");
-        db.AddRange(flaggedSet, cleanSet, heldSet, holdSet, cleanNextHeld);
+        // The hold source: a flagged set held for a person, and a set held while its names are unchecked (not flagged).
+        var holdHeldSet = NewSet(holdHeldDoc, ChunkSetStates.Held, true, """{"personnummer":1,"rules":1,"typesFired":["personnummer"]}""");
+        var holdNerSet = NewSet(holdNerDoc, ChunkSetStates.Held, false, """{"name":0,"ner":"pending","rules":0}""");
+        db.AddRange(flaggedSet, cleanSet, heldSet, holdSet, cleanNextHeld, holdHeldSet, holdNerSet);
         await db.SaveChangesAsync(Ct);
+        holdHeldDoc.LiveChunkSetId = holdHeldSet.Id;
+        holdNerDoc.LiveChunkSetId = holdNerSet.Id;
         flaggedDoc.LiveChunkSetId = flaggedSet.Id;
         cleanDoc.LiveChunkSetId = cleanSet.Id;
         holdDoc.LiveChunkSetId = holdSet.Id; // heldDoc has no live set: its flagged set is held
@@ -90,7 +110,7 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
             new RunItem { RunId = newer.Id, CreatedAt = now.AddHours(-1), Classification = Classification.Public, DocumentId = flaggedDoc.Id, Identity = flaggedDoc.CanonicalIdentity, Outcome = "updated", Reason = PiiReportEndpoints.FlaggedReason },
             new RunItem { RunId = newer.Id, CreatedAt = now.AddHours(-1), Classification = Classification.Public, DocumentId = cleanDoc.Id, Identity = cleanDoc.CanonicalIdentity, Outcome = "unchanged" });
         await db.SaveChangesAsync(Ct);
-        return new Seed(code, report.Id, hold.Id, flaggedDoc.Id, cleanDoc.Id, heldDoc.Id, newer.Id);
+        return new Seed(code, report.Id, hold.Id, flaggedDoc.Id, cleanDoc.Id, heldDoc.Id, newer.Id, holdDoc.Id, holdHeldDoc.Id, holdNerDoc.Id, internalSource.Id);
     }
 
     [Fact]
@@ -119,7 +139,7 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
         // Numbers and type names only: the stored JSON had no values, and nothing in the answer is one.
         document.EnumerateObject().Select(p => p.Name).ShouldBe(
             ["documentId", "title", "url", "displayName", "state", "previousVersionLive", "counts", "rulesFired", "typesFired", "liveAt", "lastFlaggedAt", "lastFlaggedRunId",
-                "piiClearedAt"],
+                "piiClearedAt", "flagged", "nerPending", "piiDecision", "piiDecidedAt", "piiDecidedBy", "piiDecidedByName", "piiFalsePositiveTypes"],
             ignoreOrder: true);
         document.GetProperty("lastFlaggedRunId").GetGuid().ShouldBe(seed.FlagRun);
         document.GetProperty("lastFlaggedAt").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddDays(-1));
@@ -135,12 +155,58 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
         after.GetProperty("documents").EnumerateArray().Single(d => d.GetProperty("documentId").GetGuid() == seed.Flagged)
             .GetProperty("piiClearedAt").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-5));
 
-        // A hold source (the default): the report does not apply.
-        var hold = await editor.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.HoldSource}/pii-report", Ct);
-        (hold.GetProperty("applies").GetBoolean(), hold.GetProperty("piiMode").GetString(), hold.GetProperty("documents").GetArrayLength()).ShouldBe((false, "hold", 0));
+        // A source outside a public collection: the report does not apply.
+        var outside = await editor.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.Internal}/pii-report", Ct);
+        (outside.GetProperty("applies").GetBoolean(), outside.GetProperty("collectionClassification").GetString(), outside.GetProperty("documents").GetArrayLength())
+            .ShouldBe((false, "internal", 0));
 
         // Another department's admin does not see the source at all.
         (await stranger.GetAsync($"/api/sources/{seed.ReportSource}/pii-report", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_hold_source_lists_its_held_documents_with_the_decision_and_not_reviewed_keeps_those_waiting_for_a_person()
+    {
+        var seed = await SeedAsync();
+        await using var factory = database.HeaderFactory();
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, seed.Code);
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            // Under hold a live flagged set is a cleared one: here a false positive on the phone numbers.
+            string[] wrong = [PiiTypes.Phone];
+            var at = DateTimeOffset.UtcNow;
+            await db.Documents.Where(d => d.Id == seed.HoldLive).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiClearedAt, at).SetProperty(d => d.PiiClearedBy, "anna")
+                .SetProperty(d => d.PiiDecision, PiiDecisions.FalsePositive).SetProperty(d => d.PiiDecidedAt, at).SetProperty(d => d.PiiDecidedBy, "anna")
+                .SetProperty(d => d.PiiFalsePositiveTypes, wrong), Ct);
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                Timestamp = at, Actor = "anna", ActorName = "Anna Andersson", Action = DocumentEndpoints.PiiClearAction, EntityType = "document",
+                EntityId = seed.HoldLive.ToString(), Service = "kalla-admin",
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var report = await editor.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.HoldSource}/pii-report", Ct);
+        (report.GetProperty("applies").GetBoolean(), report.GetProperty("piiMode").GetString(), report.GetProperty("truncated").GetBoolean())
+            .ShouldBe((true, "hold", false));
+        var documents = report.GetProperty("documents").EnumerateArray().ToList();
+        documents.Select(d => (d.GetProperty("documentId").GetGuid(), d.GetProperty("state").GetString(), d.GetProperty("flagged").GetBoolean(),
+                d.GetProperty("nerPending").GetBoolean(), d.GetProperty("piiDecision").GetString()))
+            .ShouldBe([(seed.HoldHeld, "held", true, false, null), (seed.HoldNer, "held", false, true, null), (seed.HoldLive, "live", true, false, "false_positive")]);
+        var decided = documents[2];
+        decided.GetProperty("piiDecidedBy").GetString().ShouldBe("anna");
+        decided.GetProperty("piiDecidedByName").GetString().ShouldBe("Anna Andersson", "the name from the document's audit entry");
+        decided.GetProperty("piiDecidedAt").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-5));
+        decided.GetProperty("piiFalsePositiveTypes").EnumerateArray().Select(t => t.GetString()).ShouldBe(["phone"]);
+        documents[0].GetProperty("typesFired").EnumerateArray().Select(t => t.GetString()).ShouldBe(["personnummer"]);
+
+        // Not reviewed: a flagged set, held or live, with no current decision. The NER-pending set waits for the worker.
+        var notReviewed = await editor.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.HoldSource}/pii-report?notReviewed=true", Ct);
+        notReviewed.GetProperty("documents").EnumerateArray().Select(d => d.GetProperty("documentId").GetGuid()).ShouldBe([seed.HoldHeld]);
+
+        // The report source's not-reviewed rows: its three flagged documents, none decided.
+        var reportSource = await editor.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.ReportSource}/pii-report?notReviewed=true", Ct);
+        reportSource.GetProperty("documents").EnumerateArray().Select(d => d.GetProperty("documentId").GetGuid()).ShouldBe([seed.Held, seed.Clean, seed.Flagged]);
     }
 
     [Fact]

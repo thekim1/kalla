@@ -591,7 +591,15 @@ export interface DocumentSummary {
   parentDocumentId: string | null
   /** The e-mail's subject (else its file name), shown as "Attachment of …". */
   parentTitle: string | null
+  /** The review's current decision (processing §9.5); null before any, and again after a re-flag reopened it. */
+  piiDecision: PiiDecision | null
 }
+
+/** A personal-data review decision on a document (`Documents.PiiDecision`, processing §9.5). */
+export type PiiDecision = 'approved' | 'false_positive' | 'rejected'
+
+/** The verdicts of `POST /api/documents/{id}/pii-clear` (a reject is its own command). */
+export type PiiVerdict = 'approved' | 'false_positive'
 
 /**
  * An e-mail's attachment (connectors design §10), as its e-mail's page and the Files list show it: the child document, its
@@ -977,7 +985,7 @@ export interface DocumentDetail {
   parseOutcome: string | null
   fetchedAt: IsoDateTime | null
   liveChunkSetId: string | null
-  chunkSets: { id: string; state: string; chunkCount: number }[]
+  chunkSets: { id: string; state: string; chunkCount: number; pii: { flagged: boolean; typesFired: string[] } }[]
   runItems: { runId: string; itemId: number; at: IsoDateTime; outcome: string; reason: string | null }[]
   /** An attachment's e-mail (connectors design §10); null for any other document. */
   parentDocumentId: string | null
@@ -986,6 +994,11 @@ export interface DocumentDetail {
   depth: number
   /** An e-mail's attachments in their order; empty for any other document. */
   attachments: DocumentAttachment[]
+  /** The review's decision (processing §9.5), who and when, and a false positive's wrong types. */
+  piiDecision: PiiDecision | null
+  piiDecidedAt: IsoDateTime | null
+  piiDecidedBy: string | null
+  piiFalsePositiveTypes: string[] | null
 }
 
 /** `GET /api/documents/{id}/chunks`: the live chunk set's chunks (at most 1000; `truncated` when there are more). */
@@ -1285,6 +1298,16 @@ export interface PiiReport {
     typesFired: string[]
     /** When an admin cleared the document (B-63); later versions stay covered while no count rises. */
     piiClearedAt: IsoDateTime | null
+    /** The row's set is flagged; a held set may instead wait for the name check (`nerPending`) or be rejected. */
+    flagged: boolean
+    nerPending: boolean
+    /** The review's decision (processing §9.5), who and when; null when not reviewed. */
+    piiDecision: PiiDecision | null
+    piiDecidedAt: IsoDateTime | null
+    piiDecidedBy: string | null
+    /** The decider's name from the audit log; null when it has none (the page shows the subject). */
+    piiDecidedByName: string | null
+    piiFalsePositiveTypes: string[] | null
   }[]
   truncated: boolean
 }

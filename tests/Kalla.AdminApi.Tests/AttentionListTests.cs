@@ -7,6 +7,7 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Infrastructure.Persistence;
 using Kalla.Pipelines.Definitions;
+using Kalla.Pipelines.Processing;
 using Kalla.TestKit;
 using Kalla.AdminApi.Gateway;
 using Kalla.AdminApi.Home;
@@ -162,24 +163,54 @@ public sealed class AttentionListTests(AdminDatabaseFixture database)
     }
 
     [Fact]
-    public async Task Flagged_documents_in_a_public_knowledge_base_are_counted_and_gone_once_cleared()
+    public async Task Documents_not_reviewed_in_a_public_knowledge_base_are_counted_by_the_report_s_rule()
     {
         await using var db = TestPostgres.Context(database.Connection(null));
         var seed = await SeedAsync(db, Classification.Public);
         await using var writer = new ContentFixtureWriter(database.Connection(RagDatabase.Worker), database.Connection(RagDatabase.Admin));
-        var document = await writer.AddDocumentAsync(new FixtureDocumentSpec
+        async Task<Guid> DocumentAsync(string path, string state, bool flagged, string? counts = null)
         {
-            CollectionId = seed.Collection.Id, EmbeddingProfileId = seed.Profile, SourceId = seed.Source.Id, Classification = Classification.Public, Title = "Kontakt",
-            Url = $"https://www.umea.se/{seed.Code}/kontakt",
-        }, [new FixtureChunk("Ring 090-16 10 00.")], Ct);
-        await db.ChunkSets.Where(c => c.DocumentId == document.Id).ExecuteUpdateAsync(u => u.SetProperty(c => c.PiiFlagged, true), Ct);
+            var document = await writer.AddDocumentAsync(new FixtureDocumentSpec
+            {
+                CollectionId = seed.Collection.Id, EmbeddingProfileId = seed.Profile, SourceId = seed.Source.Id, Classification = Classification.Public, Title = path,
+                Url = $"https://www.umea.se/{seed.Code}/{path}",
+            }, [new FixtureChunk("Ring 090-16 10 00.")], Ct);
+            await db.ChunkSets.Where(c => c.DocumentId == document.Id).ExecuteUpdateAsync(u => u.SetProperty(c => c.PiiFlagged, flagged)
+                .SetProperty(c => c.State, state).SetProperty(c => c.PiiCounts, counts), Ct);
+            return document.Id;
+        }
+
+        Task DecideAsync(Guid document, string? decision, bool cleared = true)
+        {
+            string[]? types = decision == PiiDecisions.FalsePositive ? [PiiTypes.Phone] : null;
+            DateTimeOffset? at = cleared ? DateTimeOffset.UtcNow : null;
+            return db.Documents.Where(d => d.Id == document).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiDecision, decision)
+                .SetProperty(d => d.PiiFalsePositiveTypes, types).SetProperty(d => d.PiiClearedAt, at).SetProperty(d => d.PiiDecidedBy, "anna"), Ct);
+        }
+
+        var live = await DocumentAsync("kontakt", ChunkSetStates.Live, flagged: true);
+        var held = await DocumentAsync("ansokan", ChunkSetStates.Held, flagged: true);
+        await DocumentAsync("lista", ChunkSetStates.Held, flagged: false, """{"name":0,"ner":"pending"}"""); // waits for the worker, not a person
+        var approved = await DocumentAsync("personal", ChunkSetStates.Live, flagged: true);
+        await DecideAsync(approved, PiiDecisions.Approved);
+        var reopened = await DocumentAsync("nyheter", ChunkSetStates.Held, flagged: true);
+        await DecideAsync(reopened, null); // cleared once, then re-flagged above the decided counts: not reviewed again
+        await DocumentAsync("taxor", ChunkSetStates.Live, flagged: false);
         await using var factory = Factory();
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
 
         (await ItemsAsync(admin, AttentionKinds.PersonalDataPublic, seed.Collection.Id)).ShouldHaveSingleItem().GetProperty("details").GetProperty("documents").GetString()
-            .ShouldBe("1");
-        await db.Documents.Where(d => d.Id == document.Id).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiClearedAt, DateTimeOffset.UtcNow), Ct);
-        (await ItemsAsync(admin, AttentionKinds.PersonalDataPublic, seed.Collection.Id)).ShouldBeEmpty();
+            .ShouldBe("3", "live, held and reopened; not the approved one, the NER-pending one or the clean one");
+
+        // The same rule as the report's notReviewed (processing §9.5).
+        using var viewer = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Viewer, seed.Code);
+        var report = await viewer.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.Source.Id}/pii-report?notReviewed=true", Ct);
+        report.GetProperty("documents").EnumerateArray().Select(d => d.GetProperty("documentId").GetGuid()).ShouldBe([held, reopened, live], ignoreOrder: true);
+
+        await DecideAsync(live, PiiDecisions.FalsePositive);
+        await DecideAsync(held, PiiDecisions.Approved);
+        await DecideAsync(reopened, PiiDecisions.Rejected, cleared: false);
+        (await ItemsAsync(admin, AttentionKinds.PersonalDataPublic, seed.Collection.Id)).ShouldBeEmpty("every flagged document has a current decision");
     }
 
     [Fact]

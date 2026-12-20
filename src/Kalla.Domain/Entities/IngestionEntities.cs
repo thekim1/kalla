@@ -501,6 +501,18 @@ public sealed class Document
     /// <summary>The counts the clearance covers (<c>jsonb</c>, processing design §9.5).</summary>
     public string? PiiClearedCounts { get; set; }
 
+    /// <summary>
+    /// The review's decision on the document (<see cref="PiiDecisions"/>, processing design §9.5): null before any, and again
+    /// after a newer set flagged above the decided counts reopened an approve or a false positive.
+    /// </summary>
+    public string? PiiDecision { get; set; }
+
+    public DateTimeOffset? PiiDecidedAt { get; set; }
+    public string? PiiDecidedBy { get; set; }
+
+    /// <summary>The fired types a <see cref="PiiDecisions.FalsePositive"/> names as wrong (at least one); null for any other decision.</summary>
+    public string[]? PiiFalsePositiveTypes { get; set; }
+
     /// <summary>Set by a rejected deletion (connectors design §13.3).</summary>
     public DateTimeOffset? HeldAt { get; set; }
 
@@ -529,6 +541,19 @@ public sealed class NodeOutput
     public bool IsParseOutput { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset LastUsedAt { get; set; }
+}
+
+/// <summary>
+/// The review's decisions on a flagged document (<c>Documents.PiiDecision</c>, processing design §9.5): <c>approved</c> and
+/// <c>false_positive</c> clear it (<c>clear-pii-flag</c>), <c>rejected</c> keeps it out of the index until a clear.
+/// </summary>
+public static class PiiDecisions
+{
+    public const string Approved = "approved";
+    public const string FalsePositive = "false_positive";
+    public const string Rejected = "rejected";
+
+    public static IReadOnlyList<string> All { get; } = [Approved, FalsePositive, Rejected];
 }
 
 /// <summary>Chunk set states (data-model §2.2): only a <c>live</c> set's chunks are searchable.</summary>

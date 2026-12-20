@@ -6,7 +6,7 @@ import type { Collection, DocumentSummary, Source, SourceListItem } from '@/api/
 import { collection, collectionSummary, collectionUser } from '@/test/fixtures'
 import { button, openMenu, signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
-import { COLLECTION, RETRIEVAL, UNSAVED } from '@/utils/labels'
+import { COLLECTION, PII_DECISION, RETRIEVAL, UNSAVED } from '@/utils/labels'
 import CollectionEditDrawer from '@/components/collections/CollectionEditDrawer.vue'
 import CollectionView from './CollectionView.vue'
 
@@ -24,7 +24,7 @@ function document(overrides: Partial<DocumentSummary>): DocumentSummary {
   return {
     id: 'doc', sourceId: 's1', title: 'Altan', url: 'https://www.umea.se/altan', displayName: null, mediaType: 'text/html', parseOutcome: 'ok',
     piiFlagged: false, piiCleared: false, piiHeld: false, held: false, live: true, sourceModifiedAt: null, fetchedAt: '2026-11-01T02:14:00Z', lastSeenAt: '2026-11-01T02:14:00Z',
-    parentDocumentId: null, parentTitle: null, ...overrides,
+    parentDocumentId: null, parentTitle: null, piiDecision: null, ...overrides,
   }
 }
 
@@ -90,6 +90,30 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     expect(wrapper.text()).not.toContain('Altan')
   })
 
+  it('offers a department admin the decisions on a document not reviewed and shows the decision on a decided one (K-33)', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+    vi.spyOn(api.collections, 'sources').mockResolvedValue([])
+    vi.spyOn(api.documents, 'list').mockResolvedValue({
+      items: [
+        document({ id: 'open', title: 'Protokoll', piiFlagged: true, piiHeld: true }),
+        document({ id: 'fp', title: 'Kontakt', piiFlagged: true, piiCleared: true, piiDecision: 'false_positive' }),
+        // Cleared once, re-flagged above the decided counts: not reviewed again (processing §9.5).
+        document({ id: 'again', title: 'Nyhet', piiFlagged: true, piiHeld: true, piiCleared: true }),
+      ],
+      next: null,
+    })
+    route.query = { tab: 'documents' }
+    const wrapper = mount(CollectionView, { props: { id: 'c1' } })
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-test=pii]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-test=pii-clear]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-test=pii-false-positive]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-test=pii-decision]').map((b) => b.text())).toEqual([PII_DECISION.false_positive])
+    wrapper.unmount()
+  })
+
   it('says no document has personal data when the filter finds none, not that no document has arrived (#1271 point 2)', async () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
@@ -141,6 +165,7 @@ describe('Knowledge base (admin design §5.5.2)', () => {
       id: 'mail', sourceId: 's1', identityKind: 'upload', title: 'Kallelse till sammanträde', url: null, displayName: 'Kallelse.eml', mediaType: 'message/rfc822',
       parseOutcome: 'ok', fetchedAt: null, liveChunkSetId: null, chunkSets: [], runItems: [], parentDocumentId: null, parentTitle: null, attachmentOrdinal: null,
       depth: 0, attachments: [{ id: 'pdf', ordinal: 1, displayName: 'Protokoll.pdf', mediaType: 'application/pdf', live: true, outcome: 'added', reason: null, outcomeAt: null }],
+      piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiFalsePositiveTypes: null,
     })
 
     const wrapper = mount(CollectionView, { props: { id: 'c1' }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: globalThis.document.body })

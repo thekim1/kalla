@@ -1,13 +1,13 @@
 ---
 id: K-33
-status: ready
+status: done
 order: 670
 waits-on: []
 area: admin
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-33 Personal-data review: approve and false positive, the decision on the report and Home (#1376 step 2)
+# K-33 Personal-data review: approve and false positive, the decision on the report and Home (#1376 step 2) (#1615)
 
 - **Do:** step 2 of [`../../proposals/pii-review.md`](../../proposals/pii-review.md) as Decisions "Personal data" and
   processing §9.5 state it (user, 2026-12-13):
