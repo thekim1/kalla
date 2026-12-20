@@ -774,7 +774,6 @@ export const COLLECTION = {
   openSource: 'Open the source',
   owner: 'Owner',
   pii: 'Personal data',
-  piiCleared: 'Cleared for public',
   publish: 'Publish',
   published: (name: string) => `${name} is published.`,
   sharedWithYou: (owner: string) =>
@@ -1166,18 +1165,26 @@ export const PREVIEW = {
 
 /** A flagged document's personal-data actions (admin design §4.5, §5.5.2, §5.5.3, V26; B-63). */
 export const PII_ACTIONS = {
-  clear: 'Clear',
+  approve: 'Approve',
+  /** The decision column's hidden label in the report (screen readers). */
+  actions: 'Decide',
   clearConsequence:
-    'Clearing says the personal data may be shown. A version held back is released to the search at once, and later versions are covered too as long as no count rises. The reason is recorded in the audit log.',
-  clearFailed: 'The document could not be cleared. Try again.',
-  clearTitle: (title: string) => `Clear ${title}?`,
-  clearUnknown: 'Källa could not check whether the document was cleared. Reload the page to see its state.',
-  cleared: 'The document has been cleared.',
-  clearedBadge: 'Cleared',
-  clearing: 'Clearing the document…',
+    'Approving says the personal data is real and may be shown. A version held back is released to the search at once, and later versions are covered too as long as no count rises. The reason is recorded in the audit log.',
+  clearFailed: 'The decision could not be saved. Try again.',
+  clearTitle: (title: string) => `Approve ${title}?`,
+  clearUnknown: 'Källa could not check whether the decision was saved. Reload the page to see its state.',
+  cleared: 'The document has been approved.',
+  clearing: 'Saving the decision…',
   failed: 'The highlights could not be made. Try again.',
+  falsePositive: 'False positive',
+  falsePositiveConsequence:
+    'A false positive says that what was found is not personal data. The document is released as with an approval, and the types you tick are recorded so the detection can be tuned. The reason is recorded in the audit log.',
+  falsePositiveReason: 'Why is it not personal data?',
+  falsePositiveReasonHint: 'At least 10 characters, for example: "The numbers are case numbers, not personal identity numbers."',
+  falsePositiveTitle: (title: string) => `Mark ${title} as a false positive?`,
   highlightsLead: 'The document’s text with what the check found marked. Opening this is recorded in the audit log.',
   highlightsTitle: (title: string) => `Personal data in ${title}`,
+  markedFalsePositive: 'The document has been marked as a false positive.',
   match: (type: string) => `Found: ${type}`,
   none: 'Nothing was found in the current text.',
   passage: (n: number) => `Passage ${n}`,
@@ -1186,7 +1193,18 @@ export const PII_ACTIONS = {
   reasonTooShort: 'Write at least 10 characters.',
   running: 'Finding the personal data…',
   showHighlights: 'Show highlights',
+  typesLegend: 'Which types were wrong?',
+  typesLoading: 'Reading the types that were found…',
+  typesNone: 'No type is flagged on this document now. Reload the page to see its state.',
+  typesRequired: 'Tick at least one type.',
 } as const
+
+/** A document's personal-data review decision (processing §9.5; admin design §5.5.2, §5.5.3). */
+export const PII_DECISION = {
+  approved: 'Approved',
+  false_positive: 'False positive',
+  rejected: 'Rejected',
+} as Record<string, string>
 
 /** Edit source (admin design §5.5.3, V25). */
 export const SOURCE_EDIT = {
@@ -2023,14 +2041,20 @@ export const SOURCE_PAGE = {
   piiFlaggedFor: 'Flagged for',
   piiHeld: 'Kept out of the search',
   piiLive: 'Searchable',
+  piiDecided: (by: string, at: string) => `${by}, ${at}`,
+  piiDecision: 'Decision',
+  /** A false positive's wrong types, under its decision. */
+  piiFalsePositiveTypes: (types: string) => `Wrong: ${types}`,
+  piiNerPending: 'Waiting for the name check',
   piiNone: 'No documents with personal data.',
+  piiNoneNotReviewed: 'Every flagged document has a decision.',
   piiNotApplies: 'Applies only to public knowledge bases.',
-  /** A public knowledge base's source that keeps such documents out of the search (#1271 point 4). */
-  piiNotAppliesMode:
-    `Applies only when the source's setting “${SOURCE.piiMode}” is “${SOURCE.piiModes.report}”.`,
-  /** The folded report's summary (admin design §5.5.3), e.g. "Personal data (50 documents, 4 flagged)". */
-  piiSummary: (documents: number, flagged: number) =>
-    `Personal data (${formatNumber(documents)} ${documents === 1 ? 'document' : 'documents'}, ${formatNumber(flagged)} flagged)`,
+  piiNotReviewed: 'Not reviewed',
+  /** The report's filter: the flagged documents with no current decision, the rule of Home's count. */
+  piiNotReviewedFilter: 'Only not reviewed',
+  /** The folded report's summary (admin design §5.5.3), e.g. "Personal data (50 documents, 4 not reviewed)". */
+  piiSummary: (documents: number, notReviewed: number) =>
+    `Personal data (${formatNumber(documents)} ${documents === 1 ? 'document' : 'documents'}, ${formatNumber(notReviewed)} not reviewed)`,
   piiTypes: PREVIEW.piiTypes,
   resume: 'Resume',
   resumed: 'The source runs on schedule again.',
@@ -2801,7 +2825,7 @@ export const AUDIT_EVENTS = {
   'content.retention': 'Old content removed',
   'conversation.conversation.delete': 'Conversation deleted',
   'dataprotection.update': 'Data protection changed',
-  'document.pii-clear': 'Personal-data flag cleared',
+  'document.pii.clear': 'Personal-data decision: approved or false positive',
   'document.pii.view': 'Personal data in a document viewed',
   'document.reprocess': 'Document processed again',
   'embedding-profile.check-canary': 'Embedding canary checked',

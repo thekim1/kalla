@@ -139,7 +139,7 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
         // Numbers and type names only: the stored JSON had no values, and nothing in the answer is one.
         document.EnumerateObject().Select(p => p.Name).ShouldBe(
             ["documentId", "title", "url", "displayName", "state", "previousVersionLive", "counts", "rulesFired", "typesFired", "liveAt", "lastFlaggedAt", "lastFlaggedRunId",
-                "piiClearedAt", "flagged", "nerPending", "piiDecision", "piiDecidedAt", "piiDecidedBy", "piiFalsePositiveTypes"],
+                "piiClearedAt", "flagged", "nerPending", "piiDecision", "piiDecidedAt", "piiDecidedBy", "piiDecidedByName", "piiFalsePositiveTypes"],
             ignoreOrder: true);
         document.GetProperty("lastFlaggedRunId").GetGuid().ShouldBe(seed.FlagRun);
         document.GetProperty("lastFlaggedAt").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddDays(-1));
@@ -178,6 +178,12 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
             await db.Documents.Where(d => d.Id == seed.HoldLive).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiClearedAt, at).SetProperty(d => d.PiiClearedBy, "anna")
                 .SetProperty(d => d.PiiDecision, PiiDecisions.FalsePositive).SetProperty(d => d.PiiDecidedAt, at).SetProperty(d => d.PiiDecidedBy, "anna")
                 .SetProperty(d => d.PiiFalsePositiveTypes, wrong), Ct);
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                Timestamp = at, Actor = "anna", ActorName = "Anna Andersson", Action = DocumentEndpoints.PiiClearAction, EntityType = "document",
+                EntityId = seed.HoldLive.ToString(), Service = "kalla-admin",
+            });
+            await db.SaveChangesAsync(Ct);
         }
 
         var report = await editor.GetFromJsonAsync<JsonElement>($"/api/sources/{seed.HoldSource}/pii-report", Ct);
@@ -189,6 +195,7 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
             .ShouldBe([(seed.HoldHeld, "held", true, false, null), (seed.HoldNer, "held", false, true, null), (seed.HoldLive, "live", true, false, "false_positive")]);
         var decided = documents[2];
         decided.GetProperty("piiDecidedBy").GetString().ShouldBe("anna");
+        decided.GetProperty("piiDecidedByName").GetString().ShouldBe("Anna Andersson", "the name from the document's audit entry");
         decided.GetProperty("piiDecidedAt").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-5));
         decided.GetProperty("piiFalsePositiveTypes").EnumerateArray().Select(t => t.GetString()).ShouldBe(["phone"]);
         documents[0].GetProperty("typesFired").EnumerateArray().Select(t => t.GetString()).ShouldBe(["personnummer"]);

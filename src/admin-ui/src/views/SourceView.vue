@@ -18,6 +18,7 @@ import DetailRow from '@/components/ui/DetailRow.vue'
 import InlineError from '@/components/ui/InlineError.vue'
 import PageBreadcrumb from '@/components/layout/PageBreadcrumb.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
+import ToggleChip from '@/components/ui/ToggleChip.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -25,7 +26,7 @@ import { useLoadable } from '@/stores/loadable'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { formatDateTime, formatNumber } from '@/utils/format'
-import { DELETE, LEVEL_LABEL, MENU, PAGE, PII_ACTIONS, RUN_STATE_LABEL, SOURCE, SOURCE_EDIT, SOURCE_PAGE, SOURCE_TYPE_LABEL } from '@/utils/labels'
+import { DELETE, LEVEL_LABEL, MENU, PAGE, PII_ACTIONS, PII_DECISION, RUN_STATE_LABEL, SOURCE, SOURCE_EDIT, SOURCE_PAGE, SOURCE_TYPE_LABEL } from '@/utils/labels'
 import { useKeysetList } from '@/composables/useKeysetList'
 import { usePoll } from '@/composables/usePoll'
 import { usePageObjectName, usePageObjectReload } from '@/composables/useAssistantContext'
@@ -82,20 +83,25 @@ const piiTypeList = (types: string[]) => types.map(piiType).join(', ')
 const piiCountList = (counts: Record<string, number>) =>
   Object.entries(counts).map(([type, count]) => SOURCE_PAGE.piiCount(piiType(type), formatNumber(count))).join(', ')
 type PiiDocument = PiiReport['documents'][number]
-const piiFlagged = (d: PiiDocument) => d.typesFired.length > 0
-/** The report as a table, flagged documents first (admin design §5.5.3); otherwise in the report's order. */
+/** Not reviewed (processing §9.5): a flagged set, held or live, with no current decision; Home counts the same rule. */
+const piiNotReviewed = (d: PiiDocument) => d.flagged && !d.piiDecision
+/** The report as a table, not reviewed documents first (admin design §5.5.3); otherwise in the report's order. */
 const piiRows = computed(() => {
   const documents = pii.value?.documents ?? []
-  return [...documents.filter(piiFlagged), ...documents.filter((d) => !piiFlagged(d))]
+  return [...documents.filter(piiNotReviewed), ...documents.filter((d) => !piiNotReviewed(d))]
 })
-const piiFlaggedCount = computed(() => piiRows.value.filter(piiFlagged).length)
+const piiNotReviewedCount = computed(() => piiRows.value.filter(piiNotReviewed).length)
+/** The report's Not reviewed filter (`notReviewed`, admin §4.5), read again from the API when it changes. */
+const piiOnlyNotReviewed = ref(false)
 const piiColumns: Column[] = [
   { key: 'document', label: SOURCE_PAGE.piiDocument },
   { key: 'fired', label: SOURCE_PAGE.piiFlaggedFor },
   { key: 'counts', label: SOURCE_PAGE.piiCounts },
   { key: 'state', label: SOURCE_PAGE.state },
-  { key: 'actions', label: PII_ACTIONS.clear, hideLabel: true, align: 'right' },
+  { key: 'decision', label: SOURCE_PAGE.piiDecision },
+  { key: 'actions', label: PII_ACTIONS.actions, hideLabel: true, align: 'right' },
 ]
+const piiDecider = (d: PiiDocument) => SOURCE_PAGE.piiDecided(d.piiDecidedByName ?? d.piiDecidedBy ?? '', formatDateTime(d.piiDecidedAt))
 // B-63: a flagged document's highlights and Clear are Manage's (V26; the API checks the source's department).
 const canManage = computed(() => auth.can('manage') && !builtIn.value)
 const canEdit = computed(() => auth.can('edit') && !builtIn.value)
@@ -238,8 +244,10 @@ const runTo = (run: RunSummary) => ({ name: 'run', params: { id: run.id } })
 onMounted(load)
 
 async function reloadPii(): Promise<void> {
-  pii.value = await api.sources.piiReport(props.id).catch(() => pii.value)
+  pii.value = await api.sources.piiReport(props.id, piiOnlyNotReviewed.value).catch(() => pii.value)
 }
+
+watch(piiOnlyNotReviewed, () => void reloadPii())
 </script>
 
 <template>
@@ -322,11 +330,17 @@ async function reloadPii(): Promise<void> {
       <!-- Then the files of an upload source (admin design §5.5.3: what it fetches, its runs, its files, held and quarantined). -->
       <FilesPanel v-if="source.data.value.type === 'upload'" ref="filesPanel" :source="source.data.value" :can-edit="canEdit" class="mb-6" @committed="loadRuns()" />
 
-      <!-- Folded by default, with the counts in the summary; flagged documents first (admin design §5.5.3). There is no
-           document page to link to, so the names are plain text. -->
-      <UiCard v-if="pii && pii.applies && pii.documents.length" as="details" class="mb-6" data-test="pii">
-        <summary class="cursor-pointer"><h2 class="inline text-heading" data-test="pii-summary">{{ SOURCE_PAGE.piiSummary(piiRows.length, piiFlaggedCount) }}</h2></summary>
-        <DataTable :columns="piiColumns" :rows="piiRows" :row-key="(d) => d.documentId" :caption="SOURCE_PAGE.pii" class="mt-3">
+      <!-- Folded by default, with the counts in the summary; documents not reviewed first (admin design §5.5.3), each with
+           its decision and, for Manage, the decisions. There is no document page to link to, so the names are plain text. -->
+      <UiCard v-if="pii && pii.applies && (pii.documents.length || piiOnlyNotReviewed)" as="details" class="mb-6" data-test="pii">
+        <summary class="cursor-pointer">
+          <h2 class="inline text-heading" data-test="pii-summary">{{ SOURCE_PAGE.piiSummary(piiRows.length, piiNotReviewedCount) }}</h2>
+        </summary>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <ToggleChip v-model="piiOnlyNotReviewed" :label="SOURCE_PAGE.piiNotReviewedFilter" data-test="pii-not-reviewed" />
+        </div>
+        <p v-if="!piiRows.length" class="mt-3 text-fg-2" data-test="pii-none-not-reviewed">{{ SOURCE_PAGE.piiNoneNotReviewed }}</p>
+        <DataTable v-else :columns="piiColumns" :rows="piiRows" :row-key="(d) => d.documentId" :caption="SOURCE_PAGE.pii" class="mt-3">
           <template #cell-document="{ row }"><span data-test="pii-document">{{ row.title ?? row.displayName ?? row.url }}</span></template>
           <template #cell-fired="{ row }">
             <span v-if="row.typesFired.length" class="text-small text-warn" data-test="pii-fired">{{ piiTypeList(row.typesFired) }}</span>
@@ -335,24 +349,30 @@ async function reloadPii(): Promise<void> {
             <span v-if="Object.keys(row.counts).length" class="tabular text-small text-fg-2" data-test="pii-counts">{{ piiCountList(row.counts) }}</span>
           </template>
           <template #cell-state="{ row }">
-            <span class="flex flex-wrap gap-1">
-              <UiBadge :tone="row.state === 'held' ? 'warn' : 'neutral'" :label="row.state === 'held' ? SOURCE_PAGE.piiHeld : SOURCE_PAGE.piiLive" />
-              <UiBadge v-if="row.piiClearedAt && row.state !== 'held'" tone="accent" :label="PII_ACTIONS.clearedBadge" data-test="pii-cleared" />
+            <UiBadge :tone="row.state === 'held' ? 'warn' : 'neutral'" :label="row.state === 'held' ? SOURCE_PAGE.piiHeld : SOURCE_PAGE.piiLive" />
+          </template>
+          <template #cell-decision="{ row }">
+            <span v-if="row.piiDecision" class="grid gap-0.5" data-test="pii-decision">
+              <UiBadge tone="accent" :label="PII_DECISION[row.piiDecision] ?? row.piiDecision" />
+              <span class="text-small text-fg-2">{{ piiDecider(row) }}</span>
+              <span v-if="row.piiFalsePositiveTypes?.length" class="text-small text-fg-2">
+                {{ SOURCE_PAGE.piiFalsePositiveTypes(piiTypeList(row.piiFalsePositiveTypes)) }}
+              </span>
             </span>
+            <UiBadge v-else-if="row.flagged" tone="warn" :label="SOURCE_PAGE.piiNotReviewed" data-test="pii-not-reviewed-badge" />
+            <span v-else-if="row.nerPending" class="text-small text-fg-2" data-test="pii-ner-pending">{{ SOURCE_PAGE.piiNerPending }}</span>
           </template>
           <template #cell-actions="{ row }">
             <PiiActions
-              v-if="canManage && (row.state === 'held' || (row.typesFired.length && !row.piiClearedAt))" :document-id="row.documentId" :title="row.title ?? row.displayName ?? row.url ?? row.documentId"
-              @cleared="reloadPii"
+              v-if="canManage && piiNotReviewed(row)" :document-id="row.documentId" :title="row.title ?? row.displayName ?? row.url ?? row.documentId"
+              :types-fired="row.typesFired" @cleared="reloadPii"
             />
           </template>
         </DataTable>
       </UiCard>
       <UiCard v-else :title="SOURCE_PAGE.pii" class="mb-6">
-        <!-- The report applies to a public knowledge base's source that makes such documents searchable (piiMode report). -->
-        <p v-if="pii && !pii.applies" class="text-fg-2" data-test="pii-not-applies">
-          {{ pii.collectionClassification === 'public' ? SOURCE_PAGE.piiNotAppliesMode : SOURCE_PAGE.piiNotApplies }}
-        </p>
+        <!-- The report applies to every source of a public knowledge base (processing §9.5). -->
+        <p v-if="pii && !pii.applies" class="text-fg-2" data-test="pii-not-applies">{{ SOURCE_PAGE.piiNotApplies }}</p>
         <p v-else-if="pii" class="text-fg-2">{{ SOURCE_PAGE.piiNone }}</p>
       </UiCard>
 

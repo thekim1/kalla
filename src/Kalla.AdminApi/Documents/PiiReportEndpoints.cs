@@ -6,6 +6,7 @@ using Kalla.Domain.Entities;
 using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Processing;
 using Kalla.Pipelines.Sources;
+using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Common;
 using Kalla.AdminApi.Sources;
 
@@ -98,6 +99,8 @@ public static class PiiReportEndpoints
                         .Where(i => i.DocumentId == document && i.Reason == FlaggedReason && i.CreatedAt == at).Select(i => i.RunId).FirstAsync(ct);
                 }
 
+                // Who decided, by name from the documents' audit entries (the columns hold the subject).
+                var names = await ActorNames.OfAsync(admin, shown.Where(r => r.PiiDecidedBy is not null).Select(r => (AuditEntityTypes.Document, r.Id)), ct);
                 return new PiiReport(true, modeName, level, [.. shown.Select(r => new PiiReportDocument(
                     r.Id, r.Title, r.Url, r.DisplayName, r.State, r.PreviousVersionLive, Counts(r.PiiCounts, out var rules, out var fired), rules, fired, r.LiveAt,
                     flagged.TryGetValue(r.Id, out var at) ? at : null, lastRuns.TryGetValue(r.Id, out var run) ? run : null, r.PiiClearedAt)
@@ -107,6 +110,7 @@ public static class PiiReportEndpoints
                     PiiDecision = r.PiiDecision,
                     PiiDecidedAt = r.PiiDecidedAt,
                     PiiDecidedBy = r.PiiDecidedBy,
+                    PiiDecidedByName = names.Name(r.PiiDecidedBy),
                     PiiFalsePositiveTypes = r.PiiFalsePositiveTypes,
                 })], rows.Count > MaxDocuments);
             })
@@ -190,6 +194,9 @@ public sealed record PiiReportDocument(
     public DateTimeOffset? PiiDecidedAt { get; init; }
 
     public string? PiiDecidedBy { get; init; }
+
+    /// <summary>The decider's name as the audit log recorded it, else null (the page then shows <see cref="PiiDecidedBy"/>).</summary>
+    public string? PiiDecidedByName { get; init; }
 
     public IReadOnlyList<string>? PiiFalsePositiveTypes { get; init; }
 }

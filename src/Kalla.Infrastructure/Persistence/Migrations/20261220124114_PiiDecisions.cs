@@ -53,6 +53,17 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 schema: "content",
                 table: "Documents",
                 sql: "(\"PiiDecision\" = 'false_positive' AND cardinality(\"PiiFalsePositiveTypes\") > 0)\nOR (\"PiiDecision\" IS DISTINCT FROM 'false_positive' AND \"PiiFalsePositiveTypes\" IS NULL)");
+
+            // A clearance before the verdicts was an approve (processing design §9.5): it becomes one, unless a set flagged
+            // after it (a re-flag above the cleared counts, held or live) has reopened the review.
+            migrationBuilder.Sql("""
+                UPDATE content."Documents" d
+                SET "PiiDecision" = 'approved', "PiiDecidedAt" = d."PiiClearedAt", "PiiDecidedBy" = d."PiiClearedBy"
+                WHERE d."PiiClearedAt" IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM content."ChunkSets" s
+                                  WHERE s."DocumentId" = d."Id" AND s."PiiFlagged" AND s."PiiFlaggedAt" > d."PiiClearedAt"
+                                    AND (s."State" = 'held' OR s."Id" = d."LiveChunkSetId"));
+                """);
         }
 
         /// <inheritdoc />
