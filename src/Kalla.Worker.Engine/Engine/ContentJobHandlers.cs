@@ -6,6 +6,8 @@ using Kalla.Infrastructure.Config;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
 using Kalla.Pipelines.Processing;
+using Kalla.Worker.Connectors.Crawl;
+using Kalla.Worker.Connectors.Persistence;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Processing;
 using Kalla.Worker.Processing.Embedding;
@@ -31,7 +33,8 @@ public static class StageResults
 /// the dispatcher completes the job after the last. When the first claim has to wait (no host slot yet, a transient answer) the
 /// job is requeued at once; when a later one has to, the job is requeued after the others, without counting an attempt, and
 /// serves what is still open. The job's attempts are its first claim's. A job of
-/// a run that is no longer running, or of a paused source, ends without effect.
+/// a run that is no longer running, or of a paused source, ends without effect. A job that starts after its URL's fetch failed
+/// for good (CrawlSql.FetchFailedForGood) makes no request: it gives every claim up, as the releaser's give-up job does (#1584).
 /// </summary>
 internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, UrlListSource urlLists, UploadSource uploads, CrawlSourceRunner crawls,
     AttachmentSource attachments, JobDatabase database, ConfigVersionState config) : IJobHandler
@@ -48,6 +51,20 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
         JOIN content."Runs" r ON r."Id" = c."RunId" AND r."State" = 'running'
         WHERE c."Classification" = $1 AND c."UrlHash" = $2 AND c."State" = 'released'
         ORDER BY c."Depth", c."ClaimedAt"
+        """;
+
+    // Whether the URL's fetch failed for good (CrawlSql.FetchFailedForGood): c stands for a claim of the URL, as the rule reads
+    // only its classification and URL hash. The job's own row is queued or running, so it never matches itself.
+    private const string FailedForGoodSql = $"""
+        SELECT EXISTS (SELECT 1 FROM content."Jobs" j WHERE {CrawlSql.FetchFailedForGood})
+        FROM (SELECT $1::varchar AS "Classification", $2::bytea AS "UrlHash") c
+        """;
+
+    // The give-up kept in the job's payload while its lease is held, as the releaser's give-up job carries it: a retry or
+    // another worker that takes the job over gives the rest up too, and the orphan pass knows the job gave the claims up.
+    private const string MarkGiveUpSql = """
+        UPDATE content."Jobs" SET "Payload" = jsonb_set("Payload", '{giveUp}', to_jsonb($4::text))
+        WHERE "Id" = $1 AND "State" = 'running' AND "LeaseOwner" = $2 AND "LeaseNumber" = $3
         """;
 
     public string JobClass => JobClasses.Fetch;
@@ -97,6 +114,20 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
     /// <summary>One URL's job: every released claim of it, the payload's first (see the class remarks).</summary>
     private async Task<JobResult> UrlAsync(LeasedJob job, FetchPayload payload, string urlHash, CancellationToken cancellationToken)
     {
+        // A job enqueued after the URL's job died (a run's fetch phase that read it as not failed just before, #1584) does not
+        // fetch it again: it gives the claims up as the releaser's would (connectors design §6.3). Read once, before any claim
+        // ends, since the rule holds only while the failed job's run has a released claim; kept in the payload (MarkGiveUpSql).
+        if (payload.GiveUp is null && await FailedForGoodAsync(job.Classification, urlHash, cancellationToken))
+        {
+            if (!await MarkGiveUpAsync(job, cancellationToken))
+            {
+                // The lease is gone (another worker has the job): the rest is that worker's; the dispatcher records the loss.
+                return new JobResult.Success();
+            }
+
+            payload = payload with { GiveUp = FrontierReleaser.GiveUpReason };
+        }
+
         var claims = await ReleasedClaimsAsync(job.Classification, urlHash, cancellationToken);
         var first = claims.FindIndex(c => c.SourceId == payload.SourceId && c.RunId == payload.RunId);
         if (first > 0)
@@ -221,6 +252,23 @@ internal sealed class FetchJobHandler(SourceContexts sources, RunStore runs, Url
             Parameters = { Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber) },
         };
         return await command.ExecuteScalarAsync(cancellationToken) is not null;
+    }
+
+    private async Task<bool> FailedForGoodAsync(string classification, string urlHash, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(FailedForGoodSql, connection) { Parameters = { Db.P(classification), Db.P(Db.Bytes(urlHash)) } };
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    private async Task<bool> MarkGiveUpAsync(LeasedJob job, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(MarkGiveUpSql, connection)
+        {
+            Parameters = { Db.P(job.Id), Db.P(job.LeaseOwner), Db.P(job.LeaseNumber), Db.P(FrontierReleaser.GiveUpReason) },
+        };
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
     private async Task<List<(Guid SourceId, Guid RunId)>> ReleasedClaimsAsync(string classification, string urlHash, CancellationToken cancellationToken)
