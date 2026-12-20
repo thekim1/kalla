@@ -427,6 +427,7 @@ public sealed partial class AdminAssistantTests
             var all = await TabSearchAsync(client, query, null, new { route, tab = "access" });
             all.Pages.ShouldBe(["pages/assistant-access.md", "pages/assistant-build.md", "reference/glossary.md"]);
             all.Links.ShouldBe([AccessSection, BuildSection, GlossarySection]);
+            all.Routes.ShouldBe([AccessSection, BuildSection, GlossarySection]);
             all.Found.ShouldBeTrue();
         }
         finally
@@ -482,8 +483,8 @@ public sealed partial class AdminAssistantTests
             var pageContext = new { route = "/assistants/" + Guid.NewGuid(), tab = "access" };
             var day = StockholmTime.DayOf(host.Clock.GetUtcNow());
 
-            // Each turn's query is new to the query cache, so each search makes its embedding call. The embedding costs $0.01 of the
-            // turn's $0.05; FakeGateway's chat steps cost a fraction of a cent, so a second embedding would show in the caption.
+            // Each turn's query is new to the query cache, so each search makes its embedding call. Each embedding costs $0.01, and
+            // FakeGateway's chat steps cost a fraction of a cent, so a second embedding would show in the caption's cost.
             host.EmbedCost = 0.01m;
             foreach (var limit in new int?[] { 1, null, HandbookSearch.MaxLimit })
             {
