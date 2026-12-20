@@ -103,6 +103,11 @@ function closeDocument(): void {
 const documentName = (row: DocumentSummary) => row.title ?? row.displayName ?? row.url ?? row.id
 /** The tab is kept in `?tab=` (the setup checklist links to them; a reload keeps it). */
 const tab = useTabQuery(TABS, ALIASES)
+/**
+ * The tab that shows: the address's tab when the page has it, else Overview (a shared knowledge base's `?tab=content`
+ * shows Overview), so *Help* and the admin assistant's page context name the tab on screen (admin design §18.2, §19.4).
+ */
+const shown = computed<Tab>(() => (tabs.value.some((t) => t.value === tab.value) ? tab.value : 'overview'))
 // A tab with unsaved changes (its form's save bar, admin design §5.12 *Saving*) asks before the tab changes.
 const unsaved = reactive({ sharing: false, search: false })
 const confirmTabChange = () => !(unsaved.sharing || unsaved.search) || window.confirm(UNSAVED.leave)
@@ -374,12 +379,12 @@ onMounted(load)
   <AsyncState :loading="read.loading.value && !read.data.value" :error="read.error.value" @retry="load">
     <template v-if="shared">
       <PageBreadcrumb :items="[{ label: PAGE.collections.title, to: { name: 'collections' } }]" />
-      <PageHeader :title="shared.name" :description="shared.departmentName" :help-tab="tab">
+      <PageHeader :title="shared.name" :description="shared.departmentName" :help-tab="shown">
         <UiBadge :label="LEVEL_LABEL[shared.classification]" />
         <UiBadge tone="accent" :label="COLLECTIONS.shared" data-test="shared" />
       </PageHeader>
-      <UiTabs id="collection" :model-value="tab" :tabs="tabs" :label="COLLECTION.tabsLabel" class="mb-6" @update:model-value="switchTab" />
-      <div v-if="tab === 'topics'" id="collection-panel-topics" role="tabpanel" aria-labelledby="collection-tab-topics">
+      <UiTabs id="collection" :model-value="shown" :tabs="tabs" :label="COLLECTION.tabsLabel" class="mb-6" @update:model-value="switchTab" />
+      <div v-if="shown === 'topics'" id="collection-panel-topics" role="tabpanel" aria-labelledby="collection-tab-topics">
         <CollectionTopics :collection-id="shared.id" />
       </div>
       <div v-else id="collection-panel-overview" role="tabpanel" aria-labelledby="collection-tab-overview" class="grid gap-6">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { routeLocationKey, routerKey } from 'vue-router'
+import { usePageTab } from '@/composables/useAssistantContext'
 import { helpLocation, helpPagePath } from '@/utils/help'
 import { MENU } from '@/utils/labels'
 import MenuButton, { type MenuItem } from './MenuButton.vue'
@@ -10,6 +11,7 @@ import MenuButton, { type MenuItem } from './MenuButton.vue'
  * own rare actions (`menu`, a chosen one emitted as `select`) and, on every page with a handbook page, *Help*, which opens
  * that page (admin design §19.4): by the route's name, and on a page with tabs by `helpTab`, the tab it shows. *Help* goes
  * before the destructive items, so *Delete* stays last. Without a router (a component's unit test) there is no *Help*.
+ * The same `helpTab` is the tab the admin assistant's page context sends (admin design §18.2), defaults included.
  */
 const props = withDefaults(defineProps<{ title: string; description?: string; menu?: MenuItem[]; menuLabel?: string; helpTab?: string }>(), {
   description: undefined,
@@ -22,6 +24,7 @@ const emit = defineEmits<{ (e: 'select', key: string): void }>()
 const HELP_KEY = 'help'
 const router = inject(routerKey, null)
 const route = inject(routeLocationKey, null)
+usePageTab(() => route?.path, () => props.helpTab)
 const helpPath = computed(() => (router && route ? helpPagePath(String(route.name ?? ''), props.helpTab) : null))
 const items = computed<MenuItem[]>(() => {
   if (!helpPath.value) return props.menu

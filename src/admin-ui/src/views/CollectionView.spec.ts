@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { reactive } from 'vue'
+import { routeLocationKey, routerKey } from 'vue-router'
 import { api } from '@/api'
+import { useAssistantContext } from '@/composables/useAssistantContext'
 import { ApiError } from '@/api/client'
 import type { Collection, DocumentSummary, Source, SourceListItem } from '@/api/types'
 import { collection, collectionSummary, collectionUser } from '@/test/fixtures'
+import { helpLocation } from '@/utils/help'
 import { button, openMenu, signedInAs } from '@/test/helpers'
 import { formatNumber } from '@/utils/format'
 import { COLLECTION, PII_DECISION, RETRIEVAL, UNSAVED } from '@/utils/labels'
@@ -11,7 +15,7 @@ import CollectionEditDrawer from '@/components/collections/CollectionEditDrawer.
 import CollectionView from './CollectionView.vue'
 
 // `?tab=` (old values too, such as `?tab=files`, §5.5.7) through a route the tests set.
-const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
+const route = vi.hoisted(() => ({ path: '/collections/c9', name: 'collection', params: { id: 'c9' }, query: {} as Record<string, string> }))
 const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', async (original) => ({ ...(await original<typeof import('vue-router')>()), useRoute: () => route, useRouter: () => ({ push }) }))
 beforeEach(() => {
@@ -445,6 +449,30 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     const done = mount(CollectionView, { props: { id: 'c1' }, ...stubs })
     await flushPromises()
     expect(done.find('[data-test=setup]').exists()).toBe(false)
+  })
+
+  it('shows a shared knowledge base\'s Overview for a tab it does not have, and names Overview to Help and the admin assistant (#1542)', async () => {
+    signedInAs('rag-department-admin')
+    route.query = { tab: 'content' }
+    vi.spyOn(api.collections, 'get').mockResolvedValue({
+      ...collectionSummary({ id: 'c9', name: 'umea.se', departmentId: 'd9', departmentName: 'Kommunikation', sharedWith: 'municipality' }),
+      shared: true,
+    })
+    const { context } = useAssistantContext()
+    const wrapper = mount(CollectionView, {
+      props: { id: 'c9' }, attachTo: globalThis.document.body,
+      global: { provide: { [routeLocationKey as symbol]: reactive(route), [routerKey as symbol]: { push } } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[role=tab][aria-selected=true]').text()).toBe('Overview')
+    expect(wrapper.find('#collection-panel-overview').exists()).toBe(true)
+    expect(context.value).toEqual({ route: '/collections/c9', tab: 'overview', entityType: 'collection', entityId: 'c9' })
+    await wrapper.get('header [data-test=menu-button]').trigger('click')
+    await openMenu().get('[data-test=menu-help]').trigger('click')
+    expect(push).toHaveBeenLastCalledWith(helpLocation('pages/collection-overview.md'))
+    wrapper.unmount()
+    expect(context.value).toEqual({ route: '/collections/c9', entityType: 'collection', entityId: 'c9' })
   })
 
   it('opens a knowledge base shared with the department read-only: Overview and Topics, nothing else', async () => {
