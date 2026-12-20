@@ -112,7 +112,7 @@ footer { max-width: 1200px; margin: 30px auto; padding: 0 20px; color: var(--mut
 const DATA = {
  "meta": {
   "asOf": "2026-12-20",
-  "commit": "b5f702fd",
+  "commit": "0fe5dc15",
   "release": "v0.14.1 (2026-12-13, on Fors v0.15.0)"
  },
  "releases": [
@@ -766,7 +766,7 @@ const DATA = {
   },
   {
    "id": "K-32",
-   "status": "ready",
+   "status": "done",
    "order": 660,
    "area": "deploy",
    "wave": "Triage proposals (user, 2026-12-13)",
@@ -776,7 +776,7 @@ const DATA = {
   },
   {
    "id": "K-33",
-   "status": "ready",
+   "status": "done",
    "order": 670,
    "area": "admin",
    "wave": "Triage proposals (user, 2026-12-13)",
@@ -792,9 +792,7 @@ const DATA = {
    "wave": "Triage proposals (user, 2026-12-13)",
    "title": "Personal-data review: reject a document, in every collection (#1376 step 3)",
    "file": "k-34-personal-data-reject.md",
-   "waits": [
-    "K-33"
-   ]
+   "waits": ["K-33"]
   },
   {
    "id": "K-35",
@@ -804,9 +802,7 @@ const DATA = {
    "wave": "Triage proposals (user, 2026-12-13)",
    "title": "Personal-data review: the false positives per type for platform admins (#1376 step 4)",
    "file": "k-35-personal-data-false-positive-summary.md",
-   "waits": [
-    "K-33"
-   ]
+   "waits": ["K-33"]
   },
   {
    "id": "K-36",
@@ -826,9 +822,7 @@ const DATA = {
    "wave": "Triage proposals (user, 2026-12-13)",
    "title": "A crawled page that fails for good counts towards persistent-failure, as a URL list's does (#1505)",
    "file": "k-37-crawl-counts-persistent-failures.md",
-   "waits": [
-    "K-30"
-   ]
+   "waits": ["K-30"]
   },
   {
    "id": "K-38",
@@ -862,7 +856,7 @@ const DATA = {
   },
   {
    "id": "K-41",
-   "status": "ready",
+   "status": "done",
    "order": 750,
    "area": "admin",
    "wave": "Issue triage (user, 2026-12-15)",
@@ -872,7 +866,7 @@ const DATA = {
   },
   {
    "id": "K-42",
-   "status": "ready",
+   "status": "done",
    "order": 760,
    "area": "admin",
    "wave": "Issue triage (user, 2026-12-18)",
@@ -898,6 +892,76 @@ const DATA = {
    "wave": "Issue triage (user, 2026-12-20)",
    "title": "Admin follow-ups from K-26's reviews: model lists, prices, data protection, target sizes (#1605, #1602, #1597)",
    "file": "k-44-admin-follow-ups-k26.md",
+   "waits": []
+  },
+  {
+   "id": "K-45",
+   "status": "ready",
+   "order": 790,
+   "area": "connectors",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "Re-learning proposes instead of replacing a hand-checked profile; a sample floor; the outcome reported",
+   "file": "k-45-relearn-proposes-not-replaces.md",
+   "waits": []
+  },
+  {
+   "id": "K-46",
+   "status": "ready",
+   "order": 800,
+   "area": "connectors",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "The source preview learns a new host's profile and shows it, storing nothing (#160)",
+   "file": "k-46-preview-learns-profile.md",
+   "waits": ["K-45"]
+  },
+  {
+   "id": "K-47",
+   "status": "ready",
+   "order": 810,
+   "area": "worker",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "Parse observations record the rule, the build and the full type, and show on the document page",
+   "file": "k-47-parse-observations-complete.md",
+   "waits": []
+  },
+  {
+   "id": "K-48",
+   "status": "ready",
+   "order": 820,
+   "area": "admin",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "What learning did, shown: the run page's site-profile card, the profile's history, one-click rollback",
+   "file": "k-48-learning-shown.md",
+   "waits": ["K-45"]
+  },
+  {
+   "id": "K-49",
+   "status": "ready",
+   "order": 830,
+   "area": "admin",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "Parse rules on their own page, with a preview of an unsaved rule",
+   "file": "k-49-parse-rules-page.md",
+   "waits": []
+  },
+  {
+   "id": "K-50",
+   "status": "ready",
+   "order": 840,
+   "area": "connectors",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "The re-learn thresholds' margins: a harness, edge tests and a second capture of the umea.se pages (#159)",
+   "file": "k-50-relearn-threshold-harness.md",
+   "waits": []
+  },
+  {
+   "id": "K-51",
+   "status": "ready",
+   "order": 850,
+   "area": "live",
+   "wave": "Self-learning crawl (user, 2026-12-20)",
+   "title": "Live: learning on umea.se from a local crawl of at most 300 pages (#137, a first #159)",
+   "file": "k-51-live-learning-umea.md",
    "waits": []
   }
  ]

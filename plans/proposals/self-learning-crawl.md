@@ -291,3 +291,35 @@ Costs: **S** is one small pull request, **M** one item of a few days, **L** a bi
 5. **Option 7a** after 3, as it uses the same report.
 6. **Option 6** waits for a real source on another CMS; **option 8** stays held.
 7. The stale text of finding 10 is fixed in this branch with the answers.
+
+## Decided (user, 2026-12-20)
+
+Asked in two rounds with the question tool, four alternatives each; every answer was the recommended option. Recorded in
+Decisions "Site profiles", `decisions-log/2026-12-20-self-learning-crawl.md`, connectors §5.6, processing §3.5,
+data-model (`SiteProfiles`, `ParseObservations`, `ParseProfiles`), admin design §4.5, §5.5.3, §5.8 and §6.4, and
+to-verify #137, #159 and #160.
+
+1. **Scope:** fixes, then visibility. Now options 1, 3 and 2; next 5 and 4a; 4b after the pilot crawl; 6 and 7 wait;
+   A-55 stays held.
+2. **A re-learning and a hand-checked profile:** a `manual` version is never replaced by itself; what learning cannot
+   derive is kept from the applied version (`excludedTypes`, `lastmodReliable`, the applied `ignoreQueryParams`, and the
+   applied `identityRule` when the identity check is inconclusive); a change of `identityRule`, `ignoreQueryParams` or
+   `excludedTypes` is only proposed.
+3. **The preview** learns a new host's profile from its sample and shows it, storing nothing; the first sync learns
+   again and stores (#160 as written).
+4. **The live crawl:** at most 300 umea.se pages from a developer machine, umea.se as a municipal host (10 requests a
+   second, 4 connections, robots.txt respected), during the day, a second run a week later; the web editors are not told
+   first.
+5. **The parse-rule page** includes a preview of an unsaved rule; the built-in rules stay in code and are listed
+   read-only.
+6. **Tuning:** a harness and edge tests on the fixtures, a second capture of the umea.se pages and an archived one from
+   before a template change if there is one; the thresholds stay constants until the live reading.
+7. **The live crawl is an item**, ready now, taken from the queue like any other.
+
+Settled in writing the items, within those answers: the sample's floor is 10 HTML pages (finding 3); a failed first
+learning waits a week like a re-learning (finding 13); the one-click rollback goes to a stored `PreviousVersionId`, not
+to an order of times; finding 12 (only start-URL hosts are learned) stays as built, since every planned source names its
+host in its start URL; the observations' `ParseRule` is null off the parser route.
+
+**Items:** K-45 (option 1), K-46 (option 1, the preview), K-47 (option 3), K-48 (option 2), K-49 (option 4a), K-50
+(option 5, the harness), K-51 (option 5, the live crawl).

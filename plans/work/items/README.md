@@ -191,6 +191,22 @@ item for the small faults. **#1599** (two stale doc lines) is fixed on a `fix/` 
 #1591:** K-1's design lines and the heartbeat flow are written on this branch. Its two open points, the tool server's
 last check kept per kalla-admin instance and `StartedAt` on the service's clock, are recorded as built.
 
+### Self-learning crawl (user, 2026-12-20)
+
+The design session's research of site-profile learning and parse rules against the code
+([`self-learning-crawl.md`](../../proposals/self-learning-crawl.md)), put to the user in seven questions with four
+alternatives, each answered with the recommended option (Decisions "Site profiles"). **First the learning's own gaps:**
+K-45 stops a re-learning from replacing umea.se's hand-checked profile or changing identity and scope by itself, and
+adds the sample's floor and the outcome in the run report; K-46 (after K-45) lets the source preview learn a new host's
+profile without storing it (#160). **Then what is stored and shown:** K-47 completes the parse observations and puts
+them on the document page; K-48 (after K-45) shows what learning did on the run page and in the profile's history, with
+a one-click rollback; K-49 gives parse rules a page with a preview of an unsaved rule. **Measurement:** K-50 measures
+the thresholds' margins on the fixtures and a second umea.se capture; K-51 is the live crawl of at most 300 umea.se
+pages the user approved, ready now, run from a developer machine (#137, a first #159). Parse-rule proposals from the
+observations wait for the pilot crawl's data; more CMS presets wait for a source on another CMS; signals from use come
+later; A-55 stays held.
+
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.
