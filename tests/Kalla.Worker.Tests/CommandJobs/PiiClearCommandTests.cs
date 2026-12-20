@@ -5,6 +5,7 @@ using Kalla.Pipelines.Processing;
 using Kalla.Worker.Commands;
 using Kalla.Worker.Jobs;
 using Kalla.Worker.Tests.Engine;
+using Npgsql;
 
 namespace Kalla.Worker.Tests.CommandJobs;
 
@@ -145,6 +146,14 @@ public sealed class PiiClearCommandTests(RagDatabaseFixture database) : Database
                 .ShouldBe(new JobResult.FatalError(CommandJobHandler.InvalidPayload), "a reject is not a clear");
             (await DecisionAsync(held)).ShouldBe("-|-|-|not cleared|0");
             (await CommandSeeds.SetStateAsync(database, heldSet)).ShouldBe(ChunkSetStates.Held);
+
+            // The database refuses a false positive with no types, null or empty, and types beside any other decision.
+            foreach (var (decision, types) in new[] { ("'false_positive'", "NULL"), ("'false_positive'", "'{}'::text[]"), ("'approved'", "ARRAY['email']"), ("NULL", "ARRAY['email']") })
+            {
+                var refused = await Should.ThrowAsync<PostgresException>(() => Sql.ExecuteAsync(database.Connection(null),
+                    $"""UPDATE content."Documents" SET "PiiDecision" = {decision}, "PiiFalsePositiveTypes" = {types} WHERE "Id" = $1""", held));
+                refused.ConstraintName.ShouldBe("CK_Documents_PiiFalsePositiveTypes", $"{decision} with {types}");
+            }
         }
         finally
         {

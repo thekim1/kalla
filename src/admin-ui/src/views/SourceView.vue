@@ -193,7 +193,7 @@ async function load(): Promise<void> {
     }).catch(() => undefined)
   }
   await loadRuns()
-  pii.value = await api.sources.piiReport(props.id).catch(() => null)
+  pii.value = await api.sources.piiReport(props.id, piiOnlyNotReviewed.value).catch(() => null)
 }
 
 // Pause and resume (admin design §5.5.3; B-70): the source's version goes with the call; a version conflict reloads the
