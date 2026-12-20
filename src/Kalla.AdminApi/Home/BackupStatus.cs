@@ -108,6 +108,31 @@ public static class BackupStatus
         return items;
     }
 
+    /// <summary>
+    /// The backup's gauges (Decisions "Monitoring"; repo-and-deployment §9) from <paramref name="prom"/> at <paramref name="now"/>, by
+    /// the same rules as <see cref="Items"/>: null when there is no status; a status <see cref="StaleAfter"/> old or older gives
+    /// only its own age (its values are not trusted); else each age as written plus how old the status is, and no WAL age while
+    /// the file says -1 (nothing archived yet, or a standby).
+    /// </summary>
+    public static BackupGauges? Gauges(string? prom, DateTimeOffset now)
+    {
+        var metrics = Parse(prom);
+        if (!metrics.TryGetValue("rag_backup_status_timestamp_seconds", out var readAtSeconds))
+        {
+            return null;
+        }
+
+        var statusAge = Math.Max(0, (long)(now - DateTimeOffset.FromUnixTimeSeconds(readAtSeconds)).TotalSeconds);
+        if (statusAge >= StaleAfter.TotalSeconds)
+        {
+            return new BackupGauges(statusAge, null, null);
+        }
+
+        long? age = metrics.TryGetValue("rag_backup_age_seconds", out var a) ? a + statusAge : null;
+        long? wal = metrics.TryGetValue("rag_backup_wal_archive_age_seconds", out var w) && w >= 0 ? w + statusAge : null;
+        return new BackupGauges(statusAge, age, wal);
+    }
+
     /// <summary>The Prometheus text format's samples, by name with labels as written; a later line wins (the doctor's <c>tail -n 1</c>).</summary>
     public static Dictionary<string, long> Parse(string? prom)
     {
@@ -136,3 +161,9 @@ public static class BackupStatus
         new(kind, AttentionObjects.Backup, null, "ragdb", null, since,
             details.Where(d => d.Value is not null).ToDictionary(d => d.Key, d => d.Value!, StringComparer.Ordinal));
 }
+
+/// <summary>
+/// The backup's gauges in seconds: <c>rag.backup.status_age</c> (how old <c>backup.prom</c> is), and while the status is trusted
+/// <c>rag.backup.age</c> and <c>rag.backup.wal_archive_age</c> (null when not emitted).
+/// </summary>
+public sealed record BackupGauges(long StatusAge, long? Age, long? WalArchiveAge);

@@ -68,6 +68,8 @@ public static class AdminServices
         // The handbook's built-in knowledge base kept in step with the bundle the image carries (admin design §19.1).
         builder.Services.AddSingleton<HandbookSync>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<HandbookSync>());
+        // The queue's and the backup's gauges for monitoring (Decisions "Monitoring"): created at the start, read at each export.
+        builder.Services.AddHostedService<Kalla.AdminApi.Home.MonitoringGauges>();
     }
 
     /// <summary>

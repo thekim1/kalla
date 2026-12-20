@@ -183,10 +183,10 @@ allow-listed endpoints that resolve to the host (a gateway or Keycloak on the sa
 | `llm` (172.30.3.0/24) | kalla-api, kalla-admin (default route); kalla-worker is a member but leaves through `kalla-crawl` | the gateway, host of `KALLA_GATEWAY_URL` | the URL's port (443), HTTPS | every model call: chat, embeddings, rerank, model checks; kalla-admin's organisation and model syncs | always | `--gateway-url` → `Gateway__BaseUrl` |
 | | | the gateway's Admin API, host of the context's `integration_api_url` | the URL's port (443; 9443 in the gateway's own Compose stack), HTTPS | kalla-admin's cost and budget read-back, `/integration/v1` (production-setup.md, *Cost and budget read-back*) | when the gateway names it | the gateway's `FORS_INTEGRATION_API_URL`; the firewall: `--allow llm=HOST:PORT` |
 | | | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | kalla-admin's back channel: discovery, JWKS, token endpoint (code + PKCE). kalla-api's: discovery and JWKS, to check MCP clients' tokens on `/mcp`, and the tool hub's token endpoint (§3.3) | always | `--oidc-authority` → `Oidc__Authority` (kalla-admin and kalla-api); the firewall knows no provider set only in the setup wizard |
-| | | the OTLP endpoint, `FORS_OTEL_ENDPOINT` | the URL's port, HTTP(S) | telemetry | optional | `init-deployment.sh --set FORS_OTEL_ENDPOINT=...` |
+| | | the OTLP endpoint, `KALLA_OTEL_ENDPOINT` | the URL's port, HTTP(S) | telemetry | optional | `init-deployment.sh --set KALLA_OTEL_ENDPOINT=...` |
 | | | DNS: the host's upstream resolvers | 53, UDP and TCP | name resolution through Docker's embedded DNS | always | `--dns IP` overrides |
 | `kalla-crawl` (172.30.6.0/24) | kalla-worker (default route) | the gateway | the URL's port (443), HTTPS | embeddings, evaluation models, catalogue | always | `--gateway-url` |
-| | | the OTLP endpoint | the URL's port | telemetry | optional | `FORS_OTEL_ENDPOINT` |
+| | | the OTLP endpoint | the URL's port | telemetry | optional | `KALLA_OTEL_ENDPOINT` |
 | | | `KALLA_CRAWL_ALLOW` (CIDRs) | any port, any protocol | municipal hosts in private ranges | when crawling municipal hosts | `--set KALLA_CRAWL_ALLOW=...` → also `Crawl__AllowedPrivateRanges` |
 | | | every other private, loopback, link-local, CGNAT, documentation, multicast or reserved range | – | rejected | – | list in `docker-user-firewall.sh` (`private=`) |
 | | | the rest of the Internet | any at the firewall; the worker itself fetches only `http`/`https` on 80 and 443 plus `Settings.Crawl.AllowedPorts` | public sites being crawled | always | `Settings.Crawl.AllowedPorts` (admin UI, run-time) |
@@ -201,7 +201,7 @@ allow-listed endpoints that resolve to the host (a gateway or Keycloak on the sa
 | | | DNS | 53 | | with the profile `openwebui` | |
 | | | nothing else: it carries the published ports, kalla-proxy's upstreams, Open WebUI's model connection to kalla-api and kalla-api's feedback import from Open WebUI, all within the network | – | – | – | – |
 | `mcp-kommun-egress` (172.30.8.0/24) | kalla-mcp-kommun (default route) | the OIDC authority, host of `KALLA_OIDC_AUTHORITY` | the URL's port (443), HTTPS | discovery and JWKS: it checks the tool hub's tokens with the provider's keys | with the profile `mcp` | `--oidc-authority` → `Mcp__Authority` |
-| | | the OTLP endpoint | the URL's port | telemetry | optional | `FORS_OTEL_ENDPOINT` |
+| | | the OTLP endpoint | the URL's port | telemetry | optional | `KALLA_OTEL_ENDPOINT` |
 | | | DNS | 53, UDP and TCP | | with the profile `mcp` | |
 | | | nothing else: it wraps no system yet; a system a hosted server wraps is added to its own egress network's allow-list | – | – | – | – |
 | `kalla-data` (172.30.2.0/24), `kalla-ingestion` (172.30.4.0/24), `kalla-parser` (172.30.5.0/24), `kalla-render` (172.30.18.0/24), `mcp` (10.217.17.0/24, `KALLA_MCP_SUBNET`; fixed without `--hardened` too) | see §4 | nothing (Docker `internal: true`, and rejected) | – | – | – | – |
@@ -521,8 +521,8 @@ what its options name and keeps the rest of `/etc/kalla/.env`. After a change of
 | Open WebUI host | `--domain` (`chat.<domain>`) or `--set KALLA_OPENWEBUI_HOST=HOST` | `KALLA_OPENWEBUI_HOST` | Open WebUI's `WEBUI_URL` and `OPENID_REDIRECT_URI`, kalla-admin's `OpenWebUi__PublicUrl`, kalla-proxy's server block |
 | Open WebUI's address for the feedback import | fixed, while the profile `openwebui` is on | `kalla-secrets/api/OpenWebUi__BaseUrl` (`http://kalla-openwebui:8080`, by `kalla-bootstrap`) | kalla-api's feedback import |
 | Reverse proxy sources | `--proxy-address` | `KALLA_PROXY_SOURCES` | the firewall: the published ports accept only these |
-| OTLP endpoint | `--set FORS_OTEL_ENDPOINT=URL` | `FORS_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` (api, admin, worker), the firewall (`llm`, `kalla-crawl`) |
-| Trace sampling | `--set FORS_OTEL_TRACES_SAMPLER=...`, `--set FORS_OTEL_TRACES_SAMPLER_ARG=...` | `FORS_OTEL_TRACES_SAMPLER` (`parentbased_traceidratio`), `FORS_OTEL_TRACES_SAMPLER_ARG` (`0.1`) | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` (api, admin, worker) |
+| OTLP endpoint | `--set KALLA_OTEL_ENDPOINT=URL` | `KALLA_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` (api, admin, worker, mcp-kommun), the firewall (`llm`, `kalla-crawl`, `mcp-kommun-egress`) |
+| Trace sampling | `--set KALLA_OTEL_TRACES_SAMPLER=...`, `--set KALLA_OTEL_TRACES_SAMPLER_ARG=...` | `KALLA_OTEL_TRACES_SAMPLER` (`parentbased_traceidratio`), `KALLA_OTEL_TRACES_SAMPLER_ARG` (`0.1`) | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` (api, admin, worker, mcp-kommun) |
 | Municipal crawl ranges | `--set KALLA_CRAWL_ALLOW=CIDR[,CIDR]` | `KALLA_CRAWL_ALLOW` | `Crawl__AllowedPrivateRanges` (worker), the firewall (`kalla-crawl`) |
 | Extra crawl ports | admin UI | `Settings.Crawl.AllowedPorts` (database) | the worker's egress guard |
 | freshclam proxy | `--freshclam-proxy` | `KALLA_FRESHCLAM_PROXY`, `kalla-config/clamav/freshclam.conf` (with `compose.clamav-conf.yaml`) | freshclam, the firewall (`kalla-mirror`) |

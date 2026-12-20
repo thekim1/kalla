@@ -7,6 +7,8 @@
 #     kalla-admin, kalla-worker and kalla-mcp-kommun, the manifest's keys reach each service, and a key set by hand wins
 #   - without the gateway in the stack the TLS proxy (profile proxy) has no gateway blocks and the checklist names none;
 #     the log ends at the setup wizard, https://rag-admin.<domain>/setup
+#   - the gateway's FORS_OTEL_*, retired in this file only (a line of KALLA_RETIRED_SET marked #@alone), are named on the
+#     checklist and in kalla-admin's retired names when set, and the mark is not
 #   - the overlays' inputs: the backup target's repo.conf and passphrase (compose.backup.yaml), the repository and the
 #     upload copy owned by Postgres and the services' uid, the 24 GB Postgres settings (compose.host-24g.yaml), and
 #     ClamAV's 24 GB confs with freshclam's proxy (compose.clamav-conf.yaml)
@@ -98,6 +100,20 @@ for h in rag chat; do grep -q "server_name $h\.boot\.test;" <<< "$conf" || fail 
 grep -q '^kalla-bootstrap: sign-in is set in the setup wizard: https://rag-admin\.boot\.test/setup, ' "$log" \
   || fail "kalla-bootstrap's log does not point at https://rag-admin.boot.test/setup"
 ok "no gateway blocks and no gateway note; the log points at https://rag-admin.boot.test/setup"
+
+echo "== the gateway's telemetry variables are retired here"
+# A host from before sets FORS_OTEL_*: kalla-bootstrap names them on its checklist and hands kalla-admin the names, without
+# the #@alone mark that ends their line of KALLA_RETIRED_SET in this file.
+cp "$d/.env" "$work/env-before"
+printf "FORS_OTEL_ENDPOINT='https://192.0.2.40:4317'\nFORS_OTEL_TRACES_SAMPLER_ARG='1.0'\n" >> "$d/.env"
+run_bootstrap otel
+[ "$(cat_in kalla-secrets admin/Deployment__RetiredVariables)" = FORS_OTEL_ENDPOINT,FORS_OTEL_TRACES_SAMPLER_ARG ] \
+  || fail "kalla-admin's retired variables are '$(cat_in kalla-secrets admin/Deployment__RetiredVariables)'"
+grep -q "FORS_OTEL_ENDPOINT is set and no longer read (Källa's services read KALLA_OTEL_ENDPOINT)" "$work/bootstrap-otel.log" \
+  || fail "the checklist does not name FORS_OTEL_ENDPOINT: $(cat "$work/bootstrap-otel.log")"
+! grep -q '#@alone' "$work/bootstrap-otel.log" || fail "the checklist names the #@alone mark"
+cp "$work/env-before" "$d/.env"
+ok "FORS_OTEL_* set on a Compose host are on the checklist and in kalla-admin's retired names, the mark is not"
 
 echo "== the overlays' inputs"
 cat_in kalla-secrets pgbackrest/repo.conf | grep -qx 'repo1-type=posix' || fail "no posix repository in repo.conf"

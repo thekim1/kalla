@@ -148,6 +148,9 @@
 #                             feedback-import@localhost, and the one-shot kalla-openwebui-setup mints its API key after
 #                             Open WebUI starts (password sign-in stays off) and keeps it while it works. A new key: delete
 #                             <stack>_kalla-secrets/openwebui-feedback/OpenWebUi__AdminApiKey and update the stack
+#   KALLA_OTEL_ENDPOINT     Källa's OTLP collector for logs, metrics and traces (default: FORS_OTEL_ENDPOINT)
+#   KALLA_OTEL_TRACES_SAMPLER, KALLA_OTEL_TRACES_SAMPLER_ARG  Källa's trace sampling (parentbased_traceidratio, 0.1), its
+#                             own: the gateway's FORS_OTEL_TRACES_SAMPLER* do not set it
 #   KALLA_SETUP_REOPEN      empty; any new value (for example today's date) opens the setup wizard once, for an hour,
 #                             with a new setup code in kalla-admin's log (remove it before restoring a database)
 #   KALLA_*_IMAGE               other RAG images (default: the latest release's, from ghcr.io/thekim1, pinned by digest;
@@ -666,10 +669,12 @@ services:
       Gateway__BaseUrl: ${KALLA_GATEWAY_URL:-https://gateway:8443}
       # Citation links are absolute: the public host over HTTPS unless a URL is given (a port, a path).
       Knowledge__PublicBaseUrl: ${KALLA_API_PUBLIC_URL:-https://${KALLA_API_HOST:-${FORS_DOMAIN:+rag.}${FORS_DOMAIN:-}}}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
-      # Traces: a share of the requests that start here (#503); a parent's decision wins.
-      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
-      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
+      # The OTLP collector (Decisions "Monitoring"): Källa's own variable; in the stack with the gateway, the gateway's
+      # endpoint while Källa's is unset.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${KALLA_OTEL_ENDPOINT:-${FORS_OTEL_ENDPOINT:-}}
+      # Traces: a share of the requests that start here (#503); a parent's decision wins. Källa's own rate, never the gateway's.
+      OTEL_TRACES_SAMPLER: ${KALLA_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${KALLA_OTEL_TRACES_SAMPLER_ARG:-0.1}
       OTEL_SERVICE_NAME: kalla-api
       SSL_CERT_FILE: /run/certs/ca.pem
       DOTNET_SHUTDOWNTIMEOUTSECONDS: "50"
@@ -762,10 +767,12 @@ services:
       OpenWebUi__PublicUrl: https://${KALLA_OPENWEBUI_HOST:-${FORS_DOMAIN:+chat.}${FORS_DOMAIN:-localhost}}
       BlobStore__Root: /data/blobs/rag
       Gateway__BaseUrl: ${KALLA_GATEWAY_URL:-https://gateway:8443}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
-      # Traces: a share of the requests that start here (#503); a parent's decision wins.
-      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
-      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
+      # The OTLP collector (Decisions "Monitoring"): Källa's own variable; in the stack with the gateway, the gateway's
+      # endpoint while Källa's is unset.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${KALLA_OTEL_ENDPOINT:-${FORS_OTEL_ENDPOINT:-}}
+      # Traces: a share of the requests that start here (#503); a parent's decision wins. Källa's own rate, never the gateway's.
+      OTEL_TRACES_SAMPLER: ${KALLA_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${KALLA_OTEL_TRACES_SAMPLER_ARG:-0.1}
       OTEL_SERVICE_NAME: kalla-admin
       # kalla-api's public address, shown to a platform admin who connects an app ("How to connect", admin design §5.9.1).
       Admin__ApiPublicUrl: ${KALLA_API_PUBLIC_URL:-https://${KALLA_API_HOST:-${FORS_DOMAIN:+rag.}${FORS_DOMAIN:-}}}
@@ -834,10 +841,12 @@ services:
       TMPDIR: /data/blobs/spool
       Gateway__BaseUrl: ${KALLA_GATEWAY_URL:-https://gateway:8443}
       Crawl__AllowedPrivateRanges: ${KALLA_CRAWL_ALLOW:-}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
-      # Traces: a share of the requests that start here (#503); a parent's decision wins.
-      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
-      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
+      # The OTLP collector (Decisions "Monitoring"): Källa's own variable; in the stack with the gateway, the gateway's
+      # endpoint while Källa's is unset.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${KALLA_OTEL_ENDPOINT:-${FORS_OTEL_ENDPOINT:-}}
+      # Traces: a share of the requests that start here (#503); a parent's decision wins. Källa's own rate, never the gateway's.
+      OTEL_TRACES_SAMPLER: ${KALLA_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${KALLA_OTEL_TRACES_SAMPLER_ARG:-0.1}
       OTEL_SERVICE_NAME: kalla-worker
       SSL_CERT_FILE: /run/certs/ca.pem
     volumes:
@@ -1111,9 +1120,11 @@ services:
       Mcp__Authority: ${KALLA_OIDC_AUTHORITY:-${FORS_OIDC_AUTHORITY:-}}
       Mcp__Audience: ${KALLA_MCP_KOMMUN_AUDIENCE:-kalla-mcp-kommun}
       Mcp__TenantId: ${KALLA_OIDC_TENANT_ID:-}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${FORS_OTEL_ENDPOINT:-}
-      OTEL_TRACES_SAMPLER: ${FORS_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
-      OTEL_TRACES_SAMPLER_ARG: ${FORS_OTEL_TRACES_SAMPLER_ARG:-0.1}
+      # The OTLP collector (Decisions "Monitoring"): Källa's own variable; in the stack with the gateway, the gateway's
+      # endpoint while Källa's is unset.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${KALLA_OTEL_ENDPOINT:-${FORS_OTEL_ENDPOINT:-}}
+      OTEL_TRACES_SAMPLER: ${KALLA_OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${KALLA_OTEL_TRACES_SAMPLER_ARG:-0.1}
       OTEL_SERVICE_NAME: kalla-mcp-kommun
       SSL_CERT_FILE: /run/certs/ca.pem
     volumes:
@@ -1760,6 +1771,8 @@ configs:
           KALLA_OIDC_GROUPS_*) echo "role groups are set in the admin UI, under Settings" ;;
           FORS_ORGANISATION_NAME) echo "the organisation's name comes from the gateway's branding" ;;
           KALLA_GATEWAY_INTEGRATION_API_URL) echo "the address comes from the gateway's FORS_INTEGRATION_API_URL" ;;
+          FORS_OTEL_ENDPOINT) echo "Källa's services read KALLA_OTEL_ENDPOINT" ;;
+          FORS_OTEL_TRACES_SAMPLER|FORS_OTEL_TRACES_SAMPLER_ARG) echo "Källa's sampling is KALLA_OTEL_TRACES_SAMPLER and _ARG" ;;
           *) echo "see docs/upgrade-guide.md" ;;
         esac
       }

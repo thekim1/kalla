@@ -22,6 +22,9 @@
 # is unset: the 0.6.0 variables without their manifest line get it (compared as JSON), and with FORS_INTEGRATION_MANIFEST=
 # (set, empty) the gateway's bootstrap gets an empty value and provisions nothing.
 #
+# Telemetry: with the gateway's FORS_OTEL_* set, Källa's services take its endpoint but neither its sampler nor its rate,
+# and nothing of them is listed as retired; KALLA_OTEL_ENDPOINT and KALLA_OTEL_TRACES_SAMPLER_ARG win when set.
+#
 # fixtures/stack-0.5.1.env, a 0.5.x stack's variables (keys issued by hand, retired variables still there): it renders
 # too, stays declared, hands a hand-issued key to kalla-bootstrap and needs no FORS_INTEGRATION_API_URL.
 #
@@ -156,6 +159,28 @@ if [ "$(jq -S -c . <<< "$(manifest)" 2>/dev/null)" = "$(jq -S -c . "$default_man
 else
   fail "0.5.x: the gateway's bootstrap gets '$(manifest)', not integration-manifest.json"
 fi
+
+# Telemetry (Decisions "Monitoring"): Källa's services take the gateway's FORS_OTEL_ENDPOINT while KALLA_OTEL_ENDPOINT is
+# unset, never the gateway's sampler; nothing of FORS_OTEL_* is retired in this stack.
+{ cat "$fixture"; printf 'FORS_OTEL_ENDPOINT=https://otel.example.se:4317\nFORS_OTEL_TRACES_SAMPLER=always_on\nFORS_OTEL_TRACES_SAMPLER_ARG=1.0\n'; } \
+  > "$work/otel.env"
+render "$work/otel.env" "the gateway's telemetry variables"
+for svc in kalla-api kalla-admin kalla-worker; do
+  is "$svc" OTEL_EXPORTER_OTLP_ENDPOINT https://otel.example.se:4317 "telemetry: $svc falls back to FORS_OTEL_ENDPOINT"
+  is "$svc" OTEL_TRACES_SAMPLER parentbased_traceidratio "telemetry: $svc's sampler is not the gateway's"
+  is "$svc" OTEL_TRACES_SAMPLER_ARG 0.1 "telemetry: $svc's rate is not the gateway's"
+done
+is gateway OTEL_TRACES_SAMPLER_ARG 1.0 "telemetry: the gateway keeps its own rate"
+retired="$(jq -r '.services["kalla-bootstrap"].environment.KALLA_RETIRED_SET' "$work/out.json")"
+if grep -q 'FORS_OTEL\|#@alone' <<< "$retired"; then fail "telemetry: the joined stack lists FORS_OTEL_* as retired: $retired"
+else ok "telemetry: FORS_OTEL_* are not retired in the joined stack"; fi
+{ cat "$work/otel.env"; printf 'KALLA_OTEL_ENDPOINT=https://otel-kalla.example.se:4317\nKALLA_OTEL_TRACES_SAMPLER_ARG=0.25\n'; } > "$work/otel-kalla.env"
+render "$work/otel-kalla.env" "Källa's own telemetry variables"
+for svc in kalla-api kalla-admin kalla-worker; do
+  is "$svc" OTEL_EXPORTER_OTLP_ENDPOINT https://otel-kalla.example.se:4317 "telemetry: KALLA_OTEL_ENDPOINT wins for $svc"
+  is "$svc" OTEL_TRACES_SAMPLER_ARG 0.25 "telemetry: KALLA_OTEL_TRACES_SAMPLER_ARG sets $svc's rate"
+done
+is gateway OTEL_EXPORTER_OTLP_ENDPOINT https://otel.example.se:4317 "telemetry: the gateway keeps FORS_OTEL_ENDPOINT"
 
 if [ "$failures" -gt 0 ]; then echo "FAIL: $failures check(s) failed"; exit 1; fi
 echo PASS

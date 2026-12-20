@@ -32,6 +32,7 @@ public static class AdminTestHosts
         typeof(OrganisationSync), typeof(GatewayModelSync), typeof(AssistantTestRunner), typeof(SkillGateRunner), typeof(AnswerEvaluationService),
         typeof(RetentionService), typeof(PublishReportLinker), typeof(DefinitionDriftMonitor), typeof(HandbookSync),
         typeof(Kalla.ServiceDefaults.ServiceInstanceHeartbeat), // the health page's heartbeat (K-1): a timer writing the shared database
+        typeof(Kalla.AdminApi.Home.MonitoringGauges), // the monitoring gauges: read the shared queue when the metrics are collected
     ];
 
     /// <summary>The admin API with no background service but those in <paramref name="background"/>; the services themselves stay for the endpoints.</summary>

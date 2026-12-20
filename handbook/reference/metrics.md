@@ -101,6 +101,18 @@ The metric `rag.agent.steps` is a histogram. Model calls per agent run.
 
 The metric `rag.agent.tool_calls` is a histogram. Tool calls per agent run (built-ins included).
 
+## rag.backup.age
+
+The metric `rag.backup.age` is an observed gauge, in seconds. Since the end of the newest backup of any type, while the backup status is trusted.
+
+## rag.backup.status_age
+
+The metric `rag.backup.status_age` is an observed gauge, in seconds. Age of the backup status (backup.prom); from 600 on it is not trusted and the backup's ages are not emitted.
+
+## rag.backup.wal_archive_age
+
+The metric `rag.backup.wal_archive_age` is an observed gauge, in seconds. Since the newest archived WAL while unarchived WAL exists; not emitted while nothing was archived.
+
 ## rag.chat.condense
 
 The metric `rag.chat.condense` is a counter. Condense calls and skips by kind and outcome.
@@ -205,6 +217,10 @@ The metric `rag.evaluation.runs` is a counter. Evaluation runs written, by kind.
 
 The metric `rag.ingestion.cost` is a counter, in US dollars. Cost of the worker's model calls the gateway answered, by job class and source (gateway or estimate).
 
+## rag.jobs.age
+
+The metric `rag.jobs.age` is an observed gauge, in seconds. Longest wait of a ready job by class, since it became ready; 0 for a class with none.
+
 ## rag.jobs.dead
 
 The metric `rag.jobs.dead` is a counter. Jobs dead-lettered (attempts used up or poison suspect).
@@ -216,6 +232,10 @@ The metric `rag.jobs.duration` is a histogram, in seconds. Job run time by class
 ## rag.jobs.lease_lost
 
 The metric `rag.jobs.lease_lost` is a counter. Running jobs whose lease this instance lost.
+
+## rag.jobs.queued
+
+The metric `rag.jobs.queued` is an observed gauge. Jobs ready now by class (queued, available).
 
 ## rag.jobs.reclaimed
 

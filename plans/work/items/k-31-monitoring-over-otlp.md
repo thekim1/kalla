@@ -1,13 +1,13 @@
 ---
 id: K-31
-status: ready
+status: done
 order: 650
 waits-on: []
 area: deploy
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-31 Monitoring over OTLP: Källa's own variables, the queue and backup gauges, an alert list (#1374)
+# K-31 Monitoring over OTLP: Källa's own variables, the queue and backup gauges, an alert list (#1374) (#1606)
 
 - **Do:** build Decisions "Monitoring" (user, 2026-12-13;
   [`../../proposals/monitoring-over-otlp.md`](../../proposals/monitoring-over-otlp.md)):

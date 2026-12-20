@@ -14,7 +14,7 @@ deployment's env file `/etc/kalla/.env` that `init-deployment.sh` writes.
 | [ClamAV signatures through a proxy](#clamav-signatures) | no | `--freshclam-proxy` | not available | not available |
 | [Renderer](#renderer) for JavaScript pages | no | the profile `render` | the profile `render` | `components/renderer` |
 | [Rerank](#rerank) | no | admin setting | admin setting | admin setting |
-| [Telemetry](#telemetry) | no | `FORS_OTEL_ENDPOINT` | `FORS_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| [Telemetry](#telemetry) | no | `KALLA_OTEL_ENDPOINT` | `KALLA_OTEL_ENDPOINT`, else the gateway's `FORS_OTEL_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
 | [Open WebUI](#open-webui) | no | the profile `openwebui` | the profile `openwebui` | not available |
 
 A Compose **profile** is a named group of services in `deploy/compose.rag.yaml` that runs only while its name is in
@@ -167,26 +167,31 @@ profile's `MaxInputTokens`. A refused input fails the document with `embed.input
 
 The services export OpenTelemetry (logs, metrics and traces) only when a collector's endpoint is set. Health-check
 requests are not traced, and query strings are removed from HTTP spans. Traces are sampled: a tenth of the requests that
-start at a service (`FORS_OTEL_TRACES_SAMPLER`, default `parentbased_traceidratio`, and `FORS_OTEL_TRACES_SAMPLER_ARG`,
+start at a service (`KALLA_OTEL_TRACES_SAMPLER`, default `parentbased_traceidratio`, and `KALLA_OTEL_TRACES_SAMPLER_ARG`,
 default `0.1`; `always_on` records every request). A request that arrives with a sampled parent is always recorded.
-Logs and metrics are not sampled.
+Logs and metrics are not sampled. The rate is Källa's own: the gateway's `FORS_OTEL_TRACES_SAMPLER*` set the
+gateway's, and the gateway follows Källa's decision for the requests Källa sends it. Which metrics to alert on:
+[runbook](runbook.md#alerting), *Alerting*.
 
 **Compose:**
 
-1. Run `./deploy/init-deployment.sh --set FORS_OTEL_ENDPOINT=<collector>`.
+1. Run `./deploy/init-deployment.sh --set KALLA_OTEL_ENDPOINT=<collector>`.
 2. Run `docker compose --env-file /etc/kalla/.env up -d`.
 3. With `--hardened`, run `sudo systemctl start rag-firewall.service`: the firewall then allows the endpoint from the
    `llm`, `kalla-crawl` and `mcp-kommun-egress` networks.
 
-**Portainer:** the stack's variable `FORS_OTEL_ENDPOINT`, which the gateway's services use too; update the stack.
+**Portainer:** the stack's variable `KALLA_OTEL_ENDPOINT`, or only the gateway's `FORS_OTEL_ENDPOINT` to send both
+products to one collector (Källa's services use it while their own is unset); update the stack.
 **Kubernetes:** the ConfigMap literal `OTEL_EXPORTER_OTLP_ENDPOINT` in the overlay (the example overlay has it commented
 out), and an egress rule for the collector's port ([Kubernetes](kubernetes.md#network-policies)).
 
 **Check it worked:** the collector receives logs, metrics and traces under the service names `kalla-api`,
 `kalla-admin`, `kalla-worker` and, with the profile `mcp`, `kalla-mcp-kommun` (`OTEL_SERVICE_NAME`).
 
-The backup scripts of a Compose host write Prometheus text files to `/var/lib/kalla/`
-([backup and restore](backup-and-restore.md#metrics-and-alerts)). Security events (logger category `Kalla.Security`,
+With the backup overlay, kalla-admin also sends the backup's age, the WAL archive's age and the age of the backup
+status as metrics ([backup and restore](backup-and-restore.md#metrics-and-alerts)). An example pipeline for the
+operational metrics and logs of both products is `deploy/otel/collector-kalla.example.yaml`.
+Security events (logger category `Kalla.Security`,
 [security events](security-events.md)) go to the SIEM through a collector: `deploy/otel/collector-siem.example.yaml`
 keeps only that category and sends it as syslog (RFC 5424), with Splunk, Elastic and Sentinel alternatives, as the
 gateway's does. One collector can serve both products.

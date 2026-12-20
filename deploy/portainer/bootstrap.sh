@@ -312,6 +312,8 @@ retired_hint() {
     KALLA_OIDC_GROUPS_*) echo "role groups are set in the admin UI, under Settings" ;;
     FORS_ORGANISATION_NAME) echo "the organisation's name comes from the gateway's branding" ;;
     KALLA_GATEWAY_INTEGRATION_API_URL) echo "the address comes from the gateway's FORS_INTEGRATION_API_URL" ;;
+    FORS_OTEL_ENDPOINT) echo "Källa's services read KALLA_OTEL_ENDPOINT" ;;
+    FORS_OTEL_TRACES_SAMPLER|FORS_OTEL_TRACES_SAMPLER_ARG) echo "Källa's sampling is KALLA_OTEL_TRACES_SAMPLER and _ARG" ;;
     *) echo "see docs/upgrade-guide.md" ;;
   esac
 }
