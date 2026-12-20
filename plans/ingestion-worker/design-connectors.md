@@ -344,7 +344,7 @@ counter with an example pattern in the report.
   the run did not see), or whose URL **failed at any depth** in the run (its latest run item is `failed`: a 403, a soft
   404, a challenge, a failed render; 2026-11-07, found in A-15), is never a `not-seen` candidate in that run; its
   failures count towards `persistent-failure` (§13.1): a crawled page whose fetch fails for good (its attempts used up,
-  or the releaser's give-up) raises `Documents.ConsecutiveFailures`, as a URL list's does. Pages skipped by trap
+  or a give-up, §6.2 step 4) raises `Documents.ConsecutiveFailures`, as a URL list's does. Pages skipped by trap
   detection or a limit are not protected this way. The deletion guard (§13.2) applies on top. The deployment value
   `Crawl:CompletenessRule` selects the rule: `Ratio` (the default, above) or `Strict` (complete only when no seed
   failed). (Reasoning: weakness review §3; under "no seed failed" one failing URL among 14,000 blocked every `not-seen`
@@ -607,11 +607,11 @@ RETURNING "UrlHash";
    claim of it (`CrawlSql.FetchFailedForGood`). The give-up job fetches nothing and ends each claim it serves as a
    failed item (`fetch.abandoned`); should it fail for good too, the orphan pass ends the claims without an item.
    **Any** URL fetch job applies the same rule as it starts, once, before it serves a claim (#1584): a run's fetch phase
-   or a release can enqueue a job in the moment the URL's previous job dies, which the queue's dedup no longer blocks.
-   Such a job writes the give-up into its own payload while it holds its lease, so a retry or another worker serves the
-   rest the same way, and then fetches nothing, as the releaser's give-up job. A document whose content hash changed
-   gets a new execution and its pipeline; parse output and embeddings are cached by content and text hash (6a §8), so
-   every source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
+   can enqueue a job in the moment the URL's previous job dies, which the queue's dedup no longer blocks. Such a job
+   writes the give-up into its own payload while it holds its lease, so a retry or another worker serves the rest the
+   same way, and then fetches nothing, as the releaser's give-up job does. A document whose content hash changed gets a
+   new execution and its pipeline; parse output and embeddings are cached by content and text hash (6a §8), so every
+   source after the first is cheap. Unchanged documents get `EnsureCurrent` (6a §2.3).
 5. Outcome per served run: the real one for that source's document (`added`, `updated`, `unchanged`, …); a run item
    served by another run's request has the reason `fetch.shared`: an `unchanged` one unless the sitemap's `lastmod`
    skipped it (which takes precedence), an added or updated one unless a personal-data reason or a swap-back names it
