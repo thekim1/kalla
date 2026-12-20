@@ -249,8 +249,8 @@ public sealed partial class PlatformHealth(RagDbContext db, OrganisationSync org
     /// name). Start is compared with start because a rolling update starts the new pod before the old one stops, and the old
     /// one keeps beating while it drains (330 s at most). The window keeps an instance that was already running long before
     /// the silent one stopped from counting as its replacement: with fixed slots (`kalla-api` and `kalla-api-b`) the slot
-    /// updated last is always the newer, and a slot that dies days later must still raise Home's item. Both are the
-    /// services' own clocks.
+    /// updated last is always the newer, and a slot that dies days later must still raise Home's item. `StartedAt` is each
+    /// service's own clock and `LastHeartbeatAt` the database's, so a skew shifts the window by its size (admin design §5.10).
     /// </summary>
     private static bool ReplacedBy(IEnumerable<Judged> live, string role, DateTimeOffset startedAt, DateTimeOffset lastHeartbeatAt) =>
         live.Any(l => l.Row.Role == role && l.Row.StartedAt > startedAt && l.Row.StartedAt >= lastHeartbeatAt - ReplacementWindow);
