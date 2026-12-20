@@ -320,9 +320,9 @@ step in its setup wizard. The steps are the same at a first deploy and on a runn
 5. **Choose its assistants:** Open WebUI connects by itself. Its client is shown in Källa's admin under *Apps and
    keys* as *Managed by the deployment*; open it there to choose the assistants it offers (an assistant's *Who can use
    it* works too). Users sign in through OIDC and get the role `user`.
-6. **The feedback import** (thumbs and comments into Källa) needs nothing: the one-shot `kalla-openwebui-setup` mints
-   the feedback service account's key once Open WebUI runs (password sign-in stays off) and keeps it while it works,
-   and kalla-api finds Open WebUI in the stack by itself. Its log says *minted* or *kept*. A new key: delete
+6. **The feedback import** (thumbs, score and reason into Källa) needs nothing: the one-shot `kalla-openwebui-setup`
+   mints the feedback service account's key once Open WebUI runs (password sign-in stays off) and keeps it while it
+   works, and kalla-api finds Open WebUI in the stack by itself. Its log says *minted* or *kept*. A new key: delete
    `kalla-secrets/openwebui-feedback/OpenWebUi__AdminApiKey` and update the stack.
 
 **Taking it out again:** remove `openwebui` from `COMPOSE_PROFILES`, update the stack and remove the stopped
