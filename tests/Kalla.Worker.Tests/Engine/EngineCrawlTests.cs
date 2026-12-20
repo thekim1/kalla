@@ -25,7 +25,7 @@ namespace Kalla.Worker.Tests.Engine;
 /// published version re-processes every live document without a request (and only re-keys when no stage changed);
 /// <c>retry-failed</c> fetches only what failed, for a crawl and a URL list; <c>continue</c> takes over a crawl run's failed
 /// rows with link discovery and proposes no <c>not-seen</c> deletion (#804); a fetch-phase continuation reconciles only
-/// once the run's fetches are done.
+/// once the run's fetches are done; a fetch enqueued after its URL's job died gives the claim up without a request (#1584).
 /// </summary>
 [Collection(RagDatabaseGroup1.Name)]
 public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFactory gateway) : EngineTest(database.ResetAsync)
@@ -323,6 +323,22 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
         {
             await EngineKit.PauseAsync(database, seed);
         }
+    }
+
+    [Fact]
+    public async Task A_url_lists_fetch_enqueued_after_its_urls_job_died_fetches_nothing_and_gives_the_claim_up()
+    {
+        await using var site = await SiteAsync();
+        var seed = await EngineKit.SeedUrlListAsync(database, [site.Url("/p/a"), site.Url("/p/b")]);
+        await FetchAfterDeathGivesUpAsync(site, seed, added: 1);
+    }
+
+    [Fact]
+    public async Task A_crawls_fetch_enqueued_after_its_urls_job_died_fetches_nothing_and_gives_the_claim_up()
+    {
+        await using var site = await SiteAsync();
+        var seed = await EngineKit.SeedCrawlAsync(database, Settings(site));
+        await FetchAfterDeathGivesUpAsync(site, seed, added: 3);
     }
 
     [Fact]
@@ -963,6 +979,73 @@ public sealed class EngineCrawlTests(RagDatabaseFixture database, FakeGatewayFac
                 RETURNING 1)
             SELECT count(*) FROM dead
             """, url.AbsoluteUri) == 1);
+
+    /// <summary>
+    /// The race of #1584 without its timing: a run's fetch phase reads /p/b's claim as not failed, the URL's job dies, and the
+    /// phase enqueues a fetch of it, which the dead job's key no longer blocks. That fetch makes no request and gives the
+    /// claim up (connectors §6.3).
+    /// </summary>
+    private async Task FetchAfterDeathGivesUpAsync(TestSite site, SourceSeed seed, int added)
+    {
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot);
+        try
+        {
+            // A 500: a job that fetched /p/b before it is caught is retried, so it is queued again to be caught.
+            _status["/p/b"] = StatusCodes.Status500InternalServerError;
+            var runId = await EngineKit.SyncNowAsync(database, seed);
+            var (fetch, requests) = await ReplaceQueuedFetchAsync(site.Url("/p/b"));
+            // Its first attempt ended: done, or queued again after a request.
+            await Commands.WaitUntilAsync(async () => await Sql.ScalarAsync<bool>(database.Connection(null), """
+                SELECT "State" NOT IN ('queued', 'running') OR ("State" = 'queued' AND "Attempts" > 0) FROM content."Jobs" WHERE "Id" = $1
+                """, fetch), TimeSpan.FromSeconds(60));
+            _hits.GetValueOrDefault("/p/b").ShouldBe(requests, "a URL whose fetch failed for good is not fetched again");
+
+            (await EngineKit.WaitForRunAsync(database, runId)).Added.ShouldBe(added, await ItemsAndJobsAsync(runId));
+            (await FailedItemsAsync(runId)).ShouldBe([$"{site.Url("/p/b").AbsoluteUri} fetch.abandoned"]);
+            // The enqueued fetch gave the claim up, not a give-up job of the releaser's.
+            (await Sql.ScalarAsync<string>(database.Connection(null), """
+                SELECT "State" || ' ' || coalesce("Payload" ->> 'giveUp', '-') FROM content."Jobs" WHERE "Id" = $1
+                """, fetch)).ShouldBe("succeeded -");
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    /// <summary>
+    /// Waits for the URL's queued fetch job, then in one statement kills it (dead) and enqueues a plain fetch of the URL, as a
+    /// run's fetch phase does when it read the claim while the job was still queued; the releaser cannot come between. Returns
+    /// the new job and the URL's requests so far.
+    /// </summary>
+    private async Task<(Guid Job, int Requests)> ReplaceQueuedFetchAsync(Uri url)
+    {
+        var replaced = (Job: Guid.Empty, Requests: 0);
+        await Commands.WaitUntilAsync(async () =>
+        {
+            // Read first: a job caught queued has made its requests (a 5xx is retried no sooner than 16 s later).
+            var requests = _hits.GetValueOrDefault(url.AbsolutePath);
+            var job = await Sql.ScalarAsync<Guid>(database.Connection(null), """
+                WITH dead AS (
+                    UPDATE content."Jobs" j SET "State" = 'dead', "CompletedAt" = now()
+                    FROM content."CrawlFrontier" f
+                    WHERE j."Class" = 'fetch' AND j."State" = 'queued' AND f."Url" = $1
+                      AND j."DedupKey" = 'fetch:' || f."Classification" || ':' || encode(f."UrlHash", 'hex')
+                    RETURNING j.*),
+                added AS (
+                    INSERT INTO content."Jobs" ("Id", "Class", "Priority", "DepartmentId", "TeamId", "Classification", "DedupKey", "Payload",
+                                                "MaxAttempts", "RunId")
+                    SELECT gen_random_uuid(), "Class", "Priority", "DepartmentId", "TeamId", "Classification", "DedupKey", "Payload",
+                           "MaxAttempts", "RunId"
+                    FROM dead
+                    RETURNING "Id")
+                SELECT "Id" FROM added, pg_notify('rag_jobs', 'fetch')
+                """, url.AbsoluteUri);
+            replaced = (job, requests);
+            return job != Guid.Empty;
+        });
+        return replaced;
+    }
 
     private Task<string?> FailedItemsTextAsync(Guid runId) =>
         Sql.ScalarAsync<string?>(database.Connection(null), """
