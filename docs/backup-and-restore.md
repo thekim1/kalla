@@ -1,21 +1,23 @@
 # Backup and restore
 
 How a Compose host backs up its database and uploads, how to restore the database to a moment you choose, how to
-drill that, and how to keep the keys a restore needs.
+drill that, and how to keep the keys a restore needs. How a Portainer stack is backed up and restored is in
+*The Portainer stack*, below.
 
-**For:** the operator of a Compose host with a backup target.
+**For:** the operator of a Compose host with a backup target, or of a Portainer stack.
 **Before you start:** a host installed as in the [production setup](production-setup.md), with a
 [backup target](production-setup.md#backup-target) (`init-deployment.sh --backup-target`) and the host units
 (`deploy/host/install.sh`); root on the host, in the directory that holds `deploy/`. `dc` below stands for
 `docker compose --env-file /etc/kalla/.env`.
 
-**Portainer and Kubernetes have no restore procedure yet.** A Portainer stack has no WAL archiving and no backup timer:
-back it up with `pg_dump` or volume snapshots ([Portainer](portainer.md#backup-and-restore)). On Kubernetes,
-`components/datastores` archives WAL but schedules no backup ([Kubernetes](kubernetes.md#your-own-postgres)). Both
-keep the escrow set (*Key escrow*, below), which works for every form.
+**A Portainer stack** has no WAL archiving and no backup timer: `backup-stack.sh` dumps its databases and copies its
+uploads on the schedule you give it, and `restore-stack.sh` restores them into a new stack (*The Portainer stack*,
+below). **Kubernetes has no restore procedure yet:** `components/datastores` archives WAL but schedules no backup
+([Kubernetes](kubernetes.md#your-own-postgres)). Every form keeps the escrow set (*Key escrow*, below).
 
 Contents: *Backups* (what runs, `backup-postgres.sh`, metrics and alerts) · *Restore (point in time)* (and onto another
-host) · *Restore drill* · *Key escrow* · *Upload copy* (and restoring a missing upload) · *When something fails*.
+host) · *Restore drill* · *Key escrow* · *Upload copy* (and restoring a missing upload) · *The Portainer stack* (backup,
+schedule, restore) · *When something fails*.
 
 The targets: a restore loses at most 5 minutes of changes (the recovery point objective, RPO) and takes at most 4 hours
 (the recovery time objective, RTO); an upload is copied off the host within 15 minutes.
@@ -251,6 +253,15 @@ each of these files once and never again; every other file it generates or deriv
   sign-in settings) can't be read.
 - `kalla-certs/ca.pem` and `ca.key`: the internal CA. With them the services' certificates and the trust in them stay
   as they were. Where `ca.key` is kept offline (Kubernetes), keep that copy with the set.
+- `kalla-secrets/api/Security__CacheKeyPepper` and `kalla-secrets/worker/Security__CrawlKeyPepper`: the peppers of
+  the answer cache's and the crawl's keys.
+- `kalla-secrets/.tool-audit-key`: the key of the tool-call audit's argument hashes. With it, the restored audit
+  entries can still be matched with new ones.
+- `kalla-secrets/.openwebui-rag-api-key`, with Open WebUI: its key for kalla-api. Without it, a restored stack
+  generates a new key and the restored client is replaced.
+- In a Portainer stack, which holds the gateway too, the gateway's `fors-secrets/.pepper` (without it no gateway key
+  verifies) and `fors-certs/data-protection.pfx` (without it the gateway cannot read its stored secrets, among them
+  the credential keys it gives Källa).
 
 The set holds no other file. `pgbackrest/repo.conf` is not in it: `--verify` only reads the deployment's copy to compare
 the passphrase.
@@ -320,6 +331,107 @@ docker run --rm --network none --user 1654:1654 --read-only \
 Any image with a POSIX shell works; `kalla-bootstrap`'s is the one `rag-upload-backup` uses. This step has not been
 drilled yet.
 
+## The Portainer stack
+
+A Portainer stack runs the gateway and Källa together, with no WAL archiving and no timers of its own.
+`deploy/backup-stack.sh` (in the release bundle) backs it up while it runs; `deploy/restore-stack.sh` restores the
+backup into a new stack. Both run on the stack's Docker host, as a user who may run docker, and find the stack's
+containers and volumes by its name.
+
+A backup holds:
+
+- `ragdb.dump` and `gatewaydb.dump`: Källa's and the gateway's databases (`pg_dump`, custom format);
+- `uploads.tar`: the uploaded files, as stored (encrypted with the blob master keys);
+- `MANIFEST`: the stack's name, the time, the release, and each service's image;
+- `SHA256SUMS`.
+
+It does **not** hold:
+
+- **the keys**: they are in the escrow set (*Key escrow*), written with
+  `escrow-keys.sh --project <stack>`, which also takes the gateway's pepper and Data Protection certificate. Keep the
+  backups and the escrow set apart: together they open everything.
+- **fetched pages and parse outputs**: a restore processes every source again (below).
+- **Open WebUI's data**: its chats and its users' settings. A restore loses them.
+
+The databases are dumped before the uploads are copied, so every upload a restored row names is there. The files are
+readable by the user who ran the script only.
+
+### Back up
+
+```bash
+sudo deploy/backup-stack.sh --project <stack> --to /srv/backups/kalla
+```
+
+It writes `/srv/backups/kalla/kalla-backup-<stack>-<UTC time>/` and lists the files. When anything fails, it removes
+what it wrote, prints one line that starts with `backup-stack: FAILED` on standard error and exits non-zero: let your
+scheduler alert on the exit status. It writes no metrics.
+
+**Schedule it** on the Docker host, for example with cron (`/etc/cron.d/kalla-backup`), daily at 01:30, keeping 35
+days of backups:
+
+```cron
+30 1 * * * root /opt/kalla/deploy/backup-stack.sh --project <stack> --to /srv/backups/kalla >> /var/log/kalla-backup.log 2>&1 || logger -p user.err -t kalla-backup "backup failed"
+30 3 * * * root find /srv/backups/kalla -mindepth 1 -maxdepth 1 -name 'kalla-backup-*' -mtime +35 -exec rm -rf {} +
+```
+
+Copy the backups off the host (your backup software, or a mounted share as `--to`). The time between backups is what a
+restore can lose.
+
+### Restore
+
+A restore puts the backup into a **new** stack: new volumes, the escrowed keys, the backup's release. It takes the
+stack's services down for its duration.
+
+**Before you start:**
+
+- the backup directory, the escrow set of the same stack, and the release bundle of the backup's release (its
+  `MANIFEST` says `release:`), whose `deploy/` holds the scripts;
+- the backup's release's `compose.portainer.yaml` (the release's asset) and the stack's variables;
+- `KALLA_SETUP_REOPEN` and `FORS_SETUP_REOPEN` removed from the stack's variables: the restored databases may have
+  used an older value, and the setup wizards would open again
+  ([opening the setup wizard again](portainer.md#opening-the-setup-wizard-again)).
+
+1. **Remove the old stack and its volumes**, if it is still there (Portainer: *Stacks*, the stack, *Delete this
+   stack*, then *Volumes*: every `<stack>_*` volume). Keep its name.
+2. **Put the escrow set into new volumes**, before the stack's first deploy:
+
+   ```bash
+   sudo deploy/restore-stack.sh --project <stack> --from /srv/backups/kalla --keys /media/<escrow>
+   ```
+
+   `--from` is one backup directory, or the directory that holds them (then the stack's newest). `--keys` is one escrow
+   set, or the media (then the stack's newest set there). It refuses when the stack has containers.
+3. **Deploy the stack at the backup's release:** in Portainer, *Add stack* with the same name, that release's
+   `compose.portainer.yaml` and the stack's variables. Wait until every service runs.
+4. **Preview, then restore:**
+
+   ```bash
+   sudo deploy/restore-stack.sh --project <stack> --from /srv/backups/kalla
+   sudo deploy/restore-stack.sh --project <stack> --from /srv/backups/kalla --confirm
+   ```
+
+   It checks that every service runs the image the backup names (a newer release's tables would stay beside the
+   restored ones), then:
+   1. stops every service but the two databases;
+   2. restores `gatewaydb`, then `ragdb` (`pg_restore --clean --if-exists` as the superuser; `ragdb` is dropped and
+      created again);
+   3. deletes the gateway's credential key files for Källa (`integration-secrets/Kalla/*`) and runs the gateway's
+      `migrations`, `kalla-roles`, `kalla-migrate` and `kalla-bootstrap` again: the gateway writes the keys of the
+      restored database again, with its escrowed Data Protection certificate, and `kalla-bootstrap` gives them to
+      Källa's services;
+   4. restores the uploads, starts the services and waits until they are healthy;
+   5. queues a job for every source: uploads are processed again from the uploaded files, every other source is
+      fetched again. The sources' runs in Källa's admin show them; with many sources this takes hours.
+5. **Check it worked** (below), then upgrade the stack to the current release as any upgrade
+   ([Portainer](portainer.md#upgrade)) if the backup's release is older.
+
+### Check it worked
+
+- `sudo deploy/escrow-keys.sh --project <stack> --verify /media/<escrow>` prints `PASS`.
+- In Källa's admin, *Models* shows a recent organisation sync without a *degraded* reason, and you can sign in.
+- Your applications' keys and Open WebUI answer again; a search returns results once the sources' runs are done.
+- Open WebUI starts empty: its users sign in again, and their earlier chats are gone.
+
 ## When something fails
 
 | Symptom | Cause and fix |
@@ -333,3 +445,8 @@ drilled yet.
 | `escrow-keys.sh --verify`: "FAIL <file>: differs from the deployment's" | A key was rotated after that escrow: escrow again and verify |
 | `escrow-keys.sh`: "no kalla-bootstrap container in the project …" | A Portainer stack before its first deploy: pass `--image` with the stack file's `kalla-bootstrap` image |
 | `escrow-keys.sh` warns that `kalla-certs/ca.key` is not in the deployment | The CA key is kept offline: keep that copy with the set |
+| `escrow-keys.sh --verify` on a Portainer stack: `FAIL fors-secrets/.pepper: not in the escrow set` | The set was written before it took the gateway's keys: escrow again |
+| `backup-stack: FAILED … no running kalla-postgres` | The stack is down, or `--project` is not the stack's name (`docker ps --filter label=com.docker.compose.project=<stack>`) |
+| `restore-stack.sh`: "the stack does not run the backup's release" | Deploy the backup's release's `compose.portainer.yaml` first (step 3), then upgrade after the restore |
+| `restore-stack.sh`: "restoring ragdb failed" or "restoring gatewaydb failed" | The services stay stopped. Its `pg_restore` error says why; fix it and run the same command again: it stops, restores and starts everything again |
+| After a restore, *Models* shows the organisation sync failing, or the gateway answers `401` to Källa | The gateway's Data Protection certificate in the set is not the backed-up stack's: the gateway can't write Källa's keys again. Restore with that stack's escrow set |

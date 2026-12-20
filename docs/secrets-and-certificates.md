@@ -31,8 +31,9 @@ other variable in `/etc/kalla/.env`; only comments and empty values are dropped.
 | Sign-in client secrets of kalla-admin and Open WebUI | the setup wizard, or declared | the provider's | *Sign-in client secrets* |
 | The api's signing keys (`Security__DownloadGrantKeys__<kid>`, `Security__ConversationIdKeys__<kid>`) | `kalla-secrets/api/` | none | *The api's signing keys*; conversation id keys escrowed |
 | The pepper, the Data Protection certificate, the blob master key, the pgBackRest passphrase | `kalla-secrets`, `kalla-certs` | none | **never regenerated**: *Other generated keys*; escrowed |
-| The tool-call audit key, the feedback service account's key, the setup secret | `kalla-secrets` | none | *Other generated keys* |
-| The cache key pepper, the crawl key pepper, the renderer's secret path | `kalla-secrets` | none | *Other generated keys* |
+| The tool-call audit key, the feedback service account's key, the setup secret | `kalla-secrets` | none | *Other generated keys*; the tool-call audit key escrowed |
+| The cache key pepper, the crawl key pepper, the renderer's secret path | `kalla-secrets` | none | *Other generated keys*; both peppers escrowed |
+| Open WebUI's key for kalla-api (`kalla-secrets/.openwebui-rag-api-key`, with Open WebUI) | `kalla-secrets` | none | [optional components](optional-components.md#open-webuis-key-for-kalla-api); escrowed |
 | The database roles' passwords (`kalla-secrets/postgres/<role>_password`) | `kalla-secrets` | none | generated once; escrowed |
 | The tool identity's credential (`kalla-tools`) | a secret or a certificate | Entra certificate: its validity | [tools](tools.md#the-certificate-of-the-tool-identity-entra) |
 
@@ -128,6 +129,7 @@ the escrow set.
 - **The tool-call audit key** (`kalla-secrets/.tool-audit-key`, copied to `api/` and `admin/` as
   `Security__ToolAuditKey`): generated once, the key of the arguments' HMAC in the tool-call audit. A new one (delete
   the three files, `dc up -d`, restart kalla-api and kalla-admin) only makes later hashes unmatchable with earlier ones.
+  Escrow again after it.
 - **The tool identity's credential** (`kalla-tools`): on Keycloak the secret file `Tools__ClientSecret` of kalla-api
   and kalla-admin, from `KALLA_TOOLS_CLIENT_SECRET`, the same value as in the realm (rotated in both places:
   [sign-in](keycloak.md#tools)); on Entra ID the certificate `kalla-tools-entra.pfx` from the PKI directory, renewed as
