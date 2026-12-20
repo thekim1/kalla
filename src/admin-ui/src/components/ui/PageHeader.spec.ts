@@ -68,11 +68,14 @@ describe('the page header\'s ⋯ menu with Help (admin design §19.4, §5.12 rul
   })
 })
 
+/** The page context as the app shell reads it, beside the header. */
+let context!: ReturnType<typeof useAssistantContext>['context']
+const Shell = defineComponent({ setup: () => { context = useAssistantContext().context; return () => h('div') } })
+
 describe('the page header registers the tab it shows with the admin assistant\'s page context (admin design §18.2)', () => {
   it('sends helpTab, the first tab with no tab in the address too, follows a change and drops it on unmount', async () => {
     const { wrapper, router } = await at('/assistants/a1', { helpTab: 'build' })
-    let context!: ReturnType<typeof useAssistantContext>['context']
-    const shell = mount(defineComponent({ setup: () => { context = useAssistantContext().context; return () => h('div') } }), { global: { plugins: [router] } })
+    const shell = mount(Shell, { global: { plugins: [router] } })
     expect(router.currentRoute.value.query.tab).toBeUndefined()
     expect(context.value).toEqual({ route: '/assistants/a1', tab: 'build', entityType: 'assistant', entityId: 'a1' })
     await wrapper.setProps({ helpTab: 'quality' })
@@ -85,8 +88,7 @@ describe('the page header registers the tab it shows with the admin assistant\'s
 
   it('sends no tab from a header without one', async () => {
     const { wrapper, router } = await at('/costs?tab=keys')
-    let context!: ReturnType<typeof useAssistantContext>['context']
-    const shell = mount(defineComponent({ setup: () => { context = useAssistantContext().context; return () => h('div') } }), { global: { plugins: [router] } })
+    const shell = mount(Shell, { global: { plugins: [router] } })
     expect(context.value).toEqual({ route: '/costs' })
     wrapper.unmount()
     shell.unmount()
