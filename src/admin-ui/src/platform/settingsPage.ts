@@ -8,7 +8,10 @@ import type { FieldSpec } from './schema'
  * section's prompt panel; a `resource` section is a platform object's list (site profiles, data protection, assistant templates).
  */
 
-/** The sections of `config."Settings"`. */
+/**
+ * The sections of `config."Settings"`. A section shown with the generic form is also listed in
+ * `GenericFormOperations` (tests/Kalla.AdminApi.Tests/GenericFormSchemaTests.cs), whose guard checks its labels and hints.
+ */
 export const SETTINGS_SECTIONS = ['network', 'retention', 'deletion-guard', 'crawl', 'evaluation', 'retrieval', 'chat', 'pii', 'worker', 'identity', 'admin-assistant'] as const
 export type SettingsSectionName = (typeof SETTINGS_SECTIONS)[number]
 

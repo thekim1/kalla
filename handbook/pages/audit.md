@@ -27,9 +27,9 @@ was given. Selecting an event opens its details, with the person's roles at the 
 before and after the change.
 
 The page is for following up: checking who changed an assistant before a complaint, what happened to a knowledge base,
-or which keys were shown. The audit log cannot be changed or deleted from the admin UI. It is kept for 730 days unless a
-platform administrator sets another time under *Settings*
-([Audit log kept (days)](../reference/settings.md#retention-audit-log-kept-days)).
+or which keys were shown. The audit log cannot be changed or deleted from the admin UI. Its time under *Settings*
+([Audit log kept (days)](../reference/settings.md#retention-audit-log-kept-days)) is saved but not applied yet: the audit
+log is not cleaned up today, so every entry is kept.
 
 ## Who sees it
 

@@ -125,8 +125,8 @@ rows refresh every three seconds, and the refreshing stops when nothing is proce
 *Choose files* and *Choose folder* for picking them instead. It is shown to the *Platform administrator*,
 *Department administrator* and *Editor* roles. Folders are kept: each file is saved with its folder path, at most 10
 folder levels and 300 characters. A topic rule on the path, for example HR/**, tags the documents of a folder;
-*Set topic rules*, shown to the *Platform administrator* and *Department administrator* roles, who set topics, opens the
-*Topics* tab. A file of a type that cannot be uploaded, an empty file, a file above the
+*Set topic rules*, shown to the *Platform administrator* and *Department administrator* roles (the *Processing editor*,
+who also sets topics, has no upload area), opens the *Topics* tab. A file of a type that cannot be uploaded, an empty file, a file above the
 limit or one with too long a path is listed as *Skipped* with the reason and never sent.
 
 ### Upload files

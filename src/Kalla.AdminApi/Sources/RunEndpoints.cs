@@ -57,11 +57,14 @@ public static class RunEndpoints
                 {
                     // An upload's item is found by its file name too, the name the page shows.
                     var pattern = Like.Contains(q.Trim());
-                    var named = admin.Db.Uploads.AsNoTracking().Where(u => u.SourceId == run.SourceId && EF.Functions.ILike(u.FileName, pattern, Like.EscapeCharacter))
-                        .Select(u => UploadIdentityPrefix + u.Id.ToString());
-                    // An e-mail's attachment carries its upload's identity and #att/<n>.
-                    query = query.Where(i => EF.Functions.ILike(i.Identity, pattern, Like.EscapeCharacter)
-                        || named.Any(n => i.Identity == n || i.Identity.StartsWith(n + AttachmentSuffix)));
+                    // The matching uploads are read once, then compared as a list: a subquery under the OR would run per item.
+                    var named = await admin.Db.Uploads.AsNoTracking()
+                        .Where(u => u.SourceId == run.SourceId && EF.Functions.ILike(u.FileName, pattern, Like.EscapeCharacter))
+                        .Select(u => UploadIdentityPrefix + u.Id.ToString()).ToListAsync(ct);
+                    // An e-mail's attachment carries its upload's identity and #att/<n>: its first characters are the upload's.
+                    query = named.Count == 0
+                        ? query.Where(i => EF.Functions.ILike(i.Identity, pattern, Like.EscapeCharacter))
+                        : query.Where(i => EF.Functions.ILike(i.Identity, pattern, Like.EscapeCharacter) || named.Contains(i.Identity.Substring(0, UploadIdentityLength)));
                 }
 
                 if (after is { } last)
@@ -124,6 +127,9 @@ public static class RunEndpoints
 
     /// <summary>The identity an upload's run item carries: this prefix and the upload's id (the worker's <c>UploadConnector.IdentityOf</c>).</summary>
     private const string UploadIdentityPrefix = "upload:";
+
+    /// <summary>The length of an upload's identity: the prefix and a <see cref="Guid"/> in its 36-character form.</summary>
+    private const int UploadIdentityLength = 43;
 
     /// <summary>What an e-mail attachment's identity adds to its upload's (the worker's <c>AttachmentChildren.Identity</c>).</summary>
     private const string AttachmentSuffix = "#att/";

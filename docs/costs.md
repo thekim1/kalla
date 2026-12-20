@@ -58,12 +58,6 @@ Where to read them (each view shows the gateway part and the estimate apart):
   CSV with the page's filters, *By day* or *By month*; over 400 days only *By month* is offered, and over 36 months
   neither.
 
-Before a cost is spent, a processing change's *Publication* page shows an **Estimated cost** under its plan: the
-embedding tokens the reprocessing sends, priced at the input price the model list mirrors for each knowledge base's
-embedding model (per million tokens). Reading pages runs on-prem and adds nothing, and so does a model without a price
-in the model list. It is a forecast, never counted in the figures above; the reprocessing's real
-cost lands in the knowledge base's *Cost* card as *Indexing*.
-
 The CSV is one row per period, department, object, step and client, `;`-separated, UTF-8 with a BOM, costs with a
 decimal comma as the gateway's own export:
 
@@ -76,6 +70,12 @@ period;department;kind;object;step;client;calls;input_tokens;cached_input_tokens
 row's department is the object's department when the call was made, so a moved object's earlier cost stays where it
 was. The CSV names objects, not gateway keys: note which key each assistant and knowledge base runs as (its page shows
 the key) before comparing with the gateway's export, which is per key.
+
+Before a cost is spent, a processing change's *Publication* page shows an **Estimated cost** under its plan: the
+embedding tokens the reprocessing sends, priced at the input price the model list mirrors for each knowledge base's
+embedding model (per million tokens). Reading pages runs on-prem and adds nothing, and so does a model without a price
+in the model list. It is a forecast, never counted in the figures above; the reprocessing's real
+cost lands in the knowledge base's *Cost* card as *Indexing*.
 
 ### The gateway's figures beside the platform's
 

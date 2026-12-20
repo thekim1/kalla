@@ -282,7 +282,10 @@ public sealed record RetentionSettings(int? AuditRetentionDays, int BlobPurgeDel
 
 public sealed record RetentionSettingsRequest : SettingsRequest
 {
-    /// <summary>How long audit log entries are kept, 90 to 3,650 days; empty keeps them for ever.</summary>
+    /// <summary>
+    /// How long audit log entries are to be kept, 90 to 3,650 days; empty keeps them for ever. Saved but not applied yet: the
+    /// audit log is not cleaned up today.
+    /// </summary>
     [Range(90, 3650)]
     public int? AuditRetentionDays { get; init; }
 
@@ -290,6 +293,7 @@ public sealed record RetentionSettingsRequest : SettingsRequest
     [Range(1, 3650)]
     public int BlobPurgeDelayDays { get; init; } = 35;
 
+    /// <summary>How long a quarantined file is to be kept, 1 to 3,650 days. Saved but not applied yet.</summary>
     [Range(1, 3650)]
     public int QuarantineRetentionDays { get; init; } = 30;
 }
@@ -450,6 +454,7 @@ public sealed record WorkerSettingsRequest : SettingsRequest, IValidatableObject
     [Range(0, 1440)]
     public int ScheduleJitterMinutes { get; init; } = 90;
 
+    /// <summary>The most a preview may cost, in US dollars. Saved but not applied yet.</summary>
     [Range(0.0, 1000.0)]
     public decimal PreviewMaxUsd { get; init; } = 0.50m;
 

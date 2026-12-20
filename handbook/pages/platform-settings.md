@@ -196,52 +196,54 @@ robots.txt needs a reason. Values above the deployment's limits are refused with
 
 *Site profiles*, under *Content*, lists how the pages of particular websites are read: which part of a page is content,
 what is noise and what identifies a page, with *Host*, *Preset*, *Version*, *Made by* (*Learned*, *Edited by hand* or
-*Preset*), *Applies since* and *Proposal*. A new profile's panel
-asks for *Host*, *Information class*, *Preset* and *Profile*, the profile as JSON. Saving a changed profile makes a new version, and *Restore
-to version* puts an earlier one back. A change affects the next fetch of every source on that website. A profile the
-admin API cannot read is refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
+*Preset*), *Applies since* and *Proposal*. A new profile's panel asks for *Host*, *Information class*, *Preset* and
+*Profile*, the profile as JSON. Saving a changed profile makes a new version, and *Restore to version* puts an earlier
+one back. A change affects the next fetch of every source on that website. A profile the admin API cannot read is
+refused with [site_profile_invalid](../reference/error-codes.md#site_profile_invalid).
 
-Källa learns a website's profile from a sample of its pages, and learns it again when a fetch shows that the pages
-read worse than before, for example after the website is redesigned. A profile learned again is used at once only
-when no sample page loses more than 10 % of its text, no page ends up empty and the share of noise does not rise.
-Otherwise it waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'s *Needs attention* shows
-[site_profile_proposal](../reference/needs-attention.md#site_profile_proposal) to platform admins. The row's panel
-then shows the proposal, headed with its version number, with *Learned*, *Check*, *Most text a page loses*, *Pages that end empty* and
-*Boilerplate share* (before → after), *What changes* (each profile field as it is and as the proposal has it), and
-*Sample pages* (each page's words before → after, the page that loses the most first). *Approve proposal* asks "Use
-version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to use; *Reject
+Källa learns a website's profile from a sample of its pages, and learns it again when a fetch shows that the pages read
+worse than before, for example after the website is redesigned. A profile learned again is used at once only when no
+sample page loses more than 10 % of its text, no page ends up empty and the share of noise does not rise. Otherwise it
+waits as a proposal: *Proposal* says "Version 3 waits", and *Home*'s *Needs attention* shows
+[site_profile_proposal](../reference/needs-attention.md#site_profile_proposal) to platform admins. The row's panel then
+shows the proposal, headed with its version number, with *Learned*, *Check*, *Most text a page loses*, *Pages that end
+empty* and *Boilerplate share* (before → after), *What changes* (each profile field as it is and as the proposal has
+it), and *Sample pages* (each page's words before → after, the page that loses the most first). *Approve proposal* asks
+"Use version 3 for www.umea.se? The host’s pages are processed again with it." and puts the proposal to use; *Reject
 proposal* asks "Reject version 3? The version in use stays." Both take effect when the worker has run them. A version
 that is no longer a proposal is refused with
 [site_profile_not_proposed](../reference/error-codes.md#site_profile_not_proposed).
 
 ### Processing
 
-*Processing*, under *Content*, governs runs: *Failure share for degraded*, the share of failed documents above
-which a run counts as degraded (default 0.05); *Spread of scheduled runs (minutes)*, which keeps scheduled runs from
-starting at once (default 90); *Preview budget (USD)*, saved but not applied yet; and when sources without their own schedule are fetched:
-*Schedule for URL lists* and *Schedule for website crawls*, as cron expressions. *Other schedules*, under *Advanced:
-edit as JSON*, holds the schedules of any other source type. A schedule that is not a valid cron expression is refused under its field. The people
-who own sources notice a change at the next scheduled run. The fields are listed in
-[Platform settings](../reference/settings.md#processing-settings).
+*Processing*, under *Content*, governs runs: *Failure share for degraded*, the share of failed documents above which a
+run counts as degraded (default 0.05); *Spread of scheduled runs (minutes)*, which keeps scheduled runs from starting at
+once (default 90); *Preview budget (USD)*, saved but not applied yet; and when sources without their own schedule are
+fetched: *Schedule for URL lists* and *Schedule for website crawls*, as cron expressions. *Other schedules*, under
+*Advanced: edit as JSON*, holds the schedules of any other source type. A schedule that is not a valid cron expression
+is refused under its field. The people who own sources notice a change at the next scheduled run. The fields are listed
+in [Platform settings](../reference/settings.md#processing-settings).
 
 ### Evaluation
 
 *Evaluation*, under *Content*, governs test questions and their grading: *Model for test questions*, *Judge model*,
-*Most generated test questions per knowledge base* (1 to 10,000, default 100; questions people add do not count), and *Run the nightly answer evaluation*.
-*Model for test questions* must run on the organisation's own servers or in the EU; while it is empty, no test
-questions are generated (people can still add their own). *Judge model* grades the test questions and the nightly answers; empty uses the model for test
-questions. While the switch is on, *Questions per assistant and night* (1 to 100) says how many test questions each published assistant whose knowledge bases have test questions
-answers each night, each checked by the judge model; both calls are charged to the assistant's AI gateway key. Off, no
-assistant gets a nightly run; on again starts at 100. The models are checked as in *Chat*. Departments notice a change
-on their assistants' *Quality* tab and in their costs.
+*Most generated test questions per knowledge base* (1 to 10,000, default 100; questions people add do not count), and
+*Run the nightly answer evaluation*. *Model for test questions* must run on the organisation's own servers or in the EU;
+while it is empty, no test questions are generated (people can still add their own). *Judge model* grades the test
+questions and the nightly answers; empty uses the model for test questions. While the switch is on, *Questions per
+assistant and night* (1 to 100) says how many test questions each published assistant whose knowledge bases have test
+questions answers each night, each checked by the judge model; both calls are charged to the assistant's AI gateway key.
+Off, no assistant gets a nightly run; on again starts at 100. The models are checked as in *Chat*. Departments notice a
+change on their assistants' *Quality* tab and in their costs.
 
 ### Data protection
 
-*Data protection*, under *Data protection*, lists the three information classes (*Public*, *Internal*,
-*Sensitive*) with their chat history (*Not saved*), retention in days and whether encryption is required. A class's
-panel, titled with the class's name, holds *Allowed history modes*, *Default history mode*, *Default retention (days)*
-and *Longest retention (days)* (1 to 90 days), *Encryption required*, *Review needs a second approver*, *Only apps
-without history* (only apps that store no chat history may offer its assistants) and *File encryption key name*. A change applies to every assistant of that class and the people who chat with them.
+*Data protection*, under *Data protection*, lists the three information classes (*Public*, *Internal*, *Sensitive*) with
+their chat history (*Not saved*), retention in days and whether encryption is required. A class's panel, titled with the
+class's name, holds *Allowed history modes*, *Default history mode*, *Default retention (days)* and *Longest retention
+(days)* (1 to 90 days), *Encryption required*, *Review needs a second approver*, *Only apps without history* (only apps
+that store no chat history may offer its assistants) and *File encryption key name*. A change applies to every assistant
+of that class and the people who chat with them.
 
 The rules are checked on *Save*: the only history mode today is `none`; the default mode must be one of the allowed
 ones; encryption is required above public; the default retention may not exceed the longest; and a class above public
@@ -253,8 +255,8 @@ the message of [policy_rule](../reference/error-codes.md#policy_rule), which nam
 *Personal data*, under *Data protection*, governs when a processed document is flagged for personal data. *Our own
 e-mail domains* (one per line, at most 50) separates internal from external addresses. *Lowest certainty for a name* is
 0 to 1, default 0.8. *When a document is flagged* has one row per kind with *Always*, *From a number* or *Never*; by
-default identity and coordination numbers always flag, an external e-mail address from 1, and the rest never. *Flag lists
-of people* flags many names with phone numbers or e-mail addresses, by default 5 and 5.
+default identity and coordination numbers always flag, an external e-mail address from 1, and the rest never. *Flag
+lists of people* flags many names with phone numbers or e-mail addresses, by default 5 and 5.
 
 A flagged document waits for a person before it is searchable in a public knowledge base, so a stricter rule means more
 documents to review. It applies to documents processed after the save. A count must be a whole number of at least 1.
@@ -262,18 +264,18 @@ documents to review. It applies to documents processed after the save. A count m
 ### Retention
 
 *Retention*, under *Data protection*, governs how long records are kept. *Deleted files kept (days)* is how long a
-deleted file waits before it is purged (default 35 days, the length of the database backups); shortening it purges
-older files at the next clean-up, which cannot be undone. *Audit log kept (days)* (90 to 3,650 days, default 730; empty
-keeps it for ever) and *Quarantined files kept (days)*, for files held back by the malware scan (default 30 days), are
-saved but not applied yet, as their hints say: the audit log is not cleaned up today, and a quarantined file is kept
-30 days whatever the setting says. The fields are listed in [Platform settings](../reference/settings.md#retention-settings).
+deleted file waits before it is purged (default 35 days, the length of the database backups); shortening it purges older
+files at the next clean-up, which cannot be undone. *Audit log kept (days)* (90 to 3,650 days, default 730; empty keeps
+it for ever) and *Quarantined files kept (days)*, for files held back by the malware scan (default 30 days), are saved
+but not applied yet, as their hints say: the audit log is not cleaned up today, and a quarantined file is kept 30 days
+whatever the setting says. The fields are listed in [Platform settings](../reference/settings.md#retention-settings).
 
 ### Deletion guard
 
 *Deletion guard*, under *Data protection*, governs when a run that would remove documents stops and waits for a person:
 when at least *Fewest documents* (default 5) and more than *Share of the documents (%)* (default 20) of a source's
-documents would go, or more than *Most documents* (default 500). *Most documents* may not be below *Fewest documents*. The owners of sources notice it
-as runs that wait for a decision. The fields are listed in
+documents would go, or more than *Most documents* (default 500). *Most documents* may not be below *Fewest documents*.
+The owners of sources notice it as runs that wait for a decision. The fields are listed in
 [Platform settings](../reference/settings.md#deletion-guard-settings).
 
 ### Network
