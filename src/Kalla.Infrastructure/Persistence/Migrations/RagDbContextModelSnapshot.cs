@@ -2248,7 +2248,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Documents_PiiDecision", "\"PiiDecision\" IN ('approved', 'false_positive', 'rejected')");
 
-                            t.HasCheckConstraint("CK_Documents_PiiFalsePositiveTypes", "(\"PiiDecision\" = 'false_positive' AND coalesce(cardinality(\"PiiFalsePositiveTypes\"), 0) > 0)\nOR (\"PiiDecision\" IS DISTINCT FROM 'false_positive' AND \"PiiFalsePositiveTypes\" IS NULL)");
+                            t.HasCheckConstraint("CK_Documents_PiiFalsePositiveTypes", "(\"PiiDecision\" IS NOT DISTINCT FROM 'false_positive' AND coalesce(cardinality(\"PiiFalsePositiveTypes\"), 0) > 0)\nOR (\"PiiDecision\" IS DISTINCT FROM 'false_positive' AND \"PiiFalsePositiveTypes\" IS NULL)");
                         });
                 });
 

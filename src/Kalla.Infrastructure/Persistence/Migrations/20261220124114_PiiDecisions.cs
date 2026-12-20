@@ -52,7 +52,7 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                 name: "CK_Documents_PiiFalsePositiveTypes",
                 schema: "content",
                 table: "Documents",
-                sql: "(\"PiiDecision\" = 'false_positive' AND coalesce(cardinality(\"PiiFalsePositiveTypes\"), 0) > 0)\nOR (\"PiiDecision\" IS DISTINCT FROM 'false_positive' AND \"PiiFalsePositiveTypes\" IS NULL)");
+                sql: "(\"PiiDecision\" IS NOT DISTINCT FROM 'false_positive' AND coalesce(cardinality(\"PiiFalsePositiveTypes\"), 0) > 0)\nOR (\"PiiDecision\" IS DISTINCT FROM 'false_positive' AND \"PiiFalsePositiveTypes\" IS NULL)");
 
             // A clearance before the verdicts was an approve (processing design §9.5): it becomes one, unless a re-flag has reopened
             // the review: a flagged held set (the clearance released the held one), or a live set flagged after it.

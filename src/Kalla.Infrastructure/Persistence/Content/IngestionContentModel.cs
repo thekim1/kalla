@@ -200,7 +200,7 @@ internal static class IngestionContentModel
                 ValuesCheck(t, "Documents", "PiiDecision", PiiDecisions.All);
                 // A false positive names at least one wrong type; no other decision names any (processing design §9.5).
                 t.HasCheckConstraint("CK_Documents_PiiFalsePositiveTypes", $"""
-                    ("PiiDecision" = '{PiiDecisions.FalsePositive}' AND coalesce(cardinality("PiiFalsePositiveTypes"), 0) > 0)
+                    ("PiiDecision" IS NOT DISTINCT FROM '{PiiDecisions.FalsePositive}' AND coalesce(cardinality("PiiFalsePositiveTypes"), 0) > 0)
                     OR ("PiiDecision" IS DISTINCT FROM '{PiiDecisions.FalsePositive}' AND "PiiFalsePositiveTypes" IS NULL)
                     """);
                 // An e-mail's attachment (connectors design §10): parent, ordinal and a depth of 1 or 2 set together, and
