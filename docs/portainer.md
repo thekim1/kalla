@@ -256,10 +256,8 @@ read the CA only at start.
     sudo deploy/escrow-keys.sh --project <stack> --verify /media/<escrow>     # PASS
     ```
 
-    The script copies Källa's keys only. The gateway's two are `fors-secrets/.pepper` and
-    `fors-certs/data-protection.pfx` (which protects the client secret its wizard stored): keep a copy of them with the
-    set.
-    Backups: *Backup and restore*, below.
+    The set holds the gateway's two keys too: its pepper and its Data Protection certificate (which protects the
+    client secret its wizard stored and the credential keys it gives Källa). Backups: *Backup and restore*, below.
 
 Then the knowledge bases and assistants: each gets one of its department's assigned keys; a published assistant
 must have one once the gateway acts as keys.
@@ -339,13 +337,18 @@ steps, registering it and taking it out again: [tools](tools.md#portainer).
 
 ## Backup and restore
 
-The stack has no WAL archiving (pgBackRest's continuous copy of the database's changes) and no backup timer: back up
-`kalla-postgres` with `pg_dump` or volume snapshots, together with the escrow set of *First deploy* step 11. **There is
-no restore procedure for a Portainer stack yet**: use the database dump or volume snapshot your platform offers, and the
-escrow set for the keys: `escrow-keys.sh --project <stack> --image <image> --restore /media/<escrow>/<set>`, with the
-stack file's `kalla-bootstrap` image, puts them into new volumes before the first deploy
-([backup and restore](backup-and-restore.md#key-escrow)). Before restoring a database, remove `KALLA_SETUP_REOPEN`
-(*Opening the setup wizard again*).
+The stack has no WAL archiving (pgBackRest's continuous copy of the database's changes) and no backup timer. On the
+Docker host, from the release bundle's `deploy/`:
+
+```bash
+sudo deploy/backup-stack.sh --project <stack> --to /srv/backups/kalla
+```
+
+dumps Källa's and the gateway's databases and copies the uploaded files; schedule it with cron or a systemd timer. With
+the escrow set of *First deploy* step 11, `deploy/restore-stack.sh` restores a backup into a new stack: the keys first,
+then the stack deployed at the backup's release, then the databases and the uploads. Open WebUI's chats are not in the
+backup. The steps, a cron example and the checks: [backup and restore](backup-and-restore.md#the-portainer-stack).
+Before a restore, remove `KALLA_SETUP_REOPEN` and `FORS_SETUP_REOPEN` (*Opening the setup wizard again*).
 
 ## Upgrade
 
