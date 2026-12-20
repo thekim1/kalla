@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { reactive } from 'vue'
+import { routeLocationKey } from 'vue-router'
 import { api } from '@/api'
+import { useAssistantContext } from '@/composables/useAssistantContext'
 import { ApiError } from '@/api/client'
 import type { Skill, SkillDraft, SkillGateReport, SkillVersion } from '@/api/types'
 import { signedInAs } from '@/test/helpers'
@@ -9,7 +12,7 @@ import { ERROR_MESSAGES } from '@/utils/messages'
 import { formatRatio, formatUsdCost } from '@/utils/format'
 import SkillView from './SkillView.vue'
 
-const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
+const route = vi.hoisted(() => ({ path: '/skills/s1', name: 'skill', params: { id: 's1' }, query: {} as Record<string, string> }))
 const replace = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()), useRoute: () => route, useRouter: () => ({ push: vi.fn(), replace }),
@@ -202,6 +205,33 @@ describe('Skill: the editor (tools design §3.6)', () => {
     expect(wrapper.find('[data-test=versions]').exists()).toBe(true)
     expect(wrapper.find('[data-test="serve-1.2.0"]').exists()).toBe(false)
     expect(api.skills.draft).not.toHaveBeenCalled()
+  })
+
+  it('tells the admin assistant the tab that shows: Draft with no tab in the address, Versions when a non-owner\'s says draft (#1542)', async () => {
+    // The page header reads the route it is given; the page context, the route the page has.
+    const opened = async () => {
+      const wrapper = mount(SkillView, {
+        props: { id: 's1' }, attachTo: document.body,
+        global: { stubs: { RouterLink: true }, provide: { [routeLocationKey as symbol]: reactive(route) } },
+      })
+      await flushPromises()
+      return wrapper
+    }
+    const { context } = useAssistantContext()
+    signedInAs('rag-skill-editor')
+    mocks()
+    const owner = await opened()
+    expect(context.value).toEqual({ route: '/skills/s1', tab: 'draft' })
+    owner.unmount()
+    expect(context.value).toEqual({ route: '/skills/s1' })
+
+    signedInAs('rag-editor')
+    route.query = { tab: 'draft' }
+    mocks({ shared: true, canEdit: false, draft: null, sharedWith: [] }, null)
+    const reader = await opened()
+    expect(reader.findAll('[role=tab]').map((t) => t.text())).toEqual([SKILL.tabs.versions])
+    expect(context.value).toEqual({ route: '/skills/s1', tab: 'versions' })
+    reader.unmount()
   })
 
   it('shows the owning department\'s draft read only to a role without EditSkills, although the API says canEdit', async () => {
