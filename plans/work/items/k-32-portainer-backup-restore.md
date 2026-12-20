@@ -1,13 +1,13 @@
 ---
 id: K-32
-status: ready
+status: done
 order: 660
 waits-on: []
 area: deploy
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-32 A tested backup and restore for the Portainer stack (#1379)
+# K-32 A tested backup and restore for the Portainer stack (#1379) (#1607)
 
 - **Do:** build Decisions "Postgres hosting"'s Portainer form and repo-and-deployment §7.4's *The Portainer stack*
   (user, 2026-12-13; [`../../proposals/portainer-restore.md`](../../proposals/portainer-restore.md)):

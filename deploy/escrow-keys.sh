@@ -9,6 +9,11 @@
 #   kalla-secrets/api/Security__ConversationIdKeys__*   the keys that sign the conversation ids clients hold
 #   kalla-certs/data-protection.pfx         the Data Protection certificate (sign-in cookies, stored OIDC secrets)
 #   kalla-certs/ca.pem, kalla-certs/ca.key    the internal CA: the services' certificates, and the trust in them, stay
+#   kalla-secrets/api/Security__CacheKeyPepper, kalla-secrets/worker/Security__CrawlKeyPepper, kalla-secrets/.tool-audit-key
+#                                           the peppers of the answer cache's and the crawl's keys, the tool-call audit key
+#   kalla-secrets/.openwebui-rag-api-key    Open WebUI's key for kalla-api (profile openwebui): the restored client's
+#   fors-secrets/.pepper, fors-certs/data-protection.pfx    in a Portainer stack that holds the gateway too: the
+#                                           gateway's key pepper and Data Protection certificate
 # Keep each set as long as the data and backups it protects, sealed in two places: the files are in the clear. Escrow
 # again after every rotation.
 #
@@ -23,7 +28,8 @@
 # The deployment, one of:
 #   --env-file FILE       [deploy/.env] a Compose installation: its project's volumes
 #   --project NAME        a Portainer stack (its name) or any Compose project: the volumes NAME_kalla-secrets and
-#                         NAME_kalla-certs, read with the image of the project's kalla-bootstrap container
+#                         NAME_kalla-certs, read with the image of the project's kalla-bootstrap container, and the
+#                         gateway's NAME_fors-secrets and NAME_fors-certs where the stack has them
 #   --secrets-dir DIR --certs-dir DIR    directories instead of volumes (Kubernetes: create-secrets.sh's output)
 # Options:
 #   --image IMAGE         the image whose shell reads and writes the volumes (--restore before the stack's first
@@ -36,10 +42,10 @@ umask 077
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The deployment's env file (Decisions "Compose host layout and upgrades"): the state directory's, else deploy/.env (a
 # clone, or a host whose env file init-deployment.sh hasn't moved yet). --env-file wins.
-project=""; secrets=""; certs=""; image=""; mode="export"; dest=""
+project=""; secrets=""; certs=""; image=""; mode="export"; dest=""; gateway=0
 env_file="${KALLA_STATE_DIR:-/etc/kalla}/.env"; [ -e "$env_file" ] || [ ! -e "$here/.env" ] || env_file="$here/.env"
 
-usage() { sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { echo "error: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -80,6 +86,10 @@ else
     for v in kalla-secrets kalla-certs; do
       docker volume inspect "${project}_$v" >/dev/null 2>&1 || die "no volume ${project}_$v: is $project the project's (the stack's) name?"
     done
+    # A stack that holds the gateway (the Portainer stack): its two keys join the set.
+    if docker volume inspect "${project}_fors-secrets" >/dev/null 2>&1 && docker volume inspect "${project}_fors-certs" >/dev/null 2>&1; then
+      gateway=1; source_name="$source_name, ${project}_fors-secrets and ${project}_fors-certs"
+    fi
   fi
 fi
 
@@ -87,7 +97,10 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 current="$work/current"; mkdir -p "$current/kalla-secrets" "$current/kalla-certs"
 secret_files='.pepper keys/rag-blob-* keys/rag-chat-* pgbackrest/cipher-pass pgbackrest/repo.conf postgres/*_password'
 secret_files="$secret_files api/Security__ConversationIdKeys__*"
+secret_files="$secret_files api/Security__CacheKeyPepper worker/Security__CrawlKeyPepper .tool-audit-key .openwebui-rag-api-key"
 cert_files='ca.pem ca.key data-protection.pfx'
+# The gateway's two in a stack that holds it (the Portainer stack): its bootstrap keeps both when they exist.
+gw_secret_files='.pepper'; gw_cert_files='data-protection.pfx'
 
 # The deployment's files of the set (and repo.conf, for --verify) into $current; none when it has none yet.
 read_current() {
@@ -98,17 +111,23 @@ read_current() {
     (cd "$certs" && for f in $cert_files; do [ ! -f "$f" ] || cp "$f" "$current/kalla-certs/"; done)
     return 0
   fi
+  local gw=()
+  [ "$gateway" = 0 ] || gw=(-v "${project}_fors-secrets:/fors-secrets:ro" -v "${project}_fors-certs:/fors-certs:ro")
   # shellcheck disable=SC2016 # expanded by the container's shell
   docker run --rm --network none -v "${project}_kalla-secrets:/kalla-secrets:ro" -v "${project}_kalla-certs:/kalla-certs:ro" \
-    --entrypoint /bin/sh "$image" -c '
+    ${gw[@]+"${gw[@]}"} --entrypoint /bin/sh "$image" -c '
       cd /kalla-secrets && for f in '"$secret_files"'; do [ ! -f "$f" ] || echo "kalla-secrets/$f"; done > /tmp/list
       cd /kalla-certs && for f in '"$cert_files"'; do [ ! -f "$f" ] || echo "kalla-certs/$f"; done >> /tmp/list
+      if [ -d /fors-secrets ]; then
+        cd /fors-secrets && for f in '"$gw_secret_files"'; do [ ! -f "$f" ] || echo "fors-secrets/$f"; done >> /tmp/list
+        cd /fors-certs && for f in '"$gw_cert_files"'; do [ ! -f "$f" ] || echo "fors-certs/$f"; done >> /tmp/list
+      fi
       [ ! -s /tmp/list ] || { cd / && tar -cf - -T /tmp/list; }' > "$work/current.tar" || die "cannot read $source_name"
   [ ! -s "$work/current.tar" ] || tar -xf "$work/current.tar" -C "$current"
 }
 
 # A set's files, relative to its root (repo.conf is never part of one).
-set_files() { (cd "$1" && find kalla-secrets kalla-certs -type f ! -name repo.conf 2>/dev/null | LC_ALL=C sort); }
+set_files() { (cd "$1" && find kalla-secrets kalla-certs fors-secrets fors-certs -type f ! -name repo.conf 2>/dev/null | LC_ALL=C sort); }
 
 check_format() { # check_format NAME FILE
   case "$1" in
@@ -119,7 +138,7 @@ check_format() { # check_format NAME FILE
       openssl x509 -noout -in "$2" 2>/dev/null || { echo "FAIL $1: not a certificate"; return 1; };;
     kalla-certs/ca.key)
       openssl pkey -noout -in "$2" 2>/dev/null || { echo "FAIL $1: not a private key"; return 1; };;
-    kalla-certs/data-protection.pfx)
+    kalla-certs/data-protection.pfx|fors-certs/data-protection.pfx)
       openssl pkcs12 -noout -passin pass: -in "$2" 2>/dev/null || { echo "FAIL $1: not a PKCS #12 file"; return 1; };;
     *)
       [ -s "$2" ] || { echo "FAIL $1: empty"; return 1; };;
@@ -141,6 +160,12 @@ describe() {
     kalla-certs/data-protection.pfx) echo "the Data Protection certificate: without it the stored sign-in secrets can't be read";;
     kalla-certs/ca.pem) echo "the internal CA's certificate";;
     kalla-certs/ca.key) echo "the internal CA's private key";;
+    kalla-secrets/api/Security__CacheKeyPepper) echo "the answer cache's key pepper";;
+    kalla-secrets/worker/Security__CrawlKeyPepper) echo "the crawl's key pepper";;
+    kalla-secrets/.tool-audit-key) echo "the tool-call audit key: the restored audit rows' argument hashes match again";;
+    kalla-secrets/.openwebui-rag-api-key) echo "Open WebUI's key for kalla-api: the restored database's Open WebUI client";;
+    fors-secrets/.pepper) echo "the gateway's key pepper: without it no gateway key verifies";;
+    fors-certs/data-protection.pfx) echo "the gateway's Data Protection certificate: without it its stored secrets can't be read";;
     *) echo "";;
   esac
 }
@@ -148,6 +173,7 @@ describe() {
 if [ "$mode" = export ]; then
   [ -d "$dest" ] || die "$dest is not a directory (mount the escrow media first)"
   read_current
+  [ "$gateway" = 0 ] || required="$required fors-secrets/.pepper fors-certs/data-protection.pfx"
   for f in $required; do [ -f "$current/$f" ] || die "no $f in $source_name: has kalla-bootstrap run?"; done
   mapfile -t files < <(set_files "$current")
   for f in "${files[@]}"; do check_format "$f" "$current/$f" || die "refusing to escrow a malformed file"; done
@@ -164,7 +190,8 @@ if [ "$mode" = export ]; then
     echo
     for f in "${files[@]}"; do printf '%-56s %s\n' "$f" "$(describe "$f")"; done
     echo
-    echo "Each file goes back to its path in the volume it is named after (Kubernetes: --secrets-dir, --certs-dir),"
+    echo "Each file goes back to its path in the volume it is named after (fors-* are the gateway's, in a stack that holds"
+    echo "it; Kubernetes: --secrets-dir, --certs-dir),"
     echo "before the deployment's first start: deploy/escrow-keys.sh --restore <this directory> plus the deployment."
     [ -f "$current/kalla-certs/ca.key" ] || echo "kalla-certs/ca.key was not in the deployment (kept offline): keep that copy with this set."
   } > "$set_dir/MANIFEST"
@@ -203,12 +230,19 @@ if [ "$mode" = restore ]; then
   for f in $required; do [ -f "$set_dir/$f" ] || die "$set_dir has no $f: not a complete escrow set"; done
   for f in "${files[@]}"; do check_format "$f" "$set_dir/$f" || die "refusing to restore a malformed file"; done
   if [ -n "$image" ]; then
+    # The gateway's two go back into its volumes, in a stack that holds it.
+    if [ -f "$set_dir/fors-secrets/.pepper" ]; then
+      gateway=1; source_name="$source_name, ${project}_fors-secrets and ${project}_fors-certs"
+    fi
+    vols="kalla-secrets kalla-certs"; [ "$gateway" = 0 ] || vols="$vols fors-secrets fors-certs"
     # Volumes made here carry the project's labels, so Compose and Portainer take them as their own.
-    for v in kalla-secrets kalla-certs; do
+    for v in $vols; do
       docker volume inspect "${project}_$v" >/dev/null 2>&1 || docker volume create \
         --label "com.docker.compose.project=$project" --label "com.docker.compose.volume=$v" "${project}_$v" >/dev/null
     done
   else
+    [ ! -e "$set_dir/fors-secrets" ] && [ ! -e "$set_dir/fors-certs" ] \
+      || die "$set_dir holds the gateway's keys (a Portainer stack's set): restore it with --project and --image"
     mkdir -p "$secrets" "$certs"
   fi
   read_current
@@ -224,9 +258,11 @@ if [ "$mode" = restore ]; then
     done
   else
     # kalla-bootstrap gives each file its owner when it starts; until then they are root's.
+    gw=(); [ "$gateway" = 0 ] || gw=(-v "${project}_fors-secrets:/fors-secrets" -v "${project}_fors-certs:/fors-certs")
     # shellcheck disable=SC2016 # expanded by the container's shell
     (cd "$set_dir" && tar -cf - "${files[@]}") | docker run --rm -i --network none \
-      -v "${project}_kalla-secrets:/kalla-secrets" -v "${project}_kalla-certs:/kalla-certs" --entrypoint /bin/sh "$image" -c '
+      -v "${project}_kalla-secrets:/kalla-secrets" -v "${project}_kalla-certs:/kalla-certs" ${gw[@]+"${gw[@]}"} \
+      --entrypoint /bin/sh "$image" -c '
         cd / && tar -xf - && for f in '"${files[*]}"'; do chown 0:0 "/$f" && chmod 0600 "/$f" || exit 1; done' \
       || die "cannot write into $source_name"
   fi

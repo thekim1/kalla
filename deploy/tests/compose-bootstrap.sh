@@ -14,10 +14,12 @@
 #     ClamAV's 24 GB confs with freshclam's proxy (compose.clamav-conf.yaml)
 #   - the blob directories, which kalla-blobs-init made before: 1654:1654, 0750
 #   - the host scripts that read the volumes: escrow-keys.sh exports the escrow set and verifies it (by --env-file, and
-#     by --project as for a Portainer stack), cert-expiry.sh reads the certificates
+#     by --project as for a Portainer stack), with the key peppers, the tool audit key and Open WebUI's key, and with
+#     the gateway's pepper and Data Protection certificate once the project has the gateway's volumes; cert-expiry.sh
+#     reads the certificates
 #   - escrow-keys.sh --restore into a new project's volumes before its first start: kalla-bootstrap there keeps the
-#     escrowed pepper, keys, role passwords, conversation id key, Data Protection certificate and CA, and the set
-#     verifies against the new project
+#     escrowed pepper, keys, role passwords, conversation id key, Data Protection certificate and CA, the gateway's two
+#     go into its volumes, and the set verifies against the new project
 #   - --verify on media with another deployment's set too takes the project's own set, and a restore from media with
 #     several other deployments' sets is refused
 #
@@ -135,7 +137,11 @@ ok "repo.conf, the repository's and the upload copy's owners, the blob directori
 echo "== the host scripts read the volumes"
 (cd "$d" && COMPOSE_PROJECT_NAME="$project" bash ./escrow-keys.sh "$work/escrow" > "$work/escrow.log") \
   || { cat "$work/escrow.log"; fail "escrow-keys.sh failed"; }
-grep -q '^escrowed 12 files' "$work/escrow.log" || fail "escrow-keys.sh: $(cat "$work/escrow.log")"
+grep -q '^escrowed 16 files' "$work/escrow.log" || fail "escrow-keys.sh: $(cat "$work/escrow.log")"
+for f in api/Security__CacheKeyPepper worker/Security__CrawlKeyPepper .tool-audit-key .openwebui-rag-api-key; do
+  grep -q " kalla-secrets/$f\$" "$work/escrow.log" || fail "the escrow set has no kalla-secrets/$f"
+done
+! grep -q ' fors-' "$work/escrow.log" || fail "the escrow set of a project without the gateway holds the gateway's keys"
 (cd "$d" && COMPOSE_PROJECT_NAME="$project" bash ./escrow-keys.sh --verify "$work/escrow" > "$work/verify.log") \
   || { cat "$work/verify.log"; fail "escrow-keys.sh --verify failed"; }
 grep -q '^PASS' "$work/verify.log" || fail "escrow-keys.sh --verify did not pass"
@@ -148,6 +154,29 @@ COMPOSE_PROJECT_NAME="$project" bash "$d/host/cert-expiry.sh" --env-file "$d/.en
 grep -q '^ok: postgres/postgres.crt expires' "$work/certs.log" || fail "cert-expiry.sh did not read postgres.crt"
 ok "escrow-keys.sh exports the escrow set and verifies it by --env-file and by --project; cert-expiry.sh reads every certificate"
 
+echo "== a project that holds the gateway too (the Portainer stack)"
+# The gateway's two volumes as its bootstrap leaves them: its pepper and its Data Protection certificate join the set.
+for v in fors-secrets fors-certs; do
+  docker volume create --label "com.docker.compose.project=$project" --label "com.docker.compose.volume=$v" "${project}_$v" >/dev/null
+done
+in_helper -v "${project}_fors-secrets:/s" -v "${project}_fors-certs:/c" "$helper" -c '
+  umask 077 && openssl rand -hex 48 > /s/.pepper && openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/k -out /tmp/c \
+    -days 1 -subj /CN=fake-gateway-data-protection 2>/dev/null && openssl pkcs12 -export -inkey /tmp/k -in /tmp/c \
+    -out /c/data-protection.pfx -passout pass:' || fail "could not write the gateway's keys"
+chmod -R u+w "$work/escrow" && rm -rf "$work/escrow" && mkdir "$work/escrow"
+bash "$d/escrow-keys.sh" --project "$project" "$work/escrow" > "$work/escrow-joined.log" \
+  || { cat "$work/escrow-joined.log"; fail "escrow-keys.sh --project failed with the gateway's volumes"; }
+grep -q '^escrowed 18 files' "$work/escrow-joined.log" || fail "escrow-keys.sh with the gateway: $(cat "$work/escrow-joined.log")"
+for f in fors-secrets/.pepper fors-certs/data-protection.pfx; do
+  grep -q " $f\$" "$work/escrow-joined.log" || fail "the escrow set has no $f"
+done
+grep -q '^PASS' <<< "$(bash "$d/escrow-keys.sh" --project "$project" --verify "$work/escrow")" || fail "the set with the gateway's keys does not verify"
+in_helper -v "${project}_fors-secrets:/s" "$helper" -c 'openssl rand -hex 48 > /s/.pepper'
+out="$(bash "$d/escrow-keys.sh" --project "$project" --verify "$work/escrow" 2>&1)" && fail "a rotated gateway pepper verified"
+grep -q '^FAIL fors-secrets/.pepper: differs' <<< "$out" || fail "a rotated gateway pepper: $out"
+in_helper -i -v "${project}_fors-secrets:/s" "$helper" -c 'cat > /s/.pepper' < "$(find "$work/escrow" -path '*/fors-secrets/.pepper')"
+ok "with the gateway's volumes the set holds its pepper and Data Protection certificate, and --verify checks them"
+
 echo "== a restore from the escrow set into a new project"
 restored="$project-restored"
 bash "$d/escrow-keys.sh" --project "$restored" --image "$helper" --restore "$work/escrow" > "$work/restore.log" \
@@ -155,9 +184,12 @@ bash "$d/escrow-keys.sh" --project "$restored" --image "$helper" --restore "$wor
 docker compose -p "$restored" --env-file "$d/.env" run --rm --no-deps kalla-bootstrap > "$work/bootstrap-restored.log" 2>&1 \
   || { cat "$work/bootstrap-restored.log"; fail "kalla-bootstrap failed on the restored volumes"; }
 base() { # base PROJECT: the escrowed files and a service certificate's issuer
-  in_helper -v "$1_kalla-secrets:/secrets:ro" -v "$1_kalla-certs:/certs:ro" "$helper" -c '
+  in_helper -v "$1_kalla-secrets:/secrets:ro" -v "$1_kalla-certs:/certs:ro" -v "$1_fors-secrets:/fors-secrets:ro" \
+    -v "$1_fors-certs:/fors-certs:ro" "$helper" -c '
     cd / && sha256sum secrets/.pepper secrets/keys/rag-blob-internal secrets/pgbackrest/cipher-pass secrets/postgres/*_password \
-      secrets/api/Security__ConversationIdKeys__k1 certs/ca.key certs/ca.pem certs/data-protection.pfx && openssl verify -CAfile certs/ca.pem certs/worker/worker.crt >/dev/null && echo issued-by-ca'
+      secrets/api/Security__ConversationIdKeys__k1 secrets/api/Security__CacheKeyPepper secrets/worker/Security__CrawlKeyPepper \
+      secrets/.tool-audit-key secrets/.openwebui-rag-api-key fors-secrets/.pepper fors-certs/data-protection.pfx \
+      certs/ca.key certs/ca.pem certs/data-protection.pfx && openssl verify -CAfile certs/ca.pem certs/worker/worker.crt >/dev/null && echo issued-by-ca'
 }
 diff -u <(base "$project") <(base "$restored") || fail "the restored project's pepper, keys, role passwords or CA are not the escrowed ones"
 grep -q '^kalla-bootstrap: certificates and secrets ready$' "$work/bootstrap-restored.log" \
@@ -168,7 +200,7 @@ in_helper -v "${restored}_kalla-secrets:/secrets" "$helper" -c 'openssl rand -he
 out="$(bash "$d/escrow-keys.sh" --project "$restored" --image "$helper" --restore "$work/escrow" 2>&1)" \
   && fail "a restore over a different pepper was accepted"
 grep -q 'kalla-secrets/.pepper .* differs from the set' <<< "$out" || fail "a restore over a different pepper: $out"
-ok "a restore keeps the pepper, the keys, the role passwords, the Data Protection certificate and the CA; a restore over other files is refused"
+ok "a restore keeps the pepper, the keys, the role passwords, the Data Protection certificate and the CA, and the gateway's two in its volumes; a restore over other files is refused"
 
 echo "== escrow media with the sets of several deployments"
 # Another deployment's set, newer than this project's: --verify by DEST still takes this project's own set, and a

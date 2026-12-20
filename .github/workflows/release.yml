@@ -9,7 +9,9 @@ name: Release
 #   3. deploy/build-release-bundle.sh pins the bundle's Compose defaults and the Portainer stack to those digests;
 #      deploy/tests/release-smoke.sh boots the bundle and runs the smoke test, and deploy/tests/portainer-boot.sh
 #      boots the Portainer stack (the gateway from the release it pins, the profiles clamav, openwebui and proxy;
-#      kalla-admin without a client secret, so its setup wizard opens and is checked up to a setup session);
+#      kalla-admin without a client secret, so its setup wizard opens and is checked up to a setup session); then
+#      deploy/tests/portainer-restore.sh backs a Portainer stack up, removes it with its volumes and restores it
+#      (backup-stack.sh, restore-stack.sh and the escrow set, repo-and-deployment §7.4);
 #   4. once 1-3 are green: :latest moves to the images (not for a pre-release), a GitHub release is created with the
 #      bundle, the Portainer stack, the SBOMs and SHA256SUMS, and a pull request pins deploy/portainer/ to the release's
 #      images (not for a pre-release).
@@ -23,9 +25,10 @@ name: Release
 # A manual run (workflow_dispatch) is a dry run of 1-3: the images go to a registry inside the job (localhost:5000), so
 # nothing reaches ghcr.io and no release or tag is created. It also upgrades an odd Compose host from
 # COMPOSE_UPGRADE_FROM (deploy/tests/compose-upgrade-odd.sh), which the tag run doesn't repeat.
-# A manual run with the input portainer_boot (X.Y.Z) runs only deploy/tests/portainer-boot.sh, in minutes: this ref's
-# compose.portainer.yaml pinned to that version's images already on ghcr.io (a tag run pushes them before its boot
-# tests), so a fix to the stack file or the boot test is tested without building anything (handbook, "Release dry runs").
+# A manual run with the input portainer_boot (X.Y.Z) runs only deploy/tests/portainer-boot.sh, then
+# portainer-restore.sh, in minutes: this ref's compose.portainer.yaml pinned to that version's images already on ghcr.io
+# (a tag run pushes them before its boot tests), so a fix to the stack file or the boot test is tested without building
+# anything (handbook, "Release dry runs").
 # With portainer_upgrade_from (X.Y.Z) beside it, the run does deploy/tests/portainer-upgrade-boot.sh instead: that
 # release's stack is booted with its variables and this ref's stack file applied over it.
 on:
@@ -158,6 +161,9 @@ jobs:
         env:
           VERSION: ${{ inputs.portainer_boot }}
         run: bash deploy/tests/portainer-boot.sh dist/compose.portainer.yaml --version "$VERSION"
+      - name: Back up and restore the Portainer stack
+        if: inputs.portainer_upgrade_from == ''
+        run: bash deploy/tests/portainer-restore.sh dist/compose.portainer.yaml
       - name: Upgrade an earlier release's Portainer stack
         # No --expect-fenced: the images of a published version may predate the migrator's fence (data-model §10).
         if: inputs.portainer_upgrade_from != ''
@@ -175,7 +181,7 @@ jobs:
       - name: Remove the boot test's stack
         # As in build (#1140): for a step that timed out or was cancelled before its own clean-up.
         if: always()
-        run: bash scripts/ci/runner-docker-cleanup.sh --down kalla-portainer-boot kalla-portainer-upgrade
+        run: bash scripts/ci/runner-docker-cleanup.sh --down kalla-portainer-boot kalla-portainer-restore kalla-portainer-upgrade
 
   build:
     # Images, SBOMs, bundle and smoke test in one job: the dry run's registry lives only as long as the job. Beside
@@ -485,6 +491,12 @@ jobs:
           kill "$memory" 2>/dev/null || true
           echo "::group::memory"; cat "$logs/memory.log"; echo "::endgroup::"
           exit "$failed"
+      - name: Back up and restore the Portainer stack
+        # After the boot test (repo-and-deployment §7.4): the release's compose.portainer.yaml asset with the profile
+        # openwebui; data written by SQL and a file in uploads/, backed up by backup-stack.sh, the stack and its volumes
+        # removed, the escrow set and the backup restored by restore-stack.sh, then the rows, the file, Open WebUI's key
+        # and kalla-admin's organisation sync checked. Its own Compose project (kalla-portainer-restore) and ports.
+        run: bash deploy/tests/portainer-restore.sh dist/compose.portainer.yaml
       - name: Upgrade the oldest supported release's Portainer stack
         # docs/portainer.md, "Upgrade": the UPGRADE_FROM stack (its release asset, its variables) is booted, then this
         # release's file is applied over it. From before 0.9.0 that is the rename's steps (--rename-0.9: the variables
@@ -536,7 +548,7 @@ jobs:
         # Each test removes its stack on exit; a step that timed out or was cancelled may not have (#1140). A project
         # that is not there is skipped.
         if: always()
-        run: bash scripts/ci/runner-docker-cleanup.sh --down kalla-smoke kalla-portainer-boot kalla-portainer-upgrade kalla-odd
+        run: bash scripts/ci/runner-docker-cleanup.sh --down kalla-smoke kalla-portainer-boot kalla-portainer-restore kalla-portainer-upgrade kalla-odd
       - name: The other images' SBOMs
         # Started above, beside the boot tests; normally done by now.
         run: |
