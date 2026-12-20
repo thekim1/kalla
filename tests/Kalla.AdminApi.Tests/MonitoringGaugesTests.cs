@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
@@ -87,6 +88,19 @@ public sealed class MonitoringGaugesTests(AdminDatabaseFixture database) : IDisp
         gauges.Queue().Single(c => c.Class == JobClasses.Parse).Ready.ShouldBe(0);
         time.Advance(MonitoringGauges.Reuse);
         gauges.Queue().Single(c => c.Class == JobClasses.Parse).Ready.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Kalla_admin_starts_the_gauges_on_its_meter()
+    {
+        // The service as kalla-admin registers it: resolved by the host, on its database as kalla_admin, on the meter it exports.
+        await using var factory = database.Factory([typeof(MonitoringGauges)]);
+        factory.Services.GetServices<IHostedService>().OfType<MonitoringGauges>().ShouldHaveSingleItem();
+        using var queued = new MetricCollector<long>(factory.Services.GetRequiredService<IMeterFactory>(), Meter, "rag.jobs.queued");
+
+        queued.RecordObservableInstruments();
+
+        queued.GetMeasurementSnapshot().Select(m => (string)m.Tags["class"]!).ShouldBe(JobClasses.All, ignoreOrder: true);
     }
 
     [Fact]

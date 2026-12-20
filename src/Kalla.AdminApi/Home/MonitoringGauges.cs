@@ -49,18 +49,27 @@ public sealed partial class MonitoringGauges : IHostedService
         _time = time;
         _logger = logger;
         var meter = meters.Create(Microsoft.Extensions.Hosting.Extensions.TelemetryName);
-        meter.CreateObservableGauge<long>("rag.jobs.queued", () => Queue().Select(c => new Measurement<long>(c.Ready, Class(c.Class))),
-            description: "Jobs ready now by class (queued, available)");
-        meter.CreateObservableGauge<double>("rag.jobs.age", () => Queue().Select(c => new Measurement<double>(c.AgeSeconds, Class(c.Class))),
-            unit: "s", description: "Longest wait of a ready job by class, since it became ready");
-        meter.CreateObservableGauge<long>("rag.backup.status_age", () => Backup() is { } b ? [new Measurement<long>(b.StatusAge)] : [],
-            unit: "s", description: "Age of the backup status (backup.prom); 600 or more: not trusted, the backup's ages are not emitted");
-        meter.CreateObservableGauge<long>("rag.backup.age", () => Backup() is { Age: { } age } ? [new Measurement<long>(age)] : [],
-            unit: "s", description: "Since the end of the newest backup of any type");
-        meter.CreateObservableGauge<long>("rag.backup.wal_archive_age",
-            () => Backup() is { WalArchiveAge: { } wal } ? [new Measurement<long>(wal)] : [],
-            unit: "s", description: "Since the newest archived WAL while unarchived WAL exists");
+        // Named callbacks: scripts/handbook/generate.py reads each instrument's arguments, which a lambda's => would confuse.
+        meter.CreateObservableGauge<long>("rag.jobs.queued", ObserveQueued, description: "Jobs ready now by class (queued, available).");
+        meter.CreateObservableGauge<double>("rag.jobs.age", ObserveAge, unit: "s",
+            description: "Longest wait of a ready job by class, since it became ready; 0 for a class with none.");
+        meter.CreateObservableGauge<long>("rag.backup.status_age", ObserveStatusAge, unit: "s",
+            description: "Age of the backup status (backup.prom); from 600 on it is not trusted and the backup's ages are not emitted.");
+        meter.CreateObservableGauge<long>("rag.backup.age", ObserveBackupAge, unit: "s",
+            description: "Since the end of the newest backup of any type, while the backup status is trusted.");
+        meter.CreateObservableGauge<long>("rag.backup.wal_archive_age", ObserveWalArchiveAge, unit: "s",
+            description: "Since the newest archived WAL while unarchived WAL exists; not emitted while nothing was archived.");
     }
+
+    private IEnumerable<Measurement<long>> ObserveQueued() => Queue().Select(c => new Measurement<long>(c.Ready, Class(c.Class)));
+
+    private IEnumerable<Measurement<double>> ObserveAge() => Queue().Select(c => new Measurement<double>(c.AgeSeconds, Class(c.Class)));
+
+    private IEnumerable<Measurement<long>> ObserveStatusAge() => Backup() is { } b ? [new(b.StatusAge)] : [];
+
+    private IEnumerable<Measurement<long>> ObserveBackupAge() => Backup() is { Age: { } age } ? [new(age)] : [];
+
+    private IEnumerable<Measurement<long>> ObserveWalArchiveAge() => Backup() is { WalArchiveAge: { } wal } ? [new(wal)] : [];
 
     /// <summary>One class's ready jobs and its longest wait in seconds (0 with none).</summary>
     public sealed record QueueClass(string Class, long Ready, double AgeSeconds);

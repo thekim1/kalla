@@ -169,8 +169,8 @@ The services export OpenTelemetry (logs, metrics and traces) only when a collect
 requests are not traced, and query strings are removed from HTTP spans. Traces are sampled: a tenth of the requests that
 start at a service (`KALLA_OTEL_TRACES_SAMPLER`, default `parentbased_traceidratio`, and `KALLA_OTEL_TRACES_SAMPLER_ARG`,
 default `0.1`; `always_on` records every request). A request that arrives with a sampled parent is always recorded.
-Logs and metrics are not sampled. The rate is Källa's own: the gateway's `FORS_OTEL_TRACES_SAMPLER*` set the gateway's,
-and the gateway follows Källa's decision for the requests Källa sends it. Which metrics to alert on:
+Logs and metrics are not sampled. The rate is Källa's own: the gateway's `FORS_OTEL_TRACES_SAMPLER*` set the
+gateway's, and the gateway follows Källa's decision for the requests Källa sends it. Which metrics to alert on:
 [runbook](runbook.md#alerting), *Alerting*.
 
 **Compose:**
@@ -190,7 +190,8 @@ out), and an egress rule for the collector's port ([Kubernetes](kubernetes.md#ne
 
 With the backup overlay, kalla-admin also sends the backup's age, the WAL archive's age and the age of the backup
 status as metrics ([backup and restore](backup-and-restore.md#metrics-and-alerts)). An example pipeline for the
-operational metrics and logs of both products is `deploy/otel/collector-kalla.example.yaml`. Security events (logger category `Kalla.Security`,
+operational metrics and logs of both products is `deploy/otel/collector-kalla.example.yaml`.
+Security events (logger category `Kalla.Security`,
 [security events](security-events.md)) go to the SIEM through a collector: `deploy/otel/collector-siem.example.yaml`
 keeps only that category and sends it as syslog (RFC 5424), with Splunk, Elastic and Sentinel alternatives, as the
 gateway's does. One collector can serve both products.

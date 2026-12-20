@@ -1,7 +1,7 @@
 # Example OpenTelemetry Collector (contrib distribution) configuration for operational monitoring: the metrics and logs
-# of Källa's services (kalla-api, kalla-admin, kalla-worker, kalla-mcp-kommun) and, when they share this collector, of
-# the gateway's (gateway, adminapi, dataapi), told apart by the resource attribute service.name. Alert rules live in your
-# monitoring system, not here: docs/runbook.md, "Alerting", lists the metrics to alert on. Security events for the SIEM
+# of Källa's services (kalla-api, kalla-admin, kalla-worker, kalla-mcp-kommun) and, when they share this collector,
+# of the gateway's (gateway, adminapi, dataapi), told apart by the resource attribute service.name. Alert rules live in
+# your monitoring system, not here: docs/runbook.md, "Alerting", lists the metrics to alert on. Security events for the SIEM
 # have a pipeline of their own: collector-siem.example.yaml (both files can be merged into one collector).
 #
 # Point the services at the collector: KALLA_OTEL_ENDPOINT=https://otel-collector.internal:4317 in /etc/kalla/.env

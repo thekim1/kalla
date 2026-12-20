@@ -102,11 +102,12 @@ gateway sends to when they share it; neither product has a scrape endpoint. Set 
 `./deploy/init-deployment.sh --set KALLA_OTEL_ENDPOINT=<collector>` on a Compose host (the host firewall then lets the
 services reach it), `KALLA_OTEL_ENDPOINT` in a Portainer stack (unset, the gateway's `FORS_OTEL_ENDPOINT` applies),
 then update the deployment ([optional components](optional-components.md#telemetry)).
-`deploy/otel/collector-kalla.example.yaml` is an example pipeline for the metrics and logs of both products, told apart by
-`service.name`; the exporter to your monitoring is yours to choose. The alert rules live in your monitoring system, not
+`deploy/otel/collector-kalla.example.yaml` is an example pipeline for the metrics and logs of both products, told apart
+by `service.name`; the exporter to your monitoring is yours to choose. The alert rules live in your monitoring system, not
 in Källa. `/health/ready` is the load balancer's check, not a pager.
 
-The services export every minute. With an exporter that converts names for Prometheus, `rag.jobs.age` (unit `s`)
+The services export every minute (the SDK's default; kalla-admin's gauges assume an interval well above 10
+seconds, since one read serves 10 seconds). With an exporter that converts names for Prometheus, `rag.jobs.age` (unit `s`)
 arrives as `rag_jobs_age_seconds`, and so on.
 
 **kalla-admin's gauges.** kalla-admin reads the queue and, where the backup overlay is used, `backup.prom` once per
@@ -115,8 +116,8 @@ same values: alert on the **maximum** across instances (by class for the queue),
 
 | Metric | Alert on | Means |
 |---|---|---|
-| `rag.jobs.age{class}` | above a limit per class for 10 minutes: start at 5 minutes for `preview` and `command`, 1 hour for `sync`, `fetch`, `parse`, `embed` and `eval`, and adjust to what a busy night shows | ready work is not moving: the longest a job of that class has waited since it became ready. A job waiting out a retry's back-off is not counted |
-| `rag.jobs.queued{class}` | no alert by itself; read it with the age | the jobs ready now |
+| `rag.jobs.age{class}` | above a limit per class for 10 minutes: start at 5 minutes for `preview` and `command`, 1 hour for `sync`, `fetch`, `parse`, `embed`, `eval` and `attachment`, and adjust to what a busy night shows | ready work is not moving: the longest a job of that class has waited since it became ready. A job waiting out a retry's back-off is not counted |
+| `rag.jobs.queued{class}` | no value for 5 minutes | the jobs ready now. kalla-admin sends nothing for the queue while it cannot read it (its log has a warning), so a missing value is itself the alert |
 | `rag.backup.status_age` | 600 (10 minutes) or more, or no value from a host that takes backups | `rag-backup-status.timer` no longer refreshes `backup.prom`; the two ages below are then not sent |
 | `rag.backup.age` | above 93600 (26 hours) | no backup for 26 hours |
 | `rag.backup.wal_archive_age` | above 300 for 2 minutes | the newest archived WAL is older than the 5-minute RPO. Not sent while nothing has been archived yet |

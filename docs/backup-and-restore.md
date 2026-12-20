@@ -103,10 +103,10 @@ or is 10 minutes old. `compose.backup.yaml` mounts `/var/lib/kalla` read-only in
 With a telemetry endpoint (`KALLA_OTEL_ENDPOINT`), kalla-admin also sends the backup's ages from the same file to your
 collector once a minute, by the same rules: `rag.backup.age` and `rag.backup.wal_archive_age` (the latter not while
 it reads -1), and `rag.backup.status_age`, how old `backup.prom` is. From 10 minutes on, the status is not trusted and
-only its own age is sent. The backup alerts above can then be set on these metrics instead of the text file, so
-node_exporter's textfile collector is optional; the [runbook](runbook.md#alerting) lists them. The upload copy's file
-and `rag_backup_last_run_success` are not sent: alert on them through the text files, or watch the units
-(`systemctl list-units --failed 'rag-*'`).
+only its own age is sent. The three age alerts above can then be set on these metrics instead of the text file; the
+[runbook](runbook.md#alerting) lists them. The stanza status (`rag_backup_repo_status`), the WAL segments waiting,
+`rag_backup_last_run_success` and the upload copy's file are not sent: alert on them through the text files, or
+watch the units (`systemctl list-units --failed 'rag-*'`) and Home's *Needs attention*.
 
 ### Check it worked
 
