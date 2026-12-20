@@ -105,8 +105,9 @@ describe('GenericForm', () => {
     const wrapper = mount(GenericForm, { props: { formId: 'f', fields, initial: {}, method: 'post', url: '/api/clients', submitLabel: 'Skapa' }, attachTo: document.body })
     await wrapper.get('#f-value').setValue('{nope')
     await wrapper.get('form').trigger('submit')
-    expect(wrapper.text()).toContain(PLATFORM.form.invalidJson)
-    expect(wrapper.text()).toContain(PLATFORM.form.required)
+    // In English, as every admin UI text (Decisions "Admin UI in English"; #1271 point 19).
+    expect(wrapper.text()).toContain('This is not valid JSON.')
+    expect(wrapper.text()).toContain('Fill in this field.')
     expect(fetch).not.toHaveBeenCalled()
 
     await wrapper.get('#f-value').setValue('')

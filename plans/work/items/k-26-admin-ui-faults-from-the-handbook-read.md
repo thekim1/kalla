@@ -1,13 +1,13 @@
 ---
 id: K-26
-status: ready
+status: done
 order: 610
 waits-on: []
 area: admin
 wave: "Issue triage (user, 2026-12-12)"
 ---
 
-# K-26 The admin pages' faults found while the handbook was written (#1260, #1271)
+# K-26 The admin pages' faults found while the handbook was written (#1260, #1271) (#1592)
 
 - **Do:** fix the faults the two issues list, each checked against `main` on 2026-12-12 (the status tables in the
   issues' last comments name the file and line of each). A big item

@@ -12,4 +12,16 @@ describe('Settings page sections (admin design §5.10)', () => {
     ])
     expect(SETTINGS_PAGE.groups.answers).toBe('Answers')
   })
+
+  it('describes each section by the fields it has, not by settings it lacks (#1271 point 23)', () => {
+    const d = SETTINGS_PAGE.descriptions
+    // Processing has no concurrency field: its fields are the failure share, the spread, the default schedules and the preview budget.
+    expect(d.worker).not.toMatch(/at once/)
+    expect(d.worker).toMatch(/degraded/)
+    expect(d.worker).toMatch(/preview budget/)
+    // Network has only the trusted proxies, and Retention only the audit log, deleted and quarantined files.
+    expect(d.network).not.toMatch(/ports/)
+    expect(d.retention).not.toMatch(/runs|reports/)
+    expect(d.retention).toMatch(/audit log/)
+  })
 })

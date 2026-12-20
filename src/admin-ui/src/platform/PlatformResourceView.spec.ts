@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { COMMON } from '@/utils/labels'
+import { formatNumber } from '@/utils/format'
+import { COMMON, PLATFORM } from '@/utils/labels'
 import PlatformResourceView from './PlatformResourceView.vue'
 import { resetOpenApiCache } from './schema'
 
@@ -144,6 +145,53 @@ describe('Platform objects: the generic list and form (admin design §5.8)', () 
     const deleted = fetch.mock.calls.find(([, init]) => init?.method === 'DELETE')!
     expect(deleted[0]).toBe('/api/assistant-templates/t1?version=42')
     expect(document.body.querySelector('[data-test="delete"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('shows a model\'s type, where it runs and its source in words, not their codes (#1271 point 20)', async () => {
+    const models = [
+      { name: 'fors/chat', kind: 'route', residencies: ['OnPrem', 'Eu'], source: 'catalog', contextWindow: 32768, maxOutputTokens: 4096, limitsSource: 'catalog' },
+      { name: 'local/old', kind: 'model', residencies: ['External'], source: 'manual', contextWindow: null, maxOutputTokens: null, limitsSource: 'manual' },
+    ]
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(url === '/api/gateway/models' ? models : null))))
+    const wrapper = mount(PlatformResourceView, { props: { resource: 'gateway-models' } })
+    await flushPromises()
+    const [route, manual] = wrapper.findAll('tbody tr').map((r) => r.findAll('td > span.min-w-0').map((c) => c.text()))
+    expect(route!.slice(0, 3)).toEqual(['Route', 'Own servers, EU', 'AI gateway'])
+    expect(manual!.slice(0, 3)).toEqual(['Model', 'Outside the EU', 'Manual'])
+    expect(route![3]).toBe(formatNumber(32768))
+    expect(wrapper.get('tbody').text()).not.toMatch(/OnPrem|\bEu\b|External|catalog|manual|route/)
+    wrapper.unmount()
+  })
+
+  it('names the information classes and history modes of Data protection, in the list and the drawer\'s title (#1271 point 24)', async () => {
+    const policies = [{ classification: 'internal', defaultHistoryMode: 'none', retentionDefaultDays: 30, encryptionRequired: true, version: '1' }]
+    const doc = { paths: { '/api/data-protection/{level}': { put: { requestBody: { content: { 'application/json': { schema: { properties: { defaultHistoryMode: { type: 'string' } } } } } } } } } }
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(url === '/openapi/v1.json' ? doc : policies))))
+    const wrapper = mount(PlatformResourceView, { props: { resource: 'data-protection' }, attachTo: document.body })
+    await flushPromises()
+    const cells = wrapper.get('tbody tr').text()
+    expect(cells).toContain('Internal')
+    expect(cells).toContain(PLATFORM.dataProtection.historyModes.none)
+    expect(cells).not.toMatch(/internal|none/)
+    await wrapper.get('tbody tr').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('dialog h2')!.textContent).toBe('Internal')
+    expect(document.body.querySelector('label[for="platform-data-protection-defaultHistoryMode"]')!.textContent).toContain('Default history mode')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['site-profiles', 'New site profile'],
+    ['assistant-templates', 'New assistant template'],
+  ])('titles the create drawer of %s as one new row: "%s" (#1271 point 21)', async (resource, title) => {
+    const doc = { paths: {} }
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(url === '/openapi/v1.json' ? doc : []))))
+    const wrapper = mount(PlatformResourceView, { props: { resource }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-test="create"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('dialog h2')!.textContent).toBe(title)
     wrapper.unmount()
   })
 })

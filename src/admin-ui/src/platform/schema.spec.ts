@@ -88,3 +88,40 @@ describe('fieldLabel', () => {
     expect(fromInput(prompt, toInput(prompt, 'Rad ett.\nRad två.'))).toBe('Rad ett.\nRad två.')
   })
 })
+
+describe('the Settings sections\' labels and hints (#1271 points 22 and 24)', () => {
+  // The descriptions the API's documentation comments gave these fields before; the form shows labels.ts's hints instead.
+  const settings = {
+    paths: {},
+    components: {},
+  }
+  const schema = {
+    properties: {
+      auditRetentionDays: { type: ['null', 'integer'], description: 'Null keeps the audit log for ever; otherwise 90–3,650 days.' },
+      blobPurgeDelayDays: { type: 'integer', description: '= the Postgres backup retention (data-model §9).' },
+      evaluationModel: { type: ['null', 'string'], description: 'The gateway\'s on-prem model for generated test questions (P1b O1); null until chosen.' },
+      trustedProxies: { type: 'array', items: { type: 'string' } },
+      percent: { type: 'integer' },
+      degradedFailureRatio: { type: 'number' },
+      previewMaxUsd: { type: 'number' },
+    },
+  }
+
+  it('names each field from labels.ts, not from its property name', () => {
+    const fields = fieldsOf(settings, schema)
+    expect(fields.map((f) => f.label)).toEqual([
+      'Audit log kept (days)', 'Deleted files kept (days)', 'Model for test questions', 'Trusted proxies', 'Share of the documents (%)',
+      'Failure share for degraded', 'Preview budget (USD)',
+    ])
+    expect(fields.map((f) => f.label)).not.toContain(fieldLabel('previewMaxUsd'))
+  })
+
+  it('gives the hints of labels.ts, with no design text and no "null"', () => {
+    for (const field of fieldsOf(settings, schema).slice(0, 3)) {
+      expect(field.help).toBeTruthy()
+      expect(field.help).not.toMatch(/§|design|\(P\d|\bnull\b|^=/i)
+    }
+    // The evaluation model may run in the EU too (V32's check), not only on the organisation's own servers.
+    expect(fieldsOf(settings, schema)[2]!.help).toContain('in the EU')
+  })
+})

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Kalla.Domain;
 using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
+using Kalla.TestKit;
 
 namespace Kalla.AdminApi.Tests;
 
@@ -123,6 +124,78 @@ public sealed class GenericFormSchemaTests(AdminHost host) : IClassFixture<Admin
             Strings(body["required"]).ShouldContain(member, path);
             Types(Resolve(document, body["properties"]![member])).ShouldBe(["object"], $"{path} {member}");
         }
+    }
+
+    /// <summary>
+    /// The request bodies the admin UI shows with its generic form (<c>GenericForm.vue</c>): the Settings sections without a
+    /// form of their own, the Settings page's lists, the gateway models and the embedding profiles. Clients and keys have
+    /// forms of their own.
+    /// </summary>
+    private static readonly (string Method, string Path)[] GenericFormOperations =
+    [
+        ("put", "/api/settings/network"), ("put", "/api/settings/retention"), ("put", "/api/settings/deletion-guard"), ("put", "/api/settings/evaluation"),
+        ("put", "/api/settings/retrieval"), ("put", "/api/settings/chat"), ("put", "/api/settings/worker"), ("put", "/api/settings/identity"),
+        ("put", "/api/data-protection/{level}"),
+        ("post", "/api/site-profiles"), ("put", "/api/site-profiles/{id}"), ("post", "/api/site-profiles/{id}/rollback"),
+        ("post", "/api/embedding-profiles"), ("put", "/api/embedding-profiles/{id}"), ("put", "/api/gateway/models/{name}"),
+        ("post", "/api/assistant-templates"), ("put", "/api/assistant-templates/{id}"),
+    ];
+
+    /// <summary>The keys of one member of <c>PLATFORM</c> in <c>labels.ts</c> (<c>fields</c>, <c>fieldHints</c>): <c>name:</c> or <c>'name':</c> lines.</summary>
+    private static HashSet<string> PlatformLabelKeys(string member)
+    {
+        var labels = File.ReadAllText(TestPostgres.RepositoryFile(Path.Combine("src", "admin-ui", "src", "utils", "labels.ts")));
+        var platform = labels.IndexOf("export const PLATFORM = {", StringComparison.Ordinal);
+        platform.ShouldBeGreaterThanOrEqualTo(0);
+        var start = labels.IndexOf($"\n  {member}: {{\n", platform, StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(platform, $"PLATFORM.{member}");
+        var end = labels.IndexOf("\n  } as Record<string, string>,", start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start);
+        return [.. System.Text.RegularExpressions.Regex.Matches(labels[start..end], @"^    '?([\w-]+)'?:", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value)];
+    }
+
+    /// <summary>
+    /// #1271 points 22 and 24: every field of a generic form has its label in <c>PLATFORM.fields</c>, not one made from its
+    /// property name, and a field without a hint of its own in <c>PLATFORM.fieldHints</c> shows a schema description with no
+    /// design text in it (a section number, a phase, "null").
+    /// </summary>
+    [Fact]
+    public async Task Every_generic_form_field_has_a_label_and_no_design_text_in_its_hint()
+    {
+        var factory = host.Factory;
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+        var document = await OpenApiAsync(admin);
+        var labels = PlatformLabelKeys("fields");
+        var hints = PlatformLabelKeys("fieldHints");
+        var designText = new System.Text.RegularExpressions.Regex(@"§|design|Decisions|\(P\d|\bM-\d|\bnull\b|<c>|^=", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        var unlabelled = new List<string>();
+        var leaked = new List<string>();
+        foreach (var (method, path) in GenericFormOperations)
+        {
+            foreach (var (name, property) in Body(document, method, path)["properties"].ShouldBeOfType<JsonObject>())
+            {
+                if (name is "version" or "impactToken")
+                {
+                    continue;
+                }
+
+                if (!labels.Contains(name))
+                {
+                    unlabelled.Add($"{method} {path}: {name}");
+                }
+
+                var description = property?["description"]?.GetValue<string>() ?? Resolve(document, property)["description"]?.GetValue<string>();
+                if (!hints.Contains(name) && description is not null && designText.IsMatch(description))
+                {
+                    leaked.Add($"{method} {path}: {name}: {description}");
+                }
+            }
+        }
+
+        unlabelled.ShouldBeEmpty("fields without a PLATFORM.fields label");
+        leaked.ShouldBeEmpty("hints with design text");
     }
 
     [Fact]

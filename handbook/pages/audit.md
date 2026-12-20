@@ -29,7 +29,7 @@ before and after the change.
 The page is for following up: checking who changed an assistant before a complaint, what happened to a knowledge base,
 or which keys were shown. The audit log cannot be changed or deleted from the admin UI. It is kept for 730 days unless a
 platform administrator sets another time under *Settings*
-([Audit retention days](../reference/settings.md#retention-audit-retention-days)).
+([Audit log kept (days)](../reference/settings.md#retention-audit-log-kept-days)).
 
 ## Who sees it
 
@@ -248,4 +248,4 @@ Contact the platform team if you need it." Ask the platform team when you need a
   [6001](../reference/security-events.md#6001-ragadminchange) and
   [6007](../reference/security-events.md#6007-ragadmindataread).
 - [Roles and policies](../reference/roles-and-policies.md).
-- [Settings: Audit retention days](../reference/settings.md#retention-audit-retention-days).
+- [Settings: Audit log kept (days)](../reference/settings.md#retention-audit-log-kept-days).
