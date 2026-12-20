@@ -182,6 +182,15 @@ chose the smallest of four options: the tool alone reorders, searching for `MaxL
 first and cutting to `limit` (admin §18.2, §19.3). Help's search and the retrieval core stay as they are. One item,
 K-42.
 
+### Issue triage (user, 2026-12-20)
+
+thekim1's issues from K-1, K-26 and their reviews, put to the user on 2026-12-20, each answered with the recommended
+option. **#1601:** K-43 applies the audit log's and the quarantined files' retention as data-model §8 says, and takes
+the preview budget off the Settings page until a preview runs an LLM stage. **#1605, #1602 and #1597:** K-44, one admin
+item for the small faults. **#1599** (two stale doc lines) is fixed on a `fix/` branch without an item. **#1590 and
+#1591:** K-1's design lines and the heartbeat flow are written on this branch. Its two open points, the tool server's
+last check kept per kalla-admin instance and `StartedAt` on the service's clock, are recorded as built.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.

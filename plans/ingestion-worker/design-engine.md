@@ -785,7 +785,8 @@ reporting only; the gateway is the record for charging (it also counts fallbacks
 - **Execution**: up to `untilStage` (default `personal-data`), so the preview shows the personal-data state the set
   would get (6c §9). *Embed* reports chunk count and tokens and does not call the gateway unless `embed: true`;
   *Index* never runs ("would write N chunks"). LLM stages (P2) run for real within `Settings.PreviewMaxUsd` (0.50)
-  computed from `EstimateCost` before start; above it the admin must confirm. `scan` is reported as part of the
+  computed from `EstimateCost` before start; above it the admin must confirm. Until a preview runs an LLM stage, the
+  Settings page does not show the value (user, 2026-12-20; #1601). `scan` is reported as part of the
   connectors' fetch; `parser.not_configured` is a stage failure, not a
   requeue; the site-profile before/after is shown for every HTML page with a URL, and a host with a profile row is
   reported as `Manual`.

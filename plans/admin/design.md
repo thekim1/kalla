@@ -1171,6 +1171,7 @@ item with another entry is added to the list by the work that entry names, and i
 | A document cited in 3 or more downvoted answers in the last 7 Europe/Stockholm days, today included (`DocumentDailyFeedback`, §8.8), not raised for a deleted document: an item about the knowledge base, for its owning department, that names the document in its details and links to the knowledge base's Overview, where its *Feedback on documents* card is | *Feedback on documents* (§8.8) |
 | A published assistant without a message in 90 days (`AssistantDailyTotals`; published ≥ 90 days ago), with **Archive** (`…/archive`) and **Keep** (`…/keep`: not raised again while `UnusedKeptUntil` is ahead, 90 days) (simplification pass §15) | P2 wave 2 |
 | Backups, for platform admins: no pgBackRest stanza, the WAL archive behind (`rag_backup_wal_archive_age_seconds` over 5 minutes, or waiting `.ready` segments), or no full backup in 26 hours; read from the backup status `deploy/doctor.sh` reads (`backup.prom`); not raised when the deployment runs without backups on purpose (the doctor's opt-out) (user, 2026-11-26, #1101) | the backup status reader (stream b) |
+| *Platform → Health*, for platform admins: a part that needs attention (§5.10) | the list |
 | Site-profile proposals (platform admins; weakness review §1) | site-profile learning (a later wave) |
 | Tool drift and pending approvals | tools (a later wave) |
 
@@ -1904,12 +1905,53 @@ it replaced a single *Platform* item that opened an index of cards).
 |---|---|---|---|
 | Apps and keys | `/plattform/clients` | §5.9, §5.9.1 | platform admin |
 | Models | `/plattform/gateway-models` | two tabs: *Models* (the gateway's models with their limits, first) and *Embedding* (embedding profiles and the canary); a small *AI gateway* card with the gateway's version and features on top | platform admin |
+| Health | `/plattform/health` | every deployed part, its state and its version (below) | platform admin |
 | Settings | `/plattform/settings/:section?` | below | platform admin |
 | Organisation | `/organisation` | the organisation page, with the member groups, the sharing summary and the gateway link | every role |
 | Audit log | `/audit` | unchanged | as today |
 
 `/plattform` redirects to Settings; search (Ctrl K) lists each page and each settings section. On
 phones the items are under Menu as today.
+
+**Health** (user, 2026-12-04; proposal `health-page`) shows every deployed part with its state, version and when it
+was last seen; `GET /api/platform/health` under the Admin policy, so a department admin gets 403 and no menu entry. The
+page reads again every 30 seconds while it is open and changes nothing; it polls no service across a network.
+
+- **Parts.** `kalla-api` and `kalla-admin` one row per slot (a restart folds into its slot), each worker instance a row
+  of its own, all from the rows each service writes to `config."ServiceInstances"` every 30 s with its readiness checks
+  (data-model §2.1); the parser, the renderer and ClamAV as the workers report them (their checks `parser`,
+  `renderer`, `clamav`, which do not count for the worker's own state); `kalla-mcp-kommun` when a registered tool
+  server's address names that host; Postgres (the last migration applied as the schema version, and the server's
+  version; *degraded* while a migration is pending or one is applied that `kalla-admin` does not know); and the AI
+  gateway. A line under the table says that Open WebUI and the proxy are not on the page and the host's monitoring
+  watches them.
+- **States.** An instance is *silent* when its last heartbeat is 2 minutes old or older; otherwise its state is its
+  worst check (*healthy*, *degraded* or *unhealthy*). Within 60 seconds of its start an unhealthy check counts as
+  *degraded*, since the first heartbeat often comes before the `config` check is confirmed; a starting worker's
+  dependency reports likewise. A part's state is the worst of its live instances, *silent* when none is live; a
+  dependency's is the worst its live workers report, *silent* when no live worker reports it.
+- **Replaced.** A silent service part is *replaced* when a live instance of the same service started after it did and no
+  earlier than 10 minutes before its last heartbeat: a restart, a rolling update or a pod with a new name (a drain takes
+  330 s at most). Start is compared with start because a rolling update starts the new instance before the old one
+  stops; the window keeps a slot that was already running from hiding another slot that dies long after it. A replaced
+  part stays on the page, *silent*, until the purge 24 hours on (data-model §8), but raises nothing on Home.
+- **Version mismatch.** When the live instances of one service report more than one `BuildVersion`, each of its live
+  parts is flagged. Silent instances do not count, so an update leaves no mismatch once the old instances stop.
+- **Home.** One `platform_health` item (§5.5.1), for platform admins, when a part needs attention: a service part
+  *unhealthy*, or *silent* and not replaced, or a dependency or the tool server *unhealthy*. It names the first such
+  part, how many there are and up to five of their names, and links to the page. A read that fails leaves the item
+  out rather than failing Home.
+- **The gateway** follows `kalla-admin`'s context reads (the organisation sync, §4.10): *degraded* while it is not
+  configured, or after a failed read or before the first success; *unhealthy* after 3 failures in a row. It raises no
+  Home item of its own: the organisation sync's `sync_failing` covers it.
+- **The tool server** shows its last drift poll or connection test: *healthy* when it passed, *unhealthy* when it
+  failed, *degraded* before the first; a server that is not active is *degraded* at most. That last check is kept in
+  memory in each `kalla-admin` instance, so with two replicas the page can differ between reads, and after a restart
+  the part is *degraded* until the first poll (the drift poll spreads its first round over 15 minutes) or test.
+- **Clocks.** `LastHeartbeatAt` is the database's clock, and the page judges *silent* by the database's clock at its
+  read, so silence needs no agreement between hosts. `StartedAt` is the service's own clock: the 60-second start
+  grace and the replacement window compare it with the database's, so a skew between the two shifts both by its size,
+  and *replaced* compares two instances' `StartedAt`, each on its own host's clock.
 
 **Settings** is one page: the sections in a list on the left (a *Section* picker above the form on phones), the chosen
 section's form on the page, not in a drawer. The address names the section (`/plattform/settings/chat`); without one

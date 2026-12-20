@@ -39,7 +39,7 @@ service roles, as in the gateway.
 
 | Schema | Owner role | Written by | Read by |
 |---|---|---|---|
-| `config` | `kalla_migrator` | admin (plus `KeyLastUse` by api) | api, worker (table subsets) |
+| `config` | `kalla_migrator` | admin (plus `KeyLastUse` by api, and each service's own `ServiceInstances` rows) | api, worker (table subsets) |
 | `content` | `kalla_migrator` | worker (plus `Jobs` inserts by admin, counters by api via a function) | api (read-only, subset), admin (read) |
 | `chat` | `kalla_migrator` | api | admin (read; decryption audited) |
 | `audit` | `kalla_migrator` | all (append-only `INSERT`) | admin |
@@ -133,6 +133,7 @@ archived and deleted ones), column grants only. It reads `GatewayModels` for the
 | `config."AdminAssistantConversations"` (P2) | S I U D | – | – |
 | `config."PendingAdminActions"` (P2) | S I U D | – | – |
 | `config."HandbookSearchDays"` (P2) | S I U D | – | – |
+| `config."ServiceInstances"` | S I U (its own rows; S on every row) | S I U (its own rows) | S I U (its own rows) |
 | `config."ConfigVersion"`, `"ConfigOutbox"` | S, `U` on `ConfigVersion` only for the `FOR UPDATE` lock (§5; writes otherwise only via trigger) | S | S |
 | `config."__EFMigrationsHistory"` | S | – | – |
 | `content` tables | S (incl. test-panel retrieval, knowledge design §4.2), plus **I U on `EvaluationRuns`, `EvaluationResults`** (answer-level runs of kinds `answers` and `assistant-tests` and P2 skill-gate runs, which run in `kalla-admin`) | S on `Documents` (columns `Id`, `SourceId`, `Classification`, `IdentityKind`, `IdentityHash`, `Title`, `Url`, `MediaType`, `DisplayName`, `SourceModifiedAt`, `PageCount`, `LiveChunkSetId`, `DeletedAt`, `Language`, `FetchedAt` (statement D and the citation fields, knowledge design §6.3, §10.1), `CanonicalIdentity`, `ContentHash` (the blob key and `ETag` of `/content`, knowledge design §3.5)), `ChunkSets`, `Chunks`, `KeywordStatistics` | S I U D (all), and `MAINTAIN` on `content."Chunks"` for the HNSW rebuild (knowledge design §6.4) |
@@ -146,6 +147,13 @@ archived and deleted ones), column grants only. It reads `GatewayModels` for the
 | Functions (§3.3, §4, §5, §8) | X `chat.rag_retention_chat_step`, `audit.rag_retention_audit_step`, `config.rag_retention_config_step`, `content.rag_or_query` | X `content.rag_count_retrievals`, `content.rag_or_query` | X `content.rag_partition_maintain`, `content.rag_ensure_profile_index`, `content.rag_or_query` |
 | (every role with `rag_or_query`) | X the aggregate `content.rag_tsquery_or_agg`, which `rag_or_query` calls with the caller's rights | | |
 | Sequences | `USAGE, SELECT ON ALL SEQUENCES` in the schemas each role writes | | |
+
+**`ServiceInstances` row rule.** Three roles write one table, so row level security keeps each to its own rows: the
+table's policies are `USING ("Role" = current_user) WITH CHECK ("Role" = current_user)` for every command, and a
+second, `FOR SELECT`, that lets `kalla_admin` read every row (Platform → Health, admin §5.10). They test
+`current_user` rather than naming roles with `TO`, so the migration runs where the service roles don't exist. No role
+deletes: the owner `kalla_migrator`, which the policies don't bind, purges through `config.rag_retention_config_step`
+(`SECURITY DEFINER`, §8).
 
 Partitioned tables are only accessed through their parent, so grants on the parent suffice.
 
@@ -197,6 +205,7 @@ referenced **by id without a FK**.
 | `AdminAssistantConversations` (P2) | One row per conversation with the admin assistant (admin §18.7): which session it belongs to and the residency ceiling it runs at. **No content**: no message, no tool call, no result | `Id uuid`, `SessionId varchar(64)` (the sign-in session id the audit log carries, not the cookie's), `Actor varchar(200)` (the subject), `Ceiling varchar(10)` (`Eu` or `OnPrem`; set to `OnPrem` when the conversation touches a `sensitive` object and never loosened), `CreatedAt timestamptz`, `ExpiresAt timestamptz` (the session's), `TurnStartedAt timestamptz NULL` (the one-turn lock from B-113, admin §18.11: set when a turn starts, cleared at its end, stale after 120 seconds) | PK `Id`; IX `SessionId`; IX `ExpiresAt`; CHECK `Ceiling IN ('Eu','OnPrem')` | – (no content; a read ignores expired rows and rows of another session or subject; at most 50 per subject, the oldest removed first) |
 | `PendingAdminActions` (P2) | A change the admin assistant proposed and the user has not yet confirmed (admin §18.11): what the confirmation route runs. **No message**: the arguments are configuration values, as typed in a page | `Id uuid`, `ConversationId uuid` (FK `AdminAssistantConversations`, cascade), `SessionId varchar(64)`, `Actor varchar(200)`, `Tool varchar(64)`, `Arguments jsonb` (as validated and previewed), `TargetType varchar(30)`, `TargetId uuid`, `ExpectedVersion varchar(40)`, `Preview jsonb` (what the card showed), `CreatedAt timestamptz`, `ExpiresAt timestamptz` (created + 5 minutes), `ConsumedAt timestamptz NULL`, `Decision varchar(10) NULL` (`apply`, `reject`, `replaced`) | PK `Id`; IX `ConversationId`; UNIQUE (`ConversationId`) WHERE `ConsumedAt IS NULL`; IX `ExpiresAt`; CHECK `Decision IN ('apply','reject','replaced')` | – (consumed in the statement that reads it; a read ignores rows of another session or subject) |
 | `HandbookSearchDays` (P2) | How many handbook searches a day found something and how many missed (admin §19.3). **Counts only**: no query, no page, no user | `Day date`, `Found int`, `Missed int` | PK `Day` | – (upsert adds one) |
+| `ServiceInstances` | One row per running or gone instance of `kalla-api` (each slot), `kalla-admin` and each worker, for Platform → Health (admin §5.10). Each service upserts its own row at start and every 30 s with its readiness checks (those `/health/ready` runs); the row rule of §1.2 keeps a role to its own rows, and `kalla-admin` reads them all. Not removed at a stop: a gone instance shows *silent* until the purge (§8). `content."WorkerInstances"` stays the worker's lease table | `InstanceId uuid` (a new v7 id per process start), `Role varchar(63)` (the database role the service connects as: `kalla_api`, `kalla_admin`, `kalla_worker`; the row rule's key), `Slot varchar(200)` (`OTEL_SERVICE_INSTANCE_ID`, such as `kalla-api-b` or a pod's name, else `OTEL_SERVICE_NAME`, else the host name), `BuildVersion varchar(200)` (the entry assembly's informational version, as `/version` shows it), `StartedAt timestamptz` (the service's own clock at its start), `LastHeartbeatAt timestamptz` (the database's `now()` at each upsert), `Checks jsonb` (`[{"name", "status", "description"}]`; status `healthy`, `degraded` or `unhealthy`; the check's own text, at most 300 characters, never an exception's message) | PK `InstanceId`; IX `LastHeartbeatAt` | – (no content) |
 | `ConfigVersion`, `ConfigOutbox` | R7 (§5) | | | |
 
 **The handbook's knowledge base** (P2; admin §19.1) is one `Collections` row with a fixed id, slug `kalla-handbook`,
@@ -718,7 +727,7 @@ CREATE TRIGGER "TR_Keys_ConfigChanged" AFTER INSERT OR UPDATE OR DELETE ON confi
     FOR EACH ROW EXECUTE FUNCTION config.rag_config_changed('true');
 ```
 
-- **Every** config table except `KeyLastUse`, `DataProtectionKeys`, `AdminSessions`, `AdminAssistantConversations`, `PendingAdminActions`, `HandbookSearchDays`, `ConfigVersion`, `ConfigOutbox`
+- **Every** config table except `KeyLastUse`, `DataProtectionKeys`, `AdminSessions`, `AdminAssistantConversations`, `PendingAdminActions`, `HandbookSearchDays`, `ServiceInstances`, `ConfigVersion`, `ConfigOutbox`
   and the admin-only `AssistantTestQuestions` and `AssistantTemplates` gets the trigger, so no code path can forget the
   outbox. `AssistantVersions` skips drafts, so editing a draft never bumps the config version: its triggers carry
   `WHEN (NEW."State" <> 'draft')` (insert, update) and `WHEN (OLD."State" <> 'draft')` (delete); publish and restore
@@ -855,6 +864,7 @@ Nightly, batched step functions in the gateway style (ADR 016): `SECURITY DEFINE
 | `config."AdminSessions"` | rows past `ExpiresAt` (sign-out deletes at once) | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `config."AdminAssistantConversations"` (P2) | rows past `ExpiresAt` (sign-out deletes the session's at once) | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `config."HandbookSearchDays"` (P2) | rows older than 2 years | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
+| `config."ServiceInstances"` | rows whose `LastHeartbeatAt` is more than 24 hours old (a gone instance shows *silent* until then) | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `config."PendingAdminActions"` (P2) | with its conversation (cascade); consumed rows older than a day; unconsumed rows a day past `ExpiresAt` | `config.rag_retention_config_step`, run by the admin's `RetentionService` |
 | `audit.*` | 2 years (`Settings.AuditRetentionDays`, minimum 90, may be "forever") | `audit.rag_retention_audit_step` |
 | Open WebUI's own database | client data-handling profile (90 days): feedback pruned through its HTTP API; chat copies of other users cannot be pruned at v0.12.5 without `ENABLE_ADMIN_CHAT_ACCESS=true`, so they stay unpruned in the pilot (stated in its data-handling profile) until register item W2 is decided within the DPIA (G1). In the pilot this store is the **primary copy** of every chat and feedback snapshot with content (weakness review §4) | Open WebUI's HTTP API, never SQL against its database |
