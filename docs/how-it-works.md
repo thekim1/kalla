@@ -236,10 +236,10 @@ keeps of it is in [the admin assistant](admin-assistant.md#what-is-kept).
 
 | What | Where | Kept |
 |---|---|---|
-| **Service logs** (kalla-api, kalla-admin, kalla-worker and the others) | JSON on each container's standard output: `docker compose logs <service>`. With `FORS_OTEL_ENDPOINT` set, also sent with metrics and traces to your OpenTelemetry collector ([optional components](optional-components.md), *Telemetry*); traces are sampled, a tenth of the requests by default. | As Docker's log driver keeps them on the host (set rotation in `/etc/docker/daemon.json`), or as the collector's backend keeps them |
+| **Service logs** (kalla-api, kalla-admin, kalla-worker and the others) | JSON on each container's standard output: `docker compose logs <service>`. With `KALLA_OTEL_ENDPOINT` set (in a Portainer stack also the gateway's `FORS_OTEL_ENDPOINT`), also sent with metrics and traces to your OpenTelemetry collector ([optional components](optional-components.md), *Telemetry*); traces are sampled, a tenth of the requests by default. | As Docker's log driver keeps them on the host (set rotation in `/etc/docker/daemon.json`), or as the collector's backend keeps them |
 | **Security events** (refused keys and sign-ins, access denials, malware and personal-data findings, admin changes) | Log records under the category `Kalla.Security`, which the collector sends on to the SIEM ([security events](security-events.md)) | As the SIEM keeps them |
 | **Audit log** (every change made in the admin UI or the admin API, with who made it and the values before and after) | The database, schema `audit`; *Audit log* in the admin UI | 2 years by default (`Settings.AuditRetentionDays`, at least 90 days) |
-| **Backup metrics** | Prometheus text files in `/var/lib/kalla/` on the host | Overwritten at each run |
+| **Backup metrics** | Prometheus text files in `/var/lib/kalla/` on the host; with a telemetry endpoint, kalla-admin also sends the backup's ages to your collector ([runbook](runbook.md#alerting)) | Overwritten at each run |
 
 No log, event or audit entry ever holds key material, tokens, passwords, questions, answers, document text, e-mail
 addresses or display names. They name things by id instead: the key's id and prefix, the app's id, the user's id in

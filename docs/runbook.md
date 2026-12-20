@@ -8,9 +8,9 @@ politeness, new departments, sign-in and incidents.
 that holds `deploy/`, as root or a member of the `docker` group; `dc` below stands for
 `docker compose --env-file /etc/kalla/.env`. A Portainer stack: [Portainer](portainer.md).
 
-Contents: *Ownership and targets* · *Everyday commands* · *Daily checks* · *The nightly answer run* · *Updates and
-restarts* · *Crawl politeness per host* · *Adding a department* · *Sign-in and the setup wizard* · *Incidents*. Tasks
-with a page of their own: [backup and restore](backup-and-restore.md),
+Contents: *Ownership and targets* · *Everyday commands* · *Daily checks* · *Alerting* · *The nightly answer run* ·
+*Updates and restarts* · *Crawl politeness per host* · *Adding a department* · *Sign-in and the setup wizard* ·
+*Incidents*. Tasks with a page of their own: [backup and restore](backup-and-restore.md),
 [secrets and certificates](secrets-and-certificates.md), [costs](costs.md),
 [public-records requests](public-records.md), [the admin assistant](admin-assistant.md), [tools](tools.md), the
 [upgrade guide](upgrade-guide.md) and [updates without downtime](zero-downtime-updates.md). Security events:
@@ -57,8 +57,9 @@ docker run --rm --network none -v kalla_kalla-certs:/c:ro --entrypoint cat \
 
 ## Daily checks
 
-Until the backup metrics reach your monitoring ([backup and restore](backup-and-restore.md#metrics-and-alerts)), check
-by hand each working day:
+Check by hand each working day. Where kalla-admin sends the backup's gauges to your monitoring (a telemetry endpoint
+and the backup overlay, *Alerting* below) and their alerts are set up, the three ages in `backup.prom` (the newest
+backup, the WAL archive and the status itself) are watched for you; the rest of the list stays:
 
 ```bash
 sudo deploy/doctor.sh                           # read-only; every line ok, warn or BLOCK
@@ -93,6 +94,55 @@ an item goes once its cause is gone.
 
 **Gateway credential keys expire**, and nothing in Källa reminds anyone: keep their expiry dates in the team's calendar
 ([secrets and certificates](secrets-and-certificates.md#gateway-credential-keys)).
+
+## Alerting
+
+Källa's services push their logs, metrics and traces over OTLP to the OpenTelemetry collector you run, the one the
+gateway sends to when they share it; neither product has a scrape endpoint. Set the collector's address once:
+`./deploy/init-deployment.sh --set KALLA_OTEL_ENDPOINT=<collector>` on a Compose host (the host firewall then lets the
+services reach it), `KALLA_OTEL_ENDPOINT` in a Portainer stack (unset, the gateway's `FORS_OTEL_ENDPOINT` applies),
+then update the deployment ([optional components](optional-components.md#telemetry)).
+`deploy/otel/collector-kalla.example.yaml` is an example pipeline for the metrics and logs of both products, told apart by
+`service.name`; the exporter to your monitoring is yours to choose. The alert rules live in your monitoring system, not
+in Källa. `/health/ready` is the load balancer's check, not a pager.
+
+The services export every minute. With an exporter that converts names for Prometheus, `rag.jobs.age` (unit `s`)
+arrives as `rag_jobs_age_seconds`, and so on.
+
+**kalla-admin's gauges.** kalla-admin reads the queue and, where the backup overlay is used, `backup.prom` once per
+export. During a rolling update, or with the second kalla-admin of `compose.rolling.yaml`, two instances report the
+same values: alert on the **maximum** across instances (by class for the queue), never the sum.
+
+| Metric | Alert on | Means |
+|---|---|---|
+| `rag.jobs.age{class}` | above a limit per class for 10 minutes: start at 5 minutes for `preview` and `command`, 1 hour for `sync`, `fetch`, `parse`, `embed` and `eval`, and adjust to what a busy night shows | ready work is not moving: the longest a job of that class has waited since it became ready. A job waiting out a retry's back-off is not counted |
+| `rag.jobs.queued{class}` | no alert by itself; read it with the age | the jobs ready now |
+| `rag.backup.status_age` | 600 (10 minutes) or more, or no value from a host that takes backups | `rag-backup-status.timer` no longer refreshes `backup.prom`; the two ages below are then not sent |
+| `rag.backup.age` | above 93600 (26 hours) | no backup for 26 hours |
+| `rag.backup.wal_archive_age` | above 300 for 2 minutes | the newest archived WAL is older than the 5-minute RPO. Not sent while nothing has been archived yet |
+
+The backup's gauges exist only where kalla-admin reads `backup.prom` (the backup overlay, `compose.backup.yaml`). A
+Portainer stack has no pgBackRest and sends none: watch its `pg_dump` or snapshot job in the scheduler that runs it.
+The thresholds are those of [backup and restore](backup-and-restore.md#metrics-and-alerts); node_exporter's textfile
+collector is no longer needed for them.
+
+**The other services' metrics.**
+
+| Metric | Alert on | Means |
+|---|---|---|
+| `rag.jobs.dead{class}` | any increase | a job used up its attempts or was set aside as a poison suspect |
+| `rag.jobs.reclaimed{class}`, `rag.jobs.lease_lost{class}` | a rise beyond the odd one | a worker stopped or stalled while holding jobs |
+| `rag.crawl.incomplete_runs` | at or above the crawl settings' *incomplete runs alert* (3) | a source's crawls keep ending before the whole site was traversed |
+| `rag.partitions.default_rows` | above 0 | partition maintenance fell behind |
+| `rag.embed.canary_similarity{profile}` | below 0.999 | the gateway's model answers with another model: *Where to look first* |
+| `rag.clamav.signature_age_hours` | above 48 | freshclam has stopped updating the signatures |
+| `rag.retrieval.search_unavailable{reason}` | a sustained rate | searches refused for want of a slot or a timed-out statement |
+| `rag.tools.circuit.open` | any increase | a tool server failed often enough for its circuit to open |
+| `rag.egress.blocked{reason}` | bursts | the crawler was refused a private or blocked address; also security event 5101, for the SIEM |
+
+**The gateway's own metrics** (`fors.gateway.*`: its error share, usage queue, fallbacks and latency) are listed with
+their alerts in the gateway's runbook, *Alerting*. Källa calls the gateway for every model call, so they are worth an
+alert beside Källa's. Security events go to the SIEM, not the pager ([security events](security-events.md)).
 
 ## The nightly answer run
 

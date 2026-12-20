@@ -8,6 +8,8 @@
 #   - the options: --profiles (the renderer and ClamAV only with theirs), --host-memory 24 and 16 (its overlays on and
 #     off), --backup-target (a share's directories, s3:// with its credentials and endpoint), --set-file (a secret that
 #     reaches kalla-bootstrap), --hardened with --oidc-authority and --proxy-address (the host firewall's rules)
+#   - telemetry: KALLA_OTEL_ENDPOINT and the sampler reach kalla-api, kalla-admin, kalla-worker and kalla-mcp-kommun and
+#     the firewall; the gateway's FORS_OTEL_* reach nothing here, are listed as retired when set, and --set refuses them
 #   - refusals with one line: a retired variable, a service that has no credential key, a bad domain, a host name as a
 #     proxy address, s3:// without credentials, --yes without the gateway's address
 #   - the host firewall's subnets are compose.hardened.yaml's
@@ -114,6 +116,9 @@ ok "--gateway-ca-file copies the certificate alone and refuses a key; an empty K
 
 echo "== refusals"
 refused 'KALLA_CLAMAV_MODE is no longer read' --set KALLA_CLAMAV_MODE=on
+# Retired in this file only: the name is on a line of KALLA_RETIRED_SET that ends in #@alone.
+refused 'FORS_OTEL_ENDPOINT is no longer read' --set FORS_OTEL_ENDPOINT=https://192.0.2.40:4317
+refused 'FORS_OTEL_TRACES_SAMPLER_ARG is no longer read' --set FORS_OTEL_TRACES_SAMPLER_ARG=1.0
 refused 'SERVICE is api, admin or worker' --gateway-credential-key-file parser="$work/secret"
 refused 'FORS_DOMAIN takes a host or domain name' --domain .example.se
 refused 'takes IPv4 addresses or CIDRs' --proxy-address proxy.example.se
@@ -121,6 +126,35 @@ refused 'needs --backup-s3-credentials-file' --set KALLA_BACKUP_S3_KEY= --backup
 refused 'unknown profile' --profiles clamav,chat
 rm "$env"; refused "The gateway's URL (https://...) is required" --domain example.se
 ok "a retired variable, a parser key, a bad domain, a proxy's host name, s3:// without credentials, an unknown profile and a missing gateway"
+
+echo "== telemetry: Källa's own variables, the gateway's retired here"
+otel_services=(kalla-api kalla-admin kalla-worker kalla-mcp-kommun)
+# otel ENDPOINT SAMPLER ARG: every Källa service's OTLP endpoint and sampler as rendered.
+otel() {
+  local c; c="$(json)"
+  for s in "${otel_services[@]}"; do
+    jq -e --arg s "$s" --arg e "$1" --arg t "$2" --arg a "$3" '.services[$s].environment
+      | .OTEL_EXPORTER_OTLP_ENDPOINT == $e and .OTEL_TRACES_SAMPLER == $t and .OTEL_TRACES_SAMPLER_ARG == $a' <<< "$c" >/dev/null \
+      || fail "$s's telemetry is not '$1' '$2' '$3': $(jq -c --arg s "$s" '.services[$s].environment | with_entries(select(.key | startswith("OTEL_")))' <<< "$c")"
+  done
+}
+retired_set() { json | jq -r '.services["kalla-bootstrap"].environment.KALLA_RETIRED_SET' | tr ' ' '\n' | grep -E '^[A-Z]' | sort | tr '\n' ' '; }
+init --domain example.se --gateway-url https://192.0.2.20 --profiles clamav,mcp --oidc-authority https://192.0.2.10/realms/fors \
+  --hardened --set KALLA_OTEL_ENDPOINT=https://192.0.2.30:4317 --set KALLA_OTEL_TRACES_SAMPLER_ARG=0.5 --yes
+otel https://192.0.2.30:4317 parentbased_traceidratio 0.5
+[ "$(retired_set)" = "" ] || fail "retired variables listed without one set: $(retired_set)"
+rules="$(bash "$d/host/docker-user-firewall.sh" --dry-run --env-file "$env" --dns 192.0.2.53 2>&1)" || { echo "$rules"; fail "the firewall's dry run"; }
+grep -qF -- '-A UME-RAG-EGRESS -s 172.30.3.0/24 -d 192.0.2.30 -p tcp --dport 4317 -j RETURN' <<< "$rules" \
+  || fail "the firewall does not open KALLA_OTEL_ENDPOINT to the network llm"
+# A host from before: the gateway's names in its env file, which nothing in this file reads any more.
+printf "FORS_OTEL_ENDPOINT='https://192.0.2.40:4317'\nFORS_OTEL_TRACES_SAMPLER='always_on'\n" >> "$env"
+init --set KALLA_OTEL_ENDPOINT= --set KALLA_OTEL_TRACES_SAMPLER_ARG= --yes
+otel "" parentbased_traceidratio 0.1
+[ "$(retired_set)" = "FORS_OTEL_ENDPOINT FORS_OTEL_TRACES_SAMPLER " ] || fail "the retired variables listed are '$(retired_set)'"
+rules="$(bash "$d/host/docker-user-firewall.sh" --dry-run --env-file "$env" --dns 192.0.2.53 2>&1)" || { echo "$rules"; fail "the firewall's dry run"; }
+! grep -qF -- '192.0.2.40' <<< "$rules" || fail "the firewall opens the retired FORS_OTEL_ENDPOINT"
+rm "$env"
+ok "KALLA_OTEL_* set every service's telemetry and the firewall; FORS_OTEL_* set nothing and are listed as retired"
 
 echo "== the host firewall's subnets are compose.hardened.yaml's"
 init --domain example.se --gateway-url https://llm.example.se --backup-target local --hardened --profiles clamav,render,mcp --yes

@@ -22,6 +22,7 @@
   "AdminApi.Handbook.HandbookSync.PendingAsync#1": ["Value boolean"],
   "AdminApi.Handbook.HandbookSync.TryLockAsync#1": ["Value boolean"],
   "AdminApi.Health.PlatformHealth.ReadAsync#1": ["Now timestamp with time zone", "ServerVersion text"],
+  "AdminApi.Home.MonitoringGauges.QueueSql": ["Class character varying", "Ready bigint", "AgeSeconds double precision"],
   "AdminApi.Pipelines.PipelineEndpoints.PublicationAsync#1": ["Value integer"],
   "AdminApi.Reports.CostEndpoints.AssistantOutcomesAsync#1": ["Period date", "Outcome character varying", "ClientId uuid", "Turns bigint", "CostUsd numeric", "EstimatedCostUsd numeric"],
   "AdminApi.Reports.CostEndpoints.AssistantUsageAsync#1": ["Period date", "ObjectId uuid", "DepartmentId uuid", "Step character varying", "ClientId uuid", "Calls bigint", "InputTokens bigint", "CachedInputTokens bigint", "OutputTokens bigint", "CostUsd numeric", "EstimatedCostUsd numeric", "EstimatedCalls bigint"],

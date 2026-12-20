@@ -1,0 +1,88 @@
+# Example OpenTelemetry Collector (contrib distribution) configuration for operational monitoring: the metrics and logs
+# of Källa's services (kalla-api, kalla-admin, kalla-worker, kalla-mcp-kommun) and, when they share this collector, of
+# the gateway's (gateway, adminapi, dataapi), told apart by the resource attribute service.name. Alert rules live in your
+# monitoring system, not here: docs/runbook.md, "Alerting", lists the metrics to alert on. Security events for the SIEM
+# have a pipeline of their own: collector-siem.example.yaml (both files can be merged into one collector).
+#
+# Point the services at the collector: KALLA_OTEL_ENDPOINT=https://otel-collector.internal:4317 in /etc/kalla/.env
+# (Compose; the host firewall then allows it); in the Portainer stack KALLA_OTEL_ENDPOINT, or the gateway's
+# FORS_OTEL_ENDPOINT, which Källa's services use while their own is unset; OTEL_EXPORTER_OTLP_ENDPOINT in a Kubernetes
+# overlay. The services push every minute (the SDK's export interval); nothing scrapes them.
+#
+# The exporter is yours to choose: keep the one your monitoring takes and remove or comment out the others. Check the
+# options against the collector version you run; this file was validated with otel/opentelemetry-collector-contrib
+# 0.120.0.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+        # tls: { cert_file: /etc/otelcol/tls.crt, key_file: /etc/otelcol/tls.key }
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+
+  # Only the two products' services: anything else that reaches this endpoint is dropped (the condition lists what is
+  # DROPPED).
+  filter/products:
+    error_mode: ignore
+    metrics:
+      metric:
+        - not (IsMatch(resource.attributes["service.name"], "^kalla-") or resource.attributes["service.name"] == "gateway" or resource.attributes["service.name"] == "adminapi" or resource.attributes["service.name"] == "dataapi")
+    logs:
+      log_record:
+        - not (IsMatch(resource.attributes["service.name"], "^kalla-") or resource.attributes["service.name"] == "gateway" or resource.attributes["service.name"] == "adminapi" or resource.attributes["service.name"] == "dataapi")
+
+  # The product as a resource attribute of its own, for dashboards and alert routing: kalla or fors.
+  transform/product:
+    error_mode: ignore
+    metric_statements:
+      - context: resource
+        statements:
+          - set(resource.attributes["product"], "kalla") where IsMatch(resource.attributes["service.name"], "^kalla-")
+          - set(resource.attributes["product"], "fors") where resource.attributes["product"] == nil
+    log_statements:
+      - context: resource
+        statements:
+          - set(resource.attributes["product"], "kalla") where IsMatch(resource.attributes["service.name"], "^kalla-")
+          - set(resource.attributes["product"], "fors") where resource.attributes["product"] == nil
+
+  batch: {}
+
+exporters:
+  # OTLP to your monitoring's own collector or agent (Elastic, Datadog, Grafana Alloy and most current agents take it).
+  otlp/monitoring:
+    endpoint: monitoring.example.org:4317
+    tls:
+      ca_file: /etc/otelcol/monitoring-ca.crt
+
+  # Prometheus scrapes the collector, one endpoint for every service (the services themselves have no scrape endpoint).
+  # prometheus:
+  #   endpoint: 0.0.0.0:8889
+  #   resource_to_telemetry_conversion: { enabled: true }
+
+  # Prometheus remote write (Prometheus, Mimir, Thanos).
+  # prometheusremotewrite:
+  #   endpoint: https://prometheus.example.org/api/v1/write
+  #   resource_to_telemetry_conversion: { enabled: true }
+
+  # Azure Monitor (Application Insights connection string).
+  # azuremonitor:
+  #   connection_string: ${env:APPLICATIONINSIGHTS_CONNECTION_STRING}
+
+service:
+  pipelines:
+    metrics/operational:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/products, transform/product, batch]
+      exporters: [otlp/monitoring]
+    logs/operational:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/products, transform/product, batch]
+      exporters: [otlp/monitoring]
+    # Traces are sampled by each service (Källa's KALLA_OTEL_TRACES_SAMPLER_ARG, the gateway's own): add a traces
+    # pipeline to the same exporter if your monitoring keeps them.

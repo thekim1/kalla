@@ -2,9 +2,10 @@
 # kalla-admin and kalla-worker to a SIEM. Copied from the gateway's deploy/otel/collector-siem.example.yaml, with RAG's
 # category and app name. See docs/security-events.md, "Getting them to the SIEM".
 #
-# Point the services at the collector: FORS_OTEL_ENDPOINT=https://otel-collector.internal:4317 in deploy/.env
-# (Compose; the host firewall then allows it), OTEL_EXPORTER_OTLP_ENDPOINT in a Kubernetes overlay. The gateway and
-# RAG can share one collector: add the gateway's category to the filter below.
+# Point the services at the collector: KALLA_OTEL_ENDPOINT=https://otel-collector.internal:4317 in /etc/kalla/.env
+# (Compose; the host firewall then allows it), in the Portainer stack KALLA_OTEL_ENDPOINT or the gateway's
+# FORS_OTEL_ENDPOINT, OTEL_EXPORTER_OTLP_ENDPOINT in a Kubernetes overlay. The gateway and RAG can share one collector:
+# add the gateway's category to the filter below. Operational metrics and logs: collector-kalla.example.yaml.
 # Security events are the log records whose logger category (exported as the instrumentation scope) is
 # "Kalla.Security". Everything else is operational telemetry and is not sent to the SIEM here.
 #

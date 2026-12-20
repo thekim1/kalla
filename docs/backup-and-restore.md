@@ -100,6 +100,14 @@ Home's *Needs attention* shows platform admins the same checks as `doctor.sh`: n
 or is 10 minutes old. `compose.backup.yaml` mounts `/var/lib/kalla` read-only into kalla-admin for it
 (`Backup:StatusFile`); without that overlay Home raises no backup item.
 
+With a telemetry endpoint (`KALLA_OTEL_ENDPOINT`), kalla-admin also sends the backup's ages from the same file to your
+collector once a minute, by the same rules: `rag.backup.age` and `rag.backup.wal_archive_age` (the latter not while
+it reads -1), and `rag.backup.status_age`, how old `backup.prom` is. From 10 minutes on, the status is not trusted and
+only its own age is sent. The backup alerts above can then be set on these metrics instead of the text file, so
+node_exporter's textfile collector is optional; the [runbook](runbook.md#alerting) lists them. The upload copy's file
+and `rag_backup_last_run_success` are not sent: alert on them through the text files, or watch the units
+(`systemctl list-units --failed 'rag-*'`).
+
 ### Check it worked
 
 1. `dc exec -T kalla-postgres pgbackrest --stanza=ragdb info` lists a full backup and an archived WAL range that ends

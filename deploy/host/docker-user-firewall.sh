@@ -20,7 +20,7 @@
 #              none (internal networks; dropped here as well). kalla-render holds the renderer's Chromium, which runs
 #              untrusted page scripts, and its bridge gateway answers at the IP level: the INPUT rule rejects it there
 #   llm        the gateway (KALLA_GATEWAY_URL; the admin's organisation and model syncs call it too), the
-#              OIDC authority (KALLA_OIDC_AUTHORITY), the OTLP endpoint (FORS_OTEL_ENDPOINT), DNS
+#              OIDC authority (KALLA_OIDC_AUTHORITY), the OTLP endpoint (KALLA_OTEL_ENDPOINT), DNS
 #   kalla-crawl  the gateway, the OTLP endpoint, DNS and KALLA_CRAWL_ALLOW; then nothing private (RFC 1918, CGNAT,
 #              loopback, link-local, documentation, multicast and reserved ranges), the rest of the Internet allowed
 #   kalla-mirror database.clamav.net:443, or only freshclam's proxy (KALLA_FRESHCLAM_PROXY); DNS
@@ -148,7 +148,7 @@ add() { # add NETWORK URL-OR-HOST[:PORT] — nothing when the value is empty
   [ -n "$2" ] || return 0
   allows[$1]+="$(endpoint "$2" 443)"$'\n'
 }
-gateway="$(env_value KALLA_GATEWAY_URL)"; otel="$(env_value FORS_OTEL_ENDPOINT)"
+gateway="$(env_value KALLA_GATEWAY_URL)"; otel="$(env_value KALLA_OTEL_ENDPOINT)"
 add llm "$gateway"; add llm "$(env_value KALLA_OIDC_AUTHORITY)"
 add llm "$otel"
 add mcp-kommun-egress "$(env_value KALLA_OIDC_AUTHORITY)"; add mcp-kommun-egress "$otel"

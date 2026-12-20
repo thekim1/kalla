@@ -246,7 +246,7 @@ what its options name and keeps every other variable in `/etc/kalla/.env` (an em
 | `KALLA_TRUST_DIR` | – | a host directory of `*.pem` CA certificates the services trust besides the internal CA: your PKI chain, a sign-in provider's or the gateway's CA from your own PKI, a database's |
 | `KALLA_PKI_DIR` | – | a host directory with certificates from your PKI for the public listeners, `api.crt` and `api.key`, `admin.crt` and `admin.key`, used instead of the internal CA's (*Reverse proxy and PKI*, below) |
 | `KALLA_CRAWL_ALLOW` | – | private ranges the crawler may fetch (municipal hosts), comma-separated CIDRs: used by the worker and the firewall |
-| `FORS_OTEL_ENDPOINT` | – | the OpenTelemetry collector ([telemetry](optional-components.md#telemetry)) |
+| `KALLA_OTEL_ENDPOINT` | – | the OpenTelemetry collector ([telemetry](optional-components.md#telemetry)); the alerts to set up: [runbook](runbook.md#alerting) |
 | `KALLA_*_IMAGE`, `OPENWEBUI_IMAGE` | the release's pins | the images (*1. Files and images*) |
 
 When it is done the script prints the next steps, in the order below: with `--hardened` the host units come

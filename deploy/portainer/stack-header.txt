@@ -79,6 +79,9 @@
 #                             feedback-import@localhost, and the one-shot kalla-openwebui-setup mints its API key after
 #                             Open WebUI starts (password sign-in stays off) and keeps it while it works. A new key: delete
 #                             <stack>_kalla-secrets/openwebui-feedback/OpenWebUi__AdminApiKey and update the stack
+#   KALLA_OTEL_ENDPOINT     Källa's OTLP collector for logs, metrics and traces (default: FORS_OTEL_ENDPOINT)
+#   KALLA_OTEL_TRACES_SAMPLER, KALLA_OTEL_TRACES_SAMPLER_ARG  Källa's trace sampling (parentbased_traceidratio, 0.1), its
+#                             own: the gateway's FORS_OTEL_TRACES_SAMPLER* do not set it
 #   KALLA_SETUP_REOPEN      empty; any new value (for example today's date) opens the setup wizard once, for an hour,
 #                             with a new setup code in kalla-admin's log (remove it before restoring a database)
 #   KALLA_*_IMAGE               other RAG images (default: the latest release's, from ghcr.io/thekim1, pinned by digest;
