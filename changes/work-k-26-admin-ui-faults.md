@@ -18,5 +18,6 @@
     `run_not_continuable` names *Fetch now*.
   - *Models and Settings:* the generic forms' messages are in English; the Models tab shows a model's type, where it
     runs and its source in words; the create drawers read "New site profile" and "New assistant template"; every
-    Settings field has a label of its own and a hint without design text; Data protection names its classes and
-    history modes; the *Processing* and *Retention* descriptions name the fields they have.
+    Settings field has a label of its own and a hint without design text, and the three that are saved but not yet
+    applied say so (#1601); Data protection names its classes and history modes; the *Processing* and *Retention*
+    descriptions name the fields they have.
