@@ -38,9 +38,9 @@ shared by another department are not opened. Each row of the table is one role a
 
 | Role | On the Source page |
 |---|---|
-| *Platform administrator* | Fetches, pauses, edits and deletes the source, edits its processing, uploads files, clears personal data, releases kept documents, restores removed files. |
-| *Department administrator* | Fetches, pauses, edits and deletes the source, edits its processing, uploads files, clears personal data, releases kept documents. |
-| *Editor* | Fetches, pauses, continues, cancels runs, edits the source and uploads files; cannot delete, edit processing or clear. |
+| *Platform administrator* | Fetches, pauses, edits and deletes the source, edits its processing, uploads files, decides on personal data, releases kept documents, restores removed files. |
+| *Department administrator* | Fetches, pauses, edits and deletes the source, edits its processing, uploads files, decides on personal data, releases kept documents. |
+| *Editor* | Fetches, pauses, continues, cancels runs, edits the source and uploads files; cannot delete, edit processing or decide on personal data. |
 | *Processing editor* | Edits the processing; otherwise reads the page. |
 | *Reviewer* | Reads the page. |
 | *Skill editor* | Reads the page. |
@@ -329,14 +329,20 @@ that list. It is shown while the list has more.
 
 ### Personal data
 
-*Personal data*, a card of the *Source* page, reports the source's documents flagged by the personal-data check. It lists
-documents only for a source in a *Public* knowledge base whose setting is *Make it searchable and show it in the report (personal identity numbers are always kept out)*;
-otherwise it says "Applies only to public knowledge bases.", and for a source in a *Public* knowledge base that keeps
-flagged documents out of the search it names the setting and the choice it needs: "Applies only when the source's
-setting “If a document may contain personal data” is “Make it searchable and show it in the report (personal identity
-numbers are always kept out)”." Such documents are found on the *Documents* tab instead. With nothing flagged it
-says "No documents with personal data." With documents it is folded, titled with the counts, as in "Personal data (50
-documents, 4 flagged)", flagged documents first.
+*Personal data*, a card of the *Source* page, is the web editors' list of the source's documents with personal data, for
+every source in a *Public* knowledge base, whichever choice its setting *If a document may contain personal data* has.
+Outside a public knowledge base it says "Applies only to public knowledge bases.". It lists the documents held back,
+flagged or waiting for the name check, then the searchable documents that are flagged, each with its decision. With
+nothing to list it says "No documents with personal data." With documents it is folded, titled with the counts, as in
+"Personal data (50 documents, 4 not reviewed)", the documents not reviewed first.
+
+### Only not reviewed
+
+*Only not reviewed*, a filter at the top of the *Personal data* card on a *Source* page, keeps the flagged documents that
+have no decision: the ones the web editors still have to work through. It is the same rule as the personal-data item of
+*Needs attention* on *Home*, so the two count the same documents. A document held while its names are checked is left
+out: it waits for Källa, not for a person. With the filter on and nothing left, the card says "Every flagged document has
+a decision."
 
 ### Document
 
@@ -347,36 +353,36 @@ name or address. There is no document page, so the names are plain text.
 
 The *Flagged for* column of the *Personal data* card on a *Source* page names the kinds of personal data that made the
 document flagged, such as *Personal identity numbers* or *Phone numbers*. It is empty for a document listed without a
-flag.
+flag, such as one held while its names are checked.
 
 ### Personal data found
 
 The *Personal data found* column of the *Personal data* card on a *Source* page counts each kind of personal data found
 in the document, as "Phone numbers: 2". It never shows the data itself; *Show highlights* does, for the roles that may
-clear.
+decide.
 
-### Cleared
+### Decision
 
-*Cleared*, a badge in the *State* column of the *Personal data* card, marks a document whose personal data someone cleared
-with a reason. The column otherwise shows *Searchable*, or *Kept out of the search* for a document held back, which a
-personal identity number or a coordination number always causes. A cleared document is held again when a later version
-holds more personal data.
+The *Decision* column of the *Personal data* card on a *Source* page shows each document's decision: *Approved* or *False
+positive*, with who decided and when, and for a false positive the kinds that were wrong, as "Wrong: Phone numbers". A
+flagged document with no decision shows *Not reviewed*; one held while its names are checked shows "Waiting for the name
+check". A later version flagged with more personal data than the version decided on removes the decision, and the
+document is *Not reviewed* again. The *State* column beside it shows *Searchable*, or *Kept out of the search* for a
+document held back.
 
-### Clear
+### Approve and False positive
 
-*Show highlights* and *Clear*, on a row of the *Personal data* card that is held back or flagged and not cleared, work as
-on the knowledge base's *Documents* tab: the first shows the text with each finding marked, and the second clears the
-document with a reason. Both are shown to the *Platform administrator* and *Department administrator* roles.
+*Show highlights*, *Approve* and *False positive*, on a row of the *Personal data* card that is *Not reviewed*, work as on
+the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve* says the personal data
+is real and may be shown; *False positive* says what was found is not personal data, with the wrong kinds ticked. Each
+decision needs a reason of at least 10 characters ("Write at least 10 characters.",
+[reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log. They are shown to the
+*Platform administrator* and *Department administrator* roles.
 
 ### Show highlights
 
 *Show highlights*, on a row of the *Personal data* card, opens a side panel with the document's text and each finding
 marked with its kind. Opening it is recorded in the audit log.
-
-### Why may it be shown?
-
-*Why may it be shown?*, in the dialog *Clear* opens, is the reason for clearing, at least 10 characters ("Write at least
-10 characters."); it is recorded in the audit log ([reason_too_short](../reference/error-codes.md#reason_too_short)).
 
 ### Held and quarantined
 

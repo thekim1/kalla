@@ -80,6 +80,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   not_in_scope: 'That department is not one of yours.',
   not_system_owner: 'Only a listed system owner of the tool server can do this.',
   period_too_long: 'The period is too long: at most 400 days by day, or 36 months by month.',
+  pii_false_positive_types: 'Tick at least one of the types that were found, and only those.',
   pii_not_flagged: 'The document is not flagged for personal data.',
   pipeline_params_invalid: 'The setting {param} does not work for this processing: {message}',
   platform_rule: 'The change breaks a platform rule ({constraint}). Check the highlighted fields.',
