@@ -352,6 +352,7 @@ It does **not** hold:
   backups and the escrow set apart: together they open everything.
 - **fetched pages and parse outputs**: a restore processes every source again (below).
 - **Open WebUI's data**: its chats and its users' settings. A restore loses them.
+- **files held in quarantine** for review: review them before a planned restore.
 
 The databases are dumped before the uploads are copied, so every upload a restored row names is there. The files are
 readable by the user who ran the script only.
@@ -420,8 +421,9 @@ stack's services down for its duration.
       restored database again, with its escrowed Data Protection certificate, and `kalla-bootstrap` gives them to
       Källa's services;
    4. restores the uploads, starts the services and waits until they are healthy;
-   5. queues a job for every source: uploads are processed again from the uploaded files, every other source is
-      fetched again. The sources' runs in Källa's admin show them; with many sources this takes hours.
+   5. queues a job for every active source: uploads are processed again from the uploaded files, every other source
+      is fetched again (paused sources stay paused: fetch them once you resume them). The sources' runs in Källa's
+      admin show them; with many sources this takes hours.
 5. **Check it worked** (below), then upgrade the stack to the current release as any upgrade
    ([Portainer](portainer.md#upgrade)) if the backup's release is older.
 

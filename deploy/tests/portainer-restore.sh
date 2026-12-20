@@ -178,8 +178,9 @@ echo "== restore: preview, then 3.-7."
 bash "$deploy/restore-stack.sh" --project "$project" --from "$work/backups" > "$work/preview.log" || { cat "$work/preview.log"; fail "the preview failed"; }
 grep -q '^Preview, nothing changed' "$work/preview.log" || fail "the preview did not say it changed nothing"
 [ "$(psql_kalla -c 'SELECT "QuarantineRetentionDays" FROM config."Settings"')" != 123 ] || fail "the preview changed the database"
-restarted="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 bash "$deploy/restore-stack.sh" --project "$project" --from "$work/backups" --confirm || fail "restore-stack.sh --confirm failed"
+# kalla-admin's log since the restore started it again, not before.
+restarted="$(docker inspect -f '{{.State.StartedAt}}' "$(dc ps -q kalla-admin)")"
 
 echo "== the data"
 [ "$(psql_kalla -c 'SELECT "QuarantineRetentionDays" FROM config."Settings"')" = 123 ] || fail "the Settings value is not back"

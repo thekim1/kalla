@@ -41,6 +41,7 @@ fail() {
   exit 1
 }
 trap 'fail "a command failed (line $LINENO)"' ERR
+trap 'fail "stopped by a signal"' INT TERM
 
 [ -d "$dest" ] || fail "$dest is not a directory"
 dest="$(realpath "$dest")"
@@ -51,6 +52,11 @@ container() {
 }
 kalla_pg="$(container kalla-postgres)"; [ -n "$kalla_pg" ] || fail "no running kalla-postgres in the stack $project"
 gateway_pg="$(container postgres)"
+# A stack that holds the gateway (its postgres service exists) is backed up with gatewaydb or not at all.
+if [ -z "$gateway_pg" ] && [ -n "$(docker ps -a -q --filter "label=com.docker.compose.project=$project" \
+  --filter label=com.docker.compose.service=postgres)" ]; then
+  fail "the gateway's postgres in the stack $project is not running"
+fi
 # The image whose shell reads the blob volume: kalla-bootstrap's, as escrow-keys.sh uses it.
 helper="$(docker ps -a --filter "label=com.docker.compose.project=$project" \
   --filter label=com.docker.compose.service=kalla-bootstrap --format '{{.Image}}' | head -n 1)"
@@ -98,13 +104,13 @@ release="$(awk '$1 == "kalla-api" { print $2 }' <<< "$images" | sed -E 's/@sha25
 files=(MANIFEST ragdb.dump uploads.tar); [ -z "$gateway_pg" ] || files+=(gatewaydb.dump)
 (cd "$set_dir" && sha256sum "${files[@]}" > SHA256SUMS)
 # A dump that pg_restore cannot list is no backup.
-for f in ragdb.dump gatewaydb.dump; do
-  [ -f "$set_dir/$f" ] || continue
-  docker exec -i "$kalla_pg" pg_restore --list < "$set_dir/$f" > /dev/null || fail "$f does not read back"
-done
+docker exec -i "$kalla_pg" pg_restore --list < "$set_dir/ragdb.dump" > /dev/null || fail "ragdb.dump does not read back"
+if [ -n "$gateway_pg" ]; then
+  docker exec -i "$gateway_pg" pg_restore --list < "$set_dir/gatewaydb.dump" > /dev/null || fail "gatewaydb.dump does not read back"
+fi
 find "$set_dir" -type f -exec chmod 0400 {} +
 chmod 0500 "$set_dir"
 sync -f "$set_dir/SHA256SUMS" 2>/dev/null || sync
-trap - ERR
+trap - ERR INT TERM
 echo "backed up the stack $project (release ${release:-unknown}) to $set_dir:"
 (cd "$set_dir" && du -h "${files[@]}") | sed 's/^/  /'

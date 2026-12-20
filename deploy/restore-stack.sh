@@ -10,7 +10,7 @@
 #      the gateway's migrations (which write those files anew from the restored database), kalla-roles,
 #      kalla-migrate and kalla-bootstrap (which copies them to Källa's services)
 #   6. the uploads restored into kalla-blobs, and the services started again
-#   7. one job per source: a forced reprocess of each upload source, a sync (a new crawl or fetch) of every other one,
+#   7. one job per active source: a forced reprocess of each upload source, a forced sync of every other one,
 #      since the derived blobs (fetched pages, parse outputs) are not in the backup
 # Open WebUI's data is not in the backup: its chats and its users' settings are lost.
 #
@@ -72,8 +72,9 @@ if [ -n "$keys" ]; then
   bootstrap_image="$(image_of kalla-bootstrap)"
   [ -n "$bootstrap_image" ] || die "the manifest names no kalla-bootstrap image"
   bash "$here/escrow-keys.sh" --project "$project" --image "$bootstrap_image" --restore "$keys"
+  # Without the gateway's Data Protection certificate it can't write Källa's keys again from the restored gatewaydb.
   if [ "$joined" = yes ] && ! docker volume inspect "${project}_fors-secrets" >/dev/null 2>&1; then
-    echo "warning: the set holds none of the gateway's keys: its stored secrets and the keys it issued won't be readable" >&2
+    die "the escrow set holds none of the gateway's keys, which this backup needs: use the set written with the gateway's (escrow-keys.sh --project on the backed-up stack), after removing the volumes made just now"
   fi
   echo
   echo "Next (2.): deploy the stack $project at release $release: that release's compose.portainer.yaml, the stack's"
@@ -204,7 +205,9 @@ echo "every service runs, and each with a health check is healthy"
 # --- 7. Reprocess and re-crawl --------------------------------------------------------------------------------------
 # The jobs Källa's admin queues for "Fetch now" and for a published pipeline (class sync, priority 10, one per source
 # by its dedup key), by SQL: an upload's raw content is the upload itself, so a forced reprocess from detect makes its
-# derived blobs again; every other source's raw content was a derived blob, so it is fetched again by a sync.
+# derived blobs again; every other source's raw content was a derived blob, so it is fetched again by a sync, forced so a
+# crawl sends no stored validators (a 304 would point at a raw blob the backup doesn't hold). Paused sources are left
+# as they are.
 step "7. a reprocess of each upload source, a sync of every other source"
 queued="$(docker exec -i "$kalla_pg" psql -X -q -t -A -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d ragdb <<'SQL'
 WITH queued AS (
@@ -213,10 +216,10 @@ WITH queued AS (
   SELECT gen_random_uuid(), 'sync', 10, c."DepartmentId", c."OwnerTeamId", s."Classification", 'sync:' || s."Id",
          CASE WHEN s."Type" = 'upload'
               THEN jsonb_build_object('sourceId', s."Id", 'kind', 'reprocess', 'trigger', 'manual', 'force', true, 'fromStage', 'detect')
-              ELSE jsonb_build_object('sourceId', s."Id", 'kind', 'sync', 'trigger', 'manual') END,
+              ELSE jsonb_build_object('sourceId', s."Id", 'kind', 'sync', 'trigger', 'manual', 'force', true) END,
          now(), 3
   FROM config."Sources" s JOIN config."Collections" c ON c."Id" = s."CollectionId"
-  WHERE s."DeletedAt" IS NULL AND c."DeletedAt" IS NULL
+  WHERE s."DeletedAt" IS NULL AND c."DeletedAt" IS NULL AND s."State" = 'active'
   ON CONFLICT ("DedupKey") WHERE "State" IN ('queued','running') DO NOTHING
   RETURNING "Payload"->>'kind' AS kind)
 SELECT count(*) FILTER (WHERE kind = 'reprocess') || ' ' || count(*) FILTER (WHERE kind = 'sync') FROM queued;

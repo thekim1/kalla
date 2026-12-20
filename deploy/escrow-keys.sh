@@ -258,8 +258,8 @@ if [ "$mode" = restore ]; then
     done
   else
     # kalla-bootstrap gives each file its owner when it starts; until then they are root's.
-    # shellcheck disable=SC2016 # expanded by the container's shell
     gw=(); [ "$gateway" = 0 ] || gw=(-v "${project}_fors-secrets:/fors-secrets" -v "${project}_fors-certs:/fors-certs")
+    # shellcheck disable=SC2016 # expanded by the container's shell
     (cd "$set_dir" && tar -cf - "${files[@]}") | docker run --rm -i --network none \
       -v "${project}_kalla-secrets:/kalla-secrets" -v "${project}_kalla-certs:/kalla-certs" ${gw[@]+"${gw[@]}"} \
       --entrypoint /bin/sh "$image" -c '
