@@ -12,8 +12,8 @@ for all of them.
 
 | Item | Value |
 |---|---|
-| Base | `mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579` |
-| Playwright | `playwright-core` **1.65.1** from `package-lock.json` (`npm ci` at build time; nothing is downloaded at start). The worker's `Microsoft.Playwright` NuGet is the same exact version (the server itself checks only major.minor) |
+| Base | `mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199` |
+| Playwright | `playwright-core` **1.66.1** from `package-lock.json` (`npm ci` at build time; nothing is downloaded at start). The worker's `Microsoft.Playwright` NuGet is the same exact version (the server itself checks only major.minor) |
 | Process | `node …/playwright-core/cli.js launch-server --browser chromium --config <file>` (`start.sh`), one shared headless Chromium (the headless shell) |
 | Config | `launch-server.json` plus the path: `{ headless: true, chromiumSandbox: true, port: 3000, host: "0.0.0.0", wsPath: <path>, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] }` |
 | Secret path | environment variable **`KALLA_RENDER_WS_PATH`**, required: `/` followed by at least 16 characters of `[A-Za-z0-9_-]` (production: `/` + 64 hex characters, `init-deployment.sh`; the AppHost: 32 alphanumerics). Missing or invalid: the container exits with code 64 and says why. The path is never logged (launch-server prints its endpoint on stdout, which is discarded) |
@@ -29,12 +29,12 @@ for all of them.
 
 The Dockerfile installs `playwright-core`, upgrades the base's Ubuntu packages from a dated snapshot of Ubuntu's archive
 (`UBUNTU_SNAPSHOT`, `snapshot.ubuntu.com`: the image takes the security fixes up to that date, the same whether the
-build cache is used or not, and moving the date is the update; Node from the base's NodeSource source at an exact
-version, `NODEJS_VERSION`), removes npm and yarn (only `node` runs), removes Firefox, WebKit and full Chromium (only the
-headless shell is launched), makes `/ms-playwright` read-only for everyone but root (the base leaves it world-writable),
-and copies the result into one layer `FROM scratch`: deleting in a `RUN` step alone would keep the browsers in the
-base's layers. About 1.46 GB against the base's 2.54 GB. The base's environment (`PATH`, `LANG`, `LC_ALL`,
-`PLAYWRIGHT_BROWSERS_PATH`) is set again in the final stage.
+build cache is used or not, and moving the date is the update), checks the base's Node (`NODE_VERSION`: from 1.66 the
+base installs Node's official build in `/usr/local`, which apt doesn't update), removes npm and yarn (only `node` runs),
+removes Firefox, WebKit and full Chromium (only the headless shell is launched), makes `/ms-playwright` read-only for
+everyone but root (the base leaves it world-writable), and copies the result into one layer `FROM scratch`: deleting in
+a `RUN` step alone would keep the browsers in the base's layers. About 1.46 GB against the base's 2.54 GB. The base's
+environment (`PATH`, `LANG`, `LC_ALL`, `PLAYWRIGHT_BROWSERS_PATH`) is set again in the final stage.
 
 ```bash
 docker build -t kalla/renderer:dev images/renderer
@@ -57,8 +57,8 @@ addresses, `169.254.169.254` and that container (which answers on its own networ
 Move the base image (by digest), `package.json` and `package-lock.json` (`npm install --package-lock-only
 playwright-core@X.Y.Z`, then check the `integrity`) and the worker's `Microsoft.Playwright` NuGet together, to the same
 exact version, then run `test.sh`. **Security updates** between Playwright releases: move `UBUNTU_SNAPSHOT` to a newer
-snapshot of Ubuntu's archive (one that has the fixes the image scan names) and `NODEJS_VERSION` to NodeSource's newest
-`26.x` build after a Node security release (`nodejs.org/dist/index.json`, `"security": true`); the image scan doesn't
-flag an old NodeSource Node. A new Playwright base whose Node is newer than `NODEJS_VERSION` fails the build (the pin
-would be a downgrade): move `NODEJS_VERSION` with it. A new Chromium may need the seccomp profile refreshed from Moby's
-default (`github.com/moby/profiles`, `seccomp/default.json`) with the same added rule.
+snapshot of Ubuntu's archive (one that has the fixes the image scan names). Node comes only with the base: a Node
+security release (`nodejs.org/dist/index.json`, `"security": true`) is taken with the first Playwright image that
+carries it, and `NODE_VERSION` moves with the base (a base with another Node fails the build). A new Chromium may need
+the seccomp profile refreshed from Moby's default (`github.com/moby/profiles`, `seccomp/default.json`) with the same
+added rule.
