@@ -32,7 +32,8 @@ public sealed record PiiSwapContext(string CollectionClassification, Guid Source
 /// holds only for the personnummer and samordningsnummer rules (a clearance covers it while neither count rises); every
 /// other flag, and a NER-pending set, goes in <c>live</c> and is reported (run item reason, event 5103). The sweep re-runs
 /// <c>personal-data</c> for <c>pending</c> sets once NER is ready. Event 5103 is raised once per transition to flagged, and the
-/// set's <c>PiiFlaggedAt</c> gets the same time unless it has one (#175). The engine's embed job decides the state with
+/// set's <c>PiiFlaggedAt</c> gets the same time unless it has one (#175); the same mark reopens the review (an approve or a
+/// false positive on the document is cleared, never a reject). The engine's embed job decides the state with
 /// <see cref="StateFor"/> inside its fenced swap, stamps <c>PiiFlaggedAt</c> there when <see cref="Flags"/> holds, and raises
 /// the event with <see cref="RaiseIfFlagged"/> after the commit.
 /// </summary>

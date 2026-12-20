@@ -250,10 +250,18 @@ public sealed record ReleaseHoldCommand : JobPayload
 }
 
 /// <summary>
-/// <c>clear-pii-flag</c> (processing design §9.5): a person's decision on the document; the admin requires and audits the
-/// reason (6001 <c>pii.clear</c>), so the payload carries only who decided. Dedup <see cref="JobDedupKeys.PiiClear"/>.
+/// <c>clear-pii-flag</c> (processing design §9.5): a person's decision on the document, <see cref="Verdict"/>
+/// <c>approved</c> or <c>false_positive</c> (then with the fired types that were wrong); the admin requires and audits the
+/// reason (6001 <c>pii.clear</c> with the verdict), so the payload carries who decided and what. Dedup
+/// <see cref="JobDedupKeys.PiiClear"/>.
 /// </summary>
-[Description("Payload of the command clear-pii-flag (processing design §9.5): records the clearance on the document (Documents.PiiClearedAt, PiiClearedBy, PiiClearedCounts = the held set's PiiCounts) and releases its held set without re-processing. Dedup pii-clear:{documentId}.")]
+[Description("Payload of the command clear-pii-flag (processing design §9.5): records the decision (Documents.PiiDecision, PiiDecidedAt, PiiDecidedBy, PiiFalsePositiveTypes) and the clearance on the document (Documents.PiiClearedAt, PiiClearedBy, PiiClearedCounts = the held set's PiiCounts) and releases its held set without re-processing. Dedup pii-clear:{documentId}.")]
+[SchemaKeyword("allOf", """
+    [
+      { "if": { "properties": { "verdict": { "const": "false_positive" } }, "required": ["verdict"] }, "then": { "required": ["falsePositiveTypes"], "properties": { "falsePositiveTypes": { "type": "array" } } } },
+      { "if": { "properties": { "verdict": { "const": "approved" } }, "required": ["verdict"] }, "then": { "properties": { "falsePositiveTypes": { "type": "null" } } } }
+    ]
+    """)]
 public sealed record ClearPiiFlagCommand : JobPayload
 {
     [JsonRequired]
@@ -262,10 +270,21 @@ public sealed record ClearPiiFlagCommand : JobPayload
 
     public required Guid DocumentId { get; init; }
 
-    [Description("The deciding admin's oid, written to Documents.PiiClearedBy.")]
+    [Description("The deciding admin's oid, written to Documents.PiiClearedBy and PiiDecidedBy.")]
     [MinLength(1)]
     [MaxLength(200)]
     public required string DecidedBy { get; init; }
+
+    [Description("The decision, written to Documents.PiiDecision: approved (the personal data may be shown) or false_positive (what was found is not personal data).")]
+    [SchemaKeyword("enum", """["approved", "false_positive"]""")]
+    public required string Verdict { get; init; }
+
+    [Description("For false_positive: the fired types that were wrong, at least one, written to Documents.PiiFalsePositiveTypes; absent for approved.")]
+    [MinLength(1)]
+    [MaxLength(6)]
+    [SchemaKeyword("uniqueItems", "true")]
+    [SchemaItems(Pattern = "^(personnummer|samordningsnummer|email|emailExternal|phone|name)$")]
+    public IReadOnlyList<string>? FalsePositiveTypes { get; init; }
 }
 
 /// <summary>

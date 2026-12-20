@@ -11,7 +11,7 @@ namespace Kalla.Worker.Tests.CommandJobs;
 /// <summary>
 /// <c>clear-pii-flag</c> (P1b item 8; processing design §9.5, engine design §14): the clearance is recorded with the held
 /// set's counts and the held set becomes searchable (state <c>live</c>, its chunks' <c>DeletedAt</c> cleared) and nothing
-/// else changes; without a held set only the clearance is recorded; unknown and deleted documents are refused; a job that
+/// else changes; each verdict is stored as the document's decision (a false positive with its types, which it needs); without a held set only the clearance is recorded; unknown and deleted documents are refused; a job that
 /// lost its lease releases nothing.
 /// </summary>
 [Collection(RagDatabaseGroup4.Name)]
@@ -50,7 +50,7 @@ public sealed class PiiClearCommandTests(RagDatabaseFixture database) : Database
             (await CommandSeeds.VisibleChunksAsync(database, held)).ShouldBe(0);
             var before = await SnapshotAsync(seed, document);
 
-            var clear = await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin }, seed.DepartmentId, Classification.Public);
+            var clear = await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId, Classification.Public);
 
             clear.Result.ShouldBeOfType<JobResult.Committed>();
             (await CommandSeeds.ResultAsync(database, clear.Job.Id)).GetProperty("releasedChunkSetId").GetGuid().ShouldBe(held);
@@ -85,18 +85,66 @@ public sealed class PiiClearCommandTests(RagDatabaseFixture database) : Database
             var deleted = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}");
             await Sql.ExecuteAsync(database.Connection(null), """UPDATE content."Documents" SET "DeletedAt" = now() WHERE "Id" = $1""", deleted);
 
-            var clear = await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin }, seed.DepartmentId, Classification.Public);
+            var clear = await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId, Classification.Public);
 
             clear.Result.ShouldBeOfType<JobResult.Committed>();
             (await CommandSeeds.ResultAsync(database, clear.Job.Id)).TryGetProperty("releasedChunkSetId", out _).ShouldBeFalse();
             (await Sql.ScalarAsync<string>(database.Connection(null), """SELECT "PiiClearedBy" FROM content."Documents" WHERE "Id" = $1""", document)).ShouldBe(Admin);
             (await CommandSeeds.VisibleChunksAsync(database, live)).ShouldBe(2);
-            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = Guid.NewGuid(), DecidedBy = Admin }, seed.DepartmentId)).Result
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = Guid.NewGuid(), DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId)).Result
                 .ShouldBe(new JobResult.FatalError(ClearPiiFlagHandler.DocumentUnknown));
-            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = deleted, DecidedBy = Admin }, seed.DepartmentId)).Result
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = deleted, DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId)).Result
                 .ShouldBe(new JobResult.FatalError(ClearPiiFlagHandler.DocumentDeleted));
-            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = "" }, seed.DepartmentId)).Result
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = "", Verdict = PiiDecisions.Approved }, seed.DepartmentId)).Result
                 .ShouldBe(new JobResult.FatalError(CommandJobHandler.InvalidPayload));
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+        }
+    }
+
+    [Fact]
+    public async Task Each_verdict_is_stored_as_the_decision_beside_the_clearance_and_a_false_positive_needs_its_types()
+    {
+        var seed = await EngineKit.SeedUrlListAsync(database, [], Classification.Public);
+        try
+        {
+            var approved = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}");
+            var approvedSet = await CommandSeeds.SetAsync(database, seed, approved, ChunkSetStates.Held, Flagged);
+            var wrong = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}");
+            var wrongSet = await CommandSeeds.SetAsync(database, seed, wrong, ChunkSetStates.Held, Flagged);
+
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = approved, DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId,
+                Classification.Public)).Result.ShouldBeOfType<JobResult.Committed>();
+            (await _runner.RunAsync(new ClearPiiFlagCommand
+            {
+                DocumentId = wrong, DecidedBy = "other-oid", Verdict = PiiDecisions.FalsePositive, FalsePositiveTypes = [PiiTypes.Email, PiiTypes.Personnummer],
+            }, seed.DepartmentId, Classification.Public)).Result.ShouldBeOfType<JobResult.Committed>();
+
+            (await DecisionAsync(approved)).ShouldBe($"approved|-|{Admin}|same time as the clearance|1");
+            (await DecisionAsync(wrong)).ShouldBe("false_positive|email,personnummer|other-oid|same time as the clearance|1");
+            (await CommandSeeds.SetStateAsync(database, approvedSet)).ShouldBe(ChunkSetStates.Live);
+            (await CommandSeeds.SetStateAsync(database, wrongSet)).ShouldBe(ChunkSetStates.Live, "a false positive clears as an approve does");
+
+            // A later approve of the false positive replaces its decision and drops its types.
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = wrong, DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId,
+                Classification.Public)).Result.ShouldBeOfType<JobResult.Committed>();
+            (await DecisionAsync(wrong)).ShouldBe($"approved|-|{Admin}|same time as the clearance|1");
+
+            // The contract refuses a false positive without its types, and an approve with types.
+            var held = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}");
+            var heldSet = await CommandSeeds.SetAsync(database, seed, held, ChunkSetStates.Held, Flagged);
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = held, DecidedBy = Admin, Verdict = PiiDecisions.FalsePositive }, seed.DepartmentId)).Result
+                .ShouldBe(new JobResult.FatalError(CommandJobHandler.InvalidPayload));
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = held, DecidedBy = Admin, Verdict = PiiDecisions.FalsePositive, FalsePositiveTypes = [] },
+                seed.DepartmentId)).Result.ShouldBe(new JobResult.FatalError(CommandJobHandler.InvalidPayload));
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = held, DecidedBy = Admin, Verdict = PiiDecisions.Approved, FalsePositiveTypes = [PiiTypes.Email] },
+                seed.DepartmentId)).Result.ShouldBe(new JobResult.FatalError(CommandJobHandler.InvalidPayload));
+            (await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = held, DecidedBy = Admin, Verdict = PiiDecisions.Rejected }, seed.DepartmentId)).Result
+                .ShouldBe(new JobResult.FatalError(CommandJobHandler.InvalidPayload), "a reject is not a clear");
+            (await DecisionAsync(held)).ShouldBe("-|-|-|not cleared|0");
+            (await CommandSeeds.SetStateAsync(database, heldSet)).ShouldBe(ChunkSetStates.Held);
         }
         finally
         {
@@ -112,7 +160,7 @@ public sealed class PiiClearCommandTests(RagDatabaseFixture database) : Database
         {
             var document = await CommandSeeds.DocumentAsync(database, seed, $"https://site.test/{Guid.NewGuid():N}");
             var held = await CommandSeeds.SetAsync(database, seed, document, ChunkSetStates.Held, Flagged);
-            var job = await _runner.LeaseAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin }, seed.DepartmentId, Classification.Public);
+            var job = await _runner.LeaseAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId, Classification.Public);
             await _runner.StealLeaseAsync(job.Id);
 
             (await _runner.RunAsync(job)).ShouldBeOfType<JobResult.Success>();
@@ -120,7 +168,7 @@ public sealed class PiiClearCommandTests(RagDatabaseFixture database) : Database
             (await CommandSeeds.VisibleChunksAsync(database, held)).ShouldBe(0);
             (await Sql.ScalarAsync<bool>(database.Connection(null), """SELECT "PiiClearedAt" IS NULL FROM content."Documents" WHERE "Id" = $1""", document)).ShouldBeTrue();
 
-            var retry = await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin }, seed.DepartmentId, Classification.Public);
+            var retry = await _runner.RunAsync(new ClearPiiFlagCommand { DocumentId = document, DecidedBy = Admin, Verdict = PiiDecisions.Approved }, seed.DepartmentId, Classification.Public);
             retry.Result.ShouldBeOfType<JobResult.Committed>();
             (await CommandSeeds.VisibleChunksAsync(database, held)).ShouldBe(2);
         }
@@ -129,6 +177,16 @@ public sealed class PiiClearCommandTests(RagDatabaseFixture database) : Database
             await EngineKit.PauseAsync(database, seed);
         }
     }
+
+    /// <summary>Decision, false-positive types, who decided, whether it was stamped with the clearance, and the cleared personnummer count.</summary>
+    private Task<string> DecisionAsync(Guid document) =>
+        Sql.ScalarAsync<string>(database.Connection(null), """
+            SELECT coalesce("PiiDecision", '-') || '|' || coalesce(array_to_string("PiiFalsePositiveTypes", ','), '-') || '|' || coalesce("PiiDecidedBy", '-')
+                || '|' || CASE WHEN "PiiClearedAt" IS NULL THEN 'not cleared' WHEN "PiiDecidedAt" = "PiiClearedAt" AND "PiiDecidedBy" = "PiiClearedBy"
+                               THEN 'same time as the clearance' ELSE 'apart' END
+                || '|' || coalesce("PiiClearedCounts" ->> 'personnummer', '0')
+            FROM content."Documents" WHERE "Id" = $1
+            """, document);
 
     /// <summary>Every document, set and chunk of the source except <paramref name="cleared"/>'s, and the non-command jobs.</summary>
     private Task<string> SnapshotAsync(SourceSeed seed, Guid cleared) =>

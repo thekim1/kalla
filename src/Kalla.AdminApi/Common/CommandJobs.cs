@@ -27,9 +27,15 @@ public static class CommandJobs
             RunId = runId,
         };
 
-    /// <summary>Releases a PII-flagged document (<c>command.clear-pii-flag</c>); dedup <c>pii-clear:{documentId}</c>.</summary>
-    public static JobRequest ClearPiiFlagJob(Guid documentId, string decidedBy, Guid? departmentId, string classification) =>
-        new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy }))
+    /// <summary>
+    /// Releases a PII-flagged document with a verdict, <c>approved</c> or <c>false_positive</c> with the wrong types
+    /// (<c>command.clear-pii-flag</c>); dedup <c>pii-clear:{documentId}</c>.
+    /// </summary>
+    public static JobRequest ClearPiiFlagJob(Guid documentId, string decidedBy, string verdict, IReadOnlyList<string>? falsePositiveTypes, Guid? departmentId,
+        string classification) =>
+        new(JobClasses.Command, departmentId, classification, falsePositiveTypes is null
+            ? JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, verdict })
+            : JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, verdict, falsePositiveTypes }))
         {
             DedupKey = $"pii-clear:{documentId}",
         };

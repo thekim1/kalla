@@ -2184,6 +2184,20 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                     b.Property<string>("PiiClearedCounts")
                         .HasColumnType("jsonb");
 
+                    b.Property<DateTimeOffset?>("PiiDecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PiiDecidedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("PiiDecision")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.PrimitiveCollection<string[]>("PiiFalsePositiveTypes")
+                        .HasColumnType("text[]");
+
                     b.Property<Guid?>("PipelineVersionId")
                         .HasColumnType("uuid");
 
@@ -2231,6 +2245,10 @@ namespace Kalla.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Documents_FetchMode", "\"FetchMode\" IN ('http', 'browser')");
 
                             t.HasCheckConstraint("CK_Documents_IdentityKind", "\"IdentityKind\" IN ('url', 'upload', 'attachment')");
+
+                            t.HasCheckConstraint("CK_Documents_PiiDecision", "\"PiiDecision\" IN ('approved', 'false_positive', 'rejected')");
+
+                            t.HasCheckConstraint("CK_Documents_PiiFalsePositiveTypes", "(\"PiiDecision\" = 'false_positive' AND cardinality(\"PiiFalsePositiveTypes\") > 0)\nOR (\"PiiDecision\" IS DISTINCT FROM 'false_positive' AND \"PiiFalsePositiveTypes\" IS NULL)");
                         });
                 });
 
