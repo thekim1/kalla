@@ -131,14 +131,14 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | docling-parse | 7.23.0 | MIT | `LICENSE` | runtime |
 | docling-slim | 2.151.1 | MIT | `LICENSE` | runtime |
 | et-xmlfile | 2.0.0 | MIT License | `LICENCE.python`, `LICENCE.rst`, `AUTHORS.txt` | runtime |
-| fastapi | 0.165.2 | MIT | `LICENSE` | runtime |
+| fastapi | 0.168.0 | MIT | `LICENSE` | runtime |
 | filelock | 4.3.2 | MIT | `LICENSE` | runtime |
 | filetype | 1.2.0 | MIT License | - | runtime |
 | fsspec | 2026.9.0 | BSD-3-Clause | `LICENSE` | runtime |
 | h11 | 0.16.0 | MIT License | `LICENSE.txt` | runtime |
 | hf-xet | 1.8.0 | Apache-2.0 | `LICENSE` | runtime |
-| httpcore2 | 2.18.0 | BSD-3-Clause | `LICENSE.md` | runtime |
-| httpx2 | 2.18.0 | BSD-3-Clause | `LICENSE.md` | runtime |
+| httpcore2 | 2.18.1 | BSD-3-Clause | `LICENSE.md` | runtime |
+| httpx2 | 2.18.1 | BSD-3-Clause | `LICENSE.md` | runtime |
 | huggingface-hub | 2.6.0 | Apache Software License | `LICENSE` | runtime |
 | idna | 3.20 | BSD-3-Clause | `LICENSE.md` | runtime |
 | iniconfig | 2.3.1 | MIT | `LICENSE` | test |
@@ -151,7 +151,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | latex2mathml | 3.81.1 | MIT | - | runtime |
 | license-expression | 30.4.4 | Apache-2.0 | `apache-2.0.LICENSE`, `NOTICE`, `AUTHORS.rst`, `CHANGELOG.rst`, `CODE_OF_CONDUCT.rst`, `README.rst` | test |
 | lxml | 6.1.3 | BSD-3-Clause | `LICENSE.txt`, `LICENSES.txt` | runtime |
-| mail-parser | 4.14.0 | Apache-2.0 | `LICENSE.txt`, `NOTICE.txt` | runtime |
+| mail-parser | 4.15.0 | Apache-2.0 | `LICENSE.txt`, `NOTICE.txt` | runtime |
 | markdown-it-py | 4.2.0 | MIT License | `LICENSE`, `LICENSE.markdown-it` | runtime |
 | markupsafe | 3.0.4 | BSD-3-Clause | `LICENSE.txt` | runtime |
 | mdurl | 0.1.2 | MIT License | - | runtime |
@@ -197,7 +197,7 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | rich | 15.0.0 | MIT License | `LICENSE` | runtime |
 | rpds-py | 2026.9.1 | MIT | `LICENSE` | runtime |
 | rtree | 1.4.1 | MIT | `LICENSE.txt` | runtime |
-| ruff | 0.17.6 | MIT | `LICENSE` | test |
+| ruff | 0.17.7 | MIT | `LICENSE` | test |
 | safetensors | 0.8.0 | Apache Software License | `LICENSE` | runtime |
 | scipy | 1.18.1 | BSD License | - | runtime |
 | setuptools | 84.2.1 | MIT | `LICENSE` | runtime |
@@ -215,14 +215,14 @@ Image `runtime` is the parser image; `test` is the test image only (the dev grou
 | torch | 2.15.0+cpu | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib | `LICENSE`, `third_party/FP16/LICENSE`, `third_party/FXdiv/LICENSE`, `third_party/NNPACK/LICENSE`, `third_party/NVTX/LICENSE.txt`, `third_party/VulkanMemoryAllocator/LICENSE.txt`, `third_party/XNNPACK/LICENSE`, `third_party/aiter/3rdparty/composable_kernel/LICENSE`, `third_party/aiter/LICENSE`, `third_party/composable_kernel/LICENSE`, `third_party/concurrentqueue/moodycamel/LICENSE.md`, `third_party/cpp-httplib/LICENSE`, `third_party/cpuinfo/LICENSE`, `third_party/cpuinfo/deps/clog/LICENSE`, `third_party/cudnn_frontend/LICENSE-MIT.txt`, `third_party/cudnn_frontend/LICENSE.txt`, `third_party/cudnn_frontend/python/cudnn/moe_ep/_megamoe_backend/cutedsl_src/LICENSE.Apache-2.0`, `third_party/cutlass/LICENSE.txt`, `third_party/fbgemm/LICENSE`, `third_party/fbgemm/external/asmjit/LICENSE.md`, `third_party/fbgemm/external/composable_kernel/LICENSE`, `third_party/fbgemm/external/cpuinfo/LICENSE`, `third_party/fbgemm/external/cpuinfo/deps/clog/LICENSE`, `third_party/fbgemm/external/cutlass/LICENSE.txt`, `third_party/flash-attention/LICENSE`, `third_party/flash-attention/csrc/composable_kernel/LICENSE`, `third_party/flash-attention/csrc/cutlass/LICENSE.txt`, `third_party/flash-attention/flash_attn/cute/LICENSE`, `third_party/flash-attention/third_party/aiter/3rdparty/composable_kernel/LICENSE`, `third_party/flash-attention/third_party/aiter/LICENSE`, `third_party/flatbuffers/LICENSE`, `third_party/fmt/LICENSE`, `third_party/gemmlowp/gemmlowp/LICENSE`, `third_party/gloo/LICENSE`, `third_party/gloo/gloo/transport/uv/LICENSE.uvw`, `third_party/ideep/LICENSE`, `third_party/ideep/mkl-dnn/LICENSE`, `third_party/ideep/mkl-dnn/third_party/ittnotify/LICENSE.BSD`, `third_party/ideep/mkl-dnn/third_party/opencl/LICENSE`, `third_party/kineto/LICENSE`, `third_party/kineto/libkineto/third_party/dynolog_headers/LICENSE`, `third_party/llvm-openmp/LICENSE.txt`, `third_party/mimalloc/LICENSE`, `third_party/miniz-3.0.2/LICENSE`, `third_party/mslk/LICENSE`, `third_party/mslk/external/composable_kernel/LICENSE`, `third_party/mslk/external/cutlass/LICENSE.txt`, `third_party/mslk/mslk/attention/flash_attn/LICENSE`, `third_party/nlohmann/LICENSE.MIT`, `third_party/onnx/LICENSE`, `third_party/perfetto/LICENSE`, `third_party/pocketfft/LICENSE.md`, `third_party/protobuf/LICENSE`, `third_party/psimd/LICENSE`, `third_party/pthreadpool/LICENSE`, `third_party/pybind11/LICENSE`, `third_party/sleef/LICENSE.txt`, `third_party/tensorpipe/LICENSE.txt`, `third_party/tensorpipe/third_party/libnop/LICENSE`, `third_party/tensorpipe/third_party/libuv/LICENSE`, `third_party/tensorpipe/third_party/libuv/LICENSE-extra` | runtime |
 | torchvision | 0.29.2+cpu | BSD | `LICENSE` | runtime |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | `LICENCE` | runtime |
-| transformers | 5.26.0 | Apache 2.0 License | `LICENSE` | runtime |
+| transformers | 5.27.1 | Apache 2.0 License | `LICENSE` | runtime |
 | truststore | 0.10.5 | MIT | `LICENSE` | runtime |
 | typer | 0.26.8 | MIT | `LICENSE` | runtime |
 | typing-extensions | 4.16.0 | PSF-2.0 | `LICENSE` | runtime |
 | typing-inspection | 0.4.4 | MIT | `LICENSE` | runtime |
 | tzdata | 2026.5 | Apache-2.0 | `LICENSE`, `licenses/LICENSE_APACHE` | runtime |
 | urllib3 | 2.8.0 | MIT | `LICENSE.txt` | runtime |
-| uvicorn | 0.55.0 | BSD-3-Clause | `LICENSE.md` | runtime |
+| uvicorn | 0.56.0 | BSD-3-Clause | `LICENSE.md` | runtime |
 | xlsxwriter | 3.3.0 | BSD-2-Clause | `LICENSE.txt` | runtime |
 
 ## Debian packages
