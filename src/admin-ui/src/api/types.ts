@@ -1283,6 +1283,28 @@ export interface RunItem {
   costUsd: number | null
 }
 
+/** `GET /api/pii/false-positives`: per type, the documents marked false positive in the last `days` days (processing §9.5). */
+export interface PiiFalsePositives {
+  days: number
+  since: string
+  /** The types with at least one document, in the flag rules' order; `documents` holds the newest 50 of `count`. */
+  types: {
+    type: string
+    count: number
+    documents: {
+      documentId: string
+      title: string | null
+      displayName: string | null
+      url: string | null
+      sourceId: string
+      sourceName: string
+      collectionId: string
+      collectionName: string
+      decidedAt: string
+    }[]
+  }[]
+}
+
 export interface PiiReport {
   applies: boolean
   piiMode: string

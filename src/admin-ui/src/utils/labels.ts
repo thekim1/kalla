@@ -3271,6 +3271,15 @@ export const PII_RULES = {
   wholeNumber: 'Enter a whole number of at least 1.',
 } as const
 
+/** Settings → Personal data, for platform admins: the false positives per type over 90 days (admin design §5.10; processing §9.5). */
+export const PII_FALSE_POSITIVES = {
+  caption: (type: string) => `Documents marked false positive for ${type.toLowerCase()}`,
+  count: (n: number) => (n === 1 ? '1 document' : `${n} documents`),
+  decided: (date: string) => `Decided ${date}`,
+  more: (shown: number, count: number) => `Showing the newest ${shown} of ${count}.`,
+  title: 'False positives, last 90 days',
+} as const
+
 /** The Settings page (admin design §5.10): every platform setting, a section at a time, grouped by what it affects. */
 export const SETTINGS_PAGE = {
   /** The Evaluation section's nightly answer run (admin design §5.10): a switch over the one setting, and its count while on. */

@@ -6,7 +6,7 @@ const themeStorageKey = 'ume-theme'
 
 /** Every page of src/admin-ui/src/router (and platform/routes.ts), plus the 404 page. Keep in sync with the router. */
 const listPages = ['/', '/map', '/map?view=drawing', '/collections', '/assistants', '/skills', '/tool-servers', '/feedback', '/audit', '/organisation',
-  '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection',
+  '/plattform/clients', '/plattform/clients?tab=keys', '/plattform/settings', '/plattform/settings/crawl', '/plattform/settings/data-protection', '/plattform/settings/pii',
   '/plattform/settings/site-profiles', '/plattform/settings/admin-assistant', '/plattform/gateway-models', '/plattform/health', '/help', '/forbidden', '/no-such-page']
 
 test.afterEach(async ({ page }) => { await page.close() })

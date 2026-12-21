@@ -485,6 +485,13 @@ export const DOCUMENT_FEEDBACK_MESSAGES = {
   empty: 'No rated answer cited this knowledge base in this period.',
 } as const
 
+/** Settings → Personal data's false positives per type (admin design §5.10): a report for tuning the flag rules. */
+export const PII_FALSE_POSITIVE_MESSAGES = {
+  explanation:
+    'Documents a person marked as a false positive in the last 90 days, by the type that was wrong. Use it to tune the rules above. Nothing here changes them.',
+  empty: 'No document was marked as a false positive in the last 90 days.',
+} as const
+
 /**
  * The admin assistant's errors (admin design §18.2, §18.7), shown inline in the panel's transcript: the stream's `error`
  * codes and the chat route's refusals by code, then the failures that have no code. Kept apart from ERROR_MESSAGES, which

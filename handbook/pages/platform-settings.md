@@ -4,7 +4,7 @@ kind: page
 route: platform-settings
 policy: admin
 topics: [settings, platform]
-also: [platform settings, configuration, prompt texts, retention, deletion guard, role groups, personal data, data protection, admin assistant, inställningar, plattformsinställningar, konfiguration, prompttexter, gallring, lagringstid, raderingsskydd, rollgrupper, personuppgifter, dataskydd, adminassistent, webbhämtning, sökning, någon annan har ändrat, modellen nekas, rolländringen når inte användaren, gallra]
+also: [platform settings, configuration, prompt texts, retention, deletion guard, role groups, personal data, false positives, data protection, admin assistant, inställningar, plattformsinställningar, konfiguration, prompttexter, gallring, lagringstid, raderingsskydd, rollgrupper, personuppgifter, falskt positiva, dataskydd, adminassistent, webbhämtning, sökning, någon annan har ändrat, modellen nekas, rolländringen når inte användaren, gallra]
 since: 0.13.0
 generated: false
 ---
@@ -260,6 +260,15 @@ lists of people* flags many names with phone numbers or e-mail addresses, by def
 
 A flagged document waits for a person before it is searchable in a public knowledge base, so a stricter rule means more
 documents to review. It applies to documents processed after the save. A count must be a whole number of at least 1.
+
+Below the form, *False positives, last 90 days* shows how the rules have worked out: for each kind of personal data,
+how many documents a person marked as a false positive in the last 90 days with that kind among the wrong ones, and the
+newest 50 of them. Each document links to its page in its knowledge base, with its knowledge base and source and the
+day it was decided. A document counts by its latest decision only: when it was approved, rejected or flagged again
+since, it is no longer in the list. A deleted document, or one of a deleted source or knowledge base, is left out. A
+kind that keeps coming back here is a reason to raise its *From a number* or to set it to *Never*. The list is a report
+only: it changes no rule, and nothing on it can be edited. How a document is marked as a false positive is in
+[Decide on a document flagged for personal data](collection-documents.md#decide-on-a-document-flagged-for-personal-data).
 
 ### Retention
 

@@ -1,13 +1,13 @@
 ---
 id: K-35
-status: ready
+status: done
 order: 690
 waits-on: [K-33]
 area: admin
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-35 Personal-data review: the false positives per type for platform admins (#1376 step 4)
+# K-35 Personal-data review: the false positives per type for platform admins (#1376 step 4) (#1634)
 
 - **Do:** step 4 of [`../../proposals/pii-review.md`](../../proposals/pii-review.md) as processing §9.5 states it: on
   *Settings* → *Personal data*, beside `Settings.PiiFlagRules`, platform admins see, per fired type, the documents whose
