@@ -29,6 +29,7 @@
   "AdminApi.Reports.CostEndpoints.CollectionUsageAsync#1": ["Period date", "ObjectId uuid", "DepartmentId uuid", "Step character varying", "ClientId uuid", "Calls bigint", "InputTokens bigint", "CachedInputTokens bigint", "OutputTokens bigint", "CostUsd numeric", "EstimatedCostUsd numeric", "EstimatedCalls bigint"],
   "AdminApi.Settings.RetentionService.RunOnceAsync#1": ["Value bigint"],
   "AdminApi.Settings.RetentionService.RunOnceAsync#2": ["Value bigint"],
+  "AdminApi.Settings.RetentionService.RunOnceAsync#3": ["Value bigint"],
   "AdminApi.Skills.SkillGateRunner.StartAsync#1": ["pg_advisory_xact_lock void"],
   "AdminApi.Sources.RunLive.WithProgressAsync#1": ["Added integer", "Updated integer", "Unchanged integer", "Deleted integer", "Failed integer", "Processed integer", "CostUsd numeric"],
   "AdminApi.Sources.SiteProfileEndpoints.DepartmentForAsync#1": ["Value uuid"],

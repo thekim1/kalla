@@ -27,7 +27,7 @@ The *Retention* section of *Settings* is for platform administrators. How long t
 
 ## Retention: Audit log kept (days)
 
-*Audit log kept (days)* (`auditRetentionDays`) is a field of the *Retention* section of *Settings*. How long audit log entries are to be kept, 90 to 3,650 days. Empty: for ever. Saved but not applied yet: the audit log is not cleaned up today. Allowed: from 90 to 3,650. Default: 730.
+*Audit log kept (days)* (`auditRetentionDays`) is a field of the *Retention* section of *Settings*. How long audit log entries are kept, 90 to 3,650 days; older entries are removed each night. Empty: for ever. Allowed: from 90 to 3,650. Default: 730.
 
 ## Retention: Deleted files kept (days)
 
@@ -35,7 +35,7 @@ The *Retention* section of *Settings* is for platform administrators. How long t
 
 ## Retention: Quarantined files kept (days)
 
-*Quarantined files kept (days)* (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. How long a file held back by the malware scan is to be kept, 1 to 3,650 days. Saved but not applied yet: such a file is kept 30 days. Allowed: from 1 to 3,650. Default: 30.
+*Quarantined files kept (days)* (`quarantineRetentionDays`) is a field of the *Retention* section of *Settings*. How long a file held back by the malware scan is to be kept, 1 to 3,650 days. A change applies to files held back after it. Allowed: from 1 to 3,650. Default: 30.
 
 ## Deletion guard settings
 
@@ -173,7 +173,7 @@ The *Personal data* section of *Settings* is for platform administrators. What c
 
 ## Processing settings
 
-The *Processing* section of *Settings* is for platform administrators. When a run counts as degraded, how scheduled runs are spread, when sources are fetched by default, and the preview budget. Its fields: Failure share for degraded; Spread of scheduled runs (minutes); Preview budget (USD); Schedule for URL lists; Schedule for website crawls.
+The *Processing* section of *Settings* is for platform administrators. When a run counts as degraded, how scheduled runs are spread, and when sources are fetched by default. Its fields: Failure share for degraded; Spread of scheduled runs (minutes); Schedule for URL lists; Schedule for website crawls.
 
 ## Processing: Failure share for degraded
 
@@ -182,10 +182,6 @@ The *Processing* section of *Settings* is for platform administrators. When a ru
 ## Processing: Spread of scheduled runs (minutes)
 
 *Spread of scheduled runs (minutes)* (`scheduleJitterMinutes`) is a field of the *Processing* section of *Settings*. Scheduled runs start spread over this many minutes after their time, so they do not all start at once. 0 to 1,440. Allowed: from 0 to 1,440. Default: 90.
-
-## Processing: Preview budget (USD)
-
-*Preview budget (USD)* (`previewMaxUsd`) is a field of the *Processing* section of *Settings*. The most a preview is to cost, in US dollars, 0 to 1,000. Saved but not applied yet. Allowed: from 0 to 1,000. Default: 0.5.
 
 ## Processing: Schedule for URL lists
 

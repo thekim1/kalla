@@ -32,6 +32,8 @@ const props = withDefaults(
     models?: GatewayModel[]
     /** Fields shown but not editable (an embedding profile in use, #565); they are still sent back as loaded. */
     readOnly?: readonly string[]
+    /** Properties of `initial` with no field, sent back as loaded (a setting the page does not show). */
+    kept?: readonly string[]
     /** Every JSON field under *Advanced: edit as JSON*, not only the rest of one with fields above (the Settings page, §5.10). */
     foldJson?: boolean
     /**
@@ -40,7 +42,7 @@ const props = withDefaults(
      */
     saveBar?: boolean
   }>(),
-  { models: () => [], readOnly: () => [] },
+  { models: () => [], readOnly: () => [], kept: () => [] },
 )
 const emit = defineEmits<{
   (e: 'saved', response: unknown): void
@@ -146,6 +148,7 @@ function collect(): Record<string, unknown> | null {
     else problems[parent] ??= PLATFORM.form.invalidJson
   }
   if (!form.validate(problems)) return null
+  for (const name of props.kept) if (props.initial[name] !== undefined) body[name] = props.initial[name]
   if (props.initial.version !== undefined && props.initial.version !== null) body.version = props.initial.version
   return body
 }

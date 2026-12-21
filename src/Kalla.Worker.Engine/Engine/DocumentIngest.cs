@@ -75,6 +75,7 @@ internal sealed partial class DocumentIngest(
     ProcessingSegment segment,
     IQuarantineStore quarantine,
     ScanWait scanWait,
+    EngineSettings settings,
     ILoggerFactory loggers,
     TimeProvider time,
     ILogger<DocumentIngest> logger)
@@ -139,7 +140,10 @@ internal sealed partial class DocumentIngest(
 
             case FetchOutcome.Quarantined finding:
                 var context = new FetchContext(fetch.Source.SourceId, fetch.Source.Classification, fetch.Run.Id, fetch.Source.Settings, false);
-                var record = QuarantineRecord.For(finding, context, fetch.DisplayName, fetch.IdentityKind == IdentityKinds.Url ? new Uri(fetch.Identity) : null, now);
+                // Settings.QuarantineRetentionDays (data-model §8) sets a new row's purge date; rows already written keep theirs.
+                var retentionDays = (await settings.GetAsync(cancellationToken)).QuarantineRetentionDays;
+                var record = QuarantineRecord.For(finding, context, fetch.DisplayName, fetch.IdentityKind == IdentityKinds.Url ? new Uri(fetch.Identity) : null, now,
+                    retentionDays);
                 await quarantine.AddAsync(record, cancellationToken);
                 SecurityEvents.MalwareDetected(_security, finding.Signature, finding.Sha256, record.Origin, fetch.Source.SourceId, fetch.Run.Id, known?.Id,
                     fetch.Source.Classification);

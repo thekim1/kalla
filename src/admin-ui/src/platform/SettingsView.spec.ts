@@ -165,7 +165,7 @@ describe('Settings page (admin design §5.10)', () => {
     wrapper.unmount()
   })
 
-  it('edits the Processing section\'s default schedules as fields, and the chat section\'s link hosts one per line', async () => {
+  it('edits the Processing section\'s default schedules as fields, without the preview budget, and the chat section\'s link hosts one per line', async () => {
     const worker = { degradedFailureRatio: 0.05, scheduleJitterMinutes: 90, previewMaxUsd: 0.5, defaultSchedules: { crawl: '0 3 * * 0' }, version: '7' }
     const workerSchema = {
       properties: {
@@ -185,11 +185,15 @@ describe('Settings page (admin design §5.10)', () => {
     expect((wrapper.get('#settings-worker-crawl').element as HTMLInputElement).value).toBe('0 3 * * 0')
     expect((wrapper.get('#settings-worker-url-list').element as HTMLInputElement).value).toBe('')
     expect(wrapper.text()).toContain(PLATFORM.fieldHints['url-list'])
+    // The preview budget is not shown until a preview runs a language-model stage; a save sends it back as read.
+    expect(wrapper.find('#settings-worker-previewMaxUsd').exists()).toBe(false)
+    expect(wrapper.text()).not.toMatch(/preview/i)
     await wrapper.get('#settings-worker-url-list').setValue('0 4 * * *')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT')!
     expect(JSON.parse(String(put[1]!.body)).defaultSchedules).toEqual({ crawl: '0 3 * * 0', 'url-list': '0 4 * * *' })
+    expect(JSON.parse(String(put[1]!.body)).previewMaxUsd).toBe(0.5)
 
     await wrapper.setProps({ section: 'chat' })
     await flushPromises()

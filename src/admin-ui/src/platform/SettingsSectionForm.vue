@@ -14,11 +14,11 @@ import PiiFalsePositivesPanel from './PiiFalsePositivesPanel.vue'
 import PiiSettingsForm from './PiiSettingsForm.vue'
 import { withModelFields } from './modelFields'
 import { fieldsOf, loadOpenApi, requestSchema, type FieldSpec } from './schema'
-import { needsModels, SETTINGS_MODEL_FIELDS, withSwitchCounts, type SettingsSectionName } from './settingsPage'
+import { needsModels, SETTINGS_HIDDEN_FIELDS, SETTINGS_MODEL_FIELDS, withoutHidden, withSwitchCounts, type SettingsSectionName } from './settingsPage'
 
 // One section of the platform settings on the Settings page (admin design §5.10, §4.8): its fields from the request schema of
 // `PUT /api/settings/{section}` (§5.8), the model fields as pickers over the gateway mirror at the platform ceiling (#466),
-// the crawl section's host politeness and the personal-data flag rules as tables with the false positives per type below (§5.10), the admin assistant's section as a form of its own. A save is that section alone, with the version read; Cancel goes
+// the properties it does not show sent back as loaded (`SETTINGS_HIDDEN_FIELDS`), the crawl section's host politeness and the personal-data flag rules as tables with the false positives per type below (§5.10), the admin assistant's section as a form of its own. A save is that section alone, with the version read; Cancel goes
 // back to the saved values.
 const props = defineProps<{ section: SettingsSectionName; label: string }>()
 /** Whether the section has unsaved changes (the save bar's count), for the page's leave guard. */
@@ -47,7 +47,7 @@ async function load(): Promise<void> {
       needsModels(modelFields) ? api.gateway.models() : Promise.resolve([] as GatewayModel[]),
     ])
     const schema = requestSchema(doc, 'put', url()) ?? requestSchema(doc, 'put', '/api/settings/{section}')
-    loaded.value = { fields: withSwitchCounts(withModelFields(fieldsOf(doc, schema), modelFields), props.section), initial, models }
+    loaded.value = { fields: withoutHidden(withSwitchCounts(withModelFields(fieldsOf(doc, schema), modelFields), props.section), props.section), initial, models }
     formKey.value++
   } catch (e) {
     loaded.value = null
@@ -88,7 +88,7 @@ watch(() => props.section, load, { immediate: true })
       />
       <GenericForm
         v-else :key="formKey" :form-id="`settings-${section}`" :fields="loaded.fields" :initial="loaded.initial" method="put" :url="url()"
-        :submit-label="PLATFORM.form.save" :models="loaded.models" fold-json save-bar @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)"
+        :submit-label="PLATFORM.form.save" :models="loaded.models" :kept="SETTINGS_HIDDEN_FIELDS[section]" fold-json save-bar @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)"
       />
     </template>
   </div>

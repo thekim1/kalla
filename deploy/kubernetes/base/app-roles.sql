@@ -188,6 +188,7 @@ GRANT EXECUTE ON FUNCTION content.rag_reset_profile(uuid) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION content.rag_lock_profile_if_unchanged(uuid, text, integer, boolean) TO kalla_worker;
 GRANT EXECUTE ON FUNCTION config.rag_retention_config_step(integer) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION chat.rag_retention_chat_step(integer) TO kalla_admin;
+GRANT EXECUTE ON FUNCTION audit.rag_retention_audit_step(integer) TO kalla_admin;
 GRANT EXECUTE ON FUNCTION content.rag_count_retrievals(date, uuid[], bytea[], uuid[], character varying[], integer[], integer[])
   TO kalla_api;
 COMMIT;
