@@ -1,6 +1,7 @@
 # Dated exceptions for the image scan in audit.yml (images job, Grype). A listed finding no longer fails the job until
 # its last day; it is still counted in the summary, under "excepted". Only for a finding that has a fix nobody can take
-# yet and whose vulnerable code the image cannot reach. Never for a base image or a package we can bump.
+# yet and whose vulnerable code the image cannot reach. Never for a base image or a package we can bump (one
+# departure, CVE-2026-136270 at the end, by the user's decision).
 # One line per exception: <vulnerability id> <image> <package> <last day, YYYY-MM-DD> <reason>.
 # After its last day it no longer applies, and the scan says so. Renew only after checking again for a fixed release.
 
@@ -26,3 +27,15 @@ CVE-2026-135739 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreac
 CVE-2026-135740 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 CVE-2026-135742 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
 CVE-2026-135743 parser ffmpeg 2027-01-31 #818 FFmpeg in the opencv wheel, unreachable (no VideoCapture); fixed in FFmpeg 9.1
+
+# CVE-2026-136270: libc6 in Microsoft's aspnet noble-chiseled-extra base of the five .NET images (aspnet 10.0.16 had
+# 2.39-0ubuntu8.12; Ubuntu's fix is 8.13). A DELIBERATE DEPARTURE from this file's rule above: glibc is a base-image
+# package the services reach. A chiseled image has no apt, so no build of ours could take the fix before Microsoft
+# rebuilt the tag (the user's decision, #1453, 2026-12-11; renewal to 2027-01-31 decided 2026-12-13). Microsoft rebuilt
+# it with 8.13 and main is re-pinned to it (sha256:d423e62c…, #1629), but the scan reads the last release's images,
+# built on the old base: drop these five lines at the first release built on the new digest.
+CVE-2026-136270 admin libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
+CVE-2026-136270 api libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
+CVE-2026-136270 mcp-kommun libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
+CVE-2026-136270 migrations libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
+CVE-2026-136270 worker libc6 2027-01-31 aspnet chiseled base, fixed on main (#1629); the released image waits for the next release
