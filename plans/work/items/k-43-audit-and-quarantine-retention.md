@@ -1,13 +1,13 @@
 ---
 id: K-43
-status: ready
+status: done
 order: 770
 waits-on: []
 area: admin
 wave: "Issue triage (user, 2026-12-20)"
 ---
 
-# K-43 The audit log and quarantined files are kept as their settings say; the preview budget leaves the page (#1601)
+# K-43 The audit log and quarantined files are kept as their settings say; the preview budget leaves the page (#1601) (#1635)
 
 - **Do:** three settings are saved but nothing reads them (#1601). The user chose on 2026-12-20 to apply two and take
   the third off the page.
