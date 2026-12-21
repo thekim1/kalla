@@ -244,6 +244,12 @@ public interface IChunkSetStore
 
     Task SetClearanceAsync(Guid documentId, PiiClearance clearance, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The document's review decision is <c>rejected</c> (<c>Documents.PiiDecision</c>, processing design §9.5): every set of it
+    /// is held, in every collection, until a clear.
+    /// </summary>
+    Task<bool> IsRejectedAsync(Guid documentId, CancellationToken cancellationToken);
+
     /// <summary>Current sets whose names are still unchecked (<c>PiiCounts.ner = pending</c>), for the nightly sweep.</summary>
     Task<IReadOnlyList<ChunkSetRecord>> PendingNerAsync(int limit, CancellationToken cancellationToken);
 

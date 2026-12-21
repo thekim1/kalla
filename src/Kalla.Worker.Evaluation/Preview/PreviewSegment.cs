@@ -331,11 +331,13 @@ internal sealed class PreviewSegment(
             var counts = withPii.Pii ?? new PiiCounts();
             var fired = PiiFlagPolicy.Fired(counts, values.PiiFlagRules);
             var clearance = content.DocumentId is { } documentId ? await chunkSets.GetClearanceAsync(documentId, cancellationToken) : null;
+            // A rejected document's set would be held in any collection (processing design §9.5).
+            var rejected = content.DocumentId is { } rejectedId && await chunkSets.IsRejectedAsync(rejectedId, cancellationToken);
             var wouldBe = new ChunkSetRecord(Guid.Empty,
                 new ChunkSetKey(content.DocumentId ?? Guid.Empty, run.Pipeline.VersionId, state.ParseContext!.SiteProfile?.Id, run.Collection.EmbeddingProfileId,
                     content.ContentHash),
                 content.Level, run.Collection.Id, state.ChunksHash!) { PiiFlagged = fired.Count > 0, PiiCounts = counts };
-            var setState = PiiLifecycle.StateFor(wouldBe, collectionLevel, content.PiiMode, clearance, values.PiiFlagRules);
+            var setState = PiiLifecycle.StateFor(wouldBe, collectionLevel, content.PiiMode, clearance, values.PiiFlagRules, rejected);
             var pii = new PreviewPii(counts, fired, setState) { Spans = run.PiiSpans ? segment.Spans(withPii) : null };
             var shownPii = await run.Store.ShowAsync(content.Index, StageNames.PersonalData, StageNames.PersonalData, pii, pii.Spans?.Count ?? 0,
                 (p, n) => p with { Spans = p.Spans?.Take(n).ToList() }, cancellationToken);

@@ -4,7 +4,7 @@ kind: page
 route: collection?tab=documents
 policy: read
 topics: [knowledge-bases, personal-data]
-also: [document list, personal data, flagged document, clear a document, approve a document, false positive, not reviewed, held document, searchable, dokument, dokumentlista, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, falskt positiv, felaktig träff, sökbar, personnummer, dokumentet är inte sökbart, dokumentet syns inte i sökningen, kan inte frigöra dokumentet, färre dokument]
+also: [document list, personal data, flagged document, clear a document, approve a document, false positive, reject a document, rejected, not reviewed, held document, searchable, dokument, dokumentlista, personuppgifter, flaggat dokument, frigöra dokument, godkänna personuppgifter, falskt positiv, felaktig träff, sökbar, personnummer, dokumentet är inte sökbart, dokumentet syns inte i sökningen, kan inte frigöra dokumentet, färre dokument]
 since: 0.13.0
 generated: false
 ---
@@ -12,7 +12,7 @@ generated: false
 # Knowledge base, Documents tab
 
 The *Documents* tab of a knowledge base's page lists every document of the knowledge base with its state, and is where a
-document flagged for personal data is looked at and decided on: approved, or marked as a false positive.
+document flagged for personal data is looked at and decided on: approved, marked as a false positive, or rejected.
 
 ## What it is for
 
@@ -25,8 +25,8 @@ The personal-data check reads every document as it is processed and flags one th
 personal identity numbers, phone numbers, email addresses or names. *Only documents with personal data* narrows the list
 to the flagged documents that still need a decision. In a *Public* knowledge base such a document can be kept out of the
 search until someone has looked at it; a department administrator then opens *Show highlights* to see what was found,
-and decides: *Approve* when the personal data is real and may be shown, or *False positive* when what was found is not
-personal data at all.
+and decides: *Approve* when the personal data is real and may be shown, *False positive* when what was found is not
+personal data at all, or *Reject* when the document must not be used at all.
 
 *Needs attention* on *Home* links here with the filter already on when a public knowledge base has flagged documents.
 
@@ -37,8 +37,8 @@ by another department has no *Documents* tab. Each row of the table is one role 
 
 | Role | On the Documents tab |
 |---|---|
-| *Platform administrator* | Reads the list, and opens *Show highlights*, *Approve* and *False positive* on a document that needs a decision. |
-| *Department administrator* | Reads the list, and opens *Show highlights*, *Approve* and *False positive* on a document that needs a decision. |
+| *Platform administrator* | Reads the list, and opens *Show highlights*, *Approve*, *False positive* and *Reject* on a document that needs a decision, and *Approve* and *False positive* on a rejected one. |
+| *Department administrator* | Reads the list, and opens *Show highlights*, *Approve*, *False positive* and *Reject* on a document that needs a decision, and *Approve* and *False positive* on a rejected one. |
 | *Editor* | Reads the list; cannot look at highlights or decide. |
 | *Processing editor* | Reads the list; cannot look at highlights or decide. |
 | *Reviewer* | Reads the list; cannot look at highlights or decide. |
@@ -72,7 +72,7 @@ The *Fetched* column of the *Documents* tab shows when each document was last fe
 ### State
 
 The *State* column of the *Documents* tab shows one or more badges for each document: *Searchable* or *Not searchable*
-first, then *Personal data*, the decision (*Approved* or *False positive*) or *Kept* when they apply. *Searchable* means the assistants can find
+first, then *Personal data*, the decision (*Approved*, *False positive* or *Rejected*) or *Kept* when they apply. *Searchable* means the assistants can find
 the document now. *Not searchable* means it has no processed version in the search yet, for example during its first
 fetch, after a processing failure, or while it is kept out because of personal data.
 
@@ -83,7 +83,8 @@ document and it has no decision: nobody has decided on it yet, or a later versio
 than the version decided on, which opens the review again. In a *Public* knowledge base whose source keeps such
 documents out of the search, the document is *Not searchable* until it is approved or marked as a false positive; in one
 whose source makes them searchable, it stays searchable and is listed in the source's personal-data report. A *Platform
-administrator* or *Department administrator* sees *Show highlights*, *Approve* and *False positive* under the badges.
+administrator* or *Department administrator* sees *Show highlights*, *Approve*, *False positive* and *Reject* under the
+badges.
 *Home* counts the same documents under *Needs attention*.
 
 ### Approved
@@ -99,6 +100,14 @@ document shows *Personal data* again.
 the check found is not personal data, and ticked which kinds were wrong. The document is released as an approved one is,
 and the kinds ticked are kept so that the detection can be tuned. As with *Approved*, a later version with a higher count
 removes the decision and the document shows *Personal data* again.
+
+### Rejected
+
+*Rejected*, a badge in the *State* column of the *Documents* tab, means someone decided, with a reason, that the document
+must not be used. It is out of the search in every knowledge base, public or not, and so is every later version of it,
+whatever personal data it holds, until someone approves it or marks it as a false positive. A rejected document never
+counts as approved, even if it was approved before. A *Platform administrator* or *Department administrator* sees
+*Approve* and *False positive* under the badges, to undo the reject; *Reject* is not offered again.
 
 ### Kept
 
@@ -147,10 +156,33 @@ one type." and the admin API refuses a kind that did not flag the document with
 reason, at least 10 characters as for an approval; *False positive* in the dialog sends both, and the dialog closes with
 "The document has been marked as a false positive."
 
+### Reject
+
+*Reject*, under the badges of a document flagged for personal data, opens the dialog "Reject …?". The dialog says that
+rejecting says the document must not be used, that it leaves the search in every knowledge base at once, that later
+versions stay out too until someone approves it or marks it as a false positive, and that the reason is recorded in the
+audit log. It is shown to the same roles as *Approve*.
+
+### Why must it not be used?
+
+*Why must it not be used?*, in the dialog "Reject …?", is the reason for rejecting the document, kept in the audit log, at
+least 10 characters as for an approval. *Reject* in the dialog sends it, and the dialog closes with "The document has
+been rejected."
+
+### Also stop fetching this page
+
+*Also stop fetching this page*, a checkbox in the dialog "Reject …?" for a web page of a website source, adds the page's
+address, shown under the checkbox, to the source's excluded addresses when the reject is saved. The source then stops
+fetching the page, and the page is removed at the next fetch; the dialog closes with "The document has been rejected,
+and the source no longer fetches it." It is shown only to roles that may edit the source. If the address could not be
+added, the dialog says so: the document is still rejected, and the address can be added on the source's page under
+*Edit*. For a document of an uploaded file the dialog says instead that the file stays in the source, and that deleting
+it from the source's file list removes it for good.
+
 ### Cancel
 
-*Cancel*, in the dialog "Approve …?" or "Mark … as a false positive?", closes the dialog without a decision. The reason
-typed and the ticks are not kept.
+*Cancel*, in the dialog "Approve …?", "Mark … as a false positive?" or "Reject …?", closes the dialog without a decision.
+The reason typed and the ticks are not kept.
 
 ### Show more
 
@@ -167,11 +199,17 @@ Deciding on a document needs the *Platform administrator* or *Department adminis
 2. Select *Show highlights* under the document's badges. The side panel shows the text with the findings marked.
 3. Decide what was found. If it is real personal data that may be shown, such as a contact centre's own phone number,
    select *Approve*; the dialog "Approve …?" opens. If it is not personal data at all, such as case numbers read as
-   personal identity numbers, select *False positive* and tick the kinds that were wrong. If it may not be shown, close
-   the panel and have the document fixed at its source instead.
+   personal identity numbers, select *False positive* and tick the kinds that were wrong. If it must not be used at all,
+   select *Reject*; for a web page, tick *Also stop fetching this page* to keep the source from fetching it again.
 4. Type the reason, at least 10 characters.
-5. Select *Approve* or *False positive* in the dialog. The notice says the decision is saved, and the document's badge
-   turns to *Approved* or *False positive*.
+5. Select *Approve*, *False positive* or *Reject* in the dialog. The notice says the decision is saved, and the
+   document's badge turns to *Approved*, *False positive* or *Rejected*.
+
+### Undo a reject
+
+1. Find the document with the *Rejected* badge.
+2. Select *Approve*, or *False positive* and tick the kinds that were wrong, and type the reason.
+3. Select *Approve* or *False positive* in the dialog. The document is searchable again.
 
 ## When something looks wrong
 

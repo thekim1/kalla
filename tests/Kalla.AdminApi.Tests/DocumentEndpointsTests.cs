@@ -309,6 +309,84 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
     }
 
     [Fact]
+    public async Task Rejecting_needs_manage_and_a_reason_of_ten_and_enqueues_reject_pii_document_for_any_document()
+    {
+        var seed = await SeedAsync();
+        var factory = host.Factory;
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        using var editor = await AdminDatabaseFixture.UserAsync(factory, RagRoles.Editor, seed.Code);
+        using var stranger = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, "X" + seed.Code);
+        var reason = new { reason = "Sidan visar en privatpersons uppgifter." };
+
+        using (var short_ = await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-reject", new { reason = "  för kort " }, Ct))
+        {
+            short_.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            var code = (await Json(short_)).GetProperty("errorCodes").GetProperty("reason")[0];
+            (code.GetProperty("code").GetString(), code.GetProperty("params").GetProperty("min").GetString()).ShouldBe(("reason_too_short", "10"));
+        }
+
+        (await editor.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-reject", reason, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await stranger.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-reject", reason, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await admin.PostAsJsonAsync($"/api/documents/{seed.Deleted}/pii-reject", reason, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // A document with no flagged set can be rejected too: a reject holds it in every collection (processing §9.5).
+        using var rejected = await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-reject", reason, Ct);
+        rejected.StatusCode.ShouldBe(HttpStatusCode.OK, await rejected.Content.ReadAsStringAsync(Ct));
+        var job = await JobAsync($"pii-reject:{seed.Clean}");
+        (await Json(rejected)).GetProperty("jobId").GetGuid().ShouldBe(job.Id);
+        job.Class.ShouldBe(JobClasses.Command);
+        Valid<RejectPiiDocumentCommand>(job);
+        Field(job, "kind").ShouldBe("reject-pii-document");
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var audit = await db.AuditLog.AsNoTracking().SingleAsync(a => a.EntityType == "document" && a.EntityId == seed.Clean.ToString() && a.Action == "pii.reject", Ct);
+        audit.Reason.ShouldBe("Sidan visar en privatpersons uppgifter.");
+        Field(job, "decidedBy").ShouldBe(audit.Actor);
+    }
+
+    [Fact]
+    public async Task A_rejected_document_cleared_before_reads_as_not_cleared_and_a_clear_undoes_it_though_no_set_is_flagged()
+    {
+        var seed = await SeedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(host.Factory, RagRoles.DepartmentAdmin, seed.Code);
+        await using var db = TestPostgres.Context(database.Connection(null));
+
+        // Approved earlier: the clean document reads as cleared.
+        var at = DateTimeOffset.UtcNow.AddDays(-1);
+        await db.Documents.Where(d => d.Id == seed.Clean).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiDecision, PiiDecisions.Approved)
+            .SetProperty(d => d.PiiDecidedAt, at).SetProperty(d => d.PiiDecidedBy, "o-earlier").SetProperty(d => d.PiiClearedAt, at)
+            .SetProperty(d => d.PiiClearedBy, "o-earlier").SetProperty(d => d.PiiClearedCounts, "{}"), Ct);
+        Ids(await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}&pii=cleared", Ct)).ShouldBe([seed.Clean]);
+
+        // The reject as the worker records it (PiiRejectCommandTests): the decision, no clearance, the live set held.
+        await db.Documents.Where(d => d.Id == seed.Clean).ExecuteUpdateAsync(u => u.SetProperty(d => d.PiiDecision, PiiDecisions.Rejected)
+            .SetProperty(d => d.PiiDecidedAt, DateTimeOffset.UtcNow).SetProperty(d => d.PiiDecidedBy, "o-admin").SetProperty(d => d.PiiClearedAt, (DateTimeOffset?)null)
+            .SetProperty(d => d.PiiClearedBy, (string?)null).SetProperty(d => d.PiiClearedCounts, (string?)null), Ct);
+        await db.ChunkSets.Where(cs => cs.DocumentId == seed.Clean).ExecuteUpdateAsync(u => u.SetProperty(cs => cs.State, ChunkSetStates.Held), Ct);
+
+        Ids(await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}&pii=cleared", Ct)).ShouldBeEmpty("not in pii=cleared");
+        var row = (await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}", Ct)).GetProperty("items").EnumerateArray()
+            .Single(d => d.GetProperty("id").GetGuid() == seed.Clean);
+        (row.GetProperty("piiCleared").GetBoolean(), row.GetProperty("piiDecision").GetString(), row.GetProperty("live").GetBoolean())
+            .ShouldBe((false, "rejected", true));
+        var page = await admin.GetFromJsonAsync<JsonElement>($"/api/documents/{seed.Clean}", Ct);
+        page.GetProperty("piiClearedAt").ValueKind.ShouldBe(JsonValueKind.Null, "no Cleared for public");
+        page.GetProperty("piiDecision").GetString().ShouldBe("rejected");
+
+        // A false positive names fired types; none fired on this document, so only an approve undoes its reject.
+        using (var wrong = await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-clear",
+            new { reason = "Det var inga personuppgifter.", verdict = "false_positive", falsePositiveTypes = new[] { "email" } }, Ct))
+        {
+            wrong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await wrong.Content.ReadAsStringAsync(Ct)).ShouldContain("pii_false_positive_types");
+        }
+
+        // The PiiNotFlagged guard lets a rejected document through: a clear is its undo.
+        using var cleared = await admin.PostAsJsonAsync($"/api/documents/{seed.Clean}/pii-clear", new { reason = "Uppgifterna är kommunens egna.", verdict = "approved" }, Ct);
+        cleared.StatusCode.ShouldBe(HttpStatusCode.OK, await cleared.Content.ReadAsStringAsync(Ct));
+        Valid<ClearPiiFlagCommand>(await JobAsync($"pii-clear:{seed.Clean}"));
+    }
+
+    [Fact]
     public async Task Reprocess_and_release_hold_enqueue_their_commands()
     {
         var seed = await SeedAsync();

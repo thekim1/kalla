@@ -667,6 +667,13 @@ public sealed record ClearPiiFlagResult
     public Guid? ReleasedChunkSetId { get; init; }
 }
 
+[Description("Result of the command reject-pii-document.")]
+public sealed record RejectPiiDocumentResult
+{
+    [Description("The live set moved to held; absent when the document had none live (its current set was already held, or it had none).")]
+    public Guid? HeldChunkSetId { get; init; }
+}
+
 [Description("Result of the command reprocess-document: the run its run item is in and the new execution.")]
 public sealed record ReprocessDocumentResult
 {

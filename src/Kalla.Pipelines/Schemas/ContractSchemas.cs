@@ -75,6 +75,8 @@ public static class ContractSchemas
         new("jobs/v1/command.delete-source.result.schema.json", typeof(DeleteSourceResult), "delete-source command result"),
         new("jobs/v1/command.clear-pii-flag.payload.schema.json", typeof(ClearPiiFlagCommand), "clear-pii-flag command payload"),
         new("jobs/v1/command.clear-pii-flag.result.schema.json", typeof(ClearPiiFlagResult), "clear-pii-flag command result"),
+        new("jobs/v1/command.reject-pii-document.payload.schema.json", typeof(RejectPiiDocumentCommand), "reject-pii-document command payload"),
+        new("jobs/v1/command.reject-pii-document.result.schema.json", typeof(RejectPiiDocumentResult), "reject-pii-document command result"),
         new("jobs/v1/command.reprocess-document.payload.schema.json", typeof(ReprocessDocumentCommand), "reprocess-document command payload"),
         new("jobs/v1/command.reprocess-document.result.schema.json", typeof(ReprocessDocumentResult), "reprocess-document command result"),
         new("jobs/v1/command.edit-parse-rule.payload.schema.json", typeof(EditParseRuleCommand), "edit-parse-rule command payload"),

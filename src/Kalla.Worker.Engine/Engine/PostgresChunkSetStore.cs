@@ -120,6 +120,13 @@ internal sealed class PostgresChunkSetStore(JobDatabase database) : IChunkSetSto
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<bool> IsRejectedAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(IndexWriter.PiiRejectedSql, connection) { Parameters = { Db.P(documentId) } };
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
     public Task<IReadOnlyList<ChunkSetRecord>> PendingNerAsync(int limit, CancellationToken cancellationToken) =>
         SetsAsync($"""
             SELECT {SetColumns} FROM content."ChunkSets" s

@@ -118,6 +118,33 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     wrapper.unmount()
   })
 
+  it('offers Reject beside the decisions, a rejected document only the undo, and a crawled page the exclude pattern for its URL (K-34)', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.collections, 'get').mockResolvedValue(base)
+    const crawl: SourceListItem = { id: 's1', collectionId: 'c1', type: 'crawl', name: 'umea.se', classification: 'public', state: 'active', documents: 2, lastRun: null }
+    vi.spyOn(api.collections, 'sources').mockResolvedValue([crawl])
+    vi.spyOn(api.documents, 'list').mockResolvedValue({
+      items: [
+        document({ id: 'open', title: 'Protokoll', piiFlagged: true, piiHeld: true }),
+        // Rejected in an internal sense too: held, no flagged set, and the undo offered (processing §9.5).
+        document({ id: 'rejected', title: 'Kontakt', piiDecision: 'rejected' }),
+      ],
+      next: null,
+    })
+    route.query = { tab: 'documents' }
+    const wrapper = mount(CollectionView, { props: { id: 'c1' }, attachTo: globalThis.document.body })
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-test=pii-clear]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-test=pii-reject]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-test=pii-decision]').map((b) => b.text())).toEqual([PII_DECISION.rejected])
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    expect(globalThis.document.body.querySelector('[data-test=pii-reject-pattern]')!.textContent).toBe('www.umea.se/altan')
+    wrapper.unmount()
+    globalThis.document.body.innerHTML = ''
+  })
+
   it('says no document has personal data when the filter finds none, not that no document has arrived (#1271 point 2)', async () => {
     signedInAs('rag-viewer')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)

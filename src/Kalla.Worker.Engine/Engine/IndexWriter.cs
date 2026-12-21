@@ -101,6 +101,9 @@ public sealed class IndexWriter(JobDatabase database)
 
     private const string ReKeyDocumentSql = """UPDATE content."Documents" SET "PipelineVersionId" = $2 WHERE "LiveChunkSetId" = $1""";
 
+    // The document's review decision is a reject (processing design §9.5): its sets are held in every collection until a clear.
+    internal const string PiiRejectedSql = """SELECT "PiiDecision" = 'rejected' FROM content."Documents" WHERE "Id" = $1""";
+
     // A re-flag reopens the review (processing design §9.5): the document's approve or false positive is cleared, a reject stays.
     private const string PiiFlaggedSql = """
         WITH s AS (UPDATE content."ChunkSets" SET "PiiFlaggedAt" = coalesce("PiiFlaggedAt", $2) WHERE "Id" = $1 RETURNING "DocumentId")
@@ -342,22 +345,41 @@ public sealed class IndexWriter(JobDatabase database)
         await pointer.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary><c>live</c> or <c>held</c> on the current set without a swap (a clearance, the pending sweep, a collection level change).</summary>
+    /// <summary>
+    /// <c>live</c> or <c>held</c> on the current set without a swap (a clearance, a reject, the pending sweep, a collection level
+    /// change). A set of a rejected document never goes <c>live</c> here (processing design §9.5): with the document's row locked,
+    /// a reject that committed after the caller read the decision still holds it (the pending sweep reads it outside this
+    /// transaction); a clear sets its decision first, in the same transaction, and so releases it.
+    /// </summary>
     public static async Task SetStateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid chunkSetId, string state, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         bool documentDeleted;
+        bool rejected;
         await using (var deleted = new NpgsqlCommand("""
-            SELECT d."DeletedAt" IS NOT NULL FROM content."ChunkSets" s JOIN content."Documents" d ON d."Id" = s."DocumentId" WHERE s."Id" = $1 FOR UPDATE OF d
+            SELECT d."DeletedAt" IS NOT NULL, d."PiiDecision" IS NOT DISTINCT FROM 'rejected'
+            FROM content."ChunkSets" s JOIN content."Documents" d ON d."Id" = s."DocumentId" WHERE s."Id" = $1 FOR UPDATE OF d
             """, connection, transaction)
         {
             Parameters = { Db.P(chunkSetId) },
         })
+        await using (var reader = await deleted.ExecuteReaderAsync(cancellationToken))
         {
-            documentDeleted = await deleted.ExecuteScalarAsync(cancellationToken) is true;
+            var found = await reader.ReadAsync(cancellationToken);
+            documentDeleted = found && reader.GetBoolean(0);
+            rejected = found && reader.GetBoolean(1);
         }
 
-        await ApplyStateAsync(connection, transaction, chunkSetId, state, now.ToUniversalTime(), documentDeleted, cancellationToken);
+        await ApplyStateAsync(connection, transaction, chunkSetId, rejected ? ChunkSetState.Held : state, now.ToUniversalTime(), documentDeleted,
+            cancellationToken);
+    }
+
+    /// <summary>The document's review decision is <c>rejected</c> (processing design §9.5), read in the caller's transaction.</summary>
+    public static async Task<bool> PiiRejectedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid documentId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(PiiRejectedSql, connection, transaction) { Parameters = { Db.P(documentId) } };
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
     /// <summary>Rule 4 inside the caller's fenced transaction: the live set takes the new key (its salt too) in one row, no new chunks.</summary>

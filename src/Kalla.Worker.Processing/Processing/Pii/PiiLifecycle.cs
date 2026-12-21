@@ -33,7 +33,8 @@ public sealed record PiiSwapContext(string CollectionClassification, Guid Source
 /// other flag, and a NER-pending set, goes in <c>live</c> and is reported (run item reason, event 5103). The sweep re-runs
 /// <c>personal-data</c> for <c>pending</c> sets once NER is ready. Event 5103 is raised once per transition to flagged, and the
 /// set's <c>PiiFlaggedAt</c> gets the same time unless it has one (#175); the same mark reopens the review (an approve or a
-/// false positive on the document is cleared, never a reject). The engine's embed job decides the state with
+/// false positive on the document is cleared, never a reject). A rejected document's sets are held in every collection and
+/// either mode until a clear, the pending sweep's included. The engine's embed job decides the state with
 /// <see cref="StateFor"/> inside its fenced swap, stamps <c>PiiFlaggedAt</c> there when <see cref="Flags"/> holds, and raises
 /// the event with <see cref="RaiseIfFlagged"/> after the commit.
 /// </summary>
@@ -45,15 +46,27 @@ public sealed class PiiLifecycle(IChunkSetStore store, ILoggerFactory loggers, T
     /// <summary>The run item reason of a set held while its names are unchecked (§9.6).</summary>
     public const string NerPendingReason = "pii.ner_pending";
 
+    /// <summary>The run item reason of a set held because its document is rejected (§9.5): held in every collection until a clear.</summary>
+    public const string RejectedReason = "pii.rejected";
+
     private readonly ILogger _security = SecurityEvents.CreateLogger(loggers);
 
     /// <summary>The types whose rule still holds a set of a <see cref="PiiMode.Report"/> source.</summary>
     private static readonly string[] HoldInReport = [PiiTypes.Personnummer, PiiTypes.Samordningsnummer];
 
-    /// <summary>The state the set is swapped in as: <c>live</c> or <c>held</c>.</summary>
-    public static string StateFor(ChunkSetRecord set, string collectionClassification, PiiMode mode, PiiClearance? clearance, PiiFlagRules rules)
+    /// <summary>
+    /// The state the set is swapped in as: <c>live</c> or <c>held</c>. A set of a <paramref name="rejected"/> document
+    /// (<c>Documents.PiiDecision = rejected</c>, §9.5) is <c>held</c> in every collection and either mode, whatever its counts:
+    /// that case comes before the public-only return (engine design §14 rule 3).
+    /// </summary>
+    public static string StateFor(ChunkSetRecord set, string collectionClassification, PiiMode mode, PiiClearance? clearance, PiiFlagRules rules, bool rejected)
     {
         ArgumentNullException.ThrowIfNull(set);
+        if (rejected)
+        {
+            return ChunkSetState.Held;
+        }
+
         var counts = set.PiiCounts ?? new PiiCounts();
         if (collectionClassification != Classification.Public || !(set.PiiFlagged || counts.Ner == NerStatus.Pending))
         {
@@ -70,14 +83,16 @@ public sealed class PiiLifecycle(IChunkSetStore store, ILoggerFactory loggers, T
     /// <summary>
     /// The run item's reason for a set swapped in as <paramref name="state"/> (§9.5): <c>pii.flagged</c> for a held flagged set
     /// and for a flagged set of a <c>public</c> collection that went live uncovered (a <see cref="PiiMode.Report"/> source),
-    /// <c>pii.ner_pending</c> for a set held while its names are unchecked; null otherwise.
+    /// <c>pii.ner_pending</c> for a set held while its names are unchecked, <c>pii.rejected</c> for a held set of a
+    /// <paramref name="rejected"/> document; null otherwise.
     /// </summary>
-    public static string? ReasonFor(ChunkSetRecord set, string state, string collectionClassification, PiiClearance? clearance, PiiFlagRules rules)
+    public static string? ReasonFor(ChunkSetRecord set, string state, string collectionClassification, PiiClearance? clearance, PiiFlagRules rules,
+        bool rejected)
     {
         ArgumentNullException.ThrowIfNull(set);
         if (state == ChunkSetState.Held)
         {
-            return set.PiiFlagged ? FlaggedReason : NerPendingReason;
+            return rejected ? RejectedReason : set.PiiFlagged ? FlaggedReason : NerPendingReason;
         }
 
         return collectionClassification == Classification.Public && set.PiiFlagged
@@ -98,7 +113,8 @@ public sealed class PiiLifecycle(IChunkSetStore store, ILoggerFactory loggers, T
         ArgumentNullException.ThrowIfNull(context);
         var set = await store.GetAsync(chunkSetId, cancellationToken) ?? throw new InvalidOperationException("Unknown chunk set.");
         var clearance = await store.GetClearanceAsync(set.Key.DocumentId, cancellationToken);
-        var state = StateFor(set, context.CollectionClassification, context.Mode, clearance, context.Rules);
+        var rejected = await store.IsRejectedAsync(set.Key.DocumentId, cancellationToken);
+        var state = StateFor(set, context.CollectionClassification, context.Mode, clearance, context.Rules, rejected);
         var now = clock.GetUtcNow();
         await store.SwapAsync(set.Id, state, now, cancellationToken);
         if (Flags(set, clearance, context.Rules))
@@ -167,8 +183,10 @@ public sealed class PiiLifecycle(IChunkSetStore store, ILoggerFactory loggers, T
             await store.UpdatePiiAsync(set.Id, assessment.Counts, assessment.Flagged, cancellationToken);
             var updated = set with { PiiCounts = assessment.Counts, PiiFlagged = assessment.Flagged };
             var clearance = await store.GetClearanceAsync(set.Key.DocumentId, cancellationToken);
+            var rejected = await store.IsRejectedAsync(set.Key.DocumentId, cancellationToken);
             var now = clock.GetUtcNow();
-            await store.SetStateAsync(set.Id, StateFor(updated, swap.CollectionClassification, swap.Mode, clearance, swap.Rules), now, cancellationToken);
+            await store.SetStateAsync(set.Id, StateFor(updated, swap.CollectionClassification, swap.Mode, clearance, swap.Rules, rejected), now,
+                cancellationToken);
             if (Flags(updated, clearance, swap.Rules))
             {
                 await store.MarkFlaggedAsync(set.Id, now, cancellationToken);

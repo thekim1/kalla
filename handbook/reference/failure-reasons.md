@@ -521,6 +521,10 @@ The failure reason `pii.flagged` is shown as “Personal data was found, so the 
 
 The failure reason `pii.ner_pending` is shown as “The document is held until the check for names has run.”
 
+## pii.rejected
+
+The failure reason `pii.rejected` is shown as “The document was rejected in the personal-data review, so it is held and not used until an admin clears it.”
+
 ## pipeline.refused
 
 The failure reason `pipeline.refused` is shown as “The processing version could not be used. Contact the platform team.”

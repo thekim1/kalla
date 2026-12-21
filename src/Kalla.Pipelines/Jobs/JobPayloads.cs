@@ -275,6 +275,8 @@ public static class JobDedupKeys
 
     public static string PiiClear(Guid documentId) => $"pii-clear:{documentId}";
 
+    public static string PiiReject(Guid documentId) => $"pii-reject:{documentId}";
+
     public static string Reprocess(Guid documentId) => $"reprocess:{documentId}";
 
     /// <summary><c>edit-parse-rule</c> and <c>disable-parse-rule</c> of one rule share one key.</summary>

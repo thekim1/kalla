@@ -545,5 +545,7 @@ export const api = {
      */
     piiClear: (id: string, reason: string, verdict: PiiVerdict, falsePositiveTypes?: string[]) =>
       http.post<{ jobId: string }>(`/api/documents/${id}/pii-clear`, verdict === 'false_positive' ? { reason, verdict, falsePositiveTypes } : { reason, verdict }),
+    /** Rejects a document (reason ≥ 10, V26; command reject-pii-document): held in every knowledge base until a clear (processing §9.5). */
+    piiReject: (id: string, reason: string) => http.post<{ jobId: string }>(`/api/documents/${id}/pii-reject`, { reason }),
   },
 }

@@ -297,6 +297,7 @@ public sealed class InMemoryChunkSetStore : IChunkSetStore
     private readonly Dictionary<Guid, List<ChunkRecord>> _chunks = [];
     private readonly Dictionary<Guid, Guid> _live = [];
     private readonly Dictionary<Guid, PiiClearance> _clearances = [];
+    private readonly HashSet<Guid> _rejected = [];
     private readonly Lock _lock = new();
 
     public int ChunkInserts { get; private set; }
@@ -402,6 +403,40 @@ public sealed class InMemoryChunkSetStore : IChunkSetStore
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<bool> IsRejectedAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_rejected.Contains(documentId));
+        }
+    }
+
+    /// <summary>
+    /// <c>reject-pii-document</c> as the worker's command does it (processing design §9.5): the decision, no clearance, and the
+    /// current set held.
+    /// </summary>
+    public void Reject(Guid documentId, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            _rejected.Add(documentId);
+            _clearances.Remove(documentId);
+            if (_live.TryGetValue(documentId, out var current))
+            {
+                Apply(current, ChunkSetState.Held, now);
+            }
+        }
+    }
+
+    /// <summary>A clear's side of the decision: the document is no longer rejected (the clearance is <see cref="SetClearanceAsync"/>).</summary>
+    public void Unreject(Guid documentId)
+    {
+        lock (_lock)
+        {
+            _rejected.Remove(documentId);
+        }
     }
 
     public Task<IReadOnlyList<ChunkSetRecord>> PendingNerAsync(int limit, CancellationToken cancellationToken)

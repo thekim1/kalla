@@ -1167,6 +1167,7 @@ export const PREVIEW = {
 export const PII_ACTIONS = {
   /** The decision column's hidden label in the report (screen readers). */
   actions: 'Decide',
+  addingExclude: 'Adding the exclude pattern to the source…',
   approve: 'Approve',
   clearConsequence:
     'Approving says the personal data is real and may be shown. A version held back is released to the search at once, and later versions are covered too as long as no count rises. The reason is recorded in the audit log.',
@@ -1175,6 +1176,10 @@ export const PII_ACTIONS = {
   clearUnknown: 'Källa could not check whether the decision was saved. Reload the page to see its state.',
   cleared: 'The document has been approved.',
   clearing: 'Saving the decision…',
+  excludeFailed: (problem: string) =>
+    `The document has been rejected, but the exclude pattern could not be added to the source: ${problem} Add it on the source’s page under Edit.`,
+  excludeHint: 'The source stops fetching this page, and it is removed at the next fetch. The change is saved to the source’s settings.',
+  excludeOffer: 'Also stop fetching this page',
   failed: 'The highlights could not be made. Try again.',
   falsePositive: 'False positive',
   falsePositiveConsequence:
@@ -1191,6 +1196,15 @@ export const PII_ACTIONS = {
   reason: 'Why may it be shown?',
   reasonHint: 'At least 10 characters, for example: "The phone numbers are the contact centre’s."',
   reasonTooShort: 'Write at least 10 characters.',
+  reject: 'Reject',
+  rejectConsequence:
+    'Rejecting says the document must not be used. It leaves the search in every knowledge base at once, and later versions stay out too, until someone approves it or marks it as a false positive. The reason is recorded in the audit log.',
+  rejectReason: 'Why must it not be used?',
+  rejectReasonHint: 'At least 10 characters, for example: "The page shows a private person’s phone number."',
+  rejectTitle: (title: string) => `Reject ${title}?`,
+  rejectUpload: 'The file stays in the source. To remove it for good, delete it from the source’s file list.',
+  rejected: 'The document has been rejected.',
+  rejectedExcluded: 'The document has been rejected, and the source no longer fetches it.',
   running: 'Finding the personal data…',
   showHighlights: 'Show highlights',
   typesLegend: 'Which types were wrong?',
@@ -2826,6 +2840,7 @@ export const AUDIT_EVENTS = {
   'conversation.conversation.delete': 'Conversation deleted',
   'dataprotection.update': 'Data protection changed',
   'document.pii.clear': 'Personal-data decision: approved or false positive',
+  'document.pii.reject': 'Personal-data decision: rejected',
   'document.pii.view': 'Personal data in a document viewed',
   'document.reprocess': 'Document processed again',
   'embedding-profile.check-canary': 'Embedding canary checked',

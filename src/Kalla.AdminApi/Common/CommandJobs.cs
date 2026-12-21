@@ -13,6 +13,7 @@ public static class CommandJobs
 {
     public const string CancelRun = "cancel-run";
     public const string ClearPiiFlag = "clear-pii-flag";
+    public const string RejectPiiDocument = "reject-pii-document";
     public const string ReprocessDocument = "reprocess-document";
     public const string ReleaseHold = "release-hold";
     public const string ConfirmDeletion = "confirm-deletion";
@@ -38,6 +39,16 @@ public static class CommandJobs
             : JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, verdict, falsePositiveTypes }))
         {
             DedupKey = $"pii-clear:{documentId}",
+        };
+
+    /// <summary>
+    /// Rejects a document in the personal-data review (<c>command.reject-pii-document</c>, processing §9.5): held in every
+    /// collection until a clear; dedup <c>pii-reject:{documentId}</c>.
+    /// </summary>
+    public static JobRequest RejectPiiDocumentJob(Guid documentId, string decidedBy, Guid? departmentId, string classification) =>
+        new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = RejectPiiDocument, documentId, decidedBy }))
+        {
+            DedupKey = $"pii-reject:{documentId}",
         };
 
     /// <summary>Processes a document again (<c>command.reprocess-document</c>); dedup <c>reprocess:{documentId}</c>.</summary>

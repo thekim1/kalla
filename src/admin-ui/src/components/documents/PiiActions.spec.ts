@@ -201,4 +201,106 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     expect(wrapper.emitted('cleared')).toBeUndefined()
     wrapper.unmount()
   })
+
+  it('rejects only with a reason of at least 10 characters, spells out the consequence, and tells the page (K-34)', async () => {
+    const reject = vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue(job('r1', 'succeeded'))
+    const wrapper = await open()
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain(L.rejectConsequence)
+    expect(document.body.querySelector('[data-test=pii-reject-exclude]')).toBeNull() // not a crawled page
+    expect(document.body.querySelector('[data-test=pii-reject-upload]')).toBeNull()
+
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = ' för kort '
+    reason.dispatchEvent(new Event('input'))
+    const form = document.body.querySelector<HTMLFormElement>('#pii-reject-form')!
+    form.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(reject).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain(L.reasonTooShort)
+
+    reason.value = 'Sidan visar en privatpersons telefonnummer.'
+    reason.dispatchEvent(new Event('input'))
+    form.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+    expect(reject).toHaveBeenCalledWith('d1', 'Sidan visar en privatpersons telefonnummer.')
+    expect(wrapper.emitted('rejected')).toHaveLength(1)
+    expect(wrapper.emitted('cleared')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('offers a rejected document approve and false positive as the undo, not Reject again, with the types of its held sets (K-34)', async () => {
+    vi.spyOn(api.documents, 'get').mockResolvedValue({
+      id: 'd1', liveChunkSetId: 'held', chunkSets: [{ id: 'held', state: 'held', chunkCount: 2, pii: { flagged: false, typesFired: ['phone'] } }],
+    } as never)
+    const wrapper = mount(PiiActions, { props: { documentId: 'd1', title: 'Kontakt', rejected: true }, attachTo: document.body })
+    expect(wrapper.find('[data-test=pii-reject]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=pii-clear]').exists()).toBe(true)
+    await wrapper.get('[data-test=pii-false-positive]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-type-phone]')).not.toBeNull() // held, though not flagged
+    wrapper.unmount()
+  })
+
+  it('for a crawled page adds an exclude pattern for its URL to the source when ticked, through the impact check (K-34)', async () => {
+    vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue(job('r1', 'succeeded'))
+    vi.spyOn(api.sources, 'get').mockResolvedValue({
+      id: 's1', name: 'Webben', classification: 'public', schedule: null, version: 'v7', settings: { startUrls: ['https://www.umea.se/'], exclude: ['www.umea.se/sok?*'] },
+    } as never)
+    const impact = vi.spyOn(api.sources, 'impact').mockResolvedValue({ effects: ['scope'], liveDocuments: 10, usedBy: [], impactToken: 't1' })
+    const update = vi.spyOn(api.sources, 'update').mockResolvedValue({} as never)
+    const wrapper = mount(PiiActions, {
+      props: { documentId: 'd1', title: 'Kontakt', exclude: { sourceId: 's1', url: 'https://www.umea.se/kontakt/anna?x=1' } }, attachTo: document.body,
+    })
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-reject-pattern]')!.textContent).toBe('www.umea.se/kontakt/anna?x=1')
+    document.body.querySelector<HTMLInputElement>('[data-test=pii-reject-exclude] input[type=checkbox]')!.click()
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = 'Sidan visar en privatpersons telefonnummer.'
+    reason.dispatchEvent(new Event('input'))
+    document.body.querySelector<HTMLFormElement>('#pii-reject-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+
+    const settings = { startUrls: ['https://www.umea.se/'], exclude: ['www.umea.se/sok?*', 'www.umea.se/kontakt/anna?x=1'] }
+    expect(impact).toHaveBeenCalledWith('s1', { settings })
+    expect(update).toHaveBeenCalledWith('s1', { name: 'Webben', classification: 'public', settings, schedule: null, version: 'v7', impactToken: 't1' })
+    expect(wrapper.emitted('rejected')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('says the reject stands when the exclude pattern could not be added, and points an upload to removing the file (K-34)', async () => {
+    vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
+    vi.spyOn(api.jobs, 'get').mockResolvedValue(job('r1', 'succeeded'))
+    vi.spyOn(api.sources, 'get').mockRejectedValue(new Error('network'))
+    const wrapper = mount(PiiActions, {
+      props: { documentId: 'd1', title: 'Kontakt', exclude: { sourceId: 's1', url: 'https://www.umea.se/a*b' } }, attachTo: document.body,
+    })
+    await wrapper.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-reject-pattern]')!.textContent).toBe('re:^www\\.umea\\.se/a\\*b$')
+    document.body.querySelector<HTMLInputElement>('[data-test=pii-reject-exclude] input[type=checkbox]')!.click()
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
+    reason.value = 'Sidan visar en privatpersons telefonnummer.'
+    reason.dispatchEvent(new Event('input'))
+    document.body.querySelector<HTMLFormElement>('#pii-reject-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-reject-error]')!.textContent).toContain('The document has been rejected, but the exclude pattern')
+    expect(document.body.querySelector('[data-test=pii-reject-confirm]')).toBeNull()
+    expect(wrapper.emitted('rejected')).toHaveLength(1)
+    wrapper.unmount()
+    document.body.innerHTML = ''
+
+    const upload = mount(PiiActions, { props: { documentId: 'd1', title: 'Protokoll.pdf', upload: true }, attachTo: document.body })
+    await upload.get('[data-test=pii-reject]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-test=pii-reject-upload]')!.textContent).toBe(L.rejectUpload)
+    upload.unmount()
+  })
 })
