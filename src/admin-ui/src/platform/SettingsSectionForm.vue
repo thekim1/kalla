@@ -10,6 +10,7 @@ import { problemMessage } from '@/utils/problem'
 import AdminAssistantSettingsForm from './AdminAssistantSettingsForm.vue'
 import CrawlSettingsForm from './CrawlSettingsForm.vue'
 import GenericForm from './GenericForm.vue'
+import PiiFalsePositivesPanel from './PiiFalsePositivesPanel.vue'
 import PiiSettingsForm from './PiiSettingsForm.vue'
 import { withModelFields } from './modelFields'
 import { fieldsOf, loadOpenApi, requestSchema, type FieldSpec } from './schema'
@@ -17,7 +18,7 @@ import { needsModels, SETTINGS_MODEL_FIELDS, withSwitchCounts, type SettingsSect
 
 // One section of the platform settings on the Settings page (admin design §5.10, §4.8): its fields from the request schema of
 // `PUT /api/settings/{section}` (§5.8), the model fields as pickers over the gateway mirror at the platform ceiling (#466),
-// the crawl section's host politeness and the personal-data flag rules as tables, the admin assistant's section as a form of its own. A save is that section alone, with the version read; Cancel goes
+// the crawl section's host politeness and the personal-data flag rules as tables with the false positives per type below (§5.10), the admin assistant's section as a form of its own. A save is that section alone, with the version read; Cancel goes
 // back to the saved values.
 const props = defineProps<{ section: SettingsSectionName; label: string }>()
 /** Whether the section has unsaved changes (the save bar's count), for the page's leave guard. */
@@ -78,9 +79,10 @@ watch(() => props.section, load, { immediate: true })
       <CrawlSettingsForm
         v-if="section === 'crawl'" :key="formKey" :initial="loaded.initial" :url="url()" @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)"
       />
-      <PiiSettingsForm
-        v-else-if="section === 'pii'" :key="formKey" :initial="loaded.initial" :url="url()" @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)"
-      />
+      <template v-else-if="section === 'pii'">
+        <PiiSettingsForm :key="formKey" :initial="loaded.initial" :url="url()" @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)" />
+        <PiiFalsePositivesPanel />
+      </template>
       <AdminAssistantSettingsForm
         v-else-if="section === 'admin-assistant'" :key="formKey" :initial="loaded.initial" @saved="saved" @cancel="reset" @dirty="emit('dirty', $event)"
       />

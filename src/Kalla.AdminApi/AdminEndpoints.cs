@@ -53,6 +53,7 @@ public static class AdminEndpoints
         api.MapHandbook();
         api.MapKeys();
         api.MapOrganisation();
+        api.MapPiiFalsePositives();
         api.MapPiiReport();
         api.MapPipelines();
         api.MapPlatformHealth();

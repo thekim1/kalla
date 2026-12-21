@@ -106,6 +106,7 @@ import type {
   HelpSearchResult,
   PipelineSummary,
   PreviewOutput,
+  PiiFalsePositives,
   PiiReport,
   PiiVerdict,
   Run,
@@ -478,6 +479,8 @@ export const api = {
   overview: () => http.get<Overview>('/api/overview'),
   /** Platform → Health (platform admins): every deployed part with its state and version. */
   platformHealth: () => http.get<PlatformHealth>('/api/platform/health'),
+  /** Settings → Personal data (platform admins): per type, the documents marked false positive in the last 90 days. */
+  piiFalsePositives: () => http.get<PiiFalsePositives>('/api/pii/false-positives'),
   costs: {
     assistant: (id: string, query: CostQuery = {}) => http.get<AssistantCosts>(`/api/assistants/${id}/costs`, { ...query }),
     collection: (id: string, query: CostQuery = {}) => http.get<ObjectCosts>(`/api/collections/${id}/costs`, { ...query }),
