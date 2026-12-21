@@ -2,8 +2,10 @@ extern alias fakegateway;
 
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,7 @@ using Kalla.Infrastructure.Gateway;
 using Kalla.TestKit;
 using FakeGatewayOptions = fakegateway::Kalla.FakeGateway.FakeGatewayOptions;
 using FakeGatewayProgram = fakegateway::Program;
+using Kalla.AdminApi.AdminAssistant;
 using Kalla.AdminApi.Gateway;
 
 namespace Kalla.AdminApi.Tests;
@@ -153,6 +156,33 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
         return new Seed(code, department.Id, collection.Id);
     }
 
+    /// <summary>
+    /// The seed's knowledge base on <c>bge-m3</c>, which runs only at OnPrem, and the key <see cref="EuOnly"/> in the mirror: it allows
+    /// the model but only at Eu, so its list at Eu lacks it.
+    /// </summary>
+    private async Task SeedEuOnlyKeyAsync(Seed seed)
+    {
+        await using var db = TestPostgres.Context(database.Connection(null));
+        var profile = await db.Collections.Where(c => c.Id == seed.Collection).Select(c => c.EmbeddingProfileId).SingleAsync(Ct);
+        await db.EmbeddingProfiles.Where(p => p.Id == profile).ExecuteUpdateAsync(u => u.SetProperty(p => p.GatewayModel, "bge-m3"), Ct);
+        if (!await db.GatewayModels.AnyAsync(m => m.Name == "bge-m3", Ct))
+        {
+            db.GatewayModels.Add(new GatewayModel { Name = "bge-m3", ModelKind = GatewayModelModelKinds.Embedding, Residencies = ["OnPrem"], Source = GatewayModelSources.Manual });
+        }
+
+        // As the mirror sync writes it from the FakeGateway's catalogue.
+        await db.GatewayModels.Where(m => m.Name == "bge-m3")
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.ModelKind, GatewayModelModelKinds.Embedding).SetProperty(m => m.Residencies, new[] { "OnPrem" }), Ct);
+        await db.GatewayKeys.Where(k => k.Id == EuOnly).ExecuteDeleteAsync(Ct);
+        var team = await db.GatewayKeys.Where(k => k.Id == Full).Select(k => k.TeamId).SingleAsync(Ct);
+        db.GatewayKeys.Add(new GatewayKey
+        {
+            Id = EuOnly, Name = "Checks Eu only", TeamId = team, DepartmentId = seed.Department, Status = "Active", OwnerActive = true, Usable = true,
+            AllowedModels = [AnswerModel, "bge-m3"], AllowedResidencies = ["Eu"], PiiPolicy = "Off", ContentGuardPolicy = "Off", SyncedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync(Ct);
+    }
+
     private static async Task<JsonElement> Json(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
 
     /// <summary>An assistant with a draft on the answer model linking the seed's knowledge base, and its contact (ready to publish).</summary>
@@ -244,27 +274,7 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
     {
         // #720: the key lists bge-m3 and allows Eu only; bge-m3 runs only at OnPrem, so the key's list at Eu lacks it.
         var seed = await SeedAsync();
-        await using (var db = TestPostgres.Context(database.Connection(null)))
-        {
-            var profile = await db.Collections.Where(c => c.Id == seed.Collection).Select(c => c.EmbeddingProfileId).SingleAsync(Ct);
-            await db.EmbeddingProfiles.Where(p => p.Id == profile).ExecuteUpdateAsync(u => u.SetProperty(p => p.GatewayModel, "bge-m3"), Ct);
-            if (!await db.GatewayModels.AnyAsync(m => m.Name == "bge-m3", Ct))
-            {
-                db.GatewayModels.Add(new GatewayModel { Name = "bge-m3", ModelKind = GatewayModelModelKinds.Embedding, Residencies = ["OnPrem"], Source = GatewayModelSources.Manual });
-            }
-
-            // As the mirror sync writes it from the FakeGateway's catalogue.
-            await db.GatewayModels.Where(m => m.Name == "bge-m3")
-                .ExecuteUpdateAsync(u => u.SetProperty(m => m.ModelKind, GatewayModelModelKinds.Embedding).SetProperty(m => m.Residencies, new[] { "OnPrem" }), Ct);
-            await db.GatewayKeys.Where(k => k.Id == EuOnly).ExecuteDeleteAsync(Ct);
-            var team = await db.GatewayKeys.Where(k => k.Id == Full).Select(k => k.TeamId).SingleAsync(Ct);
-            db.GatewayKeys.Add(new GatewayKey
-            {
-                Id = EuOnly, Name = "Checks Eu only", TeamId = team, DepartmentId = seed.Department, Status = "Active", OwnerActive = true, Usable = true,
-                AllowedModels = [AnswerModel, "bge-m3"], AllowedResidencies = ["Eu"], PiiPolicy = "Off", ContentGuardPolicy = "Off", SyncedAt = DateTimeOffset.UtcNow,
-            });
-            await db.SaveChangesAsync(Ct);
-        }
+        await SeedEuOnlyKeyAsync(seed);
 
         var factory = await SharedAsync();
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
@@ -289,26 +299,7 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
         // V39 (user 2026-12-13, #1260 point 7): the draft's problem list runs publish's check as the key, so the refusal that
         // publish gives shows under Fix this before you publish, also for a key that was set before the draft changed.
         var seed = await SeedAsync();
-        await using (var db = TestPostgres.Context(database.Connection(null)))
-        {
-            var profile = await db.Collections.Where(c => c.Id == seed.Collection).Select(c => c.EmbeddingProfileId).SingleAsync(Ct);
-            await db.EmbeddingProfiles.Where(p => p.Id == profile).ExecuteUpdateAsync(u => u.SetProperty(p => p.GatewayModel, "bge-m3"), Ct);
-            if (!await db.GatewayModels.AnyAsync(m => m.Name == "bge-m3", Ct))
-            {
-                db.GatewayModels.Add(new GatewayModel { Name = "bge-m3", ModelKind = GatewayModelModelKinds.Embedding, Residencies = ["OnPrem"], Source = GatewayModelSources.Manual });
-            }
-
-            await db.GatewayModels.Where(m => m.Name == "bge-m3")
-                .ExecuteUpdateAsync(u => u.SetProperty(m => m.ModelKind, GatewayModelModelKinds.Embedding).SetProperty(m => m.Residencies, new[] { "OnPrem" }), Ct);
-            await db.GatewayKeys.Where(k => k.Id == EuOnly).ExecuteDeleteAsync(Ct);
-            var team = await db.GatewayKeys.Where(k => k.Id == Full).Select(k => k.TeamId).SingleAsync(Ct);
-            db.GatewayKeys.Add(new GatewayKey
-            {
-                Id = EuOnly, Name = "Checks Eu only", TeamId = team, DepartmentId = seed.Department, Status = "Active", OwnerActive = true, Usable = true,
-                AllowedModels = [AnswerModel, "bge-m3"], AllowedResidencies = ["Eu"], PiiPolicy = "Off", ContentGuardPolicy = "Off", SyncedAt = DateTimeOffset.UtcNow,
-            });
-            await db.SaveChangesAsync(Ct);
-        }
+        await SeedEuOnlyKeyAsync(seed);
 
         var factory = await SharedAsync();
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
@@ -334,6 +325,112 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
         publish.StatusCode.ShouldBe(HttpStatusCode.Conflict, await publish.Content.ReadAsStringAsync(Ct));
         (await Json(publish)).GetProperty("problems").EnumerateArray().Select(p => p.GetProperty("code").GetString())
             .ShouldContain(AdminErrorCodes.GatewayKeyEmbeddingResidency.Code);
+    }
+
+    [Fact]
+    public async Task The_admin_assistants_draft_preview_warns_as_the_draft_route_does_for_the_same_draft()
+    {
+        var seed = await SeedAsync();
+        await SeedEuOnlyKeyAsync(seed);
+        var factory = await SharedAsync();
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        var (id, _) = await AssistantAsync(admin, seed);
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            await db.Assistants.Where(a => a.Id == id).ExecuteUpdateAsync(u => u.SetProperty(a => a.GatewayKeyId, EuOnly), Ct);
+        }
+
+        // Only the instructions change, which no rule reads: the draft it would leave has the findings of the draft as it is.
+        var warnings = await PreviewDraftWarningsAsync(factory, seed, id);
+
+        warnings.ShouldContain(AdminErrorCodes.GatewayKeyEmbeddingResidency.Code);
+        var draft = await admin.GetFromJsonAsync<JsonElement>($"/api/assistants/{id}/draft", Ct);
+        warnings.ShouldBe(draft.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()!).Distinct(), ignoreOrder: true);
+        // The card names the finding instead of only sending the reader to the page.
+        AdminAssistantToolTexts.Warning(AdminErrorCodes.GatewayKeyEmbeddingResidency.Code).ShouldNotBe(AdminAssistantToolTexts.Warning("unknown"));
+    }
+
+    /// <summary>The warnings of <c>save_assistant_draft</c>'s preview with new instructions, as the seed's department admin.</summary>
+    private static async Task<IReadOnlyList<string>> PreviewDraftWarningsAsync(WebApplicationFactory<Program> factory, Seed seed, Guid id)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var subject = "o-" + seed.Code;
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+            [new("sub", subject), new("oid", subject), new("name", "Checks user"), new("roles", RagRoles.DepartmentAdmin), new("departmentCodes", seed.Code)], "Test", "name", "roles"));
+        var http = new DefaultHttpContext { User = user, RequestServices = scope.ServiceProvider };
+        var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+        accessor.HttpContext = http;
+        try
+        {
+            var outcome = await scope.ServiceProvider.GetRequiredService<AdminToolRegistry>()
+                .PreviewAsync(http, "save_assistant_draft", JsonSerializer.SerializeToElement(new { id, systemPrompt = "Svara mycket kort." }), Ct);
+            return outcome.Proposal.ShouldNotBeNull(outcome.Refusal?.ToString()).Preview.Warnings;
+        }
+        finally
+        {
+            accessor.HttpContext = null;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_models_response_says_whose_list_it_is(bool acting)
+    {
+        var seed = await SeedAsync();
+        await using var gateway = Gateway(acting);
+        await using var factory = await AdminAsync(database, gateway);
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+
+        var asked = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/gateway/models?level=internal&gatewayKeyId={AnswerOnly}", Ct))!
+            .ToDictionary(m => m.GetProperty("name").GetString()!);
+
+        // The key allows the answer model only. A gateway that does not act as keys lists the platform's key's models, whatever key is asked for.
+        asked[CondenseModel].GetProperty("available").GetBoolean().ShouldBe(!acting);
+        asked.Values.Select(m => m.GetProperty("availableTo").GetString()).Distinct().ShouldBe([acting ? "key" : "platform"]);
+        (await admin.GetFromJsonAsync<JsonElement[]>("/api/gateway/models?level=internal", Ct))!
+            .Select(m => m.GetProperty("availableTo").GetString()).Distinct().ShouldBe(["platform"]);
+    }
+
+    [Fact]
+    public async Task The_first_request_before_any_context_answer_lists_as_the_key_it_names()
+    {
+        var seed = await SeedAsync();
+        await using var gateway = Gateway();
+        using var context = new RefusingFirst(gateway.Server.CreateHandler());
+        await using var factory = database.HeaderFactory().AdminWith(gateway, [GatewayApi.HttpClientName],
+            services => services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => context), credentialCeiling: false);
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        // The read at the start gets no answer, so the request's own wait for the first answer is what turns act-as-key on.
+        await context.Refused.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        factory.Services.GetRequiredService<GatewayFeatures>().ActAsKey.ShouldBeFalse();
+
+        var models = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/gateway/models?level=internal&gatewayKeyId={AnswerOnly}", Ct))!
+            .ToDictionary(m => m.GetProperty("name").GetString()!);
+
+        factory.Services.GetRequiredService<GatewayFeatures>().ActAsKey.ShouldBeTrue();
+        models[CondenseModel].GetProperty("availableTo").GetString().ShouldBe("key");
+        models[CondenseModel].GetProperty("available").GetBoolean().ShouldBeFalse("the key's list lacks the model; the platform's has it");
+    }
+
+    /// <summary>Answers the first request with 503 and sends the later ones on.</summary>
+    private sealed class RefusingFirst(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private readonly TaskCompletionSource _refused = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _requests;
+
+        public Task Refused => _refused.Task;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _requests) > 1)
+            {
+                return base.SendAsync(request, cancellationToken);
+            }
+
+            _refused.SetResult();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        }
     }
 
     [Fact]

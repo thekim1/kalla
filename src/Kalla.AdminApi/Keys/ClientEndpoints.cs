@@ -47,7 +47,7 @@ public static class ClientEndpoints
                 var rows = admin.Db.Clients.AsNoTracking();
                 if (apps == true)
                 {
-                    rows = rows.Where(c => !(c.Kind == ClientKinds.Internal && c.Name == Client.AdminConsoleName && c.IsManagedByDeployment));
+                    rows = rows.Where(AssistantAudiences.IsApp);
                 }
 
                 // The Active branch of ApiKey.GetStatus: not revoked, enabled, not expired, not in a rotation's grace period.
@@ -211,6 +211,12 @@ public static class ClientEndpoints
     {
         var wanted = assistantIds.Distinct().ToList();
         var changed = wanted.Except(current).Concat(current.Except(wanted)).ToList();
+        // The test panel's own client is offered no assistant, as the audience route refuses it; one it has can still be taken away.
+        if (!AssistantAudiences.CanBeOffered(client) && wanted.Except(current).Any())
+        {
+            throw AdminFaults.Field("assistantIds", AdminErrorCodes.InvalidValue);
+        }
+
         List<AuditAlso> also = [];
         if (changed.Count == 0)
         {

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Kalla.Domain.Entities;
 using Kalla.AdminApi.Common;
@@ -11,6 +12,18 @@ namespace Kalla.AdminApi.Assistants;
 /// </summary>
 public static class AssistantAudiences
 {
+    /// <summary>
+    /// An app an assistant can be offered to: every client but the deployment's <c>admin-console</c>, the test panel's own (admin
+    /// design §4.9), which the Access tab does not list (<c>GET /api/clients?apps=true</c>), so an audience must not hold it.
+    /// </summary>
+    internal static readonly Expression<Func<Client, bool>> IsApp =
+        c => !(c.Kind == ClientKinds.Internal && c.Name == Client.AdminConsoleName && c.IsManagedByDeployment);
+
+    private static readonly Func<Client, bool> IsAppRow = IsApp.Compile();
+
+    /// <summary><see cref="IsApp"/> of a loaded or new client.</summary>
+    internal static bool CanBeOffered(Client client) => IsAppRow(client);
+
     /// <summary>
     /// Makes <paramref name="clients"/> the assistant's audience within the caller's write: <see cref="CheckAudienceAsync"/>, then
     /// the rows and the assistant's stamp. Shared by the assistant's own audience save and a client's assistants

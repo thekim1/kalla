@@ -73,9 +73,9 @@ the key) before comparing with the gateway's export, which is per key.
 
 Before a cost is spent, a processing change's *Publication* page shows an **Estimated cost** under its plan: the
 embedding tokens the reprocessing sends, priced at the input price the model list mirrors for each knowledge base's
-embedding model (per million tokens). Reading pages runs on-prem and adds nothing, and so does a model without a price
-in the model list. It is a forecast, never counted in the figures above; the reprocessing's real
-cost lands in the knowledge base's *Cost* card as *Indexing*.
+embedding model (per million tokens). Reading pages runs on-prem and adds nothing. When one of those models has no price
+in the model list, the page says that the model's price is unknown instead of showing an amount. It is a forecast, never
+counted in the figures above; the reprocessing's real cost lands in the knowledge base's *Cost* card as *Indexing*.
 
 ### The gateway's figures beside the platform's
 

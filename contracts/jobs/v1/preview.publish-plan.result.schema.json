@@ -107,10 +107,15 @@
     },
     "estimatedCostUsd": {
       "type": "number",
-      "description": "For the whole plan (one price list, not per group).",
+      "description": "For the whole plan (one price list, not per group); without the embedding models that have no price (estimatedCostUnknown).",
       "minimum": 0,
       "maximum": 1000000,
       "default": 0
+    },
+    "estimatedCostUnknown": {
+      "type": "boolean",
+      "description": "True when an embedding model whose tokens the plan counts has no input price in the model list: the plan's cost is unknown.",
+      "default": false
     },
     "sources": {
       "type": "array",

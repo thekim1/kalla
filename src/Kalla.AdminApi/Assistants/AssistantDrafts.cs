@@ -77,9 +77,11 @@ public static class AssistantDrafts
     /// What a draft save would leave, without saving (the preview half of <see cref="SaveDraftAsync"/>, admin design §18.12): the
     /// caller's assistant <paramref name="id"/> (404 outside the caller's departments), its draft or, without one, the copy of the
     /// published version a save would start from; <paramref name="request"/> made from that draft, checked as the route checks
-    /// its body and the draft (the request's field rules, V12's cap); the draft it would leave, and every V-rule finding on it.
+    /// its body and the draft (the request's field rules, V12's cap); the draft it would leave, and every V-rule finding on it, with
+    /// <paramref name="asKey"/> checked as the key, as the draft's own route lists them (<see cref="WarningsAsync"/>).
     /// </summary>
-    internal static async Task<DraftProposal> ProposeDraftAsync(AdminContext admin, Guid id, Func<AssistantVersion, DraftRequest> request, CancellationToken ct)
+    internal static async Task<DraftProposal> ProposeDraftAsync(AdminContext admin, Guid id, Func<AssistantVersion, DraftRequest> request, CancellationToken ct,
+        GatewayModelCheck? asKey = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var assistant = await AssistantQueries.LoadAsync(admin, id, ct, tracked: false);
@@ -101,7 +103,7 @@ public static class AssistantDrafts
         var expected = current is null
             ? DraftProposal.AssistantPrefix + assistant.Version.ToString(CultureInfo.InvariantCulture)
             : DraftProposal.DraftPrefix + current.Version.ToString(CultureInfo.InvariantCulture);
-        return new DraftProposal(assistant, from, made, proposed, await WarningsAsync(admin, assistant, proposed, ct), expected);
+        return new DraftProposal(assistant, from, made, proposed, await WarningsAsync(admin, assistant, proposed, ct, asKey), expected);
     }
 
     /// <summary>

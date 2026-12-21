@@ -57,7 +57,7 @@ import CostCard from '@/components/costs/CostCard.vue'
 import KeyBudgetStatus from '@/components/gateway/KeyBudgetStatus.vue'
 import KeyUnavailableBadge from '@/components/gateway/KeyUnavailableBadge.vue'
 import { actorText, formatDateTime, formatNumber } from '@/utils/format'
-import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TESTS, ASSISTANT_TOOLS, CHANGED_ELSEWHERE, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED, USAGE } from '@/utils/labels'
+import { ASSISTANT, ASSISTANT_SKILLS, ASSISTANT_TESTS, ASSISTANT_TOOLS, CHANGED_ELSEWHERE, COMMON, DELETE, EDIT_DRAWER, LEVEL_LABEL, MENU, MODEL_AVAILABILITY, MOVE_DEPARTMENT, PAGE, UNSAVED, USAGE, notAvailableText } from '@/utils/labels'
 import MoveDepartmentDrawer from '@/components/organisation/MoveDepartmentDrawer.vue'
 import { ERROR_MESSAGES, formatMessage } from '@/utils/messages'
 import { problemMessage } from '@/utils/problem'
@@ -256,12 +256,11 @@ const rerankHint = computed(() => {
 })
 const rerankOf = (v: unknown): string => (v === 'chat' || v === 'gateway' ? v : '')
 // #447: a model the key may not use at the assistant's ceiling is greyed out; unknown availability keeps every model choosable.
-// The list is the assistant's own key's when it has one (B-43), else the platform's (#1260).
-const notAvailable = computed(() => (assistant.data.value?.gatewayKeyId ? MODEL_AVAILABILITY.notAvailableToKey : MODEL_AVAILABILITY.notAvailable))
+// The response says whose list it is: the assistant's own key's, or the platform's, also while the gateway does not check keys.
 const modelOptions = computed(() => [
   { value: '', label: ASSISTANT.noModel },
   ...models.value.filter((m) => m.modelKind === 'chat').map((m) => ({
-    value: m.name, label: m.available === false ? `${m.name} — ${notAvailable.value}` : m.name, disabled: m.available === false,
+    value: m.name, label: m.available === false ? `${m.name} — ${notAvailableText(m)}` : m.name, disabled: m.available === false,
   })),
 ])
 const modelHint = computed(() => {
@@ -541,7 +540,10 @@ const saveAccess = () => run('access', async () => {
   const storage = storageDirty.dirty.value
   if (storage && !checkRetention()) return
   if (audienceDirty.dirty.value) {
-    assistant.data.value = await api.assistants.audiences(props.id, { clientIds: audience.value, version: assistant.data.value!.version })
+    // Only the apps the tab lists: a client it does not show (the test panel's own, held from before) is refused by the API
+    // and could not be unticked here. A change needs a tick, so the list was read.
+    const listed = audience.value.filter((id) => clients.value.some((c) => c.id === id))
+    assistant.data.value = await api.assistants.audiences(props.id, { clientIds: listed, version: assistant.data.value!.version })
     audienceDirty.reset()
     ui.notify(ASSISTANT.audienceSaved)
   }

@@ -309,10 +309,12 @@ sign-in, so removing a group takes a role away only when its members sign in aga
 *Admin assistant*, under *Platform*, switches on the chat assistant in the top bar, which answers questions about the
 platform as the signed-in user. It is off until a platform administrator saves both a *Model* and a *Ceiling*, and the
 section then reads "The assistant is off until a model and a ceiling are chosen." *Model* offers the language models
-that can use tools. *Ceiling* is *EU* or *On-prem*, with no default; the section warns that the assistant sends names,
-crawled text and usage figures to the model. *Switch off*, shown while either is chosen, clears both. *AI gateway key*
-picks the key the calls run as, or none; *Limits per question* are *Tool calls* (default 8, at most 20), *Time until
-the answer starts* (default 60 seconds, at most 120) and *Estimated model cost* (default 0.05 USD, at most 0.25).
+that can use tools; one that cannot be used is greyed out, marked with the key the AI gateway checked: the chosen one,
+or the platform's when none is chosen or the AI gateway does not check chosen keys. *Ceiling* is *EU* or *On-prem*,
+with no default; the section warns that the assistant sends names, crawled text and usage figures to the model. *Switch
+off*, shown while either is chosen, clears both. *AI gateway key* picks the key the calls run as, or none; *Limits per
+question* are *Tool calls* (default 8, at most 20), *Time until the answer starts* (default 60 seconds, at most 120)
+and *Estimated model cost* (default 0.05 USD, at most 0.25).
 
 The save bar says what the save does: "The Assistant button appears in the top bar" or "The assistant switches off for
 everyone". A model without tool support, or not offered at the ceiling, is refused

@@ -324,7 +324,7 @@ public sealed class AssistantService(AdminContext admin, GatewayModelCheck model
             var assistant = await AssistantQueries.LoadAsync(admin, id, attempt);
             admin.ExpectVersion(assistant, request.Version);
             var ids = request.ClientIds.Distinct().ToList();
-            var found = await admin.Db.Clients.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(attempt);
+            var found = await admin.Db.Clients.AsNoTracking().Where(AssistantAudiences.IsApp).Where(c => ids.Contains(c.Id)).ToListAsync(attempt);
             if (found.Count != ids.Count)
             {
                 throw AdminFaults.Field("clientIds", AdminErrorCodes.InvalidValue);

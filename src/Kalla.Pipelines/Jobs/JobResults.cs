@@ -487,9 +487,12 @@ public sealed record PublishPlanResult
     [Range(0, int.MaxValue)]
     public int EstimatedMinutes { get; init; }
 
-    [Description("For the whole plan (one price list, not per group).")]
+    [Description("For the whole plan (one price list, not per group); without the embedding models that have no price (estimatedCostUnknown).")]
     [Range(0.0, 1_000_000.0)]
     public decimal EstimatedCostUsd { get; init; }
+
+    [Description("True when an embedding model whose tokens the plan counts has no input price in the model list: the plan's cost is unknown.")]
+    public bool EstimatedCostUnknown { get; init; }
 
     public required IReadOnlyList<PublishPlanSource> Sources { get; init; }
 }

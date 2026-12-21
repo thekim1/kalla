@@ -1260,6 +1260,8 @@ export const PUBLICATION = {
   confirmTitle: 'Publish the change?',
   documents: (n: string) => `${n} documents`,
   estimatedCost: 'Estimated cost',
+  /** An embedding model in the plan has no price in the model list: not the same as free. */
+  estimatedCostUnknown: 'The model’s price is unknown.',
   evaluating: 'The test questions are running.',
   lead: (pipeline: string, draft: number) => `Processing ${pipeline}, version ${draft}`,
   nothingToDo: 'No document needs new work.',
@@ -3197,13 +3199,17 @@ export const GATEWAY_KEY = {
 /** The model pickers' availability flag (#447): models the platform's key may use at the ceiling. */
 export const MODEL_AVAILABILITY = {
   notAvailable: 'Not available to this platform’s key',
-  /** An assistant with its own AI gateway key: the list is that key's (B-43, #1260). */
+  /** The list is the AI gateway key's of an assistant, or of the admin assistant (`availableTo` is `key`). */
   notAvailableToKey: 'Not available to the assistant’s AI gateway key',
   notListed: 'Not among the gateway’s models of this kind',
   unknown: 'Availability unknown: the AI gateway could not be asked, so every model can be chosen. Publishing checks it.',
   /** The platform settings' pickers (#466): V32 checks the model when the section is saved, not at a publish. */
   unknownOnSave: 'Availability unknown: the AI gateway could not be asked, so every model can be chosen. Saving checks it.',
 } as const
+
+/** Why a model whose `available` is false cannot be chosen: the key whose list the response gives. */
+export const notAvailableText = (model: { availableTo?: 'key' | 'platform' | null }): string =>
+  model.availableTo === 'key' ? MODEL_AVAILABILITY.notAvailableToKey : MODEL_AVAILABILITY.notAvailable
 
 /** Embedding profiles on Platform → Gateway models (admin design §4.5, §5.8; Decisions "Editable embedding profiles before use"). */
 export const EMBEDDING_PROFILES = {

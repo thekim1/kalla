@@ -13,6 +13,7 @@ using Kalla.Domain.Admin;
 using Kalla.Domain.Entities;
 using Kalla.Domain.Services;
 using Kalla.Infrastructure.Gateway;
+using Kalla.Infrastructure.Persistence;
 using Kalla.TestKit;
 using FakeGatewayProgram = fakegateway::Program;
 using Kalla.AdminApi.Auditing;
@@ -449,18 +450,7 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         Guid console, app;
         await using (var db = TestPostgres.Context(database.Connection(null)))
         {
-            // At most one managed client per kind and name in a database (kalla-migrate's row): this test reuses it, or makes it.
-            var row = await db.Clients.SingleOrDefaultAsync(c => c.Kind == ClientKinds.Internal && c.Name == Client.AdminConsoleName && c.IsManagedByDeployment, Ct);
-            if (row is null)
-            {
-                row = new Client
-                {
-                    Name = Client.AdminConsoleName, Kind = ClientKinds.Internal, ClassificationCeiling = Classification.Sensitive, IsManagedByDeployment = true,
-                    UpdatedAt = DateTimeOffset.UtcNow,
-                };
-                db.Clients.Add(row);
-            }
-
+            var row = await AdminConsoleAsync(db);
             var other = new Client { Name = "Intranät " + code, Kind = ClientKinds.Internal, ClassificationCeiling = Classification.Internal, UpdatedAt = DateTimeOffset.UtcNow };
             db.Clients.Add(other);
             await db.SaveChangesAsync(Ct);
@@ -475,6 +465,69 @@ public sealed class ClientEndpointsTests(AdminDatabaseFixture database, ClientEn
         var apps = Ids((await admin.GetFromJsonAsync<JsonElement[]>("/api/clients?apps=true", Ct))!);
         apps.ShouldNotContain(console);
         apps.ShouldContain(app);
+    }
+
+    /// <summary>
+    /// The test panel's client, as kalla-migrate makes it: at most one managed client per kind and name in a database, so a test
+    /// reuses it or adds it (saved with the caller's own rows).
+    /// </summary>
+    private static async Task<Client> AdminConsoleAsync(RagDbContext db)
+    {
+        var row = await db.Clients.SingleOrDefaultAsync(c => c.Kind == ClientKinds.Internal && c.Name == Client.AdminConsoleName && c.IsManagedByDeployment, Ct);
+        if (row is null)
+        {
+            row = new Client
+            {
+                Name = Client.AdminConsoleName, Kind = ClientKinds.Internal, ClassificationCeiling = Classification.Sensitive, IsManagedByDeployment = true,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            };
+            db.Clients.Add(row);
+        }
+
+        return row;
+    }
+
+    [Fact]
+    public async Task An_audience_refuses_admin_console_and_one_that_holds_it_can_drop_it()
+    {
+        var (code, department, _) = await SeedTeamAsync();
+        var (clientId, ids) = await SeedPublishedAsync(code, department, Classification.Internal, Listed, "Eu", offered: true, Classification.Public);
+        Guid console;
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            var row = await AdminConsoleAsync(db);
+            await db.SaveChangesAsync(Ct);
+            console = row.Id;
+        }
+
+        await using var gateway = AdminGateway.Create();
+        await using var factory = GatewayFactory(gateway, new ModelListProbe(gateway.Server.CreateHandler(), database.Connection(null)));
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
+
+        // From the assistant's side and from the client's: the field's validation error, and the audience stays.
+        var assistant = await Ok(await admin.GetAsync($"/api/assistants/{ids[0]}", Ct));
+        var audience = await Ok(await admin.PutAsJsonAsync($"/api/assistants/{ids[0]}/audiences",
+            new { clientIds = new[] { clientId, console }, version = assistant.GetProperty("version").GetString() }, Ct), HttpStatusCode.BadRequest);
+        audience.GetProperty("errorCodes").GetProperty("clientIds")[0].GetProperty("code").GetString().ShouldBe(AdminErrorCodes.InvalidValue.Code);
+        var panel = await Ok(await admin.GetAsync($"/api/clients/{console}", Ct));
+        var offered = panel.GetProperty("assistants").EnumerateArray().Select(a => a.GetProperty("id").GetGuid()).ToList();
+        var offers = await Ok(await admin.PutAsJsonAsync($"/api/clients/{console}/assistants",
+            new { assistantIds = offered.Append(ids[0]), version = panel.GetProperty("version").GetString() }, Ct), HttpStatusCode.BadRequest);
+        offers.GetProperty("errorCodes").GetProperty("assistantIds")[0].GetProperty("code").GetString().ShouldBe(AdminErrorCodes.InvalidValue.Code);
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            (await db.AssistantAudiences.Where(a => a.AssistantId == ids[0]).Select(a => a.SubjectId).ToListAsync(Ct)).ShouldBe([clientId]);
+            // Saved with it before: development data the client's own page can still clean up.
+            db.AssistantAudiences.Add(new AssistantAudience { AssistantId = ids[0], Kind = AssistantAudienceKinds.Client, SubjectId = console });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await Ok(await admin.PutAsJsonAsync($"/api/clients/{console}/assistants",
+            new { assistantIds = offered, version = panel.GetProperty("version").GetString() }, Ct));
+        await using (var db = TestPostgres.Context(database.Connection(null)))
+        {
+            (await db.AssistantAudiences.Where(a => a.AssistantId == ids[0]).Select(a => a.SubjectId).ToListAsync(Ct)).ShouldBe([clientId]);
+        }
     }
 
     private const string Listed = "fors/chat-eu"; // the FakeGateway serves it at Eu

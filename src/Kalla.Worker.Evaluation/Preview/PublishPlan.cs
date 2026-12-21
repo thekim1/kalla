@@ -18,7 +18,8 @@ namespace Kalla.Worker.Preview;
 /// pages (parser-bound documents from <c>parse</c> or earlier), its embedding tokens (the live chunks' tokens, from
 /// <c>embed</c> or earlier) and the time those take at the rates below. The estimated cost prices those embedding tokens at
 /// the input price of each source's knowledge base's embedding model in the model mirror (<c>config."GatewayModels"</c>,
-/// which the worker reads); a model without a price adds 0, and parser pages cost nothing (the parser runs on-prem).
+/// which the worker reads); when one of those models has no price the cost is unknown
+/// (<see cref="PublishPlanResult.EstimatedCostUnknown"/>), and parser pages cost nothing (the parser runs on-prem).
 /// Read-only.
 /// </summary>
 internal sealed partial class PublishPlan(JobDatabase database, ILogger<PublishPlan> logger)
@@ -95,13 +96,13 @@ internal sealed partial class PublishPlan(JobDatabase database, ILogger<PublishP
 
         // A version that no longer validates (or none yet) cannot say what changed: every document from the first keyed stage.
         var published = publishedJson is null ? null : Resolve(publishedJson);
-        var prices = new Dictionary<Guid, decimal>();
+        var prices = new Dictionary<Guid, decimal?>();
         await using (var price = new NpgsqlCommand(PriceSql, connection) { Parameters = { Db.P(payload.PipelineId) } })
         await using (var reader = await price.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                prices[reader.GetGuid(0)] = reader.IsDBNull(1) ? 0m : reader.GetDecimal(1);
+                prices[reader.GetGuid(0)] = reader.IsDBNull(1) ? null : reader.GetDecimal(1);
             }
         }
 
@@ -128,12 +129,14 @@ internal sealed partial class PublishPlan(JobDatabase database, ILogger<PublishP
 
     /// <summary>
     /// The plan from documents counted per source, route and first affected stage (null: re-keyed only): one group per
-    /// stage in stage order, its sums, the documents per source, and the embedding tokens priced at each cohort's price.
+    /// stage in stage order, its sums, the documents per source, and the embedding tokens priced at each cohort's price;
+    /// one of them without a price makes the cost unknown.
     /// </summary>
     internal static PublishPlanResult Build(Guid pipelineVersionId, IReadOnlyList<PlanCohort> cohorts)
     {
         var groups = new List<PublishPlanGroup>();
         var cost = 0m;
+        var unpriced = false;
         foreach (var stage in StageNames.Order)
         {
             var members = cohorts.Where(c => c.Documents > 0 && string.Equals(c.FromStage, stage, StringComparison.Ordinal)).ToList();
@@ -146,7 +149,12 @@ internal sealed partial class PublishPlan(JobDatabase database, ILogger<PublishP
             var pages = Before(stage, StageNames.Parse) ? members.Where(c => c.Route == ParseRoutes.Parser).Sum(c => c.Pages) : 0;
             var embeds = Before(stage, StageNames.Embed);
             var tokens = embeds ? members.Sum(c => c.Tokens) : 0;
-            cost += embeds ? members.Sum(c => c.Tokens * c.EmbeddingUsdPerMillion / 1_000_000m) : 0m;
+            if (embeds)
+            {
+                cost += members.Sum(c => c.Tokens * (c.EmbeddingUsdPerMillion ?? 0m) / 1_000_000m);
+                unpriced |= members.Any(c => c.Tokens > 0 && c.EmbeddingUsdPerMillion is null);
+            }
+
             var seconds = documents * SecondsPerDocument + pages * SecondsPerParserPage + tokens / EmbeddingTokensPerSecond;
             groups.Add(new PublishPlanGroup
             {
@@ -170,6 +178,7 @@ internal sealed partial class PublishPlan(JobDatabase database, ILogger<PublishP
             LlmTokens = Clamp(groups.Sum(g => (long)g.LlmTokens)),
             EstimatedMinutes = Clamp(groups.Sum(g => (long)g.EstimatedMinutes)),
             EstimatedCostUsd = Math.Clamp(Math.Round(cost, 6, MidpointRounding.AwayFromZero), 0m, MaxCostUsd),
+            EstimatedCostUnknown = unpriced,
             Sources = [.. cohorts.GroupBy(c => c.SourceId).Select(s => new PublishPlanSource { SourceId = s.Key, Documents = Clamp(s.Sum(c => c.Documents)) })],
         };
     }
@@ -205,6 +214,6 @@ internal sealed partial class PublishPlan(JobDatabase database, ILogger<PublishP
 
 /// <summary>
 /// Live documents of one source and route with one first affected stage (null: re-keyed only), with their parser pages, live
-/// chunk tokens and the source's embedding model's input price per million tokens (0 without a price).
+/// chunk tokens and the source's embedding model's input price per million tokens (null: the model has none in the mirror).
 /// </summary>
-internal sealed record PlanCohort(Guid SourceId, string? Route, string? FromStage, long Documents, long Pages, long Tokens, decimal EmbeddingUsdPerMillion = 0m);
+internal sealed record PlanCohort(Guid SourceId, string? Route, string? FromStage, long Documents, long Pages, long Tokens, decimal? EmbeddingUsdPerMillion = null);

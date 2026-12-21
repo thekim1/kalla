@@ -259,28 +259,30 @@ public sealed class GatewayModelAvailability(GatewayApi gateway, IOptions<Gatewa
 
     /// <summary>
     /// The models listed at <paramref name="ceiling"/>; with <paramref name="gatewayKeyId"/>, while the gateway acts as keys,
-    /// as that key (admin §4.5, B-43: the picker shows what the object's key may use), cached per ceiling and key.
+    /// as that key (admin §4.5, B-43: the picker shows what the object's key may use), cached per ceiling and key. The
+    /// result names the key it was listed as.
     /// </summary>
-    public async Task<IReadOnlySet<string>?> ListedAsync(Residency ceiling, CancellationToken cancellationToken, Guid? gatewayKeyId = null)
+    public async Task<GatewayModelList?> ListedAsync(Residency ceiling, CancellationToken cancellationToken, Guid? gatewayKeyId = null)
     {
-        var asKey = features.ActAsKey ? gatewayKeyId : null;
         if (string.IsNullOrWhiteSpace(options.Value.BaseUrl))
         {
             return null; // no gateway configured here: availability unknown
         }
 
         ceiling = await serviceCeiling.CapAsync(ceiling, cancellationToken);
+        // After the cap, which waits for the first context answer: only then is it known whether the gateway acts as keys.
+        var asKey = features.ActAsKey ? gatewayKeyId : null;
         var now = time.GetUtcNow();
         if (_cache.TryGetValue((ceiling, asKey), out var cached) && now - cached.At < CacheFor)
         {
-            return cached.Models;
+            return new(cached.Models, asKey);
         }
 
         try
         {
             var models = await gateway.ListModelsAsync(ceiling, cancellationToken, asKey);
             _cache[(ceiling, asKey)] = (now, models);
-            return models;
+            return new(models, asKey);
         }
         catch (Exception ex) when (ex is GatewayKeyMissingException or GatewayUnavailableException or GatewayRefusedException or GatewayResidencyException
                                        or GatewayCallRefusedException or GatewayKeyRefusedException or GatewayDelegationEchoException)
@@ -289,6 +291,9 @@ public sealed class GatewayModelAvailability(GatewayApi gateway, IOptions<Gatewa
         }
     }
 }
+
+/// <summary>The models the gateway listed, and the assigned key it listed them as (null: the platform's own key).</summary>
+public sealed record GatewayModelList(IReadOnlySet<string> Models, Guid? AsKey);
 
 /// <summary>
 /// One level's key check: one embedding call at that ceiling (admin design §4.5 <c>GET /api/gateway/status</c>).
@@ -368,15 +373,21 @@ public sealed record GatewayKeyDto(
 }
 
 /// <summary>
-/// A row of the model mirror. <see cref="Available"/>: listed by the gateway's <c>/v1/models</c> with the platform's key at
-/// the requested ceiling, null when the gateway could not be asked (#447).
+/// A row of the model mirror. <see cref="Available"/>: listed by the gateway's <c>/v1/models</c> at the requested ceiling, null
+/// when the gateway could not be asked (#447). <see cref="AvailableTo"/>: whose list that is, <see cref="KeyList"/> (the asked
+/// <c>gatewayKeyId</c>'s) or <see cref="PlatformList"/> (the platform's key's, also for an asked key while the gateway does not act
+/// as keys); null with an unknown availability.
 /// </summary>
 public sealed record GatewayModelDto(string Name, string Kind, string ModelKind, IReadOnlyList<string> Residencies, string Source, bool SupportsTools, int? ContextWindow,
     int? MaxOutputTokens, decimal? InputPerMillionUsd, decimal? CachedInputPerMillionUsd, decimal? OutputPerMillionUsd, DateTimeOffset? SyncedAt, bool? Available,
-    string LimitsSource)
+    string LimitsSource, string? AvailableTo)
 {
-    public static GatewayModelDto Of(GatewayModel m, bool? available) => new(m.Name, m.Kind, m.ModelKind, m.Residencies, m.Source, m.SupportsTools, m.ContextWindow,
-        m.MaxOutputTokens, m.InputPerMillionUsd, m.CachedInputPerMillionUsd, m.OutputPerMillionUsd, m.SyncedAt, available, m.LimitsSource);
+    public const string KeyList = "key";
+    public const string PlatformList = "platform";
+
+    public static GatewayModelDto Of(GatewayModel m, bool? available, string? availableTo = null) => new(m.Name, m.Kind, m.ModelKind, m.Residencies, m.Source, m.SupportsTools, m.ContextWindow,
+        m.MaxOutputTokens, m.InputPerMillionUsd, m.CachedInputPerMillionUsd, m.OutputPerMillionUsd, m.SyncedAt, available, m.LimitsSource,
+        available is null ? null : availableTo);
 }
 
 /// <summary>
@@ -465,11 +476,12 @@ public static class GatewayEndpoints
 
                 var ceiling = level is null ? PlatformModelRules.Ceiling : ResidencyCeiling.ForLevel(level);
                 var listed = await availability.ListedAsync(ceiling, ct, gatewayKeyId);
+                var availableTo = listed?.AsKey is null ? GatewayModelDto.PlatformList : GatewayModelDto.KeyList;
                 return (await db.GatewayModels.AsNoTracking().OrderBy(m => m.Name).ToListAsync(ct))
-                    .Select(m => GatewayModelDto.Of(m, listed?.Contains(m.Name))).ToList();
+                    .Select(m => GatewayModelDto.Of(m, listed?.Models.Contains(m.Name), availableTo)).ToList();
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListGatewayModels")
-            .WithSummary("The gateway model mirror with residencies, prices and whether the platform's key, or the object's (?gatewayKeyId=), may use each model (?level=)");
+            .WithSummary("The gateway model mirror with residencies, prices and whether the platform's key, or the object's (?gatewayKeyId=), may use each model (?level=), and which of the two said so (availableTo)");
 
         // The limits of a row the gateway sends none for (Decisions "Answer length from the model", admin §4.10): once
         // /v1/models carries them (LimitsSource catalog) the manual fields go, and a write is refused (platform_rule).

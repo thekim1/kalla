@@ -13,7 +13,7 @@ namespace Kalla.AdminApi.Settings;
 /// <summary>
 /// <c>GET /api/data-protection</c>, <c>GET/PUT /api/data-protection/{level}</c> (admin design §4.5, V29; read for every
 /// role, change for platform admins): one policy per level (plan §8a). No row means the defaults in code
-/// (<see cref="Defaults"/>); the first save creates the row. Until A1 allows stored chat content (weakness review §4) the
+/// (<see cref="Defaults"/>); the first save creates the row. While no chat content is stored (weakness review §4) the
 /// only history mode is <c>none</c>, and a level above <c>public</c> keeps its blob master key: it may be renamed, never
 /// removed (data-model §7).
 /// </summary>
@@ -94,7 +94,7 @@ public static partial class DataProtectionEndpoints
         string? rule = null;
         if (request.AllowedHistoryModes.Any(m => !HistoryModes.All.Contains(m)) || !HistoryModes.All.Contains(request.DefaultHistoryMode))
         {
-            rule = "only the history mode 'none' is available until stored chat content is built (A1)";
+            rule = "only the history mode 'none' is available, because chat content is not stored yet";
         }
         else if (!request.AllowedHistoryModes.Contains(request.DefaultHistoryMode))
         {

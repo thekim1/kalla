@@ -145,7 +145,7 @@ onMounted(load)
           <span v-if="storedPathRules.length === 0" class="text-fg-3">{{ PIPELINE.pathRulesNone }}</span>
           <span v-for="(r, i) in storedPathRules" :key="i" data-test="pipeline-topic"><span v-if="tagsOf(r).length" class="font-mono">{{ tagsOf(r).join(', ') }}: </span>{{ ruleInWords(r) }}</span>
           <RouterLink
-            :to="{ name: 'collection', params: { id: source.collectionId }, query: { tab: 'topics' } }" class="text-accent-ink underline" data-test="pipeline-topics-link"
+            :to="{ name: 'collection', params: { id: source.collectionId }, query: { tab: 'topics' } }" class="inline-flex min-h-6 items-center text-accent-ink underline max-md:min-h-11" data-test="pipeline-topics-link"
           >{{ PIPELINE.pathRulesEdit }}</RouterLink>
         </span>
       </DetailRow>

@@ -60,8 +60,20 @@ public sealed class PublishPlanBuildTests
     }
 
     [Fact]
-    public void A_model_without_a_price_costs_nothing()
+    public void A_model_without_a_price_makes_the_cost_unknown_and_a_price_of_zero_is_free()
     {
-        PublishPlan.Build(Version, [new PlanCohort(A, "html", "chunk", 10, 10, 2_000_000)]).EstimatedCostUsd.ShouldBe(0m);
+        var unpriced = PublishPlan.Build(Version,
+            [new PlanCohort(A, "html", "chunk", 10, 10, 2_000_000), new PlanCohort(B, "html", "chunk", 10, 10, 2_000_000, 0.13m)]);
+        (unpriced.EstimatedCostUnknown, unpriced.EstimatedCostUsd).ShouldBe((true, 0.26m));
+
+        var free = PublishPlan.Build(Version, [new PlanCohort(A, "html", "chunk", 10, 10, 2_000_000, 0m)]);
+        (free.EstimatedCostUnknown, free.EstimatedCostUsd).ShouldBe((false, 0m));
+
+        // A model the plan sends nothing to has no part in its cost: a group after embed, re-keyed documents, a source without tokens.
+        PublishPlan.Build(Version,
+        [
+            new PlanCohort(A, "html", "index", 5, 5, 4_000_000), new PlanCohort(A, "text", null, 7, 7, 9_000_000), new PlanCohort(A, "html", "chunk", 1, 1, 0),
+            new PlanCohort(B, "html", "chunk", 10, 10, 2_000_000, 0.13m),
+        ]).EstimatedCostUnknown.ShouldBeFalse();
     }
 }

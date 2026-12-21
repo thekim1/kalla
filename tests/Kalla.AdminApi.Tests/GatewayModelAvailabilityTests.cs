@@ -99,6 +99,7 @@ public sealed class GatewayModelAvailabilityTests(AdminDatabaseFixture database)
         await using var factory = database.HeaderFactory(); // no gateway configured
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
         (await AvailableAsync(admin)).Values.ShouldAllBe(v => v == null);
+        (await admin.GetFromJsonAsync<JsonElement[]>("/api/gateway/models", Ct))!.ShouldAllBe(m => m.GetProperty("availableTo").ValueKind == JsonValueKind.Null);
     }
 
     [Fact]
