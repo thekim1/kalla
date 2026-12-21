@@ -34,6 +34,8 @@ export function validateJson(schema: Schema, value: unknown, path = '$'): string
       if (typeof schema.minimum === 'number' && value < schema.minimum) errors.push(`${path}: below ${schema.minimum}`)
       if (typeof schema.maximum === 'number' && value > schema.maximum) errors.push(`${path}: above ${schema.maximum}`)
       return errors
+    case 'boolean':
+      return typeof value === 'boolean' ? errors : [`${path}: not a boolean`]
     case 'string':
       if (typeof value !== 'string') return [`${path}: not a string`]
       if (Array.isArray(schema.enum) && !schema.enum.includes(value)) errors.push(`${path}: ${value} is not one of ${schema.enum.join(', ')}`)

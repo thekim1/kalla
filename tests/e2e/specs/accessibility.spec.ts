@@ -607,6 +607,40 @@ test('the publish plan passes axe as a table and as one sentence, in the three t
   await page.evaluate(([key]) => localStorage.removeItem(key), [themeStorageKey])
 })
 
+test('the source page passes axe and target size with its runs and processing in the three themes at 390 and 320 px (admin design §10.1)', async ({ page }) => {
+  await login(page, 'rag-department-admin')
+  // One source of each type that has a run: the pilot journey's website, and the demo seed's files when they were fetched.
+  const sources = new Map<string, string>()
+  for (const collection of (await getJson(page, '/api/collections')).items ?? []) {
+    for (const source of await getJson(page, `/api/collections/${collection.id}/sources`)) {
+      if (source.lastRun && !sources.has(source.type)) sources.set(source.type, source.id)
+    }
+  }
+  expect([...sources.keys()], 'a website source with a run (the pilot journey makes one)').toContain('crawl')
+  for (const theme of themes) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
+    for (const [type, id] of sources) {
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 900 })
+        await ready(page, `/sources/${id}`)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        // Both cards load after the page's title: the scan has to see their links.
+        await expect(page.getByRole('table', { name: 'Runs' }).getByRole('row').nth(1).getByRole('link').first()).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Edit on the Topics tab' })).toBeVisible()
+        await scan(page, `the ${type} source page, ${theme} at ${width}px`)
+        // Free space around a small target holds only until it is scrolled beside the phone's fixed bottom bar, so these
+        // links are 24 px themselves, wherever the page is scrolled to.
+        const links = await page.locator('main').getByRole('table', { name: 'Runs' }).getByRole('link')
+          .or(page.getByRole('link', { name: 'Edit on the Topics tab' })).all()
+        for (const link of links) {
+          const box = await link.boundingBox()
+          expect.soft(box?.height, `${type}, ${theme} at ${width}px: the height of "${await link.innerText()}"`).toBeGreaterThanOrEqual(24)
+        }
+      }
+    }
+  }
+})
+
 test('all pages reflow at 320px and at 200 percent text size', async ({ page }) => {
   await login(page, 'rag-platform-admin')
   const pages = await allPages(page)

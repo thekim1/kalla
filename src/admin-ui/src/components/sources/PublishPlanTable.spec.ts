@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import raw from '../../../../../contracts/jobs/v1/preview.publish-plan.result.schema.json?raw'
 import type { PublishPlan, PublishPlanGroup } from '@/api/types'
 import { validateJson } from '@/test/jsonSchema'
+import { formatUsdCost } from '@/utils/format'
 import PublishPlanTable from './PublishPlanTable.vue'
 
 const schema = JSON.parse(raw) as Record<string, unknown>
@@ -57,6 +58,20 @@ describe('the publish plan as a table (admin design §6.6 step 2, B-102)', () =>
     expect(text(w.text())).toContain('Estimated cost')
     expect(text(w.get('[data-test=rekeyed]').text())).toBe('12 documents need no new work.')
     w.unmount()
+  })
+
+  it('says that the price is unknown instead of a cost when a model in the plan has none, and shows a free one as 0', () => {
+    const cost = (p: PublishPlan) => {
+      const w = mount(PublishPlanTable, { props: { plan: p } })
+      const shown = text(w.get('dl dd').text())
+      w.unmount()
+      return shown
+    }
+    const priced = plan([group('chunk', 10, 0, 2_000_000, 1)], 0)
+    const unpriced = { ...priced, estimatedCostUnknown: true }
+    expect(validateJson(schema, unpriced)).toEqual([])
+    expect(cost(unpriced)).toBe('The model’s price is unknown.')
+    expect(cost(priced)).toBe(text(formatUsdCost(0)))
   })
 
   it('keeps the result\'s order, leaves out a column whose every value is zero, and shows LLM tokens only when a group has any', () => {

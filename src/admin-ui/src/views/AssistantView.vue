@@ -256,12 +256,12 @@ const rerankHint = computed(() => {
 })
 const rerankOf = (v: unknown): string => (v === 'chat' || v === 'gateway' ? v : '')
 // #447: a model the key may not use at the assistant's ceiling is greyed out; unknown availability keeps every model choosable.
-// The list is the assistant's own key's when it has one (B-43), else the platform's (#1260).
-const notAvailable = computed(() => (assistant.data.value?.gatewayKeyId ? MODEL_AVAILABILITY.notAvailableToKey : MODEL_AVAILABILITY.notAvailable))
+// The response says whose list it is: the assistant's own key's, or the platform's, also while the gateway does not check keys.
+const notAvailable = (m: GatewayModel) => (m.availableTo === 'key' ? MODEL_AVAILABILITY.notAvailableToKey : MODEL_AVAILABILITY.notAvailable)
 const modelOptions = computed(() => [
   { value: '', label: ASSISTANT.noModel },
   ...models.value.filter((m) => m.modelKind === 'chat').map((m) => ({
-    value: m.name, label: m.available === false ? `${m.name} — ${notAvailable.value}` : m.name, disabled: m.available === false,
+    value: m.name, label: m.available === false ? `${m.name} — ${notAvailable(m)}` : m.name, disabled: m.available === false,
   })),
 ])
 const modelHint = computed(() => {

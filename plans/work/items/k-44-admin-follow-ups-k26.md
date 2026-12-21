@@ -1,13 +1,13 @@
 ---
 id: K-44
-status: ready
+status: done
 order: 780
 waits-on: []
 area: admin
 wave: "Issue triage (user, 2026-12-20)"
 ---
 
-# K-44 Admin follow-ups from K-26's reviews: model lists, prices, data protection, target sizes (#1605, #1602, #1597)
+# K-44 Admin follow-ups from K-26's reviews: model lists, prices, data protection, target sizes (#1605, #1602, #1597) (#1637)
 
 - **Do:** the small admin faults thekim1 found during K-26 and its reviews, one pull request. Check each against the
   code first; a point that turns out not to hold is said so in the pull request, not built.

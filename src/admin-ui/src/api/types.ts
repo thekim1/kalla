@@ -851,6 +851,8 @@ export interface PublishPlan {
   llmTokens?: number
   estimatedMinutes?: number
   estimatedCostUsd?: number
+  /** An embedding model in the plan has no price in the model list: `estimatedCostUsd` leaves it out, so no amount is shown. */
+  estimatedCostUnknown?: boolean
 }
 
 /** `GET /api/publications/{id}`: the plan job, its draft and the pipeline version the confirm sends. */
@@ -1968,10 +1970,15 @@ export interface GatewayModel {
   modelKind: 'chat' | 'embedding' | 'rerank'
   residencies: string[]
   /**
-   * Whether the platform's key may use it at the asked ceiling (#447): `false` greys it out in a picker, `null` when the
+   * Whether the key of `availableTo` may use it at the asked ceiling (#447): `false` greys it out in a picker, `null` when the
    * gateway could not be asked (every model stays choosable).
    */
   available?: boolean | null
+  /**
+   * Whose list `available` is from: the asked `gatewayKeyId`'s (`key`), or the platform's key's (`platform`), also for an asked
+   * key while the gateway does not check keys; null with an unknown availability.
+   */
+  availableTo?: 'key' | 'platform' | null
   /** Whether the gateway lists the model with tool support (`fors.features`): the admin assistant's picker offers only these. */
   supportsTools?: boolean
   /** The model's limits in tokens (Decisions "Answer length from the model"); null when unknown, a platform admin enters them. */

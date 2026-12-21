@@ -72,6 +72,13 @@ public sealed class PublishTests(RagDatabaseFixture database, FakeGatewayFactory
             (plan.ParserPages, plan.EmbeddingTokens, plan.LlmTokens, plan.EstimatedMinutes).ShouldBe((0, (int)tokens, 0, minutes));
             plan.EstimatedCostUsd.ShouldBe(Math.Round(tokens * 20m / 1_000_000m, 6), "the embedding tokens at the embedding model's input price");
 
+            plan.EstimatedCostUnknown.ShouldBeFalse();
+
+            // The model in the mirror without a price: the same work, its cost unknown.
+            await Sql.ExecuteAsync(database.Connection(null), """UPDATE config."GatewayModels" SET "InputPerMillionUsd" = NULL WHERE "Name" = 'bge-m3'""");
+            var unpriced = await PlanAsync(seed, draft);
+            (unpriced.EmbeddingTokens, unpriced.EstimatedCostUsd, unpriced.EstimatedCostUnknown).ShouldBe(((int)tokens, 0m, true));
+
             var run = await PublishAndReprocessAsync(seed, draft);
             run.ShouldBe(new RunCounters(RunStates.Succeeded, 0, plan.Groups.Sum(g => g.Documents), plan.RekeyedOnly, 0, 0, 0));
 

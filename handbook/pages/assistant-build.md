@@ -210,10 +210,12 @@ saved until it is fixed. A value the admin API still refuses comes back as the w
 *Language model*, under *Advanced: model, follow-up questions, history, length* on the *Build* tab, chooses the model
 that writes the assistant's answers, among the chat models the AI gateway offers. *Choose a model* means none is chosen,
 and an assistant without a model can neither be tested nor published
-([version_link_missing](../reference/error-codes.md#version_link_missing)). A model the platform's key may not use at
-the assistant's information class is greyed out, marked *Not available to the assistant’s AI gateway key* when the
-assistant has a key of its own, and *Not available to this platform’s key* when it has none. When the gateway could
-not be asked, every model can be chosen and the hint says so; publishing then checks the model
+([version_link_missing](../reference/error-codes.md#version_link_missing)). A model that cannot be used at the
+assistant's information class is greyed out. *Not available to the assistant’s AI gateway key* means that the AI gateway
+checked the assistant's own key, so another key can give other models. *Not available to this platform’s key* means that
+it checked the platform's key: the assistant has no key of its own, or the AI gateway does not check the assistants' keys,
+and then changing the assistant's key makes no difference. When the gateway could not be asked, every model can be chosen
+and the hint says so; publishing then checks the model
 ([model_residency](../reference/error-codes.md#model_residency),
 [model_not_listed](../reference/error-codes.md#model_not_listed)).
 

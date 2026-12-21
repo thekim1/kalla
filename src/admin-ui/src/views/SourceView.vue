@@ -322,7 +322,7 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
           <template #cell-counts="{ row }">
             <span class="tabular text-small">{{ SOURCE_PAGE.runCounts(formatNumber(row.added), formatNumber(row.updated), formatNumber(row.deleted)) }}<span
               v-if="row.failed" class="text-danger"
-            >, <RouterLink :to="{ name: 'run', params: { id: row.id } }" class="text-danger underline" data-test="run-failed" @click.stop>{{
+            >, <RouterLink :to="{ name: 'run', params: { id: row.id } }" class="inline-flex min-h-6 items-center text-danger underline" data-test="run-failed" @click.stop>{{
               SOURCE_PAGE.runFailed(formatNumber(row.failed)) }}</RouterLink></span></span>
           </template>
         </DataTable>

@@ -9,6 +9,7 @@ using Kalla.ServiceDefaults;
 using Kalla.AdminApi.Assistants;
 using Kalla.AdminApi.Auditing;
 using Kalla.AdminApi.Common;
+using Kalla.AdminApi.Gateway;
 using Kalla.AdminApi.Sources;
 
 namespace Kalla.AdminApi.AdminAssistant;
@@ -193,14 +194,14 @@ public sealed partial class AdminToolRegistry
 
     /// <summary>
     /// The card of a draft save (§18.12): before and after per changed field (the instructions as text, the knowledge bases as one
-    /// line each), and every V-rule finding on the draft it would leave. The fields not given keep the draft's values, or the
+    /// line each), and every V-rule finding on the draft it would leave, as the Build tab lists them. The fields not given keep the draft's values, or the
     /// published version's without a draft; a call that changes nothing is refused as invalid arguments. It never publishes.
     /// </summary>
     [AdminTool(AdminPolicies.Edit, "SaveAssistantDraft", Tier = AdminToolTier.Write)]
     private static async Task<AdminToolPreview> PreviewSaveAssistantDraftAsync(AdminToolCall call, CancellationToken ct)
     {
         var admin = call.Admin;
-        var proposal = await AssistantDrafts.ProposeDraftAsync(admin, call.Id("id"), from => DraftRequestOf(call, from), ct);
+        var proposal = await AssistantDrafts.ProposeDraftAsync(admin, call.Id("id"), from => DraftRequestOf(call, from), ct, call.Service<GatewayModelCheck>());
         var (from, to) = (proposal.From, proposal.Proposed);
         List<Guid> linked = [.. from.CollectionLinks.Concat(to.CollectionLinks).Select(l => l.CollectionId).Distinct()];
         var names = await AssistantQueries.CollectionNamesAsync(admin, linked, ct);

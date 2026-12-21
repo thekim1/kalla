@@ -377,6 +377,12 @@ public sealed class PlatformSettingsTests(AdminDatabaseFixture database, AdminHo
             (await Code(response)).ShouldBe(AdminErrorCodes.PolicyRule.Code);
         }
 
+        // The rule under the form says what can be done today, in the operator's words.
+        using (var stored = await admin.PutAsJsonAsync("/api/data-protection/internal", Body(modes: ["none", "stored"]), Ct))
+        {
+            (await stored.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("params").GetProperty("rule").GetString().ShouldBe("only the history mode 'none' is available, because chat content is not stored yet");
+        }
+
         using (var publicKey = await admin.PutAsJsonAsync("/api/data-protection/public", Body(encryption: false), Ct))
         {
             (await Code(publicKey)).ShouldBe(AdminErrorCodes.PolicyRule.Code); // public has no blob key

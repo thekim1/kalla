@@ -1549,19 +1549,22 @@ describe('Assistant: what a role is offered, and the page\'s small faults (#1260
     wrapper.unmount()
   })
 
-  it('names the assistant\'s own key when the model list is that key\'s', async () => {
+  it.each([
+    ['key', MODEL_AVAILABILITY.notAvailableToKey, MODEL_AVAILABILITY.notAvailable],
+    ['platform', MODEL_AVAILABILITY.notAvailable, MODEL_AVAILABILITY.notAvailableToKey],
+  ] as const)('names the key whose model list it is for an assistant with a key of its own: %s', async (availableTo, shown, other) => {
     signedInAs('rag-department-admin')
     mocks()
     vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, gatewayKeyId: 'g1' } as Assistant)
     vi.spyOn(api.gateway, 'models').mockResolvedValue([
-      { name: 'fors/chat-eu', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: true },
-      { name: 'claude-opus-5-5', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: false },
+      { name: 'fors/chat-eu', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: true, availableTo },
+      { name: 'claude-opus-5-5', kind: 'model', modelKind: 'chat', residencies: ['Eu'], available: false, availableTo },
     ])
     const wrapper = mount(AssistantView, { props: { id: 'a1' } })
     await flushPromises()
     const options = [...wrapper.get<HTMLSelectElement>('#assistant-model').element.options].map((o) => o.text)
-    expect(options).toContain(`claude-opus-5-5 — ${MODEL_AVAILABILITY.notAvailableToKey}`)
-    expect(options).not.toContain(`claude-opus-5-5 — ${MODEL_AVAILABILITY.notAvailable}`)
+    expect(options).toContain(`claude-opus-5-5 — ${shown}`)
+    expect(options).not.toContain(`claude-opus-5-5 — ${other}`)
     wrapper.unmount()
   })
 })

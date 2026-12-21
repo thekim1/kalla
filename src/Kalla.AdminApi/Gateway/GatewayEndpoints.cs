@@ -257,13 +257,16 @@ public sealed class GatewayModelAvailability(GatewayApi gateway, IOptions<Gatewa
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(Residency, Guid?), (DateTimeOffset At, IReadOnlySet<string> Models)> _cache = new();
 
+    /// <summary>The key <see cref="ListedAsync"/> lists as: <paramref name="gatewayKeyId"/> while the gateway acts as keys, else null (the platform's).</summary>
+    public Guid? ListsAs(Guid? gatewayKeyId) => features.ActAsKey ? gatewayKeyId : null;
+
     /// <summary>
     /// The models listed at <paramref name="ceiling"/>; with <paramref name="gatewayKeyId"/>, while the gateway acts as keys,
     /// as that key (admin §4.5, B-43: the picker shows what the object's key may use), cached per ceiling and key.
     /// </summary>
     public async Task<IReadOnlySet<string>?> ListedAsync(Residency ceiling, CancellationToken cancellationToken, Guid? gatewayKeyId = null)
     {
-        var asKey = features.ActAsKey ? gatewayKeyId : null;
+        var asKey = ListsAs(gatewayKeyId);
         if (string.IsNullOrWhiteSpace(options.Value.BaseUrl))
         {
             return null; // no gateway configured here: availability unknown
@@ -368,15 +371,21 @@ public sealed record GatewayKeyDto(
 }
 
 /// <summary>
-/// A row of the model mirror. <see cref="Available"/>: listed by the gateway's <c>/v1/models</c> with the platform's key at
-/// the requested ceiling, null when the gateway could not be asked (#447).
+/// A row of the model mirror. <see cref="Available"/>: listed by the gateway's <c>/v1/models</c> at the requested ceiling, null
+/// when the gateway could not be asked (#447). <see cref="AvailableTo"/>: whose list that is, <see cref="KeyList"/> (the asked
+/// <c>gatewayKeyId</c>'s) or <see cref="PlatformList"/> (the platform's key's, also for an asked key while the gateway does not act
+/// as keys); null with an unknown availability.
 /// </summary>
 public sealed record GatewayModelDto(string Name, string Kind, string ModelKind, IReadOnlyList<string> Residencies, string Source, bool SupportsTools, int? ContextWindow,
     int? MaxOutputTokens, decimal? InputPerMillionUsd, decimal? CachedInputPerMillionUsd, decimal? OutputPerMillionUsd, DateTimeOffset? SyncedAt, bool? Available,
-    string LimitsSource)
+    string LimitsSource, string? AvailableTo)
 {
-    public static GatewayModelDto Of(GatewayModel m, bool? available) => new(m.Name, m.Kind, m.ModelKind, m.Residencies, m.Source, m.SupportsTools, m.ContextWindow,
-        m.MaxOutputTokens, m.InputPerMillionUsd, m.CachedInputPerMillionUsd, m.OutputPerMillionUsd, m.SyncedAt, available, m.LimitsSource);
+    public const string KeyList = "key";
+    public const string PlatformList = "platform";
+
+    public static GatewayModelDto Of(GatewayModel m, bool? available, string? availableTo = null) => new(m.Name, m.Kind, m.ModelKind, m.Residencies, m.Source, m.SupportsTools, m.ContextWindow,
+        m.MaxOutputTokens, m.InputPerMillionUsd, m.CachedInputPerMillionUsd, m.OutputPerMillionUsd, m.SyncedAt, available, m.LimitsSource,
+        available is null ? null : availableTo);
 }
 
 /// <summary>
@@ -465,11 +474,12 @@ public static class GatewayEndpoints
 
                 var ceiling = level is null ? PlatformModelRules.Ceiling : ResidencyCeiling.ForLevel(level);
                 var listed = await availability.ListedAsync(ceiling, ct, gatewayKeyId);
+                var availableTo = availability.ListsAs(gatewayKeyId) is null ? GatewayModelDto.PlatformList : GatewayModelDto.KeyList;
                 return (await db.GatewayModels.AsNoTracking().OrderBy(m => m.Name).ToListAsync(ct))
-                    .Select(m => GatewayModelDto.Of(m, listed?.Contains(m.Name))).ToList();
+                    .Select(m => GatewayModelDto.Of(m, listed?.Contains(m.Name), availableTo)).ToList();
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListGatewayModels")
-            .WithSummary("The gateway model mirror with residencies, prices and whether the platform's key, or the object's (?gatewayKeyId=), may use each model (?level=)");
+            .WithSummary("The gateway model mirror with residencies, prices and whether the platform's key, or the object's (?gatewayKeyId=), may use each model (?level=), and which of the two said so (availableTo)");
 
         // The limits of a row the gateway sends none for (Decisions "Answer length from the model", admin §4.10): once
         // /v1/models carries them (LimitsSource catalog) the manual fields go, and a write is refused (platform_rule).
