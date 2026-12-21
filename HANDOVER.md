@@ -68,26 +68,27 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   then the observations too) and the four clock tests; 2026-12-20, the triage of #1601, #1605, #1602, #1597, #1599,
   #1590 and #1591, #1584's fix and design line, #1565's follow-up, #1580, #1613; 2026-12-20/21, the self-learning
   crawl's seven questions (`plans/decisions-log/2026-12-20-self-learning-crawl.md`), including the go-ahead for K-51's
-  local crawl of at most 300 umea.se pages at the municipal rate, the web editors not told first.
+  local crawl of at most 300 umea.se pages at the municipal rate, the web editors not told first. 2026-12-21: the five
+  libc6 exceptions stay to 2027-01-31 until a release on the rebuilt base (#1629).
 - **2026-12-21:** the aspnet libc6 check, due 2026-12-27, done early: Microsoft rebuilt
   `aspnet:10.0.16-noble-chiseled-extra` (`sha256:d423e62c…`, libc6 `2.39-0ubuntu8.13`, read from the image's
   `/var/lib/dpkg/status`), so #1629 re-pins it. Its five CVE-2026-136270 exceptions stay, to 2027-01-31, because the
   audit scans the last release's images (still on the old base): drop them at the first release on the new digest
-  (`plans/work/main-handbook.md`'s watch list). Fors still pins the earlier build.
+  (`plans/work/main-handbook.md`'s watch list; user, 2026-12-21). Fors still pins the earlier build.
 
 ## Open at the end of this session (do these first)
 
 1. **#1629** (`design/aspnet-libc6-rebuilt`): the re-pin. Heavy CI (backend, renderer, evaluation smoke). When green:
    the user's approval, then merge. Tell Fors's side it can take the same digest.
-2. **#1630** (`fix/nav-comment-health`, draft): the side menu's comment names Health. Mark it ready once #1629's CI is
-   done (one heavy run at a time); then a review, the user's approval, merge.
+2. **#1630** (`fix/nav-comment-health`, draft): the side menu's comment names Health and Tool servers. Mark it ready
+   once #1629's CI is done (one heavy run at a time); then a review, the user's approval, merge.
 3. **This handover's PR** (`design/handover-1221`): guard job only.
 4. **thekim1's issues of 2026-12-20 with no answer yet:** #1608 (Kubernetes backup and restore), #1609
    (`architecture.md` and `backup-stack.sh`), #1610 (a URL-list sync ignores `force` after a restore), #1616 (flaky
    Vitest on a loaded runner), #1617 (a second personal-data decision while the first is queued is dropped), #1621
-   (`HandbookPages`' stale comment); also thekim1's #1559 (the backend suite's memory, 2026-12-18), whose PRs #1560
-   to #1562 merged and which has no comment. Check each against the code, then put the open ones to the user (four
-   alternatives each) in a design session.
+   (`HandbookPages`' stale comment); also thekim1's #1559 (the backend suite's memory, 2026-12-18), whose PRs (#1560 to
+   #1562, #1564, #1566, #1576, #1583) merged and which has no comment. Check each against the code, then put the open
+   ones to the user (four alternatives each) in a design session.
 
 ## Next
 
