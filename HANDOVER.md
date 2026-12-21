@@ -2,7 +2,7 @@
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
 release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`; `main` is on Fors `v0.15.1` since #1532); `main` is ahead by the
-items and fixes of 2026-12-13 to 18. Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
+items and fixes of 2026-12-13 to 21. Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
 knowledge is not kept here: how we work, lessons, known gaps, how-tos and the dated watch list are in
 [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -39,91 +39,75 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 - **One of the session's pull requests runs the heavy CI at a time** (a draft runs only the guard job).
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 
-## State (2026-12-18, 20:30)
+## State (2026-12-21, 10:30)
 
-- **Since `v0.14.1`, `main` has** the items K-22, K-23, K-24, K-25, K-27, K-28, K-29, K-30, K-36, K-37, K-38, K-39 and
-  K-40, and these fixes:
-  - #1532: Fors 0.15.1, the Portainer stack pins its images;
-  - #1498 (#1493), #1518 (#1509), #1534 (K-28's change note), and the flaky-test fixes #1499 to #1503;
-  - #1531, #1544 (#1535), #1546, and the Dependabot groups of 2026-12-14 to 16;
-  - thekim1's #1554 (#1552), #1560 to #1562, #1564, #1566, #1576 and #1583 (#1559, the backend suite's memory and the
-    CI host's load; #1524 closed), #1568 (#1565: the worker's libatomic1 from Launchpad, `~24.04.2`), #1581 (#1577)
-    and #1582 (#1569).
-- **The main session of 2026-12-14 to 18, merged:**
-  - #1527 and #1530: K-40's design and its implementation. #1543 (design): K-41, SA-13 done.
-  - #1548 and #1549: **#1528's slowdown was the measurement's, not the engine's.** The engine serves every released
-    claim of a URL in one `fetch` job (`ContentJobHandlers.UrlAsync`). K-28's simulation followed connectors §6.2 step
-    4's wrong text and is fixed: www.umea.se at 9.99 of 10 requests/s, 739 rounds instead of 5,308, no orphans,
-    releaser p95 97–102 ms (to-verify row 196's second result). #1528 is closed.
-  - #1550: **one lock order** (#1545, closed): the crawl run, then the frontier rows in `UrlHash` order, then the
-    claims, in the engine's commit, the store's completion and the listing.
-  - #1553: `IX_Jobs_DedupKey_Failed` for the lookup of a URL's failed fetch (#1529, closed), with a migration.
-  - #1556 (design): K-41 ready, `roadmap.html` up to date.
-  - #1567: **the `ClearListed` fold.** A removal check's admission clears the claim's `Listed` in its own upsert
-    (`AdmitSql`); `ClearListedSql`/`ClearListedAsync` are gone, so no statement writes a run's claims alone beside
-    the releaser's `ReleaseHostSql`. Connectors §5.4's removal-check paragraph is brought to the claims model in #1558.
-  - #1557: #1200's diagnosis (an unreachable robots.txt keeps its cause; `FetchPathTests` name it).
-  - #1572: a crawl claim's completion (`IdleSql`, `CompleteSql`) ends only the claim of its own run, as the engine's
-    commit does; the releaser's give-up could idle a claim the source's next run had admitted.
-- **Reviewed for thekim1:** K-25 (#1541), #1554 and #1568 approved and merged; #1564 reviewed (no findings; thekim1
-  merged it); #1551, #1552, #1555, #1563, #1578 and #1580 checked and commented.
-- **Decided by the user** (four alternatives each; the recommended option every time):
-  - 2026-12-16: #1528 (the design text and the simulation fixed, closed), #1529 (a partial index), #1545 (frontier
-    first);
-  - 2026-12-17: #1541 approved with the partly met done-when; #1200 diagnosed first on a `fix/` branch (#1557); #1554
-    and #1558 approved; #1529 closed;
-  - 2026-12-18: **fold `ClearListedSql` into admission** (#1567, merged); #1565 fixed by a dated snapshot URL, then
-    thekim1's #1568 (Launchpad, `~24.04.2`) taken instead of the main session's #1570 (closed); **#1551: reorder in
-    `search_handbook`** (fetch up to `MaxLimit`, the open tab's file first, cut to `limit`); **`IdleSql`/`CompleteSql`
-    get a `RunId` filter** on a `fix/` branch (#1572); #1567, #1557 and #1572 approved and merged.
+- **Since `v0.14.1`, `main` has** the items K-1, K-22 to K-33 (but K-34 and K-35), K-36 to K-42, and the fixes listed in
+  the handover of 2026-12-18 (`git log -- HANDOVER.md`) and below. **Not released yet;** release tags are thekim1's.
+- **thekim1, 2026-12-19 to 20** (merged without an approving review on record, as the owner may):
+  - K-1 (#1586; parts #1588, #1589): *Platform → Health* and every service's heartbeat in `config."ServiceInstances"`.
+  - K-26 (#1592; parts #1595, #1598, #1600, #1603): the admin pages' faults from the handbook read (#1260, #1271).
+  - K-31 (#1606): monitoring over OTLP; K-32 (#1607): the Portainer stack's tested backup and restore (Kubernetes moves
+    to #1608); K-33 (#1615): the personal-data verdicts; K-41 (#1620); K-42 (#1623).
+  - #1596 (#1594): the images take the fixes for the image scan's High findings (node in the Playwright driver,
+    shadow's CVE-2026-150246).
+- **The main session of 2026-12-19 to 21, merged** (each approved as `Crotalus` on the user's word):
+  - #1585 (design): K-42 for #1551.
+  - #1587 (#1578): tool definitions, approvals and drift observations ordered by the database's clock.
+  - #1593 (#1573, #1574, #1575, #1579): four tests no longer trust a clock that steps back.
+  - #1611 (#1599): two stale docs lines. #1612 (design): K-1's design lines, K-43, K-44 (#1590, #1591, #1601, #1605).
+  - #1614 and #1619 (#1584): a URL fetch enqueued just after its URL's job died gives its claims up; connectors §6.2
+    step 4 says any URL fetch job does. #1618 (#1565): the cached libatomic `.deb` carries its version in its name.
+  - #1622 (#1580) and #1624 (#1613): a test picks the command by its action; the drift leader's lock key is `0x17`, and
+    a test keeps every advisory lock key distinct.
+  - **#1625 (design): the self-learning crawl** (`plans/proposals/self-learning-crawl.md`). Research against the code,
+    a premise review before the questions (it corrected three premises), seven questions answered with the
+    recommended option, Decisions "Site profiles" rewritten, items K-45 to K-51, a fresh-context review whose findings
+    were all fixed. The main finding: a re-learning would replace umea.se's hand-checked profile (learning cannot derive
+    five of its seven `ignoreQueryParams`) and start a full sync; K-45 stops that.
+- **Decided by the user** (four alternatives each; the recommended option every time): 2026-12-19, #1578 (one clock,
+  then the observations too) and the four clock tests; 2026-12-20, the triage of #1601, #1605, #1602, #1597, #1599,
+  #1590 and #1591, #1584's fix and design line, #1565's follow-up, #1580, #1613; 2026-12-20/21, the self-learning crawl's
+  seven questions (`plans/decisions-log/2026-12-20-self-learning-crawl.md`), including the go-ahead for K-51's local
+  crawl of at most 300 umea.se pages at the municipal rate, the web editors not told first.
+- **2026-12-21:** the aspnet libc6 check, due 2026-12-27, done early: Microsoft rebuilt
+  `aspnet:10.0.16-noble-chiseled-extra` (`sha256:d423e62c…`, libc6 `2.39-0ubuntu8.13`, read from the image's
+  `/var/lib/dpkg/status`), so #1629 re-pins it and drops the five CVE-2026-136270 exceptions. Fors still pins the
+  earlier build.
 
 ## Open at the end of this session (do these first)
 
-1. **#1558** (this handover and the design lines): thekim1 requested changes on the *Lock order* sentence ("none of
-   them deadlocks"); it holds now that #1567 has merged. thekim1 was asked to re-review (2026-12-18 15:30); then the
-   user's approval (each push dismisses the earlier one), then merge.
-2. **#1551's item:** a design branch writes it (the user chose the reorder in `search_handbook`), with admin §18.2 and
-   §19.3, `roadmap.md` and `roadmap.html`; comment the item on #1551.
-3. **#1578** (thekim1, flaky `ToolServerEndpointsTests`): the check found a narrow product weakness, not only a test
-   problem: `ToolDefinitionRules.IsSuperseded` and the drift check order by wall-clock times (`CapturedAt`,
-   `ObservedAt` against `ApprovedAt`), so a clock stepping back or two processes' clocks disagreeing can refuse a newer
-   definition or miss a drift. Commented on the issue; it needs a question to the user (fix or item).
-4. **Flaky issues of 2026-12-18 not yet commented:** #1573, #1574, #1575, #1579 (thekim1). A subagent's reading,
-   unverified: most fit a wall clock stepping back or a worker host a failed test left running in its collection
-   (`var worker` without `await using` in `DispatcherTests`, `IdleDispatchTests`, `EvaluationUsageTests`,
-   `EngineRecoveryTests`). Check each against the code before commenting; check whether WSL's clock steps back too.
-5. **#1565** stays open for one follow-up asked of thekim1: the version in the cached .deb's file name, so a cached
-   `~24.04.1` (same size, newer than the server's `Last-Modified`) isn't skipped and then refused by the hash check.
+1. **#1629** (`design/aspnet-libc6-rebuilt`): the re-pin. Heavy CI (backend, renderer, evaluation smoke). When green:
+   the user's approval, then merge; #1453 can then be closed on the user's word. Tell Fors's side it can take the same
+   digest.
+2. **#1630** (`fix/nav-comment-health`, draft): the side menu's comment names Health. Mark it ready once #1629's CI is
+   done (one heavy run at a time); then a review, the user's approval, merge.
+3. **This handover's PR** (`design/handover-1221`): guard job only.
+4. **thekim1's issues of 2026-12-20 with no answer yet:** #1608 (Kubernetes backup and restore), #1609
+   (`architecture.md` and `backup-stack.sh`), #1610 (a URL-list sync ignores `force` after a restore), #1616 (flaky
+   Vitest on a loaded runner), #1617 (a second personal-data decision while the first is queued is dropped), #1621
+   (`HandbookPages`' stale comment). Check each against the code, then put the open ones to the user (four
+   alternatives each) in a design session.
 
 ## Next
 
 1. **The queue** is thekim1's unless the user says otherwise (`python3 -I scripts/plan-entries.py queue`). Ready: K-21,
-   K-1, K-26, K-31, K-32, K-33, K-41. K-34 and K-35 wait on K-33.
+   K-34, K-35, K-43, K-44, K-45, K-47, K-49, K-50, K-51 (live, ready now). K-46 and K-48 wait on K-45; when K-45 merges,
+   a design branch sets them `ready` with `roadmap.html`. A-55 stays held.
 2. **Review thekim1's pull requests and issues as they come:** a fresh-context review of each against the code, and a
    second review of the commits that fix the first's findings; the approval on `main` only on the user's word, asked by
-   PR number. Before merging, re-read the PR's review state: a push or a change request since the question changes it.
-3. **Flaky, open:** #1200 (#1557), #1409, #1455 (K-21), #1506, #1547, #1555 (record `docker events` when it happens
-   again; thekim1 agreed), #1563 (four causes ruled out; proposed: the probe names the lock holder), #1571, #1573 to
-   #1575, #1578 to #1580. The rule: a hand re-run, the run added to its issue, an item only when one keeps failing.
-4. **On 2026-12-27:** check `aspnet:10.0.16-noble-chiseled-extra`'s digest (`docker buildx imagetools inspect …`). If
-   Microsoft rebuilt it, re-pin and drop the five CVE-2026-136270 lines in `scripts/audit/image-scan-exceptions.txt`; if
-   not, renew them to 2027-01-31 (user, 2026-12-13).
-5. **Lessons of this session:**
-   - **Check a measurement's model against the code, not the design text** (#1528).
-   - **Check a reviewer's scenario too:** thekim1's admission-vs-releaser deadlock couldn't happen (one run per source),
-     but the check found a real one next to it.
-   - **A design paragraph about edge cases:** state the main behaviour exactly and point to the code for retry rules.
-   - **One heavy thing at a time:** twice a background `verify-local.sh` ran beside a foreground `dotnet test`. Abort a
-     background run by its script id (`running()`), then check `ps` before starting another.
-   - **No force push** (an amend slipped through once). **Read the lines a rewrap touches** before committing.
-   - **Questions can wait hours:** re-check `main`, the PR's head and its review state before acting on the answer.
-   - **Look for an open PR before writing a fix for a broken `main`:** thekim1's #1568 and the session's #1570 fixed
-     #1565 eleven minutes apart.
-   - **A REPL script's chained second command doesn't run once the script has returned:** await a sequence of heavy
-     runs inside one script with a long timeout.
-   - **A PR marked ready at the moment of a push can get a run that still sees a draft** (#1572: `backend` skipped,
-     green). Check that `backend` really ran; a close and reopen starts a real run.
-   - **`main` moves while a question waits:** merge it, wait for green, then merge with `--match-head-commit`.
+   PR number. Before merging, re-read the PR's review state.
+3. **Flaky, open:** #1200 (#1557), #1409, #1455 (K-21), #1506, #1547, #1555, #1563, #1571, #1616. The rule: a hand
+   re-run, the run added to its issue, an item only when one keeps failing.
+4. **Lessons of this session:**
+   - **A premise review before the question round pays:** a fresh-context reviewer of the proposal found three wrong
+     premises (the manual profile replaced on re-learn, identity churn mistaken for exempt deletion, a planned intranet
+     host) before the user chose anything.
+   - **The PR's review found what the proposal's didn't:** two items marked `ready` that waited on another, and a
+     preview payload that needed a collection and a pipeline version. Check every item's `status` against its *Waits on*.
+   - **A paragraph-wide rewrap touches bullets you didn't change:** rewrap the bullet you edited, not the list; read the
+     diff before committing (two files were restored and edited again).
+   - **A chiseled image's packages can be read without running it:** `docker create`, then
+     `docker cp <id>:/var/lib/dpkg/status`, compare the `Version:` lines; `docker rm` after.
 
 ## Waiting on the user
 
@@ -162,7 +146,8 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   `docker build --target test src/parser`; move `src/parser/.venv` aside before `verify-local.sh`.
 - **Subagents:** they can't run git writes here (the coordinator commits); a report waits while their own background
   command runs; tell them to leave nothing running.
-- **Worktrees now:** only the session's open branches; merged ones are removed. `../rag-dryrun` is not ours.
+- **Worktrees now:** `../rag-repin` (#1629), `../rag-nav` (#1630), `../rag-handover` (this handover); remove each once
+  merged. `../rag-dryrun` is not ours.
 - **Measuring the releaser:** `FrontierReleaserCostMeasurements` (explicit) now plays one job per URL as the engine does
   and takes about a minute; `KALLA_MEASURE_REPORT=<file>` keeps the report.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
