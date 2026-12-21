@@ -257,33 +257,32 @@ public sealed class GatewayModelAvailability(GatewayApi gateway, IOptions<Gatewa
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(Residency, Guid?), (DateTimeOffset At, IReadOnlySet<string> Models)> _cache = new();
 
-    /// <summary>The key <see cref="ListedAsync"/> lists as: <paramref name="gatewayKeyId"/> while the gateway acts as keys, else null (the platform's).</summary>
-    public Guid? ListsAs(Guid? gatewayKeyId) => features.ActAsKey ? gatewayKeyId : null;
-
     /// <summary>
     /// The models listed at <paramref name="ceiling"/>; with <paramref name="gatewayKeyId"/>, while the gateway acts as keys,
-    /// as that key (admin §4.5, B-43: the picker shows what the object's key may use), cached per ceiling and key.
+    /// as that key (admin §4.5, B-43: the picker shows what the object's key may use), cached per ceiling and key. The
+    /// result names the key it was listed as.
     /// </summary>
-    public async Task<IReadOnlySet<string>?> ListedAsync(Residency ceiling, CancellationToken cancellationToken, Guid? gatewayKeyId = null)
+    public async Task<GatewayModelList?> ListedAsync(Residency ceiling, CancellationToken cancellationToken, Guid? gatewayKeyId = null)
     {
-        var asKey = ListsAs(gatewayKeyId);
         if (string.IsNullOrWhiteSpace(options.Value.BaseUrl))
         {
             return null; // no gateway configured here: availability unknown
         }
 
         ceiling = await serviceCeiling.CapAsync(ceiling, cancellationToken);
+        // After the cap, which waits for the first context answer: only then is it known whether the gateway acts as keys.
+        var asKey = features.ActAsKey ? gatewayKeyId : null;
         var now = time.GetUtcNow();
         if (_cache.TryGetValue((ceiling, asKey), out var cached) && now - cached.At < CacheFor)
         {
-            return cached.Models;
+            return new(cached.Models, asKey);
         }
 
         try
         {
             var models = await gateway.ListModelsAsync(ceiling, cancellationToken, asKey);
             _cache[(ceiling, asKey)] = (now, models);
-            return models;
+            return new(models, asKey);
         }
         catch (Exception ex) when (ex is GatewayKeyMissingException or GatewayUnavailableException or GatewayRefusedException or GatewayResidencyException
                                        or GatewayCallRefusedException or GatewayKeyRefusedException or GatewayDelegationEchoException)
@@ -292,6 +291,9 @@ public sealed class GatewayModelAvailability(GatewayApi gateway, IOptions<Gatewa
         }
     }
 }
+
+/// <summary>The models the gateway listed, and the assigned key it listed them as (null: the platform's own key).</summary>
+public sealed record GatewayModelList(IReadOnlySet<string> Models, Guid? AsKey);
 
 /// <summary>
 /// One level's key check: one embedding call at that ceiling (admin design §4.5 <c>GET /api/gateway/status</c>).
@@ -474,9 +476,9 @@ public static class GatewayEndpoints
 
                 var ceiling = level is null ? PlatformModelRules.Ceiling : ResidencyCeiling.ForLevel(level);
                 var listed = await availability.ListedAsync(ceiling, ct, gatewayKeyId);
-                var availableTo = availability.ListsAs(gatewayKeyId) is null ? GatewayModelDto.PlatformList : GatewayModelDto.KeyList;
+                var availableTo = listed?.AsKey is null ? GatewayModelDto.PlatformList : GatewayModelDto.KeyList;
                 return (await db.GatewayModels.AsNoTracking().OrderBy(m => m.Name).ToListAsync(ct))
-                    .Select(m => GatewayModelDto.Of(m, listed?.Contains(m.Name), availableTo)).ToList();
+                    .Select(m => GatewayModelDto.Of(m, listed?.Models.Contains(m.Name), availableTo)).ToList();
             })
             .RequireAuthorization(AdminPolicies.Read).WithName("ListGatewayModels")
             .WithSummary("The gateway model mirror with residencies, prices and whether the platform's key, or the object's (?gatewayKeyId=), may use each model (?level=), and which of the two said so (availableTo)");

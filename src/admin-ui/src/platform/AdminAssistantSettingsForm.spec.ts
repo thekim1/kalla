@@ -92,6 +92,20 @@ describe('Settings, Admin assistant (admin design §18.6, §18.9)', () => {
     expect(optionsOf(wrapper, 'admin-assistant-model')[1]).toEqual({ value: 'fors/tools-eu', label: `fors/tools-eu — ${L.notAtCeiling('On-prem')}`, disabled: true })
   })
 
+  it('names the key whose model list it is once a key is chosen: that key, or the platform\'s while the gateway does not check keys', async () => {
+    const listOf = (availableTo: 'key' | 'platform') => MODELS.map((m) => ({ ...m, availableTo }))
+    const labelWith = async (availableTo: 'key' | 'platform') => {
+      vi.mocked(api.gateway.models).mockResolvedValue(listOf(availableTo))
+      const wrapper = await mountForm({ ...ON, gatewayKeyId: 'k1' })
+      expect(api.gateway.models).toHaveBeenLastCalledWith(undefined, 'k1')
+      const label = optionsOf(wrapper, 'admin-assistant-model').find((o) => o.value === 'fors/not-for-key')!.label
+      wrapper.unmount()
+      return label
+    }
+    expect(await labelWith('key')).toBe(`fors/not-for-key — ${MODEL_AVAILABILITY.notAvailableToKey}`)
+    expect(await labelWith('platform')).toBe(`fors/not-for-key — ${MODEL_AVAILABILITY.notAvailable}`)
+  })
+
   it('asks for the models as the chosen key, and lists the keys of every department', async () => {
     const wrapper = await mountForm()
     expect(api.gateway.models).toHaveBeenLastCalledWith(undefined, null)

@@ -609,14 +609,15 @@ test('the publish plan passes axe as a table and as one sentence, in the three t
 
 test('the source page passes axe and target size with its runs and processing in the three themes at 390 and 320 px (admin design §10.1)', async ({ page }) => {
   await login(page, 'rag-department-admin')
-  // One source of each type that has a run: the pilot journey's website, and the demo seed's files when they were fetched.
+  // One source of each type that has a run: the pilot journey's website and the demo seed's files.
   const sources = new Map<string, string>()
   for (const collection of (await getJson(page, '/api/collections')).items ?? []) {
     for (const source of await getJson(page, `/api/collections/${collection.id}/sources`)) {
       if (source.lastRun && !sources.has(source.type)) sources.set(source.type, source.id)
     }
   }
-  expect([...sources.keys()], 'a website source with a run (the pilot journey makes one)').toContain('crawl')
+  expect([...sources.keys()], 'a website source with a run (the pilot journey) and an upload source with one (the demo seed)')
+    .toEqual(expect.arrayContaining(['crawl', 'upload']))
   for (const theme of themes) {
     await page.evaluate(([key, value]) => localStorage.setItem(key, value), [themeStorageKey, theme])
     for (const [type, id] of sources) {

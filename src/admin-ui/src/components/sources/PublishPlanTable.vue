@@ -9,8 +9,9 @@ import { PREVIEW, PUBLICATION } from '@/utils/labels'
 // The publish plan as a table (admin design §6.6 step 2, engine §12.2; B-102): one row per group of the result in the
 // result's order, the step it starts from under the pipeline form's step name, and a total line. A zero is a grey dash
 // (§5.12 rule 8); a column whose every value is zero is left out (LLM tokens only when a group has any). Under the table
-// the estimated cost (or that a model's price is unknown) and the documents that are only re-keyed; a plan without groups shows that sentence alone. The
-// result carries codes and numbers only; every word is in labels.ts. Nothing in the table is a link.
+// the estimated cost (or that a model's price is unknown) and the documents that are only re-keyed; a plan without groups
+// shows that sentence alone. The result carries codes and numbers only; every word is in labels.ts. Nothing in the table
+// is a link.
 const props = defineProps<{ plan: PublishPlan }>()
 
 type Measure = Exclude<keyof PublishPlanGroup, 'fromStage'>

@@ -194,8 +194,9 @@ public sealed partial class AdminToolRegistry
 
     /// <summary>
     /// The card of a draft save (§18.12): before and after per changed field (the instructions as text, the knowledge bases as one
-    /// line each), and every V-rule finding on the draft it would leave, as the Build tab lists them. The fields not given keep the draft's values, or the
-    /// published version's without a draft; a call that changes nothing is refused as invalid arguments. It never publishes.
+    /// line each), and every V-rule finding on the draft it would leave, as the Build tab lists them. The fields not given keep the
+    /// draft's values, or the published version's without a draft; a call that changes nothing is refused as invalid arguments. It
+    /// never publishes.
     /// </summary>
     [AdminTool(AdminPolicies.Edit, "SaveAssistantDraft", Tier = AdminToolTier.Write)]
     private static async Task<AdminToolPreview> PreviewSaveAssistantDraftAsync(AdminToolCall call, CancellationToken ct)

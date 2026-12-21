@@ -1206,6 +1206,21 @@ describe('the assistant page\'s five tabs and the test beside the draft (admin d
     wrapper.unmount()
   })
 
+  it('saves only the listed apps, so a client held from before that the tab does not show is dropped', async () => {
+    signedInAs('rag-department-admin')
+    mocks()
+    vi.spyOn(api.assistants, 'get').mockResolvedValue({ ...assistant, audienceClientIds: ['console'] })
+    const audiences = vi.spyOn(api.assistants, 'audiences').mockResolvedValue({ ...assistant, audienceClientIds: ['k1'], version: 'a4' })
+    route.query = { tab: 'access' }
+    const wrapper = mount(AssistantView, { props: { id: 'a1' }, attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-test=apps] input[type=checkbox]').setValue(true)
+    await wrapper.get('[data-test=save-bar-save]').trigger('click')
+    await flushPromises()
+    expect(audiences).toHaveBeenLastCalledWith('a1', { clientIds: ['k1'], version: 'a3' })
+    wrapper.unmount()
+  })
+
   it('shows on Usage the last use and the period\'s questions, not found and ratings, above the Cost card', async () => {
     signedInAs('rag-department-admin')
     mocks()

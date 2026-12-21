@@ -1,7 +1,7 @@
 import { isApiError } from '@/api/client'
 import type { AdminAssistantCeiling, AdminAssistantSettings, AdminAssistantSettingsRequest, GatewayModel } from '@/api/types'
 import type { SelectOption } from '@/components/ui/SelectField.vue'
-import { ADMIN_ASSISTANT, ADMIN_ASSISTANT_SETTINGS as L, MODEL_AVAILABILITY, PLATFORM } from '@/utils/labels'
+import { ADMIN_ASSISTANT, ADMIN_ASSISTANT_SETTINGS as L, MODEL_AVAILABILITY, PLATFORM, notAvailableText } from '@/utils/labels'
 import { parseDecimal, parseInteger } from '@/utils/validation'
 
 /**
@@ -114,7 +114,7 @@ function toolModels(models: readonly GatewayModel[]): GatewayModel[] {
 
 /**
  * The model picker's options (Decisions "Model pickers show what the key may use"): unset, then the chat models with tool
- * support. One the key may not use, or one not offered at the chosen ceiling, is disabled and marked; a current value not
+ * support. One the key may not use (the chosen key, or the platform's when the response says the list is that one's), or one not offered at the chosen ceiling, is disabled and marked; a current value not
  * among them stays as a marked option, and the current value is never disabled.
  */
 export function assistantModelOptions(models: readonly GatewayModel[], current: string, ceiling: AdminAssistantCeiling | ''): SelectOption[] {
@@ -123,7 +123,7 @@ export function assistantModelOptions(models: readonly GatewayModel[], current: 
   if (current && !offered.some((m) => m.name === current)) options.push({ value: current, label: `${current} — ${MODEL_AVAILABILITY.notListed}` })
   for (const m of offered) {
     const reason = m.available === false
-      ? MODEL_AVAILABILITY.notAvailable
+      ? notAvailableText(m)
       : ceiling && !servableAt(m, ceiling) ? L.notAtCeiling(ADMIN_ASSISTANT.residency[ceiling] ?? ceiling) : null
     options.push({ value: m.name, label: reason ? `${m.name} — ${reason}` : m.name, disabled: !!reason && m.name !== current })
   }

@@ -393,6 +393,47 @@ public sealed class ChecksAsKeyTests(AdminDatabaseFixture database, ChecksAsKeyT
     }
 
     [Fact]
+    public async Task The_first_request_before_any_context_answer_lists_as_the_key_it_names()
+    {
+        var seed = await SeedAsync();
+        await using var gateway = Gateway();
+        using var context = new RefusingFirst(gateway.Server.CreateHandler());
+        await using var factory = database.HeaderFactory().AdminWith(gateway, [GatewayApi.HttpClientName],
+            services => services.AddHttpClient(GatewayContextReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => context), credentialCeiling: false);
+        using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.DepartmentAdmin, seed.Code);
+        // The read at the start gets no answer, so the request's own wait for the first answer is what turns act-as-key on.
+        await context.Refused.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        factory.Services.GetRequiredService<GatewayFeatures>().ActAsKey.ShouldBeFalse();
+
+        var models = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/gateway/models?level=internal&gatewayKeyId={AnswerOnly}", Ct))!
+            .ToDictionary(m => m.GetProperty("name").GetString()!);
+
+        factory.Services.GetRequiredService<GatewayFeatures>().ActAsKey.ShouldBeTrue();
+        models[CondenseModel].GetProperty("availableTo").GetString().ShouldBe("key");
+        models[CondenseModel].GetProperty("available").GetBoolean().ShouldBeFalse("the key's list lacks the model; the platform's has it");
+    }
+
+    /// <summary>Answers the first request with 503 and sends the later ones on.</summary>
+    private sealed class RefusingFirst(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private readonly TaskCompletionSource _refused = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _requests;
+
+        public Task Refused => _refused.Task;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _requests) > 1)
+            {
+                return base.SendAsync(request, cancellationToken);
+            }
+
+            _refused.SetResult();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        }
+    }
+
+    [Fact]
     public async Task The_drafts_problem_list_says_gateway_unavailable_when_the_check_as_the_key_gets_no_answer_and_keeps_the_other_rules()
     {
         var seed = await SeedAsync();
