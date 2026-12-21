@@ -23,7 +23,7 @@ public sealed class PiiFalsePositiveEndpointsTests(AdminDatabaseFixture database
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private sealed record Seed(string Code, Guid Source, Guid Collection, Guid Recent, Guid NearEdge, Guid Older, Guid Approved, Guid Rejected, Guid Deleted,
-        Guid Undecided);
+        Guid Undecided, Guid OfDeletedSource, Guid OfDeletedCollection);
 
     private async Task<Seed> SeedAsync()
     {
@@ -46,13 +46,31 @@ public sealed class PiiFalsePositiveEndpointsTests(AdminDatabaseFixture database
             CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Sidor " + code, Classification = Classification.Public, PipelineId = pipeline.Id,
             Settings = $$"""{"urls":["https://www.umea.se/{{code}}"]}""", UpdatedAt = DateTimeOffset.UtcNow,
         };
-        db.AddRange(department, profile, collection, pipeline, source);
+        // A source deleted beside a live one, and a deleted knowledge base with a live source: their documents are not yet
+        // marked deleted (the worker does that later, or never when its job dies).
+        var deletedSource = new Source
+        {
+            CollectionId = collection.Id, Type = SourceTypes.UrlList, Name = "Borttagen " + code, Classification = Classification.Public, PipelineId = pipeline.Id,
+            Settings = $$"""{"urls":["https://www.umea.se/{{code}}/borttagen"]}""", UpdatedAt = DateTimeOffset.UtcNow, DeletedAt = DateTimeOffset.UtcNow,
+        };
+        var deletedCollection = new Collection
+        {
+            Slug = "fp-del-" + code.ToLowerInvariant(), Name = "Borttagen " + code, DepartmentId = department.Id, Classification = Classification.Public,
+            EmbeddingProfileId = profile.Id, UpdatedAt = DateTimeOffset.UtcNow, DeletedAt = DateTimeOffset.UtcNow,
+        };
+        var sourceOfDeletedCollection = new Source
+        {
+            CollectionId = deletedCollection.Id, Type = SourceTypes.UrlList, Name = "Sidor " + code, Classification = Classification.Public, PipelineId = pipeline.Id,
+            Settings = $$"""{"urls":["https://www.umea.se/{{code}}/kb"]}""", UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        db.AddRange(department, profile, collection, pipeline, source, deletedSource, deletedCollection, sourceOfDeletedCollection);
         await db.SaveChangesAsync(Ct);
 
         var now = DateTimeOffset.UtcNow;
-        Document NewDocument(string path, string? decision, int daysAgo, params string[] types) => new()
+        Document NewDocument(string path, string? decision, int daysAgo, params string[] types) => NewDocumentOf(source, path, decision, daysAgo, types);
+        Document NewDocumentOf(Source of, string path, string? decision, int daysAgo, params string[] types) => new()
         {
-            SourceId = source.Id, Classification = Classification.Public, IdentityKind = "url", CanonicalIdentity = $"https://www.umea.se/{code}/{path}",
+            SourceId = of.Id, Classification = Classification.Public, IdentityKind = "url", CanonicalIdentity = $"https://www.umea.se/{code}/{path}",
             IdentityHash = SHA256.HashData(Encoding.UTF8.GetBytes($"{code}/{path}")), Title = path, Url = $"https://www.umea.se/{code}/{path}",
             PiiDecision = decision, PiiDecidedAt = decision is null ? null : now.AddDays(-daysAgo), PiiDecidedBy = decision is null ? null : "editor-oid",
             PiiFalsePositiveTypes = types.Length == 0 ? null : types,
@@ -66,9 +84,12 @@ public sealed class PiiFalsePositiveEndpointsTests(AdminDatabaseFixture database
         deleted.DeletedAt = now.AddDays(-1);
         // Reopened by a re-flag: the worker cleared the decision and its types.
         var undecided = NewDocument("lista", null, 0);
-        db.AddRange(recent, nearEdge, older, approved, rejected, deleted, undecided);
+        var ofDeletedSource = NewDocumentOf(deletedSource, "kalla-kalla", PiiDecisions.FalsePositive, 2, PiiTypes.Phone);
+        var ofDeletedCollection = NewDocumentOf(sourceOfDeletedCollection, "kb-sida", PiiDecisions.FalsePositive, 2, PiiTypes.EmailExternal);
+        db.AddRange(recent, nearEdge, older, approved, rejected, deleted, undecided, ofDeletedSource, ofDeletedCollection);
         await db.SaveChangesAsync(Ct);
-        return new Seed(code, source.Id, collection.Id, recent.Id, nearEdge.Id, older.Id, approved.Id, rejected.Id, deleted.Id, undecided.Id);
+        return new Seed(code, source.Id, collection.Id, recent.Id, nearEdge.Id, older.Id, approved.Id, rejected.Id, deleted.Id, undecided.Id,
+            ofDeletedSource.Id, ofDeletedCollection.Id);
     }
 
     private static Dictionary<string, (int Count, List<JsonElement> Documents)> Types(JsonElement summary) =>
@@ -77,7 +98,7 @@ public sealed class PiiFalsePositiveEndpointsTests(AdminDatabaseFixture database
             t => (t.GetProperty("count").GetInt32(), t.GetProperty("documents").EnumerateArray().ToList()));
 
     [Fact]
-    public async Task It_counts_each_type_over_the_90_days_and_leaves_out_other_decisions_and_older_ones()
+    public async Task It_counts_each_type_over_the_90_days_and_leaves_out_other_decisions_older_ones_and_deleted_sources_and_knowledge_bases()
     {
         await using var factory = database.HeaderFactory();
         using var admin = await AdminDatabaseFixture.UserAsync(factory, RagRoles.PlatformAdmin);
@@ -96,15 +117,19 @@ public sealed class PiiFalsePositiveEndpointsTests(AdminDatabaseFixture database
         int Added(string type) => (after.TryGetValue(type, out var a) ? a.Count : 0) - (before.TryGetValue(type, out var b) ? b.Count : 0);
         PiiTypes.All.Select(t => (t, Added(t))).ShouldBe(PiiTypes.All.Select(t => (t, t switch
         {
-            PiiTypes.EmailExternal => 2, // the recent one and the one at day 89; not the one at day 91
-            PiiTypes.Phone => 1,         // the recent one; not the deleted document
+            PiiTypes.EmailExternal => 2, // the recent one and the one at day 89; not day 91, nor a deleted knowledge base's
+            PiiTypes.Phone => 1,         // the recent one; not the deleted document, nor the one of a deleted source
             _ => 0,                      // name only on the older one; approved, rejected and undecided name none
         })));
 
         List<Guid> Ours(string type) =>
         [
             .. after[type].Documents.Select(d => d.GetProperty("documentId").GetGuid())
-                .Where(id => new[] { seed.Recent, seed.NearEdge, seed.Older, seed.Approved, seed.Rejected, seed.Deleted, seed.Undecided }.Contains(id)),
+                .Where(id => new[]
+                {
+                    seed.Recent, seed.NearEdge, seed.Older, seed.Approved, seed.Rejected, seed.Deleted, seed.Undecided, seed.OfDeletedSource,
+                    seed.OfDeletedCollection,
+                }.Contains(id)),
         ];
         // The newest decision first.
         Ours(PiiTypes.EmailExternal).ShouldBe([seed.Recent, seed.NearEdge]);
