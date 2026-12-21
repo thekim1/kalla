@@ -150,7 +150,7 @@ scripts/Start-Dev.ps1  scripts/Start-E2E.ps1
 | Raised rules | CA2016, CA1848, CA1873, CA1304–CA1311, CA5394 as warnings (= errors) | `.editorconfig` |
 | Packages | `ManagePackageVersionsCentrally`, `CentralPackageTransitivePinningEnabled=false` | `Directory.Packages.props` |
 | Version | `0.0.0-local`; release overrides `-p:Version` from the tag | `Directory.Build.props`, `release.yml` |
-| Containers | SDK container publish (`-t:PublishContainer`), **no Dockerfiles for .NET**; base `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:ec3e…e63e`, user 1654 | `Directory.Build.targets` |
+| Containers | SDK container publish (`-t:PublishContainer`), **no Dockerfiles for .NET**; base `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:d423…00a8` (Microsoft's rebuild of 2026-12 with libc6 2.39-0ubuntu8.13), user 1654 | `Directory.Build.targets` |
 | Aspire | AppHost SDK `Aspire.AppHost.Sdk/13.6.5` (the gateway's too), `AspireUseCliBundle`, stays on the 13.6 family together with the gateway | AppHost csproj, `docs/upgrade-guide.md` |
 
 ### 2.2 Initial `Directory.Packages.props`
@@ -458,7 +458,7 @@ vectors when we run against a real local gateway.
 
 | Image | Built by | Base | User | Root fs | Health probe | Expected size |
 |---|---|---|---|---|---|---|
-| `kalla/api`, `worker`, `admin`, `migrations` | `dotnet publish -t:PublishContainer` | `aspnet:10.0.16-noble-chiseled-extra@sha256:ec3e…` (gateway's) | 1654 | read-only, tmpfs `/tmp` | `dotnet Kalla.<X>.dll --health-check` (`ExitIfHealthProbeAsync`, `FORS_HEALTHCHECK_URL` default `https://localhost:8443/health/ready`) | 160–220 MB (admin + UI ~230 MB) |
+| `kalla/api`, `worker`, `admin`, `migrations` | `dotnet publish -t:PublishContainer` | `aspnet:10.0.16-noble-chiseled-extra@sha256:d423…` | 1654 | read-only, tmpfs `/tmp` | `dotnet Kalla.<X>.dll --health-check` (`ExitIfHealthProbeAsync`, `FORS_HEALTHCHECK_URL` default `https://localhost:8443/health/ready`) | 160–220 MB (admin + UI ~230 MB) |
 | `kalla/fake-gateway` | SDK container | `noble-chiseled` | 1654 | read-only | same | ~130 MB |
 | `kalla/postgres` | `images/postgres/Dockerfile` (a few lines, §5.2) | stock `pgvector/pgvector`, digest-pinned (pgvector 0.8.7 on Postgres 17, tag *to verify*) + PGDG `pgbackrest` package | 999 (`postgres`) | read-only, tmpfs `/tmp` (pgBackRest lock path), `/var/run/postgresql` | `pg_isready -d ragdb` | stock image + the `pgbackrest` package, *to verify* |
 | `kalla/parser` | `src/parser/Dockerfile` | `python:3.12-slim-trixie` (digest-pinned; parser design §12) | 10001 | read-only, tmpfs `/tmp` (1 GB: tmpfs counts against the memory limit) | `python -m ume_parser.health` (HTTPS GET `/health/ready`, exit code; no curl) | budget ≤ 4.0 GB with the NER model (measured 2.88 GB; torch CPU + models; Tesseract `swe` only; no LibreOffice, EasyOCR or `python-oxmsg`; parser design §12) |
