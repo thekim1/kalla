@@ -57,7 +57,7 @@ export const TOOL_SERVER_ROLES: Role[] = rolesFor('edit-skills')
 /**
  * Grouped by what people do there (admin design §5.2, UX pass UX1 A), filtered by role: Home alone at the top with its
  * badge; Build (Knowledge bases, Assistants, Skills); Follow-up (Feedback, Costs, Map); Administration (the platform pages of
- * §5.10: Apps and keys, Models, Settings; Organisation and the Audit log).
+ * §5.10: Apps and keys, Models, Health, Settings; Organisation and the Audit log).
  */
 export const navGroups: NavGroup[] = [
   {
