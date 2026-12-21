@@ -5,7 +5,7 @@
 # postgresql.conf, pg_hba.conf, init.sql, certificates and the pgBackRest repository settings are mounted, not baked.
 
 # pgvector 0.8.7 on PostgreSQL 17 (Debian trixie; 17.12, built 2026-11-12); the same pin as the AppHost and TestKit.
-FROM pgvector/pgvector:0.8.7-pg17-trixie@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7
+FROM pgvector/pgvector:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
 
 # From the PGDG repository the base image already configures. 2.59.3 (upstream 2026-10-04, PGDG trixie build
 # 2026-10-05); 2.60.0 is not yet 7 days old. The package's /etc/pgbackrest.conf is replaced by the file below.
