@@ -201,7 +201,7 @@ flowchart TD
     subgraph worker_side["Worker (kalla-worker): one fixed pipeline per source type"]
         sched["Scheduler / EnsureCurrent"]
         sync["sync job: listing, change detection,<br/>deletion guard (complete at ≥ 99 % of seeds),<br/>guarded reconcile"]
-        learn["Site-profile learning (preview job site-profile):<br/>30–50 sitemap pages of a host without a profile,<br/>applied as a learned version"]
+        learn["Site-profile learning (preview job site-profile):<br/>30–50 sitemap pages of a host without a profile,<br/>applied as a learned version (the source preview<br/>learns too, unsaved); a re-learning applies itself<br/>or proposes"]
         fetch["fetch job: final URL identity, content hash,<br/>renderer for browser sources, ClamAV for files<br/>(without the clamav profile: stored unscanned, marked)"]
         parse["parse: HTML, text, Markdown, CSV in the worker<br/>PDF, Office, e-mail and images to the parser<br/>e-mail attachments become child documents"]
         proc["clean by site profile, split by headings,<br/>chunk ~400 tokens"]

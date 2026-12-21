@@ -1,6 +1,6 @@
 ---
 id: K-35
-status: waiting
+status: ready
 order: 690
 waits-on: [K-33]
 area: admin

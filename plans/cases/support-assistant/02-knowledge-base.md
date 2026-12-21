@@ -70,9 +70,10 @@ e-mail and macro-enabled Office files linked from the pages are fetched and read
 
 **Site profile.** The only built-in preset is umea.se's Sitevision profile
 (`contracts/site-profiles/v1/www.umea.se.profile.json`). For the intranet the first preview shows whether menus and
-footers leak into the text. If they do, a platform admin creates a manual profile for the host (main root,
-boilerplate selectors, breadcrumb; `POST /api/site-profiles` in `src/Kalla.AdminApi/Sources/SiteProfileEndpoints.cs`).
-Learned profiles are P2 (Decisions "Site profiles").
+footers leak into the text. If they do, a platform admin creates a manual profile for the host (main root, boilerplate
+selectors, breadcrumb; `POST /api/site-profiles` in `src/Kalla.AdminApi/Sources/SiteProfileEndpoints.cs`). A host
+without a profile gets a learned one, shown in the preview before the first sync (Decisions "Site profiles"); a manual
+profile is for what learning misses.
 
 **URL list instead.** If the knowledge base is a small, fixed set of pages, a URL-list source fetches exactly those
 URLs, nightly by default and outside the crawl window (`contracts/sources/v1/url-list.schema.json`;

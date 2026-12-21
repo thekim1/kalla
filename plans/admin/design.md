@@ -252,7 +252,7 @@ schema-driven form (§5.8).
 | Department settings (owner-team scoping, generic) | P2 | W | W (own departments) | – | – | – | R | R |
 | Audit log (list) | P1 | R (all) | R (own departments' entries) | – | – | – | – | – |
 | Costs (per department, §8.6; the cost cards on the assistant and knowledge base pages follow those pages' rows) | P1 (cost attribution stage 1) | R (all) | R (own departments) | – | – | – | – | – |
-| Parse-profile proposals | P2 | W (approve, reject) | R | R | – | – | R | R |
+| Parse rules (generic; proposals later, processing §3.5) | P2 | W (edit, disable, preview) | – | – | – | – | – | – |
 | Skills | P2 | W (platform skills) | W | – | R | W | R (link only) | R |
 | Tool servers | P2 | W (register, approve, grant) | R | – | – | R | – | – |
 
@@ -279,7 +279,7 @@ The matrix is data (`PermissionMatrix` in `Kalla.Domain`), used for endpoint aut
 | `Feedback` | the feedback list and summary (`GET /api/feedback`, `/api/feedback/summary`; metadata, no content, §8.1): platform admin, department admin, reviewer, viewer, as the Feedback page in §3.3 (user, 2026-11-24) |
 | `FeedbackComments` | reveal one feedback comment (`public`/`internal`) |
 | `Review` | open a conversation with a reason; P2: request/approve `sensitive` access, search conversations |
-| `Admin` (platform) | templates, assistant templates (P2), site profiles (edit, roll back; approve P2), embedding profiles, clients, `GatewayModels` manual rows, settings, data protection, raised agent limits, tool servers, approvals (platform side, incl. pre-registrations), grants, platform skills, parse-profile proposals (P2), audit log (all), organisation sync now, explain access |
+| `Admin` (platform) | templates, assistant templates (P2), site profiles (edit, roll back, approve), embedding profiles, clients, `GatewayModels` manual rows, settings, data protection, raised agent limits, tool servers, approvals (platform side, incl. pre-registrations), grants, platform skills, parse rules (edit, disable, preview; proposals later), audit log (all), organisation sync now, explain access |
 
 ## 4. Admin API
 
@@ -429,23 +429,38 @@ separated by a comma (`Edit, EditPipelines`) mean either suffices (a combined po
 | `GET /api/sources/{id}/quarantine` | Read | metadata only |
 | `GET /api/sources/{id}/pii-report` (`notReviewed`) | Read | the web editors' personal-data report, a list per source: it applies to every source in a `public` collection, `hold` and `report` alike (any other answers `applies: false`); held documents first (flagged, NER-pending or rejected), then live documents whose live set is flagged, each with the non-zero counts per type, the number of fired rules and the fired types (numbers and type names only, never values), the decision (`PiiDecision`, who, when) and the last `pii.flagged` run item; `notReviewed` keeps a flagged set, held or live, with no current decision (processing §9.5); at most 500 documents (`truncated`) |
 
-**Site profiles** (simplification pass §13; `content."SiteProfiles"`/`"SiteProfileVersions"` per (level, host), written by the worker, so changes are `command` jobs; connectors §5.6). In P1 every profile is `manual` (the hand-checked Sitevision preset for umea.se); `learned` versions, proposals and approve/reject are **P2** (weakness review §1)
+**Site profiles** (simplification pass §13; `content."SiteProfiles"`/`"SiteProfileVersions"` per (level, host), written
+by the worker, so changes are `command` jobs; connectors §5.6). A host's first profile is learned and applied (the
+source preview shows it first); a re-learned version that fails its check, would replace a `manual` version or changes
+its identity rules is a proposal to approve or reject (user, 2026-12-20). The umea.se profile is `manual` (the
+hand-checked Sitevision preset).
 
 | Method and path | Policy | Notes |
 |---|---|---|
 | `GET /api/site-profiles` (`host`, `level`) | Admin (P2, user 2026-11-07: also Read for the hosts of the caller's sources on the source page; matching sources to hosts needs the worker's canonical hosts) | level, host, CMS preset, applied version, origin (`learned`/`manual`/`preset`), last re-learn, sources using it, open proposal |
-| `GET /api/site-profiles/{id}/versions`, `GET …/versions/{v}` | Admin | versioned JSON, check results of a proposal (words lost per sample page, empty pages, boilerplate share), sample before/after texts |
-| `POST /api/site-profiles/{id}/versions/{v}/approve`, `/reject` (P2) | Admin | a `proposed` version (re-learned profile that failed the auto-apply check); `command` `approve-site-profile`/`reject-site-profile`; audited |
+| `GET /api/site-profiles/{id}/versions`, `GET …/versions/{v}` | Admin | versioned JSON; origin, who created and applied it and when; the run whose drop queued a re-learning (`LearnedFromRunId`); a proposal's check results (words lost per sample page, empty pages, boilerplate share) and its reasons (`check`, `manual`, `identity`); sample before/after texts |
+| `POST /api/site-profiles/{id}/versions/{v}/approve`, `/reject` | Admin | a `proposed` version (re-learned profile that failed the auto-apply check); `command` `approve-site-profile`/`reject-site-profile`; audited |
 | `POST /api/site-profiles` `{ host, level, presetId?, profile }` | Admin | a host's first profile as a `manual` version; `command` `edit-site-profile` (dedup `site-profile:{level}:{host}`); audited |
-| `POST /api/site-profiles/{id}/rollback` `{ toVersion }` | Admin | one click; `command` `rollback-site-profile`; audited |
+| `POST /api/site-profiles/{id}/rollback` `{ toVersion? }` | Admin | one click: without `toVersion`, the version applied before the current one; `command` `rollback-site-profile`; audited |
 | `PUT /api/site-profiles/{id}` `{ profile, version }` | Admin | a platform admin's edit as a new `manual` version (generic JSON form, §5.8); `command` `edit-site-profile`; audited. A profile belongs to no department, so its commands are queued (`Jobs.DepartmentId`, fairness only) for the department of the oldest live source whose settings name the host, else the first department (409 `no_department` before the organisation sync) |
+
+**Parse rules** (processing §3.5; `content."ParseProfiles"`, written by the worker, so changes are `command` jobs; user,
+2026-12-20). The built-in rules live in code (`Kalla.Pipelines`, read by the worker and the admin API) and are listed
+read-only.
+
+| Method and path | Policy | Notes |
+|---|---|---|
+| `GET /api/parse-rules` (`level`) | Admin | the built-in rules (name, version, match, effect; read-only) and the admin-made ones (id, revision, level, department, match, strategy, cleanup rules, state, last change and who) |
+| `POST /api/parse-rules`, `PUT /api/parse-rules/{id}` | Admin | a new rule or a new revision: `command` `edit-parse-rule` (an unchanged edit writes nothing; the payload limits of processing §3.5); audited |
+| `POST /api/parse-rules/{id}/disable` | Admin | `command` `disable-parse-rule`; audited |
+| `POST /api/parse-rules/preview` `{ collectionId, rule, documentIds }` | Admin | an unsaved rule tried on ≤ 5 documents of one knowledge base, under its published pipeline version: `preview` `stage-preview` up to `clean` with `candidateRule`; per document the text and score (§8 of processing) under the live rules and with the candidate, and whether the candidate matched |
 
 **Documents**
 
 | Method and path | Policy | Notes |
 |---|---|---|
 | `GET /api/documents` (keyset; `collectionId`, `sourceId`, `q`, `pii`, `outcome`) | Read | `pii` is `flagged` (a held flagged set or a flagged live set) or `cleared`; each row has `piiFlagged` (a held flagged set or a flagged live set), `piiCleared` (`PiiClearedAt` set), `piiHeld` (a flagged set is held now, also after an earlier clearance: a later version flagged again, processing §9.5) and `held` (the deletion hold) |
-| `GET /api/documents/{id}` | Read | its source, chunk sets (pipeline version, site-profile version), run items 90 days, PII counts and state of the live chunk set |
+| `GET /api/documents/{id}` | Read | its source, chunk sets (pipeline version, site-profile version), run items 90 days, PII counts and state of the live chunk set, its latest parse observations (strategy, rule, score, the metrics; processing §3.5) |
 | `GET /api/documents/{id}/chunks` | Edit, EditPipelines | chunk text with heading path (breadcrumb prefix), tokens |
 | `POST /api/documents/{id}/pii-clear` | Manage | reason ≥ 10 (V26), `verdict` (`approved` or `false_positive`, with `falsePositiveTypes`, at least one of the fired types); `command` `clear-pii-flag`; refused `PiiNotFlagged` unless a set is flagged or the document is rejected |
 | `POST /api/documents/{id}/pii-reject` | Manage | reason ≥ 10 (V26); `command` `reject-pii-document`; the document is held in every collection until a clear (processing §9.5) |
@@ -823,7 +838,7 @@ pass §9) and `pg_notify('rag_jobs', class)` in the same transaction as any conf
 
 | Admin action | Class / kind | Dedup key | Priority | Result read from |
 |---|---|---|---|---|
-| Preview (sample pages) | `preview` `stage-preview` (≤ 5 `documentIds`, `urls` or `uploadIds`; `collectionId`; optional `embed`); for a crawl host without a profile first `preview` `site-profile` (learns it; before/after; **P2**, weakness review §1: in P1 the host's manual profile or the Sitevision preset is applied) | – | – | `Jobs.Result` + preview blobs |
+| Preview (sample pages) | `preview` `stage-preview` (≤ 5 `documentIds`, `urls` or `uploadIds`; `collectionId`; optional `embed`; optional `candidateRule`, an unsaved parse rule); for a crawl host without a profile the preview learns one from its sample and shows its before/after, storing nothing (connectors §5.6) | – | – | `Jobs.Result` + preview blobs |
 | Preflight (unsaved source) | `preview` `preflight` (URL lists: first 20 URLs; the unsaved settings as an object, checked first against the sources schema, V25) | – | – | `Jobs.Result`: worst state, one `<area>.<code>` code per check (no Swedish text; the UI maps codes to text in `messages.ts`), `estimatedPages`, `cms`, and per rendered start URL (at most 3) the raw and rendered main-text word counts, `render.suggested` when the raw count is under half, else `render.compared` (connectors §8.1; needs the renderer) |
 | PII highlights | `preview` `stage-preview` until the personal-data stage, `piiSpans: true` | `pii-preview:{documentId}` | – | preview blobs (24 h) |
 | Publish plan | `preview` `publish-plan` (P1: every document of the collection; P2 wave 3: grouped by the first affected stage, engine §12.2, shown as §6.6's table) | `plan:{pipelineId}` | – | `Jobs.Result` |
@@ -839,8 +854,9 @@ pass §9) and `pg_notify('rag_jobs', class)` in the same transaction as any conf
 | Human question edit | `command` `edit-eval-question` | – | – | `EvaluationQuestions` |
 | Reprocess one document | `command` `reprocess-document` (`fromStage` default `parse`) | `reprocess:{documentId}` | – | run items |
 | Cancel a run | `command` `cancel-run` | `cancel:{runId}` | – | `Runs.State` |
-| Site profile approve / reject (P2) / roll back / edit | `command` `approve-site-profile` / `reject-site-profile` / `rollback-site-profile` / `edit-site-profile` | `site-profile:{siteProfileId}`; an `edit-site-profile` that creates a host's first profile: `site-profile:{level}:{host}` | – | `SiteProfileVersions`, `SiteProfiles.AppliedVersionId` |
-| Approve / reject a parse-profile proposal (P2) | `command` `approve-profile` / `reject-profile` | `profile:{id}` | – | `ParseProfiles` |
+| Site profile approve / reject / roll back / edit | `command` `approve-site-profile` / `reject-site-profile` / `rollback-site-profile` / `edit-site-profile` | `site-profile:{siteProfileId}`; an `edit-site-profile` that creates a host's first profile: `site-profile:{level}:{host}` | – | `SiteProfileVersions`, `SiteProfiles.AppliedVersionId` |
+| Parse rule edit / disable | `command` `edit-parse-rule` / `disable-parse-rule` (with `decidedBy`) | – | – | `ParseProfiles` |
+| Approve / reject a parse-rule proposal (later: designed once the pilot crawl has stored observations) | `command` `approve-profile` / `reject-profile` | `profile:{id}` | – | `ParseProfiles` |
 
 Payload schemas are in `contracts/jobs/v1/` (engine design §9.1):
 - The preview kind is `stage-preview`.
@@ -1061,7 +1077,7 @@ client that exists from before stays listed as it is.
 | 2 | Create knowledge base | drawer | name → slug; contact (name, e-mail; the creator by default); no team field (the owner team is the creator's first team in the department, changeable under ⋯); **information class** as three explained options, none preselected ("Who may read the content?") | V1–V2 later |
 | 3 | Add source | source drawer, type cards *Address list*, *Website*, *Files* | crawl: start URL; include `host/**`, default excludes, 10,000 pages, depth 10, incremental by sitemap `lastmod` once the host's site profile marks it reliable (umea.se: weekly full traversals until the 500-URL `lastmod` sample passes, weakness review §3), weekly; optional **Demote** patterns for archive sections (factor 0.5); the first `website` source of a collection turns on age decay for PDFs (730 days, weight 0.15) unless the collection already has `recency` set, shown in the drawer and editable in the search settings (weakness review §3); URL list nightly; template chosen by type, its parameters under "More settings" | V25 |
 | 4 | Check | same drawer | preflight: reachability, robots status, sitemap found, estimated pages, egress, "the same website is already fetched by X" (shared crawl frontier, P2; weakness review §1), CMS recognised ("Sitevision") | fail blocks save; warn explains |
-| 5 | Preview | preview panel | up to 5 URLs or uploaded files; for a crawl source the site profile the worker would apply (P1: the manual Sitevision preset; learned from P2), shown as **Before / After** text per sample page (boilerplate removed, breadcrumb, date); each stage's output (text, sections, chunks with token counts) | preview isolated |
+| 5 | Preview | preview panel | up to 5 URLs or uploaded files; for a crawl source the site profile the worker would apply (the host's profile, or one learned from the preview's sample for a host without one), shown as **Before / After** text per sample page (boilerplate removed, breadcrumb, date); each stage's output (text, sections, chunks with token counts) | preview isolated |
 | 6 | Save and fetch | source page → run page | saves, enqueues the first sync; live counters, the run's documents with their outcome and reason in plain English (filter: failed only) | – |
 | 7 | Test questions | the knowledge base's Quality tab | generated after the first runs, cost shown before (at the collection's ceiling, processing §13.1); own questions with expected documents | – |
 | 8 | Publish the knowledge base | collection page | latest evaluation report shown ("Accuracy 0,78 · 86 questions"); **Publish** | – |
@@ -1172,7 +1188,7 @@ item with another entry is added to the list by the work that entry names, and i
 | A published assistant without a message in 90 days (`AssistantDailyTotals`; published ≥ 90 days ago), with **Archive** (`…/archive`) and **Keep** (`…/keep`: not raised again while `UnusedKeptUntil` is ahead, 90 days) (simplification pass §15) | P2 wave 2 |
 | Backups, for platform admins: no pgBackRest stanza, the WAL archive behind (`rag_backup_wal_archive_age_seconds` over 5 minutes, or waiting `.ready` segments), or no full backup in 26 hours; read from the backup status `deploy/doctor.sh` reads (`backup.prom`); not raised when the deployment runs without backups on purpose (the doctor's opt-out) (user, 2026-11-26, #1101) | the backup status reader (stream b) |
 | *Platform → Health*, for platform admins: a part that needs attention (§5.10) | the list |
-| Site-profile proposals (platform admins; weakness review §1) | site-profile learning (a later wave) |
+| Site-profile proposals (platform admins) | the list (B-101) |
 | Tool drift and pending approvals | tools (a later wave) |
 
 **How the list reads its items** (`GET /api/overview`'s `attention: [{ kind, objectType, objectId, objectName,
@@ -1431,10 +1447,11 @@ content.
 
 **The run page's report cards** (connectors design §5.5; user, 2026-12-14): after the completeness card, *Failures by
 reason* (each reason in plain English with its count, the example URLs behind a disclosure, and a link that filters the
-run's items to that reason; broken links on a line of their own), *Traps* (kind, count, an example) and *Deletions*
-(per reason: waiting, removed (`applied` and `confirmed`), kept by decision, dropped and superseded). A card shows
-only when its section has an entry. The completeness card also says how many pages the run did not request because
-their `lastmod` had not moved.
+run's items to that reason; broken links on a line of their own), *Traps* (kind, count, an example) and *Deletions* (per
+reason: waiting, removed (`applied` and `confirmed`), kept by decision, dropped and superseded), and *Site profile* (per
+compared host: the three measures against the baseline, the drop's reasons, what the re-learning did, and a link to the
+proposal or the applied version under Settings; user, 2026-12-20). A card shows only when its section has an entry. The
+completeness card also says how many pages the run did not request because their `lastmod` had not moved.
 
 #### 5.5.4 Assistant with test panel
 
@@ -1741,9 +1758,9 @@ Its code is in `src/admin-ui/**` and `src/Kalla.AdminApi/**` (built by the main 
 ### 5.8 Generic forms for platform objects (P1)
 
 Platform objects that have no page of their own are edited through generic forms (reasoning: simplification pass §10):
-the Settings page's sections and its two lists, data protection and site profiles, and the gateway models on the Models
-page (§5.10); P2 adds assistant templates (B-54) and department settings (owner-team scoping, also for department
-admins). Apps and keys have a page of their own (§5.9).
+the Settings page's sections and its three lists, data protection, site profiles and parse rules, and the gateway models
+on the Models page (§5.10); P2 adds assistant templates (B-54) and department settings (owner-team scoping, also for
+department admins). Apps and keys have a page of their own (§5.9).
 
 - Each generic resource is a list with a form in a drawer, on the page §5.10 puts it on. A registry in the UI (`platform/resources.ts`) names each resource's list, create, update and action endpoints
   and its list columns; the form's fields come from that operation's request schema in the OpenAPI document
@@ -1764,9 +1781,14 @@ admins). Apps and keys have a page of their own (§5.9).
   rarer is done in Scalar (`/openapi/v1.json`), the model sync's *run now* (`POST /api/gateway/sync`) among them: the
   Models tab has no sync action and the sync otherwise runs every 5 minutes (§4.10).
 - Site profiles: the list shows host, preset, version, state (applied/proposal), sources using it; the detail shows the
-  version JSON, the proposal's check results and the preview viewer's before/after texts, with **Approve**,
-  **Reject** and **Restore to version …**. In P1 (weakness review §1) every version is a manual, hand-checked JSON
-  edit (the umea.se Sitevision preset first): no proposals, so only editing and **Restore**.
+  version JSON, the proposal's check results and reasons, the preview viewer's before/after texts and the **history**
+  (each version's number, origin, state, who and when, its check, and for a re-learning the run whose drop queued it,
+  linked), with **Approve**, **Reject**, **Restore the previous version** (one click) and **Restore to version …**
+  (user, 2026-12-20).
+- Parse rules: the list shows the built-in rules (read-only) and the admin-made ones (match, effect, level, department,
+  state, last change); a rule's drawer is the generic form of the `edit-parse-rule` payload, with **Preview** (a
+  knowledge base and up to 5 of its documents picked by search, each with its text and score before and after, and
+  whether the rule matched) before **Save**, and **Disable** (user, 2026-12-20).
 - Gateway models: the *Models* tab lists the mirror (name, type, residencies, source, context window, longest
   output, *Limits from*); a row opens a drawer with its limits, editable while they are manual and read-only once the
   gateway sends them (§4.5). The tab creates no row: there is no manual row to add, and a row comes from the sync
@@ -2187,8 +2209,8 @@ a stage strip (state, duration, cache hit, cost) and the selected stage's output
 sections, chunks with heading path and token count, PII counts). For a crawl source the first tab is **Before / After**:
 the raw page text next to the extracted main text under the site profile the worker learned for the host or would apply
 (preset or existing host profile), with the profile's version, CMS preset, breadcrumb and date found; a new source on a
-host without a profile shows the profile learned from the preview sample (learning P2, weakness review §1; in P1 the manual
-profile or the Sitevision preset). Changing a parameter re-runs from the first
+host without a profile shows the profile learned from the preview sample, which the preview does not store (the source's
+first sync learns it again and applies it; connectors §5.6). Changing a parameter re-runs from the first
 affected stage.
 
 ### 6.5 Diff
@@ -2674,11 +2696,11 @@ the admin reads the results through its own endpoints.
   hash embeddings put every distance at about 0.7–0.9, so the spec depends on neither model output. Run twice: mouse,
   and **keyboard only**.
 - Role journeys: viewer read-only, pipeline editor (template parameters, preview, publish, roll back), platform admin
-  (generic forms for settings, clients, a site-profile edit and rollback; proposal approve from P2), reviewer (comment reveal,
-  conversation view, access log), no-role user sees the no-access page, deletion confirmation and rejection, upload with
-  a refused file type; assistant change → Test on the draft → Publish → Restore from Versions; sharing a knowledge base with the
-  municipality and linking it with a topic from another department's assistant; the Map table; from P2 the test
-  report and copying an assistant.
+  (generic forms for settings, clients, a site-profile edit, rollback and proposal approve, parse rules), reviewer
+  (comment reveal, conversation view, access log), no-role user sees the no-access page, deletion confirmation and
+  rejection, upload with a refused file type; assistant change → Test on the draft → Publish → Restore from Versions;
+  sharing a knowledge base with the municipality and linking it with a topic from another department's assistant; the
+  Map table; from P2 the test report and copying an assistant.
 - Accessibility spec copied and extended (§10.1); CSP violations collected with `page.on('console')` and
   `securitypolicyviolation` listeners must be zero.
 
@@ -2713,8 +2735,8 @@ Moved to [`../archive/design-history/admin.md`](../archive/design-history/admin.
 - **Generic forms**: the .NET 10 OpenAPI generator emits DataAnnotations ranges, required members and enums as JSON
   Schema keywords the UI's mapper renders (checked against the live document: every create, update and action of the
   generic-form resources and all nine settings sections map); `jsonb` members round-trip.
-- **Site profiles** (new, P2 with learning): the worker's preview can return before/after text for a host without a profile within the
-  preview deadline (2 min).
+- **Site profiles** (new; the preview learns, K-46): the worker's preview can return before/after text for a host
+  without a profile within the preview deadline (2 min).
 - **Open WebUI v0.12.5**: the feedback `data.reason` values are always one of the fixed keys and never free text from
   the API; behaviour for older imported feedback.
 - **Kestrel/proxy**: per-endpoint 60 MB body limit on the upload route while the rest keeps 1 MB; nginx streaming

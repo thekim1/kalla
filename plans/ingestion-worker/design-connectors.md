@@ -451,13 +451,13 @@ browser fetches and detection verdicts once automatic detection exists (§8.1).
 
 ### 5.6 Site profiles (learned per host)
 
-**P1:** profiles are **manual** (reasoning: [weakness review §1](../archive/passes/weakness-review.md#1-p1-builds-a-platform-before-anyone-sees-one-good-answer)). The umea.se profile is a **hand-checked Sitevision preset**: a
-profile JSON with the schema below (every field set by hand and checked against the fixture corpus), stored as a
-`manual` version and versioned like any config (edit and one-click rollback through `edit-site-profile` and
-`rollback-site-profile`). Learning, automatic application, proposals and re-learning below are **P2** and add to
-manual profiles of the same schema. `lastmodReliable` is set by hand in P1, and **only from the recorded result of
-the 500-URL `lastmod` sample** (§5.4, `to-verify.md` #170); until then it is `false` and the umea.se source runs
-full traversals.
+Profiles are **learned** for a host without one and **edited by hand** by platform admins (user, 2026-12-20;
+`proposals/self-learning-crawl.md`). The umea.se profile is a **hand-checked Sitevision preset**: a profile JSON with
+the schema below (every field set by hand and checked against the fixture corpus), stored as a `manual` version and
+versioned like any config (edit and one-click rollback through `edit-site-profile` and `rollback-site-profile`); a
+re-learning never replaces it by itself (below). `lastmodReliable` is set by hand, and **only from the recorded result
+of the 500-URL `lastmod` sample** (§5.4, `to-verify.md` #170); until then it is `false` and the umea.se source runs full
+traversals.
 
 A **site profile** belongs to a (level, host), is shared by every source crawling that host, and is versioned JSON:
 `content."SiteProfiles"` (one row per level and host, `PresetId`, `AppliedVersionId`, `NextLearnAfter`) and immutable
@@ -469,10 +469,12 @@ admin `oid`, `AppliedAt`, `AppliedBy`; data-model §2.2). Platform admins may ed
 on every scheme and port; the `edit-site-profile` contract, the only writer, allows no port, and the crawler, the
 follow-up and the applied-profile lookup all derive the key the same way (`SiteProfileHost`). A fetch on another
 worker may use a profile up to 60 s old.
-**Later (P2):** learned profiles are the one place where learning configures a stage automatically (simplification
-pass §2 exception, §13.2): deterministic, previewed and checked, not trial-and-score learning.
+Learned profiles are the one place where learning configures a stage automatically (simplification pass §2 exception,
+§13.2): deterministic, previewed and checked, not trial-and-score learning.
 
-The fields below are set by hand in P1; the "Derived from the sample" column is how P2 learning derives them.
+The "Derived from the sample" column is how learning derives each field. A re-learning keeps from the applied version
+what it cannot derive: `excludedTypes`, `lastmodReliable`, the applied `ignoreQueryParams` (the learned ones are added
+to them), and the applied `identityRule` when the identity check is inconclusive (fewer than two id-only URLs answered).
 
 | Field | Derived from the sample | Used by |
 |---|---|---|
@@ -487,43 +489,50 @@ The fields below are set by hand in P1; the "Derived from the sample" column is 
 | `excludedTypes` | default `image/*`, `video/*` | scope (§5.2): by extension at admission and by response Content-Type at fetch, so an extensionless file of an excluded type is neither stored nor ingested |
 | `lastmodReliable` | `lastmod` against visible dates and content-hash changes across runs; never `true` before the 500-URL sample has passed (§5.4) | `lastmod` skip and default incremental runs (§5.4) |
 
-- **Learning** (P2; deterministic, no LLM): when a crawl source's host has no profile (at its first preview or first
-  sync) a `preview` job of kind `site-profile` samples 30–50 pages from the sitemap, spread over path sections and
-  fetched through the frontier's host budget (§6.3), and derives the profile. Built-in presets live in code next to
-  `IPipelineNode` (Sitevision in P1; WordPress and Episerver/Optimizely later); learned values override the preset
-  field by field.
-- **Applied automatically, with guardrails** (P2): a new host's profile is applied at once and shown in the source form
-  preview (before/after text of sample pages, admin design). A **re-learned** profile for a host in use is applied
-  automatically only when its check passes on the sample: no page loses more than 10 % of its main-text words, no page
-  ends up empty, and the mean boilerplate share over the sampled pages does not rise (each version measured on its own
-  root, no tolerance; user, 2026-12-13); otherwise it is stored `proposed` for a platform admin. The
-  loss counts only on pages whose main text came from the applied version's own root; a page that fell back to a
-  landmark or `body` counts only for the other two checks.
-  Every application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the
-  host's open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against
-  another version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are
-  `command` jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual
-  version) and `rollback-site-profile` (one click, to the previous version). Each document records the version that
-  extracted it
-  (`Documents.SiteProfileVersionId`).
-- **Re-learning** (P2) runs when a run report shows a quality drop (empty-root rate, boilerplate share or text yield
-  moved by more than a threshold, e.g. after a CMS redesign; thresholds *to tune* on the fixture corpus) and at most
-  weekly per host. When a crawl's `sync` or `continue` run finishes, its HTML parses on each host with an applied
-  profile are compared with the host's parses under the applied version before the run (since it was applied, at most 90
-  days back); each side needs at least 5 pages. The thresholds, until tuned, are an empty-root rate up by 0.25, a mean
-  boilerplate share up by 0.15, or a median text yield moved by half. A drop before the host's `NextLearnAfter` queues
-  the re-learning for then. The run report's `siteProfiles` section lists each compared host.
-- **Effects of a new version** (§12.3): extraction fields re-process the host's HTML documents from stored raw
-  content without fetching: `edit-site-profile` and `rollback-site-profile` enqueue a `sync` `reprocess`, trigger
-  `site-profile`, dedup `sync:{sourceId}`, per source with live HTML documents on the (level, host); there is no
-  per-document entry point, and the drift sweep is the backstop. `identityRule` and `ignoreQueryParams` changes are an
-  identity re-sync of the sources on the host; `excludedTypes` is a scope change. When a version changes
-  `excludedTypes`, `identityRule` or `ignoreQueryParams`, each crawl source with live documents of any type on the
-  host gets a `sync` of kind `sync` (trigger `site-profile`) instead of the `reprocess`; its traversal admits by the
-  new profile, its fetches run `EnsureCurrent` on what they reach, and its reconcile removes the documents of a newly
-  excluded type without a request (`scope-narrowed`) and the identities the new rules no longer produce
-  (`identity-changed`), both exempt (§12.3). Pages the traversal does not reach are re-extracted by the nightly drift
-  sweep.
+- **Learning** (deterministic, no LLM): a host without a profile is learned from 30–50 pages of its sitemap (only the
+  start URL when it has none), spread over path sections and fetched through the frontier's host budget (§6.3). The
+  **source preview** learns for each crawl host it samples that has no profile and shows the learned profile's
+  before/after (admin design §6.4), storing nothing; the crawl's first `sync` on that (level, host) enqueues a `preview`
+  job of kind `site-profile` that learns again and stores the profile (user, 2026-12-20). Only a crawl source's
+  start-URL hosts are learned. A sample needs at least **10 HTML pages**: with fewer the learning fails
+  (`site_profile.small_sample`; none at all, `site_profile.no_sample`), the host's pages stay on the detected preset,
+  and a failed first learning writes a `SiteProfiles` row with no applied version whose `NextLearnAfter` holds the next
+  try off for a week. Built-in presets live in code next to `IPipelineNode` (Sitevision; WordPress and
+  Episerver/Optimizely once a source on that CMS exists); learned values override the preset field by field.
+- **Applied automatically, with guardrails**: a new host's profile is applied at once (the preview has shown it). A
+  **re-learned** profile for a host in use is applied automatically only when its check passes on the sample: no page
+  loses more than 10 % of its main-text words, no page ends up empty, and the mean boilerplate share over the sampled
+  pages does not rise (each version measured on its own root, no tolerance; user, 2026-12-13); and only when it replaces
+  no `manual` version and changes neither `identityRule` nor `ignoreQueryParams` (user, 2026-12-20; `excludedTypes` is
+  kept from the applied version, above). Otherwise it is stored `proposed` for a platform admin, with the reasons
+  (`check`, `manual`, `identity`) in its `Sample`. The loss counts only on pages whose main text came from the applied
+  version's own root; a page that fell back to a landmark or `body` counts only for the other two checks. Every
+  application moves `AppliedVersionId` and is written to the admin audit log. Applying any version supersedes the host's
+  open proposals, and a newer proposal supersedes an older one; approving a proposal that was checked against another
+  version than the applied one fails with `site_profile.version_conflict`. A platform admin's decisions are `command`
+  jobs: `approve-site-profile` and `reject-site-profile` (a proposal), `edit-site-profile` (a manual version) and
+  `rollback-site-profile` (one click to the previous version; an older one by its number). Each document records the
+  version that extracted it (`Documents.SiteProfileVersionId`).
+- **Re-learning** runs when a run report shows a quality drop (empty-root rate, boilerplate share or text yield moved by
+  at least a threshold, e.g. after a CMS redesign; the thresholds are checked on the fixture corpus and tuned on the
+  umea.se crawl, to-verify #159) and at most weekly per host. When a crawl's `sync` or `continue` run finishes, its HTML
+  parses on each host with an applied profile are compared with the host's parses under the applied version before the
+  run (since it was applied, at most 90 days back); each side needs at least 5 pages. The thresholds, until tuned, are
+  an empty-root rate up by 0.25, a mean boilerplate share up by 0.15, or a median text yield moved by half. A drop
+  before the host's `NextLearnAfter` queues the re-learning for then. The run report's `siteProfiles` section lists each
+  compared host; when the re-learning it queued finishes, its outcome (`applied`, `proposed`, `unchanged` or `failed`,
+  with the version) is added to that host's entry.
+- **Effects of a new version** (§12.3): extraction fields re-process the host's HTML documents from stored raw content
+  without fetching: every newly applied version (learned, re-learned, approved, edited or rolled back) enqueues a `sync`
+  `reprocess`, trigger `site-profile`, dedup `sync:{sourceId}`, per source with live HTML documents on the (level,
+  host); there is no per-document entry point, and the drift sweep is the backstop. `identityRule` and
+  `ignoreQueryParams` changes are an identity re-sync of the sources on the host; `excludedTypes` is a scope change.
+  When a version changes `excludedTypes`, `identityRule` or `ignoreQueryParams`, each crawl source with live documents
+  of any type on the host gets a `sync` of kind `sync` (trigger `site-profile`) instead of the `reprocess`; its
+  traversal admits by the new profile, its fetches run `EnsureCurrent` on what they reach, and its reconcile removes the
+  documents of a newly excluded type without a request (`scope-narrowed`) and the identities the new rules no longer
+  produce (`identity-changed`), both exempt (§12.3). Pages the traversal does not reach are re-extracted by the nightly
+  drift sweep.
 - **Acceptance (P1)**: the umea.se example page (simplification pass §13.1) extracts to exactly its main text, without
   share widget, short-URL line and child-link list, with its breadcrumb and the date 2026-01-15; ≈ 20 saved umea.se
   pages (HTML and PDF) are checked in as a regression corpus (§18): 20 HTML pages and 1 PDF in

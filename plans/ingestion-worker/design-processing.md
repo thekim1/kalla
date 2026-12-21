@@ -131,32 +131,41 @@ patterns, furniture patterns) consumed by *Clean* and *Split by headings* throug
 | `regulations` | title or first 2,000 characters match `(?i)\b(föreskrift(er)?\|reglemente\|taxa\|ordningsföreskrifter\|författningssamling)\b` | heading patterns kap./§/Bilaga (§5.2), `maxLevel` 4 |
 | `protokoll` | title or first page matches `(?i)\b(protokoll\|sammanträdesprotokoll\|kallelse)\b` | each `§ N` item is a level-1 section; signature blocks (`Justerare`, `Justerandes signatur`, `Utdragsbestyrkande`) are furniture |
 
-- Built-in rules are seeded rows (`ParseProfiles.Origin = builtin`, §19), read-only, versioned with the stage.
-  **Admin-made rules** (`Origin = manual` (data-model §2.2), platform admins; through Scalar in P1a, the generic
-  schema-driven form from P1b) take the same shape (domain, path glob, media type, text pattern → overrides and hints);
-  each save is a new rule version, audited. Admin rules are matched like the built-in ones, admin rules first, on the
-  parser route only, and cached per config version. A rule's version is a content hash of the rule (rule ids
-  `{profileId}@{revision}`). The candidate rules' ids and versions are part of the parse stage's settings (6a §3.3) and
-  of the preview's parse key: a rule with a text pattern is a candidate before the text is known, so a rule change
-  re-keys every document in its scope, not only those it matches. The candidates are also the rule part of the
-  chunk-set key (`ChunkSets.ParseRuleKey` = `rule:{candidates}`, engine §14), so a rule change writes a new set,
-  disabling the rule swaps the kept set back, and a re-parse whose chunks come out as before re-keys the live set
-  (`rule.unaffected`). Strategy-level matches run before the plan; text-level matches run on the joined output.
-  The admin writes through the `command` jobs `edit-parse-rule` (the first edit creates a `manual` rule, a changing
-  edit a new revision, an unchanged edit writes nothing) and `disable-parse-rule`. Payload limits are tighter than the
-  reader's (furniture ≤ 10 × 150 characters, `pathGlob` ≤ 300) to keep the payload within 4 KB. Each revision is a
-  worker audit entry (`audit."AuditLog"`, entity `parserule`, before and after), since `ParseProfiles` keeps only the
-  current content. A rule change moves the config version (trigger `TR_ParseProfiles_ConfigChanged`); the catalog is
-  read again when the applied version moves (no `MaxAge`). The change enqueues a `sync` `reprocess` with
-  `Trigger = manual` for each active source with parser-route documents in the old or new scope, after 10 s
-  (5 × `ConfigVersionMonitor.PollInterval`) so every instance has applied that version (a new trigger value would need
-  a change to the `Runs.Trigger` CHECK, and `config-change` would interfere with the settings-change effects). A
-  department-scoped rule matches by the department of the source's collection (`Sources` has no `DepartmentId`).
-- **Observations**: one `ParseObservations` row per non-preview parse: `Domain`, `PathPattern` (path with digits and
-  the last segment replaced by `*`), `DocumentType`, `Strategy` (the strategy most pages took), `Score` (§8),
-  `Metrics` (quality facts, and each strategy's share of the pages as `strategy.<name>`). Retention 180 days
-  (platform plan §8). P1 shows them on the document page; from P2 they feed **rule proposals** shown to platform
-  admins, applied only after approval.
+- Built-in rules live in code (their definitions in `Kalla.Pipelines`, read by the worker's `ParseRules` and the admin
+  API), read-only, versioned with the stage; no `builtin` row is written (user, 2026-12-20). **Admin-made rules**
+  (`Origin = manual` (data-model §2.2), platform admins, on the Settings page's *Parse rules* list, admin design §4.5
+  and §5.8) take the same shape (domain, path glob, media type, text pattern → overrides and hints); each save is a new
+  rule version, audited. Admin rules are matched like the built-in ones, admin rules first, on the parser route only,
+  and cached per config version. A rule's version is a content hash of the rule (rule ids `{profileId}@{revision}`). The
+  candidate rules' ids and versions are part of the parse stage's settings (6a §3.3) and of the preview's parse key: a
+  rule with a text pattern is a candidate before the text is known, so a rule change re-keys every document in its
+  scope, not only those it matches. The candidates are also the rule part of the chunk-set key (`ChunkSets.ParseRuleKey`
+  = `rule:{candidates}`, engine §14), so a rule change writes a new set, disabling the rule swaps the kept set back, and
+  a re-parse whose chunks come out as before re-keys the live set (`rule.unaffected`). Strategy-level matches run before
+  the plan; text-level matches run on the joined output. The admin writes through the `command` jobs `edit-parse-rule`
+  (the first edit creates a `manual` rule, a changing edit a new revision, an unchanged edit writes nothing) and
+  `disable-parse-rule`. Payload limits are tighter than the reader's (furniture ≤ 10 × 150 characters, `pathGlob` ≤ 300)
+  to keep the payload within 4 KB. Each revision is a worker audit entry (`audit."AuditLog"`, entity `parserule`, before
+  and after), since `ParseProfiles` keeps only the current content. A rule change moves the config version (trigger
+  `TR_ParseProfiles_ConfigChanged`); the catalog is read again when the applied version moves (no `MaxAge`). The change
+  enqueues a `sync` `reprocess` with `Trigger = manual` for each active source with parser-route documents in the old or
+  new scope, after 10 s (5 × `ConfigVersionMonitor.PollInterval`) so every instance has applied that version (a new
+  trigger value would need a change to the `Runs.Trigger` CHECK, and `config-change` would interfere with the
+  settings-change effects). A department-scoped rule matches by the department of the source's collection (`Sources` has
+  no `DepartmentId`). A rule can be **tried before it is saved**: `stage-preview` takes an optional `candidateRule` (the
+  `edit-parse-rule` shape), matched first among the admin rules as `candidate@{hash}`, so the preview's parse key
+  differs from the live one; on up to 5 documents of one knowledge base, under its published pipeline version, the page
+  shows each document's text and score (§8) under the live rules and with the candidate, and nothing is stored but the
+  preview's blobs (user, 2026-12-20).
+- **Observations**: one `ParseObservations` row per committed parse, `reprocess-document`'s included (none for a
+  preview): `Domain`, `PathPattern` (path with digits and the last segment replaced by `*`), `DocumentType` (the full
+  media type), `Strategy` (the strategy most pages took, in full), `ParseRule` (the applied rule's id and version on the
+  parser route, `default` included; null for HTML and text), `ParserBuild` (the parser's build from its result; null off
+  the parser route), `Score` (§8), `Metrics` (quality facts, each strategy's share of the pages as `strategy.<name>`,
+  and the parser's table count as `tables`). Retention 180 days (platform plan §8). The document page shows the
+  document's latest observations (admin design §4.5, `GET /api/documents/{id}`). They are to feed **rule proposals**
+  shown to platform admins, applied only after approval; the proposals' rules are designed once the pilot crawl has
+  stored observations of real documents (user, 2026-12-20).
 
 ### 3.6 Scorer seam
 

@@ -520,12 +520,13 @@ deployment values too: `Worker:HeartbeatSeconds` (10), `Worker:InstanceTimeoutSe
 (10), `Worker:IdleWaitSeconds` (30) and `Worker:StopGraceSeconds` (90) (§9.3, §9.4).
 
 **Payload contracts**: one schema per class and kind in `contracts/jobs/v1/` (`{class}.{kind}.payload.schema.json`, with results beside them), generated from the
-records in `Kalla.Pipelines/Jobs`. Only P1 kinds exist (no `site-profile` preview, no `approve-site-profile` or
-`reject-site-profile` command: P2).
+records in `Kalla.Pipelines/Jobs`. The `site-profile` preview and the site-profile and parse-rule commands are among
+them (connectors §5.6, processing §3.5).
 - The `sync` payload carries `trigger` because `Jobs` has no column for it. It refers to the checkpoint by
   `resumeFromCheckpoint`, because `ConnectorCheckpoints` rows have no id (PK `SourceId`, `Kind`).
 - `stage-preview` carries `collectionId` (its publicity decides the personal-data state shown), `documentIds`, `urls`
-  or `uploadIds` (≤ 5 each; `uploadIds` with `sourceId`), `embed` and `piiSpans`.
+  or `uploadIds` (≤ 5 each; `uploadIds` with `sourceId`), `embed`, `piiSpans`, `candidateRule` (an unsaved parse rule,
+  processing §3.5) and a crawl source's `sitemaps` (for the learning, connectors §5.6).
 - `eval` `on-demand` carries `variants` (1–3, default hybrid) in **one** job, because three jobs would collide on
   dedup `eval:{collectionId}`. It may also carry `candidateSettings`, an opaque unsaved `RetrievalSettings` object
   (≤ 30 properties) that the admin checks against V16 (stream B owns `RetrievalSettings`); those runs are marked

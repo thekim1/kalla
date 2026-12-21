@@ -93,15 +93,21 @@ and K-26 is done, the faults and flaky tests first (the B-97 accessibility case,
 given-up page, the assistant's Help link and frame), then the admin pages' faults as one big item (K-26), the rolling
 update of the profile services, the releaser's query cost, the docling evaluation, and the job lease number (K-30, its
 design lines in engine §7.5 and §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31, done), the
-Portainer stack's tested backup and restore (K-32), the personal-data review's steps 2 to 4 (K-33 to K-35), the adaptive
-embedding limit's baseline per batch size (K-36), crawled pages counting towards persistent-failure (K-37, after K-30),
-`.markdown` uploads (K-38), a stale execution's failure-count reset and abandon fenced (K-39); the three admin-page
-points joined K-26. **Crawl run report** (user, 2026-12-14): the report's failures by reason, traps, `lastmod` skips and
-deletions, from what the run already stores, on the run page (K-40, done; connectors §5.5); exclusions, duplicates,
-short pages and noise stay later. **Issue triage** (user, 2026-12-15): the admin assistant's page context sends the
-page's default tab too (K-41, ready since K-25 merged). **Issue triage** (user, 2026-12-18): `search_handbook` puts the
-open tab's file first (K-42, #1551). **Issue triage** (user, 2026-12-20): the audit log's and quarantined files'
-retention applied, the preview budget off the page (K-43, #1601), and the admin follow-ups of K-26 (K-44). Beside them,
+Portainer stack's tested backup and restore (K-32, done), the personal-data review's steps 2 to 4 (K-33 done, K-34 and
+K-35 ready), the adaptive embedding limit's baseline per batch size (K-36), crawled pages counting towards
+persistent-failure (K-37, after K-30), `.markdown` uploads (K-38), a stale execution's failure-count reset and abandon
+fenced (K-39); the three admin-page points joined K-26. **Crawl run report** (user, 2026-12-14): the report's failures
+by reason, traps, `lastmod` skips and deletions, from what the run already stores, on the run page (K-40, done;
+connectors §5.5); exclusions, duplicates, short pages and noise stay later. **Issue triage** (user, 2026-12-15): the
+admin assistant's page context sends the page's default tab too (K-41, done). **Issue triage** (user, 2026-12-18):
+`search_handbook` puts the open tab's file first (K-42, done, #1551). **Issue triage** (user, 2026-12-20): the audit
+log's and quarantined files' retention applied, the preview budget off the page (K-43, #1601), and the admin follow-ups
+of K-26 (K-44). **Self-learning crawl** (user, 2026-12-20;
+[`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)): a re-learning that proposes instead of
+replacing umea.se's hand-checked profile, with a sample floor and its outcome in the run report (K-45), the source
+preview learning a new host's profile (K-46), the parse observations completed and on the document page (K-47), what
+learning did on the run page and in the profile's history (K-48), a parse-rule page with a preview of an unsaved rule
+(K-49), the re-learn thresholds' margins (K-50) and a local live crawl of at most 300 umea.se pages (K-51). Beside them,
 what is open without an input:
 
 - **Checks before go-live:** done 2026-11-16 (results in [`work/results/`](work/results/README.md), `main-…`) but for
@@ -157,11 +163,12 @@ the MCP client).
   agent loop, `/mcp` with `search_knowledge`, the mock municipal server `kalla-mcp-kommun` (tools design; the gateway
   passes function tools already). The SDK and validator re-checks
   of M1 and V1 come first (`postponed-decisions.md`).
-- **Ingestion breadth** (wave 3 built most of it; the rest are open items): e-mail (`.eml`/`.msg`), site-profile
-  learning and re-learning, parse-profile proposals, a crawl frontier shared between sources, publish plans from effect
-  tags, adaptive embedding concurrency and the renderer's per-page burst (A-13). **Held until measured:** the renderer's
-  replay check and path rules, and its asset cache kept across runs (user, 2026-11-29: with the burst a cold first page
-  costs little).
+- **Ingestion breadth** (wave 3 built most of it): parse-rule proposals from the parse observations, once the pilot
+  crawl has stored real ones; CMS presets beyond Sitevision, once a source on another CMS exists (the intranet's is the
+  first to find out); signals from use, such as blocks repeated across a host's documents
+  ([`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md), options 4b, 6 and 7). **Held until
+  measured:** the renderer's replay check and path rules, and its asset cache kept across runs (user, 2026-11-29: with
+  the burst a cold first page costs little).
 - **Chat:** a public widget.
 - **Operations:** flake-hunt, scale and fuzz workflows.
 
