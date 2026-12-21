@@ -27,9 +27,9 @@ public sealed class SchemaTests(RagDatabaseFixture database)
     }
 
     [Fact]
-    public async Task The_pinned_image_offers_pgvector_0_8_7()
+    public async Task The_image_offers_the_pinned_pgvector()
     {
-        (await Sql.ScalarAsync<string>(database.Connection(null), "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")).ShouldBe("0.8.7");
+        (await Sql.ScalarAsync<string>(database.Connection(null), "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")).ShouldBe("1.0.0");
     }
 
     [Fact]

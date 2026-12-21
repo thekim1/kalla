@@ -394,8 +394,9 @@ if [ "${KALLA_HOST_MEMORY:-16}" = 24 ]; then
   done
 fi
 cp "$K"/app-roles.sql "$F/migrations/app-roles.sql"
-# kalla-roles' statements (the role rename of 0.9.0), read-only like the others.
+# kalla-roles' statements (the role rename of 0.9.0, the vector extension's update), read-only like the others.
 cp "$K"/0.9-rename-roles.sql "$F/roles/0.9-rename-roles.sql"
+cp "$K"/update-extensions.sql "$F/roles/update-extensions.sql"
 # ClamAV's confs, only where the deployment gives the image's (repo-and-deployment §5.5): the image's unprivileged
 # entrypoint takes a setting only from a mounted file. A 24 GB host (kalla-clamav's 3g) keeps the old engine during a
 # reload and test-loads updates before using them; a freshclam proxy is for a host whose egress goes through one.

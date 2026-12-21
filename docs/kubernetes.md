@@ -194,7 +194,8 @@ patches:
 
 `components/datastores` runs one Postgres, so updating it is a short outage and its standby is yours to add. In
 production prefer your platform's database service (Postgres 17 with pgvector 0.8 or later) or an operator
-(CloudNativePG). Then:
+(CloudNativePG). A newer pgvector there is yours to install, with `ALTER EXTENSION vector UPDATE` in `ragdb` as a
+superuser: `deploy.sh` runs it only for its own Postgres. Then:
 
 - Create the database and roles as `deploy/postgres/init.sql` does: `kalla_migrator` owns `ragdb`; `kalla_api`,
   `kalla_admin` and `kalla_worker` may only connect, with the connection limits there. The `kalla-migrate` Job

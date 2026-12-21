@@ -82,9 +82,9 @@ first and last: it is read-only, and exits 1 on what blocks an upgrade.
    Re-run `sudo deploy/host/install.sh` from the new `deploy/`: the units then act on it, through
    `/etc/kalla/host.env`. `sudo deploy/host/install.sh --check` says whether they do.
 6. **Superuser steps**, only if the release lists them (below), all before step 7. Role caps and per-role settings
-   run against the running database. With a new `KALLA_POSTGRES_IMAGE` (the release notes say *Database image: new*;
-   *unchanged from* means the release names the image you run), first replace kalla-postgres alone with
-   `dc up -d --wait kalla-postgres` (a short outage of every service), then update the extension.
+   run against the running database. A new `KALLA_POSTGRES_IMAGE` (the release notes say *Database image: new*;
+   *unchanged from* means the release names the image you run) is not one of them: step 7 replaces kalla-postgres (a
+   short outage of every service) and updates its extension.
 7. **Migrate and replace.** Nothing is stopped first, also for a release marked *Rolling update: no*: `up` runs the
    migration while the old containers are still running, `kalla-migrate` keeps the ones that can't run beside it out of
    the database, and they are replaced right after.
@@ -159,9 +159,9 @@ KALLA_API_IMAGE=<image>@sha256:…`; `--set KALLA_API_IMAGE=` removes it again):
 
 ## Superuser steps
 
-The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles, so two kinds of
-change need the bootstrap superuser. They run inside the kalla-postgres container over its socket, as the
-`postgres` user (peer authentication):
+The migrator (`kalla_migrator`) owns ragdb but is not a superuser and cannot create or alter roles or update an
+extension, so two kinds of change need the bootstrap superuser. The deployment updates the extension itself; a change
+to a role you run inside the kalla-postgres container over its socket, as the `postgres` user (peer authentication):
 
 ```bash
 dc exec -T kalla-postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d ragdb -c '<statement>'
@@ -180,15 +180,19 @@ ALTER ROLE kalla_api IN DATABASE ragdb SET statement_timeout = '5s';
 New sessions pick up a per-role setting; restart the service to make all its connections use it. Check the current
 values with `SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname LIKE 'kalla_%'` and `\drds`.
 
-**Extensions.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE;` once the new
-image runs (`dc up -d --wait kalla-postgres`) and before the migrations. Recreating kalla-postgres restarts the
-database: a short outage of every service.
+**Extensions: nothing to run.** A new `KALLA_POSTGRES_IMAGE` with a newer pgvector needs `ALTER EXTENSION vector UPDATE`
+once the new image runs and before the migrations, and every form of the deployment does it: on a Compose host and in
+the Portainer stack the one-shot `kalla-roles`, each time the stack starts (it changes nothing when the version is
+current); on a two-slot host `deploy/rolling-update.sh --with-postgres`; on Kubernetes `deploy.sh`. The last line of
+`kalla-roles`' log says which version ragdb has, for example *updated the vector extension from 0.8.7 to 1.0.0* or
+*vector extension 1.0.0 is current*. If it fails, `kalla-migrate` and the services behind it don't start, and its log
+says why. Recreating kalla-postgres restarts the database: a short outage of every service.
 
 ## Change types
 
 | Change | Procedure |
 |---|---|
-| pgvector minor | new `KALLA_POSTGRES_IMAGE`; extension step above |
+| pgvector (a newer version) | new `KALLA_POSTGRES_IMAGE`; the extension is updated by itself (above). The release says whether the search index must be rebuilt |
 | Postgres major (17 → 18) | not rolling: `pg_upgrade` where possible (else `pg_dump`/`pg_restore` into a new volume), then a new pgBackRest stanza and a full backup |
 | Word list or decompounder | changes the stored search text: the release ships a worker command that recomputes it in batches; the evaluation smoke set is compared before and after |
 | Parser image (Docling, models) | the parse cache key includes the parser build, so old outputs stay valid; re-parsing is an opt-in publish |

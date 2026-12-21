@@ -13,7 +13,7 @@ public static class TestPostgres
     /// image (hand-off H3).
     /// </summary>
     public const string DefaultImage =
-        "pgvector/pgvector:0.8.7-pg17-trixie@sha256:89947206f52eac3a9df9b663df7e76987cbdc623be6576b3a524953d568700d7";
+        "pgvector/pgvector:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061";
 
     public static string Image =>
         Environment.GetEnvironmentVariable("KALLA_TEST_POSTGRES_IMAGE") is { Length: > 0 } image ? image : DefaultImage;
