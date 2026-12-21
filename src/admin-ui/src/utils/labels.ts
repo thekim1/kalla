@@ -1199,9 +1199,9 @@ export const PII_ACTIONS = {
   reasonHint: 'At least 10 characters, for example: "The phone numbers are the contact centre’s."',
   reasonTooShort: 'Write at least 10 characters.',
   reject: 'Reject',
-  rejectFailed: 'The reject could not be saved. Try again.',
   rejectConsequence:
     'Rejecting says the document must not be used. It leaves the search in every knowledge base at once, and later versions stay out too, until someone approves it or marks it as a false positive. The reason is recorded in the audit log.',
+  rejectFailed: 'The reject could not be saved. Try again.',
   rejectReason: 'Why must it not be used?',
   rejectReasonHint: 'At least 10 characters, for example: "The page shows a private person’s phone number."',
   rejectTitle: (title: string) => `Reject ${title}?`,
