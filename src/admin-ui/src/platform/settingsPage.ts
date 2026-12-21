@@ -70,6 +70,20 @@ export const SETTINGS_SWITCH_COUNT_FIELDS: Partial<Record<SettingsSectionName, R
   },
 }
 
+/**
+ * The settings sections' properties the page does not show, sent back as loaded so a save keeps them: the preview budget
+ * (`Settings.PreviewMaxUsd`, engine design §11) until a preview runs a language-model stage.
+ */
+export const SETTINGS_HIDDEN_FIELDS: Partial<Record<SettingsSectionName, readonly string[]>> = {
+  worker: ['previewMaxUsd'],
+}
+
+/** The section's fields without those it does not show (`SETTINGS_HIDDEN_FIELDS`). */
+export function withoutHidden(fields: FieldSpec[], section: SettingsSectionName): FieldSpec[] {
+  const hidden = SETTINGS_HIDDEN_FIELDS[section] ?? []
+  return fields.filter((f) => !hidden.includes(f.name))
+}
+
 /** The section's fields with its switch-and-count numbers (`SETTINGS_SWITCH_COUNT_FIELDS`) turned into `switchCount` fields. */
 export function withSwitchCounts(fields: FieldSpec[], section: SettingsSectionName): FieldSpec[] {
   const counts = SETTINGS_SWITCH_COUNT_FIELDS[section] ?? {}

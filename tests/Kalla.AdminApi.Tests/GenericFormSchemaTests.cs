@@ -141,6 +141,12 @@ public sealed class GenericFormSchemaTests(AdminHost host) : IClassFixture<Admin
         ("post", "/api/assistant-templates"), ("put", "/api/assistant-templates/{id}"),
     ];
 
+    /// <summary>
+    /// Properties a generic form does not show, sent back as loaded (<c>SETTINGS_HIDDEN_FIELDS</c> in <c>settingsPage.ts</c>): the
+    /// preview budget, until a preview runs a language-model stage (engine design §11).
+    /// </summary>
+    private static readonly HashSet<(string Path, string Name)> NotShown = [("/api/settings/worker", "previewMaxUsd")];
+
     /// <summary>The keys of one member of <c>PLATFORM</c> in <c>labels.ts</c> (<c>fields</c>, <c>fieldHints</c>): <c>name:</c> or <c>'name':</c> lines.</summary>
     private static HashSet<string> PlatformLabelKeys(string member)
     {
@@ -176,7 +182,7 @@ public sealed class GenericFormSchemaTests(AdminHost host) : IClassFixture<Admin
         {
             foreach (var (name, property) in Body(document, method, path)["properties"].ShouldBeOfType<JsonObject>())
             {
-                if (name is "version" or "impactToken")
+                if (name is "version" or "impactToken" || NotShown.Contains((path, name)))
                 {
                     continue;
                 }

@@ -103,7 +103,7 @@ describe('the Settings sections\' labels and hints (#1271 points 22 and 24)', ()
       trustedProxies: { type: 'array', items: { type: 'string' } },
       percent: { type: 'integer' },
       degradedFailureRatio: { type: 'number' },
-      previewMaxUsd: { type: 'number' },
+      scheduleJitterMinutes: { type: 'integer' },
     },
   }
 
@@ -111,9 +111,9 @@ describe('the Settings sections\' labels and hints (#1271 points 22 and 24)', ()
     const fields = fieldsOf(settings, schema)
     expect(fields.map((f) => f.label)).toEqual([
       'Audit log kept (days)', 'Deleted files kept (days)', 'Model for test questions', 'Trusted proxies', 'Share of the documents (%)',
-      'Failure share for degraded', 'Preview budget (USD)',
+      'Failure share for degraded', 'Spread of scheduled runs (minutes)',
     ])
-    expect(fields.map((f) => f.label)).not.toContain(fieldLabel('previewMaxUsd'))
+    expect(fields.map((f) => f.label)).not.toContain(fieldLabel('scheduleJitterMinutes'))
   })
 
   it('gives the hints of labels.ts, with no design text and no "null"', () => {

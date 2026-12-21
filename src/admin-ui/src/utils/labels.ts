@@ -1562,10 +1562,11 @@ export const PLATFORM = {
     minHnswSelectivity: 'A larger search is still exact when it covers less than this share of the index. Empty: 0.002 (0.2 %).',
     trustedProxies:
       'The addresses or networks (such as 10.0.0.0/8) of the reverse proxies in front of the admin, one per line, at most 100. Only a request through one of them has its forwarded client address believed, and the audit log records that address.',
-    auditRetentionDays: 'How long audit log entries are to be kept, 90 to 3,650 days. Empty: for ever. Saved but not applied yet: the audit log is not cleaned up today.',
+    auditRetentionDays: 'How long audit log entries are kept, 90 to 3,650 days; older entries are removed each night. Empty: for ever.',
     blobPurgeDelayDays:
       'How long a deleted file is kept before it is purged, 1 to 3,650 days. Keep it as long as the database backups are kept, so a restored backup still finds its files.',
-    quarantineRetentionDays: 'How long a file held back by the malware scan is to be kept, 1 to 3,650 days. Saved but not applied yet: such a file is kept 30 days.',
+    quarantineRetentionDays:
+      'How long a file held back by the malware scan is to be kept, 1 to 3,650 days. A change applies to files held back after it. Files are not yet removed automatically when that time has passed.',
     percent: 'A run waits for a person when more than this share of a source’s documents would be removed, and at least the fewest documents below. From 1 to 100.',
     minCount: 'Fewer removed documents than this never make a run wait for the share above.',
     maxCount: 'A run that would remove more documents than this always waits, whatever the share. Not below the fewest.',
@@ -1575,7 +1576,6 @@ export const PLATFORM = {
     evaluationMaxQuestions: 'The most test questions generated for one knowledge base, 1 to 10,000. Questions people add do not count.',
     degradedFailureRatio: 'A run counts as degraded when more than this share of its documents fail, 0 to 1 (0.05 is 5 %).',
     scheduleJitterMinutes: 'Scheduled runs start spread over this many minutes after their time, so they do not all start at once. 0 to 1,440.',
-    previewMaxUsd: 'The most a preview is to cost, in US dollars, 0 to 1,000. Saved but not applied yet.',
     allowedHistoryModes: 'One mode per line. Today the only mode is none: questions and answers are not saved.',
     defaultHistoryMode: 'One of the allowed modes.',
     retentionDefaultDays: 'From 1 to 90 days, at most the longest retention.',
@@ -1652,7 +1652,6 @@ export const PLATFORM = {
     evaluationMaxQuestions: 'Most generated test questions per knowledge base',
     degradedFailureRatio: 'Failure share for degraded',
     scheduleJitterMinutes: 'Spread of scheduled runs (minutes)',
-    previewMaxUsd: 'Preview budget (USD)',
     // The JSON of a section whose members have fields above, under Advanced: edit as JSON.
     value: 'Other settings',
     defaultSchedules: 'Other schedules',
@@ -3296,7 +3295,7 @@ export const SETTINGS_PAGE = {
     crawl: 'How hard each website may be fetched, and the other fetching settings.',
     'site-profiles': 'How a website’s pages are read: content, noise and identity.',
     'assistant-templates': 'The starting points offered when an assistant is created. An assistant keeps its copy when a template changes.',
-    worker: 'When a run counts as degraded, how scheduled runs are spread, when sources are fetched by default, and the preview budget.',
+    worker: 'When a run counts as degraded, how scheduled runs are spread, and when sources are fetched by default.',
     pii: 'What counts as personal data in documents, and how sure the detection must be.',
     'data-protection': 'Chat history, retention and encryption for each information class.',
     retention: 'How long the audit log, deleted files and quarantined files are kept.',

@@ -386,6 +386,10 @@ def build_settings(ts: Ts):
     if not isinstance(sections_order, list) or not all(isinstance(s, str) for s in sections_order):
         raise S.SourceError(SETTINGS_PAGE, "SETTINGS_SECTIONS is not a list of strings")
     model_fields = ts.export(SETTINGS_PAGE, "SETTINGS_MODEL_FIELDS")
+    # The properties the page does not show (sent back as loaded): the handbook does not name them either.
+    hidden = ts.export(SETTINGS_PAGE, "SETTINGS_HIDDEN_FIELDS")
+    if not isinstance(hidden, dict):
+        raise S.SourceError(SETTINGS_PAGE, "SETTINGS_HIDDEN_FIELDS is not an object")
     platform = ts.export(LABELS, "PLATFORM")
     titles = S.string_map(S.member(platform, "settingsSections", LABELS, "PLATFORM"), LABELS, "PLATFORM.settingsSections")
     labels = S.string_map(S.member(platform, "fields", LABELS, "PLATFORM"), LABELS, "PLATFORM.fields")
@@ -422,6 +426,8 @@ def build_settings(ts: Ts):
             dto, request = typed[section]
             stored = stored_names(records, dto)
             for prop in record_props(records, request, SETTINGS_ENDPOINTS):
+                if camel(prop.name) in hidden.get(section, []):
+                    continue
                 nested = re.fullmatch(r"(\w+Request)", prop.type)
                 inner = [m for m in members if isinstance(m, dict) and m.get("in") == camel(prop.name)]
                 if nested:

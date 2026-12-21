@@ -417,6 +417,12 @@ public sealed class DatabaseRoleTests(RagDatabaseFixture database)
         await Sql.ShouldBeDeniedAsync(database.Connection(Api), """SELECT count(*) FROM audit."AuditLog" """);
         await Sql.ShouldBeDeniedAsync(database.Connection(Worker), """SELECT count(*) FROM audit."AuditLog" """);
         await Sql.ShouldBeDeniedAsync(database.Connection(Admin), """DELETE FROM audit."AuditLog" """);
+        // Old entries go only through the audit retention step (data-model §8), which only the admin runs.
+        await Sql.ShouldBeDeniedAsync(database.Connection(Admin), """DELETE FROM audit."ToolCallEvents" """);
+        await Sql.ShouldBeDeniedAsync(database.Connection(Admin), """DELETE FROM audit."ToolDefinitionObservations" """);
+        (await Sql.ScalarAsync<long>(database.Connection(Admin), "SELECT audit.rag_retention_audit_step(1)")).ShouldBeGreaterThanOrEqualTo(0);
+        await Sql.ShouldBeDeniedAsync(database.Connection(Api), "SELECT audit.rag_retention_audit_step(1)");
+        await Sql.ShouldBeDeniedAsync(database.Connection(Worker), "SELECT audit.rag_retention_audit_step(1)");
     }
 
     [Fact]

@@ -236,6 +236,8 @@ internal static class ToolConfigModel
             e.Property(x => x.Definition).HasColumnType("jsonb");
             e.Property(x => x.ObservedAt).HasDefaultValueSql("now()");
             e.HasIndex(x => new { x.ToolId, x.ObservedAt });
+            // The audit retention step deletes by age, oldest first (data-model §8).
+            e.HasIndex(x => x.ObservedAt);
         });
     }
 }

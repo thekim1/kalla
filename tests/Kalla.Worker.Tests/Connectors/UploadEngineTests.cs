@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Kalla.Domain;
 using Kalla.Domain.Entities;
 using Kalla.Pipelines.Jobs;
+using Kalla.TestKit;
 using Kalla.Worker.Connectors.Malware;
 using Kalla.Worker.Connectors.Uploads;
 using Kalla.Worker.Processing.Persistence;
@@ -239,6 +240,32 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
     }
 
     [Fact]
+    public async Task A_quarantined_upload_is_kept_as_long_as_the_quarantine_retention_setting_says()
+    {
+        // Data-model §8 (#1601): a new quarantine row's PurgeAfter is Settings.QuarantineRetentionDays after its detection.
+        var previous = await SetQuarantineRetentionAsync(7);
+        var seed = await SeedUploadAsync();
+        await using var site = await EngineKit.SiteAsync((_, _) => Task.FromResult(EngineKit.Html(EngineKit.Page("unused"))));
+        await using var worker = await EngineKit.StartWorkerAsync(database, site, gateway, BlobRoot, logs: _logs);
+        try
+        {
+            var virus = Guid.NewGuid();
+            var run = await CommitAsync(seed, (UploadOperation.Add, virus, "virus.pdf", Eicar));
+
+            (await EngineKit.WaitForRunAsync(database, run)).State.ShouldNotBe(RunStates.Running);
+            (await SlotStateAsync(virus)).ShouldBe(UploadStates.Malware);
+            (await Sql.ScalarAsync<double>(database.Connection(null), """
+                SELECT (extract(epoch FROM "PurgeAfter" - "DetectedAt") / 86400)::float8 FROM content."QuarantinedFiles" WHERE "SourceId" = $1 AND "RunId" = $2
+                """, seed.SourceId, run)).ShouldBe(7);
+        }
+        finally
+        {
+            await EngineKit.PauseAsync(database, seed);
+            await SetQuarantineRetentionAsync(previous);
+        }
+    }
+
+    [Fact]
     public async Task A_public_upload_is_stored_as_received_and_goes_live()
     {
         var marker = Guid.NewGuid().ToString("N");
@@ -375,6 +402,23 @@ public sealed class UploadEngineTests(RagDatabaseFixture database, FakeGatewayFa
             """SELECT "Id" FROM content."Documents" WHERE "SourceId" = $1 AND "CanonicalIdentity" = $2""", seed.SourceId, UploadConnector.IdentityOf(slot));
         var set = await Sql.ScalarAsync<Guid?>(database.Connection(null), """SELECT "LiveChunkSetId" FROM content."Documents" WHERE "Id" = $1""", id);
         return (id, set);
+    }
+
+    /// <summary>Sets <c>Settings.QuarantineRetentionDays</c> (the row made when there is none) and returns the value before.</summary>
+    private async Task<int> SetQuarantineRetentionAsync(int days)
+    {
+        await using var db = TestPostgres.Context(database.Connection(RagDatabase.Migrator));
+        var row = await db.Settings.FindAsync([PlatformSettings.SingletonId], Ct);
+        if (row is null)
+        {
+            row = new PlatformSettings { UpdatedAt = DateTimeOffset.UtcNow };
+            db.Settings.Add(row);
+        }
+
+        var previous = row.QuarantineRetentionDays;
+        row.QuarantineRetentionDays = days;
+        await db.SaveChangesAsync(Ct);
+        return previous;
     }
 }
 

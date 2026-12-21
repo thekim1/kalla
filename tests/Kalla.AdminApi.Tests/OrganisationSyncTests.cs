@@ -331,7 +331,8 @@ public sealed class OrganisationSyncTests(OrgSyncFixture database) : IClassFixtu
             await holder.OpenAsync(Ct);
             await using var transaction = await holder.BeginTransactionAsync(Ct);
             await using var take = new NpgsqlCommand(
-                $"SELECT pg_advisory_xact_lock({RetentionService.ConfigStepLockKey}), pg_advisory_xact_lock({RetentionService.ChatStepLockKey})", holder, transaction);
+                $"SELECT pg_advisory_xact_lock({RetentionService.ConfigStepLockKey}), pg_advisory_xact_lock({RetentionService.ChatStepLockKey}), pg_advisory_xact_lock({RetentionService.AuditStepLockKey})",
+                holder, transaction);
             await take.ExecuteNonQueryAsync(Ct);
             (await retention.RunOnceAsync(Ct)).ShouldBe(-1);
         }

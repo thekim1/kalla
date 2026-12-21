@@ -5,13 +5,15 @@ using Kalla.Pipelines.Json;
 using Kalla.Pipelines.Processing;
 using Kalla.Pipelines.Sources;
 using Kalla.Worker.Connectors.Deletion;
+using Kalla.Worker.Connectors.Malware;
 using Kalla.Worker.Processing.Pii;
 
 namespace Kalla.Worker.Engine;
 
 /// <summary>
 /// The run-time values of <c>config."Settings"</c> the engine reads (repo-and-deployment §3 settings rule; data-model §2.1):
-/// the degraded ratio, schedule jitter and defaults, the blob purge delay, the personal-data rules and the deletion guard.
+/// the degraded ratio, schedule jitter and defaults, the blob purge delay, the quarantine retention, the personal-data rules
+/// and the deletion guard.
 /// </summary>
 public sealed record EngineSettingsValues
 {
@@ -25,6 +27,9 @@ public sealed record EngineSettingsValues
     public IReadOnlyDictionary<string, string> DefaultSchedules { get; init; } = SourceSchedules.Defaults;
 
     public int BlobPurgeDelayDays { get; init; } = 35;
+
+    /// <summary><c>Settings.QuarantineRetentionDays</c>: a new quarantine row's <c>PurgeAfter</c> (data-model §8).</summary>
+    public int QuarantineRetentionDays { get; init; } = QuarantineRecord.DefaultRetentionDays;
 
     public PiiFlagRules PiiFlagRules { get; init; } = PiiFlagRules.Default;
 
@@ -49,7 +54,8 @@ public sealed partial class EngineSettings(JobDatabase database, TimeProvider ti
 
     private const string ReadSql = """
         SELECT "DegradedFailureRatio", "ScheduleJitterMinutes", "DefaultSchedules"::text, "BlobPurgeDelayDays", "PiiFlagRules"::text,
-               "PiiOwnDomains", "NerMinScore", "DeletionGuardPercent", "DeletionGuardMinCount", "DeletionGuardMaxCount"
+               "PiiOwnDomains", "NerMinScore", "DeletionGuardPercent", "DeletionGuardMinCount", "DeletionGuardMaxCount",
+               "QuarantineRetentionDays"
         FROM config."Settings" ORDER BY "Id" LIMIT 1
         """;
 
@@ -92,6 +98,7 @@ public sealed partial class EngineSettings(JobDatabase database, TimeProvider ti
                 PiiOwnDomains = reader.GetFieldValue<string[]>(5),
                 NerMinScore = (double)reader.GetDecimal(6),
                 Guard = new GuardSettings(reader.GetInt16(7), reader.GetInt32(8), reader.GetInt32(9)),
+                QuarantineRetentionDays = reader.GetInt32(10),
             };
         }
         catch (Exception e) when (e is NpgsqlException or JsonException or TimeoutException)
