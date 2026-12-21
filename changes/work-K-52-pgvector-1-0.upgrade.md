@@ -6,3 +6,6 @@
   `deploy/rolling-update.sh --with-postgres`; on Kubernetes `deploy.sh` does it. **No index rebuild:** the search
   index's format is unchanged. If you run your own Postgres on Kubernetes, there is nothing to do: pgvector 0.8 is
   still enough.
+- **Rolling back past this release** works with the earlier release's own files: its database image (pgvector 0.8.7)
+  serves the updated database. Don't set only `KALLA_POSTGRES_IMAGE` back while keeping this release's files:
+  `kalla-roles` then stops with *no update path*.
