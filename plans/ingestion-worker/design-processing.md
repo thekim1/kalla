@@ -513,7 +513,12 @@ example page's contact block (3 contact values) is below the name-check threshol
     set to `held` (state and `DeletedAt` on its chunks, as the collection-made-public change does, 6a §14), in **every**
     collection: fail-closed. Every later set of the document is swapped in `held` until a clear. For a crawled page the
     dialog offers to add an `exclude` pattern for its URL to the source (connectors §5.2); for an upload it points to
-    removing the file.
+    removing the file. It is accepted for any document, also one already approved or marked a false positive: the way
+    to correct a wrong decision (user, 2026-12-21).
+  - **In decision order.** Both commands carry `decidedAt`, the admin API's clock, stored as `PiiDecidedAt`. The queue
+    does not keep one document's jobs in order, so a command older than the recorded decision changes nothing and
+    answers `stale: true`. Each locks the document's row alone before it reads the set, so a swap that commits while it
+    waits is seen.
   - **A re-flag reopens the review:** wherever a set is marked flagged (the swap, the pending sweep), a count above
     the decided document's `PiiClearedCounts` clears `PiiDecision` and `PiiFalsePositiveTypes` unless the decision is
     `rejected`, whether the set goes in `held` or, in a `report` source, `live`. The document is then not reviewed.

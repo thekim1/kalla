@@ -93,16 +93,17 @@ and K-26 is done, the faults and flaky tests first (the B-97 accessibility case,
 given-up page, the assistant's Help link and frame), then the admin pages' faults as one big item (K-26), the rolling
 update of the profile services, the releaser's query cost, the docling evaluation, and the job lease number (K-30, its
 design lines in engine §7.5 and §9.4). **Triage proposals** (user, 2026-12-13): monitoring over OTLP (K-31, done), the
-Portainer stack's tested backup and restore (K-32, done), the personal-data review's steps 2 to 4 (K-33 done, K-34 and
-K-35 ready), the adaptive embedding limit's baseline per batch size (K-36), crawled pages counting towards
+Portainer stack's tested backup and restore (K-32, done), the personal-data review's steps 2 to 4 (K-33 to K-35,
+done), the adaptive embedding limit's baseline per batch size (K-36), crawled pages counting towards
 persistent-failure (K-37, after K-30), `.markdown` uploads (K-38), a stale execution's failure-count reset and abandon
 fenced (K-39); the three admin-page points joined K-26. **Crawl run report** (user, 2026-12-14): the report's failures
 by reason, traps, `lastmod` skips and deletions, from what the run already stores, on the run page (K-40, done;
 connectors §5.5); exclusions, duplicates, short pages and noise stay later. **Issue triage** (user, 2026-12-15): the
 admin assistant's page context sends the page's default tab too (K-41, done). **Issue triage** (user, 2026-12-18):
 `search_handbook` puts the open tab's file first (K-42, done, #1551). **Issue triage** (user, 2026-12-20): the audit
-log's and quarantined files' retention applied, the preview budget off the page (K-43, #1601), and the admin follow-ups
-of K-26 (K-44). **Self-learning crawl** (user, 2026-12-20;
+log's and quarantined files' retention applied, the preview budget off the page (K-43, done, #1601), and the admin follow-ups
+of K-26 (K-44, done). **User, 2026-12-21:** pgvector 1.0.0, with the extension updated by the deployment itself (K-52,
+#1626), and *Reject* offered on a document already approved or marked a false positive (K-53, #1639). **Self-learning crawl** (user, 2026-12-20;
 [`proposals/self-learning-crawl.md`](proposals/self-learning-crawl.md)): a re-learning that proposes instead of
 replacing umea.se's hand-checked profile, with a sample floor and its outcome in the run report (K-45), the source
 preview learning a new host's profile (K-46), the parse observations completed and on the document page (K-47), what

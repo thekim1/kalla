@@ -206,6 +206,12 @@ pages the user approved, ready now, run from a developer machine (#137, a first 
 observations wait for the pilot crawl's data; more CMS presets wait for a source on another CMS; signals from use come
 later; A-55 stays held.
 
+### User decisions (user, 2026-12-21)
+
+Two answers from the user while K-34 to K-44 were built. **#1626:** K-52 takes pgvector 1.0.0 and closes the gap that a
+Portainer stack has no step that updates the extension. **#1639:** K-53 offers *Reject* on a document already approved or
+marked a false positive; the API and the worker accept it since K-34.
+
 ### Held
 
 User, 2026-11-29; #1135: not in a wave, don't take.

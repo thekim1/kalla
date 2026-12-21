@@ -460,7 +460,7 @@ vectors when we run against a real local gateway.
 |---|---|---|---|---|---|---|
 | `kalla/api`, `worker`, `admin`, `migrations` | `dotnet publish -t:PublishContainer` | `aspnet:10.0.16-noble-chiseled-extra@sha256:d423…` | 1654 | read-only, tmpfs `/tmp` | `dotnet Kalla.<X>.dll --health-check` (`ExitIfHealthProbeAsync`, `FORS_HEALTHCHECK_URL` default `https://localhost:8443/health/ready`) | 160–220 MB (admin + UI ~230 MB) |
 | `kalla/fake-gateway` | SDK container | `noble-chiseled` | 1654 | read-only | same | ~130 MB |
-| `kalla/postgres` | `images/postgres/Dockerfile` (a few lines, §5.2) | stock `pgvector/pgvector`, digest-pinned (pgvector 0.8.7 on Postgres 17, tag *to verify*) + PGDG `pgbackrest` package | 999 (`postgres`) | read-only, tmpfs `/tmp` (pgBackRest lock path), `/var/run/postgresql` | `pg_isready -d ragdb` | stock image + the `pgbackrest` package, *to verify* |
+| `kalla/postgres` | `images/postgres/Dockerfile` (a few lines, §5.2) | stock `pgvector/pgvector`, digest-pinned (pgvector 1.0.0 on Postgres 17) + PGDG `pgbackrest` package | 999 (`postgres`) | read-only, tmpfs `/tmp` (pgBackRest lock path), `/var/run/postgresql` | `pg_isready -d ragdb` | stock image + the `pgbackrest` package, *to verify* |
 | `kalla/parser` | `src/parser/Dockerfile` | `python:3.12-slim-trixie` (digest-pinned; parser design §12) | 10001 | read-only, tmpfs `/tmp` (1 GB: tmpfs counts against the memory limit) | `python -m ume_parser.health` (HTTPS GET `/health/ready`, exit code; no curl) | budget ≤ 4.0 GB with the NER model (measured 2.88 GB; torch CPU + models; Tesseract `swe` only; no LibreOffice, EasyOCR or `python-oxmsg`; parser design §12) |
 | `kalla/clamav` | `images/clamav/Dockerfile` | `clamav/clamav-debian:1.4.7_base` (1.4 LTS, `_base` = no bundled signatures; digest-pinned) | 1000 (the image's `clamav`; entrypoint `/init-unprivileged`) | read-only, volume `/var/lib/clamav`, tmpfs `/tmp` (clamd's local socket) | a real scan of a small file through clamd (`clamdscan`), not `--ping`: after a failed reload clamd still answers PONG with no engine (§5.5) | 223 MB (measured) + ~110 MB signatures in the volume |
 | `kalla/renderer` | `images/renderer/Dockerfile` (§5.4) | `mcr.microsoft.com/playwright:v1.65.1-noble`, digest-pinned, its Ubuntu packages upgraded at build time from a dated snapshot of Ubuntu's archive (`UBUNTU_SNAPSHOT`, so a cached build and a fresh one install the same packages) and Node from NodeSource at an exact version (`NODEJS_VERSION`, checked after the upgrade); the release records the digest and the SBOM; npm and yarn removed, Chromium headless shell only, flattened | 10002 | read-only, tmpfs `/tmp` (512 MB) | TCP connect to port 3000 (no secret) | 1.48 GB (A-10) |
@@ -472,7 +472,7 @@ anchor). The renderer image (`images/renderer/`, Playwright server + Chromium, �
 
 ### 5.2 Postgres (stock image + pgBackRest)
 
-- **Image**: `kalla/postgres`, derived from the stock `pgvector/pgvector` image for pgvector 0.8.7 on Postgres 17
+- **Image**: `kalla/postgres`, derived from the stock `pgvector/pgvector` image for pgvector 1.0.0 on Postgres 17
   (`FROM` by digest) with only the PGDG `pgbackrest` package and `pgbackrest.conf` added (simplification pass §14);
   pinned by digest in the release bundle (`KALLA_POSTGRES_IMAGE`). **Reused across releases** (#1469): `release.yml`
   writes the previous release's `KALLA_POSTGRES_IMAGE` (its tag and digest) into the new bundle when nothing the image
@@ -484,6 +484,10 @@ anchor). The renderer image (`images/renderer/`, Playwright server + Chromium, �
   `kalla-config` volume as `postgres-init/10-roles.sql`, mounted at `/docker-entrypoint-initdb.d` (roles from
   `/run/postgres-secrets/*_password`, database `ragdb`, `CREATE EXTENSION vector` as bootstrap superuser, data-model
   §1); `postgresql.conf` and `pg_hba.conf` are mounted from `kalla-config` the same way, at `/run/config`.
+- **A newer pgvector on an existing database** (user, 2026-12-21): `ALTER EXTENSION vector UPDATE` runs in `ragdb` as
+  the superuser once the new image runs and before the migrations, never by hand. In the Compose form and the Portainer
+  stack the one-shot `kalla-roles` runs it on every update (nothing happens when the version is current);
+  `rolling-update.sh --with-postgres` and `deploy/kubernetes/deploy.sh` run it themselves (§7.3).
 - **Image test** (CI job `images`, `deploy/postgres/test.sh`): start the pinned image, run `init.sql`; `SELECT
   extversion FROM pg_extension WHERE extname='vector'` equals the expected version; an HNSW index builds on 1024-dim
   vectors; `pg_stat_statements` loads; `wal_compression=lz4` is accepted; `pgbackrest` runs as uid 999 on the

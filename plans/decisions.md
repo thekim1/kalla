@@ -184,7 +184,8 @@ long-lived keys escrowed. A standby (D1) is required before production beyond th
 release's `kalla/postgres` image** when nothing it is built from changed since that release's tag (`images/postgres/**`,
 the pgBackRest configuration it copies): the stack file keeps the earlier reference, so updating the stack leaves
 `kalla-postgres` running, and only a release that changes the image restarts the database, announced in its notes
-(#1469). **The Portainer stack has no pgBackRest:** it is backed up by `deploy/backup-stack.sh` (a `pg_dump` of `ragdb`
+(#1469). **The image carries pgvector 1.0.0**, and every form of the deployment updates the extension in an existing
+database itself, before the migrations: no operator runs SQL. **The Portainer stack has no pgBackRest:** it is backed up by `deploy/backup-stack.sh` (a `pg_dump` of `ragdb`
 and of the gateway's `gatewaydb`, the `uploads/` blobs as stored, and a manifest of the release) and restored by
 `deploy/restore-stack.sh` into a stack deployed at the backup's release, after the escrow set. The escrow set also holds
 the gateway's pepper and Data Protection certificate in a joined stack. Open WebUI's data is not in it until W2/G1. The
@@ -192,7 +193,8 @@ release's boot test runs a backup and a restore (#1379). Detail: `platform/repo-
 §8.2; `proposals/portainer-restore.md`.
 
 *From:* log rows 7, 13, 55, 58, 68; decided by user, 2026-10-30; managed Postgres not planned, 2026-11-08; the image
-reused across releases, 2026-12-12 (#1469); the Portainer stack's backup and restore, 2026-12-13 (#1379).
+reused across releases, 2026-12-12 (#1469); the Portainer stack's backup and restore, 2026-12-13 (#1379); pgvector 1.0.0,
+2026-12-21 (#1626).
 
 ### Data model
 
@@ -853,13 +855,14 @@ reviewed with one of three decisions** (the source department's admin or a platf
 characters, audited): *approve* and *false positive* (with the fired types that were wrong) clear it as today;
 *reject* keeps it out of the index in every classification, fail-closed, until someone clears it. The decision is
 stored on the document (`PiiDecision`), apart from the clearance; a newer set flagged with counts above the decided
-ones reopens an approve or a false positive, never a reject. The editors' report covers every source in a public
+ones reopens an approve or a false positive, never a reject. An approved or false-positive document can be rejected
+afterwards, in the admin UI too. The editors' report covers every source in a public
 collection, and *Not reviewed* and Home's count share one rule (a flagged set, held or live, with no current decision).
 Platform admins see the false positives per type over 90 days, read from the documents. Detail:
 `ingestion-worker/design-processing.md` §9; `proposals/pii-review.md`.
 
 *From:* log rows 37, 42, 43, 55, 73, 92, 93, 94; decided by user, 2026-11-05; the review's decisions, 2026-11-21 (#925)
-and 2026-12-13 (#1376).
+and 2026-12-13 (#1376); reject after a decision, 2026-12-21 (#1639).
 *Also:* "Personal data on the municipality's own published site", "Municipal companies' e-mail domains, `PiiOwnDomains`"
 
 ## Retrieval

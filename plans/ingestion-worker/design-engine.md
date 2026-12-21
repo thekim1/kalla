@@ -855,6 +855,7 @@ Example result: "1,240 documents; 1,180 from *Chunk* (re-chunk + re-embed, ~0 pa
     { "fromStage": "parse", "documents": 60,   "parserPages": 900, "embeddingTokens": 310000,  "llmTokens": 0, "estimatedMinutes": 60 },
     { "fromStage": "chunk", "documents": 1180, "parserPages": 0,   "embeddingTokens": 2100000, "llmTokens": 0, "estimatedMinutes": 25 } ],
   "parserPages": 900, "embeddingTokens": 2410000, "llmTokens": 0, "estimatedMinutes": 85, "estimatedCostUsd": 0.00,
+  "estimatedCostUnknown": false,
   "sources": [ { "sourceId": "…", "documents": 1240 } ] }
 ```
 
@@ -862,6 +863,8 @@ Example result: "1,240 documents; 1,180 from *Chunk* (re-chunk + re-embed, ~0 pa
   stage name of the manifest (§3.2). The top-level `fromStage` of P1 goes: the groups replace it.
 - `documents` = the groups' documents + `rekeyedOnly`. The top-level `parserPages`, `embeddingTokens`, `llmTokens` and
   `estimatedMinutes` are the groups' sums; `estimatedCostUsd` is for the whole plan (one price list, not per group).
+  `estimatedCostUnknown` is true when a model whose tokens the plan counts has no price in the mirror: the page then says
+  that the price is unknown instead of showing the partial sum.
 - A plan with nothing to do has no groups and `rekeyedOnly` = `documents`.
 
 A new site-profile version for a host (6b) uses the same plan logic for that host's HTML documents, with `parse` as
