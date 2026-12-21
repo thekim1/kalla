@@ -31,7 +31,7 @@ type PiiRow = PiiReport['documents'][number]
 const piiRow = (overrides: Partial<PiiRow> & Pick<PiiRow, 'documentId' | 'title' | 'state'>): PiiRow => ({
   url: null, displayName: null, previousVersionLive: false, counts: {}, rulesFired: 0, typesFired: [],
   piiClearedAt: null, flagged: true, nerPending: false, piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiDecidedByName: null,
-  piiFalsePositiveTypes: null, ...overrides,
+  piiFalsePositiveTypes: null, canonicalUrl: null, ...overrides,
 })
 
 describe('Source (admin design §5.5.3; #278 slice 2)', () => {
@@ -210,6 +210,28 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     await flushPromises()
     expect(report).toHaveBeenLastCalledWith('s1', true)
     expect(wrapper.findAll('[data-test=pii-document]').map((d) => d.text())).toEqual(['Protokoll', 'Nyhet'])
+    wrapper.unmount()
+  })
+
+  it('lists a rejected document with its decision and offers only the undo, not Reject again', async () => {
+    signedInAs('rag-department-admin')
+    vi.spyOn(api.sources, 'get').mockResolvedValue(source)
+    vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })
+    vi.spyOn(api.sources, 'piiReport').mockResolvedValue({
+      applies: true, piiMode: 'hold', collectionClassification: 'public' as const, truncated: false,
+      documents: [
+        piiRow({ documentId: 'd', title: 'Protokoll', state: 'held', counts: { personnummer: 1 }, rulesFired: 1, typesFired: ['personnummer'] }),
+        // Rejected: held, not flagged, never read as cleared (processing §9.5).
+        piiRow({ documentId: 'x', title: 'Kontakt', state: 'held', counts: {}, rulesFired: 0, typesFired: [], flagged: false,
+          piiDecision: 'rejected', piiDecidedAt: '2026-12-20T09:00:00Z', piiDecidedBy: 'oid-anna' }),
+      ],
+    })
+    const wrapper = mount(SourceView, { props: { id: 's1' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    expect(wrapper.findAll('[data-test=pii-clear]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-test=pii-reject]')).toHaveLength(1) // the one not reviewed; the rejected one has its undo only
+    expect(wrapper.get('[data-test=pii-decision]').text()).toContain(PII_DECISION.rejected)
+    expect(wrapper.get('[data-test=pii-summary]').text()).toBe('Personal data (2 documents, 1 not reviewed)')
     wrapper.unmount()
   })
 

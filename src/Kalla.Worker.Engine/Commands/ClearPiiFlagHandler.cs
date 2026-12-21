@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Npgsql;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
@@ -17,20 +16,15 @@ namespace Kalla.Worker.Commands;
 /// positive's <c>PiiFalsePositiveTypes</c>), and so is the clearance (<c>Documents.PiiClearedAt</c>, <c>PiiClearedBy</c>,
 /// <c>PiiClearedCounts</c> = the current set's <c>PiiCounts</c>), and a <c>held</c> current set is released to <c>live</c> with its chunks' <c>DeletedAt</c> cleared,
 /// without re-processing; flag and counts stay on the set. Without a held set the clearance is still recorded and covers
-/// later sets. The reason and audit event 6001 <c>pii.clear</c> are the admin's; the payload's schema requires the types of a
+/// later sets. The document's row is locked before its set is read (<see cref="PiiDecisionDocument"/>), and a command made
+/// before the document's last decision (<c>PiiDecidedAt</c>) is stale and changes nothing: the queue does not keep a
+/// document's decisions in order. The reason and audit event 6001 <c>pii.clear</c> are the admin's; the payload's schema requires the types of a
 /// false positive and refuses them for an approve. Result <see cref="ClearPiiFlagResult"/>.
 /// </summary>
 internal sealed class ClearPiiFlagHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string DocumentUnknown = "document.unknown";
     public const string DocumentDeleted = "document.deleted";
-
-    private const string DocumentSql = """
-        SELECT d."DeletedAt" IS NOT NULL, s."Id", s."State", s."PiiCounts"::text
-        FROM content."Documents" d LEFT JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId"
-        WHERE d."Id" = $1
-        FOR UPDATE OF d
-        """;
 
     private const string ClearanceSql = """
         UPDATE content."Documents"
@@ -51,34 +45,26 @@ internal sealed class ClearPiiFlagHandler(JobDatabase database, IJobQueue queue,
 
         var now = time.GetUtcNow();
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
-        bool deleted;
-        Guid? setId;
-        string? state;
-        string? counts;
-        await using (var command = new NpgsqlCommand(DocumentSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(clear.DocumentId) } })
-        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        if (await PiiDecisionDocument.LockAsync(commit, clear.DocumentId, cancellationToken) is not { } document)
         {
-            if (!await reader.ReadAsync(cancellationToken))
-            {
-                return new JobResult.FatalError(DocumentUnknown);
-            }
-
-            deleted = reader.GetBoolean(0);
-            setId = Db.Nullable<Guid>(reader, 1);
-            state = Db.String(reader, 2);
-            counts = Db.String(reader, 3);
+            return new JobResult.FatalError(DocumentUnknown);
         }
 
-        if (deleted)
+        if (document.Deleted)
         {
             return new JobResult.FatalError(DocumentDeleted);
         }
 
+        if (document.IsNewerThan(clear.DecidedAt))
+        {
+            return await CommandCommit.CompleteAsync(commit, queue, context.Job, new ClearPiiFlagResult { Stale = true }, cancellationToken);
+        }
+
         await CommandCommit.ExecuteAsync(commit, ClearanceSql, cancellationToken,
-            Db.P(clear.DocumentId), Db.P(now.ToUniversalTime()), Db.P(clear.DecidedBy), Db.P(counts ?? ContractJson.Serialize(new PiiCounts())),
-            Db.P(clear.Verdict), Db.P(clear.FalsePositiveTypes?.ToArray()));
+            Db.P(clear.DocumentId), Db.P(PiiDecisionDocument.Stored(clear.DecidedAt)), Db.P(clear.DecidedBy),
+            Db.P(document.SetPiiCounts ?? ContractJson.Serialize(new PiiCounts())), Db.P(clear.Verdict), Db.P(clear.FalsePositiveTypes?.ToArray()));
         Guid? released = null;
-        if (state == ChunkSetState.Held && setId is { } held)
+        if (document.SetState == ChunkSetState.Held && document.SetId is { } held)
         {
             await IndexWriter.SetStateAsync(commit.Connection, commit.Transaction, held, ChunkSetState.Live, now, cancellationToken);
             released = held;

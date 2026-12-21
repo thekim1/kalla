@@ -109,6 +109,19 @@ internal static class CommandSeeds
     public static async Task<Guid> SetAsync(RagDatabaseFixture database, SourceSeed seed, Guid document, string state, PiiCounts? counts = null, int chunks = 2,
         bool earlier = false)
     {
+        var id = await WrittenSetAsync(database, seed, document, counts, chunks, earlier);
+        await using var connection = new NpgsqlConnection(database.Connection(null));
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await IndexWriter.SwapInAsync(connection, transaction, document, id, state, seed.VersionId, DateTimeOffset.UtcNow, Ct);
+        await transaction.CommitAsync(Ct);
+        return id;
+    }
+
+    /// <summary>A set of the document written invisible (state <c>writing</c>, chunks deleted), not swapped in.</summary>
+    public static async Task<Guid> WrittenSetAsync(RagDatabaseFixture database, SourceSeed seed, Guid document, PiiCounts? counts = null, int chunks = 2,
+        bool earlier = false)
+    {
         var writer = new IndexWriter(database.Database(RagDatabase.Worker));
         var hash = earlier
             ? RandomNumberGenerator.GetBytes(32)
@@ -127,12 +140,30 @@ internal static class CommandSeeds
                 TextHash = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)), TokenCount = 2, DocumentType = "page",
             }, EngineKit.ProfileId, new float[EngineKit.Dimensions]) { DeletedAt = DateTimeOffset.UtcNow }).ToList();
         await writer.WriteInvisibleAsync(set, rows, Ct);
-        await using var connection = new NpgsqlConnection(database.Connection(null));
-        await connection.OpenAsync(Ct);
-        await using var transaction = await connection.BeginTransactionAsync(Ct);
-        await IndexWriter.SwapInAsync(connection, transaction, document, set.Id, state, seed.VersionId, DateTimeOffset.UtcNow, Ct);
-        await transaction.CommitAsync(Ct);
         return set.Id;
+    }
+
+    /// <summary>
+    /// Waits until a backend of the test database waits to lock a document (<c>FOR UPDATE</c>): the command under test
+    /// blocks on the row another connection has locked.
+    /// </summary>
+    public static async Task WaitForLockWaitAsync(RagDatabaseFixture database)
+    {
+        for (var i = 0; i < 300; i++)
+        {
+            var waiting = await Sql.ScalarAsync<long>(database.Connection(null), """
+                SELECT count(*) FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%content."Documents"%FOR UPDATE%'
+                """);
+            if (waiting > 0)
+            {
+                return;
+            }
+
+            await Task.Delay(50, Ct);
+        }
+
+        throw new TimeoutException("No backend waited on a lock within 15 s.");
     }
 
     /// <summary>A run of the source in <paramref name="state"/>, finished <paramref name="finishedAt"/>.</summary>

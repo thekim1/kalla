@@ -30,6 +30,7 @@ public static class CommandExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, RejectDeletionHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, ReleaseHoldHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, ClearPiiFlagHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, RejectPiiDocumentHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, ReprocessDocumentHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, EditParseRuleHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ICommandHandler, DisableParseRuleHandler>());

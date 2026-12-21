@@ -13,6 +13,7 @@ public static class CommandJobs
 {
     public const string CancelRun = "cancel-run";
     public const string ClearPiiFlag = "clear-pii-flag";
+    public const string RejectPiiDocument = "reject-pii-document";
     public const string ReprocessDocument = "reprocess-document";
     public const string ReleaseHold = "release-hold";
     public const string ConfirmDeletion = "confirm-deletion";
@@ -29,15 +30,27 @@ public static class CommandJobs
 
     /// <summary>
     /// Releases a PII-flagged document with a verdict, <c>approved</c> or <c>false_positive</c> with the wrong types
-    /// (<c>command.clear-pii-flag</c>); dedup <c>pii-clear:{documentId}</c>.
+    /// (<c>command.clear-pii-flag</c>); dedup <c>pii-clear:{documentId}</c>. <paramref name="decidedAt"/> orders it against the
+    /// document's other decisions: the worker skips a command older than the last one.
     /// </summary>
-    public static JobRequest ClearPiiFlagJob(Guid documentId, string decidedBy, string verdict, IReadOnlyList<string>? falsePositiveTypes, Guid? departmentId,
-        string classification) =>
+    public static JobRequest ClearPiiFlagJob(Guid documentId, string decidedBy, DateTimeOffset decidedAt, string verdict, IReadOnlyList<string>? falsePositiveTypes,
+        Guid? departmentId, string classification) =>
         new(JobClasses.Command, departmentId, classification, falsePositiveTypes is null
-            ? JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, verdict })
-            : JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, verdict, falsePositiveTypes }))
+            ? JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, decidedAt, verdict })
+            : JsonSerializer.Serialize(new { kind = ClearPiiFlag, documentId, decidedBy, decidedAt, verdict, falsePositiveTypes }))
         {
             DedupKey = $"pii-clear:{documentId}",
+        };
+
+    /// <summary>
+    /// Rejects a document in the personal-data review (<c>command.reject-pii-document</c>, processing §9.5): held in every
+    /// collection until a clear; dedup <c>pii-reject:{documentId}</c>. <paramref name="decidedAt"/> orders it against the
+    /// document's other decisions: the worker skips a command older than the last one.
+    /// </summary>
+    public static JobRequest RejectPiiDocumentJob(Guid documentId, string decidedBy, DateTimeOffset decidedAt, Guid? departmentId, string classification) =>
+        new(JobClasses.Command, departmentId, classification, JsonSerializer.Serialize(new { kind = RejectPiiDocument, documentId, decidedBy, decidedAt }))
+        {
+            DedupKey = $"pii-reject:{documentId}",
         };
 
     /// <summary>Processes a document again (<c>command.reprocess-document</c>); dedup <c>reprocess:{documentId}</c>.</summary>

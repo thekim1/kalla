@@ -58,7 +58,8 @@ internal enum SwapResult
 /// <c>reprocess</c> run's iteration (a kept <c>superseded</c> set swapped back without a <c>parse</c> or <c>embed</c> job,
 /// §2.3, §12.3). One short fenced transaction: the published-version check, for a set of at most 1,000 chunks its insert
 /// (rule 2a: the profile guard, the set row and its chunks, written once), the swap (the set <c>live</c>, or <c>held</c>
-/// when personal data blocks it in a <c>public</c> collection under the source's <c>piiMode</c>; a flagged set's first
+/// when its document is rejected, in any collection, or when personal data blocks it in a <c>public</c> collection under
+/// the source's <c>piiMode</c>; a flagged set's first
 /// <c>PiiFlaggedAt</c> at the swap time, #175), the document's site-profile version set to the set's,
 /// the run item and the job's completion, then the job's model calls (<see cref="SwapRequest.Usage"/>). Live answers see the old
 /// set until this commit and the new one after it.
@@ -104,7 +105,6 @@ internal sealed partial class ChunkSetSwap(
         var values = await settings.GetAsync(cancellationToken);
         var clearance = await chunkSets.GetClearanceAsync(document.Id, cancellationToken);
         var mode = source.PiiMode;
-        var state = PiiLifecycle.StateFor(set, source.CollectionClassification, mode, clearance, values.PiiFlagRules);
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
         if (!await commit.FenceAsync(document.Id, document.Classification, swap.ExecutionId, swap.ContentHash, cancellationToken))
         {
@@ -120,6 +120,10 @@ internal sealed partial class ChunkSetSwap(
             return SwapResult.Republished;
         }
 
+        // A reject is read under the fence's lock on the document (FOR SHARE): reject-pii-document locks it FOR UPDATE, so it
+        // either committed before and holds this set here, or waits and holds it after this commit (processing design §9.5).
+        var rejected = await IndexWriter.PiiRejectedAsync(commit.Connection, commit.Transaction, document.Id, cancellationToken);
+        var state = PiiLifecycle.StateFor(set, source.CollectionClassification, mode, clearance, values.PiiFlagRules, rejected);
         var now = time.GetUtcNow();
         if (swap.Write is { } write)
         {
@@ -150,7 +154,7 @@ internal sealed partial class ChunkSetSwap(
         await commit.AddRunItemAsync(new RunItemRow(swap.RunId, document.Classification, document.Id, document.CanonicalIdentity,
             swap.Live is null ? Outcome.Added : Outcome.Updated)
         {
-            Reason = PiiLifecycle.ReasonFor(set, state, source.CollectionClassification, clearance, values.PiiFlagRules)
+            Reason = PiiLifecycle.ReasonFor(set, state, source.CollectionClassification, clearance, values.PiiFlagRules, rejected)
                 ?? (swap.SwappedBack ? SwappedBackReason : null)
                 ?? (document.IdentityKind == Domain.Entities.IdentityKinds.Url && await SharedAsync(commit, document, swap.RunId, cancellationToken)
                     ? Connectors.Crawl.CrawlTraversal.Shared : null),

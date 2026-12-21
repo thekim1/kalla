@@ -16,7 +16,8 @@ namespace Kalla.Worker.Tests.Processing;
 /// index writer is item 9): a flagged set in a <c>public</c> collection is swapped in <c>held</c> and the old content
 /// stops being served; clearing makes it <c>live</c> without re-processing; a clearance covers the next set at equal
 /// counts and a higher count re-flags it; NER down gives <c>pending</c> and <c>held</c>, the sweep completes it;
-/// non-public collections never block; event 5103 once per transition.
+/// non-public collections never block, except a rejected document's sets, which are held everywhere until a clear, the
+/// pending sweep's included; event 5103 once per transition.
 /// </summary>
 public sealed class PiiLifecycleTests
 {
@@ -250,15 +251,79 @@ public sealed class PiiLifecycleTests
         var email = Set(new PiiCounts { Email = 1, EmailExternal = 1, Rules = 1 }, flagged: true);
         var rules = PiiFlagRules.Default;
 
-        PiiLifecycle.ReasonFor(email, ChunkSetState.Held, Classification.Public, null, rules).ShouldBe(PiiLifecycle.FlaggedReason);
-        PiiLifecycle.ReasonFor(Set(new PiiCounts { Ner = NerStatus.Pending }, flagged: false), ChunkSetState.Held, Classification.Public, null, rules)
+        PiiLifecycle.ReasonFor(email, ChunkSetState.Held, Classification.Public, null, rules, rejected: false).ShouldBe(PiiLifecycle.FlaggedReason);
+        PiiLifecycle.ReasonFor(Set(new PiiCounts { Ner = NerStatus.Pending }, flagged: false), ChunkSetState.Held, Classification.Public, null, rules, rejected: false)
             .ShouldBe(PiiLifecycle.NerPendingReason);
-        PiiLifecycle.ReasonFor(email, ChunkSetState.Live, Classification.Public, null, rules).ShouldBe(PiiLifecycle.FlaggedReason, "reported");
-        PiiLifecycle.ReasonFor(email, ChunkSetState.Live, Classification.Public, new PiiClearance(_clock.GetUtcNow(), "anna.admin", email.PiiCounts!), rules)
+        PiiLifecycle.ReasonFor(email, ChunkSetState.Live, Classification.Public, null, rules, rejected: false).ShouldBe(PiiLifecycle.FlaggedReason, "reported");
+        PiiLifecycle.ReasonFor(email, ChunkSetState.Live, Classification.Public, new PiiClearance(_clock.GetUtcNow(), "anna.admin", email.PiiCounts!), rules, rejected: false)
             .ShouldBeNull("covered by the clearance");
-        PiiLifecycle.ReasonFor(email, ChunkSetState.Live, Classification.Internal, null, rules).ShouldBeNull("other collections: as before");
-        PiiLifecycle.StateFor(email, Classification.Public, PiiMode.Hold, null, rules).ShouldBe(ChunkSetState.Held);
-        PiiLifecycle.StateFor(email, Classification.Public, PiiMode.Report, null, rules).ShouldBe(ChunkSetState.Live);
+        PiiLifecycle.ReasonFor(email, ChunkSetState.Live, Classification.Internal, null, rules, rejected: false).ShouldBeNull("other collections: as before");
+        PiiLifecycle.StateFor(email, Classification.Public, PiiMode.Hold, null, rules, rejected: false).ShouldBe(ChunkSetState.Held);
+        PiiLifecycle.StateFor(email, Classification.Public, PiiMode.Report, null, rules, rejected: false).ShouldBe(ChunkSetState.Live);
+    }
+
+    [Theory]
+    [InlineData(Classification.Public, PiiMode.Hold)]
+    [InlineData(Classification.Public, PiiMode.Report)]
+    [InlineData(Classification.Internal, PiiMode.Hold)]
+    [InlineData(Classification.Sensitive, PiiMode.Hold)]
+    public void A_rejected_documents_set_is_held_in_every_collection_and_mode_whatever_its_counts(string level, PiiMode mode)
+    {
+        ChunkSetRecord Set(PiiCounts counts, bool flagged) =>
+            new(Guid.CreateVersion7(), new ChunkSetKey(Document, Guid.CreateVersion7(), null, Profile, [1]), Classification.Public, Collection, [1])
+            {
+                PiiCounts = counts,
+                PiiFlagged = flagged,
+            };
+        var clean = Set(new PiiCounts(), flagged: false);
+        var email = Set(new PiiCounts { Email = 1, EmailExternal = 1, Rules = 1 }, flagged: true);
+        var covering = new PiiClearance(_clock.GetUtcNow(), "anna.admin", email.PiiCounts!);
+        var rules = PiiFlagRules.Default;
+
+        PiiLifecycle.StateFor(clean, level, mode, null, rules, rejected: true).ShouldBe(ChunkSetState.Held, "a clean set too");
+        PiiLifecycle.StateFor(email, level, mode, covering, rules, rejected: true).ShouldBe(ChunkSetState.Held, "a clearance never covers a reject");
+        PiiLifecycle.StateFor(clean, level, mode, null, rules, rejected: false).ShouldBe(ChunkSetState.Live, "without the reject, as before");
+        PiiLifecycle.ReasonFor(clean, ChunkSetState.Held, level, null, rules, rejected: true).ShouldBe(PiiLifecycle.RejectedReason);
+        PiiLifecycle.ReasonFor(email, ChunkSetState.Held, level, null, rules, rejected: true).ShouldBe(PiiLifecycle.RejectedReason, "the reject names why it is held");
+    }
+
+    [Fact]
+    public async Task A_rejected_document_in_an_internal_collection_stays_held_for_a_new_version_until_a_clear()
+    {
+        var internalContext = Public with { CollectionClassification = Classification.Internal };
+        var first = await WriteAsync("Öppettider för biblioteket.", Classification.Internal);
+        (await _lifecycle.SwapAsync(first, internalContext, Ct)).ShouldBe(ChunkSetState.Live);
+        Served.ShouldBe("Öppettider för biblioteket.");
+
+        _store.Reject(Document, _clock.GetUtcNow());
+        Served.ShouldBeEmpty("the reject holds the live set at once");
+
+        var next = await WriteAsync("Nya öppettider för biblioteket.", Classification.Internal);
+        (await _lifecycle.SwapAsync(next, internalContext, Ct)).ShouldBe(ChunkSetState.Held, "a new version of a rejected document stays held");
+        Served.ShouldBeEmpty();
+        Events.ShouldBeEmpty("nothing was flagged");
+
+        // A clear is the undo, even though no set is flagged.
+        _store.Unreject(Document);
+        (await _lifecycle.ClearAsync(Document, "anna.admin", Ct)).ShouldBeTrue();
+        Served.ShouldBe("Nya öppettider för biblioteket.");
+    }
+
+    [Fact]
+    public async Task The_pending_sweep_keeps_a_rejected_documents_set_held_in_report_mode()
+    {
+        var down = Ner(ready: false);
+        var stage = new PersonalDataStage(new PiiPatterns(_clock), down, new EmptyGazetteer(), _clock);
+        var text = string.Join('\n', ListLike);
+        var pending = await PendingAsync(stage, text);
+        (await _lifecycle.SwapAsync(pending, Report, Ct)).ShouldBe(ChunkSetState.Live, "report mode: a pending set goes live");
+
+        _store.Reject(Document, _clock.GetUtcNow());
+        down.Ready = true;
+        (await _lifecycle.SweepPendingAsync(stage, ReportContext, 100, Ct)).ShouldBe(1);
+
+        (await _store.GetAsync(pending, Ct))!.State.ShouldBe(ChunkSetState.Held, "the sweep settles the counts but never releases a reject");
+        Served.ShouldBeEmpty();
     }
 
     private static PiiSwapContext Report => Public with { Mode = PiiMode.Report };

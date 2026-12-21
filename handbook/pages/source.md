@@ -332,7 +332,7 @@ that list. It is shown while the list has more.
 *Personal data*, a card of the *Source* page, is the web editors' list of the source's documents with personal data, for
 every source in a *Public* knowledge base, whichever choice its setting *If a document may contain personal data* has.
 Outside a public knowledge base it says "Applies only to public knowledge bases.". It lists the documents held back,
-flagged or waiting for the name check, then the searchable documents that are flagged, each with its decision. With
+flagged, waiting for the name check or rejected, then the searchable documents that are flagged, each with its decision. With
 nothing to list it says "No documents with personal data." With documents it is folded, titled with the counts, as in
 "Personal data (50 documents, 4 not reviewed)", the documents not reviewed first.
 
@@ -363,19 +363,21 @@ decide.
 
 ### Decision
 
-The *Decision* column of the *Personal data* card on a *Source* page shows each document's decision: *Approved* or *False
-positive*, with who decided and when, and for a false positive the kinds that were wrong, as "Wrong: Phone numbers". A
+The *Decision* column of the *Personal data* card on a *Source* page shows each document's decision: *Approved*, *False
+positive* or *Rejected*, with who decided and when, and for a false positive the kinds that were wrong, as "Wrong: Phone numbers". A
 flagged document with no decision shows *Not reviewed*; one held while its names are checked shows "Waiting for the name
 check". A later version flagged with more personal data than the version decided on removes the decision, and the
-document is *Not reviewed* again. The *State* column beside it shows *Searchable*, or *Kept out of the search* for a
-document held back.
+document is *Not reviewed* again; a *Rejected* document stays rejected whatever a later version holds. The *State* column
+beside it shows *Searchable*, or *Kept out of the search* for a document held back.
 
 ### Approve and False positive
 
-*Show highlights*, *Approve* and *False positive*, on a row of the *Personal data* card that is *Not reviewed*, work as on
-the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve* says the personal data
-is real and may be shown; *False positive* says what was found is not personal data, with the wrong kinds ticked. Each
-decision needs a reason of at least 10 characters ("Write at least 10 characters.",
+*Show highlights*, *Approve*, *False positive* and *Reject*, on a row of the *Personal data* card that is *Not reviewed*,
+work as on the knowledge base's *Documents* tab: the first shows the text with each finding marked; *Approve* says the
+personal data is real and may be shown; *False positive* says what was found is not personal data, with the wrong kinds
+ticked; *Reject* keeps the document out of the search in every knowledge base until someone approves it or marks it as a
+false positive, and for a page of a website source offers to stop fetching it. A *Rejected* row offers *Approve* and
+*False positive* as the undo. Each decision needs a reason of at least 10 characters ("Write at least 10 characters.",
 [reason_too_short](../reference/error-codes.md#reason_too_short)), recorded in the audit log. They are shown to the
 *Platform administrator* and *Department administrator* roles.
 

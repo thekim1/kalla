@@ -24,6 +24,7 @@ public static class CommandKinds
     public const string RejectDeletion = "reject-deletion";
     public const string ReleaseHold = "release-hold";
     public const string ClearPiiFlag = "clear-pii-flag";
+    public const string RejectPiiDocument = "reject-pii-document";
     public const string ReprocessDocument = "reprocess-document";
     public const string EditParseRule = "edit-parse-rule";
     public const string DisableParseRule = "disable-parse-rule";
@@ -33,7 +34,7 @@ public static class CommandKinds
     public static IReadOnlyList<string> All { get; } =
     [
         CancelRun, EditSiteProfile, RollbackSiteProfile, EditEvalQuestion,
-        ConfirmDeletion, RejectDeletion, ReleaseHold, ClearPiiFlag, ReprocessDocument, EditParseRule, DisableParseRule,
+        ConfirmDeletion, RejectDeletion, ReleaseHold, ClearPiiFlag, RejectPiiDocument, ReprocessDocument, EditParseRule, DisableParseRule,
         CheckHnswIndex, DeleteSource, ApproveSiteProfile, RejectSiteProfile,
     ];
 }
@@ -275,6 +276,9 @@ public sealed record ClearPiiFlagCommand : JobPayload
     [MaxLength(200)]
     public required string DecidedBy { get; init; }
 
+    [Description("When the admin decided (the admin API's clock), written to Documents.PiiDecidedAt and PiiClearedAt. A command older than the document's PiiDecidedAt is stale and changes nothing: the queue does not run a document's decisions in the order they were made.")]
+    public required DateTimeOffset DecidedAt { get; init; }
+
     [Description("The decision, written to Documents.PiiDecision: approved (the personal data may be shown) or false_positive (what was found is not personal data).")]
     [SchemaKeyword("enum", """["approved", "false_positive"]""")]
     public required string Verdict { get; init; }
@@ -285,6 +289,29 @@ public sealed record ClearPiiFlagCommand : JobPayload
     [SchemaKeyword("uniqueItems", "true")]
     [SchemaItems(Pattern = "^(personnummer|samordningsnummer|email|emailExternal|phone|name)$")]
     public IReadOnlyList<string>? FalsePositiveTypes { get; init; }
+}
+
+/// <summary>
+/// <c>reject-pii-document</c> (processing design §9.5): a person's decision that the document must not be served. The admin
+/// requires and audits the reason (6001 <c>pii.reject</c>), so the payload carries only who decided. Dedup
+/// <see cref="JobDedupKeys.PiiReject"/>.
+/// </summary>
+[Description("Payload of the command reject-pii-document (processing design §9.5): records the decision (Documents.PiiDecision = rejected, PiiDecidedAt, PiiDecidedBy), sets PiiClearedAt, PiiClearedBy, PiiClearedCounts and PiiFalsePositiveTypes to null (a rejected document is never read as cleared) and moves the document's live set to held in every collection; every later set is swapped in held until a clear-pii-flag. Dedup pii-reject:{documentId}.")]
+public sealed record RejectPiiDocumentCommand : JobPayload
+{
+    [JsonRequired]
+    [SchemaKeyword("const", "\"reject-pii-document\"")]
+    public string Kind { get; init; } = CommandKinds.RejectPiiDocument;
+
+    public required Guid DocumentId { get; init; }
+
+    [Description("The deciding admin's oid, written to Documents.PiiDecidedBy.")]
+    [MinLength(1)]
+    [MaxLength(200)]
+    public required string DecidedBy { get; init; }
+
+    [Description("When the admin decided (the admin API's clock), written to Documents.PiiDecidedAt. A command older than the document's PiiDecidedAt is stale and changes nothing: the queue does not run a document's decisions in the order they were made.")]
+    public required DateTimeOffset DecidedAt { get; init; }
 }
 
 /// <summary>

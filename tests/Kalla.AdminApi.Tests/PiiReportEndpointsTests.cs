@@ -139,8 +139,10 @@ public sealed class PiiReportEndpointsTests(AdminDatabaseFixture database)
         // Numbers and type names only: the stored JSON had no values, and nothing in the answer is one.
         document.EnumerateObject().Select(p => p.Name).ShouldBe(
             ["documentId", "title", "url", "displayName", "state", "previousVersionLive", "counts", "rulesFired", "typesFired", "liveAt", "lastFlaggedAt", "lastFlaggedRunId",
-                "piiClearedAt", "flagged", "nerPending", "piiDecision", "piiDecidedAt", "piiDecidedBy", "piiDecidedByName", "piiFalsePositiveTypes"],
+                "piiClearedAt", "flagged", "nerPending", "piiDecision", "piiDecidedAt", "piiDecidedBy", "piiDecidedByName", "piiFalsePositiveTypes", "canonicalUrl"],
             ignoreOrder: true);
+        // A crawled page's canonical identity, which the reject dialog's exclude offer matches it by.
+        document.GetProperty("canonicalUrl").GetString().ShouldBe(document.GetProperty("url").GetString());
         document.GetProperty("lastFlaggedRunId").GetGuid().ShouldBe(seed.FlagRun);
         document.GetProperty("lastFlaggedAt").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddDays(-1));
         document.GetProperty("piiClearedAt").ValueKind.ShouldBe(JsonValueKind.Null);

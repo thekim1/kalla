@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kalla.local/contracts/jobs/v1/command.reject-pii-document.payload.schema.json",
+  "title": "reject-pii-document command payload",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "reject-pii-document"
+    },
+    "documentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "decidedBy": {
+      "type": "string",
+      "description": "The deciding admin's oid, written to Documents.PiiDecidedBy.",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the admin decided (the admin API's clock), written to Documents.PiiDecidedAt. A command older than the document's PiiDecidedAt is stale and changes nothing: the queue does not run a document's decisions in the order they were made."
+    },
+    "minBuild": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The oldest worker build that may run the job; an older instance requeues it without an attempt (engine design §9.1).",
+      "maxLength": 100
+    },
+    "traceparent": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "traceparent of the job that enqueued this continuation; the job's span links to it (engine design §17).",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    }
+  },
+  "required": [
+    "kind",
+    "documentId",
+    "decidedBy",
+    "decidedAt"
+  ],
+  "description": "Payload of the command reject-pii-document (processing design §9.5): records the decision (Documents.PiiDecision = rejected, PiiDecidedAt, PiiDecidedBy), sets PiiClearedAt, PiiClearedBy, PiiClearedCounts and PiiFalsePositiveTypes to null (a rejected document is never read as cleared) and moves the document's live set to held in every collection; every later set is swapped in held until a clear-pii-flag. Dedup pii-reject:{documentId}."
+}

@@ -299,6 +299,7 @@ export const JOB_MESSAGES: Record<string, string> = {
   'persistent-failure': 'The page has failed in several runs in a row and has not been reached for a long time.',
   'pii.flagged': 'Personal data was found, so the document is held and not used until an admin clears it.',
   'pii.ner_pending': 'The document is held until the check for names has run.',
+  'pii.rejected': 'The document was rejected in the personal-data review, so it is held and not used until an admin clears it.',
   'pipeline.refused': 'The processing version could not be used. Contact the platform team.',
   'pipeline.republished': 'The processing was published again while this document was being processed; the new version takes over.',
   'pipeline.unpublished': 'The source’s processing has no published version.',

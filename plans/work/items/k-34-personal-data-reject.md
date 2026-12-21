@@ -1,13 +1,13 @@
 ---
 id: K-34
-status: ready
+status: done
 order: 680
 waits-on: [K-33]
 area: admin
 wave: "Triage proposals (user, 2026-12-13)"
 ---
 
-# K-34 Personal-data review: reject a document, in every collection (#1376 step 3)
+# K-34 Personal-data review: reject a document, in every collection (#1376 step 3) (#1632)
 
 - **Do:** step 3 of [`../../proposals/pii-review.md`](../../proposals/pii-review.md) as processing §9.5 and engine §14
   state it:

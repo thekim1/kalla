@@ -593,6 +593,8 @@ export interface DocumentSummary {
   parentTitle: string | null
   /** The review's current decision (processing §9.5); null before any, and again after a re-flag reopened it. */
   piiDecision: PiiDecision | null
+  /** A crawled or listed page's canonical identity, the form the crawler's exclude patterns match it by; null otherwise. */
+  canonicalUrl: string | null
 }
 
 /** A personal-data review decision on a document (`Documents.PiiDecision`, processing §9.5). */
@@ -1303,6 +1305,8 @@ export interface PiiReport {
     nerPending: boolean
     /** The review's decision (processing §9.5), who and when; null when not reviewed. */
     piiDecision: PiiDecision | null
+    /** A crawled or listed page's canonical identity, the form the crawler's exclude patterns match it by; null otherwise. */
+    canonicalUrl: string | null
     piiDecidedAt: IsoDateTime | null
     piiDecidedBy: string | null
     /** The decider's name from the audit log; null when it has none (the page shows the subject). */
