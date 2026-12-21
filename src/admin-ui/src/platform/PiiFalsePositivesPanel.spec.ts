@@ -42,7 +42,7 @@ describe('Settings, Personal data: the false positives per type (admin design §
     expect(external.get('[data-test=pii-fp-count]').text()).toBe(L.count(2))
     const links = external.findAllComponents(RouterLinkStub)
     // The document's name (else its file name), to its page over the knowledge base's Documents tab; then its source.
-    expect(links.map((l) => l.text())).toEqual(['Kontakt', 'Webb · Sidor', 'personal.pdf', 'Webb · Sidor'])
+    expect(links.map((l: { text: () => string }) => l.text())).toEqual(['Kontakt', 'Webb · Sidor', 'personal.pdf', 'Webb · Sidor'])
     expect(links[0]!.props('to')).toEqual({ name: 'collection', params: { id: 'c1' }, query: { tab: 'documents', document: 'd1' } })
     expect(links[1]!.props('to')).toEqual({ name: 'source', params: { id: 's-d1' } })
     expect(wrapper.get('[data-test=pii-fp-phone] [data-test=pii-fp-count]').text()).toBe(L.count(1))
@@ -77,6 +77,6 @@ describe('Settings, Personal data: the false positives per type (admin design §
     expect(wrapper.find('[role=alert]').exists()).toBe(true)
     await wrapper.get('[role=alert] button').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-test=pii-false-positives-empty]').exists()).toBe(true)
+    expect(wrapper.find('[data-test=pii-false-positives-empty]').exists()).toBe(true)
   })
 })
