@@ -276,6 +276,9 @@ public sealed record ClearPiiFlagCommand : JobPayload
     [MaxLength(200)]
     public required string DecidedBy { get; init; }
 
+    [Description("When the admin decided (the admin API's clock), written to Documents.PiiDecidedAt and PiiClearedAt. A command older than the document's PiiDecidedAt is stale and changes nothing: the queue does not run a document's decisions in the order they were made.")]
+    public required DateTimeOffset DecidedAt { get; init; }
+
     [Description("The decision, written to Documents.PiiDecision: approved (the personal data may be shown) or false_positive (what was found is not personal data).")]
     [SchemaKeyword("enum", """["approved", "false_positive"]""")]
     public required string Verdict { get; init; }
@@ -306,6 +309,9 @@ public sealed record RejectPiiDocumentCommand : JobPayload
     [MinLength(1)]
     [MaxLength(200)]
     public required string DecidedBy { get; init; }
+
+    [Description("When the admin decided (the admin API's clock), written to Documents.PiiDecidedAt. A command older than the document's PiiDecidedAt is stale and changes nothing: the queue does not run a document's decisions in the order they were made.")]
+    public required DateTimeOffset DecidedAt { get; init; }
 }
 
 /// <summary>

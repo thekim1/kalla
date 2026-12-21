@@ -85,7 +85,7 @@ const piiCountList = (counts: Record<string, number>) =>
 type PiiDocument = PiiReport['documents'][number]
 /** Not reviewed (processing §9.5): a flagged set, held or live, with no current decision; Home counts the same rule. */
 const piiNotReviewed = (d: PiiDocument) => d.flagged && !d.piiDecision
-/** The personal-data actions apply: not reviewed, or rejected and a clear is its undo (K-34). */
+/** The personal-data actions apply: not reviewed, or rejected and a clear is its undo (processing §9.5). */
 const piiActionable = (d: PiiDocument) => piiNotReviewed(d) || d.piiDecision === 'rejected'
 /** The report as a table, not reviewed documents first (admin design §5.5.3); otherwise in the report's order. */
 const piiRows = computed(() => {
@@ -368,7 +368,7 @@ watch(piiOnlyNotReviewed, () => void reloadPii())
             <PiiActions
               v-if="canManage && piiActionable(row)" :document-id="row.documentId" :title="row.title ?? row.displayName ?? row.url ?? row.documentId"
               :types-fired="row.piiDecision === 'rejected' ? undefined : row.typesFired" :rejected="row.piiDecision === 'rejected'"
-              :exclude="canEdit && row.url && source.data.value.type === 'crawl' ? { sourceId: source.data.value.id, url: row.url } : null"
+              :exclude="canEdit && source.data.value.type === 'crawl' && (row.canonicalUrl || row.url) ? { sourceId: source.data.value.id, urls: [row.canonicalUrl, row.url].filter((u): u is string => !!u) } : null"
               :upload="source.data.value.type === 'upload'" @cleared="reloadPii" @rejected="reloadPii"
             />
           </template>

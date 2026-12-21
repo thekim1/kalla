@@ -11,6 +11,13 @@
       ],
       "format": "uuid",
       "description": "The live set moved to held; absent when the document had none live (its current set was already held, or it had none)."
+    },
+    "stale": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "True when the command was older than the document's last decision (Documents.PiiDecidedAt) and changed nothing; absent otherwise."
     }
   },
   "description": "Result of the command reject-pii-document."

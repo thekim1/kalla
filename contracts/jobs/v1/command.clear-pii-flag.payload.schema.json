@@ -18,6 +18,11 @@
       "minLength": 1,
       "maxLength": 200
     },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the admin decided (the admin API's clock), written to Documents.PiiDecidedAt and PiiClearedAt. A command older than the document's PiiDecidedAt is stale and changes nothing: the queue does not run a document's decisions in the order they were made."
+    },
     "verdict": {
       "type": "string",
       "description": "The decision, written to Documents.PiiDecision: approved (the personal data may be shown) or false_positive (what was found is not personal data).",
@@ -61,6 +66,7 @@
     "kind",
     "documentId",
     "decidedBy",
+    "decidedAt",
     "verdict"
   ],
   "allOf": [

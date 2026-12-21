@@ -49,8 +49,8 @@ public sealed class PiiRejectEngineTests(RagDatabaseFixture database, FakeGatewa
             (await StateAsync(internalPage)).ShouldBe(ChunkSetStates.Live);
 
             // The reject, in a public and in an internal collection: held at once.
-            await CommandAsync(open, new RejectPiiDocumentCommand { DocumentId = rejected, DecidedBy = "admin-oid" });
-            await CommandAsync(closed, new RejectPiiDocumentCommand { DocumentId = internalPage, DecidedBy = "admin-oid" });
+            await CommandAsync(open, new RejectPiiDocumentCommand { DocumentId = rejected, DecidedBy = "admin-oid", DecidedAt = DateTimeOffset.UtcNow });
+            await CommandAsync(closed, new RejectPiiDocumentCommand { DocumentId = internalPage, DecidedBy = "admin-oid", DecidedAt = DateTimeOffset.UtcNow });
             (await StateAsync(rejected)).ShouldBe(ChunkSetStates.Held, "public collection");
             (await StateAsync(internalPage)).ShouldBe(ChunkSetStates.Held, "internal collection: a reject is the one exception to never blocking");
             (await ServedChunksAsync(rejected)).ShouldBe(0);
@@ -99,8 +99,8 @@ public sealed class PiiRejectEngineTests(RagDatabaseFixture database, FakeGatewa
             (await ServedChunksAsync(internalPage)).ShouldBe(0);
 
             // A clear undoes the reject, in either collection, flagged set or not.
-            await CommandAsync(open, new ClearPiiFlagCommand { DocumentId = rejected, DecidedBy = "admin-oid", Verdict = PiiDecisions.Approved });
-            await CommandAsync(closed, new ClearPiiFlagCommand { DocumentId = internalPage, DecidedBy = "admin-oid", Verdict = PiiDecisions.Approved });
+            await CommandAsync(open, new ClearPiiFlagCommand { DocumentId = rejected, DecidedBy = "admin-oid", DecidedAt = DateTimeOffset.UtcNow, Verdict = PiiDecisions.Approved });
+            await CommandAsync(closed, new ClearPiiFlagCommand { DocumentId = internalPage, DecidedBy = "admin-oid", DecidedAt = DateTimeOffset.UtcNow, Verdict = PiiDecisions.Approved });
             (await StateAsync(rejected)).ShouldBe(ChunkSetStates.Live);
             (await StateAsync(internalPage)).ShouldBe(ChunkSetStates.Live);
             (await ServedChunksAsync(rejected)).ShouldBeGreaterThan(0);

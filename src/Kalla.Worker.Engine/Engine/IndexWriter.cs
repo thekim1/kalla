@@ -73,7 +73,10 @@ public sealed class IndexWriter(JobDatabase database)
 
     private const string ProfileGuardSql = "SELECT content.rag_lock_profile_if_unchanged($1, $2, $3, $4)";
 
-    private const string LockDocumentSql = """SELECT "LiveChunkSetId", "DeletedAt" IS NOT NULL FROM content."Documents" WHERE "Id" = $1 FOR UPDATE""";
+    // The document's lock for a swap; a rejected document's set goes in held whatever the caller worked out (processing §9.5).
+    private const string LockDocumentSql = """
+        SELECT "LiveChunkSetId", "DeletedAt" IS NOT NULL, "PiiDecision" IS NOT DISTINCT FROM 'rejected' FROM content."Documents" WHERE "Id" = $1 FOR UPDATE
+        """;
 
     private const string SupersedeSetSql = """UPDATE content."ChunkSets" SET "State" = 'superseded', "SupersededAt" = $2 WHERE "Id" = $1""";
 
@@ -237,10 +240,10 @@ public sealed class IndexWriter(JobDatabase database)
     public static async Task SwapInAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid documentId, Guid chunkSetId, string state,
         Guid? pipelineVersionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var (previous, documentDeleted) = await LockDocumentAsync(connection, transaction, documentId, cancellationToken);
+        var (previous, documentDeleted, rejected) = await LockDocumentAsync(connection, transaction, documentId, cancellationToken);
         var at = now.ToUniversalTime();
         await SupersedeAsync(connection, transaction, previous, chunkSetId, at, cancellationToken);
-        await ApplyStateAsync(connection, transaction, chunkSetId, state, at, documentDeleted, cancellationToken);
+        await ApplyStateAsync(connection, transaction, chunkSetId, rejected ? ChunkSetState.Held : state, at, documentDeleted, cancellationToken);
         await PointAsync(connection, transaction, documentId, chunkSetId, pipelineVersionId, cancellationToken);
     }
 
@@ -264,7 +267,8 @@ public sealed class IndexWriter(JobDatabase database)
             throw new ArgumentException($"A set of more than {BatchSize} chunks is written invisible first (rule 2).", nameof(chunks));
         }
 
-        var (previous, documentDeleted) = await LockDocumentAsync(connection, transaction, set.Key.DocumentId, cancellationToken);
+        var (previous, documentDeleted, rejected) = await LockDocumentAsync(connection, transaction, set.Key.DocumentId, cancellationToken);
+        state = rejected ? ChunkSetState.Held : state;
         if (!await ProfileUnchangedAsync(connection, transaction, embeddedWith, cancellationToken))
         {
             return false;
@@ -312,7 +316,7 @@ public sealed class IndexWriter(JobDatabase database)
         return await guard.ExecuteScalarAsync(cancellationToken) is true;
     }
 
-    private static async Task<(Guid? Previous, bool DocumentDeleted)> LockDocumentAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+    private static async Task<(Guid? Previous, bool DocumentDeleted, bool Rejected)> LockDocumentAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         Guid documentId, CancellationToken cancellationToken)
     {
         await using var lockDocument = new NpgsqlCommand(LockDocumentSql, connection, transaction) { Parameters = { Db.P(documentId) } };
@@ -322,7 +326,7 @@ public sealed class IndexWriter(JobDatabase database)
             throw new InvalidOperationException("Unknown document.");
         }
 
-        return (Db.Nullable<Guid>(reader, 0), reader.GetBoolean(1));
+        return (Db.Nullable<Guid>(reader, 0), reader.GetBoolean(1), reader.GetBoolean(2));
     }
 
     private static async Task SupersedeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid? previous, Guid chunkSetId, DateTimeOffset at,

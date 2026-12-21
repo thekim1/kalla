@@ -14,21 +14,24 @@ import { useUiStore } from '@/stores/ui'
 import { COMMON, PII_ACTIONS as L, PREVIEW } from '@/utils/labels'
 import { problemMessage } from '@/utils/problem'
 
-// A flagged document's personal-data actions (admin design §4.5, §5.5.2, §5.5.3, V26; B-63, K-33, K-34), for Manage holders
+// A flagged document's personal-data actions (admin design §4.5, §5.5.2, §5.5.3, V26; B-63), for Manage holders
 // of the source's department: Show highlights (the pii-preview job's spans over the chunks' text, the wait while it runs) and
 // three decisions, each with its reason dialog of at least 10 characters (processing §9.5): Approve (the held set is
 // released, later sets covered while no count rises), False positive (as approve, with the fired types that were wrong
 // ticked, at least one) and Reject (the document leaves the index in every collection until someone clears it). A rejected
 // document offers approve and false positive as the undo, not Reject again. For a crawled page (`exclude`, given only to
-// those who may edit the source) the reject dialog offers to add an exclude pattern for its URL to the source (connectors
-// §5.2), saved as the source's edit form saves a scope change; for an uploaded file it points to removing the file. The
+// those who may edit the source) the reject dialog offers to add exclude patterns for it to the source (connectors §5.2),
+// saved as the source's edit form saves a scope change: one for each form the crawler matches a page by, its canonical
+// identity (a link found, a stored page) and its kept URL when that differs (a host whose identity rule maps the path). For
+// an uploaded file it points to removing the file. The
 // fired types come from `typesFired` when the page has them (the report), else from the document.
 const props = defineProps<{
   documentId: string
   title: string
   typesFired?: string[]
   rejected?: boolean
-  exclude?: { sourceId: string; url: string } | null
+  /** The page's source and the URLs the crawler matches it by (canonical identity first), duplicates allowed. */
+  exclude?: { sourceId: string; urls: string[] } | null
   upload?: boolean
 }>()
 const emit = defineEmits<{ (e: 'cleared'): void; (e: 'rejected'): void }>()
@@ -131,14 +134,15 @@ const rejecting = useJobPoll<unknown>()
 const rejectSending = ref(false)
 
 /**
- * The exclude pattern for the page's URL (connectors §5.2): the URL without its scheme, a glob whose only special
- * character is `*`; a URL with a `*` in it becomes an anchored `re:` pattern instead.
+ * The exclude pattern for one URL of the page (connectors §5.2), matched as the crawler matches (`UrlPattern`): the URL
+ * without its scheme, a glob whose only special character is `*`; a URL with a `*` in it becomes an anchored `re:` pattern.
  */
 function excludePatternFor(url: string): string {
   const bare = url.replace(/^https?:\/\//i, '')
   return bare.includes('*') ? `re:^${bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` : bare
 }
-const excludePattern = computed(() => (props.exclude ? excludePatternFor(props.exclude.url) : null))
+/** One pattern per distinct form the crawler matches the page by. */
+const excludePatterns = computed(() => [...new Set((props.exclude?.urls ?? []).filter(Boolean).map(excludePatternFor))])
 
 /** The types that fired on the document's flagged sets: held, or the live one (the API checks the same). */
 async function loadFired(): Promise<void> {
@@ -239,12 +243,13 @@ async function reject(): Promise<void> {
   }
 }
 
-/** Adds the page's exclude pattern to its source, as the source's edit form saves a scope change (impact, then its token). */
-async function addExcludePattern(sourceId: string, pattern: string): Promise<void> {
+/** Adds the page's exclude patterns to its source, as the source's edit form saves a scope change (impact, then its token). */
+async function addExcludePatterns(sourceId: string, patterns: string[]): Promise<void> {
   const source = await api.sources.get(sourceId)
   const exclude = Array.isArray(source.settings.exclude) ? source.settings.exclude.map(String) : []
-  if (exclude.includes(pattern)) return
-  const settings = { ...source.settings, exclude: [...exclude, pattern] }
+  const missing = patterns.filter((p) => !exclude.includes(p))
+  if (!missing.length) return
+  const settings = { ...source.settings, exclude: [...exclude, ...missing] }
   const impact = await api.sources.impact(sourceId, { settings })
   await api.sources.update(sourceId, {
     name: source.name, classification: source.classification, settings, schedule: source.schedule, version: source.version,
@@ -254,10 +259,10 @@ async function addExcludePattern(sourceId: string, pattern: string): Promise<voi
 
 watch(() => rejecting.job.value?.state, async (state) => {
   if (state !== 'succeeded') return
-  if (addExclude.value && props.exclude && excludePattern.value) {
+  if (addExclude.value && props.exclude && excludePatterns.value.length) {
     addingExclude.value = true
     try {
-      await addExcludePattern(props.exclude.sourceId, excludePattern.value)
+      await addExcludePatterns(props.exclude.sourceId, excludePatterns.value)
     } catch (e) {
       // The reject stands; only the pattern is missing, and the dialog says so.
       rejectDone.value = true
@@ -278,7 +283,7 @@ watch(() => rejecting.job.value?.state, async (state) => {
 })
 
 watch(() => rejecting.failed.value, (failed) => {
-  if (failed) rejectNotice.value = rejecting.error.value ? L.clearUnknown : L.clearFailed
+  if (failed) rejectNotice.value = rejecting.error.value ? L.rejectUnknown : L.rejectFailed
 })
 </script>
 
@@ -348,12 +353,14 @@ watch(() => rejecting.failed.value, (failed) => {
     <template #description>{{ L.rejectConsequence }}</template>
     <form id="pii-reject-form" class="grid gap-3" novalidate @submit.prevent="reject">
       <TextAreaField id="pii-reject-reason" v-model="rejectReason" :label="L.rejectReason" :hint="L.rejectReasonHint" :rows="3" :error="rejectReasonError" />
-      <div v-if="exclude && excludePattern" class="grid gap-1" data-test="pii-reject-exclude">
-        <CheckField v-model="addExclude" :label="L.excludeOffer" :description="L.excludeHint" :disabled="rejectDone" />
-        <code class="ml-9 break-all text-small text-fg-2" data-test="pii-reject-pattern">{{ excludePattern }}</code>
+      <div v-if="exclude && excludePatterns.length" class="grid gap-1" data-test="pii-reject-exclude">
+        <CheckField v-model="addExclude" :label="L.excludeOffer" :description="L.excludeHint" :disabled="rejectDone" describedby="pii-reject-patterns" />
+        <ul id="pii-reject-patterns" class="ml-9 grid gap-0.5" :aria-label="L.excludePatterns">
+          <li v-for="p in excludePatterns" :key="p"><code class="break-all text-small text-fg-2" data-test="pii-reject-pattern">{{ p }}</code></li>
+        </ul>
       </div>
       <p v-else-if="upload" class="text-small text-fg-2" data-test="pii-reject-upload">{{ L.rejectUpload }}</p>
-      <p v-if="rejecting.polling.value" role="status">{{ L.clearing }}</p>
+      <p v-if="rejecting.polling.value" role="status">{{ L.rejecting }}</p>
       <p v-else-if="addingExclude" role="status">{{ L.addingExclude }}</p>
       <InlineError v-if="rejectNotice || rejectError" :message="rejectNotice ?? problemMessage(rejectError)" data-test="pii-reject-error" />
     </form>

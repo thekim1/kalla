@@ -113,6 +113,8 @@ public sealed class PiiLifecycle(IChunkSetStore store, ILoggerFactory loggers, T
         ArgumentNullException.ThrowIfNull(context);
         var set = await store.GetAsync(chunkSetId, cancellationToken) ?? throw new InvalidOperationException("Unknown chunk set.");
         var clearance = await store.GetClearanceAsync(set.Key.DocumentId, cancellationToken);
+        // Read before the store's transaction, so only for the state returned: the store's swap re-reads the rejection under
+        // the document's lock and holds the set of a document rejected in between (IndexWriter.SwapInAsync).
         var rejected = await store.IsRejectedAsync(set.Key.DocumentId, cancellationToken);
         var state = StateFor(set, context.CollectionClassification, context.Mode, clearance, context.Rules, rejected);
         var now = clock.GetUtcNow();

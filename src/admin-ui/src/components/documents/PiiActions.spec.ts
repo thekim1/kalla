@@ -202,7 +202,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     wrapper.unmount()
   })
 
-  it('rejects only with a reason of at least 10 characters, spells out the consequence, and tells the page (K-34)', async () => {
+  it('rejects only with a reason of at least 10 characters, spells out the consequence, and tells the page', async () => {
     const reject = vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
     vi.spyOn(api.jobs, 'get').mockResolvedValue(job('r1', 'succeeded'))
     const wrapper = await open()
@@ -232,7 +232,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     wrapper.unmount()
   })
 
-  it('offers a rejected document approve and false positive as the undo, not Reject again, with the types of its held sets (K-34)', async () => {
+  it('offers a rejected document approve and false positive as the undo, not Reject again, with the types of its held sets', async () => {
     vi.spyOn(api.documents, 'get').mockResolvedValue({
       id: 'd1', liveChunkSetId: 'held', chunkSets: [{ id: 'held', state: 'held', chunkCount: 2, pii: { flagged: false, typesFired: ['phone'] } }],
     } as never)
@@ -245,7 +245,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     wrapper.unmount()
   })
 
-  it('for a crawled page adds an exclude pattern for its URL to the source when ticked, through the impact check (K-34)', async () => {
+  it('for a crawled page adds exclude patterns for its canonical identity and its differing URL when ticked, through the impact check', async () => {
     vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
     vi.spyOn(api.jobs, 'get').mockResolvedValue(job('r1', 'succeeded'))
     vi.spyOn(api.sources, 'get').mockResolvedValue({
@@ -254,12 +254,22 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     const impact = vi.spyOn(api.sources, 'impact').mockResolvedValue({ effects: ['scope'], liveDocuments: 10, usedBy: [], impactToken: 't1' })
     const update = vi.spyOn(api.sources, 'update').mockResolvedValue({} as never)
     const wrapper = mount(PiiActions, {
-      props: { documentId: 'd1', title: 'Kontakt', exclude: { sourceId: 's1', url: 'https://www.umea.se/kontakt/anna?x=1' } }, attachTo: document.body,
+      // The canonical identity is what the crawler matches a found link by; the stored URL (a redirect's final address here)
+      // differs, so both are offered.
+      props: {
+        documentId: 'd1', title: 'Kontakt',
+        exclude: { sourceId: 's1', urls: ['https://www.umea.se/kontakt/anna', 'https://www.umea.se/kontakt/anna/?utm_source=nyhetsbrev'] },
+      },
+      attachTo: document.body,
     })
     await wrapper.get('[data-test=pii-reject]').trigger('click')
     await flushPromises()
-    expect(document.body.querySelector('[data-test=pii-reject-pattern]')!.textContent).toBe('www.umea.se/kontakt/anna?x=1')
-    document.body.querySelector<HTMLInputElement>('[data-test=pii-reject-exclude] input[type=checkbox]')!.click()
+    expect([...document.body.querySelectorAll('[data-test=pii-reject-pattern]')].map((c) => c.textContent))
+      .toEqual(['www.umea.se/kontakt/anna', 'www.umea.se/kontakt/anna/?utm_source=nyhetsbrev'])
+    const box = document.body.querySelector<HTMLInputElement>('[data-test=pii-reject-exclude] input[type=checkbox]')!
+    expect(box.getAttribute('aria-describedby')).toBe('pii-reject-patterns')
+    expect(document.getElementById('pii-reject-patterns')!.textContent).toContain('www.umea.se/kontakt/anna')
+    box.click()
     const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
     reason.value = 'Sidan visar en privatpersons telefonnummer.'
     reason.dispatchEvent(new Event('input'))
@@ -267,23 +277,24 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     await flushPromises()
     await flushPromises()
 
-    const settings = { startUrls: ['https://www.umea.se/'], exclude: ['www.umea.se/sok?*', 'www.umea.se/kontakt/anna?x=1'] }
+    const settings = { startUrls: ['https://www.umea.se/'], exclude: ['www.umea.se/sok?*', 'www.umea.se/kontakt/anna', 'www.umea.se/kontakt/anna/?utm_source=nyhetsbrev'] }
     expect(impact).toHaveBeenCalledWith('s1', { settings })
     expect(update).toHaveBeenCalledWith('s1', { name: 'Webben', classification: 'public', settings, schedule: null, version: 'v7', impactToken: 't1' })
     expect(wrapper.emitted('rejected')).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it('says the reject stands when the exclude pattern could not be added, and points an upload to removing the file (K-34)', async () => {
+  it('says the reject stands when the exclude patterns could not be added, and points an upload to removing the file', async () => {
     vi.spyOn(api.documents, 'piiReject').mockResolvedValue({ jobId: 'r1' })
     vi.spyOn(api.jobs, 'get').mockResolvedValue(job('r1', 'succeeded'))
     vi.spyOn(api.sources, 'get').mockRejectedValue(new Error('network'))
     const wrapper = mount(PiiActions, {
-      props: { documentId: 'd1', title: 'Kontakt', exclude: { sourceId: 's1', url: 'https://www.umea.se/a*b' } }, attachTo: document.body,
+      // The same form twice gives one pattern.
+      props: { documentId: 'd1', title: 'Kontakt', exclude: { sourceId: 's1', urls: ['https://www.umea.se/a*b', 'https://www.umea.se/a*b'] } }, attachTo: document.body,
     })
     await wrapper.get('[data-test=pii-reject]').trigger('click')
     await flushPromises()
-    expect(document.body.querySelector('[data-test=pii-reject-pattern]')!.textContent).toBe('re:^www\\.umea\\.se/a\\*b$')
+    expect([...document.body.querySelectorAll('[data-test=pii-reject-pattern]')].map((c) => c.textContent)).toEqual(['re:^www\\.umea\\.se/a\\*b$'])
     document.body.querySelector<HTMLInputElement>('[data-test=pii-reject-exclude] input[type=checkbox]')!.click()
     const reason = document.body.querySelector<HTMLTextAreaElement>('#pii-reject-reason')!
     reason.value = 'Sidan visar en privatpersons telefonnummer.'
@@ -291,7 +302,7 @@ describe('A flagged document\'s personal-data actions (admin design §5.5.2, §5
     document.body.querySelector<HTMLFormElement>('#pii-reject-form')!.dispatchEvent(new Event('submit'))
     await flushPromises()
     await flushPromises()
-    expect(document.body.querySelector('[data-test=pii-reject-error]')!.textContent).toContain('The document has been rejected, but the exclude pattern')
+    expect(document.body.querySelector('[data-test=pii-reject-error]')!.textContent).toContain('The document has been rejected, but the page could not be added')
     expect(document.body.querySelector('[data-test=pii-reject-confirm]')).toBeNull()
     expect(wrapper.emitted('rejected')).toHaveLength(1)
     wrapper.unmount()

@@ -172,10 +172,11 @@ been rejected."
 ### Also stop fetching this page
 
 *Also stop fetching this page*, a checkbox in the dialog "Reject …?" for a web page of a website source, adds the page's
-address, shown under the checkbox, to the source's excluded addresses when the reject is saved. The source then stops
+addresses, shown under the checkbox, to the source's excluded addresses when the reject is saved: the address the source
+knows the page by and, when it differs, the address the page was last fetched from. The source then stops
 fetching the page, and the page is removed at the next fetch; the dialog closes with "The document has been rejected,
-and the source no longer fetches it." It is shown only to roles that may edit the source. If the address could not be
-added, the dialog says so: the document is still rejected, and the address can be added on the source's page under
+and the source no longer fetches it." It is shown only to roles that may edit the source. If the addresses could not be
+added, the dialog says so: the document is still rejected, and the addresses can be added on the source's page under
 *Edit*. For a document of an uploaded file the dialog says instead that the file stays in the source, and that deleting
 it from the source's file list removes it for good.
 

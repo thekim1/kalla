@@ -28,7 +28,7 @@ function document(overrides: Partial<DocumentSummary>): DocumentSummary {
   return {
     id: 'doc', sourceId: 's1', title: 'Altan', url: 'https://www.umea.se/altan', displayName: null, mediaType: 'text/html', parseOutcome: 'ok',
     piiFlagged: false, piiCleared: false, piiHeld: false, held: false, live: true, sourceModifiedAt: null, fetchedAt: '2026-11-01T02:14:00Z', lastSeenAt: '2026-11-01T02:14:00Z',
-    parentDocumentId: null, parentTitle: null, piiDecision: null, ...overrides,
+    parentDocumentId: null, parentTitle: null, piiDecision: null, canonicalUrl: null, ...overrides,
   }
 }
 
@@ -118,14 +118,15 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     wrapper.unmount()
   })
 
-  it('offers Reject beside the decisions, a rejected document only the undo, and a crawled page the exclude pattern for its URL (K-34)', async () => {
+  it('offers Reject beside the decisions, a rejected document only the undo, and a crawled page exclude patterns for its canonical identity and URL', async () => {
     signedInAs('rag-department-admin')
     vi.spyOn(api.collections, 'get').mockResolvedValue(base)
     const crawl: SourceListItem = { id: 's1', collectionId: 'c1', type: 'crawl', name: 'umea.se', classification: 'public', state: 'active', documents: 2, lastRun: null }
     vi.spyOn(api.collections, 'sources').mockResolvedValue([crawl])
     vi.spyOn(api.documents, 'list').mockResolvedValue({
       items: [
-        document({ id: 'open', title: 'Protokoll', piiFlagged: true, piiHeld: true }),
+        // The stored URL differs from the canonical identity the crawler matches by (a tracking parameter it drops).
+        document({ id: 'open', title: 'Protokoll', piiFlagged: true, piiHeld: true, url: 'https://www.umea.se/altan?utm_source=nyhetsbrev', canonicalUrl: 'https://www.umea.se/altan' }),
         // Rejected in an internal sense too: held, no flagged set, and the undo offered (processing §9.5).
         document({ id: 'rejected', title: 'Kontakt', piiDecision: 'rejected' }),
       ],
@@ -140,7 +141,8 @@ describe('Knowledge base (admin design §5.5.2)', () => {
     expect(wrapper.findAll('[data-test=pii-decision]').map((b) => b.text())).toEqual([PII_DECISION.rejected])
     await wrapper.get('[data-test=pii-reject]').trigger('click')
     await flushPromises()
-    expect(globalThis.document.body.querySelector('[data-test=pii-reject-pattern]')!.textContent).toBe('www.umea.se/altan')
+    expect([...globalThis.document.body.querySelectorAll('[data-test=pii-reject-pattern]')].map((c) => c.textContent))
+      .toEqual(['www.umea.se/altan', 'www.umea.se/altan?utm_source=nyhetsbrev'])
     wrapper.unmount()
     globalThis.document.body.innerHTML = ''
   })

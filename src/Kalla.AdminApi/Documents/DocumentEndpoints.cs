@@ -79,7 +79,7 @@ public static class DocumentEndpoints
                         admin.Db.ChunkSets.Any(cs => cs.DocumentId == d.Id && cs.PiiFlagged && cs.State == ChunkSetStates.Held),
                         d.HeldAt != null, d.LiveChunkSetId != null, d.SourceModifiedAt, d.FetchedAt, d.LastSeenAt, d.ParentDocumentId,
                         d.ParentDocumentId == null ? null : admin.Db.Documents.Where(p => p.Id == d.ParentDocumentId && p.SourceId == d.SourceId).Select(p => p.Title ?? p.DisplayName).FirstOrDefault(),
-                        d.PiiDecision))
+                        d.PiiDecision, d.IdentityKind == IdentityKinds.Url ? d.CanonicalIdentity : null))
                     .ToListAsync(ct);
                 return KeysetPage.From(rows, take, d => d.Id);
             })
@@ -148,7 +148,7 @@ public static class DocumentEndpoints
 
                     var types = FalsePositiveTypes(verdict, request.FalsePositiveTypes, flagged);
                     var (department, _) = await DepartmentAsync(admin, document.SourceId, attempt);
-                    var job = CommandJobs.ClearPiiFlagJob(document.Id, admin.Actor, verdict, types, department, document.Classification);
+                    var job = CommandJobs.ClearPiiFlagJob(document.Id, admin.Actor, admin.Now, verdict, types, department, document.Classification);
                     return new AdminChange<CommandStarted>(new CommandStarted(job.Id), PiiClearAction, AuditEntityTypes.Document, document.Id, null,
                         new { jobId = job.Id, verdict, falsePositiveTypes = types })
                     {
@@ -164,7 +164,7 @@ public static class DocumentEndpoints
                     var reason = Reasons.Check(request.Reason, Reasons.PiiClearMin);
                     var document = await ScopedAsync(admin, id, attempt);
                     var (department, _) = await DepartmentAsync(admin, document.SourceId, attempt);
-                    var job = CommandJobs.RejectPiiDocumentJob(document.Id, admin.Actor, department, document.Classification);
+                    var job = CommandJobs.RejectPiiDocumentJob(document.Id, admin.Actor, admin.Now, department, document.Classification);
                     return new AdminChange<CommandStarted>(new CommandStarted(job.Id), PiiRejectAction, AuditEntityTypes.Document, document.Id, null,
                         new { jobId = job.Id })
                     {
@@ -287,12 +287,14 @@ public static class PiiFilters
 /// clearance (a later version flagged again, processing §9.5), so it can be cleared again. An e-mail's attachment (connectors
 /// design §10) names its e-mail: <see cref="ParentDocumentId"/> and <see cref="ParentTitle"/> (the e-mail's subject, else its
 /// file name), which the list shows as "Attachment of <i>subject</i>". <see cref="PiiDecision"/>: the review's current decision
-/// (<c>Documents.PiiDecision</c>, processing §9.5), null before any and after a re-flag reopened it.
+/// (<c>Documents.PiiDecision</c>, processing §9.5), null before any and after a re-flag reopened it. <see cref="CanonicalUrl"/>:
+/// a crawled or listed page's canonical identity (a <c>url</c> identity), the form the crawler's <c>exclude</c> patterns
+/// match it by; null for any other document.
 /// </summary>
 public sealed record DocumentSummary(
     Guid Id, Guid SourceId, string? Title, string? Url, string? DisplayName, string? MediaType, string? ParseOutcome, bool PiiFlagged, bool PiiCleared, bool PiiHeld,
     bool Held, bool Live, DateTimeOffset? SourceModifiedAt, DateTimeOffset? FetchedAt, DateTimeOffset LastSeenAt, Guid? ParentDocumentId, string? ParentTitle,
-    string? PiiDecision);
+    string? PiiDecision, string? CanonicalUrl);
 
 /// <summary>A chunk set's PII state: flagged, counts per type, fired rules and the fired types (numbers and type names only, never values).</summary>
 public sealed record PiiState(bool Flagged, DateTimeOffset? FlaggedAt, IReadOnlyDictionary<string, int> Counts, int RulesFired, IReadOnlyList<string> TypesFired)

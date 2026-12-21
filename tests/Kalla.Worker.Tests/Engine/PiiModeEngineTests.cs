@@ -73,7 +73,7 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
             (await FlaggedAtAsync(pnr)).ShouldBe("flagged", "a held set has no LiveAt yet");
 
             var clear = new JobRequest(JobClasses.Command, seed.DepartmentId, seed.Classification,
-                ContractJson.Serialize(new ClearPiiFlagCommand { DocumentId = pnr, DecidedBy = "admin-oid", Verdict = PiiDecisions.Approved }));
+                ContractJson.Serialize(new ClearPiiFlagCommand { DocumentId = pnr, DecidedBy = "admin-oid", DecidedAt = DateTimeOffset.UtcNow, Verdict = PiiDecisions.Approved }));
             (await database.Queue(RagDatabase.Admin).EnqueueAsync([clear], null, Ct)).ShouldContain(clear.Id);
             await Commands.WaitForStateAsync(database, clear.Id, JobStates.Succeeded);
 
@@ -114,10 +114,10 @@ public sealed class PiiModeEngineTests(RagDatabaseFixture database, FakeGatewayF
             (await StateAsync(pnr)).ShouldBe(ChunkSetStates.Held);
             (await StateAsync(contact)).ShouldBe(ChunkSetStates.Live, "report mode: an external e-mail address does not hold");
 
-            await ClearAsync(hold, new ClearPiiFlagCommand { DocumentId = pnr, DecidedBy = "admin-oid", Verdict = PiiDecisions.Approved });
+            await ClearAsync(hold, new ClearPiiFlagCommand { DocumentId = pnr, DecidedBy = "admin-oid", DecidedAt = DateTimeOffset.UtcNow, Verdict = PiiDecisions.Approved });
             await ClearAsync(report, new ClearPiiFlagCommand
             {
-                DocumentId = contact, DecidedBy = "admin-oid", Verdict = PiiDecisions.FalsePositive, FalsePositiveTypes = [PiiTypes.EmailExternal],
+                DocumentId = contact, DecidedBy = "admin-oid", DecidedAt = DateTimeOffset.UtcNow, Verdict = PiiDecisions.FalsePositive, FalsePositiveTypes = [PiiTypes.EmailExternal],
             });
             (await StateAsync(pnr)).ShouldBe(ChunkSetStates.Live, "the approve released the held set");
             (await DecisionAsync(pnr)).ShouldBe("approved|-|admin-oid");

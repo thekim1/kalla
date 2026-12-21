@@ -191,11 +191,17 @@ const canManage = computed(() => auth.can('manage') && !shared.value && !builtIn
 /** A document whose personal-data actions apply: flagged and not cleared, or held again after a clearance (processing §9.5). */
 /** Not reviewed (processing §9.5): a flagged set, held or live, with no current decision; Home counts the same rule. */
 const needsPiiDecision = (row: DocumentSummary) => row.piiFlagged && !row.piiDecision
-/** The personal-data actions apply: a decision is needed, or the document is rejected and a clear is its undo (K-34). */
+/** The personal-data actions apply: a decision is needed, or the document is rejected and a clear is its undo (processing §9.5). */
 const piiActionable = (row: DocumentSummary) => needsPiiDecision(row) || row.piiDecision === 'rejected'
 const sourceTypeOf = (row: DocumentSummary) => sources.data.value.find((s) => s.id === row.sourceId)?.type
-/** A crawled page's reject offers an exclude pattern for its URL, to those who may edit the source (connectors §5.2). */
-const piiExclude = (row: DocumentSummary) => (canEdit.value && row.url && sourceTypeOf(row) === 'crawl' ? { sourceId: row.sourceId, url: row.url } : null)
+/**
+ * A crawled page's reject offers exclude patterns for it, to those who may edit the source (connectors §5.2): by its
+ * canonical identity, what the crawler matches, and by its kept URL when that differs.
+ */
+const piiExclude = (row: DocumentSummary) =>
+  canEdit.value && sourceTypeOf(row) === 'crawl' && (row.canonicalUrl || row.url)
+    ? { sourceId: row.sourceId, urls: [row.canonicalUrl, row.url].filter((u): u is string => !!u) }
+    : null
 const deleting = ref(false)
 const headerMenu = computed<MenuItem[]>(() => [
   ...(canEdit.value ? [{ key: 'edit', label: MENU.editNameAndContact, icon: 'edit' }] : []),

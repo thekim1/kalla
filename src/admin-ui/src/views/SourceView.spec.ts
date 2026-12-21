@@ -31,7 +31,7 @@ type PiiRow = PiiReport['documents'][number]
 const piiRow = (overrides: Partial<PiiRow> & Pick<PiiRow, 'documentId' | 'title' | 'state'>): PiiRow => ({
   url: null, displayName: null, previousVersionLive: false, counts: {}, rulesFired: 0, typesFired: [],
   piiClearedAt: null, flagged: true, nerPending: false, piiDecision: null, piiDecidedAt: null, piiDecidedBy: null, piiDecidedByName: null,
-  piiFalsePositiveTypes: null, ...overrides,
+  piiFalsePositiveTypes: null, canonicalUrl: null, ...overrides,
 })
 
 describe('Source (admin design §5.5.3; #278 slice 2)', () => {
@@ -213,7 +213,7 @@ describe('Source (admin design §5.5.3; #278 slice 2)', () => {
     wrapper.unmount()
   })
 
-  it('lists a rejected document with its decision and offers only the undo, not Reject again (K-34)', async () => {
+  it('lists a rejected document with its decision and offers only the undo, not Reject again', async () => {
     signedInAs('rag-department-admin')
     vi.spyOn(api.sources, 'get').mockResolvedValue(source)
     vi.spyOn(api.sources, 'runs').mockResolvedValue({ items: [], next: null })

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -341,6 +342,9 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         var audit = await db.AuditLog.AsNoTracking().SingleAsync(a => a.EntityType == "document" && a.EntityId == seed.Clean.ToString() && a.Action == "pii.reject", Ct);
         audit.Reason.ShouldBe("Sidan visar en privatpersons uppgifter.");
         Field(job, "decidedBy").ShouldBe(audit.Actor);
+        // The admin's decision time orders it against the document's other decisions in the worker (a stale one is skipped).
+        var decidedAt = DateTimeOffset.Parse(Field(job, "decidedAt")!, CultureInfo.InvariantCulture);
+        (decidedAt - audit.Timestamp).Duration().ShouldBeLessThan(TimeSpan.FromMinutes(1));
     }
 
     [Fact]
@@ -364,10 +368,15 @@ public sealed class DocumentEndpointsTests(AdminDatabaseFixture database, AdminH
         await db.ChunkSets.Where(cs => cs.DocumentId == seed.Clean).ExecuteUpdateAsync(u => u.SetProperty(cs => cs.State, ChunkSetStates.Held), Ct);
 
         Ids(await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}&pii=cleared", Ct)).ShouldBeEmpty("not in pii=cleared");
+        // The stored URL is a redirect's final address; the list also gives the canonical identity the crawler's exclude
+        // patterns match, for the reject dialog's exclude offer.
+        var canonical = await db.Documents.Where(d => d.Id == seed.Clean).Select(d => d.CanonicalIdentity).SingleAsync(Ct);
+        await db.Documents.Where(d => d.Id == seed.Clean).ExecuteUpdateAsync(u => u.SetProperty(d => d.Url, canonical + "/?utm_source=nyhetsbrev"), Ct);
         var row = (await admin.GetFromJsonAsync<JsonElement>($"/api/documents?sourceId={seed.Source}", Ct)).GetProperty("items").EnumerateArray()
             .Single(d => d.GetProperty("id").GetGuid() == seed.Clean);
         (row.GetProperty("piiCleared").GetBoolean(), row.GetProperty("piiDecision").GetString(), row.GetProperty("live").GetBoolean())
             .ShouldBe((false, "rejected", true));
+        (row.GetProperty("canonicalUrl").GetString(), row.GetProperty("url").GetString()).ShouldBe((canonical, canonical + "/?utm_source=nyhetsbrev"));
         var page = await admin.GetFromJsonAsync<JsonElement>($"/api/documents/{seed.Clean}", Ct);
         page.GetProperty("piiClearedAt").ValueKind.ShouldBe(JsonValueKind.Null, "no Cleared for public");
         page.GetProperty("piiDecision").GetString().ShouldBe("rejected");

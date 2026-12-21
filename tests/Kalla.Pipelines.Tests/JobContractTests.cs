@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Kalla.Pipelines.Jobs;
@@ -62,9 +63,9 @@ public sealed class JobContractTests
             new RejectDeletionCommand { RunId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001" },
             new ReleaseHoldCommand { SourceId = Id },
             new DeleteSourceCommand { SourceId = Id },
-            new ClearPiiFlagCommand { DocumentId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001", Verdict = "approved" },
-            new ClearPiiFlagCommand { DocumentId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001", Verdict = "false_positive", FalsePositiveTypes = ["phone", "name"] },
-            new RejectPiiDocumentCommand { DocumentId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001" },
+            new ClearPiiFlagCommand { DocumentId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001", DecidedAt = DateTimeOffset.Parse("2026-12-21T10:00:00+00:00", CultureInfo.InvariantCulture), Verdict = "approved" },
+            new ClearPiiFlagCommand { DocumentId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001", DecidedAt = DateTimeOffset.Parse("2026-12-21T10:00:00+00:00", CultureInfo.InvariantCulture), Verdict = "false_positive", FalsePositiveTypes = ["phone", "name"] },
+            new RejectPiiDocumentCommand { DocumentId = Id, DecidedBy = "6f1c2d3e-0000-4000-8000-000000000001", DecidedAt = DateTimeOffset.Parse("2026-12-21T10:00:00+00:00", CultureInfo.InvariantCulture) },
             new ReprocessDocumentCommand { DocumentId = Id },
             new ReprocessDocumentCommand { DocumentId = Id, FromStage = "fetch" },
             new CheckHnswIndexCommand { EmbeddingProfileId = Id, Trigger = HnswCheckTrigger.Nightly },
@@ -127,8 +128,10 @@ public sealed class JobContractTests
             new DeleteSourceResult { Documents = 13, Uploads = 13, CancelledJobs = 2 },
             new ClearPiiFlagResult { ReleasedChunkSetId = Id },
             new ClearPiiFlagResult(),
+            new ClearPiiFlagResult { Stale = true },
             new RejectPiiDocumentResult { HeldChunkSetId = Id },
             new RejectPiiDocumentResult(),
+            new RejectPiiDocumentResult { Stale = true },
             new ReprocessDocumentResult { RunId = Id, ExecutionId = Id },
             new CheckHnswIndexResult { Scopes = 1, Queries = 200, Recall = 0.62, Rebuilt = true, RecallAfter = 0.99 },
             new CheckHnswIndexResult(),
@@ -215,9 +218,9 @@ public sealed class JobContractTests
     [InlineData(typeof(RejectDeletionCommand), $$"""{"runId":"{{G}}","decidedBy":"x"}""")]
     [InlineData(typeof(ReleaseHoldCommand), $$"""{"sourceId":"{{G}}"}""")]
     [InlineData(typeof(DeleteSourceCommand), $$"""{"kind":"release-hold","sourceId":"{{G}}"}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"documentId":"{{G}}","decidedBy":"x","verdict":"approved"}""")]
-    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"documentId":"{{G}}","decidedBy":"x"}""")]
-    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x"}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"approved"}""")]
+    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x"}""")]
+    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x"}""")]
     [InlineData(typeof(ReprocessDocumentCommand), $$"""{"documentId":"{{G}}"}""")]
     [InlineData(typeof(CheckHnswIndexCommand), $$"""{"embeddingProfileId":"{{G}}","trigger":"nightly"}""")]
     public void Kind_is_required_and_exact(Type type, string json) =>
@@ -234,18 +237,21 @@ public sealed class JobContractTests
     [InlineData(typeof(RejectDeletionCommand), $$"""{"kind":"reject-deletion","runId":"{{G}}","decidedBy":""}""")]
     [InlineData(typeof(ReleaseHoldCommand), """{"kind":"release-hold"}""")]
     [InlineData(typeof(DeleteSourceCommand), """{"kind":"delete-source"}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","verdict":"approved"}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x"}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"rejected"}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"false_positive"}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":[]}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":null}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":["address"]}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":["phone","phone"]}""")]
-    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"approved","falsePositiveTypes":["phone"]}""")]
-    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"reject-pii-document","documentId":"{{G}}"}""")]
-    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"reject-pii-document","documentId":"{{G}}","decidedBy":""}""")]
-    [InlineData(typeof(RejectPiiDocumentCommand), """{"kind":"reject-pii-document","decidedBy":"x"}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","verdict":"approved"}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x"}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"rejected"}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"false_positive"}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":[]}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":null}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":["address"]}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"false_positive","falsePositiveTypes":["phone","phone"]}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x","verdict":"approved","falsePositiveTypes":["phone"]}""")]
+    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"reject-pii-document","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00"}""")]
+    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"reject-pii-document","documentId":"{{G}}","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":""}""")]
+    [InlineData(typeof(RejectPiiDocumentCommand), """{"kind":"reject-pii-document","decidedAt":"2026-12-21T10:00:00+00:00","decidedBy":"x"}""")]
+    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"reject-pii-document","documentId":"{{G}}","decidedBy":"x"}""")]
+    [InlineData(typeof(RejectPiiDocumentCommand), $$"""{"kind":"reject-pii-document","documentId":"{{G}}","decidedBy":"x","decidedAt":"yesterday"}""")]
+    [InlineData(typeof(ClearPiiFlagCommand), $$"""{"kind":"clear-pii-flag","documentId":"{{G}}","decidedBy":"x","verdict":"approved"}""")]
     [InlineData(typeof(ReprocessDocumentCommand), """{"kind":"reprocess-document","fromStage":"parse"}""")]
     [InlineData(typeof(ReprocessDocumentCommand), $$"""{"kind":"reprocess-document","documentId":"{{G}}","fromStage":"ocr"}""")]
     [InlineData(typeof(CheckHnswIndexCommand), $$"""{"kind":"check-hnsw-index","embeddingProfileId":"{{G}}"}""")]

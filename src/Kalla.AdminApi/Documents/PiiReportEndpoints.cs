@@ -74,7 +74,8 @@ public static class PiiReportEndpoints
                         where cs.State == ChunkSetStates.Held && (notReviewed != true || cs.PiiFlagged)
                         orderby d.Title, d.Id, cs.CreatedAt descending
                         select new Row(d.Id, d.Title, d.Url, d.DisplayName, cs.PiiCounts, cs.PiiFlagged, cs.LiveAt, ChunkSetStates.Held, d.LiveChunkSetId != null,
-                            d.PiiClearedAt, d.PiiDecision, d.PiiDecidedAt, d.PiiDecidedBy, d.PiiFalsePositiveTypes))
+                            d.PiiClearedAt, d.PiiDecision, d.PiiDecidedAt, d.PiiDecidedBy, d.PiiFalsePositiveTypes,
+                            d.IdentityKind == IdentityKinds.Url ? d.CanonicalIdentity : null))
                     .Take(MaxDocuments + 1).ToListAsync(ct);
                 var live = await (
                         from d in documents
@@ -82,7 +83,8 @@ public static class PiiReportEndpoints
                         where cs.State == ChunkSetStates.Live && cs.PiiFlagged
                         orderby d.Title, d.Id
                         select new Row(d.Id, d.Title, d.Url, d.DisplayName, cs.PiiCounts, cs.PiiFlagged, cs.LiveAt, ChunkSetStates.Live, false,
-                            d.PiiClearedAt, d.PiiDecision, d.PiiDecidedAt, d.PiiDecidedBy, d.PiiFalsePositiveTypes))
+                            d.PiiClearedAt, d.PiiDecision, d.PiiDecidedAt, d.PiiDecidedBy, d.PiiFalsePositiveTypes,
+                            d.IdentityKind == IdentityKinds.Url ? d.CanonicalIdentity : null))
                     .Take(MaxDocuments + 1).ToListAsync(ct);
                 var rows = held.DistinctBy(r => r.Id).Concat(live).ToList(); // the newest held set per document
                 var shown = rows.Take(MaxDocuments).ToList();
@@ -112,6 +114,7 @@ public static class PiiReportEndpoints
                     PiiDecidedBy = r.PiiDecidedBy,
                     PiiDecidedByName = names.Name(r.PiiDecidedBy),
                     PiiFalsePositiveTypes = r.PiiFalsePositiveTypes,
+                    CanonicalUrl = r.CanonicalUrl,
                 })], rows.Count > MaxDocuments);
             })
             .RequireAuthorization(AdminPolicies.Read).WithTags("Sources").WithName("GetPiiReport")
@@ -122,7 +125,7 @@ public static class PiiReportEndpoints
 
     private sealed record Row(Guid Id, string? Title, string? Url, string? DisplayName, string? PiiCounts, bool Flagged, DateTimeOffset? LiveAt, string State,
         bool PreviousVersionLive, DateTimeOffset? PiiClearedAt, string? PiiDecision, DateTimeOffset? PiiDecidedAt, string? PiiDecidedBy,
-        string[]? PiiFalsePositiveTypes);
+        string[]? PiiFalsePositiveTypes, string? CanonicalUrl);
 
     /// <summary>Whether the set's names are still unchecked (<c>PiiCounts.ner = pending</c>, processing §9.6).</summary>
     private static bool NerPending(string? json)
@@ -199,4 +202,10 @@ public sealed record PiiReportDocument(
     public string? PiiDecidedByName { get; init; }
 
     public IReadOnlyList<string>? PiiFalsePositiveTypes { get; init; }
+
+    /// <summary>
+    /// A crawled or listed page's canonical identity (<c>Documents.CanonicalIdentity</c> of a <c>url</c> identity), the form the
+    /// crawler's <c>exclude</c> patterns match it by; null for any other document.
+    /// </summary>
+    public string? CanonicalUrl { get; init; }
 }

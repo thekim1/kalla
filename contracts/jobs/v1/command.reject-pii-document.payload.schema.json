@@ -18,6 +18,11 @@
       "minLength": 1,
       "maxLength": 200
     },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the admin decided (the admin API's clock), written to Documents.PiiDecidedAt. A command older than the document's PiiDecidedAt is stale and changes nothing: the queue does not run a document's decisions in the order they were made."
+    },
     "minBuild": {
       "type": [
         "string",
@@ -38,7 +43,8 @@
   "required": [
     "kind",
     "documentId",
-    "decidedBy"
+    "decidedBy",
+    "decidedAt"
   ],
   "description": "Payload of the command reject-pii-document (processing design §9.5): records the decision (Documents.PiiDecision = rejected, PiiDecidedAt, PiiDecidedBy), sets PiiClearedAt, PiiClearedBy, PiiClearedCounts and PiiFalsePositiveTypes to null (a rejected document is never read as cleared) and moves the document's live set to held in every collection; every later set is swapped in held until a clear-pii-flag. Dedup pii-reject:{documentId}."
 }

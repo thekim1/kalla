@@ -224,10 +224,14 @@ public interface IChunkSetStore
     /// <summary>
     /// The swap: <c>LiveChunkSetId</c> → the set, which becomes <paramref name="state"/> (<c>live</c> with its chunks'
     /// <c>DeletedAt</c> cleared, or <c>held</c> with them kept deleted); the previous set → <c>superseded</c> with its chunks deleted.
+    /// A rejected document's set goes in <c>held</c> whatever <paramref name="state"/> says, read under the document's lock.
     /// </summary>
     Task SwapAsync(Guid chunkSetId, string state, DateTimeOffset now, CancellationToken cancellationToken);
 
-    /// <summary>Sets <c>live</c> or <c>held</c> on the current set without a new swap (release after a clearance, sweep).</summary>
+    /// <summary>
+    /// Sets <c>live</c> or <c>held</c> on the current set without a new swap (release after a clearance, sweep); a rejected
+    /// document's set stays <c>held</c>, read under the document's lock.
+    /// </summary>
     Task SetStateAsync(Guid chunkSetId, string state, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>Rewrites the set's personal-data state (the sweep's re-run of <c>personal-data</c> for a <c>pending</c> set).</summary>

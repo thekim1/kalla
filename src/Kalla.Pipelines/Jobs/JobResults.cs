@@ -665,6 +665,9 @@ public sealed record ClearPiiFlagResult
 {
     [Description("The held set released to live; absent when the document had none (the clearance still covers later sets).")]
     public Guid? ReleasedChunkSetId { get; init; }
+
+    [Description("True when the command was older than the document's last decision (Documents.PiiDecidedAt) and changed nothing; absent otherwise.")]
+    public bool? Stale { get; init; }
 }
 
 [Description("Result of the command reject-pii-document.")]
@@ -672,6 +675,9 @@ public sealed record RejectPiiDocumentResult
 {
     [Description("The live set moved to held; absent when the document had none live (its current set was already held, or it had none).")]
     public Guid? HeldChunkSetId { get; init; }
+
+    [Description("True when the command was older than the document's last decision (Documents.PiiDecidedAt) and changed nothing; absent otherwise.")]
+    public bool? Stale { get; init; }
 }
 
 [Description("Result of the command reprocess-document: the run its run item is in and the new execution.")]

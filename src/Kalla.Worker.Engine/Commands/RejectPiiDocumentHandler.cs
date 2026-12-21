@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Npgsql;
 using Kalla.Domain.Ports;
 using Kalla.Infrastructure.Jobs;
 using Kalla.Pipelines.Jobs;
@@ -17,19 +16,13 @@ namespace Kalla.Worker.Commands;
 /// to <c>held</c> with its chunks' <c>DeletedAt</c> set, in every collection: fail-closed. Every later set, and a kept set
 /// swapped back, goes in <c>held</c> at its swap until a <c>clear-pii-flag</c> undoes the reject. The document's row is
 /// locked first, as the swap's fence locks it, so a swap in flight either commits before and is held here, or reads the
-/// reject. The reason and audit event 6001 <c>pii.reject</c> are the admin's. Result <see cref="RejectPiiDocumentResult"/>.
+/// reject (<see cref="PiiDecisionDocument"/>). A command made before the document's last decision (<c>PiiDecidedAt</c>) is
+/// stale and changes nothing: the queue does not keep a document's decisions in order. The reason and audit event 6001 <c>pii.reject</c> are the admin's. Result <see cref="RejectPiiDocumentResult"/>.
 /// </summary>
 internal sealed class RejectPiiDocumentHandler(JobDatabase database, IJobQueue queue, TimeProvider time) : ICommandHandler
 {
     public const string DocumentUnknown = "document.unknown";
     public const string DocumentDeleted = "document.deleted";
-
-    private const string DocumentSql = """
-        SELECT d."DeletedAt" IS NOT NULL, s."Id", s."State"
-        FROM content."Documents" d LEFT JOIN content."ChunkSets" s ON s."Id" = d."LiveChunkSetId"
-        WHERE d."Id" = $1
-        FOR UPDATE OF d
-        """;
 
     private const string RejectSql = """
         UPDATE content."Documents"
@@ -50,30 +43,25 @@ internal sealed class RejectPiiDocumentHandler(JobDatabase database, IJobQueue q
 
         var now = time.GetUtcNow();
         await using var commit = await EngineCommit.BeginAsync(database, cancellationToken);
-        bool deleted;
-        Guid? setId;
-        string? state;
-        await using (var command = new NpgsqlCommand(DocumentSql, commit.Connection, commit.Transaction) { Parameters = { Db.P(reject.DocumentId) } })
-        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        if (await PiiDecisionDocument.LockAsync(commit, reject.DocumentId, cancellationToken) is not { } document)
         {
-            if (!await reader.ReadAsync(cancellationToken))
-            {
-                return new JobResult.FatalError(DocumentUnknown);
-            }
-
-            deleted = reader.GetBoolean(0);
-            setId = Db.Nullable<Guid>(reader, 1);
-            state = Db.String(reader, 2);
+            return new JobResult.FatalError(DocumentUnknown);
         }
 
-        if (deleted)
+        if (document.Deleted)
         {
             return new JobResult.FatalError(DocumentDeleted);
         }
 
-        await CommandCommit.ExecuteAsync(commit, RejectSql, cancellationToken, Db.P(reject.DocumentId), Db.P(now.ToUniversalTime()), Db.P(reject.DecidedBy));
+        if (document.IsNewerThan(reject.DecidedAt))
+        {
+            return await CommandCommit.CompleteAsync(commit, queue, context.Job, new RejectPiiDocumentResult { Stale = true }, cancellationToken);
+        }
+
+        await CommandCommit.ExecuteAsync(commit, RejectSql, cancellationToken,
+            Db.P(reject.DocumentId), Db.P(PiiDecisionDocument.Stored(reject.DecidedAt)), Db.P(reject.DecidedBy));
         Guid? heldSet = null;
-        if (state == ChunkSetState.Live && setId is { } live)
+        if (document.SetState == ChunkSetState.Live && document.SetId is { } live)
         {
             await IndexWriter.SetStateAsync(commit.Connection, commit.Transaction, live, ChunkSetState.Held, now, cancellationToken);
             heldSet = live;
