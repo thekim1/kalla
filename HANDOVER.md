@@ -41,7 +41,7 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 
 ## State (2026-12-21, 10:30)
 
-- **Since `v0.14.1`, `main` has** the items K-1, K-22 to K-33 (but K-34 and K-35), K-36 to K-42, and the fixes listed in
+- **Since `v0.14.1`, `main` has** the items K-1, K-22 to K-33, K-36 to K-42, and the fixes listed in
   the handover of 2026-12-18 (`git log -- HANDOVER.md`) and below. **Not released yet;** release tags are thekim1's.
 - **thekim1, 2026-12-19 to 20** (merged without an approving review on record, as the owner may):
   - K-1 (#1586; parts #1588, #1589): *Platform → Health* and every service's heartbeat in `config."ServiceInstances"`.
@@ -66,26 +66,27 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
     five of its seven `ignoreQueryParams`) and start a full sync; K-45 stops that.
 - **Decided by the user** (four alternatives each; the recommended option every time): 2026-12-19, #1578 (one clock,
   then the observations too) and the four clock tests; 2026-12-20, the triage of #1601, #1605, #1602, #1597, #1599,
-  #1590 and #1591, #1584's fix and design line, #1565's follow-up, #1580, #1613; 2026-12-20/21, the self-learning crawl's
-  seven questions (`plans/decisions-log/2026-12-20-self-learning-crawl.md`), including the go-ahead for K-51's local
-  crawl of at most 300 umea.se pages at the municipal rate, the web editors not told first.
+  #1590 and #1591, #1584's fix and design line, #1565's follow-up, #1580, #1613; 2026-12-20/21, the self-learning
+  crawl's seven questions (`plans/decisions-log/2026-12-20-self-learning-crawl.md`), including the go-ahead for K-51's
+  local crawl of at most 300 umea.se pages at the municipal rate, the web editors not told first.
 - **2026-12-21:** the aspnet libc6 check, due 2026-12-27, done early: Microsoft rebuilt
   `aspnet:10.0.16-noble-chiseled-extra` (`sha256:d423e62c…`, libc6 `2.39-0ubuntu8.13`, read from the image's
-  `/var/lib/dpkg/status`), so #1629 re-pins it and drops the five CVE-2026-136270 exceptions. Fors still pins the
-  earlier build.
+  `/var/lib/dpkg/status`), so #1629 re-pins it. Its five CVE-2026-136270 exceptions stay, to 2027-01-31, because the
+  audit scans the last release's images (still on the old base): drop them at the first release on the new digest
+  (`plans/work/main-handbook.md`'s watch list). Fors still pins the earlier build.
 
 ## Open at the end of this session (do these first)
 
 1. **#1629** (`design/aspnet-libc6-rebuilt`): the re-pin. Heavy CI (backend, renderer, evaluation smoke). When green:
-   the user's approval, then merge; #1453 can then be closed on the user's word. Tell Fors's side it can take the same
-   digest.
+   the user's approval, then merge. Tell Fors's side it can take the same digest.
 2. **#1630** (`fix/nav-comment-health`, draft): the side menu's comment names Health. Mark it ready once #1629's CI is
    done (one heavy run at a time); then a review, the user's approval, merge.
 3. **This handover's PR** (`design/handover-1221`): guard job only.
 4. **thekim1's issues of 2026-12-20 with no answer yet:** #1608 (Kubernetes backup and restore), #1609
    (`architecture.md` and `backup-stack.sh`), #1610 (a URL-list sync ignores `force` after a restore), #1616 (flaky
    Vitest on a loaded runner), #1617 (a second personal-data decision while the first is queued is dropped), #1621
-   (`HandbookPages`' stale comment). Check each against the code, then put the open ones to the user (four
+   (`HandbookPages`' stale comment); also thekim1's #1559 (the backend suite's memory, 2026-12-18), whose PRs #1560
+   to #1562 merged and which has no comment. Check each against the code, then put the open ones to the user (four
    alternatives each) in a design session.
 
 ## Next
@@ -103,7 +104,8 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
      premises (the manual profile replaced on re-learn, identity churn mistaken for exempt deletion, a planned intranet
      host) before the user chose anything.
    - **The PR's review found what the proposal's didn't:** two items marked `ready` that waited on another, and a
-     preview payload that needed a collection and a pipeline version. Check every item's `status` against its *Waits on*.
+     preview payload that needed a collection and a pipeline version. Check every item's `status` against its *Waits
+     on*.
    - **A paragraph-wide rewrap touches bullets you didn't change:** rewrap the bullet you edited, not the list; read the
      diff before committing (two files were restored and edited again).
    - **A chiseled image's packages can be read without running it:** `docker create`, then
