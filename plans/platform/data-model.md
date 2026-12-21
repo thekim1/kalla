@@ -31,7 +31,7 @@ The gateway has no connection caps, `statement_timeout`, partitioning, schemas o
 
 ## 1. Database layout
 
-One Postgres 17 instance on the **stock `pgvector/pgvector` image** (pgvector 0.8.7, `0.8.7-pg17-trixie` pinned by digest in `images/postgres/Dockerfile`), or managed
+One Postgres 17 instance on the **stock `pgvector/pgvector` image** (pgvector 1.0.0, `1.0.0-pg17-trixie` pinned by digest in `images/postgres/Dockerfile`), or managed
 Postgres where pgvector ≥ 0.8 and the settings below are available; database **`ragdb`** (gateway: `gatewaydb`),
 owned by the DDL role. Extension `vector` is created by `init.sql` as the bootstrap superuser (it is not a trusted
 extension). The `public` schema keeps only the extension; `REVOKE ALL ON SCHEMA public FROM PUBLIC` and `USAGE` for the
@@ -437,7 +437,7 @@ P2 attachment chunks reach these tables through the API's internal route (chat d
 | `ConversationAccess` | Written only once A1 allows stored chat content (weakness review §4). Admin review workflow as append-only events: `requested` (reason), `approved` (second approver, `sensitive`), `decrypted` | `Id bigint identity`, `RequestId uuid`, `Event`, `Scope varchar(20)` (`comment`/`conversation`), `ConversationId`, `FeedbackId uuid NULL` (comment reveals), `AssistantId uuid`, `DepartmentId uuid`, `Classification`, `Actor`, `Reason`, `ExpiresAt timestamptz` (access window, admin design §8.3), `Timestamp` | IX `RequestId`; `CK_` approver ≠ requester enforced by app + test |
 | `ToolCallEvents` | Tool hub audit (tools design §9.1): metadata and keyed HMAC of arguments | `Id bigint identity`, `Timestamp`, `AssistantId`, `ToolServerId`, `ToolId`, `DefinitionId`, `SkillVersionId`, `SubjectId`, `ClientId`, `ConversationId`, `RunId` (message id), `CallIndex`, `Classification` (effective level), `ResultLevel`, `DurationMs`, `Outcome`, `ErrorCode`, `Truncated`, `ArgumentsBytes`, `ResultBytes`, `ArgumentsHmac bytea` | IX `Timestamp`; IX (`ToolId`, `Timestamp`) |
 | `AuthFailures` | Refused credentials, aggregated per 10 s bucket (identity design §6.3) | gateway `AuthFailure` columns + `Credential varchar(20)`, `ClientId uuid`; never the presented value | IX `FirstSeen` |
-| `ToolDefinitionObservations` | Tool hub saw a definition differing from the pinned one (tool disabled in memory at once, re-approval shown in admin) | `Id bigint identity`, `ToolServerId`, `ToolId` (null for `added`/`instructions-changed`), `ToolName`, `Kind` (`changed`/`removed`/`added`/`instructions-changed`, tools design §4.4), `ObservedHash bytea`, `Definition jsonb`, `ObservedAt` | IX (`ToolId`, `ObservedAt`) |
+| `ToolDefinitionObservations` | Tool hub saw a definition differing from the pinned one (tool disabled in memory at once, re-approval shown in admin) | `Id bigint identity`, `ToolServerId`, `ToolId` (null for `added`/`instructions-changed`), `ToolName`, `Kind` (`changed`/`removed`/`added`/`instructions-changed`, tools design §4.4), `ObservedHash bytea`, `Definition jsonb`, `ObservedAt` | IX (`ToolId`, `ObservedAt`), (`ObservedAt`) for the retention step |
 
 Security events are not stored: like the gateway (ADR 015) they go to OpenTelemetry in `Kalla.Security`.
 
