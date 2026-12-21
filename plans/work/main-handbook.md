@@ -385,9 +385,10 @@ learned, not every session (the session's state is in [`../../HANDOVER.md`](../.
 
 From the handovers up to 2026-12-03; drop a line when its date or condition has passed.
 
-- **2026-12-27: the aspnet libc6 exception** (CVE-2026-136270, `scripts/audit/image-scan-exceptions.txt`, runs out
-  2026-12-28; user, 2026-12-13). Check `aspnet:10.0.16-noble-chiseled-extra`'s digest. If Microsoft rebuilt it,
-  re-pin and drop the five exception lines; if not, renew them to 2027-01-31 on that day.
+- **The first release after #1629: the aspnet libc6 exception** (CVE-2026-136270,
+  `scripts/audit/image-scan-exceptions.txt`, last day 2027-01-31; user, 2026-12-21). `main` is on Microsoft's rebuilt
+  base (`sha256:d423e62c…`, libc6 8.13); the audit scans the last release's images, still on the old one. At the first
+  release built on the new digest, drop the five lines; if none is out by 2027-01-31, ask the user before renewing.
 
 - **Never commit a `node_modules` symlink.** #1047's merge of `main` into its branch added
   `src/admin-ui/node_modules` as a link to its author's checkout (`.gitignore`'s `node_modules/` matches directories
