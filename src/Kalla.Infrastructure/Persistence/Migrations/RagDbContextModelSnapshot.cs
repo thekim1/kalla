@@ -5070,6 +5070,8 @@ namespace Kalla.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ObservedAt");
+
                     b.HasIndex("ToolId", "ObservedAt");
 
                     b.ToTable("ToolDefinitionObservations", "audit", t =>

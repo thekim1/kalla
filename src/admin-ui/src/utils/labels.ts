@@ -1565,7 +1565,8 @@ export const PLATFORM = {
     auditRetentionDays: 'How long audit log entries are kept, 90 to 3,650 days; older entries are removed each night. Empty: for ever.',
     blobPurgeDelayDays:
       'How long a deleted file is kept before it is purged, 1 to 3,650 days. Keep it as long as the database backups are kept, so a restored backup still finds its files.',
-    quarantineRetentionDays: 'How long a file held back by the malware scan is to be kept, 1 to 3,650 days. A change applies to files held back after it.',
+    quarantineRetentionDays:
+      'How long a file held back by the malware scan is to be kept, 1 to 3,650 days. A change applies to files held back after it. Files are not yet removed automatically when that time has passed.',
     percent: 'A run waits for a person when more than this share of a source’s documents would be removed, and at least the fewest documents below. From 1 to 100.',
     minCount: 'Fewer removed documents than this never make a run wait for the share above.',
     maxCount: 'A run that would remove more documents than this always waits, whatever the share. Not below the fewest.',

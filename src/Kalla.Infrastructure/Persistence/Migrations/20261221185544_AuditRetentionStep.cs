@@ -11,6 +11,12 @@ namespace Kalla.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.CreateIndex(
+                name: "IX_ToolDefinitionObservations_ObservedAt",
+                schema: "audit",
+                table: "ToolDefinitionObservations",
+                column: "ObservedAt");
+
             // Data-model §8: the audit retention step, one batch per call (the admin's RetentionService loops it under its own
             // advisory lock and writes the run's audit entry). Entries of AuditLog, ToolCallEvents and ToolDefinitionObservations
             // older than Settings.AuditRetentionDays go, oldest first; a null value (or no settings row) keeps them for ever.
@@ -53,6 +59,11 @@ namespace Kalla.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("DROP FUNCTION audit.rag_retention_audit_step(integer);");
+
+            migrationBuilder.DropIndex(
+                name: "IX_ToolDefinitionObservations_ObservedAt",
+                schema: "audit",
+                table: "ToolDefinitionObservations");
         }
     }
 }

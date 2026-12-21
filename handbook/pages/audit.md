@@ -29,8 +29,9 @@ before and after the change.
 The page is for following up: checking who changed an assistant before a complaint, what happened to a knowledge base,
 or which keys were shown. The audit log cannot be changed or deleted from the admin UI. Entries older than its time
 under *Settings* ([Audit log kept (days)](../reference/settings.md#retention-audit-log-kept-days), at least 90 days) are
-removed each night, as are the records of tool calls of the same age; a night that removes entries adds one of its own,
-by "system:retention", with how many went. When the setting is empty, every entry is kept.
+removed each night, as are the records of tool calls and of changed tool definitions of the same age; a night that
+removes entries adds one of its own, by "system:retention", with how many went. When the setting is empty, every entry
+is kept.
 
 ## Who sees it
 

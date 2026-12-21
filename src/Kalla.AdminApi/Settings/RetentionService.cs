@@ -136,29 +136,33 @@ public sealed partial class RetentionService(IServiceScopeFactory scopes, IOptio
 
             skipped &= step < 0;
 
-            // The audit log and the tool audit (data-model §8): the age and its minimum live in the function.
+            // The audit log and the tool audit (data-model §8): the age and its minimum live in the function. Each batch commits
+            // on its own, so the run's entry is written whatever ends the loop: a failed batch or a stop still records what went.
             long audit = 0;
-            do
+            var complete = false;
+            try
             {
-                step = await db.Database.SqlQuery<long>(
-                    $"""SELECT CASE WHEN pg_try_advisory_xact_lock({AuditStepLockKey}) THEN audit.rag_retention_audit_step({BatchSize}) ELSE -1 END AS "Value" """)
-                    .SingleAsync(cancellationToken);
-                audit += Math.Max(step, 0);
+                do
+                {
+                    step = await db.Database.SqlQuery<long>(
+                        $"""SELECT CASE WHEN pg_try_advisory_xact_lock({AuditStepLockKey}) THEN audit.rag_retention_audit_step({BatchSize}) ELSE -1 END AS "Value" """)
+                        .SingleAsync(cancellationToken);
+                    audit += Math.Max(step, 0);
+                }
+                while (step >= BatchSize);
+
+                complete = true;
             }
-            while (step >= BatchSize);
+            finally
+            {
+                removed += audit;
+                if (audit > 0)
+                {
+                    await RecordAuditRunAsync(audit, complete);
+                }
+            }
 
             skipped &= step < 0;
-            removed += audit;
-            if (audit > 0)
-            {
-                db.AuditLog.Add(new AuditLogEntry
-                {
-                    Timestamp = time.GetUtcNow(), Actor = RetentionActor, Action = RetentionAuditAction, EntityType = RetentionAuditEntityType,
-                    Service = AdminContext.ServiceName, Details = JsonSerializer.Serialize(new { deleted = audit, batchSize = BatchSize }),
-                });
-                await db.SaveChangesAsync(cancellationToken);
-            }
-
             LogRun(logger, removed, skipped);
             return skipped && removed == 0 ? -1 : removed;
         }
@@ -172,6 +176,33 @@ public sealed partial class RetentionService(IServiceScopeFactory scopes, IOptio
             Volatile.Write(ref _running, 0);
         }
     }
+
+    /// <summary>
+    /// The audit step's entry (data-model §8): one per run that removed audit rows, with the count and whether the run got to
+    /// its end. Written in a scope of its own and without the run's token, after a failure or a stop too; a failure of this
+    /// write is logged and never hides the run's own outcome.
+    /// </summary>
+    private async Task RecordAuditRunAsync(long deleted, bool complete)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<RagDbContext>();
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                Timestamp = time.GetUtcNow(), Actor = RetentionActor, Action = RetentionAuditAction, EntityType = RetentionAuditEntityType,
+                Service = AdminContext.ServiceName, Details = JsonSerializer.Serialize(new { deleted, batchSize = BatchSize, complete }),
+            });
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogAuditEntryFailed(logger, ex is DbException { SqlState: { } state } ? $"{ex.GetType().Name} (SQL state {state})" : ex.GetType().Name, deleted);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The audit retention's entry could not be written ({Error}); it removed {Deleted} audit rows")]
+    private static partial void LogAuditEntryFailed(ILogger logger, string error, long deleted);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Config retention removed {Removed} rows (another instance held the lock: {Skipped})")]
     private static partial void LogRun(ILogger logger, long removed, bool skipped);

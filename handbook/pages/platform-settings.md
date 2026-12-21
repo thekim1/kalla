@@ -218,10 +218,11 @@ that is no longer a proposal is refused with
 
 *Processing*, under *Content*, governs runs: *Failure share for degraded*, the share of failed documents above which a
 run counts as degraded (default 0.05); *Spread of scheduled runs (minutes)*, which keeps scheduled runs from starting at
-once (default 90); and when sources without their own schedule are fetched: *Schedule for URL lists* and *Schedule for website crawls*, as cron expressions. *Other schedules*, under
-*Advanced: edit as JSON*, holds the schedules of any other source type. A schedule that is not a valid cron expression
-is refused under its field. The people who own sources notice a change at the next scheduled run. The fields are listed
-in [Platform settings](../reference/settings.md#processing-settings).
+once (default 90); and when sources without their own schedule are fetched: *Schedule for URL lists* and *Schedule for
+website crawls*, as cron expressions. *Other schedules*, under *Advanced: edit as JSON*, holds the schedules of any other
+source type. A schedule that is not a valid cron expression is refused under its field. The people who own sources
+notice a change at the next scheduled run. The fields are listed in
+[Platform settings](../reference/settings.md#processing-settings).
 
 ### Evaluation
 
@@ -276,8 +277,9 @@ deleted file waits before it is purged (default 35 days, the length of the datab
 files at the next clean-up, which cannot be undone. *Audit log kept (days)* (90 to 3,650 days, default 730; empty keeps
 it for ever) is how long audit log entries are kept: older ones are removed each night. *Quarantined files kept (days)*
 (default 30 days) is how long a file held back by the malware scan is to be kept: it sets each file's removal date when
-the file is held back, so a change applies to files held back after it, and those already held keep their date. The
-fields are listed in [Platform settings](../reference/settings.md#retention-settings).
+the file is held back, so a change applies to files held back after it, and those already held keep their date. Files
+are not yet removed automatically when that date passes. The fields are listed in
+[Platform settings](../reference/settings.md#retention-settings).
 
 ### Deletion guard
 
