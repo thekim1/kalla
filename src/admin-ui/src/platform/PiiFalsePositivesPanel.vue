@@ -35,11 +35,11 @@ const documentName = (d: PiiFalsePositives['types'][number]['documents'][number]
           </h3>
           <ul class="grid gap-2" :aria-label="L.caption(typeName(t.type))">
             <li v-for="d in t.documents" :key="d.documentId" class="border-t border-border pt-2" data-test="pii-fp-document">
-              <RouterLink :to="documentRoute(d.collectionId, d.documentId)" class="break-words text-accent-ink underline" data-test="pii-fp-link">
+              <RouterLink :to="documentRoute(d.collectionId, d.documentId)" class="inline-flex min-h-6 items-center break-words text-accent-ink underline max-md:min-h-11" data-test="pii-fp-link">
                 {{ documentName(d) }}
               </RouterLink>
-              <p class="flex flex-wrap gap-x-3 text-small text-fg-3">
-                <RouterLink :to="{ name: 'source', params: { id: d.sourceId } }" class="break-words underline" data-test="pii-fp-source">
+              <p class="flex flex-wrap items-center gap-x-3 text-small text-fg-3">
+                <RouterLink :to="{ name: 'source', params: { id: d.sourceId } }" class="inline-flex min-h-6 items-center break-words underline max-md:min-h-11" data-test="pii-fp-source">
                   {{ d.collectionName }} · {{ d.sourceName }}
                 </RouterLink>
                 <span>{{ L.decided(formatDate(d.decidedAt)) }}</span>
