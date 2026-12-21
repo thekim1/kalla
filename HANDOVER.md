@@ -39,7 +39,7 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 - **One of the session's pull requests runs the heavy CI at a time** (a draft runs only the guard job).
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 
-## State (2026-12-21, 10:30)
+## State (2026-12-21, 16:30)
 
 - **Since `v0.14.1`, `main` has** the items K-1, K-22 to K-33, K-36 to K-42, and the fixes listed in
   the handover of 2026-12-18 (`git log -- HANDOVER.md`) and below. **Not released yet;** release tags are thekim1's.
@@ -64,6 +64,8 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
     recommended option, Decisions "Site profiles" rewritten, items K-45 to K-51, a fresh-context review whose findings
     were all fixed. The main finding: a re-learning would replace umea.se's hand-checked profile (learning cannot derive
     five of its seven `ignoreQueryParams`) and start a full sync; K-45 stops that.
+  - #1629 (design): the .NET images' aspnet base re-pinned to Microsoft's rebuild with libc6 8.13
+    (CVE-2026-136270). #1630: the side menu's comment names Health and Tool servers. #1631 (design): this handover.
 - **Decided by the user** (four alternatives each; the recommended option every time): 2026-12-19, #1578 (one clock,
   then the observations too) and the four clock tests; 2026-12-20, the triage of #1601, #1605, #1602, #1597, #1599,
   #1590 and #1591, #1584's fix and design line, #1565's follow-up, #1580, #1613; 2026-12-20/21, the self-learning
@@ -72,23 +74,23 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   libc6 exceptions stay to 2027-01-31 until a release on the rebuilt base (#1629).
 - **2026-12-21:** the aspnet libc6 check, due 2026-12-27, done early: Microsoft rebuilt
   `aspnet:10.0.16-noble-chiseled-extra` (`sha256:d423e62c…`, libc6 `2.39-0ubuntu8.13`, read from the image's
-  `/var/lib/dpkg/status`), so #1629 re-pins it. Its five CVE-2026-136270 exceptions stay, to 2027-01-31, because the
-  audit scans the last release's images (still on the old base): drop them at the first release on the new digest
-  (`plans/work/main-handbook.md`'s watch list; user, 2026-12-21). Fors still pins the earlier build.
+  `/var/lib/dpkg/status`), so #1629 (merged) re-pins it. Its five CVE-2026-136270 exceptions stay, to 2027-01-31,
+  because the audit scans the last release's images (still on the old base): drop them at the first release on the new
+  digest (`plans/work/main-handbook.md`'s watch list; user, 2026-12-21). Fors still pins the earlier build.
 
 ## Open at the end of this session (do these first)
 
-1. **#1629** (`design/aspnet-libc6-rebuilt`): the re-pin. Heavy CI (backend, renderer, evaluation smoke). When green:
-   the user's approval, then merge. Tell Fors's side it can take the same digest.
-2. **#1630** (`fix/nav-comment-health`, draft): the side menu's comment names Health and Tool servers. Mark it ready
-   once #1629's CI is done (one heavy run at a time); then a review, the user's approval, merge.
-3. **This handover's PR** (`design/handover-1221`): guard job only.
-4. **thekim1's issues of 2026-12-20 with no answer yet:** #1608 (Kubernetes backup and restore), #1609
-   (`architecture.md` and `backup-stack.sh`), #1610 (a URL-list sync ignores `force` after a restore), #1616 (flaky
-   Vitest on a loaded runner), #1617 (a second personal-data decision while the first is queued is dropped), #1621
-   (`HandbookPages`' stale comment); also thekim1's #1559 (the backend suite's memory, 2026-12-18), whose PRs (#1560 to
-   #1562, #1564, #1566, #1576, #1583) merged and which has no comment. Check each against the code, then put the open
-   ones to the user (four alternatives each) in a design session.
+1. **thekim1's issues with no answer yet:** #1608 (Kubernetes backup and restore), #1609 (`architecture.md` and
+   `backup-stack.sh`), #1610 (a URL-list sync ignores `force` after a restore), #1616 (flaky Vitest on a loaded
+   runner), #1617 (a second personal-data decision while the first is queued is dropped), #1621 (`HandbookPages`' stale
+   comment); also #1559 (the backend suite's memory, 2026-12-18), whose PRs (#1560 to #1562, #1564, #1566, #1576, #1583)
+   merged and which has no comment. Check each against the code, then put the open ones to the user (four alternatives
+   each) in a design session; write items or `fix/` branches for what the user chooses.
+2. **Dependabot, 2026-12-21:** #1626 (base images: `images/postgres`, `src/parser`), #1627 (npm minor, two
+   directories), #1628 (parser minor). Review each (the 7-day rule is suspended in development, Decisions; exact pins
+   and digests still), check its CI, and ask the user for the approval by PR number.
+3. **Fors:** its `Directory.Build.targets` still pins the aspnet build `ec3eec86…`; tell its side (thekim1) that
+   `sha256:d423e62c…` carries libc6 8.13 (#1629).
 
 ## Next
 
@@ -109,6 +111,8 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
      on*.
    - **A paragraph-wide rewrap touches bullets you didn't change:** rewrap the bullet you edited, not the list; read the
      diff before committing (two files were restored and edited again).
+   - **The nightly audit scans the last release's images, not `main`:** a fix on `main` doesn't lift an image-scan
+     exception; it stays until a release carries the fix (#1629, the user's choice of 2026-12-21).
    - **A chiseled image's packages can be read without running it:** `docker create`, then
      `docker cp <id>:/var/lib/dpkg/status`, compare the `Version:` lines; `docker rm` after.
 
@@ -149,8 +153,7 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
   `docker build --target test src/parser`; move `src/parser/.venv` aside before `verify-local.sh`.
 - **Subagents:** they can't run git writes here (the coordinator commits); a report waits while their own background
   command runs; tell them to leave nothing running.
-- **Worktrees now:** `../rag-repin` (#1629), `../rag-nav` (#1630), `../rag-handover` (this handover); remove each once
-  merged. `../rag-dryrun` is not ours.
+- **Worktrees now:** none of the session's; `../rag-dryrun` is not ours.
 - **Measuring the releaser:** `FrontierReleaserCostMeasurements` (explicit) now plays one job per URL as the engine does
   and takes about a minute; `KALLA_MEASURE_REPORT=<file>` keeps the report.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
