@@ -1,8 +1,7 @@
 # Handover
 
 State of the Källa work for the next session, rewritten each session (earlier ones: `git log -- HANDOVER.md`). **Last
-release `v0.14.1`** (2026-12-13, on Fors `v0.15.0`; `main` is on Fors `v0.15.1` since #1532); `main` is ahead by the
-items and fixes of 2026-12-13 to 21. Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
+release `v0.15.0`** (2026-12-23, on Fors `v0.16.0`). Branch `main`, remote `origin` = https://github.com/thekim1/kalla. Lasting
 knowledge is not kept here: how we work, lessons, known gaps, how-tos and the dated watch list are in
 [`plans/work/main-handbook.md`](plans/work/main-handbook.md).
 
@@ -39,7 +38,22 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 - **One of the session's pull requests runs the heavy CI at a time** (a draft runs only the guard job).
 - **A decision for the user** is four alternatives with one recommendation (the question tool).
 
-## State (2026-12-21, 16:30)
+## State (2026-12-22, 22:30: thekim1's session)
+
+- **`v0.15.0`** holds everything since `v0.14.1`. After the tag: `release.yml`'s pull request with the image pins, then
+  the five CVE-2026-136270 exceptions can go (the audit scans the last release's images).
+- **Merged by thekim1's session, 2026-12-21 to 22** (its own flow, on the user's word: draft, ready, reviewers asked,
+  merged as the owner when every check is green and no comment came): K-34, K-35, K-43 to K-48, K-52, K-53, K-54, K-59,
+  K-67; Fors 0.16.0 (#1674); the Pillow exception (#1671); the designs for the events tool and for sources that need a
+  sign-in.
+- **Left out of the release on purpose** (user, 2026-12-22): the events tool's deployment (K-55 to K-58), closed sources
+  (K-60 to K-65), K-49, K-50 and #1675's two questions. K-51 waits for the user's word. K-66 is #1677.
+- **Found and open:** #1678 (a listed address that redirects to an unlisted page), #1681 (`PreviewLearnsProfileTests`
+  fails by the order of the classes; CI's order passes), #1682 (pages below a page that keeps answering 5xx).
+- **Every deployment is past `0.11.0`** (user, 2026-12-22). One first installed before `0.9.0` can still hold
+  `ume-sk-` gateway keys, which Fors 0.16.0 refuses: replaced before the update (upgrade guide, *0.15.0*).
+
+## State before that (2026-12-21, 16:30)
 
 - **Since `v0.14.1`, `main` has** the items K-1, K-22 to K-33, K-36 to K-42, and the fixes listed in
   the handover of 2026-12-18 (`git log -- HANDOVER.md`) and below. **Not released yet;** release tags are thekim1's.
@@ -80,23 +94,19 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 
 ## Open at the end of this session (do these first)
 
-1. **thekim1's issues with no answer yet:** #1608 (Kubernetes backup and restore), #1609 (`architecture.md` and
-   `backup-stack.sh`), #1610 (a URL-list sync ignores `force` after a restore), #1616 (flaky Vitest on a loaded
-   runner), #1617 (a second personal-data decision while the first is queued is dropped), #1621 (`HandbookPages`' stale
-   comment); also #1559 (the backend suite's memory, 2026-12-18), whose PRs (#1560 to #1562, #1564, #1566, #1576, #1583)
-   merged and which has no comment. Check each against the code, then put the open ones to the user (four alternatives
-   each) in a design session; write items or `fix/` branches for what the user chooses.
-2. **Dependabot, 2026-12-21:** #1626 (base images: `images/postgres`, `src/parser`), #1627 (npm minor, two
-   directories), #1628 (parser minor). Review each (the 7-day rule is suspended in development, Decisions; exact pins
-   and digests still), check its CI, and ask the user for the approval by PR number.
+1. **Open issues without an item:** #1608 (Kubernetes backup and restore), #1643 (the vector extension's update skipped
+   when a stopped update runs again), #1667 (a second *reject* while one is queued), #1668 (a restored sync job swallows
+   the forced one), #1678, #1682, #1675, #1652 (Fors's UI kit) and #1559 (the backend suite's memory). Put them to the
+   user in a design session.
+2. **After the tag:** the VM's update to `v0.15.0` first, a crawl of umea.se there, then the other stacks (user,
+   2026-12-22).
 3. **Fors:** its `Directory.Build.targets` still pins the aspnet build `ec3eec86…`; tell its side (thekim1) that
    `sha256:d423e62c…` carries libc6 8.13 (#1629).
 
 ## Next
 
 1. **The queue** is thekim1's unless the user says otherwise (`python3 -I scripts/plan-entries.py queue`). Ready: K-21,
-   K-34, K-35, K-43, K-44, K-45, K-47, K-49, K-50, K-51 (live, ready now). K-46 and K-48 wait on K-45; when K-45 merges,
-   a design branch sets them `ready` with `roadmap.html`. A-55 stays held.
+   K-49, K-50, K-51 (live), K-55, K-57, K-65. K-60 to K-64 follow in order; K-56 waits on K-55. A-55 stays held.
 2. **Review thekim1's pull requests and issues as they come:** a fresh-context review of each against the code, and a
    second review of the commits that fix the first's findings; the approval on `main` only on the user's word, asked by
    PR number. Before merging, re-read the PR's review state.
@@ -157,4 +167,4 @@ knowledge is not kept here: how we work, lessons, known gaps, how-tos and the da
 - **Measuring the releaser:** `FrontierReleaserCostMeasurements` (explicit) now plays one job per URL as the engine does
   and takes about a minute; `KALLA_MEASURE_REPORT=<file>` keeps the report.
 - **The other machines:** `~/git/ume-rag-platform` (the user's WSL machine) and `thekim1`'s. Fors: `~/git/llmgateway`
-  (clone of `thekim1/fors`; v0.15.1 released 2026-12-14).
+  (clone of `thekim1/fors`; v0.16.0 released 2026-12-22).
