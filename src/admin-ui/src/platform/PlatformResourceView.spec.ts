@@ -44,6 +44,7 @@ describe('Platform objects: the generic list and form (admin design §5.8)', () 
           { url: 'https://www.umea.se/b', wordsBefore: 50, wordsAfter: 0, lost: 1 },
         ],
       },
+      reasons: ['check', 'manual'],
       changes: [{ field: 'mainRoot', before: '"main, .pagecontent"', after: '"main"' }],
     }
     const profiles = [
@@ -68,6 +69,7 @@ describe('Platform objects: the generic list and form (admin design §5.8)', () 
     const details = [...document.body.querySelectorAll('[data-test="details"]')].map((d) => d.textContent ?? '')
     expect(details[0]).toContain('Proposal: version 3')
     expect(details[0]).toContain('Failed')
+    expect(details[0]).toContain('it failed its check; the profile in use was edited by hand')
     expect(details[1]).toContain('mainRoot: "main, .pagecontent" → "main"')
     // The page that loses the most text comes first.
     expect(details[2]!.indexOf('/b')).toBeLessThan(details[2]!.indexOf('/a'))
@@ -81,6 +83,29 @@ describe('Platform objects: the generic list and form (admin design §5.8)', () 
     approve().click()
     await flushPromises()
     expect(fetch.mock.calls.find(([, init]) => init?.method === 'POST')![0]).toBe('/api/site-profiles/sp1/versions/3/approve')
+    wrapper.unmount()
+  })
+
+  it('lists a host whose first learning failed, and its form sets the first version without asking for one', async () => {
+    document.cookie = 'RAG-XSRF-TOKEN=t; path=/'
+    const profiles = [{ id: 'sp3', host: 'liten.example.se', presetId: null, appliedVersion: null, origin: null, appliedAt: null, proposal: null }]
+    const doc = { paths: { '/api/site-profiles/{id}': { put: { requestBody: { content: { 'application/json': { schema: { properties: { presetId: { type: 'string' }, version: { type: 'integer', nullable: true } } } } } } } } } }
+    const fetch = vi.fn((url: string, init?: RequestInit) => Promise.resolve(json(
+      init?.method === 'PUT' ? { jobId: 'j1', siteProfileId: 'sp3' } : url === '/openapi/v1.json' ? doc : profiles,
+    )))
+    vi.stubGlobal('fetch', fetch)
+    const wrapper = mount(PlatformResourceView, { props: { resource: 'site-profiles' }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.get('tbody tr').text()).toContain('None yet: learning did not succeed')
+    await wrapper.get('tbody tr').trigger('click')
+    await flushPromises()
+    expect(fetch.mock.calls.some(([url]) => url.includes('/versions/'))).toBe(false)
+    expect(document.body.querySelector('[data-test="action-rollback"]')).toBeNull()
+    document.body.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises()
+    const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT')!
+    expect(put[0]).toBe('/api/site-profiles/sp3')
+    expect(JSON.parse(String(put[1]!.body)).version ?? null).toBeNull()
     wrapper.unmount()
   })
 

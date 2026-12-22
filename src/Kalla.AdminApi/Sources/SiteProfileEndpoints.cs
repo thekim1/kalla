@@ -63,7 +63,7 @@ public static class SiteProfileEndpoints
                     .GroupBy(v => v.SiteProfileId).ToDictionary(g => g.Key, g => g.MaxBy(v => v.Number)!);
                 return rows.Select(r => new SiteProfileSummary(r.Id, r.Classification, r.Host, r.PresetId, r.Number, r.Origin, r.AppliedAt, r.UpdatedAt,
                         proposals.TryGetValue(r.Id, out var p)
-                            ? new SiteProfileProposal(p.Number, p.CreatedAt, CheckOf(p.Sample), FieldChanges(r.AppliedProfile, p.Profile))
+                            ? Proposal(p.Number, p.CreatedAt, p.Sample, FieldChanges(r.AppliedProfile, p.Profile))
                             : null))
                     .ToList();
             })
@@ -95,7 +95,8 @@ public static class SiteProfileEndpoints
                 var host = request.Host.Trim().ToLowerInvariant();
                 return Results.Accepted(value: await admin.WriteAsync(async attempt =>
                 {
-                    if (await admin.Db.SiteProfiles.AsNoTracking().AnyAsync(p => p.Classification == request.Level && p.Host == host, attempt))
+                    // A row without an applied version is a host whose first learning failed: this is its first version.
+                    if (await admin.Db.SiteProfiles.AsNoTracking().AnyAsync(p => p.Classification == request.Level && p.Host == host && p.AppliedVersionId != null, attempt))
                     {
                         throw AdminFaults.Field("host", AdminErrorCodes.AlreadyExists);
                     }
@@ -212,16 +213,17 @@ public static class SiteProfileEndpoints
         }, ct));
     }
 
-    /// <summary>A learned version's check against the version applied when it was learned; null without one (a host's first version).</summary>
-    private static SiteProfileCheck? CheckOf(string? sample)
+    /// <summary>A proposal with its sample's check against the applied version and the reasons it was not applied.</summary>
+    private static SiteProfileProposal Proposal(int number, DateTimeOffset createdAt, string? sample, IReadOnlyList<SiteProfileFieldChange> changes)
     {
         if (sample is null)
         {
-            return null;
+            return new SiteProfileProposal(number, createdAt, null, [], changes);
         }
 
         using var document = JsonDocument.Parse(sample);
-        return ContractJson.Deserialize<SiteProfileSample>(document.RootElement).Check;
+        var stored = ContractJson.Deserialize<SiteProfileSample>(document.RootElement);
+        return new SiteProfileProposal(number, createdAt, stored.Check, stored.Reasons ?? [], changes);
     }
 
     /// <summary>The profile's top-level fields that differ between the applied version and the proposal, each as compact JSON (null when absent).</summary>
@@ -298,15 +300,20 @@ public static class SiteProfileEndpoints
     }
 }
 
-/// <summary>A host's profile with its applied version and its open <see cref="Proposal"/> (admin design §4.5: "open proposal").</summary>
+/// <summary>
+/// A host's profile with its applied version and its open <see cref="Proposal"/> (admin design §4.5: "open proposal"). No applied
+/// version (<see cref="AppliedVersion"/>, <see cref="Origin"/>, <see cref="AppliedAt"/> null): the host's first learning failed.
+/// </summary>
 public sealed record SiteProfileSummary(Guid Id, string Level, string Host, string? PresetId, int? AppliedVersion, string? Origin, DateTimeOffset? AppliedAt,
     DateTimeOffset UpdatedAt, SiteProfileProposal? Proposal);
 
 /// <summary>
-/// A re-learned version stored <c>proposed</c> because its check failed (connectors design §5.6): its number, when it was
-/// learned, the check (words lost per sample page, empty pages, boilerplate share) and the fields it changes.
+/// A re-learned version stored <c>proposed</c> (connectors design §5.6): its number, when it was learned, the check (words lost
+/// per sample page, empty pages, boilerplate share), why it was not applied (<c>check</c>, <c>manual</c>, <c>identity</c>) and
+/// the fields it changes.
 /// </summary>
-public sealed record SiteProfileProposal(int Number, DateTimeOffset CreatedAt, SiteProfileCheck? Check, IReadOnlyList<SiteProfileFieldChange> Changes);
+public sealed record SiteProfileProposal(int Number, DateTimeOffset CreatedAt, SiteProfileCheck? Check, IReadOnlyList<string> Reasons,
+    IReadOnlyList<SiteProfileFieldChange> Changes);
 
 /// <summary>A top-level profile field as compact JSON under the applied version and the proposal (null where the field is absent).</summary>
 public sealed record SiteProfileFieldChange(string Field, string? Before, string? After);

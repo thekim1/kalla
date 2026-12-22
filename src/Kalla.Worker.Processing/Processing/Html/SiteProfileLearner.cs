@@ -54,6 +54,12 @@ public sealed partial class SiteProfileLearner(HtmlExtractor extractor)
     /// <summary>HTML pages the sample aims for; the rest of the fetches cover pages that were not HTML or failed.</summary>
     public const int TargetPages = 40;
 
+    /// <summary>HTML pages a sample needs: a profile derived from fewer would generalise from chance (connectors design §5.6 <i>Learning</i>).</summary>
+    public const int MinPages = 10;
+
+    /// <summary>Id-only URLs that must have answered before the identity check says anything.</summary>
+    public const int MinIdentityAnswers = 2;
+
     /// <summary>Id-only URLs fetched to verify an identity rule, at most.</summary>
     public const int IdentityChecks = 3;
 
@@ -150,6 +156,35 @@ public sealed partial class SiteProfileLearner(HtmlExtractor extractor)
             }
         }
     }
+
+    /// <summary>
+    /// A re-learned profile with what learning cannot derive kept from the <paramref name="applied"/> one (connectors design §5.6):
+    /// <c>excludedTypes</c>, <c>lastmodReliable</c>, the applied <c>ignoreQueryParams</c> (first and in their order, then the
+    /// learned ones none of them covers) and, when fewer than <see cref="MinIdentityAnswers"/> id-only URLs answered, the applied
+    /// <c>identityRule</c>.
+    /// </summary>
+    public static LearnedSiteProfile KeepFrom(SiteProfile applied, LearnedSiteProfile learned)
+    {
+        ArgumentNullException.ThrowIfNull(applied);
+        ArgumentNullException.ThrowIfNull(learned);
+        var added = learned.Profile.IgnoreQueryParams.Where(name => !applied.IgnoreQueryParams.Any(entry => Covers(entry, name)));
+        return learned with
+        {
+            Profile = learned.Profile with
+            {
+                ExcludedTypes = applied.ExcludedTypes,
+                LastmodReliable = applied.LastmodReliable,
+                IgnoreQueryParams = [.. applied.IgnoreQueryParams.Concat(added).Take(50)],
+                IdentityRule = (learned.Sample.Identity?.Answered ?? 0) < MinIdentityAnswers ? applied.IdentityRule : learned.Profile.IdentityRule,
+            },
+        };
+    }
+
+    /// <summary>Whether every parameter <paramref name="name"/> stands for is dropped by <paramref name="entry"/> already (case-insensitive, a trailing <c>*</c> is a prefix).</summary>
+    private static bool Covers(string entry, string name) =>
+        entry.EndsWith('*')
+            ? name.TrimEnd('*').StartsWith(entry[..^1], StringComparison.OrdinalIgnoreCase)
+            : string.Equals(name, entry, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The id-only path an identity rule maps a URL path to, or null when the rule does not match it.</summary>
     public static string? IdOnlyPath(SiteProfileIdentityRule rule, string path)

@@ -153,9 +153,9 @@ public sealed record SiteProfileLearnPayload : JobPayload
     [Description("The crawl source whose first sync or preview set the learning off, if any.")]
     public Guid? SourceId { get; init; }
 
-    [Description("The run whose first sync set the learning off: SiteProfileVersions.LearnedFromRunId.")]
+    [Description("The run whose first sync or quality drop set the learning off: SiteProfileVersions.LearnedFromRunId; a re-learning adds its outcome to the host's entry of the run's report.")]
     public Guid? RunId { get; init; }
 
-    [Description("Re-learning a host that has a profile (connectors design §5.6 Re-learning): set by a run report's quality drop. The new version is applied only when its check against the applied one passes on the sample, else stored proposed; nothing runs before the host's NextLearnAfter.")]
+    [Description("Re-learning a host that has a profile (connectors design §5.6 Re-learning): set by a run report's quality drop. The new version is applied only when its check against the applied one passes on the sample, the applied one was not edited by hand and identity and scope stay the same, else stored proposed; nothing runs before the host's NextLearnAfter.")]
     public bool Relearn { get; init; }
 }

@@ -99,7 +99,7 @@ The *Needs attention* item `backup_old` reads “Backups: there is no full backu
 
 ## site_profile_proposal
 
-The *Needs attention* item `site_profile_proposal` reads “A newly learned site profile for {name} failed its check and waits for your decision (version {version})”. It is raised for: a re-learned site profile stored `proposed` because its check failed; platform admins.
+The *Needs attention* item `site_profile_proposal` reads “A newly learned site profile for {name} waits for your decision (version {version})”. It is raised for: a re-learned site profile stored `proposed` because its check failed, it would replace a hand-edited version or it changes how pages are identified; platform admins.
 
 ## tool_drift
 

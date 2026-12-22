@@ -143,9 +143,47 @@ public sealed class SiteProfileEndpointsTests(AdminDatabaseFixture database, Adm
         }
     }
 
+    [Fact]
+    public async Task A_host_whose_first_learning_failed_is_listed_without_a_version_and_takes_its_first_manual_profile()
+    {
+        await EnsureDepartmentAsync();
+        var host = $"www.s{Random.Shared.Next(100_000, 999_999)}.se";
+        var profileId = Guid.CreateVersion7();
+        await using var db = TestPostgres.Context(database.Connection(null));
+        db.SiteProfiles.Add(new SiteProfile { Id = profileId, Classification = Classification.Public, Host = host, NextLearnAfter = DateTimeOffset.UtcNow.AddDays(7), UpdatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync(Ct);
+
+        using var admin = await AdminDatabaseFixture.UserAsync(shared.Factory, RagRoles.PlatformAdmin);
+        var listed = (await admin.GetFromJsonAsync<JsonElement[]>($"/api/site-profiles?host={host}", Ct))!.ShouldHaveSingleItem();
+        listed.GetProperty("id").GetGuid().ShouldBe(profileId);
+        foreach (var absent in new[] { "appliedVersion", "origin", "appliedAt", "proposal" })
+        {
+            (listed.TryGetProperty(absent, out var value) ? value.ValueKind : JsonValueKind.Null).ShouldBe(JsonValueKind.Null, absent);
+        }
+
+        (await admin.GetFromJsonAsync<JsonElement[]>($"/api/site-profiles/{profileId}/versions", Ct))!.ShouldBeEmpty();
+
+        using var created = await admin.PostAsJsonAsync("/api/site-profiles", new { host, level = "public", presetId = "sitevision", profile = UmeaProfile() }, Ct);
+        created.StatusCode.ShouldBe(HttpStatusCode.Accepted, await created.Content.ReadAsStringAsync(Ct));
+        // An edit of the listed row sets it as well; the worker applies whichever command runs first and refuses the other.
+        using var edited = await admin.PutAsJsonAsync($"/api/site-profiles/{profileId}", new { version = (int?)null, profile = UmeaProfile() }, Ct);
+        edited.StatusCode.ShouldBe(HttpStatusCode.Accepted, await edited.Content.ReadAsStringAsync(Ct));
+        foreach (var response in new[] { created, edited })
+        {
+            var jobId = (await Json(response)).GetProperty("jobId").GetGuid();
+            using var payload = JsonDocument.Parse((await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == jobId, Ct)).Payload);
+            (payload.RootElement.GetProperty("kind").GetString(), payload.RootElement.GetProperty("host").GetString()).ShouldBe(("edit-site-profile", host));
+            payload.RootElement.TryGetProperty("baseVersion", out _).ShouldBeFalse("the host has no version to build on");
+            Kalla.Pipelines.Schemas.ContractSchemas.Validator(typeof(Kalla.Pipelines.Jobs.EditSiteProfileCommand)).Validate(payload.RootElement).ShouldBeEmpty();
+        }
+
+        // Nothing to roll back to.
+        (await admin.PostAsJsonAsync($"/api/site-profiles/{profileId}/rollback", new { toVersion = 1 }, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     /// <summary>A re-learned version whose check failed, as A-46's worker stores it (connectors design §5.6).</summary>
     private static string ProposalSample() => """
-        {"listed":40,"count":2,"sections":["kommun"],"fellToBody":0,"cms":"sitevision",
+        {"listed":40,"count":2,"sections":["kommun"],"fellToBody":0,"cms":"sitevision","reasons":["check","manual"],
          "pages":[{"url":"https://h/a","section":"kommun","root":"profile","words":80,"boilerplateShare":0.2},
                   {"url":"https://h/b","section":"kommun","root":"profile","words":0,"boilerplateShare":0.3}],
          "check":{"passed":false,"againstVersion":1,"largestLoss":1.0,"emptyPages":1,"boilerplateBefore":0.2,"boilerplateAfter":0.25,
@@ -181,6 +219,7 @@ public sealed class SiteProfileEndpointsTests(AdminDatabaseFixture database, Adm
         listed.GetProperty("origin").GetString().ShouldBe("learned");
         var proposal = listed.GetProperty("proposal");
         proposal.GetProperty("number").GetInt32().ShouldBe(2); // the rejected version 3 is no proposal
+        proposal.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()).ShouldBe(["check", "manual"]);
         var check = proposal.GetProperty("check");
         (check.GetProperty("passed").GetBoolean(), check.GetProperty("emptyPages").GetInt32(), check.GetProperty("pages").GetArrayLength()).ShouldBe((false, 1, 2));
         var change = proposal.GetProperty("changes").EnumerateArray().ShouldHaveSingleItem();

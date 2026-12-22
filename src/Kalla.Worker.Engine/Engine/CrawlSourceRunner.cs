@@ -139,8 +139,10 @@ internal sealed class CrawlSourceRunner(
             ORDER BY r."SourceId", r."StartedAt" DESC) latest
         """;
 
+    // A row without an applied version is a first learning that failed: it holds the next try off until its NextLearnAfter.
     private const string HasProfileSql = """
-        SELECT EXISTS (SELECT 1 FROM content."SiteProfiles" WHERE "Classification" = $1 AND "Host" = $2)
+        SELECT EXISTS (SELECT 1 FROM content."SiteProfiles"
+                       WHERE "Classification" = $1 AND "Host" = $2 AND ("AppliedVersionId" IS NOT NULL OR "NextLearnAfter" > $3))
         """;
 
     /// <summary>The context the run's jobs share, from the mode its listing fixed.</summary>
@@ -249,7 +251,8 @@ internal sealed class CrawlSourceRunner(
 
     /// <summary>
     /// A crawl's first sync on a (level, host) without a site profile (connectors design §5.6 <i>Learning</i>): for each start
-    /// URL's host that has no <c>SiteProfiles</c> row at the source's level, a <c>preview</c> <c>site-profile</c> is enqueued
+    /// URL's host that has no <c>SiteProfiles</c> row at the source's level, or one without an applied version whose
+    /// <c>NextLearnAfter</c> has passed (a first learning that failed), a <c>preview</c> <c>site-profile</c> is enqueued
     /// (dedup <see cref="JobDedupKeys.SiteProfileLearn"/>) with the run as <c>LearnedFromRunId</c>. The sync does not wait:
     /// previews are dispatched first, and pages the run stores before the profile is applied are re-processed by the
     /// learning's follow-up sync (or, later, the drift sweep).
@@ -262,7 +265,10 @@ internal sealed class CrawlSourceRunner(
         {
             var host = start.Key!;
             await using (var connection = await database.OpenAsync(cancellationToken))
-            await using (var command = new NpgsqlCommand(HasProfileSql, connection) { Parameters = { Db.P(source.Classification), Db.P(host) } })
+            await using (var command = new NpgsqlCommand(HasProfileSql, connection)
+            {
+                Parameters = { Db.P(source.Classification), Db.P(host), Db.P(time.GetUtcNow().ToUniversalTime()) },
+            })
             {
                 if (await command.ExecuteScalarAsync(cancellationToken) is true)
                 {

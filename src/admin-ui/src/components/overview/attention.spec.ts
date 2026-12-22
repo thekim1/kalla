@@ -54,7 +54,7 @@ describe('the site-profile proposal item (admin design §5.5.1; B-101)', () => {
 
   it('names the host and the version, and opens the site profiles under Settings', () => {
     expect(ATTENTION.kinds.site_profile_proposal!(item.details, item.objectName)).toBe(
-      'A newly learned site profile for www.umea.se failed its check and waits for your decision (version 3)',
+      'A newly learned site profile for www.umea.se waits for your decision (version 3)',
     )
     expect(attentionLink(item)).toEqual({ name: 'platform-settings', params: { section: 'site-profiles' } })
   })

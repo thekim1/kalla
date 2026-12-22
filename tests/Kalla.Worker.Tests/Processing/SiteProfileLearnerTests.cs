@@ -147,6 +147,34 @@ public sealed class SiteProfileLearnerTests
     }
 
     [Fact]
+    public void A_re_learned_profile_keeps_from_the_applied_one_what_the_sample_cannot_tell()
+    {
+        var ownRule = new SiteProfileIdentityRule { Pattern = "^/a/(?<id>[0-9]+)$", Replacement = "/${id}", Verified = true };
+        var applied = SitevisionPreset.Profile with
+        {
+            IgnoreQueryParams = ["sv.*", "State"], ExcludedTypes = ["image/*", "application/zip"], LastmodReliable = true, IdentityRule = ownRule,
+        };
+        var fresh = Learner.Learn(UmeaCorpusTests.Host, UmeaSample(), 17);
+        var verified = fresh.Profile.IdentityRule ?? fresh.IdentityCandidate! with { Verified = true };
+        LearnedSiteProfile Learned(int? answered, SiteProfileIdentityRule? rule) => fresh with
+        {
+            Profile = fresh.Profile with { IdentityRule = rule, IgnoreQueryParams = ["besok", "state", "sv.target"] },
+            Sample = fresh.Sample with { Identity = answered is { } n ? new SiteProfileIdentityCheck { Answered = n, Matched = n } : null },
+        };
+
+        var kept = SiteProfileLearner.KeepFrom(applied, Learned(1, null)).Profile;
+        kept.ExcludedTypes.ShouldBe(applied.ExcludedTypes);
+        kept.LastmodReliable.ShouldBeTrue();
+        kept.IgnoreQueryParams.ShouldBe(["sv.*", "State", "besok"], "only a parameter no applied entry covers is new");
+        kept.IdentityRule.ShouldBe(ownRule);
+        kept.MainRoot.ShouldBe(fresh.Profile.MainRoot, "the rest is the learned profile's");
+
+        SiteProfileLearner.KeepFrom(applied, Learned(null, null)).Profile.IdentityRule.ShouldBe(ownRule, "no preset rule to check");
+        SiteProfileLearner.KeepFrom(applied, Learned(2, null)).Profile.IdentityRule.ShouldBeNull("two answers that did not match say the rule is wrong");
+        SiteProfileLearner.KeepFrom(applied, Learned(2, verified)).Profile.IdentityRule.ShouldBe(verified);
+    }
+
+    [Fact]
     public void The_preset_identity_rule_maps_a_full_url_to_its_id_only_path()
     {
         var rule = SitevisionPreset.Profile.IdentityRule!;

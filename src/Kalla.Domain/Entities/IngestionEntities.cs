@@ -71,13 +71,16 @@ public sealed class SiteProfile
     /// <summary>A built-in CMS preset (<c>sitevision</c>).</summary>
     public string? PresetId { get; set; }
 
-    /// <summary>The applied <see cref="SiteProfileVersion"/>; apply and roll back move it.</summary>
+    /// <summary>
+    /// The applied <see cref="SiteProfileVersion"/>; apply and roll back move it. Null on a host whose first learning failed: the
+    /// row only holds the next try off until <see cref="NextLearnAfter"/>.
+    /// </summary>
     public Guid? AppliedVersionId { get; set; }
 
     /// <summary>When the worker last learned a version of this host (P2; connectors design §5.6 <i>Learning</i>).</summary>
     public DateTimeOffset? LastLearnedAt { get; set; }
 
-    /// <summary>No re-learning before this (at most weekly per host; connectors design §5.6 <i>Re-learning</i>).</summary>
+    /// <summary>No learning before this (at most weekly per host; connectors design §5.6 <i>Re-learning</i>).</summary>
     public DateTimeOffset? NextLearnAfter { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
@@ -95,7 +98,7 @@ public static class SiteProfileOrigins
 
 /// <summary>
 /// States of a site profile version: <c>applied</c> and <c>superseded</c>, and from P2 <c>proposed</c> (a re-learned version
-/// whose check failed, waiting for a platform admin) and <c>rejected</c>.
+/// that did not apply itself, waiting for a platform admin) and <c>rejected</c>.
 /// </summary>
 public static class SiteProfileVersionStates
 {
